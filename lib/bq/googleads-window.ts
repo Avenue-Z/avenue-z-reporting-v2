@@ -10,10 +10,12 @@ import { clipTo, isLate, oldestThrough, resolveIso } from './window'
  * moved, `through` the newest day when the end moved, `empty` when nothing of the range is left, `late` when
  * the end moved because the marts are behind schedule (not just because the range reaches today).
  * `unavailable`: BigQuery could not say what it holds, so nothing is shown.
+ * `reach`: the sums are shown but reach and frequency are not, for a stale snapshot or a failed read (C4).
  */
 export type AdsNotice =
   | { kind: 'clipped'; from: string | null; through: string | null; empty: boolean; late: boolean }
   | { kind: 'unavailable' }
+  | { kind: 'reach'; reason: 'delayed' | 'unavailable' }
 
 /** `dateRange` is what every Google Ads fetcher on the page is given; null means fetch nothing. */
 export interface AdsWindow { dateRange: string | null; notice: AdsNotice | null }
