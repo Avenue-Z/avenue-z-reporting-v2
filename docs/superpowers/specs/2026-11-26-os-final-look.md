@@ -117,10 +117,12 @@ team already saw and liked in the artifact, and each is my call of 2026-11-26.
   - The boxes resolve their month with the real role too, and only their rights are a client's. Today a box resolves its
     own month from the role it is given (`commentary/monthly.tsx:31-36`), so handing it a client role would show a
     different month from the parts, or nothing, on a month a client can't see yet. In a preview the box keeps the real
-    role for `lockedRangeFor` and shows the entry a client gets for that month: the one the PDF already prints for the
-    client, `clientMonthEntry` (`commentary/monthly.tsx:56-57`), read-only in the client frame, with no staff notes
-    (`:62`), no history (`:60`) and no edit or approve (D2, my call 2026-11-26). No entry for the client means no box, as a
-    client sees today (`:58`).
+    role for `lockedRangeFor` and shows what a client gets for that month: every approved entry ending by the client's
+    cutoff (so the period picker shows when a client has more than one), opening on the one the PDF already prints for
+    the client, `clientMonthEntry` (`commentary/monthly.tsx:56-57`), read-only in the client frame, with no staff notes
+    (`:62`), no history (`:60`) and no edit or approve (D2, my call 2026-11-26; widened from "the one entry" after Paul's
+    review of #544, #546). No entry for the client means no box, as a client sees today (`:58`). Only staff take this
+    path: a client role with the flag gets the client path itself.
   - **Deep-link routes** render the tab too (`app/dashboard/[clientSlug]/reports/[reportSlug]/page.tsx:82`,
     `app/portal/[clientSlug]/reports/[reportSlug]/page.tsx:100`). They parse `slview` and pass it the same way, so the
     toggle works there.

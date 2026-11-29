@@ -80,3 +80,44 @@ describe('a box in staff\'s preview', () => {
     expect(panels.props).toHaveLength(0)
   })
 })
+
+// Paul's review of #544 (issue #546). A client can have several approved entries for one month (a part-month and the
+// whole month); a real client gets all of them, and the panel shows its period picker when there is more than one.
+describe('a month with more than one approved entry for the client', () => {
+  const CLIENT_USER = { role: 'CLIENT_VIEWER', email: 'c@client.test' }
+  const midOf = (month: string) => `${month}-15`
+  async function propsFor(user: { role: string; email: string }, range: string, preview: boolean) {
+    const { monthlyCommentary } = await import('./monthly')
+    panels.props = []
+    const el = await monthlyCommentary({ client: CLIENT, role: user.role, email: user.email, viewKey: VIEW, requestedRange: range, labels: ANALYSIS_LABELS, ...(preview ? { preview: true } : {}) })
+    if (el) render(el)
+    expect(panels.props).toHaveLength(1)
+    return panels.props[0]
+  }
+  function rowsFor(month: string): CommentaryEntry[] {
+    return [entry('whole', month, 'approved'), { ...entry('half', month, 'approved'), periodEnd: midOf(month) }, entry('draft', month, 'draft')]
+  }
+
+  test('staff previewing get exactly what a client gets: every approved entry, opening on the same one', async () => {
+    const month = lockedRangeFor(CLIENT, 'CLIENT_VIEWER', undefined, requestClock())!.months[0].key
+    const range = `custom:${firstOf(month)},${lastOf(month)}`
+    q.rows = rowsFor(month)
+    const client = await propsFor(CLIENT_USER, range, false)
+    expect((client.entries as CommentaryEntry[]).map((e) => e.id).sort()).toEqual(['half', 'whole'])
+    const preview = await propsFor(STAFF, range, true)
+    expect(preview).toEqual(client)
+    expect(preview.initialId).toBe('whole')
+  })
+
+  test('a client who opens a preview link sees exactly what they see without it', async () => {
+    const month = lockedRangeFor(CLIENT, 'CLIENT_VIEWER', undefined, requestClock())!.months[0].key
+    const range = `custom:${firstOf(month)},${lastOf(month)}`
+    q.rows = rowsFor(month)
+    const plain = await propsFor(CLIENT_USER, range, false)
+    const flagged = await propsFor(CLIENT_USER, range, true)
+    // Key for key, not only value for value: the client must take the client path itself, not the staff preview path
+    // that happens to produce the same values today.
+    expect(flagged).toStrictEqual(plain)
+    expect((flagged.entries as unknown[]).length).toBe(2)
+  })
+})
