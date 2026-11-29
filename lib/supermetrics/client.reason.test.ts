@@ -92,9 +92,10 @@ describe('a failed request says why', () => {
     expect(e.message).toBe('Supermetrics 403')
   })
 
-  test('a body that stalls past the deadline still reports the 403, not a timeout', async () => {
-    // The abort timer is still armed while the body is read. A stalled body must
-    // not turn a real 403 into SmTimeoutError.
+  test('a body that stalls until the deadline still reports the 403, not a timeout', async () => {
+    // The abort timer is still armed while the body is read, and the read's own
+    // limit lands on the same deadline here. Whichever fires first, a stalled body
+    // must not turn a real 403 into SmTimeoutError.
     const fetchImpl = (async (_u: string, init?: RequestInit) => {
       const stalled = new ReadableStream<Uint8Array>({
         start(c) {
@@ -120,6 +121,11 @@ describe('a failed request says why', () => {
   test('unicode line separators are collapsed too', async () => {
     const e = await failure(fetchOnce(() => json(400, { error: { code: 'X', message: 'a\u2028b\u2029c' } })))
     expect(e.message).toBe('Supermetrics 400 X: a b c')
+  })
+
+  test('bidi overrides and zero-width characters are collapsed', async () => {
+    const e = await failure(fetchOnce(() => json(400, { error: { code: 'X', message: 'a\u202Eb\u200Bc\uFEFFd' } })))
+    expect(e.message).toBe('Supermetrics 400 X: a b c d')
   })
 
   test('a code with no text still shows the code', async () => {

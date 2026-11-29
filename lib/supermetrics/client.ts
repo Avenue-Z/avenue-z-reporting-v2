@@ -199,7 +199,7 @@ async function failureReason(res: Response, secret: string | null, ms: number): 
       if (typeof v !== 'string') return null
       const s = (secret ? v.split(secret).join('[key]') : v)
         .replace(/[<>]/g, '')
-        .replace(/[\p{Cc}\p{Z}\s]+/gu, ' ')
+        .replace(/[\p{Cc}\p{Cf}\p{Z}\s]+/gu, ' ')
         .trim()
       return s || null
     }

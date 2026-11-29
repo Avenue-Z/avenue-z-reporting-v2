@@ -34,21 +34,21 @@ description joined with one space.
 | `code` | Used only if `error.code` is a string matching `^[A-Z0-9_]{1,64}$`. Anything else is left out. |
 | Text | `error.message`, then `error.description`, each only if it is a string. Joined with a space. |
 | Secret | First, in each parsed string (code, message, description), any copy of the bearer token from the request's `Authorization` header becomes `[key]`. A code that then fails the pattern is left out. |
-| Cleaning | Then `<` and `>` are removed, so vendor text can never form a Slack mention like `<!here>` in the health alert. Control characters, Unicode separators (U+2028, U+2029) and runs of whitespace become one space. |
+| Cleaning | Then `<` and `>` are removed, so vendor text can never form a Slack mention like `<!here>` in the health alert. Control and format characters (including bidi overrides and zero-width spaces), Unicode separators (U+2028, U+2029) and runs of whitespace become one space. |
 | Cap | Last, the whole reason, `CODE: ` included, is cut to 300 characters (a lone half of a surrogate pair at the end is dropped). |
-| Body read | At most 4096 bytes are read, for at most 2 seconds or what is left of the deadline, whichever is less. The rest of the stream is cancelled, so the socket is released. A response with no readable stream (a null body, or a test mock without `getReader`) goes through `discardBody` once, as today. |
+| Body read | Reading stops at the first chunk that takes the total past 4096 bytes, and such a body is dropped, for at most 2 seconds or what is left of the deadline, whichever is less. The rest of the stream is cancelled, so the socket is released. A response with no readable stream (a null body, or a test mock without `getReader`) goes through `discardBody` once, as today. |
 | No reason | If the body is empty, longer than 4096 bytes (it no longer parses), not JSON, has no usable `error` object, or the read fails or times out, the message is exactly `Supermetrics <status>`, as today. |
 
-These stay as they are: the 429 branch, the 5xx retry branch (including its "budget spent" throw at `client.ts:235`,
+These stay as they are: the 429 branch, the 5xx retry branch (including its "budget spent" throw (`client.ts:235` on `dev`),
 which never read the body and still doesn't), retry counts, the shared deadline, `SmQueryError`'s shape, and
 `lib/supermetrics/discovery.ts`, which has its own fetch and its own `Supermetrics ${res.status}` throw at `:44`.
 
-The body read happens while the request's abort timer is still running (it is cleared in `finally`, `client.ts:263`).
+The body read happens while the request's abort timer is still running (it is cleared in `finally`, `client.ts:263` on `dev`).
 Today a 4xx throws at once. After this, a stalled body can hold it for up to 2 seconds (the read's own limit), never
 the rest of a 60s Salesforce budget. The read catches the abort or its own timeout and falls back to the plain message,
 so a slow error body can never turn a 403 into `SmTimeoutError`.
 
-One asymmetry is kept on purpose: a 5xx that runs out of time between retries throws at `client.ts:235` with no
+One asymmetry is kept on purpose: a 5xx that runs out of time between retries throws (`client.ts:235` on `dev`) with no
 reason, while a 5xx that uses all 3 attempts gets one. Reading the body there would spend time the deadline no longer
 has.
 
@@ -88,16 +88,16 @@ Measured with `grep -rnE "SmQueryError|Supermetrics [0-9]"` and `grep -rnE "(e|e
 | 9 | State | 4xx retried, or the retry budget changed | decline: untouched, pinned by a test |
 | 10 | Security | The key echoed back in the body | fix: redacted |
 | 11 | Security | Newlines in the vendor text forging extra log lines | fix: collapsed to spaces |
+| 12 | Security | The reason reaching a client-facing page | decline: no page renders it (impact map) |
 | 13 | Security | Vendor text forming a Slack mention in the health alert | fix: `<` and `>` removed |
 | 14 | External failure | A body that stalls and ignores the abort | fix: 2-second read limit |
-| 12 | Security | The reason reaching a client-facing page | decline: no page renders it (impact map) |
 
 ## Tests
 
 New file `lib/supermetrics/client.reason.test.ts`, written before the code:
 
 1. A 403 with the `QUERY_AUTH_EXPIRED` body gives `SmQueryError`, `status` 403, and the message
-   `Supermetrics 403 QUERY_AUTH_EXPIRED: Data source access token has expired. Salesforce access token ...`.
+   `Supermetrics 403 QUERY_AUTH_EXPIRED: Data source access token has expired Salesforce access token ...`.
 2. An HTML body gives exactly `Supermetrics 400`.
 3. An empty body gives exactly `Supermetrics 404`.
 4. A body that repeats the key gives a message without the key and with `[key]`.
@@ -113,6 +113,7 @@ New file `lib/supermetrics/client.reason.test.ts`, written before the code:
 14. A body longer than 4096 bytes with the reason at the end gives the plain message.
 15. Vendor text with `<!here>` gives a message with no `<` or `>`.
 16. A response mock with no `getReader` still has its body released once, and gives the plain message.
+17. Bidi overrides and zero-width characters in vendor text come out as single spaces.
 
 Existing suites (`client.test.ts`, `client.retry.test.ts`, the Salesforce orchestration tests) must still pass
 unchanged.
