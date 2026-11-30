@@ -308,18 +308,20 @@ async function call(
       // 503 in particular tends to carry Retry-After, and the vendor's own
       // estimate beats our guess; exponential back-off is the fallback.
       const wait = retryAfterMs(res) ?? retryDelayMs * 2 ** attempt
-      await discardBody(res)
       if (roomToRetry(wait)) {
+        await discardBody(res)
         await new Promise((r) => setTimeout(r, wait))
         return call(url, init, fetchImpl, timeoutMs, attempt + 1, retryDelayMs, deadline)
       }
-      // Budget spent. Report the status we actually got: a retry issued here
-      // would abort and surface as SmTimeoutError, hiding a real 500 behind a
-      // timeout and sending whoever reads the log looking in the wrong place.
-      throw new SmQueryError(`Supermetrics ${res.status}`, res.status)
+      // Time spent with attempts left. Fall through to the failure branch below,
+      // which reports the status we actually got (a retry issued here would abort
+      // and surface as SmTimeoutError, hiding a real 500 behind a timeout) and
+      // reads the reason from the body within what is left of the deadline. This
+      // is the slow, wide Salesforce query, the 5xx most likely to need a reason
+      // (Paul's review of #547).
     }
     if (!res.ok) {
-      // Reached by a 4xx, and by a 5xx whose retry budget is spent. The body
+      // Reached by a 4xx, and by a 5xx that is out of attempts or out of time. The body
       // says why (2026-11-29: days of bare "Supermetrics 403" in the logs while
       // the body said QUERY_AUTH_EXPIRED), so a short, cleaned reason goes on the
       // message. failureReason releases the socket on every path.

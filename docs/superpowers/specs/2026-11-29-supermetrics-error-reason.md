@@ -39,8 +39,7 @@ description joined with one space.
 | Body read | Reading stops at the first chunk that takes the total past 4096 bytes, and such a body is dropped, for at most 2 seconds or what is left of the deadline, whichever is less. The rest of the stream is cancelled, so the socket is released. A response with no readable stream (a null body, or a test mock without `getReader`) goes through `discardBody` once, as today. |
 | No reason | If the body is empty, longer than 4096 bytes (it no longer parses), not JSON, has no usable `error` object, or the read fails or times out, the message is exactly `Supermetrics <status>`, as today. |
 
-These stay as they are: the 429 branch, the 5xx retry branch (including its "budget spent" throw (`client.ts:235` on `dev`),
-which never read the body and still doesn't), retry counts, the shared deadline, `SmQueryError`'s shape, and
+These stay as they are: the 429 branch, the 5xx retries themselves, retry counts, the shared deadline, `SmQueryError`'s shape, and
 `lib/supermetrics/discovery.ts`, which has its own fetch and its own `Supermetrics ${res.status}` throw at `:44`.
 
 The body read happens while the request's abort timer is still running (it is cleared in `finally`, `client.ts:263` on `dev`).
@@ -48,9 +47,12 @@ Today a 4xx throws at once. After this, a stalled body can hold it for up to 2 s
 the rest of a 60s Salesforce budget. The read catches the abort or its own timeout and falls back to the plain message,
 so a slow error body can never turn a 403 into `SmTimeoutError`.
 
-One asymmetry is kept on purpose: a 5xx that runs out of time between retries throws (`client.ts:235` on `dev`) with no
-reason, while a 5xx that uses all 3 attempts gets one. Reading the body there would spend time the deadline no longer
-has.
+A 5xx that runs out of time between retries (attempts left, no room for the next wait) gets a reason too (Paul's review
+of #547). It used to throw a bare `Supermetrics <status>` (`client.ts:235` on `dev`) because the body was discarded
+before the time check; now the body is discarded only when a retry follows, and otherwise the 5xx falls through to the
+failure branch. Its read is bounded by what is left of the deadline (`Math.min(2000, deadline - now)`), so it never
+spends time the deadline doesn't have: with nothing left, the message stays `Supermetrics <status>`, and a stalled body
+still can't become `SmTimeoutError` (tests 18 and 19).
 
 ## Who reads the error (impact map)
 
@@ -114,6 +116,9 @@ New file `lib/supermetrics/client.reason.test.ts`, written before the code:
 15. Vendor text with `<!here>` gives a message with no `<` or `>`.
 16. A response mock with no `getReader` still has its body released once, and gives the plain message.
 17. Bidi overrides and zero-width characters in vendor text come out as single spaces.
+18. A 5xx with attempts left but no time for the next wait is requested once, and its message carries the reason.
+19. The same 5xx with a body that stalls until the deadline gives exactly `Supermetrics 500` as `SmQueryError`, never
+    `SmTimeoutError`.
 
 Existing suites (`client.test.ts`, `client.retry.test.ts`, the Salesforce orchestration tests) must still pass
 unchanged.

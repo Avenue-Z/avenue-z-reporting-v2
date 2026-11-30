@@ -166,6 +166,37 @@ describe('retries are unchanged', () => {
     expect(f).toHaveBeenCalledTimes(1)
   })
 
+  // Paul's review of #547: a 5xx with attempts left but no time left for another one threw a bare
+  // `Supermetrics 5xx`, because the body was discarded before the time check. That is the slow,
+  // wide Salesforce query, the 5xx most likely to need a reason.
+  test('a 5xx with no time left to retry is requested once and carries the reason', async () => {
+    const f = fetchOnce(() => json(500, { error: { code: 'CURRENCY', message: 'Currency conversion failed' } }))
+    let caught: unknown
+    try { await smQuery(params, { fetchImpl: f, timeoutMs: 5_000, retryDelayMs: 10_000 }) } catch (e) { caught = e }
+    expect(f).toHaveBeenCalledTimes(1)
+    expect(caught).toBeInstanceOf(SmQueryError)
+    expect((caught as SmQueryError).status).toBe(500)
+    expect((caught as Error).message).toBe('Supermetrics 500 CURRENCY: Currency conversion failed')
+  })
+
+  test('a 5xx with no time left and a stalled body still reports the 500, not a timeout', async () => {
+    const fetchImpl = (async (_u: string, init?: RequestInit) => {
+      const stalled = new ReadableStream<Uint8Array>({
+        start(c) {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted'); err.name = 'AbortError'; c.error(err)
+          })
+        },
+      })
+      return new Response(stalled, { status: 500 })
+    }) as unknown as typeof fetch
+    let caught: unknown
+    try { await smQuery(params, { fetchImpl, timeoutMs: 30, retryDelayMs: 10_000 }) } catch (e) { caught = e }
+    expect(caught).toBeInstanceOf(SmQueryError)
+    expect(caught).not.toBeInstanceOf(SmTimeoutError)
+    expect((caught as Error).message).toBe('Supermetrics 500')
+  })
+
   test('a 5xx on every attempt still makes 3 requests, and the last carries the reason', async () => {
     const f = fetchOnce(() => json(500, { error: { code: 'CURRENCY', message: 'Currency conversion failed' } }))
     const e = await failure(f)
