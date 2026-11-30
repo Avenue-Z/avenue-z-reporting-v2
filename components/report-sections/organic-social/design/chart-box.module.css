@@ -1,0 +1,20 @@
+/* The YTD row with analysis boxes (#539, spec 2026-11-30 section 4.4). The two graphs can differ in height (a line, bars or
+   "No data", each on its own point count), so the row's rows are passed down, as Social Listening's .pair does
+   (frames.module.css), through each column (ytd-review@2), the graph's export block and SlCard's item: the two cards share
+   one height and the two boxes start on one line. Rows: card, box, then the gap line and the notes panel (@2). Added only
+   when a box exists, so a row without one keeps today's markup. A new module, so frames.module.css is not edited. */
+
+/* @2's column (space-y-2): its four rows come from the row. Tailwind's spacing margins would push the rows apart. */
+.ytdCol { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 8px; }
+.ytdCol > * { margin-block: 0; }
+
+/* A graph's export block with a box: the card's row and the box's row, handed on to SlCard's item, its only child. */
+.ytdBlock { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
+.ytdBlock > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
+
+/* A graph's export block without a box (the other graph has one): the card fills the shared card row. */
+.ytdBlockAlone { display: grid; }
+
+/* In the PDF, SlCard's own box cell around a box a client would see nothing in is dropped too, so no gap is left
+   (the inner cell carries data-export-hide, design/chart-box.tsx). */
+:global(.export-theme) .ytdBlock div:has(> [data-export-hide]) { display: none; }
