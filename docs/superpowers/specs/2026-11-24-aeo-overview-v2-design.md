@@ -91,7 +91,13 @@ everything a "v2 layout" needs:
   (Tina, 25 Nov), so the first flip touches one client's config; the script stays general for clients added later. The template row is insert-if-absent, so editing
   `template.ts` alone changes nothing in production (memory: report-part rollout gotchas). Update `template.ts` too so
   fresh environments match.
-- **Cleanup PR:** delete v1 parts no template or config references (`guard.test.ts` lists what is still referenced).
+- **Cleanup PR:** delete only v1 parts that nothing stored still pins. `guard.test.ts` is not that list: it checks the
+  pins in the code template against an empty list of client overrides (`collectReferencedPins(PEEC_TEMPLATE, [])`) and
+  never sees the stored `section_templates` row, any client's `report_section_config` or a frozen snapshot. A part deleted
+  while a stored layout still pins it disappears with no error (`ProviderSection` renders nothing for an unknown pin). So
+  the cleanup PR first reads, in each environment (staging and production), the `peec-ai` template row, every client's
+  `report_section_config['peec-ai']` and every frozen snapshot, and lists the v1 ids still referenced; only parts absent
+  from all of them are deleted. `MAINTAINING.md` says the same.
 
 **Section grouping.** Parts render as a flat list today. v2 needs numbered sections and a nav. Builder's call, with this
 recommendation: a static map from part id to section (`01 kpis`, `02 visibility`, `03 models`, `04 topics`, `05 sources`)
@@ -101,12 +107,24 @@ render outside any numbered section. This keeps per-client `hidden`/`order` work
 disappears along with its nav entry.
 
 **v1 stays exactly as it is until the flip (decided, Claude's call).** Slice 1 touches shared code (`ProviderSection`,
-the overview fetchers), so it must not change what a v1 client sees. A client is **on v2** when its resolved part list
-contains at least one part listed in the v2 section map. Only then does `ProviderSection` render the section shell, the
-nav and the Show deltas switch, and only v2 parts read the selected comparison range. v1 parts keep their hardcoded
-previous-period behavior, even though the shared date picker (already rendered on this page,
-`app/dashboard/[clientSlug]/reports/page.tsx:276`) offers compare options. The v1 goldens must stay byte-identical
-through slices 1–6.
+the overview fetchers, the date picker), so it must not change what a client on the v1 layout sees. A client is **on v2**
+when its resolved part list contains at least one part listed in the v2 section map. Only then:
+
+- does `ProviderSection` render the section shell, the nav and the Show deltas switch;
+- does the page read `compareRange` and `deltas` for the overview fetchers;
+- does the reports page pass the picker's v2 props (`defaultCompare`, `explicitNone`). A v1 client's picker reads and
+  writes exactly as before, so it never shows "vs Previous Period" and never writes `compareRange=none`.
+
+On a v1 layout every part gets previous period and deltas on, so the v1 goldens must stay byte-identical through slices
+1–6.
+
+**v1 parts on a v2 layout follow the selection (decided after review, 30 Nov).** There is one overview fetch per
+provider, and every part on the page is fed from it. So on a v2 layout mid-rollout (staging, while slices 2–6 replace
+parts one at a time), a remaining v1 part cannot keep previous-period numbers while the page compares to last year.
+The v1 parts therefore take the page's comparison too: their change text uses the same comparison suffix as the v2
+parts ("vs same period last year"), and Show deltas off hides their delta lines. No second previous-period fetch is
+made. (The AI synopsis is switched off today; its prompt also says "vs prior period", so it needs the same treatment if
+it comes back.)
 
 **Removals** are `hidden` entries in the v2 layout, no code. Note `domains-row` today renders three things (the domain
 table and both domain-type cards); v2 replaces it entirely with the new URL table part.
@@ -125,22 +143,30 @@ table and both domain-type cards); v2 replaces it entirely with the new URL tabl
   `handleApply`), and sections disagree on what missing means: GA4 and Content Impact read it as none, while Paid Search,
   Meta, LinkedIn and Organic Social read it as `previous_period` (`compareRange ?? 'previous_period'`). The v2 Overview
   needs missing = Previous period *and* a way to say none. So `GA4DatePicker` gets an opt-in prop (e.g.
-  `explicitNone`) that writes `compareRange=none` for No Comparison; only the AEO page passes it, so no other section's
-  URLs change. `deriveCompareRange('none')` already returns null (it falls through to `return null`), so no change is
-  needed there. The v2 Overview reads missing as `previous_period`. Same period last year maps to the existing
+  `explicitNone`) that writes `compareRange=none` for No Comparison; only the AEO Overview passes it, and only for a
+  client on the v2 layout. `deriveCompareRange('none')` already returns null (it falls through to `return null`), so no
+  change is needed there.
+- **`none` never leaves AEO (required).** The param is shared: the staff sidebar copies `compareRange` into the Paid
+  Media and Organic Social links (`components/layout/sidebar.tsx`, `carry`), and bulk export applies it to every page it
+  prints (`lib/export/bulk.ts`). Those sections read a missing value as previous period but pass `none` through as no
+  comparison, so an AEO `none` would strip their comparisons on screen and in PDFs (client portal included). The sidebar
+  and bulk export therefore drop `compareRange=none` for any non-AEO target and carry every other value as before. The v2 Overview reads missing as `previous_period`. Same period last year maps to the existing
   `previous_year`. Picking a range on the Overview carries to the other AEO tabs as it does today; that's existing
   behavior, not new scope.
 - `getPeecOverview` and `getProfoundOverview` take the comparison range instead of hardcoding `'previous_period'`. They are
-  cached on their arguments, so the range must be part of the key. With No comparison, skip the prior-period fetches.
+  cached on their arguments, so the range must be part of the key. With No comparison the prior-period fetches still
+  run (as previous period) and their deltas are hidden: skipping them would need a fourth fetcher shape and a separate
+  cache key for a case that shows less, not more.
 - The GA4 AI sessions query uses the same comparison range.
 - Every prior-period figure on the page (KPI deltas, Δ columns, gauge change text, matrix hover deltas, the trend chart's
-  previous-period line) uses the one selected comparison range. No part may compute its own window.
+  comparison-period shading) uses the one selected comparison range. No part may compute its own window.
 
 ### 5.2 Show deltas
 
 - A **Show deltas** switch, on by default, persisted in the URL (e.g. `deltas=off`) so shared links and PDFs keep it.
 - Disabled (and deltas hidden) when Compare to is No comparison.
-- Off hides every delta on the page: KPI delta lines, Δ columns, gauge change text, matrix hover deltas, the previous-period line.
+- Off hides every delta on the page: KPI delta lines, Δ columns, gauge change text, matrix hover deltas, and the trend
+  chart's comparison-period shading (there is no previous-period line; see section 6, 02).
 
 ### 5.3 Delta columns and units
 
@@ -345,7 +371,8 @@ Still open:
 
 - Five numbered sections with eyebrow, headline, description and a section nav.
 - KPI strip: up to 5 tiles; editor visible to staff only; 9-KPI catalog; max 5 enforced; saved per client.
-- Trend chart: per-brand lines with checkboxes and Show competitors; competitors off shows current vs previous.
+- Trend chart: per-brand lines with checkboxes and Show competitors; competitors off shows the client's single
+  year-to-date line with the selected and comparison periods shaded (no second line).
 - Brand table directly under the chart; Position removed; Used as a source % added.
 - One gauge per tracked model with change text and competitor average.
 - Topic matrix with Competitors / Platforms directly above Prompt Performance.
