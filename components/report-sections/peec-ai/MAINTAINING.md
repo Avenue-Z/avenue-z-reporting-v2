@@ -53,26 +53,39 @@ a client **only** through that client's `report_section_config['peec-ai']`:
 - `extraParts`: new part ids the template doesn't have (`[{ "id": "...", "version": 1 }]`).
 - `versions`: pin an existing part to a new version (`{ "<part>": 2 }`).
 - `hidden`: part ids removed from the layout.
-- `order`: the final ordering of the ids above.
+- `order`: the ids that go first, in this order. It is **not** a final ordering of just the ids
+  listed: `resolveSection` (`lib/report-sections/resolve.ts`) places the listed ids first, then
+  every other id in template order. So list **every id from the top of the page down to the last
+  one that has to move**. `order: ["<new-part-id>"]` alone puts the new part above the synopsis.
 
 Apply it to **staging Neon only** until the account lead approves. The production flip is slice 7
 (spec section 4). Slice 1 adds no parts yet, so there is nothing to pin: the compare/deltas
 plumbing is live for every client but only honored on the v2 layout (v1 pages, cache keys and export bodies are unchanged, and the picker only writes `compareRange` when the user changes Compare to).
 
-Staging override shape (`<...>` placeholders are filled in by the slice that adds the part; omit `versions`/`extraParts`/`order` until then). The three `hidden` entries are the removals every v2 layout makes; add
-the v1 part each later slice replaces as that slice lands, and list its replacement in
-`extraParts`/`versions`/`order`:
+Staging override shape. `competitor-visibility` and `competitor-gaps` are the removals every v2
+layout makes. Leave `domains-row` (the sources table) in place until slice 4 ships the URL table,
+and hide it in that slice. Add the v1 part each later slice replaces as that slice lands, and list
+its replacement in `extraParts`/`versions`/`order`. Omit `versions`/`extraParts`/`order` until a
+slice adds a part.
+
+Example: a slice adds `<new-part-id>` (v1) to sit right after the KPI cards, and moves
+`kpi-cards` to v2. The new part is the last id that has to move, so `order` lists everything
+above it too:
 
 ```json
 {
   "peec-ai": {
-    "hidden": ["domains-row", "competitor-visibility", "competitor-gaps"],
-    "versions": { "<part-id>": 2 },
+    "hidden": ["competitor-visibility", "competitor-gaps"],
+    "versions": { "kpi-cards": 2 },
     "extraParts": [{ "id": "<new-part-id>", "version": 1 }],
-    "order": ["<new-part-id>"]
+    "order": ["overview-synopsis", "kpi-cards", "<new-part-id>"]
   }
 }
 ```
+
+That resolves to `overview-synopsis@1 → kpi-cards@2 → <new-part-id>@1 → visibility-chart@1 →
+llm-breakdown@1 → winners-losers@1 → brand-rankings@1 → domains-row@1 → footer@1`. With
+`"order": ["<new-part-id>"]` it would resolve to `<new-part-id>@1 → overview-synopsis@1 → …`.
 
 Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or remove only the v2 entries); do not delete the key, which would also drop any pre-existing override. Edit with the SQL editor on the staging branch
 (see the Neon migrate and seed warnings: do not run `db:seed`, it overwrites `enabled_reports`).
