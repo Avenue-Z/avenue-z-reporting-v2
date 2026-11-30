@@ -7,10 +7,14 @@ import { HoverHint } from '@/components/charts/hover-hint'
 import s from './kit.module.css'
 import f from './frames.module.css'
 
+/** A kit section. Its title is kept with what follows it in the PDF export (data-export-keep-with-next,
+ *  app/export/export-theme.css), so a title never ends a page alone; the live page ignores the attribute. */
 export function SlSection({ title, line, children }: { title?: string; line?: string | null; children: ReactNode }) {
   return (
     <section className={s.section}>
-      {title && (line ? <div className={s.secHead}><h2>{title}</h2><span>{line}</span></div> : <h2>{title}</h2>)}
+      {title && (line
+        ? <div className={s.secHead} data-export-keep-with-next=""><h2>{title}</h2><span>{line}</span></div>
+        : <h2 data-export-keep-with-next="">{title}</h2>)}
       {children}
     </section>
   )
