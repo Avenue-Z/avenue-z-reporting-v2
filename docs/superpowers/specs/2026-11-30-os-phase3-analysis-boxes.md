@@ -163,8 +163,9 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
   today; the box is under the card. **This is the one place the #518 PDF rule (card and box one block, "the box never
   leaves its chart's page", `design/frames.tsx:19-21,37-42`) cannot hold as is**, because the chart's PDF form must
   page between its annotations: title, legend and chart in one block, then each annotation
-  (`trends.tsx:268-292`, layout `'own'` in `parts/kit/trends.layout.ts`). The spec does not choose here: it is an
-  exception that needs my approval, decision D2, with the two ways to handle it.
+  (`trends.tsx:268-292`, layout `'own'` in `parts/kit/trends.layout.ts`). I approved the exception on 2026-11-30
+  (decision D2, option (a)): the box prints after the annotation list as its own block, and when no list prints the
+  item carries `data-export-block`, so chart and box are one block there. `trends.tsx` is not edited.
 - **YTD graphs** (`ytd-kit.tsx`). `kitYtd` already turns each `ChartCard` into an `SlCard` (`:33`); it passes `box` by
   title (Follower Growth to `ytd-followers`, Views to `ytd-views`). `SlCard` then draws the item and makes card and box
   one export block (`frames.tsx:37-42`), inside the graph's existing block (`ytd-review-sheet.tsx:90`). The gap line and
@@ -233,7 +234,7 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
 | 16 | A client unpins a kit part | Its boxes stop rendering; rows kept |
 | 17 | Two staff save the same box | As Insights today: each save is its own row or an in-place draft update (`commentary.ts:82-109`) |
 | 18 | Staff export with drafts only | Box cell hidden in the PDF (`data-export-hide`), no gap |
-| 19 | Long annotation list on a trend graph | Depends on D2: (a) the box may start the next page; (b) it stays with the chart |
+| 19 | Long annotation list on a trend graph | The box prints after the list and may start the next page (D2, approved) |
 | 20 | Prefix contains LIKE characters | Escaped (`queries.ts:300`); the ids are fixed lowercase words and hyphens |
 
 ## 7. Tests (written before the code)
@@ -269,19 +270,19 @@ Server render (the existing render test setup of `trends-kit.test.tsx`, `ytd-kit
 
 Export (the export test setup of `export-annotations.test.tsx` and `commentary-export.test.tsx`):
 
-16. PDF of a kit month: approved box text printed under its chart; drafts never printed; trend box after the
-    annotation list.
+16. PDF of a kit month: approved box text printed under its chart; drafts never printed; a trend box after the
+    annotation list, and in one `data-export-block` with the chart when no list prints (D2).
 
 Proof before merge: the Renaissance proof (its pages render byte-identical) and the department snapshot check, as for
 any change on its path.
 
-## 8. Decisions for Thomas
+## 8. Decisions (all four decided 2026-11-30, each as recommended)
 
-- **D1. Charts only, or tiles and posts too?** #539 says "every chart". I read that as the graphs and the KPI rings
+- **D1. Charts only, or tiles and posts too? Decided: charts only.** #539 says "every chart". I read that as the graphs and the KPI rings
   (24 boxes). Social Listening also puts a box under its tiles and posts (`boxes.ts:9-12`, `b-kpis`, `b-posts`). My
   recommendation: charts only; the top Insights box already speaks to the tiles. Adding tiles and posts later is new
   ids, no migration.
-- **D2. Trend graph box in the PDF: an exception to #518's rule, needs my yes.** (a) The box prints after the
+- **D2. Trend graph box in the PDF: an exception to #518's rule. Decided: option (a).** (a) The box prints after the
   annotation list, as on screen, as its own block; when the chart prints no annotation list the item carries
   `data-export-block`, so chart and box are one block and the rule holds there. "Prints no list" is the PDF form's own
   test, computed on the server from the graph element's props: no annotation passes `isClientVisible`, or the series
@@ -290,6 +291,6 @@ any change on its path.
   `parts/follower-graph.tsx:67-70`). No file on Renaissance's path changes. (b) The rule holds everywhere: the box
   prints inside the chart's block, before the annotations, so the PDF order differs from the screen, and `trends.tsx`
   (on Renaissance's path) gets an optional prop that is absent everywhere else, proven byte-identical by its goldens.
-  I lean to (a), but it breaks an approved rule, so it is a decision, not a default.
-- **D3. KPI Check-In: a box per platform card (recommended, 5) or one under the whole block?**
-- **D4. AEO Informed Social tab:** out of scope here (it has its own section, `index.tsx:128-145`). Confirm.
+  I chose (a).
+- **D3. KPI Check-In: a box per platform card, or one under the whole block? Decided: one per platform card (5).**
+- **D4. AEO Informed Social tab: decided out of scope** (it has its own section, `index.tsx:128-145`).
