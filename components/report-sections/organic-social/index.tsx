@@ -203,9 +203,14 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   if (locked?.month && locked.outcome === 'replaced' && locked.hiddenMonthAttempt) {
     logHiddenMonthAttempt(rctx.clientSlug, rctx.dateRange, locked.month.dateRange)
   }
-  const pctx: OrganicSocialCtx = locked?.month
+  const served: OrganicSocialCtx = locked?.month
     ? { ...rctx, dateRange: locked.month.dateRange, compareRange: locked.month.compareRange }
     : rctx
+  // #539 (spec 2026-11-30 section 4.2): on a kit month, Overview and the platform tabs hand their parts the real viewer for
+  // the analysis box under each chart. Never on the Influencer tab, and never on an old-look month.
+  const pctx: OrganicSocialCtx = kit && rctx.view === null
+    ? { ...served, chartBoxes: { role, email: previewing ? null : (email ?? null), preview: previewing } }
+    : served
   const resolved = resolveSection(template, override).map((r) => ({ ...r, version: drawnVersion(r.id, r.version, kit) }))
   const parts = resolved.map((r) => {
     const impl = lookup(ORGANIC_SOCIAL_PARTS, r.id, r.version)
