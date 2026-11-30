@@ -7,7 +7,7 @@ export const brandRankingsV1: PartImpl<PeecCtx> = {
   published: true,
   defaultLabel: 'Brand Rankings',
   render: (ctx) => {
-    const { data, Rankings } = ctx
-    return <Rankings rankings={data.brandRankings} />
+    const { data, Rankings, showDeltas } = ctx
+    return <Rankings rankings={data.brandRankings} showDeltas={showDeltas} />
   },
 }
