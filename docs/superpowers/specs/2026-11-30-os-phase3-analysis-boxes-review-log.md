@@ -20,3 +20,17 @@ behaviour; a test for every output.
 | 8 | MINOR | D2's annotation count left out team notes | Folded into the D2 edit (MAJOR 2) |
 | 9 | MINOR | `exporting` could be passed to the parts instead of `data-export-hide` | For the plan: weigh it; `data-export-hide` stays the default |
 | 10 | MINOR | X's null return is at `parts/ytd-review-sheet.tsx:27`, not `:26` | For the plan: fix the cite |
+
+## Round 2 (2026-11-30, one fresh subagent, changed lines only)
+
+2 MAJOR, 4 MINOR. Both MAJORs had exactly one fix and no choice in it, so they were fixed with targeted edits under the
+round 2 exception and reported to me. No round 3.
+
+| # | Sev | Finding | Outcome |
+|---|---|---|---|
+| 1 | MAJOR | The YTD `@1` fallback gets no box map; its blocks have no column wrapper | Fixed: `KitYtdV1Section` fetches its two boxes itself (4.3a); the subgrid chain starts at the block in `@1` (4.4) |
+| 2 | MAJOR | D2(a) never said what decides "one block with the chart" | Fixed: the PDF form's own test (`isClientVisible`, empty series, `trends.tsx:269,291`), computed on the server; no block attribute when a list prints |
+| 3 | MINOR | Test 16 asserts option (a) only | For the plan: test 16 follows D2 |
+| 4 | MINOR | YTD subgrid rows for the gap line and notes panel, and the classes on column and block, are unstated; one-box row untested | For the plan |
+| 5 | MINOR | `ytd-kit.tsx:62` cited for the wrapped section's props (should be `ytd-review-sheet.tsx:25`); bars choice is at `:92-94` not `:80-81` | For the plan: fix the cites |
+| 6 | MINOR | `redrawnSectionsWithBoxes` ids: short ids with the tab from `ctx.channel`, or full ids? | For the plan: short ids, tab from the ctx (null is `overview`) |

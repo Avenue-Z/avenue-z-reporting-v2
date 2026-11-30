@@ -146,7 +146,9 @@ So a new helper, `redrawnSectionsWithBoxes(ids, redraw)` in a new file `parts/ki
 return redraw(node, boxes) }`, once per section and kept, exactly as `kit-swap.tsx:30-41` does (so React never remounts
 the block). `boxes` is a map from box id to `{ node, clientHas }` (absent for a box with nothing to draw). The three
 walkers stay synchronous and take that map as a second argument. `kit-swap.tsx`, `tiles-kit.tsx` and `posts-kit.tsx`
-are not edited.
+are not edited. The YTD no-sheet fallback is reached from inside the walk, not through that helper
+(`parts/ytd-kit.tsx:43,62-64`), so `KitYtdV1Section` fetches the same two YTD boxes itself from its `props.ctx`, in
+parallel with `YtdReviewSection`, and hands the map to `kitYtdBlock`.
 
 ### 4.4 Where each box sits (outputs)
 
@@ -171,7 +173,8 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
   row (`ytd-review-sheet.tsx:72`) and **can differ in height**: each picks a line, bars or "No data" on its own point
   count (`ytd-review-sheet.tsx:80-81,92-94`). So the kit form lines them up the way `.pair` does for Social Listening
   (`design/frames.module.css:9-13`): subgrid rows carried from the row through each column, its export block and the
-  `SlCard` item, so the two cards share one height and the two boxes start on one line, whatever the chart or the
+  `SlCard` item (in `@1` the export blocks sit straight in the row, `parts/ytd-review.tsx:53-54`, so there the chain
+  starts at the block), so the two cards share one height and the two boxes start on one line, whatever the chart or the
   text length. The walk adds a class to the row's grid element; the CSS is in a new module (`frames.module.css` is
   not edited). A row where only one graph has a box keeps its card aligned; the other column's box row is empty.
 - **KPI Check-In** (`kpi-kit.tsx`). Inside each platform's block (`kpi-check-in.tsx:96`, keyed by channel), after the
@@ -279,8 +282,10 @@ any change on its path.
   recommendation: charts only; the top Insights box already speaks to the tiles. Adding tiles and posts later is new
   ids, no migration.
 - **D2. Trend graph box in the PDF: an exception to #518's rule, needs my yes.** (a) The box prints after the
-  annotation list, as on screen, as its own block; when the chart prints no annotations the item is one block with the
-  chart, so the rule holds there. With annotations it can start a new page after the list (2 picked peaks on
+  annotation list, as on screen, as its own block; when the chart prints no annotation list the item carries
+  `data-export-block`, so chart and box are one block and the rule holds there. "Prints no list" is the PDF form's own
+  test, computed on the server from the graph element's props: no annotation passes `isClientVisible`, or the series
+  is empty (`trends.tsx:269,291`). With a list the item carries no block attribute, so the `'own'` paging is kept. With annotations it can start a new page after the list (2 picked peaks on
   followers, 3 on engagements, `lib/organic-social/annotations.ts:122`, plus any team notes `withNotes` merges in,
   `parts/follower-graph.tsx:67-70`). No file on Renaissance's path changes. (b) The rule holds everywhere: the box
   prints inside the chart's block, before the annotations, so the PDF order differs from the screen, and `trends.tsx`
