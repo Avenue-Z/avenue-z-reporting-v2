@@ -4,6 +4,9 @@
    one height and the two boxes start on one line. Rows: card, box, then the gap line and the notes panel (@2). Added only
    when a box exists, so a row without one keeps today's markup. A new module, so frames.module.css is not edited. */
 
+/* The row itself (Tailwind's two-column grid): each card fills the row it shares with the other. */
+.ytdRow { align-items: stretch; }
+
 /* @2's column (space-y-2): its four rows come from the row. Tailwind's spacing margins would push the rows apart. */
 .ytdCol { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 8px; }
 .ytdCol > * { margin-block: 0; }
@@ -12,8 +15,9 @@
 .ytdBlock { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
 .ytdBlock > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
 
-/* A graph's export block without a box (the other graph has one): the card fills the shared card row. */
-.ytdBlockAlone { display: grid; }
+/* A graph's export block without a box (the other graph has one): the card fills the shared card row, and the box row
+   beside the other card's box stays empty, so the gap line and the notes below stay level across the row. */
+.ytdBlockAlone { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
 
 /* In the PDF, SlCard's own box cell around a box a client would see nothing in is dropped too, so no gap is left
    (the inner cell carries data-export-hide, design/chart-box.tsx). */
