@@ -54,6 +54,7 @@ export default defineConfig({
       'lib/salesforce/leads.orchestration.test.ts',
       'lib/salesforce/base.timeout.test.ts',
       'lib/supermetrics/client.{retry,reason}.test.ts',
+      'lib/supermetrics/discovery.reason.test.ts',
       'lib/linkedin/kpis.dash.test.ts',
       'lib/auth/jwt-callback.test.ts',
       'lib/auth/service-cookie-marker.test.ts',
