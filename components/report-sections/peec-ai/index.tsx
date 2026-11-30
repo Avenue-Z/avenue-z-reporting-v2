@@ -8,7 +8,7 @@ import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource, aiSourceModel } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import type { AEOModel } from '@/lib/peec/models'
-import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
+import { getClientBySlug } from '@/lib/db/queries'
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
@@ -24,6 +24,7 @@ import type { SectionOverride } from '@/lib/report-sections/types'
 import { V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent } from './v2/sections'
 import { overviewCompare, type AeoCompare } from './v2/compare'
 import { OverviewBody } from './v2/overview-body'
+import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
@@ -110,10 +111,8 @@ export async function PeecAIReport({
 }: { clientSlug?: string; dateRange?: string; models?: AEOModel[] | null; audience: ReportAudience; compareRange?: string | null; deltas?: string | null }) {
   const config = clientSlug ? await getClientBySlug(clientSlug) : null
   // Template + override first: whether the layout is v2 decides which compare window the fetchers use.
-  const dbTemplate = await getSectionTemplate('peec-ai')
-  const template = dbTemplate ?? PEEC_TEMPLATE
-  const override = config?.reportSectionConfig?.['peec-ai']
-  const { compare, showDeltas, fetchMode } = overviewCompare(isV2Layout(resolveSection(template, override), V2_PART_SECTIONS), compareRange, deltas)
+  const { template, override, isV2 } = await resolveAeoOverviewLayout(config)
+  const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
   const peecConfigured = !!config?.peecCustomerProjectId
   const profoundConfigured = !!config?.profoundCategoryId
 

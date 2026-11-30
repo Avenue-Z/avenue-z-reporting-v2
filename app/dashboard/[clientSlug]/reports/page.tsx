@@ -28,6 +28,7 @@ import { ReportGeneratorReport } from '@/components/report-sections/report-gener
 import { RequestAReportReport } from '@/components/report-sections/request-a-report'
 import type { SummaryPeriod } from '@/components/report-sections/ai-summaries/period-selector'
 import { GA4DatePicker } from '@/components/report-sections/ga4/date-picker'
+import { resolveAeoOverviewLayout } from '@/components/report-sections/peec-ai/v2/layout'
 import { ModelFilter } from '@/components/report-sections/peec-ai/model-filter'
 import type { ReportSlug } from '@/lib/db/schema'
 import type { DashChannel } from '@/lib/organic-social/metrics'
@@ -267,6 +268,10 @@ export default async function ReportPage({
     redirect(`/dashboard/${clientSlug}/reports?${sp.toString()}`)
   }
 
+  // The v2 compare options (the default Previous Period label, an explicit No Comparison) are for a v2 AEO Overview
+  // only: a v1 client's header stays exactly as it was (PR 532 review, finding 2).
+  const aeoOverviewV2 = activeSection === 'peec-ai' && !subsection && (await resolveAeoOverviewLayout(client)).isV2
+
   // The Export PDF stamp states a period only where the page range applies, which is exactly where
   // the header below shows a date picker: Executive Overview, Pacing etc. keep their own window, so a
   // ?dateRange carried over in the URL must not be stamped on them. Mirrors the picker conditions;
@@ -289,9 +294,9 @@ export default async function ReportPage({
             period of equal length. */}
         {activeSection === 'peec-ai' && (!subsection || AEO_SUBSECTION_NAMES[subsection]) && (
           <Suspense fallback={null}>
-            {subsection
-              ? <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />
-              : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} defaultCompare="previous_period" explicitNone />}
+            {aeoOverviewV2
+              ? <GA4DatePicker dateRange={dateRange} compareRange={compareRange} defaultCompare="previous_period" explicitNone />
+              : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />}
           </Suspense>
         )}
         {activeSection === 'paid-media' && (
