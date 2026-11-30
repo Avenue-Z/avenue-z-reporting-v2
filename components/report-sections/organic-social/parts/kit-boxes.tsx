@@ -8,8 +8,9 @@ import type { OrganicSocialCtx } from '../ctx'
 import { chartBoxesFor, type ChartBoxes } from './chart-box'
 import type { KitFor, Section } from './kit-swap'
 
+/** `kinds` may depend on the section, so a section reads (and on a failed read logs) only its own boxes. */
 export function redrawnSectionsWithBoxes<P>(
-  kinds: readonly ChartKind[],
+  kinds: readonly ChartKind[] | ((section: Section) => readonly ChartKind[]),
   ctxOf: (props: P) => OrganicSocialCtx,
   redraw: (node: ReactNode, boxes: ChartBoxes) => ReactNode,
 ): { kitSectionFor: (section: Section) => Section; kitFor: KitFor } {
@@ -17,8 +18,9 @@ export function redrawnSectionsWithBoxes<P>(
   function kitSectionFor(section: Section): Section {
     let kitted = made.get(section)
     if (!kitted) {
+      const own = typeof kinds === 'function' ? kinds(section) : kinds
       kitted = async (props: never) => {
-        const [node, boxes] = await Promise.all([section(props), chartBoxesFor(ctxOf(props as P), kinds)])
+        const [node, boxes] = await Promise.all([section(props), chartBoxesFor(ctxOf(props as P), own)])
         return redraw(node, boxes)
       }
       made.set(section, kitted)

@@ -332,6 +332,12 @@ describe('the analysis box under each kit YTD graph', () => {
     expect(c.querySelector(`.${cb.ytdCol}`)).toBeNull()
   })
 
+  test('the @1 fallback reads its boxes once: the outer read is handed down, not repeated', async () => {
+    CASES[1][2]()
+    await kitDraw({ ...SEPT, ...STAFF })
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledTimes(1)
+  })
+
   test('a line beside bars: both cards keep their boxes and the alignment classes', async () => {
     getClientBySlug.mockResolvedValue(client(ENTRY))
     readYtdTab.mockResolvedValue(sheet((i) => (i < 9 ? String(1000 + 37 * i) : ''), (i) => (i === 8 ? '450' : '')))

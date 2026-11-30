@@ -15,7 +15,7 @@ import { ChartItem } from '../design/chart-box'
 import { FollowerGraph } from '../follower-graph'
 import { EngagementTrend } from '../trends'
 import type { OrganicSocialCtx } from '../ctx'
-import { followerGraphV2 } from './follower-graph'
+import { FollowerSectionV2, followerGraphV2 } from './follower-graph'
 import { engagementTrendV1, engagementTrendV2 } from './engagement-trend'
 import { kitOf } from './kit-swap'
 import { redrawnSectionsWithBoxes } from './kit-boxes'
@@ -46,10 +46,13 @@ function withBox(card: ReactNode, box: ChartBox | undefined, graph: { series: Tr
   return <ChartItem card={card} box={box} block={!printsList} />
 }
 
-/** The kit form of a section: the same section and the tab's two trend boxes, awaited together; its graph drawn by
- *  asKitChart, made once per section (kit-boxes.tsx). Works on the section the old render holds, so engagement-trend@1's
- *  unexported section needs no change to its file. A trend section takes the ctx itself as its props. */
-export const { kitSectionFor, kitFor } = redrawnSectionsWithBoxes(['followers', 'engagements'], (p: OrganicSocialCtx) => p, asKitChart)
+/** The kit form of a section: the same section and its own trend box (the follower section the followers box, every other
+ *  trend section the engagements box), awaited together; its graph drawn by asKitChart, made once per section
+ *  (kit-boxes.tsx). Works on the section the old render holds, so engagement-trend@1's unexported section needs no change
+ *  to its file. A trend section takes the ctx itself as its props. */
+export const { kitSectionFor, kitFor } = redrawnSectionsWithBoxes(
+  (section) => (section === (FollowerSectionV2 as unknown) ? ['followers'] : ['engagements']), (p: OrganicSocialCtx) => p, asKitChart,
+)
 
 /** The Follower Growth Graph (followers gained per day, annotated) in a kit card. */
 export const followerGraphV3 = kitOf(followerGraphV2, 3, kitFor)

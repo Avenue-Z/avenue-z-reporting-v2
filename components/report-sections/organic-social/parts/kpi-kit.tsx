@@ -10,7 +10,7 @@ import { Fragment, cloneElement, isValidElement, type ReactElement, type ReactNo
 import { CHANNELS, type DashChannel } from '@/lib/organic-social/metrics'
 import type { ChartKind } from '@/lib/organic-social/chart-boxes'
 import kit from '../design/kit.module.css'
-import { ChartBoxCell } from '../design/chart-box'
+import { ChartItem } from '../design/chart-box'
 import type { OrganicSocialCtx } from '../ctx'
 import { kpiCheckInV1 } from './kpi-check-in'
 import { PrintAsClient } from './print-as-client'
@@ -43,11 +43,16 @@ function kitKpi(node: ReactNode, boxes: ChartBoxes): ReactNode {
     const kids = p.children as ReactNode
     const kind = el.type === 'div' && 'data-export-block' in p && el.key !== null ? KIND_OF[el.key as DashChannel] : undefined
     const box = kind ? boxes[kind] : undefined
-    const cell = box ? [<ChartBoxCell key="analysis-box" box={box} />] : []
-    if (kids === undefined) return swapped || cell.length ? cloneElement(el, swapped, ...cell) : el
-    const walked = Array.isArray(kids) ? kids.map((k) => kitKpi(k, boxes)) : [kitKpi(kids, boxes)]
-    return cell.length ? cloneElement(el, swapped, ...walked, ...cell)
-      : Array.isArray(kids) ? cloneElement(el, swapped, ...walked) : cloneElement(el, swapped, walked[0])
+    if (kids === undefined) return swapped ? cloneElement(el, swapped) : el
+    if (!Array.isArray(kids)) return cloneElement(el, swapped, kitKpi(kids, boxes))
+    const walked = kids.map((k) => kitKpi(k, boxes))
+    if (!box) return cloneElement(el, swapped, ...walked)
+    // The card and its box as one item (frames.module.css .item: 12px apart, and a box hidden in the PDF leaves no gap),
+    // in the card's place: the block is space-y-6, which spaces every child but the last, so the card stays last in it.
+    const at = kids.findIndex((k) => isValidElement(k) && (k as El).props.className === OLD_CARD)
+    if (at === -1) return cloneElement(el, swapped, ...walked)
+    walked[at] = <ChartItem key="analysis-item" card={walked[at]} box={box} block={false} />
+    return cloneElement(el, swapped, ...walked)
   }
   return el
 }

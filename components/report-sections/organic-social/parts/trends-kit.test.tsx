@@ -274,6 +274,19 @@ describe('the analysis box under each kit trend graph', () => {
     expect(cell.hasAttribute('data-export-hide')).toBe(false)
   })
 
+  test('a failed box read logs one line per graph, for its own box only (not twice)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { getCommentaryForViewPrefix } = await import('@/lib/db/queries')
+    vi.mocked(getCommentaryForViewPrefix).mockRejectedValueOnce(new Error('db down')).mockRejectedValueOnce(new Error('db down'))
+    await kitDraw(followerGraphV3, { ...AUG, ...STAFF_BOXES })
+    await kitDraw(engagementTrendV3, { ...AUG, ...STAFF_BOXES })
+    expect(err.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('chart box read failed'))).toEqual([
+      '[organic-social] chart box read failed slug=fixture-client box=instagram:followers',
+      '[organic-social] chart box read failed slug=fixture-client box=instagram:engagements',
+    ])
+    err.mockRestore()
+  })
+
   test('a failed graph request: the old fallback card alone, no box', async () => {
     vi.mocked(getFollowerGraph).mockRejectedValueOnce(new Error('boom'))
     const old = draw(await FollowerSectionV2(AUG), false).innerHTML

@@ -19,6 +19,11 @@
    beside the other card's box stays empty, so the gap line and the notes below stay level across the row. */
 .ytdBlockAlone { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
 
-/* In the PDF, SlCard's own box cell around a box a client would see nothing in is dropped too, so no gap is left
-   (the inner cell carries data-export-hide, design/chart-box.tsx). */
-:global(.export-theme) .ytdBlock div:has(> [data-export-hide]) { display: none; }
+/* In the PDF the row is never lined up (each card is its own block), so every subgrid above goes back to a plain stack:
+   the column as space-y-2 drew it (8px), the item as frames.module.css .item draws it (12px). A box a client would see
+   nothing in is hidden there (data-export-hide, design/chart-box.tsx), and with it SlCard's own cell around it, so it takes
+   no space, not even a gutter. */
+:global(.export-theme) .ytdCol { display: flex; flex-direction: column; gap: 8px; grid-row: auto; }
+:global(.export-theme) .ytdBlock, :global(.export-theme) .ytdBlockAlone { display: block; grid-row: auto; }
+:global(.export-theme) .ytdBlock > div { display: flex; flex-direction: column; gap: 12px; grid-row: auto; }
+:global(.export-theme) .ytdBlock > div > div:has(> [data-export-hide]) { display: none; }

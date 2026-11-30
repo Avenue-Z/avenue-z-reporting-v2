@@ -23,7 +23,7 @@ import { YtdReviewSection } from './ytd-review'
 import { ytdReviewV2 } from './ytd-review-sheet'
 import { kitOf } from './kit-swap'
 import { redrawnSectionsWithBoxes } from './kit-boxes'
-import { chartBoxesFor, type ChartBoxes } from './chart-box'
+import type { ChartBoxes } from './chart-box'
 
 type El = ReactElement<Record<string, unknown>>
 
@@ -65,7 +65,7 @@ function kitYtd(node: ReactNode, boxes: ChartBoxes): ReactNode {
     return <CountColumns key={key} aria={`${y.label ?? y.key} by month`}
       points={data.map((d) => ({ label: String(d[xKey]), value: d[y.key] == null ? null : Number(d[y.key]) }))} />
   }
-  if (el.type === YtdReviewSection) return <KitYtdV1Section key={key} {...(p as { ctx: OrganicSocialCtx })} />
+  if (el.type === YtdReviewSection) return <KitYtdV1Section key={key} ctx={(p as { ctx: OrganicSocialCtx }).ctx} boxes={boxes} />
   // The notes panel's controls take the kit's pill, buttons and fields (round 3); what it shows and does is the same.
   if (el.type === YtdNotesPanel) return cloneElement(el, { look: 'kit' })
   if (typeof el.type === 'string' || el.type === Fragment) {
@@ -94,10 +94,9 @@ function kitYtdBlock(node: ReactNode, boxes: ChartBoxes): ReactNode {
 }
 
 /** @1's section (the no-sheet fallback) in kit form. It is reached from inside the walk, not through the section swap, so
- *  it reads its own two boxes, alongside the section (review round 2 of the spec). */
-async function KitYtdV1Section(props: { ctx: OrganicSocialCtx }) {
-  const [node, boxes] = await Promise.all([YtdReviewSection(props), chartBoxesFor(props.ctx, KINDS)])
-  return kitYtdBlock(node, boxes)
+ *  the walk hands it the two boxes the outer section already read (one read, and one log line per box on a failure). */
+async function KitYtdV1Section({ ctx, boxes }: { ctx: OrganicSocialCtx; boxes: ChartBoxes }) {
+  return kitYtdBlock(await YtdReviewSection({ ctx }), boxes)
 }
 
 /** Each section's kit form, made once per section (kit-boxes.tsx), so a re-render never remounts the block. The YTD

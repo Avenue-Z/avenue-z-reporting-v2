@@ -24,6 +24,7 @@ import { kpiCheckInV1 } from './kpi-check-in'
 import { kpiCheckInV2 } from './kpi-kit'
 import { expectSameValues, visibleValues } from './version-parity'
 import kit from '../design/kit.module.css'
+import f from '../design/frames.module.css'
 
 // Made-up sheet id and numbers only, as kpi-check-in.test.tsx.
 const ID = 'TESTSHEETID_abcdefghij0123'
@@ -229,6 +230,19 @@ describe('the analysis box under each kit KPI Check-In card', () => {
       expect(card.contains(b)).toBe(false)
     }
     expect(getCommentaryForViewPrefix).toHaveBeenCalledWith('c1', 'organic-social:chart:overview:')
+  })
+
+  test('the card and its box are one item (12px apart, a hidden box leaves no gap), the last thing in the platform block', async () => {
+    readYtdTab.mockResolvedValue(GRID)
+    const c = await kitDraw(STAFF)
+    for (const b of c.querySelectorAll('[data-box]')) {
+      const item = b.closest(`.${f.item}`)!
+      expect(item).not.toBeNull()
+      expect(item.firstElementChild!.classList.contains(kit.card)).toBe(true)
+      expect(item.lastElementChild!.className).toBe(f.box)
+      // The block is Tailwind's space-y-6, which spaces every child but the last: the item, not the card, is last.
+      expect(item.parentElement!.lastElementChild).toBe(item)
+    }
   })
 
   test('a staff PDF prints the client view: its boxes too, hidden when the client has nothing, shown when it has', async () => {

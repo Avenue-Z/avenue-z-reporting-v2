@@ -26,6 +26,16 @@ describe('redrawnSectionsWithBoxes', () => {
     expect(kitFor('div')).toBeUndefined()
   })
 
+  test('the kinds can depend on the section, so each section reads only its own boxes', async () => {
+    boxes.calls = []
+    const a = async () => 'a', b = async () => 'b'
+    const { kitSectionFor } = redrawnSectionsWithBoxes((s) => (s === a ? ['followers'] : ['engagements']), (p: OrganicSocialCtx) => p, (n) => n)
+    void kitSectionFor(a)(CTX as never); void kitSectionFor(b)(CTX as never)
+    await Promise.resolve()
+    expect(boxes.calls.map((c) => c.kinds)).toEqual([['followers'], ['engagements']])
+    boxes.resolve!({})
+  })
+
   test('the old section and the box read start together; redraw gets the node and the boxes', async () => {
     boxes.calls = []
     let sectionResolve: (v: ReactNode) => void = () => {}
