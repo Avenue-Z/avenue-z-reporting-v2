@@ -70,7 +70,7 @@ config, so the list below is by part, then by tab.
 (All `parts/` paths are under `components/report-sections/organic-social/`.)
 
 - X has no YTD graphs: the YTD sections return null on a channel with no standard outline rows
-  (`parts/ytd-review-sheet.tsx:26`, `parts/ytd-review.tsx:22`), and X has none (`lib/organic-social/outline-layout.ts`,
+  (`parts/ytd-review-sheet.tsx:27`, `parts/ytd-review.tsx:22`), and X has none (`lib/organic-social/outline-layout.ts`,
   `STANDARD` lists Instagram, Facebook, LinkedIn and TikTok only).
 - Not charts, so no box (decision D1): the tiles (`platform-headlines@4/5/6`, `engagement-breakdown@2`,
   `parts/tiles-kit.tsx:38-45`) and the post cards (`top-content@4/5`, `parts/posts-kit.tsx:54-56`).
@@ -138,7 +138,7 @@ Every kit redraw today is a synchronous walk of the node the old section returne
 `async (props) => redraw(await section(props))` (`parts/kit-swap.tsx:30-41`), used by `asKitChart`
 (`parts/trends-kit.tsx:19,32`), `kitYtdBlock` (`parts/ytd-kit.tsx:56,67`) and `kitKpiBlock` (`parts/kpi-kit.tsx:40,47`).
 The section's props carry the ctx: the trend sections take the ctx itself (`parts/follower-graph.tsx:56`,
-`parts/engagement-trend.tsx:40`), the YTD and KPI sections take `{ ctx }` (`parts/ytd-kit.tsx:62`,
+`parts/engagement-trend.tsx:40`), the YTD and KPI sections take `{ ctx }` (`parts/ytd-review-sheet.tsx:25`,
 `parts/kpi-check-in.tsx:42`).
 
 So a new helper, `redrawnSectionsWithBoxes(ids, redraw)` in a new file `parts/kit-boxes.tsx`, makes each kit section
@@ -172,7 +172,7 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
   the YTD notes panel stay where they are, after the block (`ytd-review-sheet.tsx:97-98`). The same applies to the
   no-sheet fallback, `@1`, which `kitYtd` already redraws (`ytd-kit.tsx:43,62-64`). The two cards sit in a two-column
   row (`ytd-review-sheet.tsx:72`) and **can differ in height**: each picks a line, bars or "No data" on its own point
-  count (`ytd-review-sheet.tsx:80-81,92-94`). So the kit form lines them up the way `.pair` does for Social Listening
+  count (`ytd-review-sheet.tsx:92-94`). So the kit form lines them up the way `.pair` does for Social Listening
   (`design/frames.module.css:9-13`): subgrid rows carried from the row through each column, its export block and the
   `SlCard` item (in `@1` the export blocks sit straight in the row, `parts/ytd-review.tsx:53-54`, so there the chain
   starts at the block), so the two cards share one height and the two boxes start on one line, whatever the chart or the
