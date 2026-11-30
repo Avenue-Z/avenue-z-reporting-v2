@@ -53,7 +53,8 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks() }
 
 describe('chartBoxesFor', () => {
   test('no chartBoxes in the ctx (any old-look month): no boxes and no read', async () => {
-    const { chartBoxes: _, ...plain } = ctx({})
+    const plain = ctx({})
+    delete plain.chartBoxes
     expect(await chartBoxesFor(plain, ['followers', 'engagements'])).toEqual({})
     expect(db.prefixes).toEqual([])
   })

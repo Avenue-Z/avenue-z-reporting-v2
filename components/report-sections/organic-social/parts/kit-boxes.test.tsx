@@ -29,7 +29,7 @@ describe('redrawnSectionsWithBoxes', () => {
   test('the old section and the box read start together; redraw gets the node and the boxes', async () => {
     boxes.calls = []
     let sectionResolve: (v: ReactNode) => void = () => {}
-    const section = vi.fn((_p: { ctx: OrganicSocialCtx }) => new Promise<ReactNode>((r) => { sectionResolve = r }))
+    const section = vi.fn<(p: { ctx: OrganicSocialCtx }) => Promise<ReactNode>>(() => new Promise<ReactNode>((r) => { sectionResolve = r }))
     const redraw = vi.fn((node: ReactNode, b: unknown) => ({ node, b }) as unknown as ReactNode)
     const { kitSectionFor } = redrawnSectionsWithBoxes(['ytd-followers', 'ytd-views'], (p: { ctx: OrganicSocialCtx }) => p.ctx, redraw)
     const out = kitSectionFor(section as never)({ ctx: CTX } as never)
