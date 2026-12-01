@@ -142,7 +142,12 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
     expect(CHART_BOX_IDS).toHaveLength(26)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
-    // Informed Social, 27 Social Listening boxes.
-    expect(keys.length - boxKeys.length).toBe(47)
+    // Informed Social, 27 Social Listening boxes. Then the 15 AEO Informed Social graph boxes (feedback 2026-12-01), under their own
+    // prefix, so none of them starts with the chart box prefix.
+    const { AEO_BOX_IDS, AEO_BOX_PREFIX } = await import('@/lib/organic-social/aeo-tab/boxes')
+    const aeoBoxKeys = keys.filter((k) => k.startsWith(AEO_BOX_PREFIX))
+    expect(aeoBoxKeys).toHaveLength(AEO_BOX_IDS.length)
+    expect(AEO_BOX_IDS).toHaveLength(15)
+    expect(keys.length - boxKeys.length - aeoBoxKeys.length).toBe(47)
   })
 })

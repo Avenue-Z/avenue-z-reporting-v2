@@ -1,6 +1,7 @@
 import { CHANNELS, CHANNEL_LABEL, type DashChannel } from '@/lib/organic-social/metrics'
 import { SL_BOX_IDS, SL_BOX_SECTION, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import { CHART_BOX_IDS, CHART_BOX_LABEL, chartBoxViewKey, type ChartBoxId } from '@/lib/organic-social/chart-boxes'
+import { AEO_BOX_IDS, AEO_BOX_LABEL, aeoBoxViewKey, type AeoBoxId } from '@/lib/organic-social/aeo-tab/boxes'
 
 /** Per-channel Organic Social commentary key, e.g. 'organic-social:instagram'. The Overview
  *  (all channels) keeps the bare 'organic-social' key; each platform subpage gets its own. */
@@ -20,6 +21,10 @@ export type SocialListeningViewKey = `organic-social:social-listening:${SlBoxId}
  *  'organic-social:chart:instagram:followers'. The ids are the fixed list in lib/organic-social/chart-boxes.ts. */
 export type ChartBoxViewKey = `organic-social:chart:${ChartBoxId}`
 
+/** One analysis box under an AEO Informed Social graph, per range (feedback 2026-12-01, spec 2026-12-01 section 4.5), e.g.
+ *  'organic-social:aeo-informed:chart:ytd:citations-linkedin'. The ids are the fixed list in lib/organic-social/aeo-tab/boxes.ts. */
+export type AeoBoxViewKey = `organic-social:aeo-informed:chart:${AeoBoxId}`
+
 /** Canonical identity for an in-scope commentary view. Stable across the four
  *  report route files, which address the same report under inconsistent
  *  (slug, subsection) coordinates. */
@@ -37,6 +42,7 @@ export type CommentaryViewKey =
   | 'organic-social:aeo-informed'
   | SocialListeningViewKey
   | ChartBoxViewKey
+  | AeoBoxViewKey
 
 /** The commentary key for a single Organic Social platform subpage. */
 export function orgSocialChannelViewKey(channel: DashChannel): OrgSocialChannelViewKey {
@@ -122,6 +128,11 @@ const CHART_BOX_VIEWS = Object.fromEntries(
   CHART_BOX_IDS.map((id) => [chartBoxViewKey(id), { label: `Organic Social, ${CHART_BOX_LABEL[id]}`, owner: 'Jasmine / Kyleah' }]),
 ) as Record<ChartBoxViewKey, { label: string; owner: string }>
 
+/** The AEO Informed Social graph boxes: one entry per box, the Organic Social owner, no Recommendations keys. */
+const AEO_BOX_VIEWS = Object.fromEntries(
+  AEO_BOX_IDS.map((id) => [aeoBoxViewKey(id), { label: AEO_BOX_LABEL[id], owner: 'Jasmine / Kyleah' }]),
+) as Record<AeoBoxViewKey, { label: string; owner: string }>
+
 /** Display label + service owner per view (owners per the PRD). */
 export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner: string }> = {
   'peec-ai': { label: 'AEO Overview', owner: 'Melena' },
@@ -142,6 +153,8 @@ export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner:
   ...SOCIAL_LISTENING_VIEWS,
   // The analysis box under each design kit chart (#539, spec 2026-11-30 section 4.1).
   ...CHART_BOX_VIEWS,
+  // The analysis box under each AEO Informed Social graph, per range (feedback 2026-12-01).
+  ...AEO_BOX_VIEWS,
 }
 
 /** Runtime guard: is this string one of the canonical view keys? Used to reject
