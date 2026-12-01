@@ -63,3 +63,14 @@ Inline execution, test first, one commit per task, push after each.
 
 `tsc`, full suite, `check:rsc`, ESLint on changed files. Then PR to `dev`, self-review comment, `self-reviewed` label.
 Local look on dev data before staging, per the standing rule.
+
+## Review round 2 minors, handled here
+
+- R2-1 (Task 5): `section.tsx` computes `upcoming = previewing && upcomingClientEntry(rows, month, clientMonths, cfg, clock)`
+  and ORs it with `clientMonthEntry` for `approvedBoxes`, and with `hasOwnEntry(...)` for the carried check;
+  `hasOwnEntry`'s signature is unchanged. `cfg` = `client.dashSocialConfig?.reportingMonths`, as `monthly.tsx:92` reads it.
+- R2-2 (Task 5 test): clock 2026-12-01, a November brand workbook and a November approved box. Assert the box's `data-box`
+  marker and its section render and no carried appendix does; with `exporting`, no marker for November's boxes and the
+  carried appendix still prints, unchanged.
+- R2-3 (Task 4 test): one chart-box case at 2026-12-01 on November: the node's `entryNotes` equals
+  `{ nov: 'Approved, clients see this from Dec 14' }` and `clientHas` is false.
