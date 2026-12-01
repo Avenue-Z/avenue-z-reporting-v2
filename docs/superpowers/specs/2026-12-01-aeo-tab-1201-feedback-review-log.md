@@ -19,3 +19,17 @@ Spec: `2026-12-01-aeo-tab-1201-feedback.md`. One fresh-eyes reviewer per round (
 | 11 | MINOR | Misleading refusal text when notes are off | Plan: reuse `NOT_ON` |
 | 12 | MINOR | A config with `hideFourthGraph` on old code is malformed | Plan: rollback order in the script |
 | 13 | MINOR | Hidden graph's points still reach the browser | Plan: drop them in `section.tsx` |
+
+## Round 2 (changed lines only): 0 BLOCKER, 1 MAJOR, 6 MINOR
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| 1 | MAJOR | `report-element.social-listening.test.tsx:13-16` expects no `exporting` on the AEO tab; unnamed edit | Fixed (one fix, no choice): named in sections 3 and 6 (7b) |
+| 2 | MINOR | How `exporting` reaches the section; exporting beats preview | Plan Task 6: on `AeoViewSettings`, doc comment at `index.tsx:50-53`, exporting overrides preview |
+| 3 | MINOR | Box ids kebab case vs `GraphId` snake case | Plan Task 5 already states the mapping (`aeoBoxId`) |
+| 4 | MINOR | No test that a staff export prints the approved box, never a draft | Plan Task 7: a case on `parts/chart-box.export.test.tsx:45-53` |
+| 5 | MINOR | New keys match `isOrganicSocialViewKey` (`lib/commentary/month.ts:6`), unpinned | Plan Task 5: assert it in `boxes.test.ts` |
+| 6 | MINOR | "Only Renaissance has the tab" is unsourced DB state | Plan Task 9: read-only count across envs before the PR |
+| 7 | MINOR | Fixture size left to the plan | Fixed with 1 (measured: 1 / 1 / 3 rows) |
+
+No round 3.

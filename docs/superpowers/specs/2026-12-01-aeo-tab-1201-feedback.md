@@ -55,9 +55,10 @@ Probe `~/.claude/organic-social-work/probes/staging-2026-12-01-aeo-top50-positio
   `aeoLockKey` (`lib/organic-social/aeo-tab/data.ts:23-28`) are not edited; `aeo-lock-key-pin.test.ts` stays green unedited.
 - A client without the new keys draws as today (four graphs two across, no boxes, no notes) except for the top 50 cap (4.4),
   which applies to every AEO client by design (only Renaissance has the tab, on staging only). Existing tests stay green unedited
-  except two, named in section 6: `aeo-table.test.tsx` (the pager and the first click on Citation position) and
-  `lib/commentary/views.test.ts:138-147` (it counts every registered key). Whether `kit.test.tsx` and `section.test.tsx`
-  fixtures exceed 50 rows per table is checked in the plan's first step; if one does, its edit is named there.
+  except three, named in section 6: `aeo-table.test.tsx` (the pager and the first click on Citation position),
+  `lib/commentary/views.test.ts:138-147` (it counts every registered key) and
+  `components/export/report-element.social-listening.test.tsx:13-16` (it expects no `exporting` on the AEO tab). The shared
+  fixture holds 1 own, 1 competitor and 3 gap rows (measured), so `kit.test.tsx` and `section.test.tsx` are unaffected.
 - Tiles (`totals`) and Citation share are computed over the whole pull by the adapter; the cap never touches them.
 - Old-look months (before the client's `designFrom`, or a setting without `design: "kit"`): no boxes, no notes.
 - Renaissance's other tabs, every other client, production: untouched.
@@ -194,8 +195,9 @@ production. Needs my go at the time.
 7. Section box tests: kit month draws a box under each drawn graph keyed by range; old-look month none and no read; read
    failure logs per box; preview passes email null and client caps; `lib/commentary/views.test.ts:138-147` edited to count
    the 15 AEO keys under their own prefix and to keep "nothing else starts with the chart box prefix".
-7b. Export: `report-element` passes `exporting` for the AEO tab only; under it a staff viewer gets the client's notes list and
-   no editor.
+7b. Export: `report-element` passes `exporting` for the AEO tab and Social Listening only (edit
+   `report-element.social-listening.test.tsx:13-16`: drop `'aeo-informed'` from the no-`exporting` loop and assert it gets
+   `exporting: true`); under it a staff viewer gets the client's notes list and no editor.
 8. AEO notes: pure builder (day to drawn week, two in a week, form options bound by `allTimeFrom` and today, client sees
    approved only); old-look month draws no notes and reads none; a notes read failure logs one line with no text; the graph
    draws a dashed mark at the week with its number, "1, 2" for two; action tests for every refusal in section 5, a successful
