@@ -386,6 +386,14 @@ describe('overrides', () => {
     await store.setOverride(CLIENT, 'k', { hidden: true }, 'b@x.com', ['sf:S'])
     expect((await rows())[2].note).toBe('kept')
   })
+  test('a note save leaves a hide-only row under clearNoteKeys untouched: who hid it, when, and hidden', async () => {
+    // updated_by/updated_at are the hide's audit trail; only rows that hold a note are cleared (and re-stamped).
+    await store.setHidden(CLIENT, ['b'], true, 'hider@x.com')
+    await pg.exec(`UPDATE tech_audit_issue_overrides SET updated_at = '2026-01-01T00:00:00Z' WHERE issue_key = 'b'`)
+    await store.setOverride(CLIENT, 'a', { note: 'why' }, 'writer@x.com', ['b'])
+    const b = (await store.getOverrides(CLIENT)).find((r) => r.issueKey === 'b')
+    expect(b).toMatchObject({ hidden: true, note: null, updatedBy: 'hider@x.com', updatedAt: new Date('2026-01-01T00:00:00Z') })
+  })
   test('scopes to the client, ignores an empty patch, rejects an over-long note', async () => {
     await store.setOverride(OTHER, 'k', { hidden: true }, 'a@x.com')
     expect(await store.getOverrides(CLIENT)).toEqual([])
