@@ -194,7 +194,7 @@ Fixes are tracked separately. None are applied here.
 |---|---|---|
 | **Blocks the ship** | **8** | Highest value. Fixed on #532 in `c5fc4b04` (§6). |
 | Correctness | 9, 10, 11, 1, 2 | Fixed on #532 with 8 (§6). |
-| Tests and docs | 12, 13 | Fixed on #532 with 8 (§6). |
+| Tests and docs | 12, 13, 15, 16 | Fixed on #532 (§6; 15 and 16 from round 2 in `8c3993a9`). |
 | Correctness, later slice | 14 | Fixed in slice 2 (`d58591c1`, branch `feat/aeo-v2-slice2-visibility`). |
 | Cleanup | 3, 4, 5, 6, 7 | 4 and 5 fixed on #532 (§6). 3 goes with slice 6; 6 and 7 can ride with any later slice. |
 
@@ -218,5 +218,16 @@ Fix range `143a57e0..d10fa5af` on `feat/aeo-overview-v2-foundation`. `origin/dev
 | 1 | `d10fa5af` | Apply writes `compareRange` only when the normalised choice changes (`compareTouched` removed). |
 
 **Verification at `d10fa5af`:** `make check` exits 0 (typecheck, 496 files / 6,431 tests, check:rsc, `next build`); a second full vitest run passed 6,431 of 6,431.
+
+**Round 2 (Thomas, 1 Dec 2026, at `d10fa5af`).** All round 1 findings confirmed fixed. He planted 42 bugs: 40 failed a test, and these two passed the full suite (6,431 of 6,431):
+
+| # | Sev | Status | Location | Finding | Fix |
+|---|---|---|---|---|---|
+| 15 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/layout.ts:14` | Nothing fails if `resolveAeoOverviewLayout` ignores the client's `reportSectionConfig['peec-ai']`, the only way the staging recipe turns v2 on. | `8c3993a9`: `v2/layout.test.ts`, override pins a mapped part → v2; none or unmapped → v1. |
+| 16 | ○ | CONFIRMED | `components/report-sections/profound-ai/brand-rankings-table.tsx:23` | Nothing fails if the Profound brand table ignores `showDeltas` (the Peec brand and Profound domain tables are covered). | `8c3993a9`: case in `parts/v1-compare.test.tsx`, no change figures with `showDeltas={false}`. |
+
+Both new tests fail with their bug planted and pass without it; the full suite is 497 files / 6,434 tests at `8c3993a9`.
+
+Noted, no action: after a v2 user picks No Comparison, opens Paid Media from the sidebar and comes back, the AEO page is on its default comparison again (the guard drops `none` on the way out). Merging: clean against `dev` at `f3fda9ed`; conflicts with PR #534 in both report pages, the export page, `report-element.tsx` and the commentary `index.test.tsx`, so whichever lands second needs a hand merge and a fresh run.
 
 **Still open, not blocking:** finding 14 is fixed in slice 2, not here. Thomas's sturdier option for 8 (AEO's own parameter) is not taken. The disabled AI synopsis prompt still says "vs prior period" (switched off today).
