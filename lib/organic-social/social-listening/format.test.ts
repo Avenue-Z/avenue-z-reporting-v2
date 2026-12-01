@@ -14,6 +14,9 @@ describe('short', () => {
     ]
     for (const [n, text] of cases) expect(short(n), String(n)).toBe(text)
   })
+  test('a value that is not a number prints as before', () => {
+    expect(short(Number.NaN)).toBe(old(Number.NaN))
+  })
   test('the same text as before for every value below the K to M step and every M below a billion', () => {
     for (let v = 0; v <= 999949; v += 50) expect(short(v), String(v)).toBe(old(v))
     for (let v = 1000000; v <= 999949999; v += 50000) expect(short(v), String(v)).toBe(old(v))

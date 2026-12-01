@@ -14,7 +14,7 @@ const UNITS: [number, string][] = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]
 export function short(n: number): string {
   for (let i = 0; i < UNITS.length; i++) {
     const [size, letter] = UNITS[i]
-    if (n < size) continue
+    if (!(n >= size)) continue // also skips NaN, which prints as before
     const text = (n / size).toFixed(1)
     if (text === '1000.0' && i > 0) return short(UNITS[i - 1][0])
     return letter === 'B' ? `${text.replace(/\.0$/, '')}B` : `${text}${letter}`
