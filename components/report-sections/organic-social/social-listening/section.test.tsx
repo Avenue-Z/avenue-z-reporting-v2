@@ -463,7 +463,7 @@ describe('the keyword appendix carries over', () => {
 })
 
 // Unit H (plan 2026-11-24, F15): the industry cloud by sentiment, once the export's colours are sentiment colours.
-describe('industry keyword themes', () => {
+describe('keyword themes cards', () => {
   const DECO = 'Colour is decoration on the industry cloud. It does not mean sentiment.'
   // The real October industry export has 25 themes in 25 one-off colours, none a sentiment colour (counted 2026-11-25 on
   // the private file); the synthetic workbook gives industry brand's colours, so this sets one-off ones.
@@ -492,6 +492,12 @@ describe('industry keyword themes', () => {
     const { container } = await show()
     expect(container.textContent).toContain('Size = share of results')
     expect(container.textContent).toContain('Mostly positive')
+  })
+  // The export has no trends, so staff type them; the card line says so instead of reading like a feed (2026-12-01).
+  test('the trends card says the trends are typed from the dashboard', async () => {
+    await show()
+    expect(screen.getByText('vs September, typed from the Talkwalker dashboard')).toBeTruthy()
+    expect(screen.queryByText('vs September, from Talkwalker')).toBeNull()
   })
 })
 

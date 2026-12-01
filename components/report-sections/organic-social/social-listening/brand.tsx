@@ -240,7 +240,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
           </SlCard>
         )}
         {view.show.trends && (
-          <SlCard title="Trends in keyword themes" meta={`vs ${monthName(prevKey(view.month))}, from Talkwalker`} box={boxes['b-trends']} tooltip={slCardTooltip('b-trends')}>
+          <SlCard title="Trends in keyword themes" meta={`vs ${monthName(prevKey(view.month))}, typed from the Talkwalker dashboard`} box={boxes['b-trends']} tooltip={slCardTooltip('b-trends')}>
             <TrendsBlock lists={view.trends.lists} draft={view.trends.draft} clientSlug={clientSlug} range={range} caps={caps} />
           </SlCard>
         )}
