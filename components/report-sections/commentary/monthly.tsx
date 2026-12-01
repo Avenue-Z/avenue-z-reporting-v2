@@ -30,7 +30,10 @@ export async function monthlyCommentary({ client, role, email, viewKey, requeste
   /** Staff's "Preview as client" (the last look fixes, L5, D2): the month is still resolved with the real role, so the box
    *  shows the same month as the parts; it then shows what a client gets for that month: every approved entry ending by
    *  the client's cutoff, opening on the one the PDF prints (clientMonthEntry), read-only, with no history and no staff
-   *  notes, or nothing when the client gets none. Staff only: a client with the flag already is the client view. */
+   *  notes. A month clients can't open yet shows instead the approved entries they will get when it opens, read-only,
+   *  each labelled "Approved, clients see this from <day>", with no client entry, so the PDF still prints none (spec
+   *  2026-12-01-preview-unopened-month-note). Otherwise, nothing when the client gets none. Staff only: a client with the
+   *  flag already is the client view. */
   preview?: boolean
 }) {
   const viewer = viewerForRole(role)
