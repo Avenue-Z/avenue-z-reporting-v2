@@ -41,7 +41,7 @@ vi.mock('@/app/actions/chart-notes', () => ({}))
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { ORGANIC_SOCIAL_PARTS } from './registry'
 import { ytdReviewV2 } from './ytd-review-sheet'
-import { ytdReviewV5 } from './ytd-kit'
+import { ytdReviewV5, ytdReviewV6 } from './ytd-kit'
 import { CountColumns } from '../design/charts'
 import { expectSameValues, visibleValues } from './version-parity'
 import { FIXTURE_ORGANIC_SOCIAL_CTX } from './__fixtures__/organic-social-ctx'
@@ -373,9 +373,16 @@ describe('the analysis box under each kit YTD graph', () => {
     expect(c.querySelectorAll(`.${f.item} [data-export-hide]`)).toHaveLength(2)
   })
 
-  test('X has no YTD graphs: nothing drawn and no box read', async () => {
+  test('X under @5 (the sheet YTD, every client but Renaissance): no YTD graphs, so nothing drawn and no box shown', async () => {
     CASES[0][2]()
     expect(await resolveSection(ytdReviewV5.render({ ...SEPT, channel: 'TWITTER', ...STAFF } as never, r))).toBeNull()
-    expect(getCommentaryForViewPrefix).not.toHaveBeenCalled()
+  })
+
+  test('X under @6 (Renaissance\'s locked-months YTD, which draws on X): each card then its X box', async () => {
+    CASES[0][2]()
+    const c = draw(await resolveSection(ytdReviewV6.render({ ...SEPT, channel: 'TWITTER', ...STAFF } as never, r)), false)
+    expect([...c.querySelectorAll(`.${f.item} [data-box]`)].map((b) => b.getAttribute('data-box')))
+      .toEqual(['organic-social:chart:twitter:ytd-followers', 'organic-social:chart:twitter:ytd-views'])
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledWith('c1', 'organic-social:chart:twitter:')
   })
 })

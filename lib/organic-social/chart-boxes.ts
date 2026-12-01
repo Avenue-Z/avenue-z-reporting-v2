@@ -16,21 +16,21 @@ export type ChartKind = 'followers' | 'engagements' | 'ytd-followers' | 'ytd-vie
 
 type PlatformId = `${Ch}:${'followers' | 'engagements' | 'ytd-followers' | 'ytd-views'}`
 type OverviewId = 'overview:engagements' | `overview:kpi-${Ch}`
-/** One box. X has no year to date graphs (the YTD sections return null on it), so it has no YTD ids. */
-export type ChartBoxId = Exclude<PlatformId, 'twitter:ytd-followers' | 'twitter:ytd-views'> | OverviewId
+/** One box. Every platform has the four, X included: ytd-review@2/@5 draw nothing on X, but Renaissance's ytd-review@4
+ *  (and its kit form @6) draws YTD on every platform tab (ytd-review-locked.tsx), so X needs its two YTD boxes. */
+export type ChartBoxId = PlatformId | OverviewId
 
 /** Every box's view key starts with this. */
 export const CHART_BOX_PREFIX = 'organic-social:chart:' as const
 
 const lower = (c: DashChannel) => c.toLowerCase() as Ch
 
-/** The 24 ids: each platform in CHANNELS order (follower graph, engagement graph, then the two YTD graphs except on X),
+/** The 26 ids: each platform in CHANNELS order (follower graph, engagement graph, then the two YTD graphs),
  *  then Overview's engagement graph and one KPI card per platform. */
 export const CHART_BOX_IDS: readonly ChartBoxId[] = [
   ...CHANNELS.flatMap((c) => {
     const t = lower(c)
-    const trends = [`${t}:followers`, `${t}:engagements`] as ChartBoxId[]
-    return c === 'TWITTER' ? trends : [...trends, `${t}:ytd-followers`, `${t}:ytd-views`] as ChartBoxId[]
+    return [`${t}:followers`, `${t}:engagements`, `${t}:ytd-followers`, `${t}:ytd-views`] as ChartBoxId[]
   }),
   'overview:engagements',
   ...CHANNELS.map((c) => `overview:kpi-${lower(c)}` as ChartBoxId),

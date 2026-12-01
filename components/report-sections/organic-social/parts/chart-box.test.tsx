@@ -119,9 +119,14 @@ describe('chartBoxesFor', () => {
     expect(p.history).toEqual([])
   })
 
-  test('a kind with no box on that tab is skipped (X has no year to date boxes)', async () => {
-    const boxes = await chartBoxesFor(ctx({ channel: 'TWITTER' }), ['followers', 'ytd-views'])
-    expect(Object.keys(boxes)).toEqual(['followers'])
+  test('a kind with no box on that tab is skipped (Overview has no follower graph box)', async () => {
+    const boxes = await chartBoxesFor(ctx({ channel: null }), ['followers', 'engagements'])
+    expect(Object.keys(boxes)).toEqual(['engagements'])
+  })
+
+  test('X has its year to date boxes (Renaissance draws YTD on X)', async () => {
+    const boxes = await chartBoxesFor(ctx({ channel: 'TWITTER' }), ['followers', 'ytd-followers', 'ytd-views'])
+    expect(Object.keys(boxes)).toEqual(['followers', 'ytd-followers', 'ytd-views'])
   })
 
   test('a failed box read: no boxes, one log line per box with the slug and the box id, never the error text', async () => {

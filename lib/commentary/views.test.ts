@@ -135,11 +135,12 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
       expect(recommendationsViewKeyFor(k)).toBeNull()
     }
   })
-  test('the registry gained exactly the 24 box keys; nothing else starts with the box prefix', async () => {
+  test('the registry gained exactly the chart box keys (26); nothing else starts with the box prefix', async () => {
     const { CHART_BOX_IDS, CHART_BOX_PREFIX } = await import('@/lib/organic-social/chart-boxes')
     const keys = Object.keys(COMMENTARY_VIEWS)
     const boxKeys = keys.filter((k) => k.startsWith(CHART_BOX_PREFIX))
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
+    expect(CHART_BOX_IDS).toHaveLength(26)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
     // Informed Social, 27 Social Listening boxes.
     expect(keys.length - boxKeys.length).toBe(47)

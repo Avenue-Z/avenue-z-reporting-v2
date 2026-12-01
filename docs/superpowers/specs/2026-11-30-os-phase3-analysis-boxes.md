@@ -12,7 +12,8 @@ Listening got in #518. The rules #539 settles, which this spec does not reopen:
 - A new month's boxes start empty, as Insights does.
 - Writing, drafts and approval work exactly as today, and approved text is never deleted.
 - Only under the kit look: a served month on or after the client's `designFrom` (`kitActive`,
-  `lib/organic-social/design-from.ts:25-28`). Months before it, and Renaissance, stay byte-identical.
+  `lib/organic-social/design-from.ts:25-28`). Months before it stay byte-identical. (Updated 2026-12-01: Renaissance now
+  gets `designFrom` too, on my call of 2026-11-30, so its new-look months get boxes like every other client.)
 
 Out of scope: the Social Listening tab (it already has its boxes) and the AEO Informed Social tab (#539 names the
 platform tabs; see decision D4).
@@ -69,20 +70,22 @@ config, so the list below is by part, then by tab.
 
 (All `parts/` paths are under `components/report-sections/organic-social/`.)
 
-- X has no YTD graphs: the YTD sections return null on a channel with no standard outline rows
+- X has YTD boxes too (updated 2026-12-01). `ytd-review@2/@5` return null on a channel with no standard outline rows
   (`parts/ytd-review-sheet.tsx:27`, `parts/ytd-review.tsx:22`), and X has none (`lib/organic-social/outline-layout.ts`,
-  `STANDARD` lists Instagram, Facebook, LinkedIn and TikTok only).
+  `STANDARD` lists Instagram, Facebook, LinkedIn and TikTok only), so no other client ever shows them. But Renaissance's
+  `ytd-review@4`, and its kit form `@6` (#554), draws YTD on every platform tab, X included
+  (`parts/ytd-review-locked.tsx`), so X needs its two boxes once Renaissance is on the new look.
 - Not charts, so no box (decision D1): the tiles (`platform-headlines@4/5/6`, `engagement-breakdown@2`,
   `parts/tiles-kit.tsx:38-45`) and the post cards (`top-content@4/5`, `parts/posts-kit.tsx:54-56`).
 - `<tab>` is the channel in lower case (`instagram`, `facebook`, `twitter`, `linkedin`, `tiktok`, from `CHANNELS`,
   `lib/organic-social/metrics.ts:22`), or `overview`. `<channel>` in the KPI ids is the same lower-case channel.
-- The full list is 24 ids: 5 x 2 trend graphs, 4 x 2 YTD graphs, Overview's engagement graph, and 5 KPI cards.
+- The full list is 26 ids: 5 x 2 trend graphs, 5 x 2 YTD graphs, Overview's engagement graph, and 5 KPI cards.
 
 ## 4. Behaviour
 
 ### 4.1 Box ids and view keys (new pure file, `lib/organic-social/chart-boxes.ts`)
 
-- A fixed list of the 24 ids in section 3, generated from `CHANNELS` the way `views.ts:91-96` generates the per-channel
+- A fixed list of the 26 ids in section 3, generated from `CHANNELS` the way `views.ts:91-96` generates the per-channel
   keys, so a sixth channel would get its boxes by the same rule.
 - View key `organic-social:chart:<id>`, for example `organic-social:chart:instagram:followers`. Prefix per tab
   `organic-social:chart:<tab>:`. No existing key starts with `organic-social:chart` (the registry at `views.ts:114-131`
@@ -194,9 +197,11 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
 - The top Insights box and the bottom Recommendations box (`index.tsx:95,100`).
 - Every non-kit version and every month before `designFrom`: `chartBoxes` is never set there, and the kit versions are
   never drawn there (`kit-wraps.ts:29-32`).
-- Renaissance: it has no `designFrom` and no kit pins (`docs/superpowers/specs/2026-11-24-os-design-past-months.md:77,163`;
-  database state, not re-read for this spec), so `kit` is false on every month (`design-from.ts:25-28`): no
-  `chartBoxes`, no new read, no new markup. Its `ytd-review@4` has no kit form in any case (`kit-wraps.ts:9-18`).
+- Renaissance (updated 2026-12-01): when this spec was written it had no `designFrom` and no kit pins, so it never
+  reached this code. On 2026-11-30 I decided to switch it to the new look too: #554 gave its `ytd-review@4` a kit form
+  (`@6`), and it gets `designFrom` 2026-11 on staging once that code is there. From then on its months from November get
+  boxes exactly as every other client's do, including X's two YTD boxes. Its September and October stay byte-identical
+  (`kit` is false before `designFrom`, `design-from.ts:25-28`).
 - The commentary actions, permissions, sanitizer and schema.
 - Social Listening and AEO Informed Social: they return before the parts path (`index.tsx:128,148`).
 
@@ -224,7 +229,8 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
 | 6 | Preview as client on a month the client cannot see | Box shows nothing, as the client would (`monthly.tsx:58-59`) |
 | 7 | Client role carrying `slview=client` | Already the client view; the preview flag is ignored for non-staff (`monthly.tsx:38`, `index.tsx:122`) |
 | 8 | Overview with no `follower-graph` | `FollowerSectionV2` returns null on Overview (`parts/follower-graph.tsx:57`), no box |
-| 9 | X tab with `ytd-review@5` pinned | YTD returns null on X, no YTD boxes |
+| 9 | X tab with `ytd-review@5` pinned | YTD returns null on X, so nothing draws and no YTD box shows |
+| 9a | X tab with `ytd-review@6` pinned (Renaissance) | YTD draws on X, each card gets its X box (`twitter:ytd-*`) |
 | 10 | YTD falls back to `@1` (no sheet for the year) | Same two ids, same boxes |
 | 11 | YTD one-month year (bars) | Box under the card as for a line |
 | 12 | Empty trend series ("No data" in the card) | Graph element still returned, so the box shows |
@@ -241,7 +247,7 @@ is exactly today's kit markup**, as `SlCard` does with no box (`frames.tsx:36`).
 
 Pure:
 
-1. `chart-boxes.ts`: exactly the 24 ids of section 3, in order; every key starts with `organic-social:chart:` and its
+1. `chart-boxes.ts`: exactly the 26 ids of section 3, in order; every key starts with `organic-social:chart:` and its
    tab's prefix; no id appears twice; a snapshot of the list, so a rename fails CI.
 2. `views.ts`: every box key is a registered `CommentaryViewKey` with the section 4.1 label and owner;
    `recommendationsViewKeyFor` returns null for each; no existing key changed (extend `lib/commentary/views.test.ts`).
@@ -279,7 +285,7 @@ any change on its path.
 ## 8. Decisions (all four decided 2026-11-30, each as recommended)
 
 - **D1. Charts only, or tiles and posts too? Decided: charts only.** #539 says "every chart". I read that as the graphs and the KPI rings
-  (24 boxes). Social Listening also puts a box under its tiles and posts (`boxes.ts:9-12`, `b-kpis`, `b-posts`). My
+  (24 boxes then, 26 once X got its YTD boxes on 2026-12-01). Social Listening also puts a box under its tiles and posts (`boxes.ts:9-12`, `b-kpis`, `b-posts`). My
   recommendation: charts only; the top Insights box already speaks to the tiles. Adding tiles and posts later is new
   ids, no migration.
 - **D2. Trend graph box in the PDF: an exception to #518's rule. Decided: option (a).** (a) The box prints after the
