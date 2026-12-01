@@ -283,18 +283,30 @@ export async function setOverride(
   ])
 }
 
-/** Hide or unhide several override rows of one brand in a single statement (atomic). Notes and their author/time are
- *  untouched; a missing row is created. */
+/** Rows per setHidden INSERT. Each row binds 4 parameters, so one statement stays far below Postgres' 65,535 limit;
+ *  the key list comes from the issue map, which nothing caps. */
+const HIDE_ROWS_PER_STATEMENT = 1_000
+
+/** Hide or unhide several override rows of one brand in one atomic write (one statement, or one batch of them for a
+ *  long list). Notes and their author/time are untouched; a missing row is created. */
 export async function setHidden(clientId: string, issueKeys: string[], hidden: boolean, by: string): Promise<void> {
   const keys = [...new Set(issueKeys)]
   if (keys.length === 0) return
-  await db
-    .insert(techAuditIssueOverrides)
-    .values(keys.map((issueKey) => ({ clientId, issueKey, hidden, updatedBy: by })))
-    .onConflictDoUpdate({
-      target: [techAuditIssueOverrides.clientId, techAuditIssueOverrides.issueKey],
-      set: { hidden, updatedBy: by, updatedAt: sql`now()` },
-    })
+  const statements = []
+  for (let i = 0; i < keys.length; i += HIDE_ROWS_PER_STATEMENT) {
+    statements.push(db
+      .insert(techAuditIssueOverrides)
+      .values(keys.slice(i, i + HIDE_ROWS_PER_STATEMENT).map((issueKey) => ({ clientId, issueKey, hidden, updatedBy: by })))
+      .onConflictDoUpdate({
+        target: [techAuditIssueOverrides.clientId, techAuditIssueOverrides.issueKey],
+        set: { hidden, updatedBy: by, updatedAt: sql`now()` },
+      }))
+  }
+  if (statements.length === 1) {
+    await statements[0]
+    return
+  }
+  await db.batch(statements as unknown as Parameters<typeof db.batch>[0])
 }
 
 /** Subquery: the snapshot id, only if it belongs to the client. */

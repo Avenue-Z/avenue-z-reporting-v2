@@ -13,7 +13,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: h.getClientBySlug, getComm
 vi.mock('./store', () => ({ getSnapshots: h.getSnapshots, getSnapshotBundle: h.getSnapshotBundle, getOverrides: h.getOverrides }))
 vi.mock('./issue-map', () => ({ loadIssueMap: async () => h.issueMap }))
 
-import { loadTechAuditView } from './view'
+import { loadTechAuditView, rowOverrideKeys } from './view'
 import { ISSUE_MAP_FALLBACK } from './issue-map-fallback'
 
 const snap = (date: string, status: 'draft' | 'published' = 'published', over: Partial<SnapshotRow> = {}): SnapshotRow => ({
@@ -237,7 +237,8 @@ describe('loadTechAuditView', () => {
       withIssues([ahrefsRow('X', 500)])
       expect((await loadTechAuditView('x', undefined, 'client', NOW))!.issues).toEqual([])
       const t = await loadTechAuditView('x', undefined, 'team', NOW)
-      expect(t!.issues[0]).toMatchObject({ hidden: true, note: 'shown', overrideKey: 'x-key' })
+      expect(t!.issues[0]).toMatchObject({ hidden: true, note: 'shown' })
+      expect((await rowOverrideKeys('c1', all[0].id, 'x-key'))!.overrideKey).toBe('x-key')
     })
 
     // Override rows written exactly as the store does: setOverride upserts one row (a note stamps author/time);
@@ -261,15 +262,17 @@ describe('loadTechAuditView', () => {
     }
     const teamRow = async (key: string, date?: string) => (await loadTechAuditView('x', date, 'team', NOW))!.issues.find((i) => i.key === key)!
     const clientKeys = async (date?: string) => (await loadTechAuditView('x', date, 'client', NOW))!.issues.map((i) => i.key)
-    const hideViaControls = async (key: string, hidden = true, date?: string) => setHiddenKeys((await teamRow(key, date)).hideKeys!, hidden)
+    // The keys the staff actions write: built on the server for the row in the selected (or given) snapshot.
+    const keysOf = async (key: string, date?: string) =>
+      (await rowOverrideKeys('c1', (date ? all.find((s) => s.snapshotDate === date)! : all[0]).id, key))!
+    const hideViaControls = async (key: string, hidden = true, date?: string) => setHiddenKeys((await keysOf(key, date)).hideKeys, hidden)
     const withIssuesByDate = (byDate: Record<string, ReturnType<typeof src>[]>) => h.getSnapshotBundle.mockImplementation(async (_c: string, id: string) => {
       const snapshot = all.find((s) => s.id === id)
       return snapshot ? { snapshot, runs: [], metrics: metrics(90), issues: byDate[snapshot.snapshotDate] ?? [] } : null
     })
     const noteViaControls = async (key: string, note: string | null) => {
-      const r = await teamRow(key)
-      const k = r.overrideKey ?? r.key
-      setNote(k, note, r.hideKeys!.filter((x) => x !== k))
+      const { overrideKey, hideKeys } = await keysOf(key)
+      setNote(overrideKey, note, hideKeys.filter((x) => x !== overrideKey))
     }
     const FOO = new Map([['sf:Foo', { key: 'foo', name: 'Foo issue' }]])
     beforeEach(() => {
@@ -277,23 +280,27 @@ describe('loadTechAuditView', () => {
       h.getOverrides.mockImplementation(async () => rows)
     })
 
-    test('team gets overrideKey and hideKeys; the client never sees either', async () => {
+    test('rowOverrideKeys builds a row\'s keys on the server; neither view carries them', async () => {
       rows = [override('sf:Foo', { hidden: true })]
       h.issueMap = FOO
       withIssues([sfRow('Foo', 500), sfRow('Bar', 2)])
-      const t = await teamRow('foo')
-      expect(t).toMatchObject({ hidden: true, overrideKey: 'foo', hideKeys: ['foo', 'sf:Foo'] })
+      expect(await teamRow('foo')).toMatchObject({ hidden: true })
+      expect(await keysOf('foo')).toEqual({ overrideKey: 'foo', hideKeys: ['foo', 'sf:Foo'] })
+      expect(h.getSnapshotBundle).toHaveBeenLastCalledWith('c1', all[0].id)
       expect(await clientKeys()).toEqual(['sf:Bar'])
-      const v = await loadTechAuditView('x', undefined, 'client', NOW)
-      for (const i of v!.issues) { expect(i).not.toHaveProperty('overrideKey'); expect(i).not.toHaveProperty('hideKeys') }
-      expect(JSON.stringify(v)).not.toMatch(/overrideKey|hideKeys/)
+      for (const viewer of ['team', 'client'] as const) {
+        expect(JSON.stringify(await loadTechAuditView('x', undefined, viewer, NOW)), viewer).not.toMatch(/overrideKey|hideKeys/)
+      }
     })
 
-    test('with no override the team overrideKey is the row key', async () => {
+    test('rowOverrideKeys: with no override the overrideKey is the row key; an unknown row or snapshot is null', async () => {
       h.issueMap = FOO
       withIssues([sfRow('Foo', 500), sfRow('Bar', 2)])
-      const t = await loadTechAuditView('x', undefined, 'team', NOW)
-      expect(t!.issues.map((i) => [i.key, i.overrideKey])).toEqual([['foo', 'foo'], ['sf:Bar', 'sf:Bar']])
+      expect((await keysOf('foo')).overrideKey).toBe('foo')
+      expect((await keysOf('sf:Bar')).overrideKey).toBe('sf:Bar')
+      expect(await rowOverrideKeys('c1', all[0].id, 'sf:Foo')).toBeNull() // a contributor key, not the row key
+      expect(await rowOverrideKeys('c1', all[0].id, 'nope')).toBeNull()
+      expect(await rowOverrideKeys('c1', 'id-unknown', 'foo')).toBeNull()
     })
 
     test('hide unmapped, map, add a note: still hidden', async () => {
@@ -323,7 +330,8 @@ describe('loadTechAuditView', () => {
       await hideViaControls('sf:Foo')
       h.issueMap = FOO
       expect(await clientKeys()).toEqual([])
-      expect(await teamRow('foo')).toMatchObject({ hidden: true, note: 'n', overrideKey: 'foo' })
+      expect(await teamRow('foo')).toMatchObject({ hidden: true, note: 'n' })
+      expect((await keysOf('foo')).overrideKey).toBe('foo')
     })
 
     test('(c) two contributors, only one hidden: hidden', async () => {
@@ -331,14 +339,16 @@ describe('loadTechAuditView', () => {
       h.issueMap = new Map([['ahrefs:X', { key: 'foo', name: 'Foo' }], ['sf:Y', { key: 'foo', name: 'Foo' }]])
       withIssues([ahrefsRow('X', 5), sfRow('Y', 9)])
       expect(await clientKeys()).toEqual([])
-      expect(await teamRow('foo')).toMatchObject({ hidden: true, note: 'n', overrideKey: 'ahrefs:X' })
+      expect(await teamRow('foo')).toMatchObject({ hidden: true, note: 'n' })
+      expect((await keysOf('foo')).overrideKey).toBe('ahrefs:X')
     })
 
     test('a note saved under sf:Foo survives a Hide on the mapped row', async () => {
       rows = [override('sf:Foo', { note: 'keep me', noteBy: 'w@avenuez.com' })]
       h.issueMap = FOO
       withIssues([sfRow('Foo', 500)])
-      expect(await teamRow('foo')).toMatchObject({ note: 'keep me', overrideKey: 'sf:Foo' })
+      expect(await teamRow('foo')).toMatchObject({ note: 'keep me' })
+      expect((await keysOf('foo')).overrideKey).toBe('sf:Foo')
       await hideViaControls('foo')
       expect(await teamRow('foo')).toMatchObject({ hidden: true, note: 'keep me' })
       expect(await clientKeys()).toEqual([])
@@ -374,13 +384,13 @@ describe('loadTechAuditView', () => {
       ])
       const issues = (await loadTechAuditView('x', undefined, 'team', NOW))!.issues
       expect(issues.map((i) => i.key).sort()).toEqual(['ahrefs:Orphan', 'bar', 'example-issue', 'foo'])
-      const all = issues.flatMap((i) => i.hideKeys!)
-      expect(new Set(all).size).toBe(all.length)
-      const keysOf = (k: string) => issues.find((i) => i.key === k)!.hideKeys
-      expect(keysOf('foo')).toEqual(expect.arrayContaining(['sf:Foo elsewhere', 'ahrefs:X (mobile)']))
-      expect(keysOf('bar')).toEqual(expect.arrayContaining(['gsc_cwv:LCP', 'gsc_cwv:LCP (desktop)']))
-      expect(keysOf('ahrefs:Orphan')).toEqual(expect.arrayContaining(['ahrefs:Orphan (not indexable)']))
-      expect(all).not.toContain('gone-key')
+      const hideKeysOf = new Map(await Promise.all(issues.map(async (i) => [i.key, (await keysOf(i.key)).hideKeys] as const)))
+      const every = [...hideKeysOf.values()].flat()
+      expect(new Set(every).size).toBe(every.length)
+      expect(hideKeysOf.get('foo')).toEqual(expect.arrayContaining(['sf:Foo elsewhere', 'ahrefs:X (mobile)']))
+      expect(hideKeysOf.get('bar')).toEqual(expect.arrayContaining(['gsc_cwv:LCP', 'gsc_cwv:LCP (desktop)']))
+      expect(hideKeysOf.get('ahrefs:Orphan')).toEqual(expect.arrayContaining(['ahrefs:Orphan (not indexable)']))
+      expect(every).not.toContain('gone-key')
 
       await hideViaControls('foo')
       await hideViaControls('bar', false)
@@ -422,9 +432,8 @@ describe('loadTechAuditView', () => {
       rows = [override('ahrefs:A (not indexable)', { hidden: true }), override('gsc_cwv:LCP (mobile)', { hidden: true })]
       h.issueMap = new Map([['ahrefs:A', { key: 'k', name: 'K' }], ['gsc_cwv:LCP', { key: 'k', name: 'K' }]])
       withIssues([ahrefsRow('A', 5)])
-      const t = await teamRow('k')
-      expect(t.hidden).toBe(true)
-      expect(t.hideKeys).toEqual(expect.arrayContaining(['k', 'ahrefs:A', 'gsc_cwv:LCP', 'ahrefs:A (not indexable)', 'gsc_cwv:LCP (mobile)']))
+      expect((await teamRow('k')).hidden).toBe(true)
+      expect((await keysOf('k')).hideKeys).toEqual(expect.arrayContaining(['k', 'ahrefs:A', 'gsc_cwv:LCP', 'ahrefs:A (not indexable)', 'gsc_cwv:LCP (mobile)']))
       await hideViaControls('k', false)
       expect(rows.every((r) => !r.hidden)).toBe(true)
       expect(await clientKeys()).toEqual(['k'])
@@ -435,18 +444,22 @@ describe('loadTechAuditView', () => {
       h.issueMap = new Map([['sf:Bar', { key: 'new-key', name: 'Bar' }]])
       withIssues([sfRow('Foo', 5), sfRow('Bar', 3)])
       expect(await clientKeys()).toEqual(['new-key'])
-      expect(await teamRow('sf:Foo')).toMatchObject({ hidden: true, hideKeys: ['sf:Foo'] })
-      expect(await teamRow('new-key')).toMatchObject({ hidden: false, hideKeys: ['new-key', 'sf:Bar'] })
+      expect(await teamRow('sf:Foo')).toMatchObject({ hidden: true })
+      expect((await keysOf('sf:Foo')).hideKeys).toEqual(['sf:Foo'])
+      expect(await teamRow('new-key')).toMatchObject({ hidden: false })
+      expect((await keysOf('new-key')).hideKeys).toEqual(['new-key', 'sf:Bar'])
     })
 
     test('the newest note wins, by note time then row time', async () => {
       h.issueMap = new Map([['sf:S', { key: 'k', name: 'K' }]])
       withIssues([sfRow('S', 5)])
       rows = [override('k', { note: 'old', noteAt: new Date('2026-11-01T00:00:00Z') }), override('sf:S', { note: 'new', noteAt: new Date('2026-11-05T00:00:00Z') })]
-      expect(await teamRow('k')).toMatchObject({ note: 'new', overrideKey: 'sf:S' })
+      expect(await teamRow('k')).toMatchObject({ note: 'new' })
+      expect((await keysOf('k')).overrideKey).toBe('sf:S')
       const at = new Date('2026-11-01T00:00:00Z')
       rows = [override('k', { note: 'a', noteAt: at, updatedAt: new Date('2026-11-01T00:00:00Z') }), override('sf:S', { note: 'b', noteAt: at, updatedAt: new Date('2026-11-02T00:00:00Z') })]
-      expect(await teamRow('k')).toMatchObject({ note: 'b', overrideKey: 'sf:S' })
+      expect(await teamRow('k')).toMatchObject({ note: 'b' })
+      expect((await keysOf('k')).overrideKey).toBe('sf:S')
     })
 
     test('clearing the note in effect never brings back a note from a merged row', async () => {
@@ -475,7 +488,6 @@ describe('loadTechAuditView', () => {
       expect(row.note).toBe('checking')
       expect(row).not.toHaveProperty('noteBy')
       expect(row).not.toHaveProperty('noteAt')
-      expect(row).not.toHaveProperty('overrideKey')
       const t = await loadTechAuditView('x', undefined, 'team', NOW)
       expect(t!.issues.find((i) => i.name === 'Small problem')).toMatchObject({ noteBy: 'strategist@avenuez.com', noteAt: '2026-11-02T00:00:00.000Z' })
     })

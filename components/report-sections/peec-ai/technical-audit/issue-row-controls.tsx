@@ -9,13 +9,11 @@ const NOTE_MAX = 280
 const BAD = '#FF4444'
 const BTN = 'rounded-full px-3 py-1 text-xs font-bold text-white disabled:opacity-50'
 
-export function IssueRowControls({ clientSlug, issueKey, hideKeys, hidden, note }: {
+export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, note }: {
   clientSlug: string
-  /** The override row notes are written to. */
+  snapshotId: string
+  /** The row's canonical key; the server works out which override keys to write from it. */
   issueKey: string
-  /** Every key Hide/Unhide writes, so the hidden state survives an issue-map change; a note save clears the notes
-   *  under the others. */
-  hideKeys: string[]
   hidden: boolean
   note: string | null
 }) {
@@ -29,9 +27,8 @@ export function IssueRowControls({ clientSlug, issueKey, hideKeys, hidden, note 
     setError(null)
     start(async () => {
       const r = 'hidden' in patch
-        ? await setIssueHidden({ clientSlug, issueKeys: hideKeys, hidden: patch.hidden })
-        // The row's other keys lose their notes in the same write, so the row never holds two notes.
-        : await setIssueOverride({ clientSlug, issueKey, ...patch, otherKeys: hideKeys.filter((k) => k !== issueKey) })
+        ? await setIssueHidden({ clientSlug, snapshotId, issueKey, hidden: patch.hidden })
+        : await setIssueOverride({ clientSlug, snapshotId, issueKey, ...patch })
       if (!r.ok) { setError(r.error); return }
       done?.()
       router.refresh()

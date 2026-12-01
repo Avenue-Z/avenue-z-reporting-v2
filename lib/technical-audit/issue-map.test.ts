@@ -72,13 +72,6 @@ describe('ISSUE_MAP_FALLBACK', () => {
     expect(ISSUE_MAP_FALLBACK.filter((r) => /^(ahrefs|sf|gsc_indexing|gsc_cwv):/.test(r.key))).toEqual([])
     expect(keys.filter((k) => / \((not indexable|desktop|mobile)\)$/i.test(k))).toEqual([])
   })
-
-  it('sends at most 25 names to one canonical key, a quarter of setIssueHidden\'s 100-key cap', () => {
-    // A row's hideKeys include every map name for its key; the headroom keeps Hide under the action's HIDE_KEYS_MAX.
-    const perKey = new Map<string, number>()
-    for (const r of ISSUE_MAP_FALLBACK) perKey.set(r.key, (perKey.get(r.key) ?? 0) + 1)
-    expect(Math.max(...perKey.values())).toBeLessThanOrEqual(25)
-  })
 })
 
 describe('parseIssueMapCsv / rows', () => {

@@ -3,9 +3,9 @@ import { mapWithConcurrency } from '@/lib/concurrency'
 import { KPI_DEFS, kpiValue, toViewMetrics } from './kpis'
 import type { KpiKey, ViewMetrics } from './kpis'
 import { getOverrides, getSnapshotBundle, getSnapshots } from './store'
-import type { OverrideRow, RunRow, SnapshotRow } from './store'
+import type { IssueRow, OverrideRow, RunRow, SnapshotRow } from './store'
 import { loadIssueMap } from './issue-map'
-import { makeIssueLookup, mergeIssues, resolveOverrideKey, type IssueLookup, type MergedIssue } from './issues'
+import { makeIssueLookup, mergeIssues, resolveOverrideKey, type IssueLookup, type IssueMap, type MergedIssue } from './issues'
 import type { SourceIssue, TaIssueSource } from './types'
 
 export type Viewer = 'team' | 'client'
@@ -22,18 +22,21 @@ export type ViewSnapshot = {
   publishedBy?: string | null
   publishedAt?: Date | null
 }
-/** Client-safe issue projection. `noteBy`/`noteAt` (staff email, timestamp) and `overrideKey` are team only. */
+/** Client-safe issue projection. `noteBy`/`noteAt` (staff email, timestamp) are team only. */
 export type ViewIssue = Pick<MergedIssue, 'key' | 'name' | 'severity' | 'urls' | 'sources' | 'detail' | 'needsMapping'> & {
   hidden: boolean
   note: string | null
   noteBy?: string
   noteAt?: string
-  /** Team only: the `issueKey` of the override row whose note is in effect (or `key` when none), so note edits hit it. */
-  overrideKey?: string
-  /** Team only: every key this row's override may be stored under (canonical, each contributor's `source:native`,
-   *  every name the map sends to this key, and every stored key that resolves here); Hide/Unhide writes all of them
-   *  so no later issue-map change or change of reporting tool can bring a hidden row back. */
-  hideKeys?: string[]
+}
+/** The override keys of one issue row, built on the server for the staff actions (rowOverrideKeys). */
+export type RowOverrideKeys = {
+  /** Every key this row's override may be stored under (canonical, each contributor's `source:native`, every name the
+   *  map sends to this key, and every stored key that resolves here); Hide/Unhide writes all of them so no later
+   *  issue-map change or change of reporting tool can bring a hidden row back. */
+  hideKeys: string[]
+  /** The `issueKey` of the override row whose note is in effect (or the row key when none), so note edits hit it. */
+  overrideKey: string
 }
 /** Where the selected snapshot's commentary stands, for the publish checklist. */
 export type SnapshotCommentaryState = 'none' | 'draft' | 'approved'
@@ -93,12 +96,17 @@ function newerNote(a: OverrideRow, b: OverrideRow): boolean {
   return at !== bt ? at > bt : a.updatedAt.getTime() > b.updatedAt.getTime()
 }
 
-function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: Awaited<ReturnType<typeof loadIssueMap>>, viewer: Viewer): ViewIssue[] {
+/** One row's override state under the current map: its keys, whether any of them is hidden, and the note in effect. */
+type RowOverrides = RowOverrideKeys & { hidden: boolean; noteRow: OverrideRow | undefined }
+
+/** Resolves each merged row's overrides. The page and the staff actions both use it, so the keys an action writes are
+ *  exactly the keys the page reads. */
+function rowOverrides(overrides: OverrideRow[], map: IssueMap): (m: MergedIssue) => RowOverrides {
   const byKey = new Map(overrides.map((o) => [o.issueKey, o]))
   const lookup = makeIssueLookup(map)
   const storedByRow = byOwner(byKey.keys(), lookup)
   const mapNamesByRow = byOwner(map.keys(), lookup)
-  return mergeIssues(rows, map).flatMap((m): ViewIssue[] => {
+  return (m) => {
     // An override may sit under the canonical key or under any `source:native` key (saved while the row was unmapped
     // or mapped differently). Each stored key belongs to the one row the current map sends it to, whichever tools
     // report the issue this month, so within one snapshot a key belongs to exactly one row. Hidden if ANY of them is
@@ -111,16 +119,47 @@ function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: Awaite
     ])]
     const candidates = hideKeys.flatMap((k) => byKey.get(k) ?? [])
     const hidden = candidates.some((c) => c.hidden)
-    const o = candidates.filter((c) => c.note).reduce<OverrideRow | undefined>((best, c) => (!best || newerNote(c, best) ? c : best), undefined)
-    const overrideKey = o?.issueKey ?? m.key
+    const noteRow = candidates.filter((c) => c.note).reduce<OverrideRow | undefined>((best, c) => (!best || newerNote(c, best) ? c : best), undefined)
+    return { hideKeys, overrideKey: noteRow?.issueKey ?? m.key, hidden, noteRow }
+  }
+}
+
+function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: IssueMap, viewer: Viewer): ViewIssue[] {
+  const overridesOf = rowOverrides(overrides, map)
+  return mergeIssues(rows, map).flatMap((m): ViewIssue[] => {
+    const { hidden, noteRow: o } = overridesOf(m)
     if (viewer === 'client' && hidden) return []
     const base: ViewIssue = {
       key: m.key, name: m.name, severity: m.severity, urls: m.urls, sources: m.sources, detail: m.detail,
       needsMapping: m.needsMapping, hidden, note: o?.note ?? null,
     }
     if (viewer !== 'team') return [base]
-    return [{ ...base, overrideKey, hideKeys, ...(o?.note ? { noteBy: o.noteBy ?? undefined, noteAt: o.noteAt?.toISOString() } : {}) }]
+    return [{ ...base, ...(o?.note ? { noteBy: o.noteBy ?? undefined, noteAt: o.noteAt?.toISOString() } : {}) }]
   })
+}
+
+/** A snapshot's stored issue rows as merge input; a row with an unknown source is left out. */
+function toSourceIssues(issues: IssueRow[]): SourceIssue[] {
+  return issues.flatMap((i): SourceIssue[] => {
+    if (!isIssueSource(i.source)) return []
+    return [{
+      source: i.source, nativeName: i.nativeIssueName, nativeSeverity: i.nativeSeverity, urlCount: i.urlCount,
+      ...(i.device === 'mobile' || i.device === 'desktop' ? { device: i.device } : {}),
+    }]
+  })
+}
+
+/** The override keys of the row whose key is `rowKey` in one of this client's snapshots, built the way the page builds
+ *  them, so a staff action never has to trust a key list from the browser. Null when the snapshot is not this
+ *  client's or has no such row. */
+export async function rowOverrideKeys(clientId: string, snapshotId: string, rowKey: string): Promise<RowOverrideKeys | null> {
+  const bundle = await getSnapshotBundle(clientId, snapshotId)
+  if (!bundle) return null
+  const [overrides, issueMap] = await Promise.all([getOverrides(clientId), loadIssueMap()])
+  const row = mergeIssues(toSourceIssues(bundle.issues), issueMap).find((m) => m.key === rowKey)
+  if (!row) return null
+  const { hideKeys, overrideKey } = rowOverrides(overrides, issueMap)(row)
+  return { hideKeys, overrideKey }
 }
 
 /** Commentary is bound to a snapshot by its single-day period (start = end = snapshot date); deleted entries don't count. */
@@ -171,13 +210,6 @@ export async function loadTechAuditView(
     viewer === 'team' ? { source: r.source, status: r.status, lastError: r.lastError } : { source: r.source, status: r.status })
 
   const [overrides, issueMap] = await Promise.all([getOverrides(client.id), loadIssueMap()])
-  const issueRows = (bundles.get(selected.id)?.issues ?? []).flatMap((i): SourceIssue[] => {
-    if (!isIssueSource(i.source)) return []
-    return [{
-      source: i.source, nativeName: i.nativeIssueName, nativeSeverity: i.nativeSeverity, urlCount: i.urlCount,
-      ...(i.device === 'mobile' || i.device === 'desktop' ? { device: i.device } : {}),
-    }]
-  })
 
   const newest = visible[0].snapshotDate
   return {
@@ -188,7 +220,7 @@ export async function loadTechAuditView(
     prevMetrics: metricsOf(previous),
     series,
     runs,
-    issues: toViewIssues(issueRows, overrides, issueMap, viewer),
+    issues: toViewIssues(toSourceIssues(bundles.get(selected.id)?.issues ?? []), overrides, issueMap, viewer),
     staleSince: viewer === 'team' && daysBetween(newest, now) > STALE_DAYS ? newest : null,
     crawlSettingsChanged: selected.crawlSettingsChanged,
     ...(viewer === 'team' ? { commentary: await snapshotCommentaryState(client.id, selected.snapshotDate) } : {}),

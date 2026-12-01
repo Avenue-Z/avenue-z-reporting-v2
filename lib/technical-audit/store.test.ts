@@ -360,6 +360,13 @@ describe('overrides', () => {
     await store.setHidden(CLIENT, [], true, 'a@x.com')
     expect(await store.getOverrides(OTHER)).toEqual([])
   })
+  test('setHidden writes more keys than one statement can bind (Postgres allows 65,535 parameters)', async () => {
+    const keys = Array.from({ length: 17_000 }, (_, i) => `sf:Name ${i}`)
+    await store.setHidden(CLIENT, keys, true, 'hider@x.com')
+    expect(await count('tech_audit_issue_overrides', `hidden AND client_id = '${CLIENT}'`)).toBe(17_000)
+    await store.setHidden(CLIENT, keys, false, 'hider@x.com')
+    expect(await count('tech_audit_issue_overrides', 'hidden')).toBe(0)
+  })
   test('a note save clears the notes under clearNoteKeys only: hidden kept, no rows created, never its own key', async () => {
     await store.setOverride(CLIENT, 'sf:S', { note: 'sf note', hidden: true }, 'a@x.com')
     await store.setOverride(CLIENT, 'ahrefs:A', { hidden: true }, 'a@x.com')

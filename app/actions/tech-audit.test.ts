@@ -1,6 +1,7 @@
 // @vitest-environment node
-// The Technical Audit staff actions. The session, client lookup, store and GSC parsers are replaced; what is checked
-// is who may act, which client's snapshot is touched, and what is written.
+// The Technical Audit staff actions. The session, client lookup, store, row-key lookup and GSC parsers are replaced;
+// what is checked is who may act, which client's snapshot is touched, and what is written. The same actions run
+// against a real database in tech-audit.pglite.test.ts.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
@@ -8,6 +9,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 vi.mock('@/lib/technical-audit/store', () => ({
   getSnapshotBundle: vi.fn(), completeRun: vi.fn(), setSnapshotStatus: vi.fn(), setOverride: vi.fn(), setHidden: vi.fn(),
 }))
+vi.mock('@/lib/technical-audit/view', () => ({ rowOverrideKeys: vi.fn() }))
 vi.mock('@/lib/technical-audit/gsc-export', () => ({
   MAX_GSC_BYTES: 2_097_152, parseGscPageIndexing: vi.fn(), parseGscCwv: vi.fn(),
 }))
@@ -17,6 +19,7 @@ import { revalidatePath } from 'next/cache'
 import { getClientBySlug } from '@/lib/db/queries'
 import { completeRun, getSnapshotBundle, setHidden, setOverride, setSnapshotStatus } from '@/lib/technical-audit/store'
 import { parseGscCwv, parseGscPageIndexing } from '@/lib/technical-audit/gsc-export'
+import { rowOverrideKeys } from '@/lib/technical-audit/view'
 import { publishSnapshot, setIssueHidden, setIssueOverride, unpublishSnapshot, uploadGscExport } from './tech-audit'
 
 const SNAP = '3f0c2a52-7a53-4a55-9c1e-1b1f2f3a4b5c'
@@ -50,6 +53,7 @@ beforeEach(() => {
   vi.mocked(parseGscPageIndexing).mockReturnValue({
     ok: true, value: { exportDate: '2026-11-21', indexed: 1080, notIndexed: 934, issues: [] },
   })
+  vi.mocked(rowOverrideKeys).mockResolvedValue({ hideKeys: ['foo', 'sf:Foo', 'ahrefs:Foo'], overrideKey: 'sf:Foo' })
 })
 afterEach(() => { vi.useRealTimers(); warn.mockRestore(); info.mockRestore(); error.mockRestore() })
 
@@ -68,13 +72,16 @@ describe('non-staff is refused', () => {
       await uploadGscExport(form()),
       await publishSnapshot({ clientSlug: 'a-client', snapshotId: SNAP }),
       await unpublishSnapshot({ clientSlug: 'a-client', snapshotId: SNAP }),
-      await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: true }),
+      await setIssueOverride({ clientSlug: 'a-client', snapshotId: SNAP, issueKey: 'k', hidden: true }),
+      await setIssueHidden({ clientSlug: 'a-client', snapshotId: SNAP, issueKey: 'k', hidden: true }),
     ]
     for (const r of results) expect(r).toEqual({ ok: false, error: 'forbidden' })
     expect(getClientBySlug).not.toHaveBeenCalled()
     expect(completeRun).not.toHaveBeenCalled()
     expect(setSnapshotStatus).not.toHaveBeenCalled()
     expect(setOverride).not.toHaveBeenCalled()
+    expect(setHidden).not.toHaveBeenCalled()
+    expect(rowOverrideKeys).not.toHaveBeenCalled()
   })
 })
 
@@ -200,85 +207,101 @@ describe('publish and unpublish', () => {
 })
 
 describe('setIssueOverride', () => {
-  test('hides a row for the client; the note is trimmed', async () => {
-    expect(await setIssueOverride({ clientSlug: 'a-client', issueKey: 'sf:404', hidden: true, note: '  fixed in Dec  ' })).toEqual({ ok: true })
-    expect(setOverride).toHaveBeenCalledWith('client-1', 'sf:404', { hidden: true, note: 'fixed in Dec' }, 'writer@avenuez.com', [])
+  const row = { clientSlug: 'a-client', snapshotId: SNAP, issueKey: 'foo' }
+  test('writes to the server-built override key, looked up in the session client\'s snapshot; the note is trimmed', async () => {
+    expect(await setIssueOverride({ ...row, hidden: true, note: '  fixed in Dec  ' })).toEqual({ ok: true })
+    expect(rowOverrideKeys).toHaveBeenCalledWith('client-1', SNAP, 'foo')
+    expect(setOverride).toHaveBeenCalledWith('client-1', 'sf:Foo', { hidden: true, note: 'fixed in Dec' }, 'writer@avenuez.com', ['foo', 'ahrefs:Foo'])
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard/[clientSlug]/reports', 'page')
   })
   test('an empty or blank note clears it (null); an omitted note is left alone', async () => {
-    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: '   ' })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: null }, 'writer@avenuez.com', [])
-    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: false })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { hidden: false }, 'writer@avenuez.com', [])
+    await setIssueOverride({ ...row, note: '   ' })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'sf:Foo', { note: null }, 'writer@avenuez.com', ['foo', 'ahrefs:Foo'])
+    await setIssueOverride({ ...row, hidden: false })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'sf:Foo', { hidden: false }, 'writer@avenuez.com', [])
   })
-  test('a note save or clear passes otherKeys so their notes are cleared in the same write', async () => {
-    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: ' hi ', otherKeys: ['sf:S', 'ahrefs:A'] })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: 'hi' }, 'writer@avenuez.com', ['sf:S', 'ahrefs:A'])
-    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: '', otherKeys: ['sf:S'] })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: null }, 'writer@avenuez.com', ['sf:S'])
-    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: true, otherKeys: ['sf:S'] })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { hidden: true }, 'writer@avenuez.com', [])
-    expect((await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: 'x', otherKeys: Array.from({ length: 100 }, (_, i) => `k${i}`) })).ok).toBe(true)
+  test('a note save or clear clears the notes under the row\'s other keys; a hidden-only patch clears none', async () => {
+    await setIssueOverride({ ...row, note: ' hi ' })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'sf:Foo', { note: 'hi' }, 'writer@avenuez.com', ['foo', 'ahrefs:Foo'])
+    await setIssueOverride({ ...row, note: '' })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'sf:Foo', { note: null }, 'writer@avenuez.com', ['foo', 'ahrefs:Foo'])
+    await setIssueOverride({ ...row, hidden: true })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'sf:Foo', { hidden: true }, 'writer@avenuez.com', [])
   })
   test('a note over 280 characters is refused; exactly 280 is kept', async () => {
-    expect(await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: 'x'.repeat(281) }))
+    expect(await setIssueOverride({ ...row, note: 'x'.repeat(281) }))
       .toEqual({ ok: false, error: 'The note is longer than 280 characters.' })
     expect(setOverride).not.toHaveBeenCalled()
-    expect((await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: 'x'.repeat(280) })).ok).toBe(true)
+    expect((await setIssueOverride({ ...row, note: 'x'.repeat(280) })).ok).toBe(true)
   })
   test.each([
     ['an empty issue key', { issueKey: '' }],
-    ['an over-long issue key', { issueKey: 'k'.repeat(301) }],
+    ['an over-long issue key', { issueKey: 'k'.repeat(2_001) }],
+    ['an issue key that is not a string', { issueKey: 5 }],
+    ['a snapshot id that is not a uuid', { snapshotId: "x'; drop" }],
+    ['a missing snapshot id', { snapshotId: undefined }],
     ['a hidden that is not a boolean', { hidden: 'yes' }],
     ['a note that is not a string', { note: 5 }],
     ['nothing to change', {}],
-    ['otherKeys that is not an array', { note: 'n', otherKeys: 'sf:S' }],
-    ['an oversize otherKeys', { note: 'n', otherKeys: Array.from({ length: 101 }, (_, i) => `k${i}`) }],
-    ['an empty other key', { note: 'n', otherKeys: ['ok', ''] }],
-    ['an over-long other key', { note: 'n', otherKeys: ['ok', 'k'.repeat(301)] }],
-    ['an other key that is not a string', { note: 'n', otherKeys: ['ok', 5] }],
-  ])('%s is refused and writes nothing', async (_n, over) => {
-    const r = await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', ...over } as never)
+  ])('%s is refused before any lookup and writes nothing', async (_n, over) => {
+    const r = await setIssueOverride({ ...row, ...over } as never)
     expect(r.ok).toBe(false)
+    expect(rowOverrideKeys).not.toHaveBeenCalled()
     expect(setOverride).not.toHaveBeenCalled()
+  })
+  test('a 2,000-character issue key is looked up', async () => {
+    await setIssueOverride({ ...row, issueKey: 'k'.repeat(2_000), note: 'n' })
+    expect(rowOverrideKeys).toHaveBeenCalledWith('client-1', SNAP, 'k'.repeat(2_000))
+  })
+  test('no such row (or another client\'s snapshot) is refused and writes nothing', async () => {
+    vi.mocked(rowOverrideKeys).mockResolvedValue(null)
+    expect(await setIssueOverride({ ...row, note: 'n' })).toEqual({ ok: false, error: 'issue not found' })
+    expect(setOverride).not.toHaveBeenCalled()
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
   test('a null input is a result, not a throw', async () => {
     expect(await setIssueOverride(null as never)).toEqual({ ok: false, error: 'invalid request' })
     expect(await publishSnapshot(null as never)).toEqual({ ok: false, error: 'invalid request' })
   })
-  test('a failed write is a plain message', async () => {
+  test('a failed lookup or write is a plain message', async () => {
+    vi.mocked(rowOverrideKeys).mockRejectedValueOnce(new Error('secret-host'))
+    expect(await setIssueOverride({ ...row, hidden: true })).toEqual({ ok: false, error: 'Could not save. Try again.' })
+    expect(setOverride).not.toHaveBeenCalled()
     vi.mocked(setOverride).mockRejectedValue(new Error('secret-row'))
-    expect(await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: true })).toEqual({ ok: false, error: 'Could not save. Try again.' })
-    expect(logged()).not.toContain('secret-row')
+    expect(await setIssueOverride({ ...row, hidden: true })).toEqual({ ok: false, error: 'Could not save. Try again.' })
+    expect(logged()).not.toMatch(/secret-row|secret-host/)
   })
 })
 
 describe('setIssueHidden', () => {
-  const ok = { clientSlug: 'a-client', issueKeys: ['foo', 'sf:Foo'], hidden: true }
-  test('writes every key in one call, scoped to the session client', async () => {
+  const ok = { clientSlug: 'a-client', snapshotId: SNAP, issueKey: 'foo', hidden: true }
+  test('writes every server-built key in one call, scoped to the session client', async () => {
     expect(await setIssueHidden(ok)).toEqual({ ok: true })
+    expect(rowOverrideKeys).toHaveBeenCalledWith('client-1', SNAP, 'foo')
     expect(setHidden).toHaveBeenCalledTimes(1)
-    expect(setHidden).toHaveBeenCalledWith('client-1', ['foo', 'sf:Foo'], true, 'writer@avenuez.com')
+    expect(setHidden).toHaveBeenCalledWith('client-1', ['foo', 'sf:Foo', 'ahrefs:Foo'], true, 'writer@avenuez.com')
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard/[clientSlug]/reports', 'page')
   })
   test.each([
-    ['an empty list', { issueKeys: [] }],
-    ['an oversize list', { issueKeys: Array.from({ length: 101 }, (_, i) => `k${i}`) }],
-    ['a list that is not an array', { issueKeys: 'foo' }],
-    ['an empty key', { issueKeys: ['ok', ''] }],
-    ['an over-long key', { issueKeys: ['ok', 'k'.repeat(301)] }],
-    ['a key that is not a string', { issueKeys: ['ok', 5] }],
+    ['an empty issue key', { issueKey: '' }],
+    ['an over-long issue key', { issueKey: 'k'.repeat(2_001) }],
+    ['an issue key that is not a string', { issueKey: ['foo'] }],
+    ['a snapshot id that is not a uuid', { snapshotId: 'nope' }],
     ['a hidden that is not a boolean', { hidden: 'yes' }],
-  ])('%s is refused and writes nothing', async (_n, over) => {
+  ])('%s is refused before any lookup and writes nothing', async (_n, over) => {
     expect((await setIssueHidden({ ...ok, ...over } as never)).ok).toBe(false)
+    expect(rowOverrideKeys).not.toHaveBeenCalled()
     expect(setHidden).not.toHaveBeenCalled()
   })
-  test('exactly 100 keys is accepted (every name the map sends to one key)', async () => {
-    expect((await setIssueHidden({ ...ok, issueKeys: Array.from({ length: 100 }, (_, i) => `k${i}`) })).ok).toBe(true)
+  test('no such row (or another client\'s snapshot) is refused and writes nothing', async () => {
+    vi.mocked(rowOverrideKeys).mockResolvedValue(null)
+    expect(await setIssueHidden(ok)).toEqual({ ok: false, error: 'issue not found' })
+    expect(setHidden).not.toHaveBeenCalled()
   })
   test('an unknown client and a failed write are plain results', async () => {
     vi.mocked(getClientBySlug).mockResolvedValue(null as never)
     expect(await setIssueHidden(ok)).toEqual({ ok: false, error: 'client not found' })
+    expect(rowOverrideKeys).not.toHaveBeenCalled()
     vi.mocked(getClientBySlug).mockResolvedValue({ id: 'client-1', slug: 'a-client' } as never)
     vi.mocked(setHidden).mockRejectedValue(new Error('secret-row'))
     expect(await setIssueHidden(ok)).toEqual({ ok: false, error: 'Could not save. Try again.' })

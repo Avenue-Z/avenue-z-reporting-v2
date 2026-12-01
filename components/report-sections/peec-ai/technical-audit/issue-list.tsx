@@ -36,7 +36,7 @@ function HeadRow() {
   )
 }
 
-function IssueRow({ issue, index, clientSlug, team }: { issue: ViewIssue; index?: number; clientSlug: string; team: boolean }) {
+function IssueRow({ issue, index, clientSlug, snapshotId, team }: { issue: ViewIssue; index?: number; clientSlug: string; snapshotId: string; team: boolean }) {
   return (
     <tr className="border-t border-white/[0.06] align-top" data-export-block="">
       <td className="px-3 py-3 text-sm text-text-muted">{index ?? ''}</td>
@@ -58,7 +58,7 @@ function IssueRow({ issue, index, clientSlug, team }: { issue: ViewIssue; index?
             )}
           </p>
         )}
-        {team && <IssueRowControls clientSlug={clientSlug} issueKey={issue.overrideKey ?? issue.key} hideKeys={issue.hideKeys ?? [issue.key]} hidden={issue.hidden} note={issue.note} />}
+        {team && <IssueRowControls clientSlug={clientSlug} snapshotId={snapshotId} issueKey={issue.key} hidden={issue.hidden} note={issue.note} />}
       </td>
       <td className="px-3 py-3 text-sm font-bold capitalize" style={{ color: SEVERITY_COLOR[issue.severity] }}>{issue.severity}</td>
       <td className="px-3 py-3 text-sm text-white">{issue.urls.toLocaleString('en-US')}</td>
@@ -67,7 +67,7 @@ function IssueRow({ issue, index, clientSlug, team }: { issue: ViewIssue; index?
   )
 }
 
-export function IssueList({ clientSlug, issues, viewer }: { clientSlug: string; issues: ViewIssue[]; viewer: Viewer }) {
+export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSlug: string; snapshotId: string; issues: ViewIssue[]; viewer: Viewer }) {
   const exportMode = useExportMode()
   const [source, setSource] = useState<TaIssueSource | 'all'>('all')
   const [severity, setSeverity] = useState<Severity | 'all'>('all')
@@ -103,7 +103,7 @@ export function IssueList({ clientSlug, issues, viewer }: { clientSlug: string; 
           <table className="w-full">
             <HeadRow />
             <tbody>
-              {visible.map((i, n) => <IssueRow key={i.key} issue={i} index={n + 1} clientSlug={clientSlug} team={team} />)}
+              {visible.map((i, n) => <IssueRow key={i.key} issue={i} index={n + 1} clientSlug={clientSlug} snapshotId={snapshotId} team={team} />)}
             </tbody>
           </table>
         </div>
@@ -115,7 +115,7 @@ export function IssueList({ clientSlug, issues, viewer }: { clientSlug: string; 
           <div className="mt-2 overflow-x-auto">
             <table className="w-full">
               <HeadRow />
-              <tbody>{hidden.map((i) => <IssueRow key={i.key} issue={i} clientSlug={clientSlug} team />)}</tbody>
+              <tbody>{hidden.map((i) => <IssueRow key={i.key} issue={i} clientSlug={clientSlug} snapshotId={snapshotId} team />)}</tbody>
             </table>
           </div>
         </details>

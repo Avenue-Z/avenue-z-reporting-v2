@@ -10,6 +10,8 @@ import { getClientBySlug } from '@/lib/db/queries'
 import { isTechAuditStaff } from '@/lib/technical-audit/staff'
 import { MAX_GSC_BYTES, parseGscCwv, parseGscPageIndexing } from '@/lib/technical-audit/gsc-export'
 import { completeRun, getSnapshotBundle, setHidden, setOverride, setSnapshotStatus } from '@/lib/technical-audit/store'
+import { rowOverrideKeys } from '@/lib/technical-audit/view'
+import type { RowOverrideKeys } from '@/lib/technical-audit/view'
 import type { TechAuditMetricsInsert } from '@/lib/technical-audit/store'
 import type { Parsed, SourceIssue, TaSource } from '@/lib/technical-audit/types'
 
@@ -20,13 +22,9 @@ const FORBIDDEN = fail('forbidden')
 const SAVE_FAILED = fail('Could not save. Try again.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTE_MAX = 280
-const ISSUE_KEY_MAX = 300
-/** One row's keys: its canonical key, each contributor's native row, every name the map sends to that key and every
- *  stored key that resolves to it. The map can send well over 20 names to one key. */
-const HIDE_KEYS_MAX = 100
-/** A list of override keys: each a non-empty string of at most ISSUE_KEY_MAX, at most HIDE_KEYS_MAX of them. */
-const isKeyList = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length <= HIDE_KEYS_MAX && v.every((k) => typeof k === 'string' && k.length > 0 && k.length <= ISSUE_KEY_MAX)
+/** A sanity bound on the row key the browser sends. It is only compared against the rows the server builds, so it is
+ *  generous: a key can be a `source:native` name taken from a tool's export. */
+const ISSUE_KEY_MAX = 2_000
 const SLOTS = ['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const
 type Slot = (typeof SLOTS)[number]
 
@@ -45,6 +43,7 @@ function field(form: FormData, name: string): string | null {
 
 const asSlug = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 const asSnapshotId = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v : null)
+const asIssueKey = (v: unknown) => (typeof v === 'string' && v && v.length <= ISSUE_KEY_MAX ? v : null)
 
 function revalidateReports() {
   revalidatePath('/dashboard/[clientSlug]/reports', 'page')
@@ -158,20 +157,39 @@ export async function unpublishSnapshot(input: { clientSlug: string; snapshotId:
   return setStatus(input, 'draft')
 }
 
-/** Hide or annotate one issue row for a brand. `note`: trimmed, at most 280 characters, empty clears it; omit a field
- *  to leave it as it is. `otherKeys`: the row's other override keys (its `hideKeys` minus `issueKey`); a note save or
- *  clear also clears their notes in the same write, so clearing the note in effect never brings another one back. */
+/** The client and the server-built override keys of one issue row (the row whose canonical key is `issueKey` in
+ *  that client's snapshot), or the refusal. The browser names the row; it never sends the keys to write. */
+async function findRow(slug: string, snapshotId: string, issueKey: string): Promise<{ slug: string; clientId: string; keys: RowOverrideKeys } | Result> {
+  const client = await getClientBySlug(slug)
+  if (!client) return fail('client not found')
+  let keys: RowOverrideKeys | null
+  try {
+    keys = await rowOverrideKeys(client.id, snapshotId, issueKey)
+  } catch {
+    console.error(`[tech-audit] ${client.slug} ${snapshotId} issue lookup failed`)
+    return SAVE_FAILED
+  }
+  if (!keys) return fail('issue not found')
+  return { slug: client.slug, clientId: client.id, keys }
+}
+
+/** Hide or annotate one issue row for a brand. `issueKey` is the row's canonical key in snapshot `snapshotId`. `note`:
+ *  trimmed, at most 280 characters, empty clears it; omit a field to leave it as it is. Both are written to the row's
+ *  `overrideKey` (the override row whose note is in effect). A note save or clear also clears the notes under the row's
+ *  other keys in the same write, so clearing the note in effect never brings another one back. */
 export async function setIssueOverride(
-  input: { clientSlug: string; issueKey: string; hidden?: boolean; note?: string | null; otherKeys?: string[] },
+  input: { clientSlug: string; snapshotId: string; issueKey: string; hidden?: boolean; note?: string | null },
 ): Promise<Result> {
   const email = await staffEmail()
   if (!email) return FORBIDDEN
   if (typeof input !== 'object' || input === null) return fail('invalid request')
   const slug = asSlug(input.clientSlug)
+  const snapshotId = asSnapshotId(input.snapshotId)
+  const issueKey = asIssueKey(input.issueKey)
   if (!slug) return fail('invalid client')
-  const { issueKey, hidden, note, otherKeys } = input
-  if (typeof issueKey !== 'string' || !issueKey || issueKey.length > ISSUE_KEY_MAX) return fail('invalid issue')
-  if (otherKeys !== undefined && !isKeyList(otherKeys)) return fail('invalid issue')
+  if (!snapshotId) return fail('invalid snapshot')
+  if (!issueKey) return fail('invalid issue')
+  const { hidden, note } = input
   if (hidden !== undefined && typeof hidden !== 'boolean') return fail('invalid hidden value')
   if (note != null && typeof note !== 'string') return fail('invalid note')
 
@@ -184,39 +202,44 @@ export async function setIssueOverride(
   }
   if (Object.keys(patch).length === 0) return fail('nothing to change')
 
-  const client = await getClientBySlug(slug)
-  if (!client) return fail('client not found')
+  const row = await findRow(slug, snapshotId, issueKey)
+  if ('ok' in row) return row
+  const { overrideKey, hideKeys } = row.keys
   try {
-    await setOverride(client.id, issueKey, patch, email, 'note' in patch ? otherKeys ?? [] : [])
+    await setOverride(row.clientId, overrideKey, patch, email, 'note' in patch ? hideKeys.filter((k) => k !== overrideKey) : [])
   } catch {
-    console.error(`[tech-audit] ${client.slug} override failed`)
+    console.error(`[tech-audit] ${row.slug} override failed`)
     return SAVE_FAILED
   }
   revalidateReports()
   return { ok: true }
 }
 
-/** Hide or unhide one issue row under every key it may be stored under (the row's `hideKeys`: its canonical key,
- *  every `source:native` name the map sends to it, and every stored key that resolves to it), so a later issue-map
- *  change or a change of reporting tool cannot bring a hidden row back. One atomic write; notes untouched. */
+/** Hide or unhide one issue row (canonical key `issueKey` in snapshot `snapshotId`) under every key it may be stored
+ *  under (the row's server-built `hideKeys`: its canonical key, every `source:native` name the map sends to it, and
+ *  every stored key that resolves to it), so a later issue-map change or a change of reporting tool cannot bring a
+ *  hidden row back. One atomic write; notes untouched. */
 export async function setIssueHidden(
-  input: { clientSlug: string; issueKeys: string[]; hidden: boolean },
+  input: { clientSlug: string; snapshotId: string; issueKey: string; hidden: boolean },
 ): Promise<Result> {
   const email = await staffEmail()
   if (!email) return FORBIDDEN
   if (typeof input !== 'object' || input === null) return fail('invalid request')
   const slug = asSlug(input.clientSlug)
+  const snapshotId = asSnapshotId(input.snapshotId)
+  const issueKey = asIssueKey(input.issueKey)
   if (!slug) return fail('invalid client')
-  const { issueKeys, hidden } = input
+  if (!snapshotId) return fail('invalid snapshot')
+  if (!issueKey) return fail('invalid issue')
+  const { hidden } = input
   if (typeof hidden !== 'boolean') return fail('invalid hidden value')
-  if (!isKeyList(issueKeys) || issueKeys.length === 0) return fail('invalid issue')
 
-  const client = await getClientBySlug(slug)
-  if (!client) return fail('client not found')
+  const row = await findRow(slug, snapshotId, issueKey)
+  if ('ok' in row) return row
   try {
-    await setHidden(client.id, issueKeys, hidden, email)
+    await setHidden(row.clientId, row.keys.hideKeys, hidden, email)
   } catch {
-    console.error(`[tech-audit] ${client.slug} hide failed`)
+    console.error(`[tech-audit] ${row.slug} hide failed`)
     return SAVE_FAILED
   }
   revalidateReports()

@@ -110,7 +110,7 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
       <ReportErrorBoundary sectionName="Issues to investigate">
         <section className="flex flex-col gap-4">
           <SectionHeader icon={ListChecks} title="03 · Issues to investigate" subtitle="What should we look at first?" />
-          <IssueList clientSlug={clientSlug} issues={view.issues} viewer={viewer} />
+          <IssueList clientSlug={clientSlug} snapshotId={selected.id} issues={view.issues} viewer={viewer} />
         </section>
       </ReportErrorBoundary>
     </div>
