@@ -52,7 +52,7 @@ Renaissance's row hash is checked before and after every write.
 
 - Paul's review of #567, #568 and #569; I merge them into `dev` and promote to `staging`.
 - Read the November pages on staging against the pre-change snapshot (staff, Preview as client, PDF).
-- Whitney's review on staging (Thursday 12-03) and Jasmine's sign-off: stage 3 of the branch flow.
+- Savannah approves Social Listening on staging, then Whitney's review (Thursday 12-03) and Jasmine's sign-off: stage 3 of the branch flow. **No production step (migrations included) starts before this.** Ask Paul about #482 only once promotion is close.
 
 ### 1. Release audit (read-only)
 
