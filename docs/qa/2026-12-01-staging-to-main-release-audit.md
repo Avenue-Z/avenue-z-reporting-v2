@@ -85,3 +85,8 @@ The shared code these PRs touch, and why it stays the same for everyone else:
 1. My decision on #482 and #544: ship as is, hold, or gate.
 2. Then step 2 of the rollout: migrations `0030` to `0032` in production, before the code.
 3. Then the `staging` to `main` PR, with this audit as its release note.
+
+## Decisions (2026-12-01)
+
+- **#544: ship as is.** Staff only; clients see nothing different.
+- **#482: hold the promotion** until Paul confirms it was signed off on staging by its stakeholder.
