@@ -161,8 +161,9 @@ table and both domain-type cards); v2 replaces it entirely with the new URL tabl
 - Every prior-period figure on the page (KPI deltas, Δ columns, gauge change text, matrix hover deltas, the trend chart's
   comparison-period shading) uses the one selected comparison range. No part shown on v2 may compute its own window.
   Two v1 parts still do: `competitor-visibility` and `competitor-gaps` fetch their own previous period. Every v2 layout
-  hides both from the start (goal 9; `hidden` entries, section 4), so they never appear on a v2 page and are deleted in
-  the cleanup PR.
+  hides both from the start (goal 9; `hidden` entries, section 4), so they never appear on a v2 page. Both are still in
+  the v1 template, so the cleanup PR deletes them only once its check (section 4) shows nothing stored in staging or
+  production still pins them.
 
 ### 5.2 Show deltas
 
@@ -304,8 +305,10 @@ until then.
   "Used as a source %" everywhere on the page.
 - Filter chips: All / Your URLs / Competitor URLs / Third-party. Owned URLs highlighted. Total citations in the header.
 - Data, Peec: `lib/peec/url-citations.ts` has url, title, classification, citation count and rate; the API row's
-  `retrievals` / `retrieval_count` are dropped today (derivable for Used as a source %). Prior values need a second call
-  for the prior window (as `competitor-gaps` does).
+  `retrievals` / `retrieval_count` are dropped today (derivable for Used as a source %). The current call uses the
+  page's date range, and prior values need a second call for the selected comparison range (5.1). Don't copy
+  `competitor-gaps`: its current call takes no dates (always `getUrlCitations`' own last 30 days) and its prior call is
+  fixed to the previous period.
 - Data, Profound: nothing URL-level in code yet, but Tina confirms Profound provides page-level data (25 Nov). The builder
   finds the right report/dimension with a live call; no domain-level fallback is planned.
 
