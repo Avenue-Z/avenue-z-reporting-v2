@@ -71,13 +71,15 @@ describe('a box in staff\'s preview', () => {
     expect((panels.props[0].entries as unknown[]).length).toBe(2)
   })
 
-  test('a month the client can\'t open yet: staff still get that month (same as the parts), and no box, as the PDF prints none', async () => {
+  test('the live month (2026-11-19): staff still get that month (same as the parts), and the approved note with the day clients see it', async () => {
     const staffMonth = lockedRangeFor(CLIENT, STAFF.role, 'custom:2026-11-01,2026-11-18', requestClock())!.month!.key
     const clientKeys = lockedRangeFor(CLIENT, 'CLIENT_VIEWER', undefined, requestClock())!.months.map((m) => m.key)
     expect(clientKeys).not.toContain(staffMonth)
     q.rows = [entry('nov', staffMonth, 'approved')]
-    expect(await box('custom:2026-11-01,2026-11-18', true)).toBeNull()
-    expect(panels.props).toHaveLength(0)
+    await box('custom:2026-11-01,2026-11-18', true)
+    expect(panels.props).toHaveLength(1)
+    expect(panels.props[0].entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+    expect(panels.props[0].clientEntryId).toBeNull()
   })
 })
 
@@ -119,5 +121,88 @@ describe('a month with more than one approved entry for the client', () => {
     // that happens to produce the same values today.
     expect(flagged).toStrictEqual(plain)
     expect((flagged.entries as unknown[]).length).toBe(2)
+  })
+})
+
+// Spec 2026-12-01-preview-unopened-month-note. On 2026-12-01 November is finished but opens to clients on Monday
+// Dec 14 (day 12 is a Saturday). Preview shows the approved note it will get, read-only, labelled; the PDF still prints
+// none (clientEntryId null), and drafts, aged-out months and a bad config still show no box.
+describe('a finished month clients can\'t open yet, in staff\'s preview', () => {
+  const NOV = 'custom:2026-11-01,2026-11-30'
+  async function at(day: string, client: typeof CLIENT, rows: CommentaryEntry[], range = NOV, user = STAFF, preview = true) {
+    vi.setSystemTime(new Date(`${day}T15:00:00Z`))
+    q.rows = rows
+    panels.props = []
+    const { monthlyCommentary } = await import('./monthly')
+    const el = await monthlyCommentary({ client, role: user.role, email: user.email, viewKey: VIEW, requestedRange: range, labels: ANALYSIS_LABELS, ...(preview ? { preview: true } : {}) })
+    if (el) render(el)
+    return el
+  }
+
+  test('the approved note, read-only and client-safe, labelled with the open day; the PDF entry stays none', async () => {
+    const nov = entry('nov', '2026-11', 'approved')
+    await at('2026-12-01', CLIENT, [nov, entry('draft', '2026-11', 'draft')])
+    expect(panels.props).toHaveLength(1)
+    const p = panels.props[0]
+    expect(p.entries).toEqual([toClientSafeEntry(nov)])
+    expect(p.initialId).toBe('nov')
+    expect(p.clientEntryId).toBeNull()
+    expect(p.capabilities).toEqual({ canEdit: false, canApprove: false })
+    expect(p.history).toEqual([])
+    expect(p.entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+    expect(p.defaultPeriod).toEqual({ start: '2026-11-01', end: '2026-11-30' })
+    expect(p.key).toBeUndefined() // React keeps `key` off props; the month key is still set on the element
+  })
+
+  test('the day before the open day, the label; on the open day, the client path with no label', async () => {
+    await at('2026-12-13', CLIENT, [entry('nov', '2026-11', 'approved')])
+    expect(panels.props[0].entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+    await at('2026-12-14', CLIENT, [entry('nov', '2026-11', 'approved')])
+    expect(panels.props).toHaveLength(1)
+    expect(panels.props[0].entryNotes).toBeUndefined()
+    expect(panels.props[0].clientEntryId).toBe('nov')
+  })
+
+  test('drafts only: no box', async () => {
+    expect(await at('2026-12-01', CLIENT, [entry('draft', '2026-11', 'draft')])).toBeNull()
+    expect(panels.props).toHaveLength(0)
+  })
+
+  test('a part-month and a whole-month note: both listed, opening on the whole month, both labelled', async () => {
+    const whole = entry('whole', '2026-11', 'approved')
+    const half = { ...entry('half', '2026-11', 'approved'), periodEnd: '2026-11-15' }
+    await at('2026-12-01', CLIENT, [half, whole])
+    const p = panels.props[0]
+    expect((p.entries as CommentaryEntry[]).map((e) => e.id).sort()).toEqual(['half', 'whole'])
+    expect(p.initialId).toBe('whole')
+    expect(p.entryNotes).toEqual({ whole: 'Approved, clients see this from Dec 14', half: 'Approved, clients see this from Dec 14' })
+  })
+
+  test('an aged-out month ("No longer shown to clients") with an approved note: no box', async () => {
+    const capped = { ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, reportingMonths: { firstMonth: '2026-08', clientMonths: 2 } } }
+    expect(await at('2026-12-01', capped, [entry('aug', '2026-08', 'approved')], 'custom:2026-08-01,2026-08-31')).toBeNull()
+  })
+
+  test('a bad optional setting (clients get no months, staff still do): no box', async () => {
+    const bad = { ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, reportingMonths: { firstMonth: '2026-08', opensOnDay: 99 } } }
+    expect(await at('2026-12-01', bad, [entry('nov', '2026-11', 'approved')])).toBeNull()
+  })
+
+  test('a client whose first month has not opened yet: the note and the label, no crash', async () => {
+    const fresh = { ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, reportingMonths: { firstMonth: '2026-11' } } }
+    await at('2026-12-01', fresh, [entry('nov', '2026-11', 'approved')])
+    expect(panels.props[0].entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+  })
+
+  test('a client carrying the preview flag sees exactly what they see without it', async () => {
+    const CLIENT_USER = { role: 'CLIENT_VIEWER', email: 'c@client.test' }
+    const rows = [entry('nov', '2026-11', 'approved'), entry('oct', '2026-10', 'approved')]
+    await at('2026-12-01', CLIENT, rows, NOV, CLIENT_USER, false)
+    const plain = panels.props.slice()
+    await at('2026-12-01', CLIENT, rows, NOV, CLIENT_USER, true)
+    expect(panels.props).toStrictEqual(plain)
+    expect(plain).toHaveLength(1)
+    expect(plain[0].entryNotes).toBeUndefined()
+    expect(plain[0].clientEntryId).toBe('oct')
   })
 })

@@ -1,7 +1,7 @@
 import { getCommentaryForView } from '@/lib/db/queries'
 import { canApproveCommentary, canEditCommentary } from '@/lib/commentary/permissions'
 import { historyEntries, toClientSafeEntry, visibleEntries } from '@/lib/commentary/select'
-import { clientMonthEntry, clientOpensNote, eligibleEntries, pickMonthDefault } from '@/lib/commentary/month'
+import { clientMonthEntry, clientOpensNote, clientOpensOn, eligibleEntries, pickMonthDefault, upcomingClientEntries, upcomingNoteLabel } from '@/lib/commentary/month'
 import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
 import { kitActive } from '@/lib/organic-social/design-from'
 import { firstOf, lastOf, monthTitle, viewerForRole } from '@/lib/organic-social/reporting-months'
@@ -56,7 +56,35 @@ export async function monthlyCommentary({ client, role, email, viewKey, requeste
   if (previewing) {
     const clientMonthsForPreview = lockedRangeFor(client, 'CLIENT_VIEWER', requestedRange, clock)?.months ?? []
     const shown = clientMonthEntry(all, month.key, clientMonthsForPreview)
-    if (!shown) return null
+    if (!shown) {
+      // A month clients can't open YET (spec 2026-12-01-preview-unopened-month-note): the approved note they will get,
+      // read-only, labelled with the day they see it, so an approval never looks lost. clientEntryId stays null: a client
+      // (and the PDF) gets nothing for this month until it opens. An aged-out month or a bad config has no open day ahead,
+      // so it still shows nothing.
+      const cfgValue = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
+      const upcoming = upcomingClientEntries(all, month.key, clientMonthsForPreview, cfgValue, clock)
+      const first = pickMonthDefault(upcoming, month.key)
+      const openDay = clientOpensOn(month.key, cfgValue, clock)
+      if (!first || !openDay) return null
+      const label = upcomingNoteLabel(openDay)
+      return (
+        <Panel
+          key={month.key}
+          clientSlug={client.slug}
+          viewKey={viewKey}
+          entries={upcoming.map(toClientSafeEntry)}
+          initialId={first.id}
+          clientEntryId={null}
+          capabilities={{ canEdit: false, canApprove: false }}
+          history={[]}
+          defaultPeriod={{ start: firstOf(month.key), end: lastOf(month.key) }}
+          emptyText={emptyMonthText(labels, monthTitle(month.key))}
+          entryNotes={Object.fromEntries(upcoming.map((e) => [e.id, label]))}
+          labels={labels}
+          {...kitLook}
+        />
+      )
+    }
     // The client's own list, built as the client path below builds it for a client viewer: approved only, ending by the
     // newest month a client can see, redacted. `shown` is non-null, so the month is in the client's list and [0] exists.
     const clientList = eligibleEntries(visibleEntries(all, { canEdit: false, canApprove: false }), month.key, lastOf(clientMonthsForPreview[0].key))
