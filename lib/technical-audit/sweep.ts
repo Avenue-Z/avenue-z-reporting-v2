@@ -95,6 +95,14 @@ export async function runSweep(deps: SweepDeps, now: Date): Promise<SweepReport>
         }
         const known = await deps.getSnapshots(client.id, { publishedOnly: false })
         const latestKnown = known.reduce<string | null>((m, s) => (m === null || s.snapshotDate > m ? s.snapshotDate : m), null)
+        // A folder uploaded late with an older date stays skipped (it would slot a draft between published months),
+        // but is logged so someone can see it.
+        const knownDates = new Set(known.map((s) => s.snapshotDate))
+        for (const run of runs) {
+          if (latestKnown !== null && run.date < latestKnown && !knownDates.has(run.date)) {
+            console.warn(`[tech-audit] ${client.slug} ${run.date} sf skipped: a newer snapshot (${latestKnown}) exists`)
+          }
+        }
         for (const run of runs.filter((r) => latestKnown === null || r.date > latestKnown).slice(0, MAX_NEW_PER_BRAND)) {
           if (outOfTime()) return
           if ((await deps.ensureSnapshot(client.id, run)).created) report.created++

@@ -262,6 +262,21 @@ describe('runSweep', () => {
     expect(lines.some((l) => l.startsWith('[tech-audit] alpha') && l.includes('no crawl'))).toBe(false)
   })
 
+  test('a late folder older than the newest snapshot is skipped and logged; known dates log nothing', async () => {
+    const sep = { date: '2026-09-01', folderId: 'sep' }
+    const nov = { date: '2026-11-01', folderId: 'nov' }
+    const runs: Record<string, { date: string; folderId: string }[]> = { alpha: [sep, nov] }
+    const h = harness({}, runs)
+    await runSweep(h.deps, NOW)
+    warn.mockClear()
+    runs.alpha = [sep, { date: '2026-10-15', folderId: 'oct' }, nov]
+    const report = await runSweep(h.deps, NOW)
+    expect(report.created).toBe(0)
+    expect(h.snaps.map((s) => s.snapshotDate)).not.toContain('2026-10-15')
+    const lines = warn.mock.calls.map(([l]) => String(l)).filter((l) => l.startsWith('[tech-audit] alpha'))
+    expect(lines).toEqual(['[tech-audit] alpha 2026-10-15 sf skipped: a newer snapshot (2026-11-01) exists'])
+  })
+
   test('log lines carry no newlines from the reason', async () => {
     const h = harness({ fetchAhrefs: async () => { throw new Error('bad\n[tech-audit] forged') } }, { alpha: [RUN] })
     await runSweep(h.deps, NOW)
