@@ -39,7 +39,26 @@ type Influencer = NonNullable<SlExport['influencers']>[number]
 /** An author row as the table shows it (Unit F): its posts change, whether the month shows it (staff see every author, a
  *  client only the shown ones), and reach and engagement per mention (Q4). */
 export type SlAuthorRow = Influencer & { change: number | null; shown: boolean; reachPer: number | null; engagementPer: number | null }
-export type SlOverviewCard = NonNullable<SlExport['overview']>[number] & { shown: boolean }
+
+/** An overview card's fixed id, by its position in the export's Overview widget: the parser reads its four cards from
+ *  fixed rows (export-parse.ts OVERVIEW_ROWS), and three real exports list them in this order (checked 2026-11-30). The
+ *  tooltip table is keyed by it, never by the label text the export carries. */
+export const SL_OVERVIEW_IDS = ['most-active-author', 'most-influential-author', 'most-active-site', 'most-influential-site'] as const
+export type SlOverviewId = (typeof SL_OVERVIEW_IDS)[number]
+const OVERVIEW_LABELS: Record<SlOverviewId, string> = {
+  'most-active-author': 'most active author',
+  'most-influential-author': 'most influential author',
+  'most-active-site': 'most active site',
+  'most-influential-site': 'most influential site',
+}
+/** The id of the card at `index`, or null when its label is not that position's card (a reordered or renamed export), so
+ *  a card never takes another card's hint. */
+export function slOverviewId(index: number, label: string): SlOverviewId | null {
+  const id = SL_OVERVIEW_IDS[index]
+  if (!id) return null
+  return label.trim().replace(/\s+/g, ' ').toLowerCase() === OVERVIEW_LABELS[id] ? id : null
+}
+export type SlOverviewCard = NonNullable<SlExport['overview']>[number] & { shown: boolean; id: SlOverviewId | null }
 
 export type SlReadyView = {
   results: number
@@ -152,7 +171,7 @@ function readyView(topic: SlTopic, month: SlMonth, d: SlExport, data: SlMonthDat
   // Unit H: the industry cloud reads sentiment only when the export's colours are all sentiment colours; one stray colour
   // means the widget was not set to sentiment, and the colours stay decoration.
   const bySentiment = topic === 'brand' || (d.themes.length > 0 && d.themes.every((t) => themeTone(t.color) !== null))
-  const cards: SlOverviewCard[] = (d.overview ?? []).map((c) => ({ ...c, shown: picked.cards.get(c.label) ?? true }))
+  const cards: SlOverviewCard[] = (d.overview ?? []).map((c, i) => ({ ...c, shown: picked.cards.get(c.label) ?? true, id: slOverviewId(i, c.label) }))
   return {
     results: d.results,
     changeLabel: `vs ${monthTitle(prevMonth(month))} report`,

@@ -513,3 +513,38 @@ describe('the boxes in a preview', () => {
     }
   })
 })
+
+// Spec 2026-12-01-preview-unopened-month-note (review round 2, R2-2). On 2026-12-01 November is finished and opens to clients
+// Monday Dec 14. In staff's preview the boxes with an approved November note are drawn (monthlyCommentary then labels them),
+// and November's own approved keyword appendix shows in place of the carried one. The export and a real client keep
+// today's rule: nothing of November's, and the carried appendix still prints.
+describe('a preview of a month clients can\'t open yet', () => {
+  const NOV = 'custom:2026-11-01,2026-11-30'
+  const novBox = (box: string, text = 'x'): CommentaryEntry => ({ ...approvedBox(box), id: `nov-${box}`, bodyHtml: `<p>${text}</p>`, periodStart: '2026-11-01', periodEnd: '2026-11-30' })
+  const octKeywords: CommentaryEntry = { ...approvedBox('b-keywords'), id: 'oct-kw', bodyHtml: '<p>October keywords</p>' }
+  beforeEach(() => {
+    h.clock.value = { today: '2026-12-01', lastCompleteUtcDay: '2026-11-30', liveDayInProgress: false }
+    h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand', '2026-11')), up(parsed('industry', '2026-11'))]))
+    h.getCommentaryForViewPrefix.mockResolvedValue([octKeywords, novBox('b-takeaways'), novBox('b-keywords', 'November keywords')])
+  })
+
+  test('staff preview: November\'s approved boxes and their sections show, and its own appendix replaces the carried one', async () => {
+    const { container } = await show({ servedRange: NOV, preview: true })
+    expect(boxes(container)).toEqual(expect.arrayContaining(['b-takeaways', 'b-keywords']))
+    expect(h2s()).toEqual(expect.arrayContaining(['Key takeaways', 'Keyword appendix']))
+    expect(container.textContent).not.toContain('October keywords')
+  })
+
+  test('the export: none of November\'s boxes, and the carried October appendix still prints (unchanged)', async () => {
+    const { container } = await show({ servedRange: NOV, exporting: true })
+    expect(boxes(container)).not.toContain('b-takeaways')
+    expect(boxes(container)).not.toContain('b-keywords')
+    expect(container.textContent).toContain('October keywords')
+  })
+
+  test('a client carrying the preview flag is unchanged: none of November\'s boxes, the carried appendix', async () => {
+    const { container } = await show({ servedRange: NOV, role: 'CLIENT_VIEWER', email: null, preview: true })
+    expect(boxes(container)).not.toContain('b-takeaways')
+    expect(boxes(container)).not.toContain('b-keywords')
+  })
+})

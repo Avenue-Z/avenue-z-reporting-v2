@@ -1,5 +1,6 @@
 import { CHANNELS, CHANNEL_LABEL, type DashChannel } from '@/lib/organic-social/metrics'
 import { SL_BOX_IDS, SL_BOX_SECTION, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
+import { CHART_BOX_IDS, CHART_BOX_LABEL, chartBoxViewKey, type ChartBoxId } from '@/lib/organic-social/chart-boxes'
 
 /** Per-channel Organic Social commentary key, e.g. 'organic-social:instagram'. The Overview
  *  (all channels) keeps the bare 'organic-social' key; each platform subpage gets its own. */
@@ -14,6 +15,10 @@ export type OrgSocialRecommendationsViewKey =
 /** One analysis box of the Social Listening tab (spec 2026-11-19, section 9), e.g.
  *  'organic-social:social-listening:b-kpis'. The ids are the fixed list in social-listening/boxes.ts. */
 export type SocialListeningViewKey = `organic-social:social-listening:${SlBoxId}`
+
+/** One analysis box under a design kit chart on an Organic Social tab (#539, spec 2026-11-30 section 4.1), e.g.
+ *  'organic-social:chart:instagram:followers'. The ids are the fixed list in lib/organic-social/chart-boxes.ts. */
+export type ChartBoxViewKey = `organic-social:chart:${ChartBoxId}`
 
 /** Canonical identity for an in-scope commentary view. Stable across the four
  *  report route files, which address the same report under inconsistent
@@ -31,6 +36,7 @@ export type CommentaryViewKey =
   | 'organic-social:influencer'
   | 'organic-social:aeo-informed'
   | SocialListeningViewKey
+  | ChartBoxViewKey
 
 /** The commentary key for a single Organic Social platform subpage. */
 export function orgSocialChannelViewKey(channel: DashChannel): OrgSocialChannelViewKey {
@@ -110,6 +116,12 @@ const SOCIAL_LISTENING_VIEWS = Object.fromEntries(
   SL_BOX_IDS.map((id) => [slBoxViewKey(id), { label: `Social Listening, ${SL_BOX_SECTION[id]}`, owner: 'Savannah / Jasmine' }]),
 ) as Record<SocialListeningViewKey, { label: string; owner: string }>
 
+/** The chart analysis boxes (#539): one entry per box, so the write path accepts exactly these keys, with the Organic
+ *  Social owner. No Recommendations keys (recommendationsViewKeyFor returns null for every box). */
+const CHART_BOX_VIEWS = Object.fromEntries(
+  CHART_BOX_IDS.map((id) => [chartBoxViewKey(id), { label: `Organic Social, ${CHART_BOX_LABEL[id]}`, owner: 'Jasmine / Kyleah' }]),
+) as Record<ChartBoxViewKey, { label: string; owner: string }>
+
 /** Display label + service owner per view (owners per the PRD). */
 export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner: string }> = {
   'peec-ai': { label: 'AEO Overview', owner: 'Melena' },
@@ -128,6 +140,8 @@ export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner:
   'organic-social:aeo-informed': { label: 'Organic Social, AEO Informed Social', owner: 'Jasmine / Kyleah' },
   // The Social Listening tab (spec 2026-11-19, section 9): one Analysis box per chart and section.
   ...SOCIAL_LISTENING_VIEWS,
+  // The analysis box under each design kit chart (#539, spec 2026-11-30 section 4.1).
+  ...CHART_BOX_VIEWS,
 }
 
 /** Runtime guard: is this string one of the canonical view keys? Used to reject
