@@ -7,6 +7,10 @@
 // awaits the real @2 section and redraws only those three in that tree (kitYtd). The client read, the sheet read, the
 // Dash months, the notes, the gap lines, the logs and the fallback cards are the old code, not a copy of it. Unpublished:
 // pinned per client, never promoted into the shared template or frozen into a snapshot.
+//
+// ytd-review@6 is @4 (ytd-review-locked.tsx, the locked-months YTD that Renaissance pins) on the same kit walk: @4 builds
+// its block with @2's ytdReviewBlock, so its tree holds the same ChartCard, LineChart, BarChart and notes panel.
+import { ytdReviewV4 } from './ytd-review-locked'
 import { Fragment, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { ChartCard } from '@/components/charts/chart-card'
 import { LineChart } from '@/components/charts/line-chart'
@@ -68,3 +72,6 @@ const { kitFor } = redrawnSections(kitYtdBlock)
 
 /** The YTD Review from the team's sheet (with @1 as its no-sheet fallback), on the design kit. */
 export const ytdReviewV5 = kitOf(ytdReviewV2, 5, kitFor)
+
+/** The locked-months YTD Review (@4) on the design kit. */
+export const ytdReviewV6 = kitOf(ytdReviewV4, 6, kitFor)
