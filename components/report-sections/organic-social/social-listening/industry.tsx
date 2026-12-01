@@ -63,13 +63,13 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
         <SlSection title="Themes">
           {r && (r.themeColors === 'sentiment' ? (
             // Unit H (F15): the export's colours are sentiment colours, so the cloud reads as brand's does.
-            <SlCard title="Keyword themes" meta="Size = share of results" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
+            // No gray lines on this card in either colouring (Savannah, 2026-12-01); brand's card keeps its line.
+            <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
               <Cloud themes={r.themes} colorFor={(t) => t.color} />
               <Key items={[{ name: 'Mostly positive', color: SENTIMENT_COLORS.pos }, { name: 'Mostly neutral', color: SENTIMENT_COLORS.neu }, { name: 'Mostly negative', color: SENTIMENT_COLORS.neg }]} />
             </SlCard>
           ) : (
-            <SlCard title="Keyword themes" meta="Size = share of results" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}
-              note="Colour is decoration on the industry cloud. It does not mean sentiment.">
+            <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
               <Cloud themes={r.themes} colorFor={decoColor} />
             </SlCard>
           ))}
