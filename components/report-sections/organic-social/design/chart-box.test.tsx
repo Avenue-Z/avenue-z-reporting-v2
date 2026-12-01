@@ -19,9 +19,12 @@ describe('ChartBoxCell', () => {
   // (kit.module.css). Under an Organic Social chart nothing above it set them, so the app's own --muted (#1a1a1a,
   // app/globals.css) won: "Editing", the hint, Save and a client's ANALYSIS label drew near-black on black. The cell
   // now carries the kit root itself, as the Social Listening section's wrapper does.
-  test('the cell carries the kit root, so the box gets the kit colours wherever it sits', () => {
+  // Paul's nit on #561 (issue #563): the trend-graph boxes sit outside any `root tight` wrapper (trends-kit.tsx withBox),
+  // so their header row (label, Editing, hint, buttons) took the app's line height. The cell carries `tight` too, so every
+  // chart box matches the Social Listening editor (section.tsx's `root tight` wrapper).
+  test('the cell carries the kit root and its tight line height, so the box matches the Social Listening editor wherever it sits', () => {
     const { container } = render(<ChartBoxCell box={box(true)} />)
-    expect(container.firstElementChild!.className.split(' ')).toEqual(expect.arrayContaining([f.box, kit.root]))
+    expect(container.firstElementChild!.className.split(' ')).toEqual(expect.arrayContaining([f.box, kit.root, kit.tight]))
   })
   test('a box with nothing for the client is hidden in the PDF, so it leaves no gap', () => {
     const { container } = render(<ChartBoxCell box={box(false)} />)
