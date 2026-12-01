@@ -194,7 +194,7 @@ Fixes are tracked separately. None are applied here.
 |---|---|---|
 | **Blocks the ship** | **8** | Highest value. Fixed on #532 in `c5fc4b04` (§6). |
 | Correctness | 9, 10, 11, 1, 2 | Fixed on #532 with 8 (§6). |
-| Tests and docs | 12, 13, 15, 16 | Fixed on #532 (§6; 15 and 16 from round 2 in `8c3993a9`). |
+| Tests and docs | 12, 13, 15, 16 | Fixed on #532 (§6; from round 2, 15 in `8c3993a9`, 16 closed in `84ad957b`). |
 | Correctness, later slice | 14 | Fixed in slice 2 (`d58591c1`, branch `feat/aeo-v2-slice2-visibility`). |
 | Cleanup | 3, 4, 5, 6, 7 | 4 and 5 fixed on #532 (§6). 3 goes with slice 6; 6 and 7 can ride with any later slice. |
 
@@ -226,7 +226,7 @@ Fix range `143a57e0..d10fa5af` on `feat/aeo-overview-v2-foundation`. `origin/dev
 | 15 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/layout.ts:14` | Nothing fails if `resolveAeoOverviewLayout` ignores the client's `reportSectionConfig['peec-ai']`, the only way the staging recipe turns v2 on. | `8c3993a9`: `v2/layout.test.ts`, override pins a mapped part → v2; none or unmapped → v1. |
 | 16 | ○ | CONFIRMED | `components/report-sections/profound-ai/brand-rankings-table.tsx:23` | Nothing fails if the Profound brand table ignores `showDeltas` (the Peec brand and Profound domain tables are covered). | `8c3993a9`: case in `parts/v1-compare.test.tsx`, no change figures with `showDeltas={false}`. Only partly closed there: it checked visibility and share of voice but not position (Thomas, round 3: position alone ignoring the switch passed 6,434 of 6,434). Closed in `84ad957b`: the case also asserts the position changes (`-0.6`, `+0.4`) on and off, and fails with that bug planted. |
 
-Both new tests fail with their bug planted and pass without it; the full suite is 497 files / 6,434 tests at `8c3993a9`.
+At `8c3993a9`, both new tests fail with the bug named in finding 15 or 16 planted and pass without it; the finding 16 test did not yet catch the position bug (see its row). `84ad957b` only edits assertions in that existing case, so the full suite is 497 files / 6,434 tests at both commits.
 
 Noted, no action: after a v2 user picks No Comparison, opens Paid Media from the sidebar and comes back, the AEO page is on its default comparison again (the guard drops `none` on the way out). Merging: clean against `dev` at `f3fda9ed`; conflicts with PR #534 in both report pages, the export page, `report-element.tsx` and the commentary `index.test.tsx`, so whichever lands second needs a hand merge and a fresh run.
 
