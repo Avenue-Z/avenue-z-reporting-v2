@@ -5,7 +5,7 @@
 // PDF can never put a draft, a staff note or an empty staff-only card in front of a client.
 import type { ReactNode } from 'react'
 import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
-import { clientMonthEntry } from '@/lib/commentary/month'
+import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
 import { monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
@@ -94,10 +94,16 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // panel prints in the PDF).
   const clientMonths = lockedRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
   const boxRows = (id: SlBoxId) => entries.filter((e) => e.viewKey === slBoxViewKey(id))
+  // Staff's preview only (never the export, never a real client): a month clients can't open YET also counts the approved
+  // note they will get once it opens, so the box and its section are drawn and monthlyCommentary labels the note with the
+  // open day (spec 2026-12-01-preview-unopened-month-note). Everyone else: today's clientMonthEntry rule, unchanged.
+  const reportingMonthsCfg = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
+  const upcomingFor = (id: SlBoxId) => previewing && upcomingClientEntry(boxRows(id), month, clientMonths, reportingMonthsCfg, clock) !== null
   // A keyword appendix with no approved entry this month carries the newest earlier approved one (Unit G), so a client sees
   // the section and its text with no new approval.
   const approvedBoxes = new Set<SlBoxId>(
     [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS].filter((id) => clientMonthEntry(boxRows(id), month, clientMonths) !== null
+      || upcomingFor(id)
       || (isCarriedBox(id) && carriedEntry(boxRows(id), month) !== null)),
   )
 
@@ -124,7 +130,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // The commentary rights a box gives this viewer, as monthlyCommentary works them out (a preview and the PDF are a client).
   const boxCaps = clientView ? { canEdit: false, canApprove: false } : { canEdit: canEditCommentary(email ?? null), canApprove: canApproveCommentary(email ?? null) }
   for (const id of shown === 'brand' ? SL_BRAND_BOX_IDS : SL_INDUSTRY_BOX_IDS) {
-    if (isCarriedBox(id) && !hasOwnEntry(boxRows(id), month, { clientView, caps: boxCaps, clientMonths })) {
+    if (isCarriedBox(id) && !upcomingFor(id) && !hasOwnEntry(boxRows(id), month, { clientView, caps: boxCaps, clientMonths })) {
       const carried = carriedEntry(boxRows(id), month)
       if (carried) {
         boxes[id] = <CarriedAppendix clientSlug={clientSlug} viewKey={slBoxViewKey(id)} entry={carried} month={month} capabilities={boxCaps} labels={slBoxLabels(id)} />
