@@ -10,7 +10,7 @@ import { useExportMode } from '@/components/export/export-mode'
 import { addText, INSIGHTS_LABELS, type CommentaryLabels } from '@/lib/commentary/labels'
 import type { CommentaryCapabilities, CommentaryEntry, CommentaryPeriodHistory } from '@/lib/commentary/types'
 import type { CommentaryViewKey } from '@/lib/commentary/views'
-import { analysisHtmlToText, analysisTextToHtml, editorName } from '@/lib/organic-social/social-listening/analysis-text'
+import { analysisHtmlToText, analysisTextToHtml, editorName, isKeywordAppendix, splitAtHeadings } from '@/lib/organic-social/social-listening/analysis-text'
 import s from '../design/kit.module.css'
 
 type Props = {
@@ -31,8 +31,17 @@ type Props = {
   carriedFrom?: string
 }
 
-function Body({ html }: { html: string }) {
+function Body({ html, columns }: { html: string; columns: boolean }) {
   // The HTML was sanitized on the server when it was saved (lib/commentary/sanitize.ts), as every commentary box shows it.
+  // A keyword appendix with two or more headings is one box per heading, side by side (Savannah, 2026-12-01).
+  const parts = columns ? splitAtHeadings(html) : []
+  if (parts.length >= 2) {
+    return (
+      <div className={s.appendixGrid}>
+        {parts.map((part, i) => <div key={i} className={`${s.commBody} ${s.appendixBox}`} dangerouslySetInnerHTML={{ __html: part }} />)}
+      </div>
+    )
+  }
   return <div className={s.commBody} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
@@ -53,7 +62,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     return (
       <div className={`${s.comm} ${s.commClient}`} data-export-block="">
         <div className={s.commHead}><span className={s.lbl}>{labels.title}</span></div>
-        <Body html={shown.bodyHtml} />
+        <Body html={shown.bodyHtml} columns={isKeywordAppendix(viewKey)} />
       </div>
     )
   }
@@ -130,7 +139,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
           </>
         )}
       </div>
-      <Body html={selected.bodyHtml} />
+      <Body html={selected.bodyHtml} columns={isKeywordAppendix(viewKey)} />
       {error && <p role="alert" className={s.statusError}>{error}</p>}
       {capabilities.canApprove && history.length > 0 && (
         <div className={s.history}>

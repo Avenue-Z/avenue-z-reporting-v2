@@ -2,7 +2,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, act } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { ANALYSIS_LABELS } from '@/lib/commentary/labels'
+import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
+import kit from '../design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 
 const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
@@ -144,4 +145,52 @@ test('carried, for a client and in the PDF: the text, with no note and no button
   unmount()
   render(<ExportModeProvider>{carried(STAFF)}</ExportModeProvider>)
   expect(screen.getByText('September keywords')).toBeTruthy()
+})
+
+// The keyword appendix, one box per heading side by side (Savannah, 2026-12-01). Under Vitest a CSS module returns the
+// key as the class name, so these count the elements carrying the class; the rules themselves are pinned in
+// design/kit-round3-rules.test.ts.
+const TWO = '<h3>Keywords</h3><p>made-up one</p><h3>Source Inclusions</h3><p>made-up two</p>'
+const keywordBox = (bodyHtml: string, capabilities: typeof STAFF, o: { viewKey?: string; carriedFrom?: string } = {}) => {
+  const entry: CommentaryEntry = { ...ENTRY, id: 'kw', viewKey: (o.viewKey ?? 'organic-social:social-listening:b-keywords') as CommentaryEntry['viewKey'], bodyHtml, status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-03T00:00:00.000Z' }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId="kw" clientEntryId="kw" capabilities={capabilities}
+      history={[]} labels={KEYWORD_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} carriedFrom={o.carriedFrom} />
+  )
+}
+const appendixBoxes = (c: HTMLElement) => [...c.querySelectorAll(`.${kit.appendixGrid} > .${kit.appendixBox}`)]
+
+test('keyword appendix: one box per heading, side by side, for staff and a client', () => {
+  for (const caps of [STAFF, CLIENT]) {
+    const { container, unmount } = render(keywordBox(TWO, caps))
+    const found = appendixBoxes(container)
+    expect(found).toHaveLength(2)
+    expect(found[0].textContent).toBe('Keywordsmade-up one')
+    expect(found[1].textContent).toBe('Source Inclusionsmade-up two')
+    expect(container.querySelectorAll(`.${kit.appendixGrid}`)).toHaveLength(1)
+    unmount()
+  }
+})
+
+test('keyword appendix in the PDF: the same two boxes', () => {
+  const { container } = render(<ExportModeProvider>{keywordBox(TWO, CLIENT)}</ExportModeProvider>)
+  expect(appendixBoxes(container)).toHaveLength(2)
+})
+
+test('keyword appendix with one heading: one box, as today', () => {
+  const { container } = render(keywordBox('<h3>Keywords</h3><p>a</p>', STAFF))
+  expect(container.querySelector(`.${kit.appendixGrid}`)).toBeNull()
+  expect(container.querySelectorAll(`.${kit.commBody}`)).toHaveLength(1)
+})
+
+test('an analysis box with two headings stays one block', () => {
+  const { container } = render(keywordBox(TWO, STAFF, { viewKey: 'organic-social:social-listening:b-kpis' }))
+  expect(container.querySelector(`.${kit.appendixGrid}`)).toBeNull()
+  expect(container.querySelectorAll(`.${kit.commBody}`)).toHaveLength(1)
+})
+
+test('carried appendix keeps its note and gets the columns', () => {
+  const { container } = render(keywordBox(TWO, APPROVER, { carriedFrom: 'September 2026' }))
+  expect(screen.getByText("From September 2026. Edit to write this month's.")).toBeTruthy()
+  expect(appendixBoxes(container)).toHaveLength(2)
 })
