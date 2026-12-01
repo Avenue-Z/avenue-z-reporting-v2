@@ -6,7 +6,7 @@
 **Goal:** Fix the code items in Savannah's 2026-12-01 Social Listening feedback as three standalone PRs into `dev`.
 
 **Architecture:** Display-only changes to the Social Listening tab: no schema, no migration, no stored data changes.
-PR A changes the page layout and copy (items 4, 2 and 1C). PR B splits the keyword appendix into side by side boxes
+PR A changes the industry page and the trends card copy (items 4, 2 and 1C). PR B splits the keyword appendix into side by side boxes
 (item 5). PR C adds billions to the number formatter (item 6a). Items 1A, 3 and 6b are not code (see "No code").
 
 **Tech Stack:** Next.js 16 server and client components, CSS modules (`design/kit.module.css`), Vitest + Testing Library.
@@ -28,16 +28,20 @@ every `file:line` below come from it, read at staging `8f0885bf`; `dev` `c777569
 
 ## Gates (a task starts only once its question is answered)
 
-| Task | Gate | Default if answered as my lean | If answered the other way |
+Savannah answered Q2, Q4 and Q5 on Slack on 2026-12-01; the tasks below are written to her answers.
+
+| Task | Gate | Answer | Effect on the task |
 |---|---|---|---|
-| 1 | Q4 | Brand and industry cards | Skip the `brand.tsx:237` edit and its test |
-| 2 | Q2 | Remove the whole industry Data section | Keep the section; draw only tiles with `unit !== '%'` (Results) and keep `i-kpis` drawn |
-| 3 | Q1 | Reword the trends card line | Drop Task 3 |
-| 5, 6 | Q5 | "1.2B" (one decimal, like K and M) | Billions drop a trailing ".0" ("1B", "1.2B"); K and M unchanged |
+| 1 | Q4 | Industry only (Savannah) | The brand card keeps "Size = share of results"; a test pins that |
+| 2 | Q2 | Only the three sentiment tiles (Savannah) | The Data section stays with Results, the sample line and `i-kpis` |
+| 3 | Q1 | Open (mine) | If I say no, drop Task 3 |
+| 5, 6 | Q5 | "1B" (Savannah) | Billions drop a trailing ".0" ("1B", "1.2B"), as Talkwalker writes "8K%" and "7.9K%"; K and M unchanged |
+| none | Q3 | Pending: she switched the widget and re-uploaded, the cloud did not switch | Read the November industry file's theme colours first. If they are sentiment colours with other hex values, a small task widens `colors.ts:35-37`; if they are still one-off colours, no code |
+| none | Q6, Q7 | Open (mine; Q7 with Jasmine) | Chart axes stay out; the change basis stays |
 
 ## Review Focus
 
-- An industry client with no `industrySample`: the Sentiment heading is a plain heading with no line. Test in Task 2.
+- Industry Data with only Results: one tile in the grid, the sample line and the analysis box still there. Test in Task 2.
 - An industry export in sentiment colours (Unit H): the key still shows and no gray line comes back. Test in Task 1.
 - A keyword appendix with one heading or none (a team member who never typed `# `): one box, exactly as today. Test in Task 4.
 - Text typed above the first heading: it stays in the first box, never a box of its own without a heading. Test in Task 4.
@@ -56,11 +60,10 @@ they would conflict.
 
 Worktree: `git -C ~/code/reporting-ren-add-overview worktree add ~/code/worktrees/reporting-ren-add-overview-fix-sl-themes-and-industry-data -b fix/sl-themes-and-industry-data origin/dev`, then `npm ci`.
 
-### Task 1: No gray text on the Keyword themes card (item 4, gate Q4)
+### Task 1: No gray text on the industry Keyword themes card (item 4, Q4: industry only)
 
 **Files:**
 - Modify: `components/report-sections/organic-social/social-listening/industry.tsx:66,71-72`
-- Modify: `components/report-sections/organic-social/social-listening/brand.tsx:237`
 - Test: `components/report-sections/organic-social/social-listening/section.test.tsx` (inside `describe('industry keyword themes')`, `:461-482`, only)
 
 - [ ] **Step 1: Write the failing tests.** In `describe('industry keyword themes')`:
@@ -69,42 +72,37 @@ Worktree: `git -C ~/code/reporting-ren-add-overview worktree add ~/code/worktree
     `expect(container.textContent).not.toContain(DECO)`, `.not.toContain('Size = share of results')`,
     `.not.toContain('Mostly positive')`.
   - In the sentiment colours test add `expect(container.textContent).not.toContain('Size = share of results')`.
-  - Add `test('brand: the Keyword themes card has no gray line, and keeps its key', ...)`: default brand `show()`,
-    `not.toContain('Size = share of results')`, `toContain('Mostly positive')`.
-- [ ] **Step 2: Run** `npx vitest run components/report-sections/organic-social/social-listening/section.test.tsx -t "keyword themes"`. Expected: the three assertions above FAIL.
-- [ ] **Step 3: Implement.** Remove the `meta` prop from the three Keyword themes `SlCard`s and the `note` prop from
-  the decoration one. Keep `title`, `box`, `tooltip`, the `Cloud` and the `Key`. Add one line to the comment at
-  `industry.tsx:65` saying the card carries no gray lines (Savannah, 2026-12-01).
+  - Add `test('brand keeps its Keyword themes line and key', ...)`: default brand `show()`,
+    `toContain('Size = share of results')`, `toContain('Mostly positive')`. (Passes before and after: it pins Q4.)
+- [ ] **Step 2: Run** `npx vitest run components/report-sections/organic-social/social-listening/section.test.tsx -t "keyword themes"`. Expected: the two industry tests FAIL; the brand test passes.
+- [ ] **Step 3: Implement.** Remove the `meta` prop from both industry Keyword themes `SlCard`s and the `note` prop from
+  the decoration one. Keep `title`, `box`, `tooltip`, the `Cloud` and the `Key`. `brand.tsx` is not touched. Add one
+  line to the comment at `industry.tsx:65` saying the industry card carries no gray lines (Savannah, 2026-12-01).
 - [ ] **Step 4: Run** the same command. Expected: PASS.
-- [ ] **Step 5: Commit** `fix(social-listening): no gray lines on the Keyword themes card`.
+- [ ] **Step 5: Commit** `fix(social-listening): no gray lines on the industry Keyword themes card`.
 
-### Task 2: Industry Data section goes; the sample line moves to Sentiment (item 2, gate Q2)
+### Task 2: Industry Data keeps only the Results tile (item 2, Q2: the three sentiment tiles go)
 
 **Files:**
-- Modify: `components/report-sections/organic-social/social-listening/industry.tsx:1-4` (comment), `:22-33` (remove), `:42` (line)
+- Modify: `components/report-sections/organic-social/social-listening/industry.tsx:1-4` (comment), `:24-30` (tiles)
 - Test: `components/report-sections/organic-social/social-listening/section.test.tsx` (inside `describe('industry')`, `:189-205`, only)
 
-**Interfaces:** `SlSection({ title, line, children })` (`design/frames.tsx:12`) draws `line` only beside a `title`.
-`SL_INDUSTRY_BOX_IDS` (`lib/organic-social/social-listening/boxes.ts:16`) stays as it is: `i-kpis` stays listed and
-undrawn, as `i-ytd` is (`industry.tsx:43-45`), so any text written there keeps its key. `view-model.ts` is not changed.
-The `industry:results` tooltip (`lib/organic-social/social-listening/tooltips.ts:33`) stays: it is Savannah's text, pinned
-by `tooltips.test.ts:8-10`, and is needed again if the tile comes back; `tooltips.ts` and its test are not touched.
-**Placement:** the sample line goes on the Sentiment heading, not on Results over time: that section has no title
-(`industry.tsx:35`) and `SlSection` draws `line` only beside a title (`design/frames.tsx:15`). Say so in the PR body.
+**Interfaces:** The view model still builds all four industry tiles (`view-model.ts:147-152`); only the page stops
+drawing the three with `unit === '%'`. `view-model.ts`, `boxes.ts` and `tooltips.ts` are not changed. The Data section,
+its sample line (`industry.tsx:22`) and the `i-kpis` box (`:32`) stay. The three shares and their points changes are
+still on the Share of sentiment card (`industry.tsx:46-49`). Layout: Results alone in the 4-column grid (`s.g4`), one
+quarter wide, as each brand tile is. Say so in the PR body.
 
-- [ ] **Step 1: Write the failing tests.** In `'the industry sections in order, the sample line and points changes'`:
-  `h2s()` equals `['Sentiment', 'Themes', 'Key takeaways', 'Keyword appendix']`; the sample line text is still found;
-  `boxes(container)` equals `['i-daily', 'i-sent', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords']`;
-  `container.querySelectorAll(`.${kitCss.kpi}`).length` is `0`; the points assertion stays (the Share of sentiment
-  legend carries the points changes). Add `test('industry without a sample setting: Sentiment has no line', ...)`
-  with `client({ enabled: true, brandTopic: 'Made Up Brand', industryTopic: 'Made Up Industry' })`:
-  `h2s()[0]` is `'Sentiment'` and `queryByText(/sample of the conversation/)` is null.
-- [ ] **Step 2: Run** `npx vitest run components/report-sections/organic-social/social-listening/section.test.tsx -t "industry"`. Expected: FAIL on `h2s`, `boxes` and the `.kpi` count.
-- [ ] **Step 3: Implement.** Delete the Data `SlSection` (`industry.tsx:22-33`) and its now unused imports (`Kpi`,
-  `slTileTooltip`, `short` if nothing else uses them; `fmt` stays for `:36`). Pass `line={view.sampleLine}` to
-  `<SlSection title="Sentiment">`. Rewrite the header comment's first line so it no longer lists data tiles.
-- [ ] **Step 4: Run** the same command, then the whole file. Expected: PASS; the brand order test (`:76`) unchanged.
-- [ ] **Step 5: Commit** `fix(social-listening): industry has no Data section; the sample line heads Sentiment`.
+- [ ] **Step 1: Write the failing test.** In `'the industry sections in order, the sample line and points changes'`
+  add: `container.querySelectorAll(`.${kitCss.kpi}`).length` is `1`, and that tile's text contains `Results`. The
+  existing `h2s()`, sample line, `boxes(container)` and points assertions stay as they are (the legend carries the
+  points changes).
+- [ ] **Step 2: Run** `npx vitest run components/report-sections/organic-social/social-listening/section.test.tsx -t "industry sections"`. Expected: FAIL (4 tiles).
+- [ ] **Step 3: Implement.** Draw only `r.tiles.filter((t) => t.unit !== '%')`, each as today's non-percent `Kpi`
+  (`industry.tsx:26`). Delete the percent branch (`:28-29`) and any import it alone used. Rewrite the header comment's
+  "data tiles (results, then the three shares ...)" to "the Results tile".
+- [ ] **Step 4: Run** the same command, then the whole file. Expected: PASS; brand tests unchanged.
+- [ ] **Step 5: Commit** `fix(social-listening): industry Data shows only Results; the sentiment shares stay on their chart`.
 
 ### Task 3: The trends card says the trends are typed (item 1C, gate Q1)
 
@@ -125,10 +123,10 @@ by `tooltips.test.ts:8-10`, and is needed again if the tile comes back; `tooltip
 - [ ] **Step 1:** `npx vitest run components/report-sections/organic-social/social-listening/section.snapshot.test.tsx -u`.
 - [ ] **Step 2: Check the snapshot diff is only the intended change.** Each snapshot is one long line, so a line diff
   proves nothing. Run `git diff --word-diff=plain --word-diff-regex='<[^>]*>|[^<]+' -- '*.snap'` and confirm every
-  `[-...-]` and `{+...+}` chunk is one of: the 6 "Size = share of results" meta spans removed (brand and industry);
-  "vs September, from Talkwalker" becoming "vs September, typed from the Talkwalker dashboard" (2); in `staff, industry`
-  and `export, industry` only, the Data section (its `secHead`, `Data` heading, sample line span and four `kpi` tiles)
-  removed and a `secHead` with `Sentiment` and the sample line span added in place of the plain `Sentiment` heading.
+  `[-...-]` and `{+...+}` chunk is one of: in `staff, industry` and `export, industry` only, the "Size = share of
+  results" meta span removed (2) and the Positive, Neutral and Negative `kpi` tiles removed (the Results tile, the Data
+  heading and the sample line stay); "vs September, from Talkwalker" becoming "vs September, typed from the Talkwalker
+  dashboard" (2, brand staff). The four brand snapshots keep "Size = share of results".
   Any other chunk stops the task. Paste the word diff into the PR's self-review comment.
 - [ ] **Step 3:** full suite, `tsc`, `check:rsc` (Global Constraints). Expected: all clean.
 - [ ] **Step 4: Commit** `test(social-listening): snapshots for the themes and industry data changes`, push, open
@@ -216,18 +214,18 @@ Worktree as PR A, branch `fix/sl-billions-format`.
 **Interfaces:** Produces `short(n: number): string`. Below 1,000: `Math.round(n).toLocaleString('en-US')`, as today.
 From 1,000: the largest unit of K, M, B with `n >= unit`, text `(n / unit).toFixed(1)` plus the letter, exactly as
 today's `brand.tsx:51`; only when that text is `'1000.0'` and a larger unit exists, use the larger unit instead
-(`toFixed` rounding, not `Math.round`, so 1,150 stays "1.1K" as today). Same text as today for every value from 0 to
-999,949 and from 1,000,000 to 999,949,999. Negative and non-finite values are not expected (reach, engagement and
+(`toFixed` rounding, not `Math.round`, so 1,150 stays "1.1K" as today). For B only, a trailing ".0" is dropped ("1B",
+"1.2B"; Q5). Same text as today for every value from 0 to 999,949 and from 1,000,000 to 999,949,999. Negative and non-finite values are not expected (reach, engagement and
 results are counts); they keep today's behaviour (`toLocaleString`).
 
 - [ ] **Step 1: Write the failing tests** `describe('short')`: `0` is `'0'`; `999` is `'999'`; `999.6` is `'1,000'`;
   `1000` is `'1.0K'`; `1150` is `'1.1K'`; `2350` is `'2.4K'`; `12345` is `'12.3K'`; `999950` is `'1.0M'`;
-  `1234567` is `'1.2M'`; `999950000` is `'1.0B'`; `1234567890` is `'1.2B'`; `2500000000` is `'2.5B'`. Parity test: every
+  `1234567` is `'1.2M'`; `999950000` is `'1B'`; `1000000000` is `'1B'`; `1234567890` is `'1.2B'`; `2500000000` is `'2.5B'`. Parity test: every
   multiple of 50 from 0 to 999,949, and every multiple of 50,000 from 1,000,000 to 999,949,999, gives the same text as
   the old rule copied into the test as `old`.
 - [ ] **Step 2: Run** `npx vitest run lib/organic-social/social-listening/format.test.ts`. Expected: FAIL. Today's
-  `format.ts:11` is `Intl` compact notation, which already prints "1.2B", so the failures are `'1,000'`, `'1.0K'`,
-  `'1.1K'`, `'1.0M'`, `'1.0B'` and the parity test.
+  `format.ts:11` is `Intl` compact notation, which already prints "1.2B", so the failures include `'1,000'`, `'1.0K'`,
+  `'1.1K'`, `'1.0M'` and the parity test.
 - [ ] **Step 3: Implement** `short` in `format.ts` and update its comment.
 - [ ] **Step 4: Run** it and `components/report-sections/organic-social/social-listening/posts.test.tsx` (pins `'1.2M'`). Expected: PASS.
 - [ ] **Step 5: Commit** `fix(social-listening): the number formatter has billions`.
@@ -241,8 +239,7 @@ results are counts); they keep today's behaviour (`toLocaleString`).
 
 **Interfaces:** Consumes `short` from Task 5. `brand.tsx` keeps exporting `short` (`industry.tsx:5` imports it from
 `./brand`), now as `import { short } from '@/lib/organic-social/social-listening/format'` plus `export { short }`.
-Kept so PR C stands alone; once PR A has removed the industry tiles that export has no importer, which is harmless
-and can go in a later tidy.
+The industry Results tile still uses it after PR A, so the export stays needed.
 
 - [ ] **Step 1: Write the failing test** `'a reach over a billion shows as billions, with the exact number under it'`:
   brand upload `{ ...parsed('brand'), potentialReach: 1234567890 }` with its first influencer's `reach` set to
@@ -261,7 +258,7 @@ and can go in a later tidy.
 
 - [ ] After I merge all three to `dev` and promote to `staging`, read the November brand and industry pages (staff and
   Preview as client) the way the pre-change snapshot did and compare. Expected differences only: no gray lines on
-  Keyword themes; industry has no Data section and Sentiment carries the sample line; the trends card line; the
+  the industry Keyword themes card (brand unchanged); industry Data shows only Results, with its sample line; the trends card line; the
   appendix in two boxes; Potential reach in billions. Everything else identical.
 
 ## Task 8: Prove the three PRs merge in any order
@@ -275,10 +272,13 @@ and can go in a later tidy.
 
 ## No code (owner actions)
 
-- **1A** (Q1): Savannah types November's trends in the editor; an approver approves.
+- **1A** (Q1): Savannah types November's trends in the editor, each theme with its own % change as Talkwalker shows it
+  (`senior care -13.6%`; already supported, `trends.ts:13`); an approver approves. She asked on 2026-12-01 and this is the answer.
 - **1B**: not planned. Only after a 10 minute scratch trial pasting a real Talkwalker widget copy into `parseTrendLines`.
-- **3** (Q3): Savannah sets the industry Themes widget to sentiment colours, exports November industry and uploads it.
-  The code switches by itself (`view-model.ts:171-173`).
+- **3** (Q3): Savannah says she set the widget to sentiment colours and re-uploaded, and the cloud did not switch. Both
+  November industry uploads on staging are the same file (same sha256), with one-off colours. Next: read the theme
+  colours in the November file she sends. Sentiment colours with other hex values: add a task widening
+  `colors.ts:35-37`. Still one-off colours: the setting did not reach the export, a Talkwalker question, no code.
 - **6b** (Q7): I explain to Savannah that the change compares with what the October report showed; Talkwalker
   compares with its own live previous period. No change unless Jasmine and I decide otherwise.
 

@@ -37,15 +37,20 @@ every file cited here (`git diff origin/dev origin/staging` is empty). `main` an
 
 ## Open questions
 
-| # | Item | Question | Who answers | My lean |
-|---|---|---|---|---|
-| Q1 | 1 | Type November's trends by hand (A), or also build a paste-from-Talkwalker path (B) and the clearer card line (C)? | Me | A now, C with it; B only after a 10 minute trial with a real clipboard |
-| Q2 | 2 | Remove the whole industry Data section (Results too), or only the Positive, Neutral and Negative tiles? | Savannah | Whole section: the shares are already on Share of sentiment, the total on Results over time |
-| Q3 | 3 | Can Talkwalker colour the industry Themes widget by sentiment? (The brand widget does.) | Savannah | Ask her to switch it and re-export November industry |
-| Q4 | 4 | The gray lines on the brand Keyword themes card too, or industry only? | Savannah | Both, so the two clouds match |
-| Q5 | 6a | Billions as "1.0B" or as Talkwalker's "1B"? | Savannah | "1.0B", to match the one decimal on K and M |
-| Q6 | 6a | Include the chart axis labels in `design/charts.tsx`? It is the design kit every Organic Social client uses, Renaissance included. Output only changes at 1 billion and up | Me | Leave it out of this round |
-| Q7 | 6b | Keep comparing with what last month's report showed, or change the basis? | Me and Jasmine | Keep |
+| # | Item | Question | Who answers | My lean | Answer |
+|---|---|---|---|---|---|
+| Q1 | 1 | Type November's trends by hand (A), or also build a paste-from-Talkwalker path (B) and the clearer card line (C)? | Me | A now, C with it; B only after a 10 minute trial with a real clipboard | Open |
+| Q2 | 2 | Remove the whole industry Data section (Results too), or only the Positive, Neutral and Negative tiles? | Savannah | Whole section: the shares are already on Share of sentiment, the total on Results over time | **Only the three sentiment tiles** (Savannah, Slack, 2026-12-01). Results, the sample line and the analysis box stay |
+| Q3 | 3 | Can Talkwalker colour the industry Themes widget by sentiment? (The brand widget does.) | Savannah | Ask her to switch it and re-export November industry | **Pending.** She set the widget and re-uploaded; the cloud did not switch. Both November industry uploads on staging are the same file with one-off colours. Reading her November file next |
+| Q4 | 4 | The gray lines on the brand Keyword themes card too, or industry only? | Savannah | Both, so the two clouds match | **Industry only** (Savannah). The brand card keeps its line |
+| Q5 | 6a | Billions as "1.0B" or as Talkwalker's "1B"? | Savannah | "1.0B", to match the one decimal on K and M | **"1B"** (Savannah). Billions drop a trailing ".0"; K and M unchanged |
+| Q6 | 6a | Include the chart axis labels in `design/charts.tsx`? It is the design kit every Organic Social client uses, Renaissance included. Output only changes at 1 billion and up | Me | Leave it out of this round | Open |
+| Q7 | 6b | Keep comparing with what last month's report showed, or change the basis? | Me and Jasmine | Keep | Open |
+
+Also from Savannah: she asked whether she can type each theme's % change too, since themes won't match month to month. Yes,
+already: each line is a theme and its change (`senior care -13.6%`), kept as typed (`lib/organic-social/social-listening/trends.ts:13`).
+Why the trends can't be pulled: the export's Themes sheets hold only `Group, Item, Hit percentage, Item Color` (checked on
+the October brand and industry exports), with no emerging, decreasing, new or change columns.
 
 ## Item detail
 
