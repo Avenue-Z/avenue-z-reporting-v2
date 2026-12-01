@@ -263,6 +263,37 @@ describe('authors and cards', () => {
     expect(view({ clientView: true }, []).influencers).toHaveLength(5)
   })
 
+  // The overview cards' fixed ids (for their hints): the export's Overview widget always lists them in this order
+  // (export-parse.ts OVERVIEW_ROWS), checked on three real exports. A label that is not its position's card gets no id, so a
+  // reordered export draws no hint rather than a wrong one.
+  const FOUR = [
+    { label: 'Most active author', who: 'Author 0', network: 'Instagram', value: 12, unit: 'Results' },
+    { label: 'Most influential author', who: 'Author 1', network: 'Reddit', value: 3400, unit: 'Reach' },
+    { label: 'Most active site', who: 'site-a.example', network: 'News', value: 9, unit: 'Results' },
+    { label: 'Most influential site', who: 'site-b.example', network: 'News', value: 45000, unit: 'Reach' },
+  ]
+  const withCards = (overview: typeof FOUR, picks: SlMonthData['picks'] = [], over: Partial<SlViewInput> = {}) =>
+    buildTopicView(input({ data: data({ uploads: [up(exp('brand', '2026-10', { pos: 60, neu: 30, neg: 10 }, { influencers: SEVEN, overview }))], picks }), ...over })).ready!
+
+  test('each overview card gets the fixed id of its position', () => {
+    expect(withCards(FOUR).overview.map((c) => c.id)).toEqual(['most-active-author', 'most-influential-author', 'most-active-site', 'most-influential-site'])
+  })
+
+  test('the label is matched without regard to case or spaces', () => {
+    const cased = FOUR.map((c, i) => (i === 0 ? { ...c, label: '  MOST ACTIVE AUTHOR ' } : c))
+    expect(withCards(cased).overview[0].id).toBe('most-active-author')
+  })
+
+  test('a card that is not its position\'s card gets no id', () => {
+    const swapped = [FOUR[2], FOUR[1], FOUR[0], FOUR[3]]
+    expect(withCards(swapped).overview.map((c) => c.id)).toEqual([null, 'most-influential-author', null, 'most-influential-site'])
+  })
+
+  test('a card hidden from the client takes nothing from the others: each keeps its own id', () => {
+    const hidden = [{ id: 'k-c', kind: 'card' as const, key: 'Most active author', state: 'hidden' as const, at: '2026-11-03T10:00:00.000Z' }]
+    expect(withCards(FOUR, hidden, { clientView: true }).overview.map((c) => c.id)).toEqual(['most-influential-author', 'most-active-site', 'most-influential-site'])
+  })
+
   test('the sort changes the order only: reach or engagement, most first; posts by default', () => {
     expect(view({ clientView: true }).influencers.map((i) => i.authorId)).toEqual(['id-0', 'id-1', 'id-2', 'id-3', 'id-4'])
     expect(view({ clientView: true, sort: 'reach' }).influencers.map((i) => i.authorId)).toEqual(['id-4', 'id-3', 'id-2', 'id-1', 'id-0'])

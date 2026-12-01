@@ -46,6 +46,12 @@ const page = async (o: Partial<Parameters<typeof SocialListeningSection>[0]> = {
 }
 
 const cls = (el: Element, name: string) => Array.from(el.classList).some((c) => c === name || c.startsWith(`_${name}_`))
+/** A card's title without its "?" hint (tooltips.ts), which sits inside the heading and is marked data-export-hide. */
+const titleOf = (h3: Element) => {
+  const copy = h3.cloneNode(true) as Element
+  copy.querySelectorAll('[data-export-hide]').forEach((n) => n.remove())
+  return copy.textContent
+}
 const cards = (root: Element) => Array.from(root.querySelectorAll('h3')).map((h3) => h3.closest('div[class]')!.parentElement!)
   .filter((card) => cls(card, 'card'))
 const cardTitled = (root: Element, title: string) => cards(root).find((c) => c.querySelector('h3')?.textContent?.startsWith(title))
@@ -64,7 +70,7 @@ afterEach(() => { warn.mockRestore() })
 
 /** The two-column rows that hold chart cards, each as the titles of its cards. */
 const pairedRows = (root: Element) => Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'g2') && d.querySelector('h3'))
-  .map((row) => ({ row, titles: Array.from(row.querySelectorAll('h3')).map((h) => h.textContent) }))
+  .map((row) => ({ row, titles: Array.from(row.querySelectorAll('h3')).map(titleOf) }))
 
 describe('rows', () => {
   test('brand: the two donuts stay side by side, as on the approved tab, in an aligned pair row; nothing else is paired', async () => {
@@ -186,7 +192,7 @@ describe('media types', () => {
   test('brand: share of media types, then the share of media types by sentiment (slide 10) with its own box, each on a full row', async () => {
     const root = await page()
     const section = sectionTitled(root, 'Media types')!
-    expect(Array.from(section.querySelectorAll('h3')).map((h) => h.textContent)).toEqual(['Share of media types', 'Share of media types by sentiment'])
+    expect(Array.from(section.querySelectorAll('h3')).map(titleOf)).toEqual(['Share of media types', 'Share of media types by sentiment'])
     expect(cardTitled(root, 'Share of media types by sentiment')!.nextElementSibling?.querySelector('[data-box]')?.getAttribute('data-box')).toBe('b-mediasent')
     expect(pairedRows(root).flatMap((r) => r.titles)).not.toContain('Share of media types by sentiment')
   })
