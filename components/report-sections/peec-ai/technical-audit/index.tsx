@@ -74,7 +74,7 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
             snapshotId={selected.id}
             items={buildChecklist({
               runs: checklistRuns(view.runs), commentary: view.commentary ?? 'none', status: selected.status,
-              commentaryEnabled: checklistCommentary,
+              commentaryEnabled: checklistCommentary, snapshotDate: selected.snapshotDate, gscExportDate: selected.gscExportDate,
             })}
             status={selected.status}
           />

@@ -19,8 +19,9 @@ vi.mock('@/app/actions/tech-audit', () => ({
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 const allGsc = (['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const).map((source) => ({ source, status: 'complete' as const }))
-const complete = buildChecklist({ runs: allGsc, commentary: 'approved', status: 'draft' })
-const missing = buildChecklist({ runs: [], commentary: 'none', status: 'draft' })
+const dates = { snapshotDate: '2026-11-01', gscExportDate: '2026-11-03' }
+const complete = buildChecklist({ runs: allGsc, commentary: 'approved', status: 'draft', ...dates })
+const missing = buildChecklist({ runs: [], commentary: 'none', status: 'draft', ...dates })
 const props = { clientSlug: 'acme', snapshotId: 'snap-1' }
 
 describe('PublishChecklist', () => {
@@ -50,6 +51,20 @@ describe('PublishChecklist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
     expect(publishSnapshot).not.toHaveBeenCalled()
     expect(screen.getByText('GSC Page indexing is missing')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Publish anyway' }))
+    await waitFor(() => expect(publishSnapshot).toHaveBeenCalledOnce())
+  })
+
+  it('shows a far-off GSC export date in the checklist and the publish confirm, and still publishes', async () => {
+    publishSnapshot.mockResolvedValue({ ok: true })
+    const stale = buildChecklist({ runs: allGsc, commentary: 'approved', status: 'draft', snapshotDate: '2026-11-01', gscExportDate: '2026-10-01' })
+    render(<PublishChecklist {...props} items={stale} status="draft" />)
+    const line = 'Exported Oct 1, 2026, 31 days before the crawl (Nov 1, 2026). Check it is this month\'s export.'
+    expect(screen.getByText('GSC export date')).toBeTruthy()
+    expect(screen.getAllByLabelText(/Upload GSC/)).toHaveLength(3)
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(publishSnapshot).not.toHaveBeenCalled()
+    expect(screen.getAllByText(line)).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Publish anyway' }))
     await waitFor(() => expect(publishSnapshot).toHaveBeenCalledOnce())
   })

@@ -1,8 +1,9 @@
 // The staff-only "Before you publish" checklist: what is still missing for one month's Technical Audit snapshot.
+import { fmtDate } from '@/components/report-sections/peec-ai/technical-audit/format'
 import type { TaRunStatus, TaSource } from './types'
 
 export interface ChecklistItem {
-  key: TaSource | 'review' | 'commentary'
+  key: TaSource | 'gsc_date' | 'review' | 'commentary'
   label: string
   state: 'done' | 'todo' | 'problem'
   detail?: string
@@ -26,6 +27,10 @@ const HOW_TO: Record<GscSlot, string> = {
   gsc_cwv_desktop: 'Search Console → Experience → Core Web Vitals → Desktop → Open report → Export → Download Excel; upload the .xlsx',
 }
 
+/** How far the GSC export may be from the snapshot (crawl) date before the checklist flags it. */
+const GSC_DATE_TOLERANCE_DAYS = 7
+const DAY_MS = 86_400_000
+
 export const isGscSlot = (k: ChecklistItem['key']): k is GscSlot => (GSC_SLOTS as readonly string[]).includes(k)
 
 export interface ChecklistInput {
@@ -34,9 +39,25 @@ export interface ChecklistInput {
   status: 'draft' | 'published'
   /** False when the brand has not opted into commentary for this view: the Commentary item is left out. */
   commentaryEnabled?: boolean
+  snapshotDate: string
+  gscExportDate: string | null
 }
 
-export function buildChecklist({ runs, commentary, status, commentaryEnabled = true }: ChecklistInput): ChecklistItem[] {
+/**
+ * A GSC export reflects the day it was exported (it has no date range), so last month's file uploaded by mistake is
+ * the likely way GSC data drifts from the snapshot. Flagged, not blocking: the item and a publish warning.
+ */
+function gscDateItem(runs: ChecklistInput['runs'], snapshotDate: string, gscExportDate: string | null): ChecklistItem | null {
+  if (!gscExportDate || !runs.some((r) => isGscSlot(r.source) && r.status === 'complete')) return null
+  const days = Math.round((Date.parse(`${gscExportDate}T00:00:00Z`) - Date.parse(`${snapshotDate}T00:00:00Z`)) / DAY_MS)
+  if (Math.abs(days) <= GSC_DATE_TOLERANCE_DAYS) return null
+  return {
+    key: 'gsc_date', label: 'GSC export date', state: 'problem',
+    detail: `Exported ${fmtDate(gscExportDate)}, ${Math.abs(days)} days ${days < 0 ? 'before' : 'after'} the crawl (${fmtDate(snapshotDate)}). Check it is this month's export.`,
+  }
+}
+
+export function buildChecklist({ runs, commentary, status, commentaryEnabled = true, snapshotDate, gscExportDate }: ChecklistInput): ChecklistItem[] {
   const sources: TaSource[] = ['sf', 'ahrefs', ...GSC_SLOTS]
   const items: ChecklistItem[] = sources.map((key) => {
     const run = runs.find((r) => r.source === key)
@@ -48,6 +69,8 @@ export function buildChecklist({ runs, commentary, status, commentaryEnabled = t
     if (run?.status === 'missing' && run.lastError && !isGscSlot(key)) return { key, label, state: 'todo', detail: run.lastError }
     return isGscSlot(key) ? { key, label, state: 'todo', detail: HOW_TO[key] } : { key, label, state: 'todo' }
   })
+  const dateItem = gscDateItem(runs, snapshotDate, gscExportDate)
+  if (dateItem) items.push(dateItem)
   items.push({
     key: 'review',
     label: 'Review the issues list',
@@ -62,9 +85,11 @@ export function buildChecklist({ runs, commentary, status, commentaryEnabled = t
   return items
 }
 
-/** One line per GSC slot that has no data: shown before publishing so a half-empty page is a deliberate choice. */
+/** One line per GSC slot that has no data, then a far-off GSC export date: shown before publishing so a half-empty or
+ *  mis-dated page is a deliberate choice. */
 export function publishWarnings(items: ChecklistItem[]): string[] {
-  return items
-    .filter((i) => isGscSlot(i.key) && i.state !== 'done')
-    .map((i) => `${i.label.replace(/^Upload /, '')} is missing`)
+  return [
+    ...items.filter((i) => isGscSlot(i.key) && i.state !== 'done').map((i) => `${i.label.replace(/^Upload /, '')} is missing`),
+    ...items.flatMap((i) => (i.key === 'gsc_date' && i.detail ? [i.detail] : [])),
+  ]
 }
