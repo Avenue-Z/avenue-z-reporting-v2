@@ -227,4 +227,4 @@ Still open:
 - C2: parked.
 - C6: decided, production plan written.
 - 1A: November trends to type.
-- #568's PDF, checked on staging (one export, Social Listening only): brand's appendix is side by side and fits one page; the bar value lines print in the PDF. **Industry's appendix (28 keywords, 14 sources) is taller than a page and splits across two**, with the last 8 keywords and an empty right box on the next page. That's not new: the single column was longer still. Proposed: a box with many lines flows into two columns inside itself, so the boxes balance and fit one page.
+- #568's PDF, checked on staging (one export, Social Listening only): brand's appendix is side by side and fits one page; the bar value lines print in the PDF. **Industry's appendix (28 keywords, 14 sources) is taller than a page and splits across two**, with the last 8 keywords and an empty right box on the next page. That's not new: the single column was longer still. Proposed: a box with many lines flows into two columns inside itself, so the boxes balance and fit one page. **Built in #574** (into dev, awaiting review).
