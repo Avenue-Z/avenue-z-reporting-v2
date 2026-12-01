@@ -53,8 +53,11 @@ Probe `~/.claude/organic-social-work/probes/staging-2026-12-01-aeo-top50-positio
 
 - The adapter call, the lock key and every stored month: `adapterInput` (`lib/organic-social/aeo-tab/load.ts:42-56`) and
   `aeoLockKey` (`lib/organic-social/aeo-tab/data.ts:23-28`) are not edited; `aeo-lock-key-pin.test.ts` stays green unedited.
-- A client without the new keys draws exactly as today: four graphs two across, every row in each table, no boxes, no notes
-  (the existing `kit.test.tsx` and `section.test.tsx` stay green unedited, except where section 6 says so).
+- A client without the new keys draws as today (four graphs two across, no boxes, no notes) except for the top 50 cap (4.4),
+  which applies to every AEO client by design (only Renaissance has the tab, on staging only). Existing tests stay green unedited
+  except two, named in section 6: `aeo-table.test.tsx` (the pager and the first click on Citation position) and
+  `lib/commentary/views.test.ts:138-147` (it counts every registered key). Whether `kit.test.tsx` and `section.test.tsx`
+  fixtures exceed 50 rows per table is checked in the plan's first step; if one does, its edit is named there.
 - Tiles (`totals`) and Citation share are computed over the whole pull by the adapter; the cap never touches them.
 - Old-look months (before the client's `designFrom`, or a setting without `design: "kit"`): no boxes, no notes.
 - Renaissance's other tabs, every other client, production: untouched.
@@ -122,16 +125,25 @@ no migration, same draft, approve, revoke and delete steps and permissions (`not
 
 ### 4.5 Analysis boxes under the graphs (item 3, D2)
 
-- New `lib/organic-social/aeo-tab/boxes.ts` (pure): ids `<range>:<graph>` for range `month | ytd | all` and the five graphs
-  (15 ids); view key `organic-social:chart:aeo:<id>`; label "AEO Informed Social, <graph title>, <MoM|YTD|All time>".
+- New `lib/organic-social/aeo-tab/boxes.ts` (pure): ids `<range>:<graph>`, range `month | ytd | all`, graph `used-as-source |
+  citations-all | citations-linkedin | citations-instagram | citations-tiktok` (15 ids, e.g. `ytd:citations-linkedin`). View
+  key `organic-social:aeo-informed:chart:<id>`, a prefix of its own so the Organic Social chart box prefix
+  (`organic-social:chart:`, `lib/organic-social/chart-boxes.ts:24`) still covers only its 26 keys. It never matches the tab's
+  Insights key `organic-social:aeo-informed` (no trailing colon). Label "AEO Informed Social, <graph title>, <MoM|YTD|All
+  time>", with the titles moved to `lib` (today `components/.../aeo-informed/copy.ts:13`, which re-exports them).
 - `lib/commentary/views.ts`: register the 15 keys (owner "Jasmine / Kyleah"), no Recommendations keys.
 - A box shows under every drawn graph, keyed by the range on screen, so YTD's text never shows on MoM. Rendered with
   `monthlyCommentary` and `SlAnalysis` as `parts/chart-box.tsx:24-58` does: the tab's boxes are read with one prefix query
-  (`organic-social:chart:aeo:`), the month is the served reporting month, drafts, approval, history, the client cutoff and
+  (`organic-social:aeo-informed:chart:`), the month is the served reporting month, drafts, approval, history, the client cutoff and
   Preview as client work as on every other box. Laid out with `ChartItem` / `ChartBoxCell`
   (`design/chart-box.tsx`): graph card, then its notes list, then its box. A failed read logs
   `[aeo-informed] chart box read failed slug=… box=…` per box and draws the graphs without boxes.
-- `index.tsx:142-143` passes the viewer (`role`, `email`, `preview`) to `AeoInformedSection` (today it passes `role` only).
+- `index.tsx:142-143` passes the viewer (`role`, `email`, `preview`, `exporting`) to `AeoInformedSection` (today `role`
+  only). Preview means email null and client caps, as `pctx` does (`index.tsx:211-213`).
+- **The PDF prints the client's view**, as Social Listening's does (`social-listening/section.tsx:78-80`): the export passes
+  `exporting: true` for the AEO tab inside its existing AEO spread (`components/export/report-element.tsx:46`), and
+  `index.tsx` hands it to the section. Exporting means client caps for notes (approved notes print as the numbered list; the
+  editor is `no-print` and never prints) and boxes as #553's print. Without this a staff export would print no notes list.
 - **Kit months only:** boxes and notes render when `setting.design === 'kit'` and `kitActive(client, monthKey)`
   (`section.tsx:58`), the rule every Organic Social box follows (November forward, 11:21 to 11:49).
 
@@ -180,7 +192,13 @@ production. Needs my go at the time.
    (`aeo-lock-key-pin.test.ts` unedited and green).
 6. `boxes.test.ts` and `views` tests: 15 ids, keys registered, labels, no Recommendations key.
 7. Section box tests: kit month draws a box under each drawn graph keyed by range; old-look month none and no read; read
-   failure logs per box; preview passes through.
+   failure logs per box; preview passes email null and client caps; `lib/commentary/views.test.ts:138-147` edited to count
+   the 15 AEO keys under their own prefix and to keep "nothing else starts with the chart box prefix".
+7b. Export: `report-element` passes `exporting` for the AEO tab only; under it a staff viewer gets the client's notes list and
+   no editor.
 8. AEO notes: pure builder (day to drawn week, two in a week, form options bound by `allTimeFrom` and today, client sees
-   approved only); action tests for every refusal in section 5 and a successful draft; Social Listening note tests unchanged.
+   approved only); old-look month draws no notes and reads none; a notes read failure logs one line with no text; the graph
+   draws a dashed mark at the week with its number, "1, 2" for two; action tests for every refusal in section 5, a successful
+   draft, and the save-failure log line with no text; Social Listening note tests unchanged.
+8b. Table: the pager while a search is active (matches among the sent rows, at most 50).
 9. Full suite, `tsc`, `npm run check:rsc`, eslint.
