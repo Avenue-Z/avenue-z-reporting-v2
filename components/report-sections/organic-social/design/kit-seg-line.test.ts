@@ -17,3 +17,12 @@ test('the bar and its value line share the second column; the line is small mute
   expect(rule('.hcell')).toEqual({ 'min-width': '0' })
   expect(rule('.segLine')).toEqual({ margin: '4px 0 0', 'font-size': '12px', 'line-height': '1.4', color: 'var(--muted)', 'font-variant-numeric': 'tabular-nums' })
 })
+
+// Paul, #567 review: with the value line under the bar, a centred label sat about 10px below the bar's middle. The row
+// now aligns to the top and the label is the bar's height, so the label lines up with the bar, not with bar and line.
+test('the label lines up with the bar, not with the bar and its line together', () => {
+  // .hrow also appears in the narrow-screen media query (its columns only), so this reads the main rule as written.
+  expect(css).toMatch(/\.hrow \{ display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: start; \}/)
+  expect(rule('.hrow .lab')['line-height']).toBe('22px')
+  expect(rule('.hbar').height).toBe('22px')
+})

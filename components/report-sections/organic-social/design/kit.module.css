@@ -106,8 +106,8 @@
 
 /* Horizontal stacked bars */
 .hbars { display: flex; flex-direction: column; gap: 8px; }
-.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
-.hrow .lab { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: start; }
+.hrow .lab { font-size: 13px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .lab span { color: var(--muted); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--subtle); }
 .hbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 800; color: var(--on-seg); min-width: 0; overflow: hidden; }
