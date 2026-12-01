@@ -8,7 +8,12 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { Suspense, type ReactElement, type ReactNode } from 'react'
 const { getClientBySlug, readYtdTab, readSheetTabTitles, readMonthTab, readKpiStartTab, requestClock } = vi.hoisted(() => ({ getClientBySlug: vi.fn(), readYtdTab: vi.fn(), readSheetTabTitles: vi.fn(), readMonthTab: vi.fn(), readKpiStartTab: vi.fn(), requestClock: vi.fn() }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug }))
+const { getCommentaryForViewPrefix } = vi.hoisted(() => ({ getCommentaryForViewPrefix: vi.fn(async (): Promise<unknown[]> => []) }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug, getCommentaryForViewPrefix }))
+// The analysis box (#539): a stand-in that shows which key it is and which entries it was handed.
+vi.mock('../social-listening/analysis', () => ({
+  SlAnalysis: (p: { viewKey: string; entries: { id: string }[] }) => <div data-box={p.viewKey} data-entries={p.entries.map((e) => e.id).join(',')} />,
+}))
 vi.mock('@/lib/organic-social/ytd-sheet', async () => ({ ...(await vi.importActual<typeof import('@/lib/organic-social/ytd-sheet')>('@/lib/organic-social/ytd-sheet')), readYtdTab, readSheetTabTitles, readMonthTab, readKpiStartTab }))
 vi.mock('@/lib/organic-social/locked-range', async () => ({ ...(await vi.importActual<typeof import('@/lib/organic-social/locked-range')>('@/lib/organic-social/locked-range')), requestClock }))
 
@@ -19,6 +24,7 @@ import { kpiCheckInV1 } from './kpi-check-in'
 import { kpiCheckInV2 } from './kpi-kit'
 import { expectSameValues, visibleValues } from './version-parity'
 import kit from '../design/kit.module.css'
+import f from '../design/frames.module.css'
 
 // Made-up sheet id and numbers only, as kpi-check-in.test.tsx.
 const ID = 'TESTSHEETID_abcdefghij0123'
@@ -193,5 +199,77 @@ describe('kpi-check-in@2', () => {
   test('is registered unpublished as version 2, with @1\'s label', () => {
     expect(ORGANIC_SOCIAL_PARTS['kpi-check-in'][2]).toBe(kpiCheckInV2)
     expect(kpiCheckInV2).toMatchObject({ id: 'kpi-check-in', version: 2, published: false, defaultLabel: kpiCheckInV1.defaultLabel })
+  })
+})
+
+// #539 (spec 2026-11-30 section 4.4): one analysis box per platform card, inside the card's PDF block.
+describe('the analysis box under each kit KPI Check-In card', () => {
+  const STAFF = { role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com', chartBoxes: { role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com', preview: false } }
+  const CLIENT = { role: 'CLIENT_VIEWER', chartBoxes: { role: 'CLIENT_VIEWER', email: null, preview: false } }
+  const KEY = (c: string) => `organic-social:chart:overview:kpi-${c}`
+  const approved = (key: string) => ({
+    id: `a-${key.slice(-8)}`, viewKey: key, bodyHtml: '<p>a</p>', periodStart: '2026-09-01', periodEnd: '2026-09-30', status: 'approved',
+    updatedBy: 'x@avenuez.com', updatedAt: '2026-10-02T00:00:00.000Z', approvedBy: 'x@avenuez.com', approvedAt: '2026-10-03T00:00:00.000Z', deletedAt: null, deletedBy: null,
+  })
+  const kitDraw = async (ctx: object, exporting = false) => draw(await serve(kpiCheckInV2.render({ ...CTX, ...ctx } as never, r(2))), exporting)
+  const html = (c: Element) => c.innerHTML.replace(/_r_[0-9a-z]+_/g, '_r_')
+  const boxKeys = (c: Element) => [...c.querySelectorAll('[data-box]')].map((b) => b.getAttribute('data-box'))
+  beforeEach(() => {
+    getCommentaryForViewPrefix.mockReset(); getCommentaryForViewPrefix.mockResolvedValue([])
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  test('staff: one box per platform card, each inside its own card\'s PDF block, after the card', async () => {
+    readYtdTab.mockResolvedValue(GRID)
+    const c = await kitDraw(STAFF)
+    expect(boxKeys(c)).toEqual([KEY('instagram'), KEY('linkedin')])
+    for (const b of c.querySelectorAll('[data-box]')) {
+      const block = b.closest('[data-export-block]')!
+      const card = block.querySelector(`.${kit.card}`)!
+      expect(card.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(card.contains(b)).toBe(false)
+    }
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledWith('c1', 'organic-social:chart:overview:')
+  })
+
+  test('the card and its box are one item (12px apart, a hidden box leaves no gap), the last thing in the platform block', async () => {
+    readYtdTab.mockResolvedValue(GRID)
+    const c = await kitDraw(STAFF)
+    for (const b of c.querySelectorAll('[data-box]')) {
+      const item = b.closest(`.${f.item}`)!
+      expect(item).not.toBeNull()
+      expect(item.firstElementChild!.classList.contains(kit.card)).toBe(true)
+      expect(item.lastElementChild!.className).toBe(f.box)
+      // The block is Tailwind's space-y-6, which spaces every child but the last: the item, not the card, is last.
+      expect(item.parentElement!.lastElementChild).toBe(item)
+    }
+  })
+
+  test('a staff PDF prints the client view: its boxes too, hidden when the client has nothing, shown when it has', async () => {
+    readYtdTab.mockResolvedValue(GRID)
+    getCommentaryForViewPrefix.mockResolvedValue([approved(KEY('instagram'))])
+    const c = await kitDraw(STAFF, true)
+    const cells = [...c.querySelectorAll('[data-box]')].map((b) => [b.getAttribute('data-box'), b.parentElement!.hasAttribute('data-export-hide')])
+    expect(cells).toEqual([[KEY('instagram'), false], [KEY('linkedin'), true]])
+  })
+
+  test('a card ahead of the released month: the client sees the note and still its approved box', async () => {
+    readYtdTab.mockResolvedValue(GRID_AHEAD)
+    getCommentaryForViewPrefix.mockResolvedValue([approved(KEY('linkedin'))])
+    const c = await kitDraw(CLIENT)
+    expect(c.textContent).toContain('KPI Check-In updates with the October report.')
+    expect(boxKeys(c)).toEqual([KEY('linkedin')])
+  })
+
+  test('no KPI sheet: no cards and no boxes', async () => {
+    getClientBySlug.mockResolvedValue({ id: 'c1', slug: 'c', dashSocialConfig: { brandId: 1, channels: ['instagram'], reportingMonths: { firstMonth: '2026-01' } } })
+    const c = await kitDraw(STAFF)
+    expect(boxKeys(c)).toEqual([])
+  })
+
+  test('a client with nothing approved gets exactly the kit markup of a month without boxes', async () => {
+    readYtdTab.mockResolvedValue(GRID)
+    const without = html(await kitDraw({ role: 'CLIENT_VIEWER' }))
+    expect(html(await kitDraw(CLIENT))).toBe(without)
   })
 })
