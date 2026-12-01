@@ -255,9 +255,13 @@ describe('loadTechAuditView', () => {
           : [...rows, override(key, { hidden })]
       }
     }
-    const teamRow = async (key: string) => (await loadTechAuditView('x', undefined, 'team', NOW))!.issues.find((i) => i.key === key)!
-    const clientKeys = async () => (await loadTechAuditView('x', undefined, 'client', NOW))!.issues.map((i) => i.key)
-    const hideViaControls = async (key: string, hidden = true) => setHiddenKeys((await teamRow(key)).hideKeys!, hidden)
+    const teamRow = async (key: string, date?: string) => (await loadTechAuditView('x', date, 'team', NOW))!.issues.find((i) => i.key === key)!
+    const clientKeys = async (date?: string) => (await loadTechAuditView('x', date, 'client', NOW))!.issues.map((i) => i.key)
+    const hideViaControls = async (key: string, hidden = true, date?: string) => setHiddenKeys((await teamRow(key, date)).hideKeys!, hidden)
+    const withIssuesByDate = (byDate: Record<string, ReturnType<typeof src>[]>) => h.getSnapshotBundle.mockImplementation(async (_c: string, id: string) => {
+      const snapshot = all.find((s) => s.id === id)
+      return snapshot ? { snapshot, runs: [], metrics: metrics(90), issues: byDate[snapshot.snapshotDate] ?? [] } : null
+    })
     const noteViaControls = async (key: string, note: string) => { const r = await teamRow(key); setNote(r.overrideKey ?? r.key, note) }
     const FOO = new Map([['sf:Foo', { key: 'foo', name: 'Foo issue' }]])
     beforeEach(() => {
@@ -349,7 +353,13 @@ describe('loadTechAuditView', () => {
         ['ahrefs:X (not indexable)', { key: 'bar', name: 'Bar' }],
         ['ahrefs:404 page', { key: 'example-issue', name: 'Example' }],
         ['ahrefs:4XX page', { key: 'example-issue', name: 'Example' }],
+        ['sf:Foo elsewhere', { key: 'foo', name: 'Foo' }],
+        ['gsc_cwv:LCP', { key: 'bar', name: 'Bar' }],
       ])
+      rows = [
+        override('ahrefs:X (mobile)', {}), override('gsc_cwv:LCP (desktop)', {}), override('ahrefs:Orphan (not indexable)', {}),
+        override('example-issue', {}), override('gone-key', {}),
+      ]
       withIssues([
         ahrefsRow('X', 30), ahrefsRow('X (not indexable)', 20), ahrefsRow('Orphan', 9), ahrefsRow('Orphan (not indexable)', 4),
         ahrefsRow('404 page', 7), ahrefsRow('4XX page', 7),
@@ -358,6 +368,11 @@ describe('loadTechAuditView', () => {
       expect(issues.map((i) => i.key).sort()).toEqual(['ahrefs:Orphan', 'bar', 'example-issue', 'foo'])
       const all = issues.flatMap((i) => i.hideKeys!)
       expect(new Set(all).size).toBe(all.length)
+      const keysOf = (k: string) => issues.find((i) => i.key === k)!.hideKeys
+      expect(keysOf('foo')).toEqual(expect.arrayContaining(['sf:Foo elsewhere', 'ahrefs:X (mobile)']))
+      expect(keysOf('bar')).toEqual(expect.arrayContaining(['gsc_cwv:LCP', 'gsc_cwv:LCP (desktop)']))
+      expect(keysOf('ahrefs:Orphan')).toEqual(expect.arrayContaining(['ahrefs:Orphan (not indexable)']))
+      expect(all).not.toContain('gone-key')
 
       await hideViaControls('foo')
       await hideViaControls('bar', false)
@@ -367,6 +382,53 @@ describe('loadTechAuditView', () => {
       await hideViaControls('bar')
       expect(await clientKeys()).toContain('foo')
       expect(await clientKeys()).not.toContain('bar')
+    })
+
+    test('Unhide in a month missing one tool clears the hide for every month (Ahrefs A + SF S -> k)', async () => {
+      all = [snap('2026-12-01'), snap('2026-11-01'), snap('2026-10-01')]
+      h.issueMap = new Map([['ahrefs:A', { key: 'k', name: 'K' }], ['sf:S', { key: 'k', name: 'K' }]])
+      const both = [ahrefsRow('A', 50), sfRow('S', 40)]
+      withIssuesByDate({ '2026-10-01': both, '2026-11-01': [sfRow('S', 40)], '2026-12-01': both })
+      await hideViaControls('k', true, '2026-10-01')
+      expect((await teamRow('k', '2026-11-01')).hidden).toBe(true)
+      await hideViaControls('k', false, '2026-11-01')
+      for (const date of ['2026-10-01', '2026-11-01', '2026-12-01']) {
+        expect((await teamRow('k', date)).hidden, date).toBe(false)
+        expect(await clientKeys(date), date).toEqual(['k'])
+      }
+    })
+
+    test('a hide survives a key rename plus a change of reporting tool', async () => {
+      all = [snap('2026-11-01'), snap('2026-10-01')]
+      h.issueMap = new Map([['ahrefs:A', { key: 'k1', name: 'K' }], ['sf:S', { key: 'k1', name: 'K' }]])
+      withIssuesByDate({ '2026-10-01': [sfRow('S', 40)], '2026-11-01': [ahrefsRow('A', 50)] })
+      await hideViaControls('k1', true, '2026-10-01')
+      expect(await clientKeys('2026-11-01')).toEqual([])
+      h.issueMap = new Map([['ahrefs:A', { key: 'k2', name: 'K' }], ['sf:S', { key: 'k2', name: 'K' }]])
+      expect(await clientKeys('2026-11-01')).toEqual([])
+      expect(await clientKeys('2026-10-01')).toEqual([])
+      expect((await teamRow('k2', '2026-11-01')).hidden).toBe(true)
+    })
+
+    test('stored not-indexable and device-suffixed keys belong to the mapped row; Unhide clears them', async () => {
+      rows = [override('ahrefs:A (not indexable)', { hidden: true }), override('gsc_cwv:LCP (mobile)', { hidden: true })]
+      h.issueMap = new Map([['ahrefs:A', { key: 'k', name: 'K' }], ['gsc_cwv:LCP', { key: 'k', name: 'K' }]])
+      withIssues([ahrefsRow('A', 5)])
+      const t = await teamRow('k')
+      expect(t.hidden).toBe(true)
+      expect(t.hideKeys).toEqual(expect.arrayContaining(['k', 'ahrefs:A', 'gsc_cwv:LCP', 'ahrefs:A (not indexable)', 'gsc_cwv:LCP (mobile)']))
+      await hideViaControls('k', false)
+      expect(rows.every((r) => !r.hidden)).toBe(true)
+      expect(await clientKeys()).toEqual(['k'])
+    })
+
+    test('an unmapped row owns its stored key; a canonical key renamed away hides nothing', async () => {
+      rows = [override('sf:Foo', { hidden: true }), override('old-key', { hidden: true })]
+      h.issueMap = new Map([['sf:Bar', { key: 'new-key', name: 'Bar' }]])
+      withIssues([sfRow('Foo', 5), sfRow('Bar', 3)])
+      expect(await clientKeys()).toEqual(['new-key'])
+      expect(await teamRow('sf:Foo')).toMatchObject({ hidden: true, hideKeys: ['sf:Foo'] })
+      expect(await teamRow('new-key')).toMatchObject({ hidden: false, hideKeys: ['new-key', 'sf:Bar'] })
     })
 
     test('an Ahrefs not-indexable-only row hidden unmapped stays hidden once the pair shares a key', async () => {

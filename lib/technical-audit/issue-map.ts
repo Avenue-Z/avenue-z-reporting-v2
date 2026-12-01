@@ -1,7 +1,7 @@
 import { cached } from '@/lib/cache'
 import { googleToken } from './google'
 import { ISSUE_MAP_FALLBACK } from './issue-map-fallback'
-import type { IssueMap } from './issues'
+import { hasSourcePrefix, type IssueMap } from './issues'
 import type { TaIssueSource } from './types'
 
 export type { IssueMap }
@@ -11,9 +11,6 @@ const SOURCES: readonly string[] = ['ahrefs', 'sf', 'gsc_indexing', 'gsc_cwv'] s
 const HEADERS = ['source', 'native_issue_name', 'canonical_issue_key', 'canonical_issue_name'] as const
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
 const FETCH_TIMEOUT_MS = 10_000
-
-/** True for a key that starts with a known source followed by `:`; reserved for unmapped rows' override keys. */
-export const hasSourcePrefix = (key: string) => SOURCES.some((s) => key.startsWith(`${s}:`))
 
 /** Minimal RFC 4180 parser (quoted fields, escaped quotes, CRLF). */
 export function parseCsv(text: string): string[][] {

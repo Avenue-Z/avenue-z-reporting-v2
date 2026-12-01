@@ -249,7 +249,7 @@ describe('setIssueHidden', () => {
   })
   test.each([
     ['an empty list', { issueKeys: [] }],
-    ['an oversize list', { issueKeys: Array.from({ length: 21 }, (_, i) => `k${i}`) }],
+    ['an oversize list', { issueKeys: Array.from({ length: 101 }, (_, i) => `k${i}`) }],
     ['a list that is not an array', { issueKeys: 'foo' }],
     ['an empty key', { issueKeys: ['ok', ''] }],
     ['an over-long key', { issueKeys: ['ok', 'k'.repeat(301)] }],
@@ -259,8 +259,8 @@ describe('setIssueHidden', () => {
     expect((await setIssueHidden({ ...ok, ...over } as never)).ok).toBe(false)
     expect(setHidden).not.toHaveBeenCalled()
   })
-  test('exactly 20 keys is accepted', async () => {
-    expect((await setIssueHidden({ ...ok, issueKeys: Array.from({ length: 20 }, (_, i) => `k${i}`) })).ok).toBe(true)
+  test('exactly 100 keys is accepted (every name the map sends to one key)', async () => {
+    expect((await setIssueHidden({ ...ok, issueKeys: Array.from({ length: 100 }, (_, i) => `k${i}`) })).ok).toBe(true)
   })
   test('an unknown client and a failed write are plain results', async () => {
     vi.mocked(getClientBySlug).mockResolvedValue(null as never)

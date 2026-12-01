@@ -21,8 +21,9 @@ const SAVE_FAILED = fail('Could not save. Try again.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTE_MAX = 280
 const ISSUE_KEY_MAX = 300
-/** A merged issue has at most a handful of contributors (one canonical key plus each tool's native row). */
-const HIDE_KEYS_MAX = 20
+/** One row's keys: its canonical key, each contributor's native row, every name the map sends to that key and every
+ *  stored key that resolves to it. The map can send well over 20 names to one key. */
+const HIDE_KEYS_MAX = 100
 const SLOTS = ['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const
 type Slot = (typeof SLOTS)[number]
 
@@ -190,8 +191,9 @@ export async function setIssueOverride(
   return { ok: true }
 }
 
-/** Hide or unhide one issue row under every key it may be stored under (its canonical key and each contributor's
- *  `source:native` key), so a later issue-map change cannot bring a hidden row back. One atomic write; notes untouched. */
+/** Hide or unhide one issue row under every key it may be stored under (the row's `hideKeys`: its canonical key,
+ *  every `source:native` name the map sends to it, and every stored key that resolves to it), so a later issue-map
+ *  change or a change of reporting tool cannot bring a hidden row back. One atomic write; notes untouched. */
 export async function setIssueHidden(
   input: { clientSlug: string; issueKeys: string[]; hidden: boolean },
 ): Promise<Result> {

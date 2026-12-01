@@ -77,11 +77,11 @@ export function baseNativeName(source: TaIssueSource, nativeName: string): strin
 }
 const contributorId = (source: TaIssueSource, nativeName: string) => `${source}:${baseNativeName(source, nativeName)}`
 
-/**
- * Merge per-tool issues into one ranked list. URLs = max across contributors (never the sum across tools; an Ahrefs
- * indexable + not-indexable pair is one contributor and is summed), severity = highest contributor. Zero/invalid-count rows are dropped (nothing to investigate).
- */
-export function mergeIssues(issues: SourceIssue[], map: IssueMap): MergedIssue[] {
+export type IssueLookup = (source: TaIssueSource, nativeName: string) => { key: string; name: string } | undefined
+
+/** The map entry a native issue belongs to: exact name first, then case/dash/space-insensitive, each tried as is,
+ *  without Task 3's " (not indexable)" suffix, then without a " (desktop|mobile)" suffix. */
+export function makeIssueLookup(map: IssueMap): IssueLookup {
   let normalizedIndex: Map<string, { key: string; name: string }> | undefined
   const find = (k: string) => {
     const exact = map.get(k)
@@ -92,8 +92,7 @@ export function mergeIssues(issues: SourceIssue[], map: IssueMap): MergedIssue[]
     }
     return normalizedIndex.get(normalizeLabel(k))
   }
-  // Exact name first, then without Task 3's " (not indexable)" suffix, then without a " (desktop|mobile)" suffix.
-  const lookup = (source: TaIssueSource, nativeName: string) => {
+  return (source, nativeName) => {
     const base1 = endsNotIndexable(nativeName) ? nativeName.slice(0, -NOT_INDEXABLE_SUFFIX.length) : nativeName
     const base2 = nativeName.replace(/ \((desktop|mobile)\)$/i, '')
     for (const n of [nativeName, base1, base2]) {
@@ -102,7 +101,31 @@ export function mergeIssues(issues: SourceIssue[], map: IssueMap): MergedIssue[]
     }
     return undefined
   }
+}
 
+const sourceOf = (key: string) => SOURCE_ORDER.find((s) => key.startsWith(`${s}:`))
+
+/** True for a key that starts with a known source followed by `:`; reserved for unmapped rows' override keys. */
+export const hasSourcePrefix = (key: string) => sourceOf(key) !== undefined
+
+/**
+ * The row key a stored override belongs to under the current map: a `source:native` key goes to the row mergeIssues
+ * gives that native issue, a canonical key to itself. Each stored key so has exactly one owner, whichever tools report
+ * the issue this month.
+ */
+export function resolveOverrideKey(issueKey: string, lookup: IssueLookup): string {
+  const source = sourceOf(issueKey)
+  if (!source) return issueKey
+  const native = issueKey.slice(source.length + 1)
+  return lookup(source, native)?.key ?? `${source}:${baseNativeName(source, native)}`
+}
+
+/**
+ * Merge per-tool issues into one ranked list. URLs = max across contributors (never the sum across tools; an Ahrefs
+ * indexable + not-indexable pair is one contributor and is summed), severity = highest contributor. Zero/invalid-count rows are dropped (nothing to investigate).
+ */
+export function mergeIssues(issues: SourceIssue[], map: IssueMap): MergedIssue[] {
+  const lookup = makeIssueLookup(map)
   const groups = new Map<string, MergedIssue>()
   for (const issue of issues) {
     if (!Number.isFinite(issue.urlCount) || issue.urlCount <= 0) continue

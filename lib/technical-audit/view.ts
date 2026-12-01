@@ -5,7 +5,7 @@ import type { KpiKey, ViewMetrics } from './kpis'
 import { getOverrides, getSnapshotBundle, getSnapshots } from './store'
 import type { OverrideRow, RunRow, SnapshotRow } from './store'
 import { loadIssueMap } from './issue-map'
-import { mergeIssues, type MergedIssue } from './issues'
+import { makeIssueLookup, mergeIssues, resolveOverrideKey, type IssueLookup, type MergedIssue } from './issues'
 import type { SourceIssue, TaIssueSource } from './types'
 
 export type Viewer = 'team' | 'client'
@@ -30,8 +30,9 @@ export type ViewIssue = Pick<MergedIssue, 'key' | 'name' | 'severity' | 'urls' |
   noteAt?: string
   /** Team only: the `issueKey` of the override row whose note is in effect (or `key` when none), so note edits hit it. */
   overrideKey?: string
-  /** Team only: every key this row's override may be stored under (canonical + each contributor's `source:native`);
-   *  Hide/Unhide writes all of them so no later issue-map change can bring a hidden row back. */
+  /** Team only: every key this row's override may be stored under (canonical, each contributor's `source:native`,
+   *  every name the map sends to this key, and every stored key that resolves here); Hide/Unhide writes all of them
+   *  so no later issue-map change or change of reporting tool can bring a hidden row back. */
   hideKeys?: string[]
 }
 /** Where the selected snapshot's commentary stands, for the publish checklist. */
@@ -73,15 +74,31 @@ function toViewSnapshot(s: SnapshotRow, viewer: Viewer): ViewSnapshot {
 
 const isIssueSource = (v: string): v is TaIssueSource => v === 'ahrefs' || v === 'sf' || v === 'gsc_indexing' || v === 'gsc_cwv'
 
+/** Keys grouped by the row key each belongs to under the current map (resolveOverrideKey). */
+function byOwner(keys: Iterable<string>, lookup: IssueLookup): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const k of keys) {
+    const owner = resolveOverrideKey(k, lookup)
+    out.set(owner, [...(out.get(owner) ?? []), k])
+  }
+  return out
+}
+
 function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: Awaited<ReturnType<typeof loadIssueMap>>, viewer: Viewer): ViewIssue[] {
   const byKey = new Map(overrides.map((o) => [o.issueKey, o]))
+  const lookup = makeIssueLookup(map)
+  const storedByRow = byOwner(byKey.keys(), lookup)
+  const mapNamesByRow = byOwner(map.keys(), lookup)
   return mergeIssues(rows, map).flatMap((m): ViewIssue[] => {
-    // An override may sit under the canonical key or under any contributor's `source:native` key (saved while the row
-    // was unmapped or mapped differently). Hidden if ANY of them is hidden, so no map change can resurface a hidden row.
-    // The note comes from the canonical row, else the first contributor row that has one (a hide-only row never shadows it).
-    // Exact keys only, so within one snapshot a key belongs to exactly one row (canonical keys never look like
-    // `source:native`, see parseIssueMapCsv; an unmapped row's own key is its `source:native`).
-    const hideKeys = [...new Set([m.key, ...m.detail.map((d) => `${d.source}:${d.nativeName}`)])]
+    // An override may sit under the canonical key or under any `source:native` key (saved while the row was unmapped
+    // or mapped differently). Each stored key belongs to the one row the current map sends it to, whichever tools
+    // report the issue this month, so within one snapshot a key belongs to exactly one row. Hidden if ANY of them is
+    // hidden. hideKeys also lists every name the map sends here (a Hide then covers months other tools report) and
+    // every stored key that resolves here (an Unhide then clears every row that can hide this one).
+    // The note comes from the canonical row, else the first other row that has one (a hide-only row never shadows it).
+    const hideKeys = [...new Set([
+      m.key, ...m.detail.map((d) => `${d.source}:${d.nativeName}`), ...(mapNamesByRow.get(m.key) ?? []), ...(storedByRow.get(m.key) ?? []),
+    ])]
     const candidates = hideKeys.flatMap((k) => byKey.get(k) ?? [])
     const hidden = candidates.some((c) => c.hidden)
     const o = candidates.find((c) => c.note)

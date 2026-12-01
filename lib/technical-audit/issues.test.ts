@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeIssues, normalizeSeverity, type IssueMap } from './issues'
+import { makeIssueLookup, mergeIssues, normalizeSeverity, resolveOverrideKey, type IssueMap } from './issues'
 import type { SourceIssue } from './types'
 
 const map: IssueMap = new Map([
@@ -142,5 +142,41 @@ describe('mergeIssues', () => {
     expect(a?.needsMapping).toBe(false)
     expect(a?.detail[0].nativeName).toBe('4XX page (not indexable)')
     expect(c?.needsMapping).toBe(false)
+  })
+})
+
+describe('resolveOverrideKey', () => {
+  const m: IssueMap = new Map([
+    ['ahrefs:A', { key: 'k', name: 'K' }],
+    ['gsc_cwv:LCP', { key: 'k', name: 'K' }],
+  ])
+  const lookup = makeIssueLookup(m)
+
+  it('a stored key resolves to the row mergeIssues gives that native issue', () => {
+    expect(resolveOverrideKey('ahrefs:A', lookup)).toBe('k')
+    expect(resolveOverrideKey('ahrefs:a', lookup)).toBe('k')
+    expect(resolveOverrideKey('ahrefs:A (not indexable)', lookup)).toBe('k')
+    expect(resolveOverrideKey('gsc_cwv:LCP (mobile)', lookup)).toBe('k')
+  })
+
+  it('an unmapped key resolves to its unmapped row; a canonical key to itself', () => {
+    expect(resolveOverrideKey('sf:Foo', lookup)).toBe('sf:Foo')
+    expect(resolveOverrideKey('ahrefs:Z (not indexable)', lookup)).toBe('ahrefs:Z')
+    expect(resolveOverrideKey('gsc_cwv:CLS (mobile)', lookup)).toBe('gsc_cwv:CLS (mobile)')
+    expect(resolveOverrideKey('k', lookup)).toBe('k')
+    expect(resolveOverrideKey('old-key', lookup)).toBe('old-key')
+  })
+
+  it('every merged row key and contributor key resolves to its own row', () => {
+    const rows: SourceIssue[] = [
+      { source: 'ahrefs', nativeName: 'A (not indexable)', nativeSeverity: 'Error', urlCount: 3 },
+      { source: 'gsc_cwv', nativeName: 'LCP (desktop)', nativeSeverity: 'Poor', urlCount: 2 },
+      { source: 'ahrefs', nativeName: 'Z (not indexable)', nativeSeverity: 'Error', urlCount: 1 },
+      { source: 'sf', nativeName: 'Foo', nativeSeverity: 'High', urlCount: 4 },
+    ]
+    for (const r of mergeIssues(rows, m)) {
+      expect(resolveOverrideKey(r.key, lookup)).toBe(r.key)
+      for (const d of r.detail) expect(resolveOverrideKey(`${d.source}:${d.nativeName}`, lookup)).toBe(r.key)
+    }
   })
 })
