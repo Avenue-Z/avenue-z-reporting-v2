@@ -124,6 +124,24 @@ describe('the top 50', () => {
   })
 })
 
+describe('hideFourthGraph (feedback 2026-12-01)', () => {
+  it('draws three graphs, without Citations on Instagram, and asks for exactly the same data', async () => {
+    await show()
+    const before = getAeoTabData.mock.calls[0][0]
+    getAeoTabData.mockClear()
+    getClientBySlug.mockResolvedValue({ ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, aeoInformedSocial: { ...CLIENT.dashSocialConfig.aeoInformedSocial, hideFourthGraph: true } } })
+    const { container } = await show()
+    const graphs = container.querySelector('[data-aeo-block="graphs"]') as HTMLElement
+    expect([...graphs.querySelectorAll('h3')].map((h) => h.textContent)).not.toContain('Citations on Instagram')
+    expect(graphs.querySelectorAll('h3')).toHaveLength(3)
+    const after = getAeoTabData.mock.calls[0][0]
+    // Every input of the adapter call and the lock key (data.ts aeoLockKey, load.ts adapterInput) is the same; only the setting's own
+    // new field differs (and the raw config carrying it, of which the read uses reportingMonths alone).
+    const key = (a: typeof before) => ({ projectId: a.projectId, window: a.window, asOf: a.asOf, min: a.min, range: a.range, today: a.today, deadlineMs: a.deadlineMs, selector: a.setting.selector, fourthGraph: a.setting.fourthGraph, allTimeFrom: a.setting.allTimeFrom })
+    expect(key(after)).toEqual(key(before))
+  })
+})
+
 describe('when there is nothing to show', () => {
   it('the first day of a month: the day-1 line, and no read', async () => {
     clock.value = { today: '2026-11-01', lastCompleteUtcDay: '2026-10-31', liveDayInProgress: false }

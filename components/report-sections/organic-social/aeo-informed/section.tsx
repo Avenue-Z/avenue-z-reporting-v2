@@ -13,7 +13,7 @@ import { kitActive } from '@/lib/organic-social/design-from'
 import { NoData } from '../no-data'
 import { Fallback } from '../parts/shared'
 import { AeoRangeControl, AeoMinControl } from './controls'
-import { AeoGraphs } from './graphs'
+import { AeoGraphs, graphSpecs } from './graphs'
 import { AeoTiles } from './tiles'
 import { AeoTable } from './aeo-table'
 import kit from '../design/kit.module.css'
@@ -91,12 +91,17 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   const r = data.result
   const showChange = w.previousDays !== null
   const brands = r.meta.brands
+  // hideFourthGraph (feedback 2026-12-01): the fourth graph is not drawn and its points never reach the browser. The adapter still pulled
+  // it, so the lock key and every stored month are unchanged.
+  const hideFourth = setting.hideFourthGraph === true
+  const drawn = new Set(graphSpecs(setting.fourthGraph, hideFourth).map((g) => g.id))
+  const graphPoints = r.graphs.filter((p) => drawn.has(p.graphId))
   return (
     <div className={kitLook ? `${kit.root} space-y-10` : 'space-y-8'}>
       {glow}
       {controls}
       <section data-aeo-block="graphs" data-export-block="">
-        <AeoGraphs graphs={r.graphs} fourthGraph={setting.fourthGraph} {...(kitLook ? { look: 'kit' as const } : {})} />
+        <AeoGraphs graphs={graphPoints} fourthGraph={setting.fourthGraph} {...(hideFourth ? { hideFourth } : {})} {...(kitLook ? { look: 'kit' as const } : {})} />
       </section>
       <section data-aeo-block="tiles" data-export-block="">
         <AeoTiles totals={r.totals} previousDays={w.previousDays} {...(kitLook ? { kit: true } : {})} />
