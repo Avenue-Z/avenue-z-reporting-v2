@@ -38,3 +38,18 @@ export function editorName(email: string | null | undefined): string {
   const first = (email ?? '').split('@')[0].split(/[._-]/)[0]
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : ''
 }
+
+/** The stored HTML as one part per `<h3>` heading, for the keyword appendix's side by side boxes (Savannah, 2026-12-01).
+ *  Each part runs from its heading to the next. Text above the first heading stays with the first part, so a box never
+ *  lacks a heading. No heading: one part, the whole HTML. Empty: none. Joining the parts gives the HTML back. */
+export function splitAtHeadings(html: string): string[] {
+  const parts = html.split(/(?=<h3[\s>])/i).filter(Boolean)
+  if (parts.length >= 2 && !/^<h3[\s>]/i.test(parts[0])) return [parts[0] + parts[1], ...parts.slice(2)]
+  return parts
+}
+
+/** The two keyword appendix boxes, by their view key. A plain string on purpose: the analysis box is a client component
+ *  and its `labels` arrive as a serialized copy, so comparing those objects by identity never matches on the real page. */
+export function isKeywordAppendix(viewKey: string): boolean {
+  return /:(b|i)-keywords$/.test(viewKey)
+}

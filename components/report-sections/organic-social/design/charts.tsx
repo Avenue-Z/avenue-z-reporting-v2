@@ -210,7 +210,18 @@ export function Legend({ counts, pct, changes, label }: { counts: Record<K, numb
   )
 }
 
-/** Sentiment by media type: one stacked bar per type, the share printed inside a segment of 9% or more. */
+/** Every segment's number, on one line under its bar: a segment too narrow to print its share showed it only on hover, and
+ *  never in the PDF (Savannah and Thomas, 2026-12-01). No segments, no line. */
+function SegLine({ items }: { items: string[] }) {
+  return items.length > 0 ? <p className={s.segLine}>{items.join(' · ')}</p> : null
+}
+
+/** A share on the line: a slice with results that rounds to zero reads "<1%" (or "<0.1%" at one decimal), never "0%" (Paul, #567
+ *  review). Only slices with results reach this. */
+const atLeast = (rounded: number, floor: string) => (rounded === 0 ? `<${floor}%` : `${rounded}%`)
+
+/** Sentiment by media type: one stacked bar per type, the share printed inside a segment of 9% or more, and every share on
+ *  a line under the bar. */
 export function HBars({ rows }: { rows: SlCrossRow[] }) {
   return (
     <>
@@ -218,11 +229,14 @@ export function HBars({ rows }: { rows: SlCrossRow[] }) {
         {rows.map((r) => (
           <div key={r.media} className={s.hrow}>
             <div className={s.lab} title={r.media}>{r.media}<span>{fmt(r.total)}</span></div>
-            <div className={s.hbar} role="img" aria-label={`${r.media}: ${KEYS.map((k) => `${NAME[k]} ${fmt(r[k])}`).join(', ')}`}>
-              {KEYS.map((k) => {
-                const p = r.total > 0 ? (100 * r[k]) / r.total : 0
-                return p > 0 ? <i key={k} style={{ width: `${p}%`, background: SC[k] }} title={`${NAME[k]}: ${fmt(r[k])}`}>{p >= 9 ? `${Math.round(p)}%` : ''}</i> : null
-              })}
+            <div className={s.hcell}>
+              <div className={s.hbar} role="img" aria-label={`${r.media}: ${KEYS.map((k) => `${NAME[k]} ${fmt(r[k])}`).join(', ')}`}>
+                {KEYS.map((k) => {
+                  const p = r.total > 0 ? (100 * r[k]) / r.total : 0
+                  return p > 0 ? <i key={k} style={{ width: `${p}%`, background: SC[k] }} title={`${NAME[k]}: ${fmt(r[k])}`}>{p >= 9 ? `${Math.round(p)}%` : ''}</i> : null
+                })}
+              </div>
+              <SegLine items={KEYS.filter((k) => r[k] > 0).map((k) => `${NAME[k]} ${atLeast(Math.round((100 * r[k]) / r.total), '1')}`)} />
             </div>
           </div>
         ))}
@@ -234,8 +248,8 @@ export function HBars({ rows }: { rows: SlCrossRow[] }) {
 
 /** Where each sentiment came from (the October deck's slide 10, plan 2026-11-24 F10): one 100% bar per sentiment, labelled with
  *  its result count, split by media type in volume order (`rows` as the view model sorts them), each type in its own colour,
- *  the share printed in a light pill when its segment is 9% or more, and a key of the media types. A sentiment with no
- *  results is an empty bar. */
+ *  the share printed in a light pill when its segment is 9% or more, every share on a line under the bar, and a key of the
+ *  media types. A sentiment with no results is an empty bar with no line. */
 export function SentimentByMedia({ rows, colorFor }: { rows: SlCrossRow[]; colorFor: (media: string) => string }) {
   return (
     <>
@@ -246,12 +260,15 @@ export function SentimentByMedia({ rows, colorFor }: { rows: SlCrossRow[]; color
           return (
             <div key={k} className={s.hrow}>
               <div className={s.lab}>{NAME[k]} ({fmt(total)})</div>
-              <div className={s.hbar} role="img" aria-label={`${NAME[k]}: ${parts.map((p) => `${p.media} ${pct1(p.share, 100)}%`).join(', ')}`}>
-                {parts.map((p) => (
-                  <i key={p.media} style={{ width: `${p.share}%`, background: colorFor(p.media) }} title={`${p.media}: ${pct1(p.share, 100)}%`}>
-                    {p.share >= 9 ? <b className={f.segPill}>{`${pct1(p.share, 100)}%`}</b> : ''}
-                  </i>
-                ))}
+              <div className={s.hcell}>
+                <div className={s.hbar} role="img" aria-label={`${NAME[k]}: ${parts.map((p) => `${p.media} ${pct1(p.share, 100)}%`).join(', ')}`}>
+                  {parts.map((p) => (
+                    <i key={p.media} style={{ width: `${p.share}%`, background: colorFor(p.media) }} title={`${p.media}: ${pct1(p.share, 100)}%`}>
+                      {p.share >= 9 ? <b className={f.segPill}>{`${pct1(p.share, 100)}%`}</b> : ''}
+                    </i>
+                  ))}
+                </div>
+                <SegLine items={parts.map((p) => `${p.media} ${atLeast(pct1(p.share, 100), '0.1')}`)} />
               </div>
             </div>
           )

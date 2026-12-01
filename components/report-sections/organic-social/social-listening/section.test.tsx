@@ -194,6 +194,10 @@ describe('industry', () => {
     expect(screen.getByText('The industry topic is a 10% sample of the conversation, by design.')).toBeTruthy()
     expect(boxes(container)).toEqual(['i-kpis', 'i-daily', 'i-sent', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords'])
     expect(screen.getAllByText(/pts|0 pts/).length).toBeGreaterThan(0)
+    // Savannah, 2026-12-01: the Data section keeps only Results; the three shares stay on the Share of sentiment card.
+    const tiles = [...container.querySelectorAll(`.${kitCss.kpi}`)]
+    expect(tiles).toHaveLength(1)
+    expect(tiles[0].textContent).toContain('Results')
   })
   test('an industry request for a client without an industry topic shows brand', async () => {
     h.getClientBySlug.mockResolvedValue(client({ enabled: true, brandTopic: 'Made Up Brand' }))
@@ -217,6 +221,20 @@ describe('the setting', () => {
     const { container } = await show()
     expect(container.innerHTML).toBe('')
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+// Savannah, 2026-12-01: a reach over a billion read "1234.6M". Made-up values.
+describe('billions', () => {
+  test('a reach over a billion shows as billions, with the exact number under it', async () => {
+    const brand = parsed('brand')
+    const influencers = (brand.influencers ?? []).map((a, i) => (i === 0 ? { ...a, reach: 2500000000 } : a))
+    h.getSlMonth.mockResolvedValue(monthData([up({ ...brand, potentialReach: 1234567890, influencers })]))
+    await show()
+    expect(screen.getByText('1.2B')).toBeTruthy()
+    expect(screen.getByText('1,234,567,890 exact')).toBeTruthy()
+    expect(screen.getByText('2.5B')).toBeTruthy()
+    expect(screen.queryByText(/1234\.6M/)).toBeNull()
   })
 })
 
@@ -459,26 +477,41 @@ describe('the keyword appendix carries over', () => {
 })
 
 // Unit H (plan 2026-11-24, F15): the industry cloud by sentiment, once the export's colours are sentiment colours.
-describe('industry keyword themes', () => {
+describe('keyword themes cards', () => {
   const DECO = 'Colour is decoration on the industry cloud. It does not mean sentiment.'
   // The real October industry export has 25 themes in 25 one-off colours, none a sentiment colour (counted 2026-11-25 on
   // the private file); the synthetic workbook gives industry brand's colours, so this sets one-off ones.
-  test('an export in one-off colours keeps the decoration note and no sentiment key, as today', async () => {
+  // Savannah, 2026-12-01: no gray text on the industry Keyword themes card, in either colouring.
+  test('an export in one-off colours: no gray lines and no sentiment key', async () => {
     const industry = parsed('industry')
     const oneOff = { ...industry, themes: industry.themes.map((t, i) => ({ ...t, color: ['#123456', '#ABCDEF', '#0F0F0F'][i % 3] })) }
     h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand')), up(oneOff)]))
     const { container } = await show({ topic: 'industry', role: 'CLIENT_VIEWER', email: null })
-    expect(container.textContent).toContain(DECO)
+    expect(container.textContent).not.toContain(DECO)
+    expect(container.textContent).not.toContain('Size = share of results')
     expect(container.textContent).not.toContain('Mostly positive')
   })
-  test("an export in brand's sentiment colours draws by sentiment with the key, and the note goes", async () => {
+  test("an export in brand's sentiment colours draws by sentiment with the key, and no gray line", async () => {
     const industry = parsed('industry')
     const tones = ['#1FCE6E', '#F2C100', '#E74C3C']
     const data = { ...industry, themes: industry.themes.map((t, i) => ({ ...t, color: tones[i % 3] })) }
     h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand')), up(data)]))
     const { container } = await show({ topic: 'industry', role: 'CLIENT_VIEWER', email: null })
     expect(container.textContent).not.toContain(DECO)
+    expect(container.textContent).not.toContain('Size = share of results')
     expect(container.textContent).toContain('Mostly positive')
+  })
+  // Savannah, 2026-12-01: the gray text goes on industry only.
+  test('brand keeps its Keyword themes line and key', async () => {
+    const { container } = await show()
+    expect(container.textContent).toContain('Size = share of results')
+    expect(container.textContent).toContain('Mostly positive')
+  })
+  // The export has no trends, so staff type them; the card line says so instead of reading like a feed (2026-12-01).
+  test('the trends card says the trends are typed from the dashboard', async () => {
+    await show()
+    expect(screen.getByText('vs September, typed from the Talkwalker dashboard')).toBeTruthy()
+    expect(screen.queryByText('vs September, from Talkwalker')).toBeNull()
   })
 })
 
