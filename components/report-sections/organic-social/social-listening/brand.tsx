@@ -19,6 +19,7 @@ import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import { buildSlChartNotes, type SlChartNotes, type SlNoteChart, type SlNoteSource } from '@/lib/organic-social/social-listening/notes'
 import s from '../design/kit.module.css'
 import f from '../design/frames.module.css'
+import { short } from '@/lib/organic-social/social-listening/format'
 
 export type TopicPageProps = {
   view: SlTopicView
@@ -48,7 +49,8 @@ export function notesFor(source: SlNoteSource | undefined, chart: SlNoteChart, k
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const monthName = (key: string) => MONTH_NAMES[Number(key.slice(5, 7)) - 1]
 export const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
-export const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : fmt(v))
+// The shared short number (K, M, B), re-exported for industry.tsx.
+export { short }
 export function prevKey(month: string): string {
   const [y, m] = month.split('-').map(Number)
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`

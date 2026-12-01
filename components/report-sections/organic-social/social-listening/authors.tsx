@@ -9,13 +9,13 @@ import type { SlReadyView } from '@/lib/organic-social/social-listening/view-mod
 import { SlCard, SlSection } from '../design/frames'
 import { AuthorSortControl, PickToggle } from './authors-controls'
 import { slCardTooltip, slOverviewTooltip } from '@/lib/organic-social/social-listening/tooltips'
+import { short } from '@/lib/organic-social/social-listening/format'
 import { HoverHint } from '@/components/charts/hover-hint'
 import s from '../design/kit.module.css'
 import f from '../design/frames.module.css'
 
 const MINI: ('pos' | 'neu' | 'neg')[] = ['pos', 'neu', 'neg']
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
-const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : fmt(v))
 /** Engagement per mention is small (a few per post), so it keeps one decimal. */
 const oneDecimal = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 })
 

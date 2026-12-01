@@ -220,6 +220,20 @@ describe('the setting', () => {
   })
 })
 
+// Savannah, 2026-12-01: a reach over a billion read "1234.6M". Made-up values.
+describe('billions', () => {
+  test('a reach over a billion shows as billions, with the exact number under it', async () => {
+    const brand = parsed('brand')
+    const influencers = (brand.influencers ?? []).map((a, i) => (i === 0 ? { ...a, reach: 2500000000 } : a))
+    h.getSlMonth.mockResolvedValue(monthData([up({ ...brand, potentialReach: 1234567890, influencers })]))
+    await show()
+    expect(screen.getByText('1.2B')).toBeTruthy()
+    expect(screen.getByText('1,234,567,890 exact')).toBeTruthy()
+    expect(screen.getByText('2.5B')).toBeTruthy()
+    expect(screen.queryByText(/1234\.6M/)).toBeNull()
+  })
+})
+
 describe('Preview as client (the artifact\'s toggle)', () => {
   const twoUploads = () => monthData([up(parsed('brand'), true), { ...up(parsed('brand'), false), uploadedAt: new Date('2026-11-20T00:00:00Z') }])
   test('staff get the toggle; turned on, the page is the client view, with Back to editing', async () => {
