@@ -3,7 +3,8 @@
 // the October deck's slide 10, where each sentiment came from: one 100% bar per sentiment, split by media type.
 import { describe, expect, test } from 'vitest'
 import { render } from '@testing-library/react'
-import { MediaShare, SentimentByMedia } from './charts'
+import { HBars, MediaShare, SentimentByMedia } from './charts'
+import kit from './kit.module.css'
 
 const cls = (el: Element, name: string) => Array.from(el.classList).some((c) => c === name || c.startsWith(`_${name}_`))
 
@@ -72,5 +73,30 @@ describe('SentimentByMedia', () => {
     const { container } = render(<SentimentByMedia rows={rows} colorFor={color} />)
     expect(container.textContent).toContain('Facebook')
     expect(container.textContent).toContain('Blogs')
+  })
+})
+
+// Savannah and Thomas, 2026-12-01: a segment too narrow for its number showed it only on hover (and never in the PDF).
+// Each bar now has a line under it with every segment's number. Made-up values.
+describe('every segment has its number under the bar, no hover needed', () => {
+  const lines = (c: HTMLElement) => Array.from(c.querySelectorAll(`.${kit.segLine}`)).map((p) => p.textContent)
+  test('Sentiment by media type: each media type has its three shares, the narrow ones included', () => {
+    const rows = [{ media: 'Reddit', total: 100, pos: 90, neu: 7, neg: 3 }, { media: 'Blogs', total: 10, pos: 0, neu: 10, neg: 0 }]
+    const { container } = render(<HBars rows={rows} />)
+    expect(Array.from(container.querySelectorAll('[role="img"] i')).map((i) => i.textContent)).toEqual(['90%', '', '', '100%'])
+    expect(lines(container)).toEqual(['Positive 90% · Neutral 7% · Negative 3%', 'Neutral 100%'])
+  })
+  test('Share of media types by sentiment: each sentiment lists every media type, the narrow ones included', () => {
+    const rows = [
+      { media: 'Facebook', total: 24, pos: 24, neu: 0, neg: 0 },
+      { media: 'X', total: 1, pos: 1, neu: 0, neg: 0 },
+    ]
+    const color = () => '#9CA3AF'
+    const { container } = render(<SentimentByMedia rows={rows} colorFor={color} />)
+    expect(lines(container)).toEqual(['Facebook 96% · X 4%'])
+  })
+  test('a bar with no results has no line', () => {
+    const { container } = render(<HBars rows={[{ media: 'Other', total: 0, pos: 0, neu: 0, neg: 0 }]} />)
+    expect(lines(container)).toEqual([])
   })
 })
