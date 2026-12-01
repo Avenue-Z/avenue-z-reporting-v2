@@ -262,19 +262,36 @@ describe('runSweep', () => {
     expect(lines.some((l) => l.startsWith('[tech-audit] alpha') && l.includes('no crawl'))).toBe(false)
   })
 
-  test('a late folder older than the newest snapshot is skipped and logged; known dates log nothing', async () => {
+  describe('late folders older than the newest snapshot', () => {
     const sep = { date: '2026-09-01', folderId: 'sep' }
     const nov = { date: '2026-11-01', folderId: 'nov' }
-    const runs: Record<string, { date: string; folderId: string }[]> = { alpha: [sep, nov] }
-    const h = harness({}, runs)
-    await runSweep(h.deps, NOW)
-    warn.mockClear()
-    runs.alpha = [sep, { date: '2026-10-15', folderId: 'oct' }, nov]
-    const report = await runSweep(h.deps, NOW)
-    expect(report.created).toBe(0)
-    expect(h.snaps.map((s) => s.snapshotDate)).not.toContain('2026-10-15')
-    const lines = warn.mock.calls.map(([l]) => String(l)).filter((l) => l.startsWith('[tech-audit] alpha'))
-    expect(lines).toEqual(['[tech-audit] alpha 2026-10-15 sf skipped: a newer snapshot (2026-11-01) exists'])
+    const late = (date: string) => ({ date, folderId: date })
+    async function sweepWithLate(lateRuns: { date: string; folderId: string }[]) {
+      const runs: Record<string, { date: string; folderId: string }[]> = { alpha: [sep, nov] }
+      const h = harness({}, runs)
+      await runSweep(h.deps, NOW)
+      warn.mockClear()
+      runs.alpha = [sep, ...lateRuns, nov]
+      const report = await runSweep(h.deps, NOW)
+      return { h, report, lines: warn.mock.calls.map(([l]) => String(l)).filter((l) => l.startsWith('[tech-audit] alpha')) }
+    }
+
+    test('are skipped and logged in one line per brand, newest first, at most three dates', async () => {
+      const { h, report, lines } = await sweepWithLate(['2026-08-01', '2026-10-15', '2026-09-15', '2026-10-01', '2026-10-20'].map(late))
+      expect(report.created).toBe(0)
+      expect(h.snaps.map((s) => s.snapshotDate).sort()).toEqual(['2026-09-01', '2026-11-01'])
+      expect(lines).toEqual(['[tech-audit] alpha 2026-11-25 sf skipped 5 late folder(s) older than 2026-11-01: 2026-10-20, 2026-10-15, 2026-10-01, …'])
+    })
+
+    test('one late folder is named without an ellipsis', async () => {
+      const { lines } = await sweepWithLate([late('2026-10-15')])
+      expect(lines).toEqual(['[tech-audit] alpha 2026-11-25 sf skipped 1 late folder(s) older than 2026-11-01: 2026-10-15'])
+    })
+
+    test('folders matching known snapshot dates log nothing', async () => {
+      const { lines } = await sweepWithLate([])
+      expect(lines).toEqual([])
+    })
   })
 
   test('log lines carry no newlines from the reason', async () => {
