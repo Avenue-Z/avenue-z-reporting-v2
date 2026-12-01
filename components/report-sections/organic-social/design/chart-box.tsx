@@ -4,11 +4,16 @@
 import type { ReactNode } from 'react'
 import type { ChartBox } from '../parts/chart-box'
 import f from './frames.module.css'
+import kit from './kit.module.css'
 
 /** A box's cell. Hidden in the PDF when a client would see nothing in it this month: the server cannot tell a PDF render
- *  from a page render, and a staff export would otherwise keep an empty cell, and its gap, under the chart. */
+ *  from a page render, and a staff export would otherwise keep an empty cell, and its gap, under the chart. It carries the
+ *  kit root: the box (Social Listening's SlAnalysis) takes its colours from the kit's variables, and nothing above an
+ *  Organic Social chart sets them, so the app's own --muted (#1a1a1a) won and its text drew near-black on black. And
+ *  `tight` (line height normal), which the KPI and YTD wrappers already give their boxes but the trend graphs' do not
+ *  (trends-kit.tsx withBox), so every box's header row matches the Social Listening editor (issue #563). */
 export function ChartBoxCell({ box }: { box: ChartBox }) {
-  return <div className={f.box} {...(box.clientHas ? {} : { 'data-export-hide': '' })}>{box.node}</div>
+  return <div className={`${f.box} ${kit.root} ${kit.tight}`} {...(box.clientHas ? {} : { 'data-export-hide': '' })}>{box.node}</div>
 }
 
 /** A card and its box. `block` makes the two one unbreakable PDF block (a trend graph that prints no annotation list,

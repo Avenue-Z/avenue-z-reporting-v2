@@ -251,7 +251,7 @@ describe('the analysis box under each kit trend graph', () => {
     expect(item.className).toBe(f.item)
     const [card, cell] = [...item.children]
     expect(card.classList.contains(kit.card)).toBe(true)
-    expect(cell.className).toBe(f.box)
+    expect(cell.className.split(' ')).toContain(f.box)
     expect(cell.querySelector('[data-box]')!.getAttribute('data-box')).toBe(key)
     // Nothing a client would see yet, so the cell is dropped from the PDF.
     expect(cell.getAttribute('data-export-hide')).toBe('')
