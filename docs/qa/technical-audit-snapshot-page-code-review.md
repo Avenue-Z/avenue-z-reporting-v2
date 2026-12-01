@@ -11,7 +11,8 @@ commit `224b4c97` from `dev`, whose own changes are excluded because the review 
 
 This document is the review record (comprehension gate per `CLAUDE.md` §"Branch Flow & Promotion Pipeline",
 Stage 1). It captures how the feature works, the findings, and how each finding was verified. **No code is
-changed here** — the fixes are tracked as follow-ups in §5.
+changed here** — the fixes are tracked as follow-ups in §5. **§6** records how they were resolved on #534
+(fix range `94e122b2..ec05eb64`, including Thomas's round 1 review of `d29582e6`).
 
 ---
 
@@ -177,8 +178,8 @@ assumption confirmed, external trigger unverified).
 
 | # | Sev | Status | Location | Finding |
 |---|-----|--------|----------|---------|
-| 1 | ● | CONFIRMED | `lib/technical-audit/view.ts:76` | A row hidden while unmapped reappears in the **client view and PDF** after staff add a note to it once it is mapped (and a re-hide drops its note) |
-| 2 | ● | CONFIRMED | `lib/technical-audit/issues.ts:109` | Ahrefs indexable and "(not indexable)" variants of one issue are disjoint URL sets but merge by max → URLs affected undercounts (872 shown, 963 real) |
+| 1 | ● | CONFIRMED · fixed (§6) | `lib/technical-audit/view.ts:76` | A row hidden while unmapped reappears in the **client view and PDF** after staff add a note to it once it is mapped (and a re-hide drops its note) |
+| 2 | ● | CONFIRMED · fixed (§6) | `lib/technical-audit/issues.ts:109` | Ahrefs indexable and "(not indexable)" variants of one issue are disjoint URL sets but merge by max → URLs affected undercounts (872 shown, 963 real) |
 | 3 | ● | CONFIRMED | `lib/technical-audit/sf.ts:163` | SF tile's "URLs affected" is the sum of per-issue URL counts (URL-issue instances), not affected URLs; can exceed the crawl size |
 | 4 | ● | PLAUSIBLE | `lib/technical-audit/sf.ts:162` | A zero-URL Issues Overview row counts as an issue type in the KPI/tile while the issue list drops it |
 | 5 | ● | PLAUSIBLE | `lib/technical-audit/issue-map-fallback.ts:190` | SF fallback names lack SF's category prefix ("Response Codes: …", as in our own fixture) → SF 4xx/3xx/5xx never merge with Ahrefs/GSC |
@@ -188,10 +189,10 @@ assumption confirmed, external trigger unverified).
 | 9 | ○ | CONFIRMED | `lib/technical-audit/checklist.ts:66` | Publish warning covers GSC only; a month with SF or Ahrefs missing/failed publishes without a confirm (spec-conformant) |
 | 10 | ○ | CONFIRMED | `lib/technical-audit/staff.ts:7` | Any internal user (incl. `INTERNAL_ANALYST`) can publish, hide and write client-visible notes; Roles Reference says analysts are read-only on Reports |
 | 11 | ○ | CONFIRMED | `components/export/report-element.tsx:55` | Exporting from a draft silently prints a different (latest published) month, or "No Technical Audit snapshot yet." — by design, no notice to staff |
-| 12 | ○ | CONFIRMED | `app/actions/tech-audit.ts:111` | One `gsc_export_date` for three uploads: the header's "GSC export" date is whichever slot was uploaded last |
+| 12 | ○ | CONFIRMED | `app/actions/tech-audit.ts:111` | One `gsc_export_date` for three uploads: the header's "GSC export" date is whichever slot was uploaded last (a date-drift warning is added in §6; the single date still applies) |
 | 13 | ○ | CONFIRMED | `lib/db/schema.ts:803` | `crawl_settings_changed` has no writer; the header flag needs a manual SQL update |
 | 14 | ○ | CONFIRMED | `lib/technical-audit/gsc-export.ts:1` | GSC parsers are a stub (Task 6): every upload is refused; property check against `gsc_site_url` not built |
-| 15 | ○ | CONFIRMED | `app/portal/[clientSlug]/reports/page.tsx:196` | Rollout: `hidden_reports` containing `technical-audit` makes the tab unreachable for staff, clients and export; plus migration-first ordering and per-client config |
+| 15 | ○ | CONFIRMED | `app/portal/[clientSlug]/reports/page.tsx:196` | Rollout: `hidden_reports` containing `technical-audit` makes the tab unreachable for staff, clients and export; plus migration-first ordering and per-client config; the page replaces the old tab for **every** brand that can see it, not only Renaissance |
 | 16 | ○ | CONFIRMED | `lib/technical-audit/kpis.ts:8` | `toViewMetrics` is a rest-omit, not an allowlist: any future metrics column flows to clients unreviewed |
 | 17 | ○ | CONFIRMED | `lib/technical-audit/sweep.ts:103` | Sweep reporting minors: brand-level failures labelled `sf`; store validation errors labelled "database error"; a `claimRun` throw skips the brand's remaining drafts; future folders dropped silently; Ahrefs-only brands listed |
 | 18 | ○ | CONFIRMED | `components/report-sections/peec-ai/technical-audit/publish-checklist.tsx:35` | Server-action throws inside `startTransition` go to the section error boundary (checklist replaced); Publish stays enabled during an upload |
@@ -354,8 +355,25 @@ snapshot yet." Other ordering: migration `0033` must be applied (via `scripts/mi
 deploys, because `getClientBySlug` now selects the two new `clients` columns and every page would fail without
 them; `sf_drive_folder_id` / `ahrefs_project_id` must be set; the commentary opt-in lives in
 `report_section_config`; `AHREFS_API_KEY` and `TECH_AUDIT_ISSUE_MAP_SHEET_ID` must be in Vercel.
-**Suggested fix:** a rollout checklist in the PR (order: migrate → env → client columns → publish a first month →
-unhide).
+**Other brands (Thomas, round 1).** The new page replaces the old Technical Performance tab for every brand with
+`peec-ai` in `enabled_reports` and without `technical-audit` in `hidden_reports`; the old Screaming Frog cards,
+trends, AI bot activity and fix list go away (as the spec says). A brand with no published snapshot shows "No
+Technical Audit snapshot yet." In the `dev` DB (read 1 Dec 2026) that is **Avenue Z** and **Begin Health**
+(Renaissance has the tab hidden); production was not read and must be listed before deploy.
+
+**Data collection per brand (Zaf).** A brand gets a useful month only when all of these exist:
+a monthly Screaming Frog scheduled crawl whose export includes **Issues Overview**, written to the brand's Drive
+folder (`sf_drive_folder_id`); an Ahrefs Site Audit project (`ahrefs_project_id`) crawling monthly; strategist
+access to the brand's GSC property for the three uploads. **Schedule:** Ahrefs on the **14th**, Screaming Frog
+on the **15th** (Paul, 1 Dec 2026). The snapshot date is the SF folder date, and the Ahrefs crawl must be completed
+on or before it (within 7 days, spec §6.3); a same-day schedule risks Ahrefs finishing after SF and the month
+showing Ahrefs `missing`. No code change: the rule stays as the spec states it. GSC Page indexing and CWV have no
+date range (current state and Google's trailing 28 days), so strategists export within a few days of the crawl;
+§6 adds a warning when the export date is more than 7 days from the snapshot date.
+
+**Suggested fix:** a rollout checklist in the PR (order: list the brands that can see the tab in production →
+for each, set up the data above or add `technical-audit` to its `hidden_reports` → migrate → env → client
+columns → publish a first month → unhide Renaissance).
 
 ### 16 · ○ `toViewMetrics` is a rest-omit — CONFIRMED (ledger, T9)
 `toViewMetrics` strips `id` and `snapshotId` and passes every other column (`kpis.ts:6-10`) to both viewers. Today
@@ -410,17 +428,67 @@ index test "a staff export prints the client blank copy" (`technical-audit/index
 
 Tracked separately so this stays a pure review record:
 
-- **Correctness (block the merge to `dev`):** #1 (hidden row leaks to clients after a note edit) and #2
-  (same-source "(not indexable)" URL undercount). Both are client-facing, both have small fixes plus a test.
+- **Correctness (blocked the merge to `dev`; fixed, see §6):** #1 (hidden row leaks to clients after a note edit)
+  and #2 (same-source "(not indexable)" URL undercount).
 - **Correctness (before a client sees the page):** #3 (SF "URLs affected" label), #14 (Task 6 GSC parsers).
 - **Needs a live file/call first:** #4 (zero-URL SF rows), #5 (SF issue names in the map) — both on the first real
   Issues Overview export; #6 (Ahrefs `issues` shape — decide fail-closed now, cheap).
 - **Decide together:** #9 (publish warning for SF/Ahrefs), #10 (who may publish and annotate; update the Roles
   Reference), #11 (Export on a draft), #12 (one GSC export date), #13 (how `crawl_settings_changed` gets set).
-- **Rollout:** #15 — migrate `0033` first, env vars, client columns, commentary opt-in, publish a first month, then
-  remove `technical-audit` from Renaissance's `hidden_reports`.
+- **Rollout:** #15 — list the brands that can see the tab in production and set each up (Zaf: SF monthly crawl
+  with Issues Overview on the 15th, Ahrefs monthly on the 14th, GSC access) or hide the tab for it; migrate `0033`
+  first, env vars, client columns, commentary opt-in, publish a first month, then remove `technical-audit` from
+  Renaissance's `hidden_reports`.
 - **Cleanup:** #7 (sweep budget guard), #8 (parked race), #16 (metrics allowlist), #17 (sweep labels), #18
   (transition error handling), #19, #20, #21, #22 (tests for #1 and #2 land with their fixes).
 
-#1 and #2 block the merge to `dev`; #1 is the highest-value fix, because it is the only path by which content a
-strategist hid reaches a client view and the PDF.
+#1 and #2 blocked the merge to `dev`; #1 was the highest-value fix, because it was the only path by which content a
+strategist hid reached a client view and the PDF. Both are fixed (§6). Nothing in §6 blocks the merge; #15's brand
+list must be settled before this reaches production.
+
+---
+
+## 6. Resolution on #534
+
+Fix range `94e122b2..ec05eb64` on `feat/technical-audit-snapshots`. `origin/dev` was merged in twice (`224b4c97`
+before this review, `ec05eb64` after the fixes; merges, not rebases, so every SHA above still resolves).
+
+**Blockers from this record.**
+
+| Finding | Commit | Change |
+|---|---|---|
+| 1 | `fc718537` | `ViewIssue.overrideKey` (team only): the key of the override row in effect; note edits write to it. |
+| 1 | `31e4c7ef` | Hidden is read over every key the row's override may be stored under (canonical + each contributor's `source:native`); Hide/Unhide writes all of them through a new `setIssueHidden` action (one multi-row upsert, notes untouched). An unmapped Ahrefs pair is keyed by the name without the suffix. |
+| 1 | `d29582e6` | A Sheet key with a source prefix is refused, so a key never belongs to two rows; invariant test. |
+| 2 | `3765a897` | In `mergeIssues`, an Ahrefs name and the same name + ` (not indexable)` are one contributor whose URL count is their sum; otherwise max, as before (872 + 91 → 963; `404 page` + `4XX page` → 54). |
+| — | `8e4f26b8` | `.gitleaksignore`: two issue-id strings in `issues.test.ts` flagged by `generic-api-key` (false positives, exact fingerprints). |
+
+**Round 1 (Thomas, 1 Dec 2026, at `d29582e6`).** Both blockers confirmed fixed (he ran both #1 sequences on the real
+actions and the #2 pair). Five new findings, none marked blocking; 23 and 24 were to be fixed before any client sees
+the page.
+
+| # | Sev | Status | Location | Finding | Fix |
+|---|---|---|---|---|---|
+| 23 | ● | CONFIRMED | `lib/technical-audit/view.ts:86` | Unhide doesn't stick when a month is missing one tool: Unhide wrote only that month's keys, so the other tool's stored key stayed hidden and hid the row again in other months (from `31e4c7ef`). | `dfc94779`: a stored override belongs to the row the **current map** sends it to (`resolveOverrideKey`, same rule as `mergeIssues`, via the extracted `makeIssueLookup`). A row's `hideKeys` = canonical key + contributor keys + every map name that resolves to it + every stored key that resolves to it, so Unhide clears everything that can hide the row. `HIDE_KEYS_MAX` 20 → 100 (built-in map fan-in is 4; a test pins it ≤ 25 in `2a27149e`). Thomas's Oct/Nov/Dec sequence is a test, team and client. |
+| 24 | ● | CONFIRMED | `lib/technical-audit/view.ts:87` | Clearing a note can bring a second, buried note back to clients after a map edit merges two noted rows (from `31e4c7ef`). | `38d144c9`: the row shows the newest note (`noteAt`, then `updatedAt`); a note save or clear also clears the notes under the row's other keys in the same `db.batch` (UPDATE only rows with a note; never creates rows; `hidden` untouched). Thomas's sequence is a test. |
+| 25 | ● | CONFIRMED | `lib/technical-audit/view.ts:84` | A key rename plus a change in which tools report the issue brings a hidden row back. | `dfc94779` (same change as 23): Hide is stored under every name the map sends to the key, not only that month's, and stored names re-resolve after a rename. Thomas's `k1 → k2` sequence is a test. Consequence, by design: splitting a map key carries the hide to the new key's rows. |
+| 26 | ○ | CONFIRMED | `lib/technical-audit/sweep.ts:98` | A crawl folder arriving late with an older date never becomes a snapshot, silently. | Skipping stays (a late folder would slot a draft between published months). `e2aff9a0` + `8684ebb3`: one warning per brand per sweep naming the count and up to three dates. It repeats daily until the folder is removed or renamed. |
+| 27 | ○ | CONFIRMED | `app/portal/[clientSlug]/reports/page.tsx:141` | The page replaces the old tab for every brand that can see it; rollout only covered Renaissance. | Rollout, not code: see #15 (brands, data collection per brand, schedule). |
+
+**Also in this range.** `a0f93d26`: the "Before you publish" checklist shows a non-blocking **GSC export date**
+item when the GSC export date is more than 7 days from the snapshot date ("Exported Oct 1, 2026, 31 days before the
+crawl (Nov 1, 2026). Check it is this month's export."), and the publish confirm lists it (heading now "Publish with
+these warnings?", `2a27149e`). It cannot fire until Task 6's GSC parsers land, and it inherits #12 (one date for
+three uploads; upload day when the file has no date). `2a27149e` also moves `fmtDate` into `lib/technical-audit/`.
+
+**Merge `ec05eb64`.** Conflicts in both report pages (dev's `:pv=client` Suspense key kept, this branch's
+`:snapshot=` suffix and `snapshot` argument appended) and `commentary/index.test.tsx` (both describe blocks kept).
+`lib/commentary/views.test.ts`: the registry count 47 → 48 for `peec-ai:technical-audit`. PR #532 also touches the
+export page and `report-element.tsx`; whichever of #532 / #534 lands second needs a hand merge and a fresh run.
+
+**Verification at `ec05eb64`:** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest 508 files / 6,741 tests passed, gitleaks on `d29582e6..ec05eb64` exit 0. Not run: `next build`, a real PDF export, live Drive/Ahrefs/Sheets/Neon calls.
+
+**Still open, not blocking:** #9–#11 (decide together), #14 (Task 6 GSC parsers), #15 brand list in production.
+The task review of `d29582e6..2a27149e` was clean (no Critical/Important); its minors are folded in above
+(late-folder log repeats daily; a map-key split carries the hide; the view's end-to-end note/hide sequences run
+against a stand-in for the store, which `store.test.ts` covers on PGlite).
