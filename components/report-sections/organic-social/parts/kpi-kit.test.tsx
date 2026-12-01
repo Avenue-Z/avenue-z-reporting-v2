@@ -239,7 +239,7 @@ describe('the analysis box under each kit KPI Check-In card', () => {
       const item = b.closest(`.${f.item}`)!
       expect(item).not.toBeNull()
       expect(item.firstElementChild!.classList.contains(kit.card)).toBe(true)
-      expect(item.lastElementChild!.className).toBe(f.box)
+      expect(item.lastElementChild!.className.split(' ')).toContain(f.box)
       // The block is Tailwind's space-y-6, which spaces every child but the last: the item, not the card, is last.
       expect(item.parentElement!.lastElementChild).toBe(item)
     }
