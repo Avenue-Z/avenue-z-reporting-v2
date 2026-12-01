@@ -15,6 +15,7 @@ vi.mock('@/components/report-sections/commentary/monthly', () => ({ monthlyComme
 vi.mock('@/lib/organic-social/social-listening/tooltips', () => ({
   slTileTooltip: (topic: string, tile: string) => `tile ${topic} ${tile}`,
   slCardTooltip: (box: string) => `card ${box}`,
+  slOverviewTooltip: (id: string | null) => (id ? `overview ${id}` : undefined),
 }))
 
 import { parseTalkwalkerExport } from '@/lib/organic-social/social-listening/export-parse'
@@ -46,9 +47,17 @@ test.each(['brand', 'industry'] as const)('%s: every tile and every chart card h
   const c = await page(topic)
   const tiles = c.querySelectorAll('[class*="kpi"]').length
   const cards = c.querySelectorAll('h3').length
-  expect(hints(c)).toHaveLength(tiles + cards)
-  expect(new Set(hints(c)).size).toBe(tiles + cards)
+  const overview = topic === 'brand' ? 4 : 0
+  expect(hints(c)).toHaveLength(tiles + cards + overview)
+  expect(new Set(hints(c)).size).toBe(tiles + cards + overview)
   expect(hints(c).filter((t) => t!.startsWith('tile '))).toHaveLength(tiles)
+})
+
+test('the four overview cards each draw their own hint, in the export\'s order', async () => {
+  const c = await page('brand')
+  expect(hints(c).filter((t) => t!.startsWith('overview '))).toEqual([
+    'overview most-active-author', 'overview most-influential-author', 'overview most-active-site', 'overview most-influential-site',
+  ])
 })
 
 test('the hints are marked for the PDF to drop', async () => {
