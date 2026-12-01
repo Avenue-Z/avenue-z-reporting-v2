@@ -56,6 +56,9 @@ Renaissance's row hash is checked before and after every write.
 
 ### 1. Release audit (read-only)
 
+**Done 2026-12-01:** `docs/qa/2026-12-01-staging-to-main-release-audit.md`. Everything held stays off in production (no client has a gate key, no `DATA_BACKEND_*` switch). Two ungated PRs wait on my decision: #482 and #544.
+
+
 - List every merged PR in `main..staging`. For each, record what it changes in production and the config key that
   keeps it off, read from the code, not the PR title.
 - Check every one of those keys against production's client rows (read-only probe).
