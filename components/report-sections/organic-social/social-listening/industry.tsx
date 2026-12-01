@@ -1,5 +1,5 @@
-// The industry topic, laid out as the approved mockup (docs/social-listening/mock.template.html, #view-industry): data tiles
-// (results, then the three shares with their points changes), results over time, share of sentiment, sentiment year to
+// The industry topic, laid out as the approved mockup (docs/social-listening/mock.template.html, #view-industry): the
+// Results tile (the three share tiles removed 2026-12-01), results over time, share of sentiment, sentiment year to
 // date (each chart card on a row of its own since 2026-11-24), sentiment over time, sentiment by media type, keyword
 // themes with the top conversation themes box, key takeaways, keyword appendix. Server component.
 import { AnalysisOnly, ConversationThemes, SourceLine, Toggled, fmt, notesFor, short, vsLabel, type TopicPageProps } from './brand'
@@ -20,14 +20,12 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
       {r && (
         <>
           <SlSection title="Data" line={view.sampleLine}>
+            {/* Only the Results tile (Savannah, 2026-12-01): the three sentiment shares and their points changes are on the
+                Share of sentiment card below. The view model still builds all four tiles. */}
             <div className={`${s.grid} ${s.g4}`}>
-              {r.tiles.map((t) => {
-                if (t.unit !== '%') {
-                  return <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : short(t.value)} sub={t.value === null ? undefined : `${fmt(t.value)} exact`} delta={t.change} label={label} tooltip={slTileTooltip('industry', t.id)} />
-                }
-                return <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : `${t.value}%`} delta={t.points} unit="pts" label={label}
-                  invert={t.title === 'Negative'} neutral={t.title === 'Neutral'} tooltip={slTileTooltip('industry', t.id)} />
-              })}
+              {r.tiles.filter((t) => t.unit !== '%').map((t) => (
+                <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : short(t.value)} sub={t.value === null ? undefined : `${fmt(t.value)} exact`} delta={t.change} label={label} tooltip={slTileTooltip('industry', t.id)} />
+              ))}
             </div>
             {boxes['i-kpis']}
           </SlSection>

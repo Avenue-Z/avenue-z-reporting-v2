@@ -194,6 +194,10 @@ describe('industry', () => {
     expect(screen.getByText('The industry topic is a 10% sample of the conversation, by design.')).toBeTruthy()
     expect(boxes(container)).toEqual(['i-kpis', 'i-daily', 'i-sent', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords'])
     expect(screen.getAllByText(/pts|0 pts/).length).toBeGreaterThan(0)
+    // Savannah, 2026-12-01: the Data section keeps only Results; the three shares stay on the Share of sentiment card.
+    const tiles = [...container.querySelectorAll(`.${kitCss.kpi}`)]
+    expect(tiles).toHaveLength(1)
+    expect(tiles[0].textContent).toContain('Results')
   })
   test('an industry request for a client without an industry topic shows brand', async () => {
     h.getClientBySlug.mockResolvedValue(client({ enabled: true, brandTopic: 'Made Up Brand' }))
