@@ -13,7 +13,8 @@ import { kitActive } from '@/lib/organic-social/design-from'
 import { NoData } from '../no-data'
 import { Fallback } from '../parts/shared'
 import { AeoRangeControl, AeoMinControl } from './controls'
-import { AeoGraphs, graphSpecs } from './graphs'
+import { AeoGraphs } from './graphs'
+import { drawnGraphIds } from '@/lib/organic-social/aeo-tab/graph-titles'
 import { AeoTiles } from './tiles'
 import { AeoTable } from './aeo-table'
 import kit from '../design/kit.module.css'
@@ -21,6 +22,8 @@ import { GlowMark } from '../design/frames'
 import {
   COMPETITOR_LINE, COMPETITOR_TABLE_TITLE, NO_DATA_FOR_WINDOW, TIMEOUT_TEXT, URL_GAPS_LINE, URL_GAPS_TITLE, notStartedText, ownTableTitle, periodLine,
 } from './copy'
+
+export type AeoViewer = { role: string | undefined; email: string | null; preview: boolean; exporting: boolean }
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
@@ -41,8 +44,11 @@ function Heading({ title, line, right }: { title: string; line?: string; right?:
  * parsed. A client without the setting or a Peec project renders nothing (the tab rule hides the tab, so only a hand-typed URL gets here).
  * `monthKey` is the served reporting month (null for a client without reporting months); it decides the design kit's look (option B).
  */
-export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin, deadlineMs, monthKey }: {
+export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin, deadlineMs, monthKey, viewer }: {
   clientSlug: string; servedRange: string; aeo: AeoRange; aeoMin: number; role: string | undefined; deadlineMs: number; monthKey: string | null
+  /** Who is looking, for the graph boxes and notes (feedback 2026-12-01): the real role, the email (null under preview and in the PDF),
+   *  Preview as client, and the PDF export. Absent: no boxes and no notes. */
+  viewer?: AeoViewer
 }) {
   const client = await getClientBySlug(clientSlug)
   if (!client) return null
@@ -94,7 +100,7 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   // hideFourthGraph (feedback 2026-12-01): the fourth graph is not drawn and its points never reach the browser. The adapter still pulled
   // it, so the lock key and every stored month are unchanged.
   const hideFourth = setting.hideFourthGraph === true
-  const drawn = new Set(graphSpecs(setting.fourthGraph, hideFourth).map((g) => g.id))
+  const drawn = new Set(drawnGraphIds(setting.fourthGraph, hideFourth))
   const graphPoints = r.graphs.filter((p) => drawn.has(p.graphId))
   return (
     <div className={kitLook ? `${kit.root} space-y-10` : 'space-y-8'}>

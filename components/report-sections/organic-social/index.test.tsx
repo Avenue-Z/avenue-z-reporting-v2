@@ -110,7 +110,11 @@ describe('the AEO Informed Social view (plan Task 9)', () => {
     const ctx = buildOrganicSocialCtx({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', dateRange: OCT })
     const out = await OrganicSocialBody({ ctx, aeo: { range: 'ytd', min: 3, deadlineMs: 120_000 } }) as ReactElement
     expect(out.type).toBe(AeoInformedSection)
-    expect(out.props).toEqual({ clientSlug: 'renaissance', servedRange: OCT, aeo: 'ytd', aeoMin: 3, role: 'INTERNAL_ADMIN', deadlineMs: 120_000, monthKey: null })
+    expect(out.props).toEqual({
+      clientSlug: 'renaissance', servedRange: OCT, aeo: 'ytd', aeoMin: 3, role: 'INTERNAL_ADMIN', deadlineMs: 120_000, monthKey: null,
+      // Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): the viewer, for the graph boxes and notes.
+      viewer: { role: 'INTERNAL_ADMIN', email: null, preview: false, exporting: false },
+    })
     expect(getSectionTemplate).not.toHaveBeenCalled()
   })
   test('with no AEO settings handed in, the body uses Month, min 2 and the page\'s 120 s', async () => {
@@ -125,6 +129,37 @@ describe('the AEO Informed Social view (plan Task 9)', () => {
       const body = findByName(OrganicSocialReport({ clientSlug: 'renaissance', aeo: 'ytd', aeoMin: 3, ...other }), 'OrganicSocialBody')
       expect(Object.keys(body?.props ?? {})).toEqual(['ctx'])
     }
+  })
+})
+
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): the AEO section gets the viewer, as the parts' boxes do.
+describe('the AEO viewer', () => {
+  const OCT = 'custom:2026-10-01,2026-10-31'
+  const aeoCtx = () => buildOrganicSocialCtx({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', dateRange: OCT })
+  afterEach(() => vi.mocked(auth).mockReset())
+  test('staff: their role and email', async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com' } } as never)
+    getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
+    const out = await OrganicSocialBody({ ctx: aeoCtx() }) as ReactElement<{ viewer: unknown }>
+    expect(out.props.viewer).toEqual({ role: 'INTERNAL_ADMIN', email: 'a@avenuez.com', preview: false, exporting: false })
+  })
+  test('Preview as client: no email, preview on', async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com' } } as never)
+    getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
+    const out = await OrganicSocialBody({ ctx: aeoCtx(), preview: true }) as ReactElement<{ viewer: unknown }>
+    expect(out.props.viewer).toEqual({ role: 'INTERNAL_ADMIN', email: null, preview: true, exporting: false })
+  })
+  test('the PDF export: exporting on, which beats preview, and no email', async () => {
+    vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com' } } as never)
+    getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
+    const out = await OrganicSocialBody({ ctx: aeoCtx(), aeo: { range: 'month', min: 2, deadlineMs: 30_000, exporting: true }, preview: true }) as ReactElement<{ viewer: unknown }>
+    expect(out.props.viewer).toEqual({ role: 'INTERNAL_ADMIN', email: null, preview: false, exporting: true })
+  })
+  test('the report hands exporting to the AEO body only when asked', () => {
+    const on = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', exporting: true }), 'OrganicSocialBody')
+    expect(on?.props.aeo).toEqual({ range: 'month', min: 2, deadlineMs: 120_000, exporting: true })
+    const off = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed' }), 'OrganicSocialBody')
+    expect(off?.props.aeo).toEqual({ range: 'month', min: 2, deadlineMs: 120_000 })
   })
 })
 

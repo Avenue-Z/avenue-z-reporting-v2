@@ -9,7 +9,8 @@ import { useId, type ReactNode } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CHART_COLORS } from '@/lib/constants'
 // The pure graph module only: the adapter's entry point (index.ts) reaches the Peec reader and must never be bundled for the browser.
-import { graphOrder, type GraphId, type GraphPoint } from '@/lib/organic-social/aeo-informed/graphs'
+import type { GraphId, GraphPoint } from '@/lib/organic-social/aeo-informed/graphs'
+import { drawnGraphIds } from '@/lib/organic-social/aeo-tab/graph-titles'
 import type { FourthGraph } from '@/lib/organic-social/aeo-informed/fourth-graph'
 import { useExportMode } from '@/components/export/export-mode'
 import { formatMonthDay } from '@/components/charts/line-chart'
@@ -31,8 +32,7 @@ const COLOR: Record<GraphId, string> = {
 
 /** The graphs drawn, in page order: four, or three when the client's setting hides the fourth (hideFourthGraph, feedback 2026-12-01). */
 export function graphSpecs(fourth: FourthGraph, hideFourth = false): GraphSpec[] {
-  const ids = graphOrder(fourth)
-  return (hideFourth ? ids.slice(0, 3) : ids).map((id) => ({ id, title: GRAPH_TITLE[id], color: COLOR[id], unit: id === 'used_as_source_all' ? 'percent' : 'citations' }))
+  return drawnGraphIds(fourth, hideFourth).map((id) => ({ id, title: GRAPH_TITLE[id], color: COLOR[id], unit: id === 'used_as_source_all' ? 'percent' : 'citations' }))
 }
 
 /** An approved note on a graph (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.3): the drawn week it sits in, its number ("1", or
