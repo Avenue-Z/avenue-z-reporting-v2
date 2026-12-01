@@ -143,6 +143,7 @@
 /* Overview cards + table */
 .ov { border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); padding: 16px 20px; min-width: 0; }
 .ov .t { margin: 0; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.ov .th { display: flex; align-items: center; gap: 6px; }
 .ov .who { margin: 8px 0 0; font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
 .ov .net { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 .ov .val { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }

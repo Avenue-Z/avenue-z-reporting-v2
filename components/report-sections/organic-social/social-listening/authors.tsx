@@ -8,7 +8,8 @@ import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import type { SlReadyView } from '@/lib/organic-social/social-listening/view-model'
 import { SlCard, SlSection } from '../design/frames'
 import { AuthorSortControl, PickToggle } from './authors-controls'
-import { slCardTooltip } from '@/lib/organic-social/social-listening/tooltips'
+import { slCardTooltip, slOverviewTooltip } from '@/lib/organic-social/social-listening/tooltips'
+import { HoverHint } from '@/components/charts/hover-hint'
 import s from '../design/kit.module.css'
 import f from '../design/frames.module.css'
 
@@ -37,20 +38,24 @@ export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, r
     <SlSection title="Top influencers">
       {r.overview.length > 0 && (
         <div className={`${s.grid} ${s.g4}`}>
-          {r.overview.map((o) => (
-            <div key={o.label} className={`${s.ov}${o.shown ? '' : ` ${f.dim}`}`} data-export-block="">
-              <p className={s.t}>{o.label}</p>
-              <p className={s.who}>{o.who}</p>
-              <p className={s.net}>{o.network}</p>
-              <p className={s.val}>{short(o.value)} {o.unit.toLowerCase()}</p>
-              {editing && (
-                <p className={f.pickRow}>
-                  {!o.shown && <span className={f.hiddenTag}>Hidden from the client</span>}
-                  <PickToggle clientSlug={clientSlug} range={range} kind="card" itemKey={o.label} shown={o.shown} name={o.label} />
-                </p>
-              )}
-            </div>
-          ))}
+          {r.overview.map((o) => {
+            // The card's hint by its fixed id, drawn as the tiles draw theirs (design/charts.tsx Kpi); none without an id.
+            const tip = slOverviewTooltip(o.id)
+            return (
+              <div key={o.label} className={`${s.ov}${o.shown ? '' : ` ${f.dim}`}`} data-export-block="">
+                {tip ? <div className={s.th}><p className={s.t}>{o.label}</p><HoverHint text={tip} /></div> : <p className={s.t}>{o.label}</p>}
+                <p className={s.who}>{o.who}</p>
+                <p className={s.net}>{o.network}</p>
+                <p className={s.val}>{short(o.value)} {o.unit.toLowerCase()}</p>
+                {editing && (
+                  <p className={f.pickRow}>
+                    {!o.shown && <span className={f.hiddenTag}>Hidden from the client</span>}
+                    <PickToggle clientSlug={clientSlug} range={range} kind="card" itemKey={o.label} shown={o.shown} name={o.label} />
+                  </p>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
       <SlCard title={`Top ${shown} author${shown === 1 ? '' : 's'}`}
