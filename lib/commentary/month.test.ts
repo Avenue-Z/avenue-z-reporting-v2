@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { clientOpensNote, eligibleEntries, isOrganicSocialViewKey, monthOfEntry, pickMonthDefault } from './month'
+import { clientOpensNote, clientOpensOn, eligibleEntries, isOrganicSocialViewKey, monthOfEntry, pickMonthDefault, upcomingClientEntries, upcomingClientEntry, upcomingNoteLabel } from './month'
 import type { CommentaryEntry } from './types'
 
 const E = (id: string, periodStart: string, periodEnd: string, updatedAt = '2026-10-05T10:00:00.000Z'): CommentaryEntry => ({
@@ -32,4 +32,43 @@ test('the team note says when clients will see an entry the cutoff still withhol
 test('only Organic Social view keys follow the month', () => {
   expect(['organic-social', 'organic-social:tiktok', 'organic-social:instagram'].map(isOrganicSocialViewKey)).toEqual([true, true, true])
   expect(['peec-ai', 'meta-ads', 'organic-socialx', 'paid-search'].map(isOrganicSocialViewKey)).toEqual([false, false, false, false])
+})
+
+// Spec 2026-12-01-preview-unopened-month-note: staff's "Preview as client" shows an approved note for a month clients
+// can't open yet, labelled with the day they will. November 2026 opens Monday Dec 14 (day 12 is a Saturday).
+const DEC1 = { today: '2026-12-01', lastCompleteUtcDay: '2026-11-30', liveDayInProgress: false }
+const CFG = { firstMonth: '2026-08' }
+const OPEN = [{ key: '2026-10' }, { key: '2026-09' }]
+const D = (id: string, periodStart: string, periodEnd: string): CommentaryEntry => ({ ...E(id, periodStart, periodEnd), status: 'draft' })
+const NOV = [E('whole', '2026-11-01', '2026-11-30'), E('part', '2026-11-01', '2026-11-15'), D('draft', '2026-11-01', '2026-11-30'), E('oct', '2026-10-01', '2026-10-31')]
+
+test('clientOpensOn: the open day while it is still ahead, null on it, after it, or with a bad config', () => {
+  expect(clientOpensOn('2026-11', CFG, DEC1)).toBe('2026-12-14')
+  expect(clientOpensOn('2026-11', CFG, { ...DEC1, today: '2026-12-13' })).toBe('2026-12-14')
+  expect(clientOpensOn('2026-11', CFG, { ...DEC1, today: '2026-12-14' })).toBeNull()
+  expect(clientOpensOn('2026-11', CFG, { ...DEC1, today: '2026-12-20' })).toBeNull()
+  expect(clientOpensOn('2026-11', null, DEC1)).toBeNull()
+  expect(clientOpensOn('2026-11', { firstMonth: '2026-08', opensOnDay: 99 }, DEC1)).toBeNull()
+})
+test('the preview label names the open day', () => {
+  expect(upcomingNoteLabel('2026-12-14')).toBe('Approved, clients see this from Dec 14')
+})
+test('upcoming entries: a month not open yet gives its approved entries, whole month first; drafts never', () => {
+  expect(upcomingClientEntries(NOV, '2026-11', OPEN, CFG, DEC1).map((e) => e.id).sort()).toEqual(['part', 'whole'])
+  expect(upcomingClientEntry(NOV, '2026-11', OPEN, CFG, DEC1)?.id).toBe('whole')
+  expect(upcomingClientEntries([D('draft', '2026-11-01', '2026-11-30')], '2026-11', OPEN, CFG, DEC1)).toEqual([])
+  expect(upcomingClientEntry([], '2026-11', OPEN, CFG, DEC1)).toBeNull()
+})
+test('upcoming entries: none for a month the client can already open, an aged-out month, or a bad config', () => {
+  expect(upcomingClientEntries(NOV, '2026-10', OPEN, CFG, DEC1)).toEqual([])
+  expect(upcomingClientEntries([E('aug', '2026-08-01', '2026-08-31')], '2026-08', OPEN, CFG, DEC1)).toEqual([])
+  expect(upcomingClientEntries(NOV, '2026-11', OPEN, null, DEC1)).toEqual([])
+  expect(upcomingClientEntries(NOV, '2026-11', OPEN, { firstMonth: '2026-08', opensOnDay: 99 }, DEC1)).toEqual([])
+})
+test('upcoming entries: the live month, and a client with no opened month yet (cutoff is the month itself)', () => {
+  const nov19 = { today: '2026-11-19', lastCompleteUtcDay: '2026-11-18', liveDayInProgress: false }
+  expect(upcomingClientEntry(NOV, '2026-11', OPEN, CFG, nov19)?.id).toBe('whole')
+  expect(upcomingClientEntry(NOV, '2026-11', [], { firstMonth: '2026-11' }, DEC1)?.id).toBe('whole')
+  // An entry running past the month's end is not this month's client entry.
+  expect(upcomingClientEntries([E('cross', '2026-11-01', '2026-12-05')], '2026-11', OPEN, CFG, DEC1)).toEqual([])
 })

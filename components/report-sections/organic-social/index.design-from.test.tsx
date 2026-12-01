@@ -101,7 +101,9 @@ test('from designFrom the kit versions, with the same ctx (the new-month half of
   for (const tab of TABS) {
     const before = await run(BEFORE, 'INTERNAL_ADMIN', tab, NOV)
     expect(before[0].ctx.dateRange).toBe(NOV)
-    expect(await run(KIT, 'INTERNAL_ADMIN', tab, NOV)).toEqual(toKit(before))
+    // #539: a kit month also hands the parts the real viewer for their analysis boxes (Overview and platform tabs only).
+    const boxes = tab === 'influencer' ? {} : { chartBoxes: { role: 'INTERNAL_ADMIN', email: null, preview: false } }
+    expect(await run(KIT, 'INTERNAL_ADMIN', tab, NOV)).toEqual(toKit(before).map((c) => ({ ...c, ctx: { ...c.ctx, ...boxes } })))
   }
 })
 
@@ -181,5 +183,44 @@ describe('the rule, row by row, on the Instagram tab (spec test 9)', () => {
     if (row.month === null) expect(cs[0].ctx.dateRange).toBe(request)
     else expect(cs[0].ctx.dateRange.startsWith(`custom:${row.month}-01,`)).toBe(true)
     expect(pins(cs)).toContain(row.kit ? 'top-content@4' : 'top-content@3')
+  })
+})
+
+describe('the analysis boxes get the real viewer on a kit month only (#539, spec 4.2)', () => {
+  const withUser = (user: Record<string, unknown>) => vi.mocked(auth).mockResolvedValue({ user } as never)
+  async function ctxs(c: unknown, user: Record<string, unknown>, tab: Tab, dateRange: string, preview = false) {
+    withUser(user); getClientBySlug.mockResolvedValue(c); calls = []
+    await OrganicSocialBody({ ctx: ctxFor(tab, dateRange), ...(preview ? { preview: true } : {}) })
+    return calls.map((x) => x.ctx)
+  }
+  const STAFF = { role: 'INTERNAL_ADMIN', email: 'staff@avenuez.com' }
+
+  test('staff on a kit month: every part gets the session role and email, not previewing', async () => {
+    for (const tab of ['overview', 'instagram'] as const) {
+      const cs = await ctxs(KIT, STAFF, tab, NOV)
+      expect(cs.length).toBeGreaterThan(0)
+      for (const c of cs) expect(c.chartBoxes).toEqual({ role: 'INTERNAL_ADMIN', email: 'staff@avenuez.com', preview: false })
+    }
+  })
+
+  test('staff previewing as a client: the real role, no email, preview on, while ctx.role is the client role', async () => {
+    const cs = await ctxs(KIT, STAFF, 'instagram', NOV, true)
+    for (const c of cs) {
+      expect(c.chartBoxes).toEqual({ role: 'INTERNAL_ADMIN', email: null, preview: true })
+      expect(c.role).toBe('CLIENT_VIEWER')
+    }
+  })
+
+  test('the Influencer tab never gets it, so a part there can never read Overview boxes', async () => {
+    for (const c of await ctxs(KIT, STAFF, 'influencer', NOV)) expect(c).not.toHaveProperty('chartBoxes')
+  })
+
+  test('a month before designFrom, a client with no designFrom, and a failed client read: absent', async () => {
+    for (const c of await ctxs(KIT, STAFF, 'instagram', OCT)) expect(c).not.toHaveProperty('chartBoxes')
+    for (const c of await ctxs(BEFORE, STAFF, 'instagram', NOV)) expect(c).not.toHaveProperty('chartBoxes')
+    withUser(STAFF); getClientBySlug.mockRejectedValue(new Error('db down')); calls = []
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await OrganicSocialBody({ ctx: ctxFor('instagram', NOV) })
+    for (const x of calls) expect(x.ctx).not.toHaveProperty('chartBoxes')
   })
 })
