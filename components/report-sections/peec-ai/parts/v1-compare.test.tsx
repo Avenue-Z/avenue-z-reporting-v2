@@ -98,11 +98,11 @@ test('Profound brand table drops its change figures with Show deltas off (PR 532
   const table = (showDeltas?: boolean) =>
     render(<TooltipProvider><ProfoundBrandRankingsTable rankings={rankings} showDeltas={showDeltas} /></TooltipProvider>).container.textContent ?? ''
   const on = table()
-  expect(on).toContain('+3.2')
-  expect(on).toContain('-1.4')
+  // Visibility, share of voice and position (PR 532 round 3) each print their change.
+  for (const d of ['+3.2', '-1.4', '-0.6', '+0.4']) expect(on).toContain(d)
   const off = table(false)
   expect(off).toContain('42.5%')
-  for (const d of ['+3.2', '-1.4', '-2.2', '+0.7']) expect(off).not.toContain(d)
+  for (const d of ['+3.2', '-1.4', '-2.2', '+0.7', '-0.6', '+0.4']) expect(off).not.toContain(d)
 })
 
 test('brand-rankings and domains-row tables drop their change figures with Show deltas off', () => {
