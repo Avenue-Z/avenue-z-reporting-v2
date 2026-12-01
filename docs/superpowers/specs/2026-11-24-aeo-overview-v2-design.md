@@ -161,8 +161,8 @@ table and both domain-type cards); v2 replaces it entirely with the new URL tabl
 - Every prior-period figure on the page (KPI deltas, Δ columns, gauge change text, matrix hover deltas, the trend chart's
   comparison-period shading) uses the one selected comparison range. No part shown on v2 may compute its own window.
   Two v1 parts still do: `competitor-visibility` and `competitor-gaps` fetch their own previous period. Every v2 layout
-  hides both (goal 9; `hidden` entries, section 4), so they never appear on a v2 page; on a mid-rollout staging page that still shows them, their
-  Δ figures stay previous period, labelled as such, and Show deltas off hides them.
+  hides both from the start (goal 9; `hidden` entries, section 4), so they never appear on a v2 page and are deleted in
+  the cleanup PR.
 
 ### 5.2 Show deltas
 
