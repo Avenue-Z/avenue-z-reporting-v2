@@ -1,0 +1,29 @@
+/* The YTD row with analysis boxes (#539, spec 2026-11-30 section 4.4). The two graphs can differ in height (a line, bars or
+   "No data", each on its own point count), so the row's rows are passed down, as Social Listening's .pair does
+   (frames.module.css), through each column (ytd-review@2), the graph's export block and SlCard's item: the two cards share
+   one height and the two boxes start on one line. Rows: card, box, then the gap line and the notes panel (@2). Added only
+   when a box exists, so a row without one keeps today's markup. A new module, so frames.module.css is not edited. */
+
+/* The row itself (Tailwind's two-column grid): each card fills the row it shares with the other. */
+.ytdRow { align-items: stretch; }
+
+/* @2's column (space-y-2): its four rows come from the row. Tailwind's spacing margins would push the rows apart. */
+.ytdCol { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 8px; }
+.ytdCol > * { margin-block: 0; }
+
+/* A graph's export block with a box: the card's row and the box's row, handed on to SlCard's item, its only child. */
+.ytdBlock { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
+.ytdBlock > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
+
+/* A graph's export block without a box (the other graph has one): the card fills the shared card row, and the box row
+   beside the other card's box stays empty, so the gap line and the notes below stay level across the row. */
+.ytdBlockAlone { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 12px; }
+
+/* In the PDF the row is never lined up (each card is its own block), so every subgrid above goes back to a plain stack:
+   the column as space-y-2 drew it (8px), the item as frames.module.css .item draws it (12px). A box a client would see
+   nothing in is hidden there (data-export-hide, design/chart-box.tsx), and with it SlCard's own cell around it, so it takes
+   no space, not even a gutter. */
+:global(.export-theme) .ytdCol { display: flex; flex-direction: column; gap: 8px; grid-row: auto; }
+:global(.export-theme) .ytdBlock, :global(.export-theme) .ytdBlockAlone { display: block; grid-row: auto; }
+:global(.export-theme) .ytdBlock > div { display: flex; flex-direction: column; gap: 12px; grid-row: auto; }
+:global(.export-theme) .ytdBlock > div > div:has(> [data-export-hide]) { display: none; }
