@@ -216,6 +216,10 @@ function SegLine({ items }: { items: string[] }) {
   return items.length > 0 ? <p className={s.segLine}>{items.join(' · ')}</p> : null
 }
 
+/** A share on the line: a slice with results that rounds to zero reads "<1%" (or "<0.1%" at one decimal), never "0%" (Paul, #567
+ *  review). Only slices with results reach this. */
+const atLeast = (rounded: number, floor: string) => (rounded === 0 ? `<${floor}%` : `${rounded}%`)
+
 /** Sentiment by media type: one stacked bar per type, the share printed inside a segment of 9% or more, and every share on
  *  a line under the bar. */
 export function HBars({ rows }: { rows: SlCrossRow[] }) {
@@ -232,7 +236,7 @@ export function HBars({ rows }: { rows: SlCrossRow[] }) {
                   return p > 0 ? <i key={k} style={{ width: `${p}%`, background: SC[k] }} title={`${NAME[k]}: ${fmt(r[k])}`}>{p >= 9 ? `${Math.round(p)}%` : ''}</i> : null
                 })}
               </div>
-              <SegLine items={KEYS.filter((k) => r[k] > 0).map((k) => `${NAME[k]} ${Math.round((100 * r[k]) / r.total)}%`)} />
+              <SegLine items={KEYS.filter((k) => r[k] > 0).map((k) => `${NAME[k]} ${atLeast(Math.round((100 * r[k]) / r.total), '1')}`)} />
             </div>
           </div>
         ))}
@@ -264,7 +268,7 @@ export function SentimentByMedia({ rows, colorFor }: { rows: SlCrossRow[]; color
                     </i>
                   ))}
                 </div>
-                <SegLine items={parts.map((p) => `${p.media} ${pct1(p.share, 100)}%`)} />
+                <SegLine items={parts.map((p) => `${p.media} ${atLeast(pct1(p.share, 100), '0.1')}`)} />
               </div>
             </div>
           )

@@ -95,6 +95,14 @@ describe('every segment has its number under the bar, no hover needed', () => {
     const { container } = render(<SentimentByMedia rows={rows} colorFor={color} />)
     expect(lines(container)).toEqual(['Facebook 96% · X 4%'])
   })
+  // Paul, #567 review: a slice with results that rounds to zero read "0%", the very case the line is for.
+  test('a slice with results that rounds to zero reads <1% (whole percents) or <0.1% (one decimal), never 0%', () => {
+    const { container: a } = render(<HBars rows={[{ media: 'Reddit', total: 300, pos: 250, neu: 49, neg: 1 }]} />)
+    expect(lines(a)).toEqual(['Positive 83% · Neutral 16% · Negative <1%'])
+    const rows = [{ media: 'Facebook', total: 2999, pos: 2999, neu: 0, neg: 0 }, { media: 'X', total: 1, pos: 1, neu: 0, neg: 0 }]
+    const { container: b } = render(<SentimentByMedia rows={rows} colorFor={() => '#9CA3AF'} />)
+    expect(lines(b)).toEqual(['Facebook 100% · X <0.1%'])
+  })
   test('a bar with no results has no line', () => {
     const { container } = render(<HBars rows={[{ media: 'Other', total: 0, pos: 0, neu: 0, neg: 0 }]} />)
     expect(lines(container)).toEqual([])
