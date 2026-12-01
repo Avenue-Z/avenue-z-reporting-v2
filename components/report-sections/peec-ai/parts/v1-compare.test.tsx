@@ -19,6 +19,8 @@ import { CompetitorGapsSection } from './competitor-gaps'
 import { winnersLosersDeltaTooltip } from '../winners-losers-cards'
 import type { PeecCtx } from '../ctx'
 import type { PeecOverview } from '@/lib/peec/client'
+import type { BrandRanking as ProfoundBrandRanking } from '@/lib/profound/client'
+import { BrandRankingsTable as ProfoundBrandRankingsTable } from '../../profound-ai/brand-rankings-table'
 
 /**
  * PR 532 review, finding 3: one fetch feeds every part, so on a v2 page the v1 parts must label their changes by the
@@ -84,6 +86,23 @@ test('winners-losers: the Delta tooltip follows the comparison, and the column g
   // Rank stays; only the change goes.
   expect(off.textContent).toContain('#')
   expect(off.textContent).not.toMatch(/[+-]\d/)
+})
+
+test('Profound brand table drops its change figures with Show deltas off (PR 532 round 2)', () => {
+  const rankings: ProfoundBrandRanking[] = [
+    { rank: 1, name: 'You', visibility: 42.5, visibilityDelta: 3.2, sov: 12.1, sovDelta: -1.4, sentiment: 61, sentimentDelta: 2.5,
+      position: 2.3, positionDelta: -0.6, isYou: true },
+    { rank: 2, name: 'Rival', visibility: 30.1, visibilityDelta: -2.2, sov: 9.8, sovDelta: 0.7, sentiment: 55, sentimentDelta: -1.1,
+      position: 3.1, positionDelta: 0.4 },
+  ]
+  const table = (showDeltas?: boolean) =>
+    render(<TooltipProvider><ProfoundBrandRankingsTable rankings={rankings} showDeltas={showDeltas} /></TooltipProvider>).container.textContent ?? ''
+  const on = table()
+  expect(on).toContain('+3.2')
+  expect(on).toContain('-1.4')
+  const off = table(false)
+  expect(off).toContain('42.5%')
+  for (const d of ['+3.2', '-1.4', '-2.2', '+0.7']) expect(off).not.toContain(d)
 })
 
 test('brand-rankings and domains-row tables drop their change figures with Show deltas off', () => {
