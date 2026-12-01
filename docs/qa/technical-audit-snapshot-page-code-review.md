@@ -122,7 +122,9 @@ row or attach a plain-text note (≤ 280 chars) per brand, keyed by canonical is
 unmapped row), so they carry across all months. A client never receives hidden rows (removed server-side,
 `view.ts:78`) and never receives `noteBy` / `noteAt`; notes themselves are shown to clients. A row hidden or
 noted while unmapped keeps that override once the map gives it a canonical key; the canonical key's own override
-wins (`view.ts:74-76`) — see finding #1.
+wins (`view.ts:74-76`) — see finding #1. *This paragraph describes the code under review. The rules changed in the
+fixes; §6 has the current behaviour (each stored key belongs to the row the current map sends it to, a row is
+hidden if any of its keys is hidden, it shows its newest note, and the server builds the key lists).*
 
 **Commentary binding.** New view key `peec-ai:technical-audit` (`lib/commentary/views.ts`), rendered through
 `SharedPartsHeader` only when the brand's `report_section_config['peec-ai:technical-audit'].sharedParts` includes
@@ -439,6 +441,7 @@ Tracked separately so this stays a pure review record:
   with Issues Overview on the 15th, Ahrefs monthly on the 14th, GSC access) or hide the tab for it; migrate `0033`
   first, env vars, client columns, commentary opt-in, publish a first month, then remove `technical-audit` from
   Renaissance's `hidden_reports`.
+- **Team rule:** #29 — don't rename a canonical issue-map key back to an earlier name (see §6).
 - **Cleanup:** #7 (sweep budget guard), #8 (parked race), #16 (metrics allowlist), #17 (sweep labels), #18
   (transition error handling), #19, #20, #21, #22 (tests for #1 and #2 land with their fixes).
 
@@ -450,8 +453,8 @@ list must be settled before this reaches production.
 
 ## 6. Resolution on #534
 
-Fix range `94e122b2..ec05eb64` on `feat/technical-audit-snapshots`. `origin/dev` was merged in twice (`224b4c97`
-before this review, `ec05eb64` after the fixes; merges, not rebases, so every SHA above still resolves).
+Fix range `94e122b2..1d4701ce` on `feat/technical-audit-snapshots`. `origin/dev` was merged in twice (`224b4c97`
+before this review, `ec05eb64` after the round 1 fixes, `3f258e40` after #565's `ws` bump; merges, not rebases, so every SHA above still resolves).
 
 **Blockers from this record.**
 
@@ -486,7 +489,18 @@ three uploads; upload day when the file has no date). `2a27149e` also moves `fmt
 `lib/commentary/views.test.ts`: the registry count 47 → 48 for `peec-ai:technical-audit`. PR #532 also touches the
 export page and `report-element.tsx`; whichever of #532 / #534 lands second needs a hand merge and a fresh run.
 
-**Verification at `ec05eb64`:** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest 508 files / 6,741 tests passed, gitleaks on `d29582e6..ec05eb64` exit 0. Not run: `next build`, a real PDF export, live Drive/Ahrefs/Sheets/Neon calls.
+**Verification at `ec05eb64`:** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest 508 files / 6,741 tests passed, gitleaks on `d29582e6..ec05eb64` exit 0. `next build` passes (Thomas, round 2). Not run: a real PDF export, live Drive/Ahrefs/Sheets/Neon calls.
+
+**Round 2 (Thomas, 1 Dec 2026, at `ec05eb64`).** All five round 1 findings confirmed fixed (he reran each sequence
+on the real actions, store and view), and `next build` passes. Three new findings, none blocking.
+
+| # | Sev | Status | Location | Finding | Resolution |
+|---|---|---|---|---|---|
+| 28 | ○ | CONFIRMED | `app/actions/tech-audit.ts:212` | Hide refuses a row with more than 100 keys, or any key over 300 characters, with "invalid issue". The team edits the Sheet and nothing limits it there. | `8a9bf5e8`: the browser names the row (snapshot id + canonical key) and the **server builds the key lists** with the same function the page uses (`rowOverrides` in `view.ts`), from the client's snapshot, stored overrides and issue map at click time. The 100-key and 300-character limits are gone (`1d4701ce` also drops the length cap on the row key the browser names, since SF issue names are unbounded); `setHidden` writes long lists in 1,000-row inserts inside one `db.batch`, so it stays atomic. A row the current map no longer has (e.g. the Sheet is down and the fallback map lacks it) is refused as "issue not found", nothing written. |
+| 29 | ○ | CONFIRMED | `lib/technical-audit/view.ts:99` | A canonical key that has left the map is never cleared, so renaming a key away and back again brings its old hide or note back. | **Documented, not coded** (Paul, 1 Dec): it takes two renames. Rule for the team: **don't rename a canonical key back to a name it had before**; if you must, Unhide and clear the note on the row first. |
+| 30 | ○ | CONFIRMED | `lib/technical-audit/store.ts:280` | Nothing tests that a note save leaves another row's audit stamp (`updated_by`, `updated_at`) alone when that row only holds a hide. | `01006641`: a store test pins it (fails with the `isNotNull(note)` guard removed). |
+
+**Verification at `1d4701ce`:** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest 509 files / 6,745 tests passed, gitleaks on `3f258e40..1d4701ce` exit 0. The round 2 fixes had their own task review (spec ✅ on every item, no Critical/Important). Its minors: the length cap and a comment that hiding through `setIssueOverride` writes one key only (both in `1d4701ce`); the chunked `setHidden` write is atomic through neon-http's `db.batch`, which the in-tree stand-in does not exercise; a note save on a row with more than ~65,000 keys would fail safely ("Could not save", nothing written). Not rerun after round 2: `next build`.
 
 **Still open, not blocking:** #9–#11 (decide together), #14 (Task 6 GSC parsers), #15 brand list in production.
 The task review of `d29582e6..2a27149e` was clean (no Critical/Important); its minors are folded in above
