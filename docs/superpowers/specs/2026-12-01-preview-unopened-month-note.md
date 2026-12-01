@@ -53,9 +53,23 @@ Everything else is unchanged:
 - **Output props:** `entries` = that list, `initialId` = the default one, `clientEntryId: null` (a client gets nothing for
   this month today, and that is what the PDF must keep printing), `capabilities` none, `history` [], `entryNotes` = the
   label for every listed entry.
+- **The rule, as code:** one pure helper next to `clientMonthEntry` in `lib/commentary/month.ts`:
+  `upcomingClientEntry(all, monthKey, clientMonths, cfg, clock)` returns the entry above only when the month is NOT in
+  `clientMonths` and its open day (`opensOn(monthKey, ...)`) is after `clock.today`; otherwise null. Its cutoff is always
+  `lastOf(monthKey)`, never `clientMonths[0]` (which is absent before a client's first month opens). The open day comes
+  from a second helper, `clientOpensOn(monthKey, cfg, clock): string | null` (the day, or null for a bad config or a
+  day already reached); `clientOpensNote` is rebuilt on it, its text unchanged, and the new label is
+  `Approved, clients see this from ${shortDay(day)}`.
 - **Where it applies:** every caller of `monthlyCommentary`, all Organic Social: Insights and Recommendations
   (`commentary/index.tsx:32`), the chart analysis boxes (`organic-social/parts/chart-box.tsx:49-52`), and the Social
   Listening boxes (`social-listening/section.tsx:137`).
+- **Social Listening needs its own two lines.** It decides which boxes exist before `monthlyCommentary` runs: in a
+  preview `clientView` is true (`section.tsx:79`), `approvedBoxes` is built from `clientMonthEntry` (`:99-102`), a box not
+  in it is skipped (`:134`), and the conv, takeaways and keywords sections hide (`view-model.ts:238-240`); the keyword
+  appendix boxes ask `hasOwnEntry` (`:127`, which uses `clientMonthEntry` for a client view, `carried.ts:33`) and would
+  show the earlier month's carried text instead of this month's own note. So when `previewing` (never when
+  `exporting`, `section.tsx:78`), both use `clientMonthEntry ?? upcomingClientEntry` for the box's rows. The export and a
+  real client keep `clientMonthEntry` exactly.
 - **Display:** `CommentaryPanel` already draws `entryNotes` in its read-only view (`commentary-panel.tsx:167-169`).
   `SlAnalysis` draws them for staff only (`analysis.tsx:117`); that gate becomes "when given". Only team viewers are
   ever given `entryNotes` (`monthly.tsx:93-95` for staff, and this preview branch, which needs a team role), so a client
@@ -67,10 +81,18 @@ Nothing new can fail: no I/O added. A bad config or an unknown open day falls ba
 
 ## Tests (written first)
 
+The existing preview tests run on 2026-11-19, when November is the LIVE month (`monthly.preview.test.tsx:41`,
+`chart-box.test.tsx:48`), so the test at `monthly.preview.test.tsx:74` and the one at `chart-box.test.tsx:111-114` (which
+pins `{}`) cover the live month. Both pins change on purpose. The main case gets its own clock: 2026-12-01, when November
+is finished and opens Dec 14 (default day 12, a Saturday, moved to Monday).
+
 `components/report-sections/commentary/monthly.preview.test.tsx`:
-1. Month not open yet, approved whole-month note: one panel; entries = the client-safe note; `initialId` its id;
-   `clientEntryId` null; no capabilities; no history; `entryNotes` = `{ id: 'Approved, clients see this from <open day>' }`
-   with the date from `clientOpensNote`. (Replaces the test at `:74`.)
+1. Clock 2026-12-01, November not open yet, approved whole-month note: one panel; entries = the client-safe note;
+   `initialId` its id; `clientEntryId` null; no capabilities; no history; `entryNotes` =
+   `{ id: 'Approved, clients see this from Dec 14' }`, exact string.
+1a. Clock 2026-11-19 (November live), approved November note: the note with the label (replaces the pin at `:74`).
+1b. Clock 2026-12-13 (day before the open day): the label. Clock 2026-12-14 (the open day): the client path, no label
+   (`reporting-months.ts:178` opens on `today >= open`, `month.ts:36` withholds on `today < open`).
 2. Month not open yet, drafts only: no box.
 3. Month not open yet, a part-month and a whole-month approved note: both listed, opens on the whole month, both labelled.
 4. Aged-out month with an approved note: no box.
@@ -82,7 +104,14 @@ Nothing new can fail: no I/O added. A bad config or an unknown open day falls ba
 with `entryNotes` shows the label; in export mode it prints nothing when `clientEntryId` is null.
 
 `components/report-sections/organic-social/parts/chart-box.test.tsx`: a chart box in preview on a month not open yet
-gets the note (its `clientHas` stays false, so the PDF cell stays hidden).
+gets the note (its `clientHas` stays false, so the PDF cell stays hidden). The pin at `:111-114` changes to this.
+
+`components/report-sections/organic-social/social-listening/section.test.tsx`: in a preview of a month not open yet, an
+approved analysis box shows its note and its section; an approved keyword appendix of that month shows its own text, not
+the carried one; the same render with `exporting` shows neither (unchanged).
+
+`lib/commentary/month.test.ts`: `clientOpensOn` and `upcomingClientEntry` over the cases in the table, and
+`clientOpensNote`'s text unchanged.
 
 ## Out of scope
 
