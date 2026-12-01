@@ -202,14 +202,23 @@ describe('publish and unpublish', () => {
 describe('setIssueOverride', () => {
   test('hides a row for the client; the note is trimmed', async () => {
     expect(await setIssueOverride({ clientSlug: 'a-client', issueKey: 'sf:404', hidden: true, note: '  fixed in Dec  ' })).toEqual({ ok: true })
-    expect(setOverride).toHaveBeenCalledWith('client-1', 'sf:404', { hidden: true, note: 'fixed in Dec' }, 'writer@avenuez.com')
+    expect(setOverride).toHaveBeenCalledWith('client-1', 'sf:404', { hidden: true, note: 'fixed in Dec' }, 'writer@avenuez.com', [])
     expect(revalidatePath).toHaveBeenCalledWith('/dashboard/[clientSlug]/reports', 'page')
   })
   test('an empty or blank note clears it (null); an omitted note is left alone', async () => {
     await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: '   ' })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: null }, 'writer@avenuez.com')
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: null }, 'writer@avenuez.com', [])
     await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: false })
-    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { hidden: false }, 'writer@avenuez.com')
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { hidden: false }, 'writer@avenuez.com', [])
+  })
+  test('a note save or clear passes otherKeys so their notes are cleared in the same write', async () => {
+    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: ' hi ', otherKeys: ['sf:S', 'ahrefs:A'] })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: 'hi' }, 'writer@avenuez.com', ['sf:S', 'ahrefs:A'])
+    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: '', otherKeys: ['sf:S'] })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { note: null }, 'writer@avenuez.com', ['sf:S'])
+    await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', hidden: true, otherKeys: ['sf:S'] })
+    expect(setOverride).toHaveBeenLastCalledWith('client-1', 'k', { hidden: true }, 'writer@avenuez.com', [])
+    expect((await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: 'x', otherKeys: Array.from({ length: 100 }, (_, i) => `k${i}`) })).ok).toBe(true)
   })
   test('a note over 280 characters is refused; exactly 280 is kept', async () => {
     expect(await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', note: 'x'.repeat(281) }))
@@ -223,6 +232,11 @@ describe('setIssueOverride', () => {
     ['a hidden that is not a boolean', { hidden: 'yes' }],
     ['a note that is not a string', { note: 5 }],
     ['nothing to change', {}],
+    ['otherKeys that is not an array', { note: 'n', otherKeys: 'sf:S' }],
+    ['an oversize otherKeys', { note: 'n', otherKeys: Array.from({ length: 101 }, (_, i) => `k${i}`) }],
+    ['an empty other key', { note: 'n', otherKeys: ['ok', ''] }],
+    ['an over-long other key', { note: 'n', otherKeys: ['ok', 'k'.repeat(301)] }],
+    ['an other key that is not a string', { note: 'n', otherKeys: ['ok', 5] }],
   ])('%s is refused and writes nothing', async (_n, over) => {
     const r = await setIssueOverride({ clientSlug: 'a-client', issueKey: 'k', ...over } as never)
     expect(r.ok).toBe(false)

@@ -37,16 +37,16 @@ describe('IssueList', () => {
     expect(screen.getByText('Needs mapping')).toBeTruthy()
   })
 
-  it('Hide writes every key; notes write to the override row in effect', async () => {
+  it('Hide writes every key; notes write to the override row in effect and clear the other keys\' notes', async () => {
     setIssueOverride.mockResolvedValue({ ok: true })
     setIssueHidden.mockResolvedValue({ ok: true })
-    render(<IssueList clientSlug="acme" issues={[issue('foo', { overrideKey: 'sf:Foo', hideKeys: ['foo', 'sf:Foo'] })]} viewer="team" />)
+    render(<IssueList clientSlug="acme" issues={[issue('foo', { overrideKey: 'sf:Foo', hideKeys: ['foo', 'sf:Foo', 'ahrefs:Foo'] })]} viewer="team" />)
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
-    await waitFor(() => expect(setIssueHidden).toHaveBeenCalledWith({ clientSlug: 'acme', issueKeys: ['foo', 'sf:Foo'], hidden: true }))
+    await waitFor(() => expect(setIssueHidden).toHaveBeenCalledWith({ clientSlug: 'acme', issueKeys: ['foo', 'sf:Foo', 'ahrefs:Foo'], hidden: true }))
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
-    await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', issueKey: 'sf:Foo', note: 'hi' }))
+    await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', issueKey: 'sf:Foo', note: 'hi', otherKeys: ['foo', 'ahrefs:Foo'] }))
   })
 
   it('numbers visible rows 1..n and uses the exact headers', () => {
@@ -105,7 +105,7 @@ describe('IssueList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
-    await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', issueKey: 'A', note: 'hi' }))
+    await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', issueKey: 'A', note: 'hi', otherKeys: [] }))
     expect((await screen.findByRole('alert')).textContent).toBe('nope')
     expect(refresh).not.toHaveBeenCalled()
   })

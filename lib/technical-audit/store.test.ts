@@ -360,6 +360,25 @@ describe('overrides', () => {
     await store.setHidden(CLIENT, [], true, 'a@x.com')
     expect(await store.getOverrides(OTHER)).toEqual([])
   })
+  test('a note save clears the notes under clearNoteKeys only: hidden kept, no rows created, never its own key', async () => {
+    await store.setOverride(CLIENT, 'sf:S', { note: 'sf note', hidden: true }, 'a@x.com')
+    await store.setOverride(CLIENT, 'ahrefs:A', { hidden: true }, 'a@x.com')
+    await store.setOverride(OTHER, 'sf:S', { note: 'other brand' }, 'a@x.com')
+    await store.setOverride(CLIENT, 'k', { note: 'k note' }, 'b@x.com', ['k', 'sf:S', 'ahrefs:A', 'sf:Never'])
+    const rows = async (c = CLIENT) => (await store.getOverrides(c)).sort((a, b) => a.issueKey.localeCompare(b.issueKey))
+    expect((await rows()).map((r) => [r.issueKey, r.hidden, r.note, r.noteBy, r.noteAt])).toEqual([
+      ['ahrefs:A', true, null, null, null],
+      ['k', false, 'k note', 'b@x.com', expect.any(Date)],
+      ['sf:S', true, null, null, null],
+    ])
+    expect((await rows(OTHER))[0].note).toBe('other brand')
+    await store.setOverride(CLIENT, 'sf:S', { note: 'again' }, 'a@x.com')
+    await store.setOverride(CLIENT, 'k', { note: null }, 'b@x.com', ['sf:S'])
+    expect((await rows()).map((r) => r.note)).toEqual([null, null, null])
+    await store.setOverride(CLIENT, 'sf:S', { note: 'kept' }, 'a@x.com')
+    await store.setOverride(CLIENT, 'k', { hidden: true }, 'b@x.com', ['sf:S'])
+    expect((await rows())[2].note).toBe('kept')
+  })
   test('scopes to the client, ignores an empty patch, rejects an over-long note', async () => {
     await store.setOverride(OTHER, 'k', { hidden: true }, 'a@x.com')
     expect(await store.getOverrides(CLIENT)).toEqual([])

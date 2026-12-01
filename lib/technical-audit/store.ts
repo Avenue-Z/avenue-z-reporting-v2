@@ -7,7 +7,7 @@
 // contents or driver error text, since callers log them.
 
 import { randomUUID } from 'node:crypto'
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import {
   techAuditIssueOverrides, techAuditMetrics, techAuditSnapshots, techAuditSourceIssues, techAuditSourceRuns,
@@ -242,12 +242,15 @@ export async function getOverrides(clientId: string): Promise<OverrideRow[]> {
   return db.select().from(techAuditIssueOverrides).where(eq(techAuditIssueOverrides.clientId, clientId))
 }
 
-/** Hide or annotate one issue row for a brand. Only the fields in `patch` change; an empty patch writes nothing. */
+/** Hide or annotate one issue row for a brand. Only the fields in `patch` change; an empty patch writes nothing.
+ *  When the patch sets or clears the note, the notes under `clearNoteKeys` (the row's other override keys) are cleared
+ *  in the same write, so one row never holds two notes; those rows are only updated, never created, and keep `hidden`. */
 export async function setOverride(
   clientId: string,
   issueKey: string,
   patch: { hidden?: boolean; note?: string | null },
   by: string,
+  clearNoteKeys: string[] = [],
 ): Promise<void> {
   if (patch.note != null && patch.note.length > NOTE_MAX) throw new Error('note too long')
   const fields = definedEntries(patch, [])
@@ -256,13 +259,28 @@ export async function setOverride(
   const noteStamp = 'note' in fields
     ? (fields.note === null ? { noteBy: null, noteAt: null } : { noteBy: by, noteAt: sql`now()` })
     : {}
-  await db
+  const upsert = db
     .insert(techAuditIssueOverrides)
     .values({ clientId, issueKey, ...fields, ...noteStamp, updatedBy: by })
     .onConflictDoUpdate({
       target: [techAuditIssueOverrides.clientId, techAuditIssueOverrides.issueKey],
       set: { ...fields, ...noteStamp, updatedBy: by, updatedAt: sql`now()` },
     })
+  const others = 'note' in fields ? [...new Set(clearNoteKeys)].filter((k) => k !== issueKey) : []
+  if (others.length === 0) {
+    await upsert
+    return
+  }
+  await db.batch([
+    db.update(techAuditIssueOverrides)
+      .set({ note: null, noteBy: null, noteAt: null, updatedBy: by, updatedAt: sql`now()` })
+      .where(and(
+        eq(techAuditIssueOverrides.clientId, clientId),
+        inArray(techAuditIssueOverrides.issueKey, others),
+        isNotNull(techAuditIssueOverrides.note),
+      )),
+    upsert,
+  ])
 }
 
 /** Hide or unhide several override rows of one brand in a single statement (atomic). Notes and their author/time are

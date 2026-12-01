@@ -231,7 +231,7 @@ describe('loadTechAuditView', () => {
       expect(t!.issues.find((i) => i.key === 'x-key')).toMatchObject({ hidden: true, note: 'known' })
     })
 
-    test('a contributor row that is hidden hides the row; the canonical note still wins', async () => {
+    test('a contributor row that is hidden hides the row; on a note-time tie the canonical note wins', async () => {
       h.getOverrides.mockResolvedValue([override('ahrefs:X', { hidden: true, note: 'old' }), override('x-key', { hidden: false, note: 'shown' })])
       h.issueMap = new Map([['ahrefs:X', { key: 'x-key', name: 'X issue' }]])
       withIssues([ahrefsRow('X', 500)])
@@ -243,10 +243,14 @@ describe('loadTechAuditView', () => {
     // Override rows written exactly as the store does: setOverride upserts one row (a note stamps author/time);
     // setHidden upserts hidden on every key and leaves notes alone.
     let rows: Record<string, unknown>[]
-    const setNote = (key: string, note: string) => {
+    // A note save also clears the notes under clearNoteKeys (never creating rows), as setOverride does.
+    let clock = 0
+    const setNote = (key: string, note: string | null, clearNoteKeys: string[] = []) => {
+      const stamp = note === null ? { noteBy: null, noteAt: null } : { noteBy: 'w@avenuez.com', noteAt: new Date(Date.UTC(2026, 10, 10) + ++clock * 1000) }
+      rows = rows.map((r) => (r.issueKey !== key && clearNoteKeys.includes(r.issueKey as string) && r.note ? { ...r, note: null, noteBy: null, noteAt: null } : r))
       rows = rows.some((r) => r.issueKey === key)
-        ? rows.map((r) => (r.issueKey === key ? { ...r, note, noteBy: 'w@avenuez.com' } : r))
-        : [...rows, override(key, { note, noteBy: 'w@avenuez.com' })]
+        ? rows.map((r) => (r.issueKey === key ? { ...r, note, ...stamp } : r))
+        : [...rows, override(key, { note, ...stamp })]
     }
     const setHiddenKeys = (keys: string[], hidden: boolean) => {
       for (const key of new Set(keys)) {
@@ -262,7 +266,11 @@ describe('loadTechAuditView', () => {
       const snapshot = all.find((s) => s.id === id)
       return snapshot ? { snapshot, runs: [], metrics: metrics(90), issues: byDate[snapshot.snapshotDate] ?? [] } : null
     })
-    const noteViaControls = async (key: string, note: string) => { const r = await teamRow(key); setNote(r.overrideKey ?? r.key, note) }
+    const noteViaControls = async (key: string, note: string | null) => {
+      const r = await teamRow(key)
+      const k = r.overrideKey ?? r.key
+      setNote(k, note, r.hideKeys!.filter((x) => x !== k))
+    }
     const FOO = new Map([['sf:Foo', { key: 'foo', name: 'Foo issue' }]])
     beforeEach(() => {
       rows = []
@@ -429,6 +437,28 @@ describe('loadTechAuditView', () => {
       expect(await clientKeys()).toEqual(['new-key'])
       expect(await teamRow('sf:Foo')).toMatchObject({ hidden: true, hideKeys: ['sf:Foo'] })
       expect(await teamRow('new-key')).toMatchObject({ hidden: false, hideKeys: ['new-key', 'sf:Bar'] })
+    })
+
+    test('the newest note wins, by note time then row time', async () => {
+      h.issueMap = new Map([['sf:S', { key: 'k', name: 'K' }]])
+      withIssues([sfRow('S', 5)])
+      rows = [override('k', { note: 'old', noteAt: new Date('2026-11-01T00:00:00Z') }), override('sf:S', { note: 'new', noteAt: new Date('2026-11-05T00:00:00Z') })]
+      expect(await teamRow('k')).toMatchObject({ note: 'new', overrideKey: 'sf:S' })
+      const at = new Date('2026-11-01T00:00:00Z')
+      rows = [override('k', { note: 'a', noteAt: at, updatedAt: new Date('2026-11-01T00:00:00Z') }), override('sf:S', { note: 'b', noteAt: at, updatedAt: new Date('2026-11-02T00:00:00Z') })]
+      expect(await teamRow('k')).toMatchObject({ note: 'b', overrideKey: 'sf:S' })
+    })
+
+    test('clearing the note in effect never brings back a note from a merged row', async () => {
+      withIssues([ahrefsRow('A', 50), sfRow('S', 40)])
+      await noteViaControls('ahrefs:A', 'ahrefs note')
+      await noteViaControls('sf:S', 'sf note')
+      h.issueMap = new Map([['ahrefs:A', { key: 'k', name: 'K' }], ['sf:S', { key: 'k', name: 'K' }]])
+      const clientNotes = async () => (await loadTechAuditView('x', undefined, 'client', NOW))!.issues.map((i) => [i.key, i.note])
+      expect(await clientNotes()).toEqual([['k', 'sf note']])
+      await noteViaControls('k', null)
+      expect(await clientNotes()).toEqual([['k', null]])
+      expect(rows.every((r) => r.note === null)).toBe(true)
     })
 
     test('an Ahrefs not-indexable-only row hidden unmapped stays hidden once the pair shares a key', async () => {

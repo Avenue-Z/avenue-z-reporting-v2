@@ -84,6 +84,13 @@ function byOwner(keys: Iterable<string>, lookup: IssueLookup): Map<string, strin
   return out
 }
 
+/** True when `a`'s note is newer than `b`'s: by note time, then by row time. */
+function newerNote(a: OverrideRow, b: OverrideRow): boolean {
+  const at = a.noteAt?.getTime() ?? -Infinity
+  const bt = b.noteAt?.getTime() ?? -Infinity
+  return at !== bt ? at > bt : a.updatedAt.getTime() > b.updatedAt.getTime()
+}
+
 function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: Awaited<ReturnType<typeof loadIssueMap>>, viewer: Viewer): ViewIssue[] {
   const byKey = new Map(overrides.map((o) => [o.issueKey, o]))
   const lookup = makeIssueLookup(map)
@@ -95,13 +102,14 @@ function toViewIssues(rows: SourceIssue[], overrides: OverrideRow[], map: Awaite
     // report the issue this month, so within one snapshot a key belongs to exactly one row. Hidden if ANY of them is
     // hidden. hideKeys also lists every name the map sends here (a Hide then covers months other tools report) and
     // every stored key that resolves here (an Unhide then clears every row that can hide this one).
-    // The note comes from the canonical row, else the first other row that has one (a hide-only row never shadows it).
+    // The note is the newest one among them (a hide-only row never shadows it; a tie keeps the canonical row's). A note
+    // save clears the others' notes in the same write, so clearing the note in effect never brings an older one back.
     const hideKeys = [...new Set([
       m.key, ...m.detail.map((d) => `${d.source}:${d.nativeName}`), ...(mapNamesByRow.get(m.key) ?? []), ...(storedByRow.get(m.key) ?? []),
     ])]
     const candidates = hideKeys.flatMap((k) => byKey.get(k) ?? [])
     const hidden = candidates.some((c) => c.hidden)
-    const o = candidates.find((c) => c.note)
+    const o = candidates.filter((c) => c.note).reduce<OverrideRow | undefined>((best, c) => (!best || newerNote(c, best) ? c : best), undefined)
     const overrideKey = o?.issueKey ?? m.key
     if (viewer === 'client' && hidden) return []
     const base: ViewIssue = {

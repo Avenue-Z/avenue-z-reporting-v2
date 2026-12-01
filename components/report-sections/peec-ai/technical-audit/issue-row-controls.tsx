@@ -13,7 +13,8 @@ export function IssueRowControls({ clientSlug, issueKey, hideKeys, hidden, note 
   clientSlug: string
   /** The override row notes are written to. */
   issueKey: string
-  /** Every key Hide/Unhide writes, so the hidden state survives an issue-map change. */
+  /** Every key Hide/Unhide writes, so the hidden state survives an issue-map change; a note save clears the notes
+   *  under the others. */
   hideKeys: string[]
   hidden: boolean
   note: string | null
@@ -29,7 +30,8 @@ export function IssueRowControls({ clientSlug, issueKey, hideKeys, hidden, note 
     start(async () => {
       const r = 'hidden' in patch
         ? await setIssueHidden({ clientSlug, issueKeys: hideKeys, hidden: patch.hidden })
-        : await setIssueOverride({ clientSlug, issueKey, ...patch })
+        // The row's other keys lose their notes in the same write, so the row never holds two notes.
+        : await setIssueOverride({ clientSlug, issueKey, ...patch, otherKeys: hideKeys.filter((k) => k !== issueKey) })
       if (!r.ok) { setError(r.error); return }
       done?.()
       router.refresh()

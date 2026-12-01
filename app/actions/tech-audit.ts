@@ -24,6 +24,9 @@ const ISSUE_KEY_MAX = 300
 /** One row's keys: its canonical key, each contributor's native row, every name the map sends to that key and every
  *  stored key that resolves to it. The map can send well over 20 names to one key. */
 const HIDE_KEYS_MAX = 100
+/** A list of override keys: each a non-empty string of at most ISSUE_KEY_MAX, at most HIDE_KEYS_MAX of them. */
+const isKeyList = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.length <= HIDE_KEYS_MAX && v.every((k) => typeof k === 'string' && k.length > 0 && k.length <= ISSUE_KEY_MAX)
 const SLOTS = ['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const
 type Slot = (typeof SLOTS)[number]
 
@@ -156,17 +159,19 @@ export async function unpublishSnapshot(input: { clientSlug: string; snapshotId:
 }
 
 /** Hide or annotate one issue row for a brand. `note`: trimmed, at most 280 characters, empty clears it; omit a field
- *  to leave it as it is. */
+ *  to leave it as it is. `otherKeys`: the row's other override keys (its `hideKeys` minus `issueKey`); a note save or
+ *  clear also clears their notes in the same write, so clearing the note in effect never brings another one back. */
 export async function setIssueOverride(
-  input: { clientSlug: string; issueKey: string; hidden?: boolean; note?: string | null },
+  input: { clientSlug: string; issueKey: string; hidden?: boolean; note?: string | null; otherKeys?: string[] },
 ): Promise<Result> {
   const email = await staffEmail()
   if (!email) return FORBIDDEN
   if (typeof input !== 'object' || input === null) return fail('invalid request')
   const slug = asSlug(input.clientSlug)
   if (!slug) return fail('invalid client')
-  const { issueKey, hidden, note } = input
+  const { issueKey, hidden, note, otherKeys } = input
   if (typeof issueKey !== 'string' || !issueKey || issueKey.length > ISSUE_KEY_MAX) return fail('invalid issue')
+  if (otherKeys !== undefined && !isKeyList(otherKeys)) return fail('invalid issue')
   if (hidden !== undefined && typeof hidden !== 'boolean') return fail('invalid hidden value')
   if (note != null && typeof note !== 'string') return fail('invalid note')
 
@@ -182,7 +187,7 @@ export async function setIssueOverride(
   const client = await getClientBySlug(slug)
   if (!client) return fail('client not found')
   try {
-    await setOverride(client.id, issueKey, patch, email)
+    await setOverride(client.id, issueKey, patch, email, 'note' in patch ? otherKeys ?? [] : [])
   } catch {
     console.error(`[tech-audit] ${client.slug} override failed`)
     return SAVE_FAILED
@@ -204,8 +209,7 @@ export async function setIssueHidden(
   if (!slug) return fail('invalid client')
   const { issueKeys, hidden } = input
   if (typeof hidden !== 'boolean') return fail('invalid hidden value')
-  if (!Array.isArray(issueKeys) || issueKeys.length === 0 || issueKeys.length > HIDE_KEYS_MAX) return fail('invalid issue')
-  if (issueKeys.some((k) => typeof k !== 'string' || !k || k.length > ISSUE_KEY_MAX)) return fail('invalid issue')
+  if (!isKeyList(issueKeys) || issueKeys.length === 0) return fail('invalid issue')
 
   const client = await getClientBySlug(slug)
   if (!client) return fail('client not found')
