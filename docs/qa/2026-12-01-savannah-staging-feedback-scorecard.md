@@ -214,3 +214,17 @@ built for these yet.
 | C6 | DECISION (Jasmine): Social Listening goes live in production from November onward (11:02 to 11:13) | DECISION, rollout | `lib/organic-social/social-listening/setting.ts:22` (no start-month key); `components/report-sections/organic-social/social-listening/section.tsx:110,120`; `lib/organic-social/social-listening/view-model.ts:103,124-129` | Nothing in the setting says where Social Listening starts. A client month with no brand upload shows "This month's social listening report isn't ready yet." | **Decided (my call, 2026-12-01): November is the first month in production.** How is still open: (a) upload only November, so October and September show "isn't ready yet"; (b) a start month in the setting, so earlier months say Social Listening starts in November. The production plan follows (migration 0030 first, history rows, November opens to clients Dec 14) | No |
 | C7 | An empty analysis box shows nothing to clients; September and October keep the old look, November onward the new (09:03 to 09:18, 11:17 to 11:49) | AS-DESIGNED | `social-listening/analysis.tsx:106-108` (no entry: nothing for a client) | Confirmed on the call | None | No |
 | C8 | Social Listening ready before Thursday 12-03; ahead of the AEO tab (21:27 to 21:49) | Deadline | none | | Priority order for the remaining items | No |
+
+## Status (2026-12-01, evening)
+
+On `staging` (405893cf, promotion #573), after Paul approved each PR and I merged them into `dev`:
+- #567: items 4, 2, 1C and C1, plus Paul's two fixes ("<1%" for tiny slices, labels level with their bars).
+- #568: item 5.
+- #569: item 6a.
+
+Still open:
+- Item 3: waits on a fresh November industry export from Savannah.
+- C2: parked.
+- C6: decided, production plan written.
+- 1A: November trends to type.
+- #568's PDF: to check on staging.
