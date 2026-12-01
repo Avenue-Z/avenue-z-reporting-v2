@@ -34,6 +34,10 @@ describe('the AEO analysis box ids', () => {
 })
 
 describe('the registry', () => {
+  test('it holds exactly the 15 AEO graph box keys under their prefix (views.test.ts counts every other key)', () => {
+    const keys = Object.keys(COMMENTARY_VIEWS).filter((k) => k.startsWith(AEO_BOX_PREFIX))
+    expect(keys.sort()).toEqual(AEO_BOX_IDS.map((id) => aeoBoxViewKey(id)).sort())
+  })
   test('every AEO box key is accepted by the write path, owned by Jasmine / Kyleah, with no Recommendations key', () => {
     for (const id of AEO_BOX_IDS) {
       const k = aeoBoxViewKey(id)
