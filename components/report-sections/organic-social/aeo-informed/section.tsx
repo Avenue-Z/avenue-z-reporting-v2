@@ -21,6 +21,16 @@ import kit from '../design/kit.module.css'
 import { GlowMark } from '../design/frames'
 import { ChartBoxCell } from '../design/chart-box'
 import { aeoGraphBoxes } from './graph-boxes'
+import { SlNotesPanel } from '../social-listening/notes-panel'
+import { AEO_NOTES_CHANNEL, aeoNoteChart, buildAeoChartNotes, type AeoMark } from '@/lib/organic-social/aeo-tab/notes'
+import { GRAPH_TITLE } from '@/lib/organic-social/aeo-tab/graph-titles'
+import { getChartNotes } from '@/lib/organic-social/chart-notes/select'
+import { noteCapabilities } from '@/lib/organic-social/chart-notes/permissions'
+import { todayUtc } from '@/lib/organic-social/chart-notes/validate'
+import { notesOn } from '@/lib/organic-social/chart-notes/enabled'
+import { viewerForRole } from '@/lib/organic-social/reporting-months'
+import type { ChartNote } from '@/lib/db/schema'
+import type { DashChannel } from '@/lib/organic-social/metrics'
 import type { GraphId } from '@/lib/organic-social/aeo-informed/graphs'
 import type { ReactNode } from 'react'
 import {
@@ -108,12 +118,34 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   const graphPoints = r.graphs.filter((p) => drawn.has(p.graphId))
   // The analysis box under each drawn graph (feedback 2026-12-01, spec section 4.5): kit months only, the rule every Organic Social box
   // follows (November forward), and only with a viewer. Keyed by the range on screen.
+  // Under each graph, its notes list then its box (spec section 4.3): notes on the same kit months, and only for a client with notes on.
+  // A client, Preview as client and the PDF get approved notes only, as on Social Listening (social-listening/section.tsx).
   const below: Partial<Record<GraphId, ReactNode>> = {}
+  const marks: Partial<Record<GraphId, AeoMark[]>> = {}
   if (kitLook && viewer) {
+    let noteRows: ChartNote[] | null = null
+    if (notesOn(client)) {
+      try {
+        // The table's channel column is text; getChartNotes names the Dash channels only.
+        noteRows = await getChartNotes(client.id, AEO_NOTES_CHANNEL as string as DashChannel)
+      } catch {
+        console.error(`[aeo-informed] notes read failed slug=${clientSlug}; showing none`)
+      }
+    }
+    const clientView = viewerForRole(viewer.role) !== 'team' || viewer.preview || viewer.exporting
+    const caps = clientView ? { canEdit: false, canApprove: false } : noteCapabilities(viewer.role, viewer.email)
+    const today = todayUtc()
     const boxes = await aeoGraphBoxes({ client, slug: clientSlug, viewer, servedRange, range: aeo, graphs: [...drawn] })
     for (const id of drawn) {
+      let notesNode: ReactNode = null
+      if (noteRows) {
+        const weeks = [...new Map(graphPoints.filter((p) => p.graphId === id).map((p) => [p.weekStart, { start: p.weekStart, end: p.weekEnd }])).values()]
+        const n = buildAeoChartNotes(noteRows, { chart: aeoNoteChart(id), weeks, caps, clientSlug, today, allTimeFrom: setting.allTimeFrom })
+        if (n.graphMarks.length) marks[id] = n.graphMarks
+        notesNode = <SlNotesPanel notes={{ marks: n.marks, panel: n.panel, ...(n.controls ? { controls: n.controls } : {}) }} title={GRAPH_TITLE[id]} />
+      }
       const box = boxes[id]
-      if (box) below[id] = <ChartBoxCell box={box} />
+      if (notesNode || box) below[id] = <>{notesNode}{box && <ChartBoxCell box={box} />}</>
     }
   }
   return (
@@ -122,7 +154,7 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
       {controls}
       <section data-aeo-block="graphs" data-export-block="">
         <AeoGraphs graphs={graphPoints} fourthGraph={setting.fourthGraph} {...(hideFourth ? { hideFourth } : {})} {...(kitLook ? { look: 'kit' as const } : {})}
-          {...(Object.keys(below).length ? { below } : {})} />
+          {...(Object.keys(below).length ? { below } : {})} {...(Object.keys(marks).length ? { marks } : {})} />
       </section>
       <section data-aeo-block="tiles" data-export-block="">
         <AeoTiles totals={r.totals} previousDays={w.previousDays} {...(kitLook ? { kit: true } : {})} />

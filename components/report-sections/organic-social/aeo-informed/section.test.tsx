@@ -8,6 +8,9 @@ const { getClientBySlug, getAeoTabData, getCommentaryForViewPrefix, clock } = vi
 }))
 vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getCommentaryForViewPrefix }))
 vi.mock('@/lib/organic-social/aeo-tab/data', () => ({ getAeoTabData }))
+const { getChartNotes } = vi.hoisted(() => ({ getChartNotes: vi.fn(async () => [] as unknown[]) }))
+vi.mock('@/lib/organic-social/chart-notes/select', () => ({ getChartNotes }))
+vi.mock('@/app/actions/chart-notes', () => ({ saveChartNoteAction: vi.fn(), approveChartNoteAction: vi.fn(), revokeChartNoteAction: vi.fn(), deleteChartNoteDraftAction: vi.fn() }))
 vi.mock('@/lib/organic-social/locked-range', async (orig) => ({ ...(await orig<object>()), requestClock: () => clock.value }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/x', useSearchParams: () => new URLSearchParams() }))
 
@@ -155,7 +158,8 @@ describe('the graph analysis boxes', () => {
     const graphs = container.querySelector('[data-aeo-block="graphs"]') as HTMLElement
     const cards = [...graphs.querySelectorAll('h3')].map((h) => h.parentElement!)
     expect(cards).toHaveLength(3)
-    for (const card of cards) expect(card.nextElementSibling?.textContent).toContain('Add analysis')
+    // Each graph is an item: its card, then (notes, then) its box.
+    for (const card of cards) expect(card.parentElement?.textContent).toContain('Add analysis')
   })
   it('an old-look month (no design kit, or before designFrom), or no viewer: no box and no read', async () => {
     for (const [client, monthKey, v] of [[CLIENT, '2026-10', viewer], [KIT, '2026-09', viewer], [KIT, '2026-10', undefined]] as const) {
@@ -166,6 +170,58 @@ describe('the graph analysis boxes', () => {
       expect(container.textContent).not.toMatch(/add analysis/i)
       unmount()
     }
+  })
+})
+
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.3): notes under each drawn graph, kit months and notes on only.
+describe('the graph notes', () => {
+  const KIT = { ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, designFrom: '2026-10', reportingMonths: { firstMonth: '2026-08' }, aeoInformedSocial: { ...CLIENT.dashSocialConfig.aeoInformedSocial, design: 'kit', hideFourthGraph: true } } }
+  const STAFF = { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com', preview: false, exporting: false }
+  const week = () => RESULT.graphs.find((p) => p.graphId === 'citations_linkedin')!.weekStart
+  const note = (status: 'approved' | 'draft') => ({
+    id: 'n1', clientId: 'client-uuid', channel: 'AEO_INFORMED', chart: 'aeo-citations-linkedin', day: week(), body: 'Post went viral', postIds: [], status,
+    approvedAt: status === 'approved' ? new Date('2026-11-01T00:00:00Z') : null, updatedAt: new Date('2026-11-01T00:00:00Z'), deletedAt: null,
+  })
+  beforeEach(() => { getChartNotes.mockReset(); getChartNotes.mockResolvedValue([]); getClientBySlug.mockResolvedValue(KIT) })
+  const list = (c: HTMLElement) => c.querySelector('[aria-label="Notes on Citations on LinkedIn"]')
+  it('one read under the AEO channel; staff get Add annotation under each graph and the approved note in the list', async () => {
+    getChartNotes.mockResolvedValue([note('approved')])
+    const { container } = await show({ viewer: STAFF })
+    expect(getChartNotes).toHaveBeenCalledTimes(1)
+    expect((getChartNotes.mock.calls[0] as unknown[])[1]).toBe('AEO_INFORMED')
+    expect(container.querySelectorAll('[data-aeo-block="graphs"] button[aria-expanded]').length).toBe(3)
+    expect(list(container)?.textContent).toContain('Post went viral')
+  })
+  it('a client, Preview as client and the PDF get the approved note as a numbered line and no editor; never a draft', async () => {
+    for (const viewer of [{ ...STAFF, role: 'CLIENT_VIEWER', email: 'c@client.test' }, { ...STAFF, email: null, preview: true }, { ...STAFF, email: null, exporting: true }]) {
+      getChartNotes.mockResolvedValue([note('approved')])
+      const a = await show({ viewer })
+      expect(list(a.container)?.querySelector('li')?.textContent).toMatch(/^1Week of \d+\/\d+: Post went viral$/)
+      expect(a.container.querySelector('[data-aeo-block="graphs"] button[aria-expanded]')).toBeNull()
+      a.unmount()
+      getChartNotes.mockResolvedValue([note('draft')])
+      const d = await show({ viewer })
+      expect(d.container.textContent).not.toContain('Post went viral')
+      d.unmount()
+    }
+  })
+  it('an old-look month, notes off, or no viewer: no notes and no read', async () => {
+    const { reportingMonths: _rm, ...withoutMonths } = KIT.dashSocialConfig
+    const notesOff = { ...KIT, dashSocialConfig: withoutMonths }
+    for (const [client, monthKey, v] of [[CLIENT, '2026-10', STAFF], [KIT, '2026-09', STAFF], [notesOff, '2026-10', STAFF], [KIT, '2026-10', undefined]] as const) {
+      getChartNotes.mockClear()
+      getClientBySlug.mockResolvedValue(client)
+      const { unmount } = await show({ monthKey, ...(v ? { viewer: v } : {}) })
+      expect(getChartNotes).not.toHaveBeenCalled()
+      unmount()
+    }
+  })
+  it('a failed read draws the graphs without notes and logs one line, never a message', async () => {
+    getChartNotes.mockRejectedValue(new Error('secret connection string'))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = await show({ viewer: STAFF })
+    expect(container.querySelectorAll('[data-aeo-block="graphs"] h3')).toHaveLength(3)
+    expect(err.mock.calls.map((c) => c[0])).toEqual(['[aeo-informed] notes read failed slug=a-client; showing none'])
   })
 })
 
