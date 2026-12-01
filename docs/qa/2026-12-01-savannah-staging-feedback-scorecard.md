@@ -86,7 +86,7 @@ client's `industrySample` setting, `view-model.ts:234`) and the `i-kpis` analysi
 `view-model.ts:147-152`. The same three shares and their changes are already on the Share of sentiment card
 (`industry.tsx:46-49`), and the results total is on the Results over time card line (`industry.tsx:36`).
 
-**Fix.** Stop drawing the section. Move the sample line onto the next section. Keep `i-kpis` in the box id list, as
+**Fix.** Stop drawing the section. Move the sample line onto the Sentiment heading (Results over time has no heading to carry it, `design/frames.tsx:15`). Keep `i-kpis` in the box id list, as
 was done for `i-ytd` (`industry.tsx:43-45`), so any text written there keeps its key. The view model's tiles stay;
 only the page stops drawing them. Remove the `industry:results` tooltip only if Results goes
 (`lib/organic-social/social-listening/tooltips.ts:33`). Q2 decides whether Results goes too.
