@@ -114,7 +114,9 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
         {staff && carriedFrom && <span className={s.by}>{`From ${carriedFrom}. Edit to write this month's.`}</span>}
         {staff && !carriedFrom && <span className={s.by}>{editorName(selected.updatedBy)}</span>}
         {staff && !carriedFrom && (selected.status === 'approved' ? <span className={s.approved}>Approved</span> : <span className={s.edited}>Draft</span>)}
-        {staff && entryNotes?.[selected.id] && <span className={s.by}>{entryNotes[selected.id]}</span>}
+        {/* Drawn whenever given: only the team is ever given notes (monthly.tsx), including staff's preview of a month
+            clients can't open yet (spec 2026-12-01-preview-unopened-month-note). */}
+        {entryNotes?.[selected.id] && <span className={s.by}>{entryNotes[selected.id]}</span>}
         <span className={s.spacer} />
         {staff && (
           <>

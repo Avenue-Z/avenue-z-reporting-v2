@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest'
 import type { ReactElement } from 'react'
 import { render } from '@testing-library/react'
-import { SlCard } from './frames'
+import { SlCard, SlSection } from './frames'
 
 const strip = (html: string) => html.replace(/_([A-Za-z][\w-]*)_[0-9a-f]{6}(?![\w-])/g, '$1')
 const html = (el: ReactElement) => strip(render(el).container.innerHTML)
@@ -56,5 +56,31 @@ describe('SlCard tooltip', () => {
     expect(h3.querySelector('[role="tooltip"]')!.textContent).toBe('Made-up definition')
     expect(h3.querySelector('[data-export-hide]')).not.toBeNull()
     expect(render(<SlCard title="A" tooltip={undefined}>x</SlCard>).container.innerHTML).toBe(render(<SlCard title="A">x</SlCard>).container.innerHTML)
+  })
+})
+
+// A section title must never end a PDF page alone (Social Listening export on staging, 2026-11-30: "Sentiment" and "Year to
+// date" each printed at the foot of a page with their cards on the next). The export theme keeps a marked title with what
+// follows it (app/export/export-theme.css, [data-export-keep-with-next]), as the YTD Review title already does.
+describe('SlSection title in the PDF', () => {
+  test('a title alone is kept with the section under it', () => {
+    const h2 = render(<SlSection title="Sentiment">cards</SlSection>).container.querySelector('h2')!
+    expect(h2.textContent).toBe('Sentiment')
+    expect(h2.hasAttribute('data-export-keep-with-next')).toBe(true)
+  })
+
+  test('a title with a line is kept with the section as one head, the line included', () => {
+    const { container } = render(<SlSection title="Year to date" line="Earlier months as presented">cards</SlSection>)
+    const head = container.querySelector('h2')!.parentElement!
+    expect(head.textContent).toBe('Year to dateEarlier months as presented')
+    expect(head.hasAttribute('data-export-keep-with-next')).toBe(true)
+    // One marker per title: the head row carries it, not the h2 inside it as well.
+    expect(container.querySelectorAll('[data-export-keep-with-next]')).toHaveLength(1)
+  })
+
+  test('a section with no title has nothing to keep', () => {
+    const { container } = render(<SlSection>cards</SlSection>)
+    expect(container.querySelector('[data-export-keep-with-next]')).toBeNull()
+    expect(container.textContent).toBe('cards')
   })
 })

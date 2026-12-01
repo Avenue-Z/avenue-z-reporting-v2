@@ -28,10 +28,34 @@ export function clientMonthEntry(all: CommentaryEntry[], monthKey: string, clien
   return pickMonthDefault(eligibleEntries(approved, monthKey, lastOf(clientMonths[0].key)), monthKey)
 }
 
-/** Team-only note: when clients will see an entry the cutoff still withholds, or null. */
-export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+/** The day month `monthKey` opens to clients, while that day is still ahead; null on or after it, or with a bad config. */
+export function clientOpensOn(monthKey: string, cfgValue: unknown, clock: Clock): string | null {
   const parsed = parseReportingMonths(cfgValue)
   if (!parsed.ok || parsed.badKey) return null
-  const open = opensOn(entry.periodEnd.slice(0, 7), parsed.cfg.opensOnDay, parsed.cfg.weekendRule)
-  return clock.today < open ? `Clients see this from ${shortDay(open)}` : null
+  const open = opensOn(monthKey, parsed.cfg.opensOnDay, parsed.cfg.weekendRule)
+  return clock.today < open ? open : null
+}
+
+/** Team-only note: when clients will see an entry the cutoff still withholds, or null. */
+export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+  const open = clientOpensOn(entry.periodEnd.slice(0, 7), cfgValue, clock)
+  return open ? `Clients see this from ${shortDay(open)}` : null
+}
+
+/** The label staff's "Preview as client" puts on a note for a month clients can't open yet. */
+export const upcomingNoteLabel = (openDay: string) => `Approved, clients see this from ${shortDay(openDay)}`
+
+/** Staff's "Preview as client" on a month clients can't open YET (spec 2026-12-01-preview-unopened-month-note): the
+ *  approved entries a client will get once it opens, ending by the month's own last day. Empty when the month is already
+ *  in the client's list (clientMonthEntry answers), has aged out or has a bad config (no open day ahead), or has none.
+ *  Never used for a real client or the PDF. */
+export function upcomingClientEntries(all: CommentaryEntry[], monthKey: string, clientMonths: { key: string }[], cfgValue: unknown, clock: Clock): CommentaryEntry[] {
+  if (clientMonths.some((m) => m.key === monthKey)) return []
+  if (clientOpensOn(monthKey, cfgValue, clock) === null) return []
+  return eligibleEntries(visibleEntries(all, { canEdit: false, canApprove: false }), monthKey, lastOf(monthKey))
+}
+
+/** The one of upcomingClientEntries a client will open on (a whole-month entry first), or null. */
+export function upcomingClientEntry(all: CommentaryEntry[], monthKey: string, clientMonths: { key: string }[], cfgValue: unknown, clock: Clock): CommentaryEntry | null {
+  return pickMonthDefault(upcomingClientEntries(all, monthKey, clientMonths, cfgValue, clock), monthKey)
 }

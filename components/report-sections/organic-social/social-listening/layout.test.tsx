@@ -46,6 +46,12 @@ const page = async (o: Partial<Parameters<typeof SocialListeningSection>[0]> = {
 }
 
 const cls = (el: Element, name: string) => Array.from(el.classList).some((c) => c === name || c.startsWith(`_${name}_`))
+/** A card's title without its "?" hint (tooltips.ts), which sits inside the heading and is marked data-export-hide. */
+const titleOf = (h3: Element) => {
+  const copy = h3.cloneNode(true) as Element
+  copy.querySelectorAll('[data-export-hide]').forEach((n) => n.remove())
+  return copy.textContent
+}
 const cards = (root: Element) => Array.from(root.querySelectorAll('h3')).map((h3) => h3.closest('div[class]')!.parentElement!)
   .filter((card) => cls(card, 'card'))
 const cardTitled = (root: Element, title: string) => cards(root).find((c) => c.querySelector('h3')?.textContent?.startsWith(title))
@@ -64,7 +70,7 @@ afterEach(() => { warn.mockRestore() })
 
 /** The two-column rows that hold chart cards, each as the titles of its cards. */
 const pairedRows = (root: Element) => Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'g2') && d.querySelector('h3'))
-  .map((row) => ({ row, titles: Array.from(row.querySelectorAll('h3')).map((h) => h.textContent) }))
+  .map((row) => ({ row, titles: Array.from(row.querySelectorAll('h3')).map(titleOf) }))
 
 describe('rows', () => {
   test('brand: the two donuts stay side by side, as on the approved tab, in an aligned pair row; nothing else is paired', async () => {
@@ -73,10 +79,11 @@ describe('rows', () => {
     expect(cls(rows[0].row, 'pair')).toBe(true)
   })
 
-  test('industry: share of sentiment and the month-by-month chart stay side by side, as on the approved tab; nothing else is paired', async () => {
-    const rows = pairedRows(await page({ topic: 'industry' }))
-    expect(rows.map((r) => r.titles)).toEqual([['Share of sentiment', 'Sentiment, October']])
-    expect(cls(rows[0].row, 'pair')).toBe(true)
+  test('industry: nothing is paired; share of sentiment has a full row of its own once its neighbour is removed', async () => {
+    const root = await page({ topic: 'industry' })
+    expect(pairedRows(root)).toEqual([])
+    const item = cardTitled(root, 'Share of sentiment')!.parentElement!
+    expect(item.parentElement!.tagName).toBe('SECTION')
   })
 
   test('the donuts keep the approved markup inside their cards', async () => {
@@ -116,12 +123,13 @@ describe('brand copy', () => {
   })
 })
 
-describe('industry month-by-month card (Q3: stays until Savannah answers)', () => {
-  test('it is still drawn, on a full row of its own', async () => {
-    const root = await page({ topic: 'industry' })
-    const card = cardTitled(root, 'Sentiment, ')
-    expect(card).toBeDefined()
-    expect(card!.nextElementSibling?.querySelector('[data-box]')?.getAttribute('data-box')).toBe('i-ytd')
+describe("industry month-by-month card: removed (Savannah's list, 2026-11-24: \"Sentiment, may to october. Remove this\")", () => {
+  test('neither the card nor its box is drawn, for staff, a client or the PDF', async () => {
+    for (const o of [{}, { role: 'CLIENT_VIEWER', email: null }, { exporting: true }] as const) {
+      const root = await page({ topic: 'industry', ...o })
+      expect(cardTitled(root, 'Sentiment, ')).toBeUndefined()
+      expect(root.querySelector('[data-box="i-ytd"]')).toBeNull()
+    }
   })
 
   test('the conversation box still shows for staff when the month has no industry upload', async () => {
@@ -155,11 +163,10 @@ describe('line views and the toggle', () => {
     expect(ariaOf(posneu)).toMatch(/^Positive \+ neutral and negative by month/)
   })
 
-  test('industry: sentiment over time and the month-by-month chart start on the line, with the toggle', async () => {
+  test('industry: sentiment over time starts on the line, with the toggle (the month-by-month chart was removed)', async () => {
     const root = await page({ topic: 'industry' })
     expect(toggleOf(cardTitled(root, 'Sentiment over time')!)).toEqual(['Line:true', 'Columns:false'])
     expect(ariaOf(cardTitled(root, 'Sentiment over time')!)).toBe('Results per day by sentiment, as lines')
-    expect(toggleOf(cardTitled(root, 'Sentiment, ')!)).toEqual(['Line:true', 'Columns:false'])
   })
 
   test('a chart the URL set to columns starts on its columns, which are the chart as it was before', async () => {
@@ -185,7 +192,7 @@ describe('media types', () => {
   test('brand: share of media types, then the share of media types by sentiment (slide 10) with its own box, each on a full row', async () => {
     const root = await page()
     const section = sectionTitled(root, 'Media types')!
-    expect(Array.from(section.querySelectorAll('h3')).map((h) => h.textContent)).toEqual(['Share of media types', 'Share of media types by sentiment'])
+    expect(Array.from(section.querySelectorAll('h3')).map(titleOf)).toEqual(['Share of media types', 'Share of media types by sentiment'])
     expect(cardTitled(root, 'Share of media types by sentiment')!.nextElementSibling?.querySelector('[data-box]')?.getAttribute('data-box')).toBe('b-mediasent')
     expect(pairedRows(root).flatMap((r) => r.titles)).not.toContain('Share of media types by sentiment')
   })

@@ -24,7 +24,9 @@ import { parseTalkwalkerExport } from '@/lib/organic-social/social-listening/exp
 import { buildWorkbook } from '@/lib/organic-social/social-listening/test-workbook'
 import { NOT_READY_TEXT } from '@/lib/organic-social/social-listening/view-model'
 import { SocialListeningSection } from './section'
+import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import frames from '../design/frames.module.css'
+import kitCss from '../design/kit.module.css'
 
 const SETTING = { enabled: true, brandTopic: 'Made Up Brand', industryTopic: 'Made Up Industry', industrySample: 10 }
 const client = (sl: unknown = SETTING) => ({
@@ -190,7 +192,7 @@ describe('industry', () => {
     const { container } = await show({ topic: 'industry' })
     expect(h2s()).toEqual(['Data', 'Sentiment', 'Themes', 'Key takeaways', 'Keyword appendix'])
     expect(screen.getByText('The industry topic is a 10% sample of the conversation, by design.')).toBeTruthy()
-    expect(boxes(container)).toEqual(['i-kpis', 'i-daily', 'i-sent', 'i-ytd', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords'])
+    expect(boxes(container)).toEqual(['i-kpis', 'i-daily', 'i-sent', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords'])
     expect(screen.getAllByText(/pts|0 pts/).length).toBeGreaterThan(0)
   })
   test('an industry request for a client without an industry topic shows brand', async () => {
@@ -235,7 +237,8 @@ describe('Preview as client (the artifact\'s toggle)', () => {
     expect(boxes(container)).toEqual(['b-kpis'])
     // Each box is rendered as the client would see it.
     const { monthlyCommentary } = await import('@/components/report-sections/commentary/monthly')
-    expect(vi.mocked(monthlyCommentary).mock.calls.at(-1)![0]).toMatchObject({ role: 'CLIENT_VIEWER', email: null })
+    // The real role (so the box resolves the page's month) with the preview flag, which shows the client's entry (D2, 2026-11-26).
+    expect(vi.mocked(monthlyCommentary).mock.calls.at(-1)![0]).toMatchObject({ role: 'INTERNAL_ADMIN', email: null, preview: true })
   })
   test('a preview of a month with no brand upload shows the not-ready text and keeps Back to editing', async () => {
     h.getSlMonth.mockResolvedValue(monthData([]))
@@ -476,5 +479,72 @@ describe('industry keyword themes', () => {
     const { container } = await show({ topic: 'industry', role: 'CLIENT_VIEWER', email: null })
     expect(container.textContent).not.toContain(DECO)
     expect(container.textContent).toContain('Mostly positive')
+  })
+})
+
+// L1 (spec 2026-11-26, D1): Social Listening has no old look, so it carries the glow's marker always, for staff and a client;
+// never in the PDF.
+describe('the glow marker', () => {
+  test('staff and a client get one; the PDF none', async () => {
+    for (const o of [{}, { role: 'CLIENT_VIEWER', email: null }] as const) {
+      const { container } = await show(o)
+      expect(container.querySelectorAll(`.${kitCss.glowMark}`).length).toBe(1)
+    }
+    const { container } = await show({ exporting: true })
+    expect(container.querySelectorAll(`.${kitCss.glowMark}`).length).toBe(0)
+  })
+})
+
+// The last look fixes, L5 (D2): in staff's preview each box keeps the real role for its month (the parts' month) and is told
+// it is a preview, so it shows the client's entry for that month; before, it was handed a client's role and could resolve a
+// different month.
+describe('the boxes in a preview', () => {
+  test('each box gets the real role, no email and the preview flag; staff without the flag keep their own', async () => {
+    h.getCommentaryForViewPrefix.mockResolvedValue([approvedBox('b-kpis')])
+    vi.mocked(monthlyCommentary).mockClear()
+    await show({ preview: true })
+    const calls = vi.mocked(monthlyCommentary).mock.calls.map((c) => c[0] as { role: unknown; email: unknown; preview?: boolean })
+    expect(calls.length).toBeGreaterThan(0)
+    for (const c of calls) expect([c.role, c.email, c.preview]).toEqual(['INTERNAL_ADMIN', null, true])
+    vi.mocked(monthlyCommentary).mockClear()
+    await show()
+    for (const c of vi.mocked(monthlyCommentary).mock.calls.map((x) => x[0] as { role: unknown; email: unknown; preview?: boolean })) {
+      expect([c.role, c.email, 'preview' in c]).toEqual(['INTERNAL_ADMIN', 'writer@avenuez.com', false])
+    }
+  })
+})
+
+// Spec 2026-12-01-preview-unopened-month-note (review round 2, R2-2). On 2026-12-01 November is finished and opens to clients
+// Monday Dec 14. In staff's preview the boxes with an approved November note are drawn (monthlyCommentary then labels them),
+// and November's own approved keyword appendix shows in place of the carried one. The export and a real client keep
+// today's rule: nothing of November's, and the carried appendix still prints.
+describe('a preview of a month clients can\'t open yet', () => {
+  const NOV = 'custom:2026-11-01,2026-11-30'
+  const novBox = (box: string, text = 'x'): CommentaryEntry => ({ ...approvedBox(box), id: `nov-${box}`, bodyHtml: `<p>${text}</p>`, periodStart: '2026-11-01', periodEnd: '2026-11-30' })
+  const octKeywords: CommentaryEntry = { ...approvedBox('b-keywords'), id: 'oct-kw', bodyHtml: '<p>October keywords</p>' }
+  beforeEach(() => {
+    h.clock.value = { today: '2026-12-01', lastCompleteUtcDay: '2026-11-30', liveDayInProgress: false }
+    h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand', '2026-11')), up(parsed('industry', '2026-11'))]))
+    h.getCommentaryForViewPrefix.mockResolvedValue([octKeywords, novBox('b-takeaways'), novBox('b-keywords', 'November keywords')])
+  })
+
+  test('staff preview: November\'s approved boxes and their sections show, and its own appendix replaces the carried one', async () => {
+    const { container } = await show({ servedRange: NOV, preview: true })
+    expect(boxes(container)).toEqual(expect.arrayContaining(['b-takeaways', 'b-keywords']))
+    expect(h2s()).toEqual(expect.arrayContaining(['Key takeaways', 'Keyword appendix']))
+    expect(container.textContent).not.toContain('October keywords')
+  })
+
+  test('the export: none of November\'s boxes, and the carried October appendix still prints (unchanged)', async () => {
+    const { container } = await show({ servedRange: NOV, exporting: true })
+    expect(boxes(container)).not.toContain('b-takeaways')
+    expect(boxes(container)).not.toContain('b-keywords')
+    expect(container.textContent).toContain('October keywords')
+  })
+
+  test('a client carrying the preview flag is unchanged: none of November\'s boxes, the carried appendix', async () => {
+    const { container } = await show({ servedRange: NOV, role: 'CLIENT_VIEWER', email: null, preview: true })
+    expect(boxes(container)).not.toContain('b-takeaways')
+    expect(boxes(container)).not.toContain('b-keywords')
   })
 })

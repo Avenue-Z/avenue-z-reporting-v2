@@ -5,7 +5,7 @@
 // PDF can never put a draft, a staff note or an empty staff-only card in front of a client.
 import type { ReactNode } from 'react'
 import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
-import { clientMonthEntry } from '@/lib/commentary/month'
+import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
 import { monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
@@ -25,7 +25,7 @@ import { buildTopicView, NOT_READY_TEXT, servedMonths, topicPills } from '@/lib/
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import { Fallback } from '../parts/shared'
 import { BrandPage } from './brand'
-import { StaffNote } from '../design/frames'
+import { GlowMark, StaffNote } from '../design/frames'
 import { IndustryPage } from './industry'
 import { PreviewToggle, TopicPills } from './pills'
 import { UploadControl } from './upload'
@@ -94,10 +94,16 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // panel prints in the PDF).
   const clientMonths = lockedRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
   const boxRows = (id: SlBoxId) => entries.filter((e) => e.viewKey === slBoxViewKey(id))
+  // Staff's preview only (never the export, never a real client): a month clients can't open YET also counts the approved
+  // note they will get once it opens, so the box and its section are drawn and monthlyCommentary labels the note with the
+  // open day (spec 2026-12-01-preview-unopened-month-note). Everyone else: today's clientMonthEntry rule, unchanged.
+  const reportingMonthsCfg = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
+  const upcomingFor = (id: SlBoxId) => previewing && upcomingClientEntry(boxRows(id), month, clientMonths, reportingMonthsCfg, clock) !== null
   // A keyword appendix with no approved entry this month carries the newest earlier approved one (Unit G), so a client sees
   // the section and its text with no new approval.
   const approvedBoxes = new Set<SlBoxId>(
     [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS].filter((id) => clientMonthEntry(boxRows(id), month, clientMonths) !== null
+      || upcomingFor(id)
       || (isCarriedBox(id) && carriedEntry(boxRows(id), month) !== null)),
   )
 
@@ -108,7 +114,8 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
     // lands on ?sl=industry, which the month picker and the locked-month redirect keep, sees the text (#476).
     if (exporting && topic !== 'brand') return null
     return (
-      <div className={s.root}>
+      <div className={`${s.root} ${s.tight}`}>
+        {!exporting && <GlowMark />}
         {toggle && <div className={s.topics}><span className={s.spacer} />{toggle}</div>}
         <div className={s.view}><Slot text={NOT_READY_TEXT} /></div>
       </div>
@@ -123,7 +130,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // The commentary rights a box gives this viewer, as monthlyCommentary works them out (a preview and the PDF are a client).
   const boxCaps = clientView ? { canEdit: false, canApprove: false } : { canEdit: canEditCommentary(email ?? null), canApprove: canApproveCommentary(email ?? null) }
   for (const id of shown === 'brand' ? SL_BRAND_BOX_IDS : SL_INDUSTRY_BOX_IDS) {
-    if (isCarriedBox(id) && !hasOwnEntry(boxRows(id), month, { clientView, caps: boxCaps, clientMonths })) {
+    if (isCarriedBox(id) && !upcomingFor(id) && !hasOwnEntry(boxRows(id), month, { clientView, caps: boxCaps, clientMonths })) {
       const carried = carriedEntry(boxRows(id), month)
       if (carried) {
         boxes[id] = <CarriedAppendix clientSlug={clientSlug} viewKey={slBoxViewKey(id)} entry={carried} month={month} capabilities={boxCaps} labels={slBoxLabels(id)} />
@@ -131,9 +138,11 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       }
     }
     if (clientView && !approvedBoxes.has(id)) continue
-    // A preview renders each box as the client would see it: approved text only, no controls.
+    // A preview renders each box as the client would see it: approved text only, no controls. It keeps the real role so the
+    // box resolves the same month as the page, and the preview flag shows the client's entry for it (the last look fixes, D2).
     boxes[id] = await monthlyCommentary({
-      client, role: previewing ? 'CLIENT_VIEWER' : role, email: previewing ? null : (email ?? null), viewKey: slBoxViewKey(id), requestedRange: servedRange, labels: slBoxLabels(id), entries,
+      client, role, email: previewing ? null : (email ?? null), viewKey: slBoxViewKey(id), requestedRange: servedRange, labels: slBoxLabels(id), entries,
+      ...(previewing ? { preview: true } : {}),
       Panel: SlAnalysis,
     })
   }
@@ -162,7 +171,10 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   const props = { view, boxes, clientSlug, range: servedRange, caps, upload, topicName, cols, exporting, notes, sort }
   const topics = setting.industryTopic ? `Talkwalker topics: ${setting.brandTopic}, and ${setting.industryTopic}` : `Talkwalker topic: ${setting.brandTopic}`
   return (
-    <div className={s.root}>
+    // The artifact's line height (kit .tight), as the other kit tabs (my call 2026-11-26, the last look fixes).
+    <div className={`${s.root} ${s.tight}`}>
+      {/* L1, D1: Social Listening has no old look, so it always carries the glow's marker (never in the PDF). */}
+      {!exporting && <GlowMark />}
       {!exporting && (
         <div className={s.topics}>
           <TopicPills topic={shown} industry={pills.industry} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
