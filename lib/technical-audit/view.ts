@@ -79,7 +79,9 @@ function byOwner(keys: Iterable<string>, lookup: IssueLookup): Map<string, strin
   const out = new Map<string, string[]>()
   for (const k of keys) {
     const owner = resolveOverrideKey(k, lookup)
-    out.set(owner, [...(out.get(owner) ?? []), k])
+    const list = out.get(owner)
+    if (list) list.push(k)
+    else out.set(owner, [k])
   }
   return out
 }

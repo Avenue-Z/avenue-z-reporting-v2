@@ -71,7 +71,7 @@ export function PublishChecklist({ clientSlug, snapshotId, items, status }: {
 
       {confirming && (
         <div role="alert" className="mt-4 rounded-xl border border-white/10 p-4">
-          <p className="text-sm font-bold" style={{ color: WARN }}>Publish with these missing?</p>
+          <p className="text-sm font-bold" style={{ color: WARN }}>Publish with these warnings?</p>
           <ul className="mt-1 list-disc pl-5 text-sm text-text-muted">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
         </div>
       )}

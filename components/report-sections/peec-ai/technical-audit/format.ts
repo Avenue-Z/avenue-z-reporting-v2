@@ -2,10 +2,7 @@
 // client chart import the same functions.
 import type { KpiDef } from '@/lib/technical-audit/kpis'
 
-/** "2026-11-01" → "Nov 1, 2026". Snapshot and crawl dates are calendar dates, so read in UTC. */
-export function fmtDate(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-}
+export { fmtDate } from '@/lib/technical-audit/format'
 
 /** A KPI value as the page shows it; null is "—". */
 export function fmtKpi(unit: KpiDef['unit'], v: number | null): string {

@@ -1,5 +1,5 @@
 // The staff-only "Before you publish" checklist: what is still missing for one month's Technical Audit snapshot.
-import { fmtDate } from '@/components/report-sections/peec-ai/technical-audit/format'
+import { fmtDate } from './format'
 import type { TaRunStatus, TaSource } from './types'
 
 export interface ChecklistItem {
