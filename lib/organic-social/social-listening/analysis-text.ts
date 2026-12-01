@@ -53,3 +53,16 @@ export function splitAtHeadings(html: string): string[] {
 export function isKeywordAppendix(viewKey: string): boolean {
   return /:(b|i)-keywords$/.test(viewKey)
 }
+
+const lineCount = (part: string) => (part.match(/<p[\s>]/gi) ?? []).length
+
+/** Which appendix boxes flow into two columns inside themselves: a part with more than one and a half times the lines of
+ *  every other part, so the boxes balance and the appendix fits a PDF page (2026-12-01: industry's 28 keywords against 14
+ *  sources split across two pages). One part, or none, is never long. */
+export function longParts(parts: readonly string[]): boolean[] {
+  const counts = parts.map(lineCount)
+  return counts.map((n, i) => {
+    const others = counts.filter((_, j) => j !== i)
+    return others.length > 0 && n > 1.5 * Math.max(...others)
+  })
+}

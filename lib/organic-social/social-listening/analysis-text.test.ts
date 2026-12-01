@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { analysisHtmlToText, analysisTextToHtml, editorName, isKeywordAppendix, splitAtHeadings } from './analysis-text'
+import { analysisHtmlToText, analysisTextToHtml, editorName, isKeywordAppendix, longParts, splitAtHeadings } from './analysis-text'
 
 describe('analysis text', () => {
   test('lines become paragraphs, "# " lines headings, as the mockup reads them', () => {
@@ -55,5 +55,26 @@ describe('isKeywordAppendix', () => {
     expect(isKeywordAppendix('organic-social:social-listening:b-kpis')).toBe(false)
     expect(isKeywordAppendix('organic-social:social-listening:i-takeaways')).toBe(false)
     expect(isKeywordAppendix('')).toBe(false)
+  })
+})
+
+// A box much longer than its neighbours flows into two columns inside itself, so the boxes balance and the appendix fits a
+// PDF page (2026-12-01: industry's 28 keywords against 14 sources split across two pages). Made-up text only.
+describe('longParts', () => {
+  const part = (lines: number) => `<h3>H</h3>${'<p>x</p>'.repeat(lines)}`
+  test('a part with more than one and a half times the lines of every other part is long', () => {
+    expect(longParts([part(28), part(14)])).toEqual([true, false])
+    expect(longParts([part(14), part(28)])).toEqual([false, true])
+    expect(longParts([part(22), part(14)])).toEqual([true, false])
+    expect(longParts([part(30), part(14), part(10)])).toEqual([true, false, false])
+  })
+  test('parts of similar length stay one column', () => {
+    expect(longParts([part(16), part(14)])).toEqual([false, false])
+    expect(longParts([part(21), part(14)])).toEqual([false, false])
+    expect(longParts([part(14), part(14)])).toEqual([false, false])
+  })
+  test('one part, or none, is never long', () => {
+    expect(longParts([part(40)])).toEqual([false])
+    expect(longParts([])).toEqual([])
   })
 })
