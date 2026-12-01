@@ -154,7 +154,7 @@ describe('the graph analysis boxes', () => {
     getClientBySlug.mockResolvedValue(KIT)
     const { container } = await show({ viewer })
     expect(getCommentaryForViewPrefix).toHaveBeenCalledTimes(1)
-    expect(getCommentaryForViewPrefix.mock.calls[0][1]).toBe('organic-social:aeo-informed:chart:')
+    expect((getCommentaryForViewPrefix.mock.calls[0] as unknown[])[1]).toBe('organic-social:aeo-informed:chart:')
     const graphs = container.querySelector('[data-aeo-block="graphs"]') as HTMLElement
     const cards = [...graphs.querySelectorAll('h3')].map((h) => h.parentElement!)
     expect(cards).toHaveLength(3)
@@ -206,8 +206,7 @@ describe('the graph notes', () => {
     }
   })
   it('an old-look month, notes off, or no viewer: no notes and no read', async () => {
-    const { reportingMonths: _rm, ...withoutMonths } = KIT.dashSocialConfig
-    const notesOff = { ...KIT, dashSocialConfig: withoutMonths }
+    const notesOff = { ...KIT, dashSocialConfig: Object.fromEntries(Object.entries(KIT.dashSocialConfig).filter(([k]) => k !== 'reportingMonths')) }
     for (const [client, monthKey, v] of [[CLIENT, '2026-10', STAFF], [KIT, '2026-09', STAFF], [notesOff, '2026-10', STAFF], [KIT, '2026-10', undefined]] as const) {
       getChartNotes.mockClear()
       getClientBySlug.mockResolvedValue(client)

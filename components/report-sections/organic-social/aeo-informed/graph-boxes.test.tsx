@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { CommentaryEntry } from '@/lib/commentary/types'
+import type { CommentaryViewKey } from '@/lib/commentary/views'
 import { firstOf, lastOf } from '@/lib/organic-social/reporting-months'
 import { ExportModeProvider } from '@/components/export/export-mode'
 
@@ -23,12 +24,12 @@ import { ChartBoxCell } from '../design/chart-box'
 
 const CLIENT = { id: 'c1', slug: 'acme', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' }, designFrom: '2026-10' } }
 const OCT = 'custom:2026-10-01,2026-10-31'
-const entry = (id: string, key: string, status: 'approved' | 'draft', updatedAt: string): CommentaryEntry => ({
+const entry = (id: string, key: CommentaryViewKey, status: 'approved' | 'draft', updatedAt: string): CommentaryEntry => ({
   id, viewKey: key, bodyHtml: `<p>${id} text</p>`, periodStart: firstOf('2026-10'), periodEnd: lastOf('2026-10'), status,
   updatedBy: 'a@avenuez.com', updatedAt, approvedBy: status === 'approved' ? 'a@avenuez.com' : null,
   approvedAt: status === 'approved' ? updatedAt : null, deletedAt: null, deletedBy: null,
 })
-const YTD_LI = 'organic-social:aeo-informed:chart:ytd:citations-linkedin'
+const YTD_LI: CommentaryViewKey = 'organic-social:aeo-informed:chart:ytd:citations-linkedin'
 const STAFF = { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com', preview: false, exporting: false }
 const boxes = (o: Partial<Parameters<typeof aeoGraphBoxes>[0]> = {}) =>
   aeoGraphBoxes({ client: CLIENT, slug: 'acme', viewer: STAFF, servedRange: OCT, range: 'ytd', graphs: ['used_as_source_all', 'citations_linkedin'], ...o })
