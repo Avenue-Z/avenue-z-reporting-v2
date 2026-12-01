@@ -172,12 +172,57 @@ describe('paging, search and sort', () => {
   })
 })
 
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.4): at most 50 rows after search and sort, and a sort shows that
+// column's own best 50, so a row strong on one metric but low in the table's order is still reachable.
+describe('the top 50', () => {
+  // 120 gap rows: the table's order is by rank; ranks 71 to 120 are the most cited (rank 120 most of all); only ranks 10 (4) and 90 (1.2) have a position.
+  const many = Array.from({ length: 120 }, (_, i) => gap(i, { totalCitations: i >= 70 ? i : 0, citationPosition: i === 89 ? 1.2 : i === 9 ? 4 : null }))
+  it('no sort: the first 50 by rank, 14 a page, and the pager names the full count', () => {
+    render(<AeoTable kind="gaps" rows={many} brands={BRANDS} showChange={false} />)
+    expect(screen.getByText('Showing 1 to 14 of 50 (top 50 of 120)')).toBeTruthy()
+    expect(rows()[0].textContent).toContain('Thread 0')
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('Showing 43 to 50 of 50 (top 50 of 120)')).toBeTruthy()
+  })
+  it('sorting a column shows that column\'s best 50, even rows past rank 50', () => {
+    render(<AeoTable kind="gaps" rows={many} brands={BRANDS} showChange={false} />)
+    fireEvent.click(screen.getByRole('button', { name: /Total citations/ }))
+    const cites = () => rows().map((r) => within(r).getByTestId('aeo-citations').textContent)
+    expect(cites().slice(0, 3)).toEqual(['119', '118', '117'])
+    expect(screen.getByText('Showing 1 to 14 of 50 (top 50 of 120)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Total citations/ }))
+    expect(cites().slice(0, 2)).toEqual(['70', '71']) // the same 50, lowest first
+  })
+  it('citation position sorts best first on the first click (1 is best), missing positions last', () => {
+    render(<AeoTable kind="gaps" rows={many} brands={BRANDS} showChange={false} />)
+    fireEvent.click(screen.getByRole('button', { name: /Citation position/ }))
+    expect(within(rows()[0]).getByTestId('aeo-position').textContent).toBe('1.2')
+    expect(rows()[0].textContent).toContain('Thread 89')
+  })
+  it('the server\'s full count is shown when it sent fewer rows than the table had', () => {
+    render(<AeoTable kind="gaps" rows={many.slice(0, 60)} total={932} brands={BRANDS} showChange={false} />)
+    expect(screen.getByText('Showing 1 to 14 of 50 (top 50 of 932)')).toBeTruthy()
+  })
+  it('a search finds matches among the rows sent, at most 50, without the full count', () => {
+    render(<AeoTable kind="gaps" rows={many} brands={BRANDS} showChange={false} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'thread 1' } }) // Thread 1, 10 to 19, 100 to 119: 31
+    expect(screen.getByText('Showing 1 to 14 of 31')).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'r/x' } }) // every row
+    expect(screen.getByText('Showing 1 to 14 of 50')).toBeTruthy()
+  })
+  it('a table of 50 or fewer shows every row and no full count', () => {
+    render(<AeoTable kind="gaps" rows={many.slice(0, 50)} brands={BRANDS} showChange={false} />)
+    expect(screen.getByText('Showing 1 to 14 of 50')).toBeTruthy()
+  })
+})
+
 describe('the PDF export (Review Focus 4)', () => {
   it('prints the first page and says how many there are, with no search box and no pager buttons', () => {
     const many = Array.from({ length: 987 }, (_, i) => social(i))
     render(<ExportModeProvider><AeoTable kind="socials" rows={many} brands={BRANDS} showChange={false} /></ExportModeProvider>)
     expect(rows()).toHaveLength(14)
-    expect(screen.getByText('Showing 1 to 14 of 987')).toBeTruthy()
+    // Feedback 2026-12-01: at most the top 50, and the pager says how many there were.
+    expect(screen.getByText('Showing 1 to 14 of 50 (top 50 of 987)')).toBeTruthy()
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /page/ })).toBeNull()
   })

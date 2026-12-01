@@ -8,6 +8,7 @@ import { requestClock } from '@/lib/organic-social/locked-range'
 import { aeoSettingProblem, logMalformedAeoSetting, parseAeoInformedSetting } from '@/lib/organic-social/aeo-tab/setting'
 import { aeoWindow, type AeoRange, type AeoWindow } from '@/lib/organic-social/aeo-tab/params'
 import { getAeoTabData } from '@/lib/organic-social/aeo-tab/data'
+import { SORT_KEYS, capRows } from '@/lib/organic-social/aeo-tab/top-rows'
 import { kitActive } from '@/lib/organic-social/design-from'
 import { NoData } from '../no-data'
 import { Fallback } from '../parts/shared'
@@ -84,7 +85,9 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   if (data.kind === 'no-chats') return <div className="space-y-6">{glow}{controls}<NoData message={NO_DATA_FOR_WINDOW} /></div>
   if (data.kind === 'error') return <div className="space-y-6">{glow}{controls}<Fallback kind={data.reason} timeoutText={TIMEOUT_TEXT} /></div>
 
-  // A locked and a live result render the same way, as the Dash tabs do.
+  // A locked and a live result render the same way, as the Dash tabs do. Each table gets only the rows some top 50 needs, cut here on the
+  // server so the browser never receives the rest (feedback 2026-12-01, top-rows.ts); the tiles and Citation share were computed over the
+  // whole pull by the adapter, so the cut never changes them.
   const r = data.result
   const showChange = w.previousDays !== null
   const brands = r.meta.brands
@@ -100,15 +103,15 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
       </section>
       <section data-aeo-block="own" data-export-block="">
         <Heading title={ownTableTitle(r.meta.ownBrandName)} />
-        <AeoTable kind="socials" rows={r.socialsOwn} brands={brands} showChange={showChange} />
+        <AeoTable kind="socials" rows={capRows(r.socialsOwn, SORT_KEYS.socials)} total={r.socialsOwn.length} brands={brands} showChange={showChange} />
       </section>
       <section data-aeo-block="competitor" data-export-block="">
         <Heading title={COMPETITOR_TABLE_TITLE} line={COMPETITOR_LINE} />
-        <AeoTable kind="socials" rows={r.socialsCompetitor} brands={brands} showChange={showChange} />
+        <AeoTable kind="socials" rows={capRows(r.socialsCompetitor, SORT_KEYS.socials)} total={r.socialsCompetitor.length} brands={brands} showChange={showChange} />
       </section>
       <section data-aeo-block="gaps" data-export-block="">
         <Heading title={URL_GAPS_TITLE} line={URL_GAPS_LINE} right={<AeoMinControl value={aeoMin} />} />
-        <AeoTable kind="gaps" rows={r.urlGaps} brands={brands} showChange={showChange} />
+        <AeoTable kind="gaps" rows={capRows(r.urlGaps, SORT_KEYS.gaps)} total={r.urlGaps.length} brands={brands} showChange={showChange} />
       </section>
     </div>
   )

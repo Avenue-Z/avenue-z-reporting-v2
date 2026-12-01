@@ -37,7 +37,9 @@ export const URL_GAPS_TITLE = 'URL Gaps'
 export const URL_GAPS_LINE = 'Sources that mention competitors and not you.'
 export const TABLE_EMPTY = 'No URLs in this window.'
 export const SEARCH_PLACEHOLDER = 'Search URLs'
-export const pagerLabel = (a: number, b: number, n: number) => `Showing ${a} to ${b} of ${n}`
+/** "Showing 1 to 14 of 50", and "(top 50 of 932)" after it when the table had more rows than it shows (feedback 2026-12-01). */
+export const pagerLabel = (a: number, b: number, n: number, top?: { cap: number; total: number }) =>
+  `Showing ${a} to ${b} of ${n}${top ? ` (top ${top.cap} of ${top.total.toLocaleString('en-US')})` : ''}`
 
 export const COLUMN = {
   rank: '#', url: 'URL', urlType: 'URL type', domainType: 'Domain type', mentions: 'Mentions', citationShare: 'Citation share', citationPosition: 'Citation position',

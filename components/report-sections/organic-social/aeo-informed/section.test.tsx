@@ -94,6 +94,36 @@ describe('what it shows', () => {
   })
 })
 
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.4): the server sends each table only the rows some top 50 needs.
+describe('the top 50', () => {
+  const big = (): AeoTabResult => {
+    const g = RESULT.urlGaps[0]
+    // 120 identical rows but for rank and URL, so every column's best 50 is the first 50 by rank and the union is exactly ranks 1 to 50.
+    return { ...RESULT, urlGaps: Array.from({ length: 120 }, (_, i) => ({ ...g, rank: i + 1, url: `https://www.reddit.com/r/test/row-${i + 1}`, title: `Row ${i + 1}` })) }
+  }
+  it('URL Gaps receives only the rows a top 50 needs, and the pager names the full count', async () => {
+    getAeoTabData.mockResolvedValue({ kind: 'ok', result: big(), locked: false })
+    const { container } = await show()
+    const gaps = container.querySelector('[data-aeo-block="gaps"]') as HTMLElement
+    expect(gaps.textContent).toContain('Showing 1 to 14 of 50 (top 50 of 120)')
+    const box = gaps.querySelector('input[type="search"]') as HTMLInputElement
+    const { fireEvent } = await import('@testing-library/react')
+    fireEvent.change(box, { target: { value: 'row-51' } })
+    expect(gaps.querySelectorAll('[data-testid="aeo-row"]')).toHaveLength(0) // never sent
+    fireEvent.change(box, { target: { value: 'row-50' } })
+    expect(gaps.querySelectorAll('[data-testid="aeo-row"]')).toHaveLength(1)
+  })
+  it('the tiles and the read are untouched by the cap', async () => {
+    getAeoTabData.mockResolvedValue({ kind: 'ok', result: big(), locked: false })
+    const ids = (h: string) => h.replace(/_r_[0-9a-z]+_|«[^»]*»|:r[0-9a-z]+:/g, 'ID')
+    const capped = ids((await show()).container.querySelector('[data-aeo-block="tiles"]')!.innerHTML)
+    getAeoTabData.mockResolvedValue({ kind: 'ok', result: RESULT, locked: false })
+    const plain = (await show()).container.querySelectorAll('[data-aeo-block="tiles"]')
+    expect(capped).toBe(ids(plain[plain.length - 1].innerHTML))
+    for (const call of getAeoTabData.mock.calls) expect(call).toEqual(getAeoTabData.mock.calls[0])
+  })
+})
+
 describe('when there is nothing to show', () => {
   it('the first day of a month: the day-1 line, and no read', async () => {
     clock.value = { today: '2026-11-01', lastCompleteUtcDay: '2026-10-31', liveDayInProgress: false }

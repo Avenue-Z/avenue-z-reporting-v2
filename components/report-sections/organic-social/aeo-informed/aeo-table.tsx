@@ -5,17 +5,21 @@
 // Citation position before them. 14 rows a page, as the outline's screenshots, with search (URL, title, channel) and sortable number
 // columns. Mentions is one dot per brand in Peec's color for it (grey for a brand with none), own brand first. In the PDF export: the page
 // the table opens on, with its count, and no search or buttons.
+// At most the top 50 (feedback 2026-12-01; spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.4): with no sort, the first 50 by rank; with a
+// column sorted, that column's best 50 (top-rows.ts), so a row strong on one metric is reachable however low it sits. A column's first
+// click is its best direction (Citation position lowest first). The server sends only the rows some top 50 needs, with the full `total`.
 import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { CHART_COLORS } from '@/lib/constants'
 import { useExportMode } from '@/components/export/export-mode'
 import type { GapRow, SocialsRow } from '@/lib/organic-social/aeo-informed/tables'
+import { SORT_KEYS, TABLE_CAP, topBy, type SortKey } from '@/lib/organic-social/aeo-tab/top-rows'
 import { COLUMN, EMPTY_MARK, MENTIONED, SEARCH_PLACEHOLDER, TABLE_EMPTY, aeoPct, mentionedColumn, pagerLabel } from './copy'
 
 export const PAGE_SIZE = 14
 type Brand = { id: string; name: string; color: string | null; isOwn: boolean }
 type Row = SocialsRow | GapRow
-type SortKey = 'retrievals' | 'totalCitations' | 'citationRate' | 'citationShare' | 'citationPosition'
+const firstDir = (key: SortKey): 'desc' | 'asc' => (key === 'citationPosition' ? 'asc' : 'desc')
 
 const isGap = (r: Row): r is GapRow => 'citationShare' in r
 /** Only an http or https URL becomes a link; anything else is shown as text. */
@@ -57,7 +61,11 @@ function Mentions({ row, brands, wrap }: { row: Row; brands: Brand[]; wrap: bool
   )
 }
 
-export function AeoTable({ kind, rows, brands, showChange }: { kind: 'socials' | 'gaps'; rows: Row[]; brands: Brand[]; showChange: boolean }) {
+export function AeoTable({ kind, rows, total, brands, showChange }: {
+  kind: 'socials' | 'gaps'; rows: Row[]; brands: Brand[]; showChange: boolean
+  /** How many rows the table had before the server cut it to the rows a top 50 needs (section.tsx). Absent: rows.length. */
+  total?: number
+}) {
   const exportMode = useExportMode()
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: 'desc' | 'asc' } | null>(null)
@@ -66,10 +74,11 @@ export function AeoTable({ kind, rows, brands, showChange }: { kind: 'socials' |
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     const found = q ? rows.filter((r) => [r.url, r.title ?? '', r.channelTitle ?? ''].some((s) => s.toLowerCase().includes(q))) : rows
-    if (!sort) return found
+    if (!sort) return found.slice(0, TABLE_CAP)
     const val = (r: Row) => (r as unknown as Record<SortKey, number | null>)[sort.key]
-    // A missing value (no rate, no position) sorts last whichever way; ties keep the table's own order.
-    return [...found].sort((a, b) => {
+    // That column's best 50, then in the chosen direction. A missing value (no rate, no position) sorts last whichever way; ties keep the
+    // table's own order.
+    return topBy(found, sort.key, TABLE_CAP).sort((a, b) => {
       const x = val(a), y = val(b)
       if (x === null || y === null) return x === y ? a.rank - b.rank : x === null ? 1 : -1
       return (sort.dir === 'desc' ? y - x : x - y) || a.rank - b.rank
@@ -84,12 +93,12 @@ export function AeoTable({ kind, rows, brands, showChange }: { kind: 'socials' |
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const current = exportMode ? 0 : Math.min(page, pages - 1)
   const slice = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
-  const toggle = (key: SortKey) => { setSort((s) => (s?.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' })); setPage(0) }
+  const toggle = (key: SortKey) => { setSort((s) => (s?.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: firstDir(key) })); setPage(0) }
+  const all = total ?? rows.length
+  // The full count only when nothing is searched and the table had more than it shows.
+  const top = !query.trim() && all > TABLE_CAP ? { cap: TABLE_CAP, total: all } : undefined
 
-  const numberCols: { key: SortKey; label: string }[] = [
-    ...(kind === 'gaps' ? [{ key: 'citationShare' as const, label: COLUMN.citationShare }, { key: 'citationPosition' as const, label: COLUMN.citationPosition }] : []),
-    { key: 'retrievals', label: COLUMN.retrievals }, { key: 'totalCitations', label: COLUMN.totalCitations }, { key: 'citationRate', label: COLUMN.citationRate },
-  ]
+  const numberCols: { key: SortKey; label: string }[] = SORT_KEYS[kind].map((key) => ({ key, label: COLUMN[key] }))
   const head = (c: { key: SortKey; label: string }) => (
     <th key={c.key} scope="col" className={`${cell} text-right`} aria-sort={sort?.key === c.key ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}>
       {exportMode ? c.label : (
@@ -159,7 +168,7 @@ export function AeoTable({ kind, rows, brands, showChange }: { kind: 'socials' |
       )}
       {shown.length > 0 && (
         <div className="flex items-center justify-between text-xs text-text-muted">
-          <span>{pagerLabel(current * PAGE_SIZE + 1, current * PAGE_SIZE + slice.length, shown.length)}</span>
+          <span>{pagerLabel(current * PAGE_SIZE + 1, current * PAGE_SIZE + slice.length, shown.length, top)}</span>
           {!exportMode && pages > 1 && (
             <span className="flex gap-2">
               <button type="button" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)} className="rounded border border-white/10 px-2 py-1 disabled:opacity-40">Previous</button>
