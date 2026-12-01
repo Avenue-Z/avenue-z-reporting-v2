@@ -108,15 +108,30 @@ describe('chartBoxesFor', () => {
     expect(boxes.followers!.clientHas).toBe(false)
   })
 
-  test('preview as client: on a month the client cannot open yet, nothing; on an open month, read-only, its entry only', async () => {
+  test('preview as client: on the live month, the approved note labelled with the open day (PDF none); on an open month, read-only, its entry only', async () => {
     db.rows = [entry('nov', IG_F, '2026-11', 'approved'), entry('ok', IG_F, '2026-10', 'approved'), entry('draft', IG_F, '2026-10', 'draft')]
     const preview = { role: 'CLIENT_VIEWER', chartBoxes: { role: STAFF.role, email: null, preview: true } }
-    expect(await chartBoxesFor(ctx({ ...preview, dateRange: NOV }), ['followers'])).toEqual({})
+    // Spec 2026-12-01-preview-unopened-month-note (this pin was "nothing" before it).
+    const live = await chartBoxesFor(ctx({ ...preview, dateRange: NOV }), ['followers'])
+    expect(props(live.followers!.node).entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+    expect(live.followers!.clientHas).toBe(false)
     const open = await chartBoxesFor(ctx({ ...preview, dateRange: OCT }), ['followers'])
     const p = props(open.followers!.node)
     expect((p.entries as CommentaryEntry[]).map((x) => x.id)).toEqual(['ok'])
     expect(p.capabilities).toEqual({ canEdit: false, canApprove: false })
     expect(p.history).toEqual([])
+  })
+
+  test('preview as client on a finished month clients open on Dec 14: the note with the label; the PDF cell stays hidden', async () => {
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'))
+    db.rows = [entry('nov', IG_F, '2026-11', 'approved'), entry('draft', IG_F, '2026-11', 'draft')]
+    const preview = { role: 'CLIENT_VIEWER', chartBoxes: { role: STAFF.role, email: null, preview: true } }
+    const boxes = await chartBoxesFor(ctx({ ...preview, dateRange: NOV }), ['followers'])
+    const p = props(boxes.followers!.node)
+    expect(p.entryNotes).toEqual({ nov: 'Approved, clients see this from Dec 14' })
+    expect((p.entries as CommentaryEntry[]).map((x) => x.id)).toEqual(['nov'])
+    expect(p.clientEntryId).toBeNull()
+    expect(boxes.followers!.clientHas).toBe(false)
   })
 
   test('a kind with no box on that tab is skipped (Overview has no follower graph box)', async () => {
