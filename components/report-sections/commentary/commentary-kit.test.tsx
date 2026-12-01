@@ -187,3 +187,21 @@ describe('with look="kit", 40px below the box', () => {
     expect(empty.classList.contains('mb-8')).toBe(false)
   })
 })
+
+// Spec 2026-12-01-preview-unopened-month-note: staff's preview of a month clients can't open yet hands the panel the
+// approved note read-only with a label in entryNotes. The panel already draws entryNotes in its read-only view; pinned here.
+describe('read-only, with a note label (staff preview of a month not open yet)', () => {
+  for (const look of [undefined, 'kit' as const]) {
+    test(`look=${look ?? 'none'}: the text and the label, no controls; the PDF prints nothing (client entry none)`, () => {
+      const props = {
+        clientSlug: 'acme', viewKey: 'organic-social:instagram' as const, entries: [APPROVED], initialId: APPROVED.id, clientEntryId: null,
+        capabilities: { canEdit: false, canApprove: false }, history: [], labels: RECOMMENDATIONS_LABELS,
+        entryNotes: { [APPROVED.id]: 'Approved, clients see this from Dec 14' }, ...(look ? { look } : {}),
+      }
+      const live = draw(<CommentaryPanel {...props} />)
+      expect(live.textContent).toContain('Approved, clients see this from Dec 14')
+      expect([...live.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter((t) => t && !/^[▸▾]/.test(t))).toEqual([])
+      expect(draw(<CommentaryPanel {...props} />, true).innerHTML).toBe('')
+    })
+  }
+})
