@@ -2,11 +2,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { render, screen } from '@testing-library/react'
 import type { AeoTabResult } from '@/lib/organic-social/aeo-tab/load'
 
-const { getClientBySlug, getAeoTabData, clock } = vi.hoisted(() => ({
-  getClientBySlug: vi.fn(), getAeoTabData: vi.fn(),
+const { getClientBySlug, getAeoTabData, getCommentaryForViewPrefix, clock } = vi.hoisted(() => ({
+  getClientBySlug: vi.fn(), getAeoTabData: vi.fn(), getCommentaryForViewPrefix: vi.fn(async () => [] as unknown[]),
   clock: { value: { today: '2026-11-12', lastCompleteUtcDay: '2026-11-11', liveDayInProgress: false } },
 }))
-vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug }))
+vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getCommentaryForViewPrefix }))
 vi.mock('@/lib/organic-social/aeo-tab/data', () => ({ getAeoTabData }))
 vi.mock('@/lib/organic-social/locked-range', async (orig) => ({ ...(await orig<object>()), requestClock: () => clock.value }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/x', useSearchParams: () => new URLSearchParams() }))
@@ -139,6 +139,33 @@ describe('hideFourthGraph (feedback 2026-12-01)', () => {
     // new field differs (and the raw config carrying it, of which the read uses reportingMonths alone).
     const key = (a: typeof before) => ({ projectId: a.projectId, window: a.window, asOf: a.asOf, min: a.min, range: a.range, today: a.today, deadlineMs: a.deadlineMs, selector: a.setting.selector, fourthGraph: a.setting.fourthGraph, allTimeFrom: a.setting.allTimeFrom })
     expect(key(after)).toEqual(key(before))
+  })
+})
+
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): an analysis box under each drawn graph, kit months only.
+describe('the graph analysis boxes', () => {
+  const KIT = { ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, designFrom: '2026-10', reportingMonths: { firstMonth: '2026-08' }, aeoInformedSocial: { ...CLIENT.dashSocialConfig.aeoInformedSocial, design: 'kit', hideFourthGraph: true } } }
+  const viewer = { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com', preview: false, exporting: false }
+  beforeEach(() => getCommentaryForViewPrefix.mockClear())
+  it('a kit month: one read by the tab\'s prefix, and a box cell right under each of the three drawn graphs', async () => {
+    getClientBySlug.mockResolvedValue(KIT)
+    const { container } = await show({ viewer })
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledTimes(1)
+    expect(getCommentaryForViewPrefix.mock.calls[0][1]).toBe('organic-social:aeo-informed:chart:')
+    const graphs = container.querySelector('[data-aeo-block="graphs"]') as HTMLElement
+    const cards = [...graphs.querySelectorAll('h3')].map((h) => h.parentElement!)
+    expect(cards).toHaveLength(3)
+    for (const card of cards) expect(card.nextElementSibling?.textContent).toContain('Add analysis')
+  })
+  it('an old-look month (no design kit, or before designFrom), or no viewer: no box and no read', async () => {
+    for (const [client, monthKey, v] of [[CLIENT, '2026-10', viewer], [KIT, '2026-09', viewer], [KIT, '2026-10', undefined]] as const) {
+      getCommentaryForViewPrefix.mockClear()
+      getClientBySlug.mockResolvedValue(client)
+      const { container, unmount } = await show({ monthKey, ...(v ? { viewer: v } : {}) })
+      expect(getCommentaryForViewPrefix).not.toHaveBeenCalled()
+      expect(container.textContent).not.toMatch(/add analysis/i)
+      unmount()
+    }
   })
 })
 

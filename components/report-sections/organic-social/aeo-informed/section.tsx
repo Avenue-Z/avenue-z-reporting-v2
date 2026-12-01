@@ -19,6 +19,10 @@ import { AeoTiles } from './tiles'
 import { AeoTable } from './aeo-table'
 import kit from '../design/kit.module.css'
 import { GlowMark } from '../design/frames'
+import { ChartBoxCell } from '../design/chart-box'
+import { aeoGraphBoxes } from './graph-boxes'
+import type { GraphId } from '@/lib/organic-social/aeo-informed/graphs'
+import type { ReactNode } from 'react'
 import {
   COMPETITOR_LINE, COMPETITOR_TABLE_TITLE, NO_DATA_FOR_WINDOW, TIMEOUT_TEXT, URL_GAPS_LINE, URL_GAPS_TITLE, notStartedText, ownTableTitle, periodLine,
 } from './copy'
@@ -102,12 +106,23 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   const hideFourth = setting.hideFourthGraph === true
   const drawn = new Set(drawnGraphIds(setting.fourthGraph, hideFourth))
   const graphPoints = r.graphs.filter((p) => drawn.has(p.graphId))
+  // The analysis box under each drawn graph (feedback 2026-12-01, spec section 4.5): kit months only, the rule every Organic Social box
+  // follows (November forward), and only with a viewer. Keyed by the range on screen.
+  const below: Partial<Record<GraphId, ReactNode>> = {}
+  if (kitLook && viewer) {
+    const boxes = await aeoGraphBoxes({ client, slug: clientSlug, viewer, servedRange, range: aeo, graphs: [...drawn] })
+    for (const id of drawn) {
+      const box = boxes[id]
+      if (box) below[id] = <ChartBoxCell box={box} />
+    }
+  }
   return (
     <div className={kitLook ? `${kit.root} space-y-10` : 'space-y-8'}>
       {glow}
       {controls}
       <section data-aeo-block="graphs" data-export-block="">
-        <AeoGraphs graphs={graphPoints} fourthGraph={setting.fourthGraph} {...(hideFourth ? { hideFourth } : {})} {...(kitLook ? { look: 'kit' as const } : {})} />
+        <AeoGraphs graphs={graphPoints} fourthGraph={setting.fourthGraph} {...(hideFourth ? { hideFourth } : {})} {...(kitLook ? { look: 'kit' as const } : {})}
+          {...(Object.keys(below).length ? { below } : {})} />
       </section>
       <section data-aeo-block="tiles" data-export-block="">
         <AeoTiles totals={r.totals} previousDays={w.previousDays} {...(kitLook ? { kit: true } : {})} />
