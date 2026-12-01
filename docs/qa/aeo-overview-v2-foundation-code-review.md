@@ -224,7 +224,7 @@ Fix range `143a57e0..d10fa5af` on `feat/aeo-overview-v2-foundation`. `origin/dev
 | # | Sev | Status | Location | Finding | Fix |
 |---|---|---|---|---|---|
 | 15 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/layout.ts:14` | Nothing fails if `resolveAeoOverviewLayout` ignores the client's `reportSectionConfig['peec-ai']`, the only way the staging recipe turns v2 on. | `8c3993a9`: `v2/layout.test.ts`, override pins a mapped part → v2; none or unmapped → v1. |
-| 16 | ○ | CONFIRMED | `components/report-sections/profound-ai/brand-rankings-table.tsx:23` | Nothing fails if the Profound brand table ignores `showDeltas` (the Peec brand and Profound domain tables are covered). | `8c3993a9`: case in `parts/v1-compare.test.tsx`, no change figures with `showDeltas={false}`. |
+| 16 | ○ | CONFIRMED | `components/report-sections/profound-ai/brand-rankings-table.tsx:23` | Nothing fails if the Profound brand table ignores `showDeltas` (the Peec brand and Profound domain tables are covered). | `8c3993a9`: case in `parts/v1-compare.test.tsx`, no change figures with `showDeltas={false}`. Only partly closed there: it checked visibility and share of voice but not position (Thomas, round 3: position alone ignoring the switch passed 6,434 of 6,434). Closed in `84ad957b`: the case also asserts the position changes (`-0.6`, `+0.4`) on and off, and fails with that bug planted. |
 
 Both new tests fail with their bug planted and pass without it; the full suite is 497 files / 6,434 tests at `8c3993a9`.
 
