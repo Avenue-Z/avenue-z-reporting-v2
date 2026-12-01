@@ -236,7 +236,6 @@ describe('setIssueOverride', () => {
   })
   test.each([
     ['an empty issue key', { issueKey: '' }],
-    ['an over-long issue key', { issueKey: 'k'.repeat(2_001) }],
     ['an issue key that is not a string', { issueKey: 5 }],
     ['a snapshot id that is not a uuid', { snapshotId: "x'; drop" }],
     ['a missing snapshot id', { snapshotId: undefined }],
@@ -249,9 +248,9 @@ describe('setIssueOverride', () => {
     expect(rowOverrideKeys).not.toHaveBeenCalled()
     expect(setOverride).not.toHaveBeenCalled()
   })
-  test('a 2,000-character issue key is looked up', async () => {
-    await setIssueOverride({ ...row, issueKey: 'k'.repeat(2_000), note: 'n' })
-    expect(rowOverrideKeys).toHaveBeenCalledWith('client-1', SNAP, 'k'.repeat(2_000))
+  test('a long issue key is looked up, not refused (native names are unbounded)', async () => {
+    await setIssueOverride({ ...row, issueKey: `sf:${'k'.repeat(2_500)}`, note: 'n' })
+    expect(rowOverrideKeys).toHaveBeenCalledWith('client-1', SNAP, `sf:${'k'.repeat(2_500)}`)
   })
   test('no such row (or another client\'s snapshot) is refused and writes nothing', async () => {
     vi.mocked(rowOverrideKeys).mockResolvedValue(null)
@@ -284,7 +283,6 @@ describe('setIssueHidden', () => {
   })
   test.each([
     ['an empty issue key', { issueKey: '' }],
-    ['an over-long issue key', { issueKey: 'k'.repeat(2_001) }],
     ['an issue key that is not a string', { issueKey: ['foo'] }],
     ['a snapshot id that is not a uuid', { snapshotId: 'nope' }],
     ['a hidden that is not a boolean', { hidden: 'yes' }],

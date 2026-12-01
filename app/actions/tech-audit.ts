@@ -22,9 +22,6 @@ const FORBIDDEN = fail('forbidden')
 const SAVE_FAILED = fail('Could not save. Try again.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTE_MAX = 280
-/** A sanity bound on the row key the browser sends. It is only compared against the rows the server builds, so it is
- *  generous: a key can be a `source:native` name taken from a tool's export. */
-const ISSUE_KEY_MAX = 2_000
 const SLOTS = ['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const
 type Slot = (typeof SLOTS)[number]
 
@@ -43,7 +40,9 @@ function field(form: FormData, name: string): string | null {
 
 const asSlug = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
 const asSnapshotId = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v : null)
-const asIssueKey = (v: unknown) => (typeof v === 'string' && v && v.length <= ISSUE_KEY_MAX ? v : null)
+// No length cap: an unmapped row's key is `source:<native name>`, which is unbounded text. The key is only compared
+// against the rows the server builds, and Next's server-action body limit bounds its size.
+const asIssueKey = (v: unknown) => (typeof v === 'string' && v ? v : null)
 
 function revalidateReports() {
   revalidatePath('/dashboard/[clientSlug]/reports', 'page')
@@ -194,6 +193,7 @@ export async function setIssueOverride(
   if (note != null && typeof note !== 'string') return fail('invalid note')
 
   const patch: { hidden?: boolean; note?: string | null } = {}
+  // A `hidden` patch here writes only overrideKey, not the row's other keys; to hide a row use setIssueHidden (the UI does).
   if (hidden !== undefined) patch.hidden = hidden
   if (note !== undefined) {
     const trimmed = note === null ? '' : note.trim()

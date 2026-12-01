@@ -102,9 +102,9 @@ describe('Thomas round 2: the server builds the keys, so no map size or name len
     expect(await clientKeys('2026-11-01')).toEqual(['k', 'sf:Other'])
   })
 
-  test('a map name over 300 characters, and an unmapped row whose key is over 300, can both be hidden', async () => {
+  test('a map name over 300 characters, and an unmapped row whose native name is 2,500 characters, can both be hidden', async () => {
     const long = `Very long Screaming Frog issue name ${'x'.repeat(400)}`
-    const longer = `Unmapped issue ${'y'.repeat(500)}`
+    const longer = 'y'.repeat(2_500)
     h.issueMap = new Map([[`sf:${long}`, { key: 'k', name: 'K' }]])
     const id = await snapshot('2026-11-01', [sf(long), sf(longer), sf('Other')])
     expect(await hide(id, 'k')).toEqual({ ok: true })
