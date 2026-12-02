@@ -12,6 +12,20 @@
    the first row only. */
 .pair > .item { display: grid; grid-row: span 2; grid-template-rows: subgrid; gap: 12px; }
 
+/* Two cards joined into one frame (SlJoinedCards: Industry's Share of sentiment and Sentiment breakdown, Thomas 2026-12-02):
+   side by side with no gap, the inner corners squared and one divider line between them, so they read as one unit with
+   two boxes. Each card is a column so its body can fill the shared row height. On a narrow screen the right card sits
+   under the left and the divider runs across. */
+.joined { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; }
+.joined > * { display: flex; flex-direction: column; }
+.joined > :first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: none; }
+.joined > :last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid var(--border); }
+@media (max-width: 900px) {
+  .joined { grid-template-columns: 1fr; }
+  .joined > :first-child { border-radius: var(--r-lg) var(--r-lg) 0 0; border-right: 1px solid var(--border-soft); border-bottom: none; }
+  .joined > :last-child { border-radius: 0 0 var(--r-lg) var(--r-lg); border-left: 1px solid var(--border-soft); border-top: 1px solid var(--border); }
+}
+
 /* The cell an analysis box sits in under its card: a column, so an empty box's "+ Add analysis" keeps its own width and
    a written box fills the row, in a plain stack and in a .pair row alike. */
 .box { display: flex; flex-direction: column; min-width: 0; }
