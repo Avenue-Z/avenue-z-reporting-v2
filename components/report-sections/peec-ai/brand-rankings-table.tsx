@@ -19,9 +19,9 @@ function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   )
 }
 
-export function BrandRankingsTable({ rankings }: { rankings: BrandRanking[] }) {
+// showDeltas: the AEO Overview v2 Show deltas switch (PR 532 review, finding 3); on by default, as before.
+export function BrandRankingsTable({ rankings, showDeltas = true }: { rankings: BrandRanking[]; showDeltas?: boolean }) {
   const brands = rankings
-  const showDeltas = true
 
   const columns: SortableColumn<BrandRanking>[] = [
     {

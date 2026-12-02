@@ -170,10 +170,11 @@ export type TrackedPrompt = {
    *  current period. Used to apply the active model filter on the
    *  Winners/Losers compute before sorting. */
   positionByModel: Partial<Record<AEOModel, number>>
-  /** FB-023: per-model average rank position in the IMMEDIATELY-PRECEDING
-   *  period of equal length. Empty when this prompt was not tracked at
-   *  all in the prior period. Used for delta vs prior period in
-   *  Biggest Winners / Biggest Losers. */
+  /** FB-023: per-model average rank position in the comparison window: the
+   *  previous period of equal length by default, or the same period last
+   *  year when the fetcher's `compareMode` is 'previous_year'. Empty when
+   *  this prompt was not tracked at all in that window. Used for the rank
+   *  delta in Biggest Winners / Biggest Losers. */
   priorPositionByModel: Partial<Record<AEOModel, number>>
   group: string
   topicSource: TopicSource

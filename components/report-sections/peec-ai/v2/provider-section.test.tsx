@@ -26,11 +26,12 @@ vi.mock('@/lib/peec/url-citations', async (importOriginal) => ({
 }))
 
 import { ProviderSection } from '../index'
+import { ExportModeProvider } from '@/components/export/export-mode'
 
 const TITLE = 'How visible is the brand across AI answer engines?'
 
-function renderSection(compare: 'previous_period' | 'previous_year' | 'none') {
-  return render(
+function renderSection(compare: 'previous_period' | 'previous_year' | 'none', showDeltas = true, exporting = false) {
+  const section = (
     <TooltipProvider>
       <ProviderSection
         data={FIXTURE_PEEC_CTX.data}
@@ -40,10 +41,11 @@ function renderSection(compare: 'previous_period' | 'previous_year' | 'none') {
         override={undefined}
         audience="internal"
         compare={compare}
-        showDeltas
+        showDeltas={showDeltas}
       />
-    </TooltipProvider>,
+    </TooltipProvider>
   )
+  return render(exporting ? <ExportModeProvider>{section}</ExportModeProvider> : section)
 }
 
 beforeEach(() => {
@@ -74,6 +76,34 @@ describe('ProviderSection', () => {
     const { container } = renderSection('previous_period')
     expect(v1Blocks).toBeGreaterThan(0)
     expect(container.querySelectorAll('[data-export-block]').length).toBe(v1Blocks)
+  })
+
+  // PR 532 review, finding 5: the parts are told the comparison and the switch (the v1 parts on a v2 page included).
+  it('v2 with Previous Year: the parts label their changes by it', () => {
+    MAP['footer@1'] = '05'
+    const { container } = renderSection('previous_year')
+    expect(container.textContent).toContain('vs same period last year')
+    expect(container.textContent).not.toContain('vs previous period')
+  })
+
+  it('v2 with Show deltas off: the parts print no change', () => {
+    MAP['footer@1'] = '05'
+    const { container } = renderSection('previous_year', false)
+    expect(container.textContent).not.toMatch(/[↑↓]/)
+  })
+
+  it('v2 in the PDF export: neither the side menu nor the switch prints, the sections do', () => {
+    MAP['footer@1'] = '05'
+    const { container } = renderSection('previous_period', true, true)
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Overview sections' })).toBeNull()
+    expect(container.querySelector('#aeo-section-05')).not.toBeNull()
+  })
+
+  it('v2 on the page: the side menu renders', () => {
+    MAP['footer@1'] = '05'
+    renderSection('previous_period')
+    expect(screen.getByRole('navigation', { name: 'Overview sections' })).toBeTruthy()
   })
 
   it('v2 with compare none: the switch is disabled', () => {
