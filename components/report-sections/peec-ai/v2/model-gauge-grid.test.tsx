@@ -199,6 +199,13 @@ test('ModelsSection: a selected model missing from the data shows the selected-m
   expect(gauges(container)).toHaveLength(0)
 })
 
+test('ModelsSection: a model filter over no data at all blames the period, not the filter (Thomas, PR #589)', async () => {
+  vi.mocked(getModelsV2).mockResolvedValue({ ...DATA, models: [] })
+  render(<>{await ModelsSection({ ctx: { ...CTX, models: ['Gemini'] } })}</>)
+  expect(screen.getByText('No AI model data for this period.')).toBeTruthy()
+  expect(screen.queryByText('No data for the selected models.')).toBeNull()
+})
+
 test('ModelsSection: no models and no filter (no client resolved, or no data) shows the no-data line', async () => {
   vi.mocked(getModelsV2).mockResolvedValue({ ...DATA, models: [] })
   render(<>{await ModelsSection({ ctx: CTX })}</>)

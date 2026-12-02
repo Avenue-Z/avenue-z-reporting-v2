@@ -6,7 +6,7 @@ import { ModelGaugeGrid } from './model-gauge-grid'
 /**
  * Section 03's gauges, fetched server-side on the comparison window. The model filter is applied: only the selected
  * models get a gauge (all when there is no filter). No clientSlug renders nothing, like the sibling sections; no models
- * shows the grid's empty line, worded by whether a filter is on.
+ * shows the grid's empty line, which blames the filter only when there was data for it to remove.
  */
 export async function ModelsSection({
   ctx,
@@ -21,7 +21,7 @@ export async function ModelsSection({
   return (
     <ModelGaugeGrid
       models={models}
-      filterActive={selected != null}
+      filterActive={selected != null && data.models.length > 0}
       basis={data.usedAsSourceBasis}
       showDeltas={ctx.showDeltas}
       compareSuffix={suffix}
