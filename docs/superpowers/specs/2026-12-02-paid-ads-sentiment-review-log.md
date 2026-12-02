@@ -53,3 +53,11 @@ for examples becomes a length band or a recorded decision; 7.4 says the client's
 the staff "older draft" line and the recorded tabs.
 
 No round 3.
+
+## Design change after round 2 (2026-12-02)
+
+My direction after the full-month check: deterministic routing and logic wherever possible, and the most scalable,
+repeatable process. Written in as D16 to D20, section 7 rewritten (the job, the model's four jobs, the shortlist,
+retries, measured time and cost), 8.5 and 8.6 (stored labels and tags, steps), new rows in 4, 10, 11, 13 and 14. D9 and
+D14 changed to match. Because this is now the core of the feature, it gets one fresh review of the changed sections
+only, as an exception to the two-round cap, at my call.
