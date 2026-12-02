@@ -140,3 +140,12 @@ test('a brand named like an Object property without a color gets the fallback do
   expect(dots[0]).toContain('rgb(107, 114, 128)')
   expect(dots[1]).toContain('rgb(96, 52, 255)')
 })
+
+// Test-gap hunt (slice 2): the first rank outside the page is pinned too (the boundary of the pin rule).
+test('a client ranked 11th is pinned as the 11th row', () => {
+  const { container } = render(ui(rows(11)))
+  const trs = bodyRows(container)
+  expect(trs).toHaveLength(11)
+  expect(trs[10].hasAttribute('data-pinned')).toBe(true)
+  expect(trs[10].textContent).toContain('#11')
+})

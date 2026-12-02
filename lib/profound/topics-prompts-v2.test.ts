@@ -17,6 +17,7 @@ import { getClientBySlug } from '@/lib/db/queries'
 import type { ProfoundNamedRow } from './report-rows'
 import { profoundModel } from './models'
 import { buildProfoundTopicsPrompts, getProfoundTopicsPromptsV2 } from './topics-prompts-v2'
+import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 
 const assets: ProfoundAsset[] = [
   { name: 'Avenue Z', website: 'avenuez.com', alternateDomains: [], isOwned: true },
@@ -180,6 +181,20 @@ describe('getProfoundTopicsPromptsV2', () => {
     const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, { dimensions: string[]; filters?: { value: unknown }[] }][]
     const you = calls.filter(([, b]) => !b.dimensions.includes('asset_name') && b.filters)
     expect(you.map(([, b]) => b.filters![0].value)).toEqual(['iPullRank', 'iPullRank'])
+  })
+
+  it('asks for every report on both windows: the current range and the comparison window', async () => {
+    await getProfoundTopicsPromptsV2('avenue-z', 'last_30_days', 'previous_year')
+    type Body = { dimensions: string[]; start_date: string; end_date: string; filters?: unknown }
+    const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]
+    const main = parseDateRange('last_30_days')
+    const prior = deriveCompareRange('last_30_days', 'previous_year')!
+    const both = [`${main.startDate},${main.endDate}`, `${prior.startDate},${prior.endDate}`].sort()
+    expect(both[0]).not.toBe(both[1])
+    const windows = (pick: (b: Body) => boolean) => calls.filter(([, b]) => pick(b)).map(([, b]) => `${b.start_date},${b.end_date}`).sort()
+    expect(windows((b) => b.dimensions.includes('prompt'))).toEqual(both) // runs
+    expect(windows((b) => b.dimensions.includes('asset_name'))).toEqual(both) // cells
+    expect(windows((b) => !b.dimensions.includes('asset_name') && !!b.filters)).toEqual(both) // the client's rows
   })
 
   it('throws without a category and without assets', async () => {

@@ -15,6 +15,7 @@ vi.mock('./client', async (orig) => ({
 import { buildPeecTopicsPrompts, getPeecTopicsPromptsV2 } from './topics-prompts-v2'
 import { peecPromptTopic, peecGet, fetchAllRows, type ApiBrandRow } from './client'
 import { getPeecRoster } from './roster'
+import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 
 function row(promptId: string, brand: string, model: string, count: number, total: number, posSum = 0, posCount = 0): ApiBrandRow {
   return {
@@ -105,6 +106,20 @@ describe('buildPeecTopicsPrompts', () => {
     const o = buildPeecTopicsPrompts({ prompts, tags, rows: rows.slice(0, 2), rowsPrior, yourBrand: 'Renaissance' })
     expect(o.prompts.map((p) => p.id)).toEqual(['P1'])
   })
+  it('sums a cell over every prompt in the topic, mentions and answers', () => {
+    const p3 = { id: 'P3', messages: [{ content: 'x' }], tags: [{ id: 't-subj' }] }
+    const o = buildPeecTopicsPrompts({ prompts: [...prompts, p3], tags, rows: [...rows, row('P3', 'Renaissance', 'chatgpt-scraper', 1, 7)], rowsPrior: [], yourBrand: 'Renaissance' })
+    expect(o.cells.find((x) => x.topic === 'Credibility w/Brokers' && x.brand === 'Renaissance' && x.model === 'ChatGPT'))
+      .toEqual({ topic: 'Credibility w/Brokers', brand: 'Renaissance', model: 'ChatGPT', mentions: 5, answers: 17 })
+  })
+  it('a prompt with prior rows but none for the client has an empty prior, not null (it is not New)', () => {
+    const o = buildPeecTopicsPrompts({ prompts, tags, rows, rowsPrior: [...rowsPrior, row('P2', 'Guardian', 'chatgpt-scraper', 2, 5)], yourBrand: 'Renaissance' })
+    expect(o.prompts.find((p) => p.id === 'P2')!.prior).toEqual({})
+  })
+  it('takes the position count from position_count, not the mention count', () => {
+    const o = buildPeecTopicsPrompts({ prompts, tags, rows: [row('P1', 'Renaissance', 'chatgpt-scraper', 5, 10, 6, 3)], rowsPrior: [], yourBrand: 'Renaissance' })
+    expect(o.prompts[0].current.ChatGPT).toEqual({ mentions: 5, answers: 10, posSum: 6, posCount: 3 })
+  })
 })
 
 describe('getPeecTopicsPromptsV2', () => {
@@ -121,6 +136,16 @@ describe('getPeecTopicsPromptsV2', () => {
     expect(calls).toHaveLength(2)
     expect(calls[0][0]).toMatchObject({ dimensions: ['prompt_id', 'model_channel_id', 'model_id'] })
     expect(calls[0].slice(1)).toEqual(['or_test', 50_000, 5_000])
+  })
+  it('fetches the comparison window, not the current one, as the prior rows', async () => {
+    await getPeecTopicsPromptsV2('renaissance', 'last_30_days', 'previous_year')
+    const [[cur], [pri]] = vi.mocked(fetchAllRows).mock.calls as unknown as [Record<string, unknown>][]
+    const main = parseDateRange('last_30_days')
+    const want = deriveCompareRange('last_30_days', 'previous_year')!
+    expect(cur).toMatchObject({ start_date: main.startDate, end_date: main.endDate })
+    expect(pri).toMatchObject({ start_date: want.startDate, end_date: want.endDate, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] })
+    expect(pri.start_date).not.toBe(cur.start_date)
+    expect(vi.mocked(fetchAllRows).mock.calls[1].slice(1)).toEqual(['or_test', 50_000, 5_000])
   })
   it('fails closed without a configured project', async () => {
     const q = await import('@/lib/db/queries')

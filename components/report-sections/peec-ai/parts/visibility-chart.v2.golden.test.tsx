@@ -118,3 +118,30 @@ test('trend visibility reaches the chart rounded to 2 decimals', async () => {
   const series = (el as ReactElement<{ series: { name: string; points: { visibility: number }[] }[] }>).props.series
   expect(series.find((s) => s.name === 'Acme Corp')!.points.map((p) => p.visibility)).toEqual([33.33, 12.35])
 })
+
+// Test-gap hunt (slice 2): the client never takes one of the four default competitor lines, even when it ranks first.
+test('a client ranked first still gets four default competitor lines', async () => {
+  const names = ['Acme Corp', 'C1', 'C2', 'C3', 'C4', 'C5']
+  vi.mocked(getVisibilityV2).mockResolvedValue({
+    roster: names,
+    brands: names.map((name, i) => ({ name, isYou: i === 0, rank: i + 1, visibility: 60 - i, visibilityPrior: null, sov: 10, sovPrior: null, usedAsSource: null, usedAsSourcePrior: null })),
+    trend: names.map((name, i) => ({ name, isYou: i === 0, points: points(40 - i) })),
+    usedAsSourceBasis: 'answers',
+  })
+  const { container } = render(<>{await VisibilityV2Section({ ctx: pick(CTX) })}</>)
+  expect([...container.querySelectorAll('polyline')].map((l) => l.getAttribute('data-brand')).sort()).toEqual(['acme-corp', 'c1', 'c2', 'c3', 'c4'])
+})
+
+// Test-gap hunt (slice 2): CTX holds the values a bug would hard-code (previous period, deltas on, no model filter), so the
+// part and section are also checked with every one of them changed.
+test('the part passes a non-default ctx through: last year, deltas off, a model filter', () => {
+  const ctx: PeecCtx = { ...CTX, compare: 'previous_year', showDeltas: false, modelActive: true }
+  const el = visibilityChartV2.render(ctx, { id: 'visibility-chart', version: 2, label: 'Visibility trend' }) as ReactElement<{ children: ReactNode }>
+  const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
+  expect((Children.only(suspense.props.children) as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(ctx))
+})
+
+test('Show deltas off reaches the chart', async () => {
+  const el = await VisibilityV2Section({ ctx: pick({ ...CTX, showDeltas: false }) })
+  expect((el as ReactElement<{ showDeltas: boolean }>).props.showDeltas).toBe(false)
+})

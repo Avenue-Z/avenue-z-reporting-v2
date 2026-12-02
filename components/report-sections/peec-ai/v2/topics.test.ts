@@ -147,6 +147,12 @@ describe('promptPerformanceRows', () => {
     expect(r.rank).toBe(2.5)
     expect(r.visibility).toBe(100)
   })
+  it('rank divides the position sum by the position count, not by the mentions', () => {
+    // 4 mentions, 3 of them with a position, summing to 6: rank 2, not 1.5.
+    const [r] = promptPerformanceRows([prompt({ current: { ChatGPT: stat(4, 10, 6, 3) } })], null)
+    expect(r.rank).toBe(2)
+    expect(r.visibility).toBe(40)
+  })
   it('never mentioned gives rank null, visibility 0', () => {
     const [r] = promptPerformanceRows([prompt({ current: { ChatGPT: stat(0, 5, 0, 0) } })], null)
     expect(r.rank).toBeNull()
