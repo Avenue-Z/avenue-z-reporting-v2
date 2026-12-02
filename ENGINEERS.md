@@ -499,7 +499,8 @@ A couple of easy-to-trip gotchas, called out because they've bitten before:
   which requires `Authorization: Bearer <CRON_SECRET>` like the other cron routes.
   - **Editing the issue-map Sheet:** don't rename a canonical issue key back to a name it
     had before. If you do, an old hide or note stored under that earlier name comes back
-    on its own. If you must, Unhide the row and clear its note first.
+    on its own: Unhide the row and clear its note after you rename it back (doing it
+    before the rename back doesn't clear the old name's entry).
 
 ### Vercel scoping
 

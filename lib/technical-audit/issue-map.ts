@@ -100,7 +100,8 @@ function loadFallback(): IssueMap {
 
 /** Canonical issue map from the AEO team's Sheet (1h cache); falls back to the built-in list on any failure or an empty Sheet.
  *  Sheet editors: don't rename a canonical issue key back to a name it had before. If you do, an old hide or note stored
- *  under that earlier name comes back on its own. If you must, Unhide the row and clear its note first. */
+ *  under that earlier name comes back on its own: Unhide the row and clear its note after you rename it back (doing it
+ *  before the rename back doesn't clear the old name's entry). */
 export async function loadIssueMap(): Promise<IssueMap> {
   try {
     return new Map(await fetchSheetEntries())
