@@ -3,7 +3,6 @@
 // plus /reports/domains (source class and the window's chat total), mapped to the
 // shared row shape in lib/aeo/cited-urls.ts.
 import { cached } from '@/lib/cache'
-import { urlJoinKey } from '@/lib/url'
 import {
   post,
   fetchAllPagesChecked,
@@ -76,7 +75,8 @@ export function mapPeecWindow(urls: ApiUrlRow[], domains: PeecDomainRow[], compl
   let totalCitations = 0
   for (const r of urls) {
     totalCitations += r.citation_count
-    const key = urlJoinKey(r.url)
+    // The exact URL Peec returns: its counts are per row, so merging rows would count a chat twice.
+    const key = r.url.trim()
     if (!key) continue
     const seen = byKey.get(key)
     if (seen) {

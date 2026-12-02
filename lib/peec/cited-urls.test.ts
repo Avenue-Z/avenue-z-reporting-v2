@@ -80,11 +80,11 @@ describe('mapPeecWindow', () => {
     expect(peecPageTypeLabel(null)).toBeNull()
   })
 
-  it('null title is kept null, a keyless URL is dropped, a repeated key sums', () => {
+  it('null title is kept null, an empty URL is dropped, the same URL twice sums', () => {
     const w = mapPeecWindow(
       [
         urlRow('https://a.com/x', { title: null, retrieval_count: 2, citation_count: 3 }),
-        urlRow('https://www.a.com/x/', { title: 'Later', retrieval_count: 5, citation_count: 7 }),
+        urlRow('https://a.com/x', { title: 'Later', retrieval_count: 5, citation_count: 7 }),
         urlRow('', {}),
       ],
       [dom('a.com', null, 100)],
@@ -96,7 +96,28 @@ describe('mapPeecWindow', () => {
     expect(w.rows[0].citations).toBe(10)
     expect(w.complete).toBe(false)
     expect(w.totalAnswers).toBe(100)
-    expect(w.totalCitations).toBe(11) // the dropped keyless row still counts
+    expect(w.totalCitations).toBe(11) // the dropped empty row still counts
+  })
+
+  // retrieval_count counts chats per URL row, so adding two rows' counts would count a chat that retrieved both twice.
+  // Renaissance, Nov 2026: 257 YouTube videos merged into one `youtube.com/watch` row at 6.1% (no video above 0.3%).
+  it('keeps every URL Peec returns as its own row (query strings and variants are not merged)', () => {
+    const w = mapPeecWindow(
+      [
+        urlRow('https://www.youtube.com/watch?v=aaa', { retrieval_count: 3 }),
+        urlRow('https://www.youtube.com/watch?v=bbb', { retrieval_count: 4 }),
+        urlRow('https://a.com/x/', { retrieval_count: 5 }),
+        urlRow('https://www.a.com/x', { retrieval_count: 6 }),
+      ],
+      [dom('a.com', null, 100)],
+      true,
+    )
+    expect(w.rows.map((r) => [r.key, r.answersUsing])).toEqual([
+      ['https://www.youtube.com/watch?v=aaa', 3],
+      ['https://www.youtube.com/watch?v=bbb', 4],
+      ['https://a.com/x/', 5],
+      ['https://www.a.com/x', 6],
+    ])
   })
 })
 
