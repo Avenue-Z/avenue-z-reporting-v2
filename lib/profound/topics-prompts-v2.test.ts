@@ -18,6 +18,7 @@ import type { ProfoundNamedRow } from './report-rows'
 import { profoundModel } from './models'
 import { buildProfoundTopicsPrompts, getProfoundTopicsPromptsV2 } from './topics-prompts-v2'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
+import { promptPerformanceRows } from '@/components/report-sections/peec-ai/v2/topics'
 
 const assets: ProfoundAsset[] = [
   { name: 'Avenue Z', website: 'avenuez.com', alternateDomains: [], isOwned: true },
@@ -70,6 +71,10 @@ describe('buildProfoundTopicsPrompts', () => {
     expect(out.cellsPrior).toHaveLength(1)
     expect(out.you).toBe('Avenue Z')
   })
+  it('lists every tracked asset, with or without rows', () => {
+    const o = buildProfoundTopicsPrompts({ ...base, assets: [...assets, { name: 'Quiet Co', website: 'quiet.co', alternateDomains: [], isOwned: false }] })
+    expect(o.brands).toEqual(['Avenue Z', 'iPullRank', 'Quiet Co'])
+  })
   it('gives a prompt with runs but no you row zero mentions', () => {
     const p1 = out.prompts.find((p) => p.id === 'p1')!
     expect(p1.current.ChatGPT).toEqual({ mentions: 0, answers: 58, posSum: 0, posCount: 0 })
@@ -101,6 +106,24 @@ describe('buildProfoundTopicsPrompts', () => {
     expect(o.prompts.map((p) => p.topic)).toEqual(['Other'])
     expect(o.topicAnswers).toEqual([{ topic: 'Other', model: 'ChatGPT', answers: 6 }])
   })
+  it('adds the client mentions once when two runs rows share a prompt and model (30 + 28 answers, 40 mentions: 69.0%)', () => {
+    const o = buildProfoundTopicsPrompts({
+      ...base,
+      runs: [run('d', 'best seo?', 'SEO', 'ChatGPT', 30), run('d', 'best seo? (edited)', 'SEO', 'ChatGPT', 28)],
+      you: [youRow('d', 'ChatGPT', 40, 2)],
+    })
+    expect(o.prompts[0].current.ChatGPT).toEqual({ mentions: 40, answers: 58, posSum: 80, posCount: 40 })
+    // Before the fix the mentions were added per runs row: 80 of 58, 137.9%.
+    expect(promptPerformanceRows(o.prompts, null)[0].visibility.toFixed(1)).toBe('69.0')
+  })
+  it('sums the client rows of two raw model names that map to one model, instead of keeping the last', () => {
+    const o = buildProfoundTopicsPrompts({
+      ...base,
+      runs: [run('g', 'g', 'SEO', 'Gemini', 10), run('g', 'g', 'SEO', 'Google Gemini', 10)],
+      you: [youRow('g', 'Gemini', 3, 1), youRow('g', 'Google Gemini', 2, 4)],
+    })
+    expect(o.prompts[0].current.Gemini).toEqual({ mentions: 5, answers: 20, posSum: 11, posCount: 5 })
+  })
   it('counts a position only when average_position is a finite number', () => {
     const o = buildProfoundTopicsPrompts({
       ...base,
@@ -112,6 +135,14 @@ describe('buildProfoundTopicsPrompts', () => {
       expect(p.current.ChatGPT?.posSum).toBe(0)
       expect(p.current.ChatGPT?.mentions).toBeGreaterThan(0)
     }
+  })
+  it('returns no prompts when the client is not identified (configured AvenueZ, asset Avenue Z), never 0.0% rows', () => {
+    const o = buildProfoundTopicsPrompts({ ...base, yourBrand: 'AvenueZ', you: [], youPrior: [] })
+    expect(o.you).toBeNull()
+    // Before the fix: `best seo?` and `new one` both printed 0.0% visibility.
+    expect(o.prompts).toEqual([])
+    // The topic totals still come from the runs report.
+    expect(o.topicAnswers).toEqual([{ topic: 'SEO', model: 'ChatGPT', answers: 62 }])
   })
   it('resolves you over assets in visibility-rank order, so a tie goes to the best-ranked', () => {
     const owned = assets.map((a) => ({ ...a, isOwned: true }))

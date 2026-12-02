@@ -40,6 +40,16 @@ test('default order is Rank Δ descending; New and not-ranked rows last, New sho
   expect(container.textContent).toContain('New')
 })
 
+test('turning deltas on after loading with them off sorts by Rank Δ, as a fresh load does (the gainer first)', () => {
+  const pair = [row('loser', { rank: 2, priorRank: 1, rankDelta: -1 }), row('gainer', { rank: 3, priorRank: 5, rankDelta: 2 })]
+  const { container, rerender } = render(ui(pair, false))
+  expect(order(container)).toEqual(['Prompt loser', 'Prompt gainer'])
+  rerender(ui(pair, true))
+  expect(order(container)).toEqual(['Prompt gainer', 'Prompt loser'])
+  rerender(ui(pair, false))
+  expect(order(container)).toEqual(['Prompt loser', 'Prompt gainer'])
+})
+
 test('ascending Rank Δ keeps New last', () => {
   const { container } = render(ui())
   // From the default descending sort the first click clears the sort, the second sorts ascending.
@@ -195,16 +205,47 @@ test('export prints the 12 biggest gains and the 12 biggest losses, worst and be
   expect(rowsOf(gains)).toEqual(['Prompt entered', ...Array.from({ length: 11 }, (_, i) => `Prompt g${14 - i}`)])
   expect(rowsOf(losses)).toEqual(['Prompt dropped', ...Array.from({ length: 11 }, (_, i) => `Prompt l${13 - i}`)])
   expect(container.textContent).not.toContain('Prompt s0')
-  expect(screen.getByText('Biggest gains')).toBeTruthy()
-  expect(screen.getByText('Biggest losses')).toBeTruthy()
-  expect(screen.getByText('Biggest gains').closest('[data-export-keep-with-next]')).toBeTruthy()
-  expect(screen.getByText('Biggest losses').closest('[data-export-keep-with-next]')).toBeTruthy()
+  // Each list is cut at 12, and says so.
+  expect(screen.getByText('Biggest gains: 12 of 16')).toBeTruthy()
+  expect(screen.getByText('Biggest losses: 12 of 15')).toBeTruthy()
+  expect(screen.getByText('Biggest gains: 12 of 16').closest('[data-export-keep-with-next]')).toBeTruthy()
+  expect(screen.getByText('Biggest losses: 12 of 15').closest('[data-export-keep-with-next]')).toBeTruthy()
   expect(screen.queryByText(/^Showing/)).toBeNull()
   expect(screen.queryByRole('button')).toBeNull()
   // Same columns as on screen; the rows split between pages, so no table is one block.
   expect([...gains.querySelectorAll('th')].map((t) => t.textContent)).toEqual(['Prompt', 'Topic', 'Rank', 'Rank Δ', 'Visibility', 'Δ'])
   expect(container.querySelector('[data-export-block]')).toBeNull()
   expect(gains.querySelectorAll('tbody tr[data-export-row]')).toHaveLength(12)
+})
+
+test('export says 12 of N when a list is cut (15 gains: 12 of 15), and no count when it is not', () => {
+  exportUi([...GAINS, ...LOSSES.slice(0, 3)])
+  expect(screen.getByText('Biggest gains: 12 of 15')).toBeTruthy()
+  expect(screen.getByText('Biggest losses')).toBeTruthy()
+})
+
+test('export with no gains and no losses (30 New rows) prints the first 25 by Rank and says 25 of 30', () => {
+  const news = Array.from({ length: 30 }, (_, i) =>
+    row(`n${i}`, { rank: i === 0 ? null : 31 - i, priorRank: null, rankDelta: null, isNew: true, visibilityPrior: null, visibilityDelta: null }))
+  const { container } = exportUi(news)
+  expect(tables(container)).toHaveLength(1)
+  const o = rowsOf(tables(container)[0])
+  expect(o).toHaveLength(25)
+  // Rank ascending (n29 has rank 2), the unranked row last and so cut.
+  expect(o.slice(0, 3)).toEqual(['Prompt n29', 'Prompt n28', 'Prompt n27'])
+  expect(o).not.toContain('Prompt n0')
+  expect(screen.getByText('25 of 30 prompts')).toBeTruthy()
+  expect(screen.getByText('25 of 30 prompts').closest('[data-export-keep-with-next]')).toBeTruthy()
+  expect(screen.queryByText(/^Biggest/)).toBeNull()
+  expect(container.textContent).not.toContain('No prompts gained rank this period.')
+  expect(container.textContent).not.toContain('No prompts lost rank this period.')
+})
+
+test('export with every row unchanged prints them by Rank, with no count when nothing is cut', () => {
+  const { container } = exportUi(SAMES.map((r, i) => ({ ...r, rank: 3 - i })))
+  expect(rowsOf(tables(container)[0])).toEqual(['Prompt s2', 'Prompt s1', 'Prompt s0'])
+  expect(container.textContent).not.toMatch(/\d+ of \d+ prompts/)
+  expect(screen.queryByText(/^Biggest/)).toBeNull()
 })
 
 test('export with no losses prints the empty line under Biggest losses', () => {

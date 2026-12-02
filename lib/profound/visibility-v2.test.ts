@@ -16,6 +16,7 @@ import { getProfoundAssets, type ProfoundAsset } from './assets'
 import { getClientBySlug } from '@/lib/db/queries'
 import type { ProfoundNamedRow } from './report-rows'
 import { buildProfoundBrandRows, getProfoundVisibilityV2 } from './visibility-v2'
+import { bucketDaily } from '@/lib/aeo/bucket'
 
 const assets: ProfoundAsset[] = [
   { name: 'Avenue Z', website: 'avenuez.com', alternateDomains: [], isOwned: true },
@@ -100,6 +101,19 @@ describe('buildProfoundBrandRows', () => {
   })
 })
 
+// Thomas, PR #587 (comment 4775913149): an empty current visibility report is no data, not every brand measured at 0.0%. With
+// current [] and a prior of visibility 10 / share of voice 2, no row may show a drop that was never measured.
+describe('buildProfoundBrandRows with an empty current report', () => {
+  it('lists no brand at all', () => {
+    expect(buildProfoundBrandRows(assets, [], [vis('Avenue Z', 0.1, 0.02)], cites, [cite('avenuez.com', 0.01)], 'Avenue Z')).toEqual([])
+  })
+  it('still lists an unmentioned asset at 0 when the report has other rows', () => {
+    const r = buildProfoundBrandRows(assets, [vis('iPullRank', 0.3, 0.05)], [vis('Avenue Z', 0.1, 0.02)], cites, [], 'Avenue Z')
+    const az = r.find((x) => x.name === 'Avenue Z')!
+    expect([az.visibility, az.sov, az.visibilityPrior, az.sovPrior]).toEqual([0, 0, 10, 2])
+  })
+})
+
 describe('getProfoundVisibilityV2', () => {
   beforeEach(() => {
     vi.mocked(profoundPost).mockReset()
@@ -147,6 +161,14 @@ describe('getProfoundVisibilityV2', () => {
     vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: null } as never)
     const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
     expect(res.brands.filter((b) => b.isYou).map((b) => b.name)).toEqual(['Avenue Z'])
+  })
+
+  // Thomas, PR #587 (comment 4775913142): the client comes from the tracked assets, so the chart can find it whatever the window.
+  it('exposes the client resolved from the tracked assets', async () => {
+    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Avenue Z')
+    vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: 'iPullRank' } as never)
+    expect((await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')).you).toBe('iPullRank')
   })
 
   // Final review M8: fail closed with an error card, as Peec does.
@@ -206,11 +228,48 @@ describe('getProfoundVisibilityV2 windows', () => {
     const az = res.brands.find((b) => b.name === 'Avenue Z')!
     expect([az.visibility, az.visibilityPrior, az.sov, az.sovPrior, az.usedAsSource, az.usedAsSourcePrior].map((v) => Math.round(v! * 100) / 100))
       .toEqual([30, 10, 4, 2, 3, 1])
-    expect(res.trend.map((t) => t.name)).toEqual(['Avenue Z'])
+    // Every tracked asset has a line over the measured day (#590 ●1: no row is 0); the untracked Siege Media has none.
+    expect(res.trend.map((t) => t.name)).toEqual(['Avenue Z', 'iPullRank', 'NoSite'])
+    expect(res.trend.map((t) => t.points.map((p) => Math.round(p.visibility)))).toEqual([[20], [0], [0]])
   })
 
   it('compares with the previous period when asked', async () => {
     await getProfoundVisibilityV2('avenue-z', RANGE, 'previous_period')
     expect(labels().filter((l) => l.endsWith('2026-09-25..2026-10-24'))).toHaveLength(2)
+  })
+})
+
+// Slice 2 review record (#590, its own ●1): Profound returns no row for an asset on a day no answer mentioned it, so averaging only
+// the days present overstated small brands. A day any tracked asset has a row for is a measured day: an asset without one is 0.
+describe('getProfoundVisibilityV2 year-to-date trend', () => {
+  const WEEK = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10', '2026-01-11']
+  beforeEach(() => {
+    vi.mocked(profoundPost).mockReset()
+    vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: 'Avenue Z' } as never)
+    vi.mocked(getProfoundAssets).mockResolvedValue(assets)
+    vi.mocked(profoundPost).mockImplementation((async (_path: string, body: { dimensions: string[]; metrics: string[] }) => {
+      const dims = [...body.dimensions].sort()
+      const metrics = [...body.metrics].sort()
+      const data = dims.includes('date')
+        // Avenue Z at 70% on Monday only; iPullRank has a row every day of the week; NoSite never has one.
+        ? [{ dimensions: ['Avenue Z', WEEK[0]], metrics: [0.7] }, ...WEEK.map((d) => ({ dimensions: ['iPullRank', d], metrics: [0.3] }))]
+        : []
+      return { info: { query: { dimensions: dims, metrics } }, data }
+    }) as never)
+  })
+
+  it('fills a measured day with no row for an asset as 0, so the week averages 10%, not 70%', async () => {
+    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    const az = res.trend.find((t) => t.name === 'Avenue Z')!
+    expect(az.points).toHaveLength(7)
+    expect(az.points.map((p) => p.date)).toEqual(WEEK)
+    expect(bucketDaily(az.points, 'weekly')[0].visibility).toBeCloseTo(10)
+    expect(bucketDaily(res.trend.find((t) => t.name === 'iPullRank')!.points, 'weekly')[0].visibility).toBeCloseTo(30)
+  })
+
+  it('gives every tracked asset the measured days, an unmentioned one at 0', async () => {
+    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    const none = res.trend.find((t) => t.name === 'NoSite')!
+    expect(none.points.map((p) => p.visibility)).toEqual(WEEK.map(() => 0))
   })
 })

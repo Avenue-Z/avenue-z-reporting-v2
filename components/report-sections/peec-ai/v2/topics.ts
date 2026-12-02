@@ -73,8 +73,14 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
   const modelsPresent = AEO_MODELS.filter((m) => present.has(m))
   if (you === null) return { topics: [], byBrand: new Map(), byModel: new Map(), modelsPresent }
 
-  const brands = new Set<string>([you])
+  // Every tracked brand gets a column, with or without cells (never mentioned, or not on the selected models).
+  const brands = new Set<string>([you, ...data.brands])
   for (const c of data.cells) if (selected(c.model, models)) brands.add(c.brand)
+
+  // A brand with no cell anywhere in the comparison window was not measured then (the brand table's dash), so it has no
+  // prior. One with cells elsewhere but none on a topic was measured and not mentioned there: its prior is 0.
+  const measuredPrior = new Set(data.cellsPrior.map((c) => c.brand))
+  const priorOf = (value: number | null, brand: string) => (measuredPrior.has(brand) ? value : null)
 
   const byBrand: TopicMatrixData['byBrand'] = new Map()
   const byModel: TopicMatrixData['byModel'] = new Map()
@@ -83,13 +89,13 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
     const row = new Map<string, MatrixCell>()
     for (const brand of brands) {
       const value = topicValue(cur, topic, brand)
-      row.set(brand, { value, delta: diff(value, topicValue(pri, topic, brand)) })
+      row.set(brand, { value, delta: diff(value, priorOf(topicValue(pri, topic, brand), brand)) })
     }
     byBrand.set(topic, row)
     const perModel: Partial<Record<AEOModel, MatrixCell>> = {}
     for (const model of modelsPresent) {
       const value = modelValue(cur, topic, you, model)
-      perModel[model] = { value, delta: diff(value, modelValue(pri, topic, you, model)) }
+      perModel[model] = { value, delta: diff(value, priorOf(modelValue(pri, topic, you, model), you)) }
     }
     byModel.set(topic, perModel)
   }

@@ -33,6 +33,7 @@ const FIXTURE: VisibilityV2 = {
     { name: 'Rival Inc', isYou: false, points: points(35) },
   ],
   usedAsSourceBasis: 'answers',
+  you: 'Acme Corp',
 }
 
 const CTX: PeecCtx = { ...FIXTURE_PEEC_CTX, compare: 'previous_period' }
@@ -127,6 +128,7 @@ test('a client ranked first still gets four default competitor lines', async () 
     brands: names.map((name, i) => ({ name, isYou: i === 0, rank: i + 1, visibility: 60 - i, visibilityPrior: null, sov: 10, sovPrior: null, usedAsSource: null, usedAsSourcePrior: null })),
     trend: names.map((name, i) => ({ name, isYou: i === 0, points: points(40 - i) })),
     usedAsSourceBasis: 'answers',
+    you: 'Acme Corp',
   })
   const { container } = render(<>{await VisibilityV2Section({ ctx: pick(CTX) })}</>)
   expect([...container.querySelectorAll('polyline')].map((l) => l.getAttribute('data-brand')).sort()).toEqual(['acme-corp', 'c1', 'c2', 'c3', 'c4'])
@@ -144,4 +146,38 @@ test('the part passes a non-default ctx through: last year, deltas off, a model 
 test('Show deltas off reaches the chart', async () => {
   const el = await VisibilityV2Section({ ctx: pick({ ...CTX, showDeltas: false }) })
   expect((el as ReactElement<{ showDeltas: boolean }>).props.showDeltas).toBe(false)
+})
+
+// Thomas, PR #587 (comment 4775913142): the chart is year to date, so it is built from the trend, never from the selected
+// window's rows. With nothing in the selected window, a year of data still draws.
+test('an empty selected window still draws every year-to-date line', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: [] })
+  const { container } = render(<>{await VisibilityV2Section({ ctx: pick(CTX) })}</>)
+  expect([...container.querySelectorAll('polyline')].map((l) => l.getAttribute('data-brand')).sort())
+    .toEqual(['acme-corp', 'beta-llc', 'rival-inc'])
+  expect(container.querySelector('polyline[data-brand="acme-corp"]')!.getAttribute('stroke')).toBe('#60FDFF')
+})
+
+// Same thread: the client missing from the selected window only keeps its year line, and the page never says it is unidentified.
+test('a client missing from the selected window only keeps its line and is still identified', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: FIXTURE.brands.filter((b) => !b.isYou) })
+  const { container, queryByText } = render(<>{await VisibilityV2Section({ ctx: pick(CTX) })}</>)
+  const you = container.querySelector('polyline[data-brand="acme-corp"]')
+  expect(you).not.toBeNull()
+  expect(you!.getAttribute('stroke')).toBe('#60FDFF')
+  expect(queryByText('Client brand not identified for this project.')).toBeNull()
+  // Brands in the window keep the table's order; the client heads the legend.
+  expect([...container.querySelectorAll('input[type="checkbox"]')].map((c) => c.getAttribute('aria-label')))
+    .toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC'])
+})
+
+test('year-to-date brands missing from the selected window follow the ranked ones, by name', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({
+    ...FIXTURE,
+    roster: [...FIXTURE.roster, 'Zeta Co', 'Delta Co'],
+    trend: [...FIXTURE.trend, { name: 'Zeta Co', isYou: false, points: points(5) }, { name: 'Delta Co', isYou: false, points: points(6) }],
+  })
+  const el = await VisibilityV2Section({ ctx: pick(CTX) })
+  const props = (el as ReactElement<{ competitorKeysByVisibility: string[] }>).props
+  expect(props.competitorKeysByVisibility).toEqual(['rival-inc', 'beta-llc', 'delta-co', 'zeta-co'])
 })

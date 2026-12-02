@@ -43,7 +43,8 @@ export async function TopicMatrixSection({
     getTopicsPromptsV2(ctx.provider, ctx.clientSlug, range, mode),
     getVisibilityV2(ctx.provider, ctx.clientSlug, range, mode),
   ])
-  const you = v.brands.find((b) => b.isYou)?.name ?? data.you
+  // The client is section 02's (roster and configured name, independent of the selected window), else the topic fetcher's.
+  const you = v.you ?? data.you
   const m = topicMatrix(data, ctx.models, you)
   if (you === null || m.topics.length === 0) return empty
 

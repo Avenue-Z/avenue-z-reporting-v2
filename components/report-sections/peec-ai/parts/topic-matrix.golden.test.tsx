@@ -3,10 +3,11 @@ import { Children, isValidElement, type ReactElement, type ReactNode } from 'rea
 import { render } from '@testing-library/react'
 import type { TopicAnswers, TopicCell, TopicsPromptsV2, VisibilityV2 } from '@/lib/aeo/v2/types'
 
+const search = vi.hoisted(() => ({ qs: 'section=peec-ai' }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/dashboard/fixture-client/reports',
-  useSearchParams: () => new URLSearchParams('section=peec-ai'),
+  useSearchParams: () => new URLSearchParams(search.qs),
 }))
 vi.mock('@/lib/aeo/v2/visibility', () => ({ getVisibilityV2: vi.fn() }))
 vi.mock('@/lib/aeo/v2/topics-prompts', () => ({ getTopicsPromptsV2: vi.fn() }))
@@ -20,6 +21,7 @@ import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import type { PeecCtx } from '../ctx'
 
 const VIS: VisibilityV2 = {
+  you: 'Acme Corp',
   roster: ['Acme Corp', 'Beta LLC', 'Rival Inc'],
   brands: [
     { name: 'Acme Corp', isYou: true, rank: 1, visibility: 55.2, visibilityPrior: 52.1, sov: 28.4, sovPrior: 27.2, usedAsSource: 36.7, usedAsSourcePrior: 35.0 },
@@ -35,6 +37,7 @@ const c = (topic: string, brand: string, model: TopicCell['model'], mentions: nu
 const t = (topic: string, model: TopicAnswers['model'], answers: number): TopicAnswers => ({ topic, model, answers })
 const TOPICS: TopicsPromptsV2 = {
   you: 'Acme Corp',
+  brands: ['Acme Corp', 'Rival Inc', 'Beta LLC'],
   cells: [
     c('Pricing', 'Acme Corp', 'ChatGPT', 6, 10), c('Pricing', 'Rival Inc', 'ChatGPT', 4, 10), c('Pricing', 'Beta LLC', 'ChatGPT', 1, 10),
     c('Pricing', 'Acme Corp', 'Gemini', 3, 10), c('Pricing', 'Rival Inc', 'Gemini', 5, 10), c('Pricing', 'Beta LLC', 'Gemini', 0, 10),
@@ -55,6 +58,7 @@ const pick = (ctx: PeecCtx) => ({
 })
 
 beforeEach(() => {
+  search.qs = 'section=peec-ai'
   vi.mocked(getVisibilityV2).mockReset()
   vi.mocked(getVisibilityV2).mockResolvedValue(VIS)
   vi.mocked(getTopicsPromptsV2).mockReset()
@@ -108,12 +112,21 @@ test('says there is no topic data without a client slug, a client brand, or topi
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, topicAnswers: [] })
   await empty(CTX)
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: null })
-  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, brands: VIS.brands.map((b) => ({ ...b, isYou: false })) })
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, you: null, brands: VIS.brands.map((b) => ({ ...b, isYou: false })) })
   await empty(CTX)
 })
 
 test('the client column is the brand table client, even when the topic data names another', async () => {
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: 'Rival Inc' })
+  const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  const cols = [...container.querySelectorAll('thead th')].slice(1)
+  expect(cols[0].textContent).toBe('Acme Corp')
+  expect(cols[0].querySelector('span[style]')!.getAttribute('style')).toContain('rgb(96, 253, 255)')
+})
+
+test('the client column is section 02\'s client even when the client has no row in the selected window', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, brands: VIS.brands.filter((b) => b.name !== 'Acme Corp') })
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: null })
   const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
   const cols = [...container.querySelectorAll('thead th')].slice(1)
   expect(cols[0].textContent).toBe('Acme Corp')
@@ -128,6 +141,15 @@ test('brands in the topic data but not in the brand table follow the ranked ones
   const { container } = render(<>{await TopicMatrixSection({ ctx: pick({ ...CTX }) })}</>)
   // The default view shows the client + 7; all five fit.
   expect([...container.querySelectorAll('thead th')].slice(1).map((h) => h.textContent)).toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC', 'Alpha Co', 'Zeta Co'])
+})
+
+test('Show all brands lists a tracked brand with no cells, at 0.0%', async () => {
+  search.qs = 'section=peec-ai&aeoMatrix=all'
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, brands: [...TOPICS.brands, 'Quiet Co'] })
+  const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  expect([...container.querySelectorAll('thead th')].slice(1).map((h) => h.textContent)).toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC', 'Quiet Co'])
+  const quiet = [...container.querySelectorAll('tbody td[data-brand="Quiet Co"]')].map((td) => td.textContent)
+  expect(quiet).toEqual(['0.0%', '0.0%'])
 })
 
 test('the part wraps the async section in an error boundary around Suspense, passing plain ctx fields', () => {

@@ -17,6 +17,8 @@ const CHIPS: { id: Group; label: string }[] = [
 ]
 
 const MOVERS_SHOWN = 12
+/** Rows the PDF prints by Rank: without deltas, or with deltas when no prompt gained or lost rank. */
+const RANK_SHOWN = 25
 
 const RANK_TOOLTIP = 'Average position of the brand in AI answers that mention it, across the selected models. Lower is better.'
 
@@ -51,7 +53,10 @@ const rankDeltaColumn: SortableColumn<PromptPerfRow> = {
 
 /**
  * Section 04's Prompt Performance table: the client's average rank and visibility on each tracked prompt. The filter
- * chips are local state; New rows and rows with no rank change appear under All only. The PDF has no chips: with deltas it prints two tables, the 12 biggest gains and the 12 biggest losses; without deltas, the first 25 rows by Rank.
+ * chips are local state; New rows and rows with no rank change appear under All only. The PDF has no chips: with deltas it
+ * prints two tables, the 12 biggest gains and the 12 biggest losses, each saying `12 of N` when cut; when neither has a
+ * row (every prompt New or unchanged), the first 25 rows by Rank under the title, saying `25 of N prompts` when cut.
+ * Without deltas, the first 25 rows by Rank.
  */
 export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfRow[]; showDeltas: boolean }) {
   const [group, setGroup] = useState<Group>('all')
@@ -72,7 +77,13 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
     rows
       .filter((r) => promptChange(r) === change)
       .sort((a, b) => dir * ((rankDeltaColumn.accessor!(b) as number) - (rankDeltaColumn.accessor!(a) as number)))
-      .slice(0, MOVERS_SHOWN)
+  const gains = movers ? byDelta('gained', 1) : []
+  const losses = movers ? byDelta('lost', -1) : []
+  // Every prompt New or unchanged: the movers lists would print nothing, so the PDF falls back to Rank (unranked last).
+  const byRank = movers && gains.length === 0 && losses.length === 0
+    ? [...rows].sort((a, b) => (a.rank == null ? (b.rank == null ? 0 : 1) : b.rank == null ? -1 : a.rank - b.rank))
+    : null
+  const cutLabel = (title: string, total: number) => (total > MOVERS_SHOWN ? `${title}: ${MOVERS_SHOWN} of ${total}` : title)
 
   const columns: SortableColumn<PromptPerfRow>[] = [
     {
@@ -134,18 +145,27 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
           ))}
         </div>
       )}
-      {movers ? (
+      {byRank ? (
+        <div>
+          {byRank.length > RANK_SHOWN && (
+            <p className="px-5 pb-2 pt-4 text-[11px] font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">
+              {`${RANK_SHOWN} of ${byRank.length} prompts`}
+            </p>
+          )}
+          <SortableTable columns={columns} rows={byRank.slice(0, RANK_SHOWN)} rowKey={(r) => r.id} exportBreakable />
+        </div>
+      ) : movers ? (
         <>
-          {([['Biggest gains', byDelta('gained', 1), 'No prompts gained rank this period.'], ['Biggest losses', byDelta('lost', -1), 'No prompts lost rank this period.']] as const).map(
+          {([['Biggest gains', gains, 'No prompts gained rank this period.'], ['Biggest losses', losses, 'No prompts lost rank this period.']] as const).map(
             ([title, list, empty]) => (
               <div key={title}>
                 <p className="px-5 pb-2 pt-4 text-[11px] font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">
-                  {title}
+                  {cutLabel(title, list.length)}
                 </p>
                 {list.length === 0 ? (
                   <p className="px-5 pb-4 text-xs text-text-muted">{empty}</p>
                 ) : (
-                  <SortableTable columns={columns} rows={list} rowKey={(r) => r.id} exportBreakable />
+                  <SortableTable columns={columns} rows={list.slice(0, MOVERS_SHOWN)} rowKey={(r) => r.id} exportBreakable />
                 )}
               </div>
             ),
@@ -153,6 +173,8 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
         </>
       ) : (
       <SortableTable
+        // The default sort applies on mount only, so the table remounts when Show deltas flips and its default follows.
+        key={showDeltas ? 'deltas' : 'no-deltas'}
         columns={columns}
         rows={visible}
         rowKey={(r) => r.id}
