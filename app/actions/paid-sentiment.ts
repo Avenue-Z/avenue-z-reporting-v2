@@ -1,0 +1,35 @@
+'use server'
+
+// Approve and revoke a Paid Ads Sentiment run (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 4, 9).
+// Approvers only (COMMENTARY_APPROVERS, via slCapabilities). Approving clears the month's other approval first; revoking
+// leaves the month with none, and a client loses the Paid pill.
+import { auth } from '@/auth'
+import { getClientBySlug } from '@/lib/db/queries'
+import { slCapabilities } from '@/lib/organic-social/social-listening/capabilities'
+import { approveRun, revokeRun } from '@/lib/organic-social/paid-sentiment/store'
+
+type Result = { ok: true } | { ok: false; error: string }
+
+async function approver() {
+  const session = await auth()
+  const email = session?.user?.email ?? null
+  return { email, canApprove: !!email && slCapabilities(session?.user?.role, email).canApprove }
+}
+
+export async function approvePaidRun(clientSlug: string, runId: string): Promise<Result> {
+  const who = await approver()
+  if (!who.canApprove) return { ok: false, error: 'forbidden' }
+  const client = await getClientBySlug(clientSlug)
+  if (!client) return { ok: false, error: 'client not found' }
+  if (!(await approveRun(client.id, runId, who.email!))) return { ok: false, error: 'This draft is not ready to approve.' }
+  return { ok: true }
+}
+
+export async function revokePaidRun(clientSlug: string, runId: string): Promise<Result> {
+  const who = await approver()
+  if (!who.canApprove) return { ok: false, error: 'forbidden' }
+  const client = await getClientBySlug(clientSlug)
+  if (!client) return { ok: false, error: 'client not found' }
+  if (!(await revokeRun(client.id, runId))) return { ok: false, error: 'This draft is not approved.' }
+  return { ok: true }
+}
