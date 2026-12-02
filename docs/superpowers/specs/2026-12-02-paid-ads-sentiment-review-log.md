@@ -61,3 +61,15 @@ repeatable process. Written in as D16 to D20, section 7 rewritten (the job, the 
 retries, measured time and cost), 8.5 and 8.6 (stored labels and tags, steps), new rows in 4, 10, 11, 13 and 14. D9 and
 D14 changed to match. Because this is now the core of the feature, it gets one fresh review of the changed sections
 only, as an exception to the two-round cap, at my call.
+
+## Review of the design change (changed sections, 2026-12-02): 1 BLOCKER, 9 MAJOR, 10 MINOR
+
+All fixed with targeted edits, none with a choice in it: a step's worst case (160 s) now fits its 200 s lease and a pass
+claims only in its first 100 s; a lease taken back counts as an attempt and a late writer writes nothing; the claim is
+written out with `FOR UPDATE SKIP LOCKED`, its race proven once on dev in the plan; comments live in their own table,
+written once by `draft`; later phases are created by the worker with `ON CONFLICT DO NOTHING`; caps of 15,000 comments
+and 400 steps; the page polls only after an answer and a run has at most 8 steps in flight; a failed run's steps fail with
+it and it never turns `ready`; stall after 90 minutes; the tag key carries model, prompt version and sentiment; the
+findings notes now hold every number the spec cites. Minors fixed on the same lines: code-unit order and NFC hash, the
+label key uses the constant, `draft` in one batch, finish idempotent, an Examples row, a stricter number check on
+takeaways, the cron route named and its check cited, more test lines. No further round.

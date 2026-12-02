@@ -16,10 +16,10 @@ Spec: `docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md` (open ite
 | Check | Result |
 |---|---|
 | Does the job | Ran the real pipeline end to end in the trial: 15 calls, every answer schema-valid, no retries. Its drafts were the closer of the two to the October deck's shape (4 insights, 2 strategy points). OpenAI's model guide names it the default for most API work ("start with GPT-6.2 Sol") and for "drafting documents for review". |
-| Handles what we need | Supports structured outputs, Chat Completions and Batch; 922,000 max input tokens and 128,000 max output (our largest call is far below both). Rejects reasoning effort `none`; `low` worked. Knowledge cutoff Jun 2026. |
+| Handles what we need | Omit `temperature` and `top_p` in Chat Completions (OpenAI's GPT-6.2 migration guide, `/api/docs/guides/latest-model`). Supports structured outputs, Chat Completions and Batch; 922,000 max input tokens and 128,000 max output (our largest call is far below both). Rejects reasoning effort `none`; `low` worked. Knowledge cutoff Jun 2026. |
 | Version stability | It has one model ID and no dated snapshot. For the GPT-6 family OpenAI lists the plain ID as the snapshot ("Snapshots let you lock in a specific version", GPT-6 Luna's page lists only `gpt-6-luna`). Not a written promise for 6.2 Sol itself, so each run stores the `model` string the API answers with, and a change is visible. |
-| Not too expensive | $2 per 1M input tokens, $10 per 1M output. A full month (about 1,500 ad comments) is about 177k input and 41k to 82k output tokens (estimated: characters divided by 4, output doubled for reasoning): **$0.76 to $1.17 a run**, up to about $2.34 at the 3,000-comment cap. Three runs a month is under $4. |
-| Fits 300 s | 120 s for a half month. A full month at the trial's settings would be about 230 s, too close; with label batches 8 at a time (rate limits allow 5,000 requests and 1M tokens a minute at the lowest tier, far above one run) it is about 175 s. |
+| Not too expensive | $2 per 1M input tokens, $10 per 1M output. **Measured on a full month: $0.58 a run** (121,629 input tokens, half of them cached; 45,164 output; no reasoning tokens; `2026-12-02-paid-ads-sentiment-trial.md`). My estimate before measuring was $0.76 to $1.17. Three runs a month is under $2, and with stored labels a re-run costs almost nothing. |
+| Time | Measured 209 s on a full month with tags batched. Call times vary (40 s versus 23.5 s for the same batch size), so the spec runs as a resumable job with no overall limit (D18) instead of one 300 s request. |
 
 ## The others
 

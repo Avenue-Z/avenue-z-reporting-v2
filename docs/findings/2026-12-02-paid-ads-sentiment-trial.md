@@ -30,3 +30,20 @@ even-spread first chunk (D14); examples from a 40 to 400 character band; one tak
   shows themes about the service and the care decision.
 - Some candidate examples begin by tagging a private person's name; the deck's quotes never do.
 - Takeaways quote comment counts; the deck's do not.
+
+## Second run: a full month, `gpt-6.2-sol` (same day, after the model research)
+
+October 2026, about 1,500 ad comments after D5 to D7, label batches 8 at a time, usage logged from each answer.
+
+- **First attempt failed.** Labels finished in about 47 s, then a themes call that proposed themes and tagged a whole
+  sentiment in one request passed the 90 s per-call timeout. One call's time grows with how many comments it must tag.
+- **Fix, then a second attempt:** themes proposed from an even spread of at most 200 comments per sentiment, then every
+  comment tagged in batches of 150, 8 at a time.
+
+| Total | Calls | Retries | Failed checks | Median call | Slowest call | Tokens in (cached) | Tokens out (reasoning) | Cost at list price |
+|---|---|---|---|---|---|---|---|---|
+| 209.5 s | 31 | 1 | 1 (recovered) | 39.8 s | 59.2 s | 121,629 (59,671) | 45,164 (0) | $0.58 |
+
+**Settled:** a full month costs well under a dollar, and batching the tags removes the long call. **New question (for
+me):** 100-comment label calls took about 40 s each here and a median of 23.5 s in the first run, so OpenAI's speed varies
+enough that one 300 s request is fragile. That led to the resumable job in the spec (D18).
