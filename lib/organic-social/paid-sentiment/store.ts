@@ -15,7 +15,7 @@ export type StepKind = 'label' | 'propose' | 'tag' | 'examples' | 'takeaways' | 
 export type StepInput = { phase: number; seq: number; kind: StepKind; sentiment: PaidSentiment | null; size: number; input: unknown }
 export type ClaimedStep = {
   id: string; runId: string; phase: number; seq: number; kind: StepKind; sentiment: PaidSentiment | null; size: number; input: unknown
-  attempts: number; leaseToken: string; requestHash: string | null; clientId: string; month: string; createdBy: string
+  attempts: number; leaseToken: string; requestHash: string | null; error: string | null; clientId: string; month: string; createdBy: string
 }
 export type LabelRow = { clientId: string; interactionId: string; textHash: string; model: string; promptVersion: number; sentiment: PaidSentiment; ambiguous: boolean }
 export type TagRow = { clientId: string; interactionId: string; textHash: string; model: string; promptVersion: number; sentiment: PaidSentiment; themeListHash: string; theme: string | null }
@@ -45,12 +45,14 @@ function stepValues(runId: string, steps: StepInput[]): SQL {
  *  has a running run (sl_paid_runs_one_running). */
 export async function createRun(i: {
   clientId: string; month: string; createdBy: string; model: string; promptVersion: number; tabsRead: string[]; comments: PaidComment[]; phase1: StepInput[]
+  /** The month's frozen theme lists to reuse (D19), or null to propose new ones. */
+  themeLists?: unknown
 }): Promise<{ runId: string } | { conflict: true }> {
   const runId = randomUUID()
   const tabs = sql`ARRAY[${list(i.tabsRead.map((t) => sql`${t}`))}]::text[]`
   const qs = [
-    db.execute(sql`INSERT INTO "social_listening_paid_runs" ("id","client_id","month","status","created_by","model","prompt_version","sheet_read_at","tabs_read")
-      VALUES (${runId}, ${i.clientId}, ${`${i.month}-01`}, 'running', ${i.createdBy}, ${i.model}, ${i.promptVersion}, now(), ${tabs})`),
+    db.execute(sql`INSERT INTO "social_listening_paid_runs" ("id","client_id","month","status","created_by","model","prompt_version","sheet_read_at","tabs_read","theme_lists")
+      VALUES (${runId}, ${i.clientId}, ${`${i.month}-01`}, 'running', ${i.createdBy}, ${i.model}, ${i.promptVersion}, now(), ${tabs}, ${i.themeLists ? JSON.stringify(i.themeLists) : null}::jsonb)`),
     ...chunks(i.comments).map((cs) => db.execute(sql`INSERT INTO "social_listening_paid_comments" ("run_id","cid","interaction_id","comment_at","text","text_hash","cut")
       VALUES ${list(cs.map((c) => sql`(${runId}::uuid, ${c.cid}, ${c.interactionId}, ${c.commentAt}::timestamptz, ${c.text}, ${c.textHash}, ${c.cut})`))}`)),
     ...(i.phase1.length ? [db.execute(sql`INSERT INTO "social_listening_paid_steps" ("run_id","phase","seq","kind","sentiment","size","input") VALUES ${stepValues(runId, i.phase1)}`)] : []),
@@ -75,7 +77,7 @@ export async function createPhaseSteps(runId: string, steps: StepInput[]): Promi
 }
 
 type ClaimRow = { id: string; run_id: string; phase: number; seq: number; kind: StepKind; sentiment: PaidSentiment | null; size: number; input: unknown
-  attempts: number; lease_token: string; request_hash: string | null; client_id: string; month: string; created_by: string }
+  attempts: number; lease_token: string; request_hash: string | null; error: string | null; client_id: string; month: string; created_by: string }
 
 /** Claims up to `limit` steps of each running run's lowest unfinished phase (one run when `runId` is given), oldest run
  *  first, skipping steps that wait (`not_before`) and runs another pass is working (a live lease). Taking back an expired
@@ -104,10 +106,10 @@ export async function claimSteps(i: { runId: string | null; limit: number; lease
     FROM pick, "social_listening_paid_runs" r
     WHERE st."id" = pick."id" AND r."id" = st."run_id" AND (st."status" = 'pending' OR (st."status" = 'running' AND st."lease_until" < now()))
     RETURNING st."id", st."run_id", st."phase", st."seq", st."kind", st."sentiment", st."size", st."input", st."attempts", st."lease_token",
-      st."request_hash", r."client_id", to_char(r."month", 'YYYY-MM') AS month, r."created_by"`)
+      st."request_hash", st."error", r."client_id", to_char(r."month", 'YYYY-MM') AS month, r."created_by"`)
   return rowsOf<ClaimRow>(res).sort((a, b) => a.phase - b.phase || a.seq - b.seq).map((r) => ({
     id: r.id, runId: r.run_id, phase: Number(r.phase), seq: Number(r.seq), kind: r.kind, sentiment: r.sentiment, size: Number(r.size), input: r.input,
-    attempts: Number(r.attempts), leaseToken: r.lease_token, requestHash: r.request_hash, clientId: r.client_id, month: r.month, createdBy: r.created_by,
+    attempts: Number(r.attempts), leaseToken: r.lease_token, requestHash: r.request_hash, error: r.error, clientId: r.client_id, month: r.month, createdBy: r.created_by,
   }))
 }
 
@@ -213,6 +215,51 @@ export async function runComments(runId: string): Promise<RunComment[]> {
     cid: r.cid, interactionId: r.interactionId, commentAt: r.commentAt.toISOString(), text: r.text, textHash: r.textHash, cut: r.cut,
     sentiment: (r.sentiment as PaidSentiment | null) ?? null, ambiguous: r.ambiguous ?? null, theme: r.theme ?? null,
   }))
+}
+
+/** Some of a run's comments, in cid order. */
+export async function commentsByCids(runId: string, cids: number[]): Promise<RunComment[]> {
+  const want = new Set(cids)
+  return (await runComments(runId)).filter((c) => want.has(c.cid))
+}
+
+/** Freezes the month's theme lists on the run (D19). */
+export async function setThemeLists(runId: string, lists: unknown): Promise<void> {
+  await db.execute(sql`UPDATE "social_listening_paid_runs" SET "theme_lists" = ${JSON.stringify(lists)}::jsonb, "updated_at" = now() WHERE "id" = ${runId}`)
+}
+
+/** The theme lists of the month's newest run that got as far as themes, or null (D19). */
+export async function latestThemeLists(clientId: string, month: string): Promise<unknown | null> {
+  const res = await db.execute(sql`SELECT "theme_lists" FROM "social_listening_paid_runs" WHERE "client_id" = ${clientId} AND "month" = ${`${month}-01`}
+    AND "theme_lists" IS NOT NULL ORDER BY "created_at" DESC LIMIT 1`)
+  return rowsOf<{ theme_lists: unknown }>(res)[0]?.theme_lists ?? null
+}
+
+/** Last month for the tiles and takeaways (spec 6): its approved run's counts, else its paid history row, else null. */
+export async function previousFor(clientId: string, month: string): Promise<
+  { kind: 'run'; counts: { n: number; pos: number; neu: number; neg: number } } | { kind: 'history'; n: number | null; pos: number; neu: number; neg: number } | null
+> {
+  const [y, m] = month.split('-').map(Number)
+  const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 10)
+  const run = rowsOf<{ n: number; pos: number; neu: number; neg: number }>(await db.execute(sql`SELECT "n", "pos", "neu", "neg" FROM "social_listening_paid_runs"
+    WHERE "client_id" = ${clientId} AND "month" = ${prev} AND "approved" AND "status" = 'ready' LIMIT 1`))[0]
+  if (run) return { kind: 'run', counts: { n: Number(run.n), pos: Number(run.pos), neu: Number(run.neu), neg: Number(run.neg) } }
+  const h = rowsOf<{ results: number | null; pos: number; neu: number; neg: number }>(await db.execute(sql`SELECT "results", "pos", "neu", "neg" FROM "social_listening_history"
+    WHERE "client_id" = ${clientId} AND "month" = ${prev} AND "topic" = 'paid' LIMIT 1`))[0]
+  if (h) return { kind: 'history', n: h.results === null ? null : Number(h.results), pos: Number(h.pos), neu: Number(h.neu), neg: Number(h.neg) }
+  return null
+}
+
+/** The client's socialListening setting as stored (the worker parses it). */
+export async function clientSocialListening(clientId: string): Promise<unknown> {
+  const res = await db.execute(sql`SELECT "dash_social_config" FROM "clients" WHERE "id" = ${clientId}`)
+  return (rowsOf<{ dash_social_config: { socialListening?: unknown } | null }>(res)[0]?.dash_social_config ?? null)?.socialListening
+}
+
+/** Every running run, oldest first (the cron pass). */
+export async function runningRunIds(): Promise<string[]> {
+  const res = await db.execute(sql`SELECT "id" FROM "social_listening_paid_runs" WHERE "status" = 'running' ORDER BY "created_at" LIMIT 50`)
+  return rowsOf<{ id: string }>(res).map((r) => r.id)
 }
 
 export type RunStep = { id: string; phase: number; seq: number; kind: StepKind; sentiment: PaidSentiment | null; size: number; status: string; attempts: number
