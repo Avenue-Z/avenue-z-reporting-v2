@@ -8,7 +8,7 @@
 - Spec: `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (section 6 "05 · Cited Sources", 5.1 to 5.3, 7, 10).
 - Plan, on the branch: `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-4-cited-sources.md`. It includes the 25 Nov live check and the decisions D1–D11.
 
-**Reviewers:** Paul wrote this record. Thomas is requested on PR #582 and on this record.
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #582 and this record on GitHub on 2 Dec 2026 ("changes needed"); his corrections are folded in below (findings 11–16, the corrected §1 deltas and failure lines, and finding 4), and §6 lists the fixes.
 
 **This document changes no code.**
 
@@ -57,8 +57,9 @@ Unlike `competitor-gaps`, the current call takes the page's dates, and the prior
 **Deltas (spec 5.3).**
 - Used as a source % Δ is in **pts** (now − prior).
 - Citation rate Δ is a **relative %** (`pctChange`). Citation rate is an average, not a percentage.
-- A URL missing from a non-empty comparison window shows **New**.
+- A URL missing from a non-empty, **complete** comparison window shows **New**.
 - A comparison window with no answers at all shows **–** ("No comparison data") on every row.
+- **Exception missed at `3f6af0fa` (Thomas, finding 11):** a comparison window marked incomplete (a short Profound stream, a truncated Peec walk) also needs dashes. As reviewed, URLs it lacked showed **New** and matched rows got changes against a partial sample. Fixed in `ddaec16d` (§6): every row shows **–**.
 - Both Δ columns are hidden when deltas are off or there is no comparison.
 
 **What is cached.**
@@ -67,7 +68,8 @@ Unlike `competitor-gaps`, the current call takes the page's dates, and the prior
 - The large vendor responses are never fetch-cached: Peec `post` and the Profound stream are `no-store`, and the categories call is `revalidate: false`. Sizes for 30 days: Renaissance's URL walk is 9.8 MB, Avenue Z's stream is 8.1 MB.
 
 **Failure.**
-- A failed current or prior call throws. The part shows its own error card, the rest of the Overview renders, and nothing degraded is cached.
+- A failed current or prior call throws. The part shows its own error card, the rest of the Overview renders, and the failure itself is not cached.
+- A **degraded** result can be cached, though. A short stream or a truncated walk is shown as partial and cached for an hour (finding 9). As reviewed, a categories answer without `info.query.dimensions` was also cached, with every page as Other (Thomas, finding 16, fixed in `3ab4f016`).
 - The log is `[cited-sources] <provider> fetch failed` with the client, current dates and comparison dates only.
 - The Profound stream aborts after 30 s.
 - A short stream or a truncated walk is still shown, with "Partial data for this period."
@@ -129,13 +131,19 @@ Open at `3f6af0fa`; everything found earlier is fixed (§2).
 | 1 | ● | PLAUSIBLE | `lib/profound/cited-urls.ts:197` | The categories call sends the window's `end_date` to the v1 report, whose end is exclusive. A 25 Nov probe of `2026-11-20..2026-11-21` returned one day. The stream's end is inclusive. Pages cited **only** on the window's last day get no page-level category and fall back to their host's category, or Other. |
 | 2 | ● | PLAUSIBLE | `lib/profound/cited-urls.ts:181` | The 30 s stream timeout has not been measured against a cold 90-day window. 30 days took 7.2 s, so about 22 s is expected, with two streams in parallel when comparing. A slow vendor day would show the error card. |
 | 3 | ○ | CONFIRMED | `lib/peec/cited-urls.ts` (via `lib/peec/url-citations.ts` `post`) | Peec calls have no timeout (shared helper). A hung Peec walk keeps the part pending until the PDF export's 40 s readiness budget runs out, and the whole export fails. Profound has 30 s. |
-| 4 | ○ | CONFIRMED | `lib/profound/cited-urls.ts:31` | `profoundPageKey` rebuilds the query from decoded `searchParams`. Two URLs that differ only in percent-encoding share a key. Rare and harmless for counts, but the displayed URL is the decoded form. |
+| 4 | ● | CONFIRMED | `lib/profound/cited-urls.ts:32` | `profoundPageKey` rebuilds the query from decoded `searchParams`, so two **different** pages can share a key, and their citations are then added together. Example: `?q=x%26page%3D2` (one parameter) and `?q=x&page=2` (two). (Corrected by Thomas: this record first called it "harmless for counts". It is not.) |
 | 5 | ○ | CONFIRMED | `lib/profound/cited-urls.ts:49` | An `event: error` in the stream throws without the event's data, so the log can't say why. |
 | 6 | ○ | CONFIRMED | `lib/peec/cited-urls.ts:79`, `lib/profound/cited-urls.ts:21` | The two providers key pages differently, each following its vendor. Peec keeps `https://a.com/x/` and `https://www.a.com/x` as two rows (Peec returns two). Profound merges `utm_*`, `www.` and fragment variants. Renaissance's top variant pair: 882 and 16 chats. |
 | 7 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/cited-sources-table.tsx:113` | The chips are a `radiogroup`, but every chip is a tab stop and the arrow keys do nothing (ARIA radio pattern). |
 | 8 | ○ | CONFIRMED | `components/report-sections/peec-ai/parts/cited-sources.golden.test.tsx` | No test makes a fetcher reject and asserts that only this card shows the error. The shared `ReportErrorBoundary` is tested elsewhere. |
 | 9 | ○ | CONFIRMED | `lib/aeo/cited-urls.ts` (`complete`) | A partial result is cached for an hour like a full one. It is labelled "Partial data for this period.", but the next view does not retry. |
 | 10 | ○ | CONFIRMED | `lib/peec/cited-urls.ts:72` | If Peec returns one domain twice with different classifications, the last one wins. |
+| 11 | ● **Major** | CONFIRMED | `lib/aeo/cited-urls.ts:128` | `prior.complete` only drove the banner. Thomas joined a 400-answer current window with a prior window marked incomplete (40 answers). The two URLs it lacked got `prior: null`, so the table showed "New" in both change columns (4 cells), and matched rows got changes against the short sample. (Thomas) |
+| 12 | ● | CONFIRMED | `components/report-sections/peec-ai/parts/cited-sources.tsx:24` | `custom:2025-01-01,2025-04-02` is exactly 92 days and passes. With Same period last year its comparison window is `2024-01-01..2024-04-02`, which is 93 days because of the leap day, so the whole table is replaced by the 92-day message. (Thomas) |
+| 13 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/cited-sources-table.tsx:96` | With rows truncated, "Competitor URLs" showed "No URLs of this type in this period." beside "Top 2 of 20,625 URLs", although competitor pages below the cap would exist. (Thomas) |
+| 14 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/cited-sources-table.tsx:105` | A too-long range fetches nothing but the header still printed "0 citations" next to the 92-day notice. (Thomas) |
+| 15 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/cited-sources-table.tsx:58` | The Page filter read `title ?? url`, so typing `rival.com` hid the row whose URL is `https://rival.com/x` because it has a title ("No rows match the current filters."). The URL is visible in that cell. (Thomas) |
+| 16 | ● | PLAUSIBLE | `lib/profound/cited-urls.ts:79` | If `info.query.dimensions` is missing, `parseCategoryRows` returned `[]` without logging. Every row became Other, "Your URLs" went empty, `complete` stayed true and the result was cached. (Thomas, from reading; the external trigger is unverified.) |
 
 ---
 
@@ -147,13 +155,19 @@ Open at `3f6af0fa`; everything found earlier is fixed (§2).
 
 **3. Peec timeout.** Add an `AbortSignal.timeout` to `lib/peec/url-citations.ts` `post`. That file is shared by v1 parts, so it goes in its own PR with the v1 goldens as the guard.
 
-**4.** Rebuild with `URLSearchParams` (`new URLSearchParams(kept).toString()`), which re-encodes. **5.** Include the first 200 characters of the event's `data` in the message (it carries no URLs or keys). **6.** No change; note it for Tina, since the same page can appear twice on a Peec client. **7.** Roving `tabIndex` plus ArrowLeft/ArrowRight. **8.** One case: `getPeecCitedUrls` rejects, the card shows "Cited Sources" in the boundary's message, and a sibling part still renders. **9.** Throw on `!complete` for Profound (a short stream is a vendor fault) and keep the note for a Peec walk that hits `maxPages`. **10.** Prefer `OWN`/`COMPETITOR` when classifications conflict.
+**4.** Rebuild with `URLSearchParams` (`new URLSearchParams(kept).toString()`), which keeps the encoding. **5.** Include the first 200 characters of the event's `data` in the message (it carries no URLs or keys). **6.** No change; note it for Tina, since the same page can appear twice on a Peec client. **7.** Roving `tabIndex` plus ArrowLeft/ArrowRight. **8.** One case: `getPeecCitedUrls` rejects, the card shows "Cited Sources" in the boundary's message, and a sibling part still renders. **9.** Throw on `!complete` for Profound (a short stream is a vendor fault) and keep the note for a Peec walk that hits `maxPages`. **10.** Prefer `OWN`/`COMPETITOR` when classifications conflict.
+
+**11. Incomplete comparison window.** When `!prior.complete`, give every row `prior: { usedPct: null, citationRate: null }`, matched rows included. A change measured against part of a window is not a figure to show a client. A URL missing from that window may still have been used, so calling it New is a claim the data can't support. The "Partial data for this period." note still shows.
+
+**12. Leap day.** Allow the comparison window one extra day (`MAX_COMPARE_WINDOW_DAYS = MAX_URL_WINDOW_DAYS + 1`). Do it in one helper, `windowsTooLong(current, prior)`, used by the part and both fetchers. The page window stays at 92 days.
+
+**13.** When `totalRows > rows.length`, the empty-chip message reads "No URLs of this type among the rows shown." **14.** Hide the citation total when the range is too long. **15.** Filter on `title + url`. **16.** Throw when rows arrive without the dimension order, so nothing is cached and the card shows its error. Keep returning `[]` for an empty answer.
 
 ---
 
 ## §5 Follow-ups
 
-Fixes are tracked separately. None are applied here.
+Fixes are tracked separately. None are applied here. Thomas's findings (4, 11–16) were fixed on #582; see §6.
 
 | Bucket | Items | Note |
 |---|---|---|
@@ -162,4 +176,29 @@ Fixes are tracked separately. None are applied here.
 | Correctness | 1 | Small. Can ride on this PR if Thomas prefers. |
 | Decide together (Tina, open) | D3 the 92-day cutoff, D4 Profound URL-only rows and no Page type column, Citation Share dropped from the KPIs | Each is one constant or function: `MAX_URL_WINDOW_DAYS` and `providerHasPageType`. |
 | Shared code, own PR | 3 | Touches a v1 path. |
-| Cleanup | 4, 5, 6, 7, 8, 9, 10 | Any later slice. |
+| Correctness, fixed on #582 | **11**, 4, 12, 16 | 11 is the highest value. §6. |
+| Cleanup, fixed on #582 | 13, 14, 15 | §6. |
+| Cleanup | 5, 6, 7, 8, 9, 10 | Any later slice. |
+
+---
+
+## §6 Resolution on #582
+
+Fix range `3f6af0fa..5307e372` on `feat/aeo-v2-slice4-cited-sources`. First `origin/dev` was merged in (`3a763254`, a clean merge, not a rebase, so the SHAs above still resolve).
+
+| Finding | Commit | Change |
+|---|---|---|
+| 11 | `ddaec16d` | `joinWindows` gives every row `{ usedPct: null, citationRate: null }` when the comparison window is incomplete or has no answers. Matched rows are dropped too, by decision (§4). The test is Thomas's case: 400 against an incomplete 40, with no row `null` and none New. |
+| 12 | `ddaec16d` | `windowsTooLong(current, prior)` is the one check, used by the part and both fetchers (the Profound call site is in `3ab4f016`). The comparison window may be 93 days. Tests cover Thomas's exact range through the part, and the 92/93/94-day bounds. |
+| 4 | `3ab4f016` | `new URLSearchParams(kept).toString()`. Key-table cases pin `?q=x%26page%3D2` and `?q=x&page=2` as different keys. |
+| 16 | `3ab4f016` | `parseCategoryRows` throws when rows arrive without `url`, `hostname` and `citation_category` in `info.query.dimensions`. An empty answer still gives `[]`. A fetcher test shows the call rejects, so nothing is cached. |
+| 13, 14, 15 | `5307e372` | Covered by table tests: "among the rows shown" when truncated, no citation total when too long, and the Page filter matching a titled row's URL. |
+
+Each of the seven fixes was reverted on its own, and its new test failed every time.
+
+**Verification at `5307e372`:**
+- `tsc --noEmit` is clean and `check:rsc` passes.
+- The full vitest run: 561 files / 7,268 tests. Six tests in five unrelated files timed out (5 s and 20 s limits) while another project's vitest was running on the same machine. The five files then passed alone, 137 of 137.
+- One of those is slice 1's `v2/compare.test.ts` ("Content Impact treats compareRange none"). It also times out on `origin/dev` (1 of 2 runs, cold `@/lib/ga4/client` import at about 5.05 s), so it is a `dev` flake.
+- `next build` ran with CI's placeholder `DATABASE_URL`.
+- CI on #582 is the clean run.
