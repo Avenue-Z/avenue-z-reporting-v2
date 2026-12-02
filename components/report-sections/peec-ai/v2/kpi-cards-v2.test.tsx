@@ -142,6 +142,25 @@ describe('kpi-cards@2', () => {
     expect(staff.container.textContent).toContain('GA4 data unavailable')
   })
 
+  it('a model filter hides every change line in the rendered tiles (PR #583 review)', () => {
+    const base = ctxWith({ audience: 'internal', saved: ['visibility', 'share-of-voice', 'ai-sessions', 'ai-leads', 'visibility-rank'] })
+    const filtered: PeecCtx = { ...base, models: ['ChatGPT'], modelActive: true }
+    const { container } = renderPart(filtered)
+    expect(container.textContent).not.toContain('vs previous period')
+    expect(container.querySelector('[title="No comparison data"]')).toBeNull()
+    // Without the filter the same tiles do print their change lines.
+    const plain = renderPart(base)
+    expect(plain.container.textContent).toContain('vs previous period')
+  })
+
+  it('an unavailable or unconnected tile prints no change line', () => {
+    const base = ctxWith({ audience: 'internal', saved: ['visibility', 'ai-sessions'] })
+    const { container } = renderPart({ ...base, kpi: { ...base.kpi, ga4: { status: 'error' } } })
+    const sessionsTile = [...container.querySelectorAll('[data-export-block]')].find((el) => el.textContent?.includes('AI search sessions'))!
+    expect(sessionsTile.textContent).toContain('GA4 data unavailable')
+    expect(sessionsTile.textContent).not.toContain('vs previous period')
+  })
+
   it('staff empty state', () => {
     renderPart(ctxWith({ audience: 'internal', saved: [] }))
     expect(screen.getByText('No KPIs selected. Use Edit KPIs to choose up to five.')).toBeTruthy()

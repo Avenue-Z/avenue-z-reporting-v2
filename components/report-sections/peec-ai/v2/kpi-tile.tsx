@@ -22,7 +22,8 @@ export function KpiTile({ tile, showDeltas, compare }: { tile: KpiTileModel; sho
         </span>
       </div>
       <p className="mt-2 break-words text-2xl font-extrabold tabular-nums text-white xl:text-3xl">{tile.value}</p>
-      {showDeltas && (
+      {/* No change line on a tile that has no value to compare (unavailable, not connected). */}
+      {showDeltas && tile.state === 'ok' && (
         <p
           className={cn('mt-1 text-sm font-bold', TONE[deltaTone(tile.delta, 'higher', tile.unit)])}
           title={text === '–' ? 'No comparison data' : undefined}

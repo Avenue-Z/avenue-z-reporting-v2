@@ -45,7 +45,8 @@ export const kpiCardsV2: PartImpl<PeecCtx> = {
         ) : (
           <div className={`grid grid-cols-1 gap-5 ${tiles.length >= 2 ? 'sm:grid-cols-2' : ''} ${LG_COLS[tiles.length]}`}>
             {tiles.map((t) => (
-              <KpiTile key={t.id} tile={t} showDeltas={ctx.showDeltas} compare={ctx.compare} />
+              // A model filter hides every change line (spec 5.2/10: deltas are not split by model).
+              <KpiTile key={t.id} tile={t} showDeltas={ctx.showDeltas && !ctx.modelActive} compare={ctx.compare} />
             ))}
           </div>
         )}
