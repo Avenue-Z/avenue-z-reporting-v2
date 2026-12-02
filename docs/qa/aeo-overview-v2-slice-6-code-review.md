@@ -87,7 +87,7 @@ The per-client customization already exists. `clients.ga4_config.leadEvents` is 
 - A failure turns only its own tiles to `--` and logs `[aeo-kpis] … failed slug=… window=… error=<name>`.
 - The Profound sentiment fetcher is `healthCritical: false`, so its failure does not mark the page down.
 
-**5. What a failed KPI shows** (pending Paul). A KPI whose data failed to load is `unavailable`:
+**5. What a failed KPI shows** (decided by Paul, 2 Dec 2026: keep as built). A KPI whose data failed to load is `unavailable`:
 - clients don't see the tile;
 - staff see it dimmed, with the reason ("GA4 data unavailable", "Profound data unavailable", "Brand not identified", "Source not connected").
 
@@ -151,8 +151,8 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
 | # | Sev | Status | Location | Finding |
 |---|-----|--------|----------|---------|
 | 1 | ● | PLAUSIBLE | `lib/peec/client.ts:474`, `:501` | A brand with no prior rows gets `prev = curr`, and an owned domain missing from the prior window gets `retrievedDelta: 0`. So on Peec tiles a missing prior prints `0.0 pts` instead of `–` (spec 5.3). This hits a client in its first period. Renaissance and Avenue Z have history, so it hasn't been seen live. |
-| 2 | ○ | CONFIRMED | `app/actions/aeo-kpis.ts:22` | **Pending Paul.** `INTERNAL_ANALYST` can save KPIs (spec 5.4 says "Avenue Z staff"). CLAUDE.md's Roles Reference says analysts are read-only on Reports, with the configurable dashboard the only exception, and `setClientVisible` admits admins only. |
-| 3 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-values.ts`, `parts/kpi-cards.v2.tsx:12` | **Pending Paul.** A KPI that fails to load is hidden from clients and dimmed with its reason for staff (§1.5). |
+| 2 | ○ | CONFIRMED | `app/actions/aeo-kpis.ts:22` | **Decided by Paul (2 Dec 2026): keep.** `INTERNAL_ANALYST` can save KPIs (spec 5.4 says "Avenue Z staff"). CLAUDE.md's Roles Reference says analysts are read-only on Reports, with the configurable dashboard the only exception, and `setClientVisible` admits admins only. |
+| 3 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-values.ts`, `parts/kpi-cards.v2.tsx:12` | **Decided by Paul (2 Dec 2026): keep.** A KPI that fails to load is hidden from clients and dimmed with its reason for staff (§1.5). |
 | 4 | ○ | CONFIRMED | `lib/cache.ts:117`, via `ga4Query` | The GA4 KPI queries go through `ga4Query`, which is health-critical by default, so a GA4 failure flags the AEO page even though only the GA4 tiles go blank. v1's AI Referral query behaves the same way. |
 | 5 | ● | CONFIRMED | `components/report-sections/peec-ai/index.tsx:172`, `:175` | Pre-existing, v1. The AI Referral Traffic query (`limit: 150`) drops AI sources when a window has more than 150 sources (Renaissance's prior 30 days: 596 sources, 99 AI sessions shown, 104 real). v2 tiles use `AI_SOURCE_FILTER` and are not affected. Filed separately. |
 | 6 | ● | CONFIRMED | `lib/profound/sentiment.ts:93`, `:167`, `:171` | Pre-existing, Sentiment tab. It still calls `/v1/reports/sentiment`, which returns 422 for dates on or after 9 Jul 2026, and it falls back to the environment's brand and category when a client row lacks them. Slice 6 uses neither. |
@@ -171,9 +171,9 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
 - *Mechanism:* `aggToMetrics` reuses the current period when a brand has no prior rows (`lib/peec/client.ts:474`), so every delta is exactly 0. `retrievedDelta` is 0 when the domain is absent from the prior window (`:501`). The tile can't tell "unchanged" from "no prior".
 - *Fix:* slice 2 (Track A, commit `3613749e`) adds an optional `hasPrior` on `BrandRanking` and `TopDomain`, for Peec and Profound, false when there is no prior row. Once slice 2 is in `dev`, the visibility, share of voice, rank, used-as-source and Peec sentiment tiles return a `null` delta (shown as `–`) when `hasPrior === false`. That is a follow-up to this PR: slice 6 does not contain slice 2, and adding the same field here would conflict with it. Settle it before the flip.
 
-**2. Analyst write access.** *Options:* keep it (the recommendation: Melena may be an analyst, and the spec says staff), and add the exception to CLAUDE.md's Roles Reference; or limit `setAeoKpis` and the editor to `INTERNAL_ADMIN`. Either is a one-line change in each place.
+**2. Analyst write access.** *Decided (Paul, 2 Dec 2026): keep it.* README and ENGINEERS role tables say so in `8d0379e2`; the CLAUDE.md Roles Reference still needs the same line.
 
-**3. Failed KPIs.** *Options:* as built (the recommendation: clients don't see a broken tile), or show clients `--` with the reason. `computeKpiTile` sets the state in one place, and the part filters by it in one place.
+**3. Failed KPIs.** *Decided (Paul, 2 Dec 2026): keep as built.* Clients don't see a broken tile; staff see it dimmed with the reason.
 
 **4. GA4 health.** *Fix if wanted:* a `healthCritical` option on `ga4Query` for the KPI queries. It is shared with v1, so it belongs in its own change.
 
@@ -212,11 +212,11 @@ Fixes are tracked separately. None are applied here.
 
 | Bucket | Items | Note |
 |---|---|---|
-| Decide together (Paul) | 2, 3 | Built to the recommendation; one line each to change. |
+| Decided (Paul, 2 Dec 2026) | 2, 3 | Both kept as built. Left: the CLAUDE.md Roles Reference line for 2. |
 | Correctness, before the flip | 1 | Depends on slice 2's `hasPrior` (`3613749e`); a small follow-up once slice 2 lands. Highest value. |
 | Correctness, own PR | 5, 6 | Pre-existing; each changes what a live page shows, so each needs a Renaissance or Avenue Z proof. |
 | Other track | 7 | Track A, slice 2. |
 | Needs a look first | 9 | Check at 1440 px on staging before Melena sets anyone's KPIs. |
 | Cleanup | 4, 8, 10, 11, 12 | Any later slice. |
 
-**Blocks the ship:** nothing. Section 01 reaches a client only through a staging config pin. Findings 1 and 9 should be settled before Melena sets KPIs on staging; 2 and 3 are Paul's call.
+**Blocks the ship:** nothing. Section 01 reaches a client only through a staging config pin. Findings 1 and 9 should be settled before Melena sets KPIs on staging; 2 and 3 are decided (kept).
