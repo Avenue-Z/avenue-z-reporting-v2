@@ -18,6 +18,9 @@ export interface ExportRequest {
    *  body and export path is exactly what it was. */
   aeo?: AeoRange
   aeoMin?: number
+  /** The Technical Audit tab's snapshot (YYYY-MM-DD). Present only on that tab's export; an invalid one is dropped, so the
+   *  export prints the latest snapshot the requester may see. */
+  snapshot?: string
   /** The Social Listening tab's charts set to columns (slcols), exactly as the page writes it. Present only on that tab's export when a
    *  chart is on its columns, so every other request is exactly what it was. */
   slCols?: string
@@ -44,6 +47,7 @@ const AEO_TREND = /^(off|[a-z0-9-]{1,48}(,[a-z0-9-]{1,48}){0,6})$/
 export function exportableAeoTrend(raw: unknown): string | null {
   return typeof raw === 'string' && AEO_TREND.test(raw) ? raw : null
 }
+const SNAPSHOT = /^\d{4}-\d{2}-\d{2}$/
 
 /** `tz` if it is an IANA timezone this runtime knows, else UTC. */
 export function safeTimeZone(tz: unknown): string {
@@ -81,6 +85,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
     models: (b.models as string | null | undefined) ?? null,
     ...(b.aeo != null ? { aeo: b.aeo as AeoRange } : {}),
     ...(b.aeoMin != null ? { aeoMin: b.aeoMin as number } : {}),
+    ...(typeof b.snapshot === 'string' && SNAPSHOT.test(b.snapshot) ? { snapshot: b.snapshot } : {}),
     ...(b.slCols != null ? { slCols: b.slCols as string } : {}),
     ...(b.slSort != null ? { slSort: b.slSort as 'reach' | 'engagement' } : {}),
     ...(b.deltas === 'off' ? { deltas: 'off' as const } : {}),
@@ -98,6 +103,7 @@ export function exportPagePath(r: ExportRequest): string {
   if (r.models) sp.set('models', r.models)
   if (r.aeo) sp.set('aeo', r.aeo)
   if (r.aeoMin) sp.set('aeomin', String(r.aeoMin))
+  if (r.snapshot) sp.set('snapshot', r.snapshot)
   if (r.slCols) sp.set('slcols', r.slCols)
   if (r.slSort) sp.set('slsort', r.slSort)
   if (r.deltas) sp.set('deltas', r.deltas)
