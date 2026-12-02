@@ -112,12 +112,21 @@ test('says there is no topic data without a client slug, a client brand, or topi
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, topicAnswers: [] })
   await empty(CTX)
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: null })
-  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, brands: VIS.brands.map((b) => ({ ...b, isYou: false })) })
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, you: null, brands: VIS.brands.map((b) => ({ ...b, isYou: false })) })
   await empty(CTX)
 })
 
 test('the client column is the brand table client, even when the topic data names another', async () => {
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: 'Rival Inc' })
+  const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  const cols = [...container.querySelectorAll('thead th')].slice(1)
+  expect(cols[0].textContent).toBe('Acme Corp')
+  expect(cols[0].querySelector('span[style]')!.getAttribute('style')).toContain('rgb(96, 253, 255)')
+})
+
+test('the client column is section 02\'s client even when the client has no row in the selected window', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, brands: VIS.brands.filter((b) => b.name !== 'Acme Corp') })
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, you: null })
   const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
   const cols = [...container.querySelectorAll('thead th')].slice(1)
   expect(cols[0].textContent).toBe('Acme Corp')
