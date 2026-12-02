@@ -34,3 +34,22 @@ outputs defined, claims cited, parity with the old process, downstream readers, 
 7. `COMMENTARY_APPROVERS` is app-wide: adding Savannah lets her approve every commentary view. Accept or give the run its own list.
 8. Page reads of a run select the tile columns and `themes`, never `comments` (row size, Neon transfer).
 9. OpenAI: SDK or `fetch`; add `OPENAI_API_KEY` and `PAID_MODEL` to `.env.example`. Pin `valueRenderOption` on the sheet read and test a non-ISO `comment_at` as a bad row. Examples: one re-pick call or accept fewer than 5; the no-dash rule in the takeaways prompt, checked in code.
+
+## Round 2 (changed lines only, 2026-12-02): 5 MAJOR, 10 MINOR
+
+| # | Sev | Finding | Done |
+|---|---|---|---|
+| R2-1 | MAJOR | One UPDATE that approves and clears can trip the partial unique index | Single fix: two statements in one `db.batch` (`approvePost` pattern); index columns named; pglite test |
+| R2-2 | MAJOR | Editing an approved drafted box forks an unlinked row | Single fix: `saveCommentary` copies the run link on fork; test |
+| R2-3 | MAJOR | No brand upload plus an approved paid run: the client lands on nothing | **Decision for me** (open) |
+| R2-4 | MAJOR | Themes proposed from the first chunk only, chunk order undefined | **Decision for me** (open) |
+| R2-5 | MAJOR | Hiding an other-run entry after choosing the newest drops a valid older one | Single fix: drop other-run entries before choosing; test |
+
+**MINOR, for the plan:** `tabs_read` column; route answers for `n = 0` and over the cap, and the error code list; a
+failure row for "no month tab"; D6 says the setting's zone (default New York); citations `ytd-sheet.ts:111` not `:110`,
+reader list adds `index.tsx:107,164` and `section.tsx:124`, reuse `readSheetTabTitlesImpl` (`ytd-sheet.ts:149-170`)
+uncached for the run; no paid history row in an environment until the filtered read is deployed there; "shortest first"
+for examples becomes a length band or a recorded decision; 7.4 says the client's (`brandName`) policies; test lines for
+the staff "older draft" line and the recorded tabs.
+
+No round 3.

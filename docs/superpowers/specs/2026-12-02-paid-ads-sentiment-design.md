@@ -105,8 +105,8 @@ staff opens sl=paid  ->  coverage panel (count, first and last comment in the mo
   as `running`; a second insert for the same client and month fails on the partial unique index (8.1) and answers 409 "A
   draft is already running". Answers 200 `{ runId, status: 'ready' }` or 200 `{ runId, status: 'failed', error: <code> }`.
 - **Approve and revoke the run** (server actions next to `app/actions/social-listening.ts`). Approve: approvers only
-  (`slCapabilities(...).canApprove`); the run must be `ready` and the client's; one statement sets it approved and clears
-  every other run of that month. Revoke: clears it; the month then has no approved run and a client loses the Paid pill
+  (`slCapabilities(...).canApprove`); the run must be `ready` and the client's; one `db.batch` clears every other run of
+  that month, then sets this one (8.1). Revoke: clears it; the month then has no approved run and a client loses the Paid pill
   (E10). Both call `updateTag('db')`.
 - **Re-running.** Allowed. A new run stores a new run row and new drafts. What a client sees changes only when someone
   approves the new run and new boxes.
@@ -200,9 +200,11 @@ route calls in turn; that is decided after the trial, not guessed here.
 `approved_at`, `created_by`, `created_at`, `model`, `prompt_version`, `sheet_read_at`, `n`, `pos`, `neu`, `neg`,
 `comments` (jsonb: `[{ cid, interactionId, commentAt, text, sentiment, ambiguous, theme }]`), `themes` (jsonb: per
 sentiment, the top 5 with counts), `error` (a code, never a message from the model or the sheet). `pos + neu + neg = n` is a
-check constraint. Approving a run un-approves the month's other runs in the same statement, so at most one is approved.
+check constraint. Approving a run clears the month's other runs first, then sets this one, as two statements in one
+`db.batch` (the pattern of `approvePost`, `lib/organic-social/social-listening/store.ts:378-393`): a partial unique index
+is checked row by row and cannot be deferred, so one UPDATE doing both could trip it.
 Two partial unique indexes back this up under the HTTP driver, which holds no row lock: one on (`client_id`, `month`) where
-`status = 'running'`, one where `approved`, as AEO outbound's `ONE_GENERATING_INDEX` (`lib/aeo-outbound/store.ts`).
+`status = 'running'`, one on (`client_id`, `month`) where `approved`, as AEO outbound's `ONE_GENERATING_INDEX` (`lib/aeo-outbound/store.ts`).
 
 ### 8.2 The analysis boxes (commentary, no new table)
 
@@ -223,10 +225,13 @@ record `approved_by` and `approved_at`.
 or a script shows as plain text.
 
 **The run link (D13).** Each drafted row's id is stored with its run in `social_listening_paid_box_runs` (`commentary_id`
-primary key, `run_id`), in migration 0033, written in the same transaction as the drafts. A client sees a paid box only
-when its client-visible entry (the rule at `section.tsx:105`) is linked to the month's approved run, or to no run (a person
-wrote it). An entry linked to another run is hidden from a client, and staff see a line saying it came from an older
-draft. Editing a draft updates the same row (`app/actions/commentary.ts:81-94`), so the link holds.
+primary key, `run_id`), in migration 0033, written in the same transaction as the drafts. For a client, a paid box's
+entries linked to a run other than the month's approved run are dropped first; the client-visible entry (the rule at
+`section.tsx:105`) is then chosen from what is left, so an approved entry from the approved run still shows when a newer
+one from another run exists (E9). Entries linked to no run (a person wrote them) stay. Staff see a line on an entry from
+another run saying it came from an older draft. Editing a draft updates the same row (`app/actions/commentary.ts:81-94`).
+Editing an approved entry forks a new draft (`lib/commentary/mutations.ts:20`, `app/actions/commentary.ts:99-108`), so
+`saveCommentary` copies the old row's run link to the new row in the same write, and the fork keeps its run.
 
 ### 8.3 Labels CSV (staff only)
 
@@ -241,8 +246,8 @@ draft. Editing a draft updates the same row (`app/actions/commentary.ts:81-94`),
 (`lib/organic-social/social-listening/store.ts:70-71`), and `toSlHistory` throws on any topic but brand and industry
 (`select.ts:48-51`), which would put the error card on both pills. So that read gains `topic IN ('brand', 'industry')`,
 and the Paid pill reads its own rows with `topic = 'paid'`. This change lands in the same PR as the migration.
- A paid row
-holds the delivered deck's whole-percent `pos`, `neu`, `neg` and `results` as the comment count (nullable). October 2026
+
+A paid row holds the delivered deck's whole-percent `pos`, `neu`, `neg` and `results` as the comment count (nullable). October 2026
 is entered from the delivered deck with the existing guarded `scripts/sl-enter-report.ts` path or a sibling, each write on
 my go. **October's comment count is not on the deck** (its sentence is September's); `results` stays null until someone
 supplies it (O2), and November's comments change shows "no comparison".
@@ -300,7 +305,8 @@ The Brand and Industry pills, their numbers and boxes (their history read only g
 `SlPill = SlTopic | 'paid'`, which changes these readers: `parseSlTopic` (`params.ts:8-10`);
 `app/dashboard/[clientSlug]/reports/page.tsx:48,65,149`; `app/portal/[clientSlug]/reports/page.tsx:9,81,180`;
 `components/report-sections/organic-social/index.tsx:24,52,160-163`; `TopicPills` (`pills.tsx:25-38`, a third button); and
-`SocialListeningSection`'s `topic` prop (`section.tsx:47-48`). `gleanChat` and every Glean feature. Renaissance.
+`SocialListeningSection`'s `topic` prop (`section.tsx:47-48`). `saveCommentary` (`app/actions/commentary.ts:55`) changes
+only to copy a paid row's run link when it forks; every other view's commentary is untouched. `gleanChat` and every Glean feature. Renaissance.
 
 ## 13. Open items
 
@@ -327,7 +333,10 @@ The Brand and Industry pills, their numbers and boxes (their history read only g
 - PDF prints brand, industry, paid, and nothing for an unapproved paid month.
 - A paid history row leaves Brand and Industry rendering exactly as before (the blocker in 8.4).
 - Escaping: a comment, theme title or takeaway holding a link or a script renders as plain text in every box.
-- The run link: a box from an older run is hidden from a client; one from the approved run or by a person shows.
+- The run link: a box from an older run is hidden from a client; one from the approved run or by a person shows; an
+  older approved entry from the approved run shows when a newer one is from another run; editing an approved drafted
+  entry keeps its link on the fork.
+- Approve race (pglite): approving run B while run A is approved leaves only B approved, with no index error.
 - Paid pill for a client with an approved run and no brand upload.
 - Setting: `brandName` and `definitions` required; an unknown definitions set is malformed.
 - Route: 403, 404, 400, 409 (not ended, already running), stale run marked failed, the two unique indexes.
