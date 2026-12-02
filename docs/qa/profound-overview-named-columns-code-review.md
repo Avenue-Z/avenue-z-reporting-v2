@@ -1,12 +1,12 @@
-# Code Review Record — `fix/profound-overview-named-columns` (PR #__FIX_PR__)
+# Code Review Record — `fix/profound-overview-named-columns` (PR #606)
 
-**Feature under review:** PR #__FIX_PR__, `fix(profound): read overview report columns by name, not position`
+**Feature under review:** PR #606, `fix(profound): read overview report columns by name, not position`
 
 **Diff range reviewed:** `87782413..ccf63c66`, two commits on `fix/profound-overview-named-columns`, branched from `dev` at `87782413`. No unrelated code.
 
 **Origin:** Thomas's review of PR #583 (AEO v2 slice 6, KPI tiles). He fed the real v1 `getProfoundOverview` a response in Profound's real column order and got visibility 350 for a true 18 and position 0.18 for a true 3.5. The column order was confirmed live on 25 Nov 2026 (read-only checks for slices 2, 3 and 5).
 
-**Reviewers:** Paul and Thomas, on PR #__FIX_PR__. An independent review of `47212e41` (2 Dec) found it correct and in scope, with one condition (empty answers, §2) and three minors (findings 9 to 11), addressed in `ccf63c66`.
+**Reviewers:** Paul and Thomas, on PR #606. An independent review of `47212e41` (2 Dec) found it correct and in scope, with one condition (empty answers, §2) and three minors (findings 9 to 11), addressed in `ccf63c66`.
 
 **This document changes no code.**
 
