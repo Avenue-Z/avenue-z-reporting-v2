@@ -106,7 +106,7 @@ export function BrandTrendChart({
   const periodBand = selection.competitors ? null : shadeRange(keys, granularity, period)
   const comparisonBand =
     selection.competitors || !showDeltas || !comparePeriod ? null : shadeRange(keys, granularity, comparePeriod)
-  const bandStyle = (r: { from: number; to: number }) => ({ left: `${(r.from / n) * 100}%`, width: `${((r.to - r.from + 1) / n) * 100}%` })
+  const bandStyle = (r: { left: number; width: number }) => ({ left: `${r.left}%`, width: `${r.width}%` })
 
   function write(next: TrendSelection) {
     const params = new URLSearchParams(searchParams.toString())
