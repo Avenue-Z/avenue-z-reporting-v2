@@ -76,7 +76,7 @@ export function mapPeecWindow(urls: ApiUrlRow[], domains: PeecDomainRow[], compl
   for (const r of urls) {
     totalCitations += r.citation_count
     // The exact URL Peec returns: its counts are per row, so merging rows would count a chat twice.
-    const key = r.url.trim()
+    const key = typeof r.url === 'string' ? r.url.trim() : ''
     if (!key) continue
     const seen = byKey.get(key)
     if (seen) {

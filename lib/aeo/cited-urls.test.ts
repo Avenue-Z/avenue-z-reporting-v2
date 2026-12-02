@@ -101,6 +101,15 @@ describe('joinWindows', () => {
     expect(own.map((x) => x.rank)).toEqual([550, 551, 552])
   })
 
+  it('own rows below the cap are themselves capped', () => {
+    const rows: UrlWindowRow[] = []
+    for (let i = 0; i < 10; i++) rows.push(row(`t${i}`, { answersUsing: 100 - i }))
+    for (let i = 0; i < 5; i++) rows.push(row(`own${i}`, { sourceType: 'own', answersUsing: 50 - i }))
+    const r = joinWindows('peec', win(rows, { totalAnswers: 1000 }), null, { cap: 3, ownExtraCap: 2 })
+    expect(r.rows.map((x) => x.key)).toEqual(['t0', 't1', 't2', 'own0', 'own1'])
+    expect(r.totalRows).toBe(15)
+  })
+
   it('complete needs both windows', () => {
     expect(joinWindows('peec', win([]), win([], { complete: false })).complete).toBe(false)
     expect(joinWindows('peec', win([]), null).complete).toBe(true)

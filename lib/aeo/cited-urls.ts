@@ -48,6 +48,8 @@ export type CitedUrls = {
 }
 
 export const URL_ROW_CAP = 500
+/** Own rows kept below the top URL_ROW_CAP, at most (keeps the cached result well under Next's 2 MB item limit). */
+export const OWN_EXTRA_ROW_CAP = 1000
 // The one place the 92-day cutoff lives (open with Tina).
 export const MAX_URL_WINDOW_DAYS = 92
 
@@ -101,9 +103,10 @@ export function joinWindows(
   provider: Provider,
   current: UrlWindow,
   prior: UrlWindow | null,
-  opts?: { cap?: number },
+  opts?: { cap?: number; ownExtraCap?: number },
 ): CitedUrls {
   const cap = opts?.cap ?? URL_ROW_CAP
+  const ownExtraCap = opts?.ownExtraCap ?? OWN_EXTRA_ROW_CAP
   const priorByKey = new Map<string, UrlWindowRow>()
   if (prior) for (const r of prior.rows) priorByKey.set(r.key, r)
 
@@ -139,7 +142,8 @@ export function joinWindows(
   })
 
   const ranked: CitedUrlRow[] = joined.map(({ citations: _c, ...rest }, i) => ({ rank: i + 1, ...rest }))
-  const rows = ranked.filter((r, i) => i < cap || r.sourceType === 'own')
+  let ownExtra = 0
+  const rows = ranked.filter((r, i) => i < cap || (r.sourceType === 'own' && ownExtra++ < ownExtraCap))
 
   return {
     provider,

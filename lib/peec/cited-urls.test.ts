@@ -80,12 +80,13 @@ describe('mapPeecWindow', () => {
     expect(peecPageTypeLabel(null)).toBeNull()
   })
 
-  it('null title is kept null, an empty URL is dropped, the same URL twice sums', () => {
+  it('null title is kept null, an empty or missing URL is dropped, the same URL twice sums', () => {
     const w = mapPeecWindow(
       [
         urlRow('https://a.com/x', { title: null, retrieval_count: 2, citation_count: 3 }),
         urlRow('https://a.com/x', { title: 'Later', retrieval_count: 5, citation_count: 7 }),
         urlRow('', {}),
+        { ...urlRow('x', {}), url: null as unknown as string },
       ],
       [dom('a.com', null, 100)],
       false,
@@ -96,7 +97,7 @@ describe('mapPeecWindow', () => {
     expect(w.rows[0].citations).toBe(10)
     expect(w.complete).toBe(false)
     expect(w.totalAnswers).toBe(100)
-    expect(w.totalCitations).toBe(11) // the dropped empty row still counts
+    expect(w.totalCitations).toBe(12) // the dropped empty and null-URL rows still count
   })
 
   // retrieval_count counts chats per URL row, so adding two rows' counts would count a chat that retrieved both twice.
