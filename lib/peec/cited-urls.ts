@@ -15,7 +15,7 @@ import {
 import {
   emptyCitedUrls,
   joinWindows,
-  windowTooLong,
+  windowsTooLong,
   type CitedUrls,
   type IsoWindow,
   type SourceType,
@@ -132,7 +132,7 @@ async function getPeecCitedUrlsImpl(
   current: IsoWindow,
   prior: IsoWindow | null,
 ): Promise<CitedUrls> {
-  if (windowTooLong(current) || (prior && windowTooLong(prior))) return emptyCitedUrls('peec', { tooLong: true })
+  if (windowsTooLong(current, prior)) return emptyCitedUrls('peec', { tooLong: true })
   const { getClientBySlug } = await import('@/lib/db/queries')
   const pid = (await getClientBySlug(clientSlug))?.peecCustomerProjectId
   if (!pid) return emptyCitedUrls('peec')

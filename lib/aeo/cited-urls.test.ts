@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import {
   joinWindows,
   windowTooLong,
+  windowsTooLong,
   emptyCitedUrls,
   type UrlWindow,
   type UrlWindowRow,
@@ -27,6 +28,16 @@ function win(rows: UrlWindowRow[], o: Partial<UrlWindow> = {}): UrlWindow {
 }
 
 describe('joinWindows', () => {
+  // Thomas, #582: a 400-answer window against an incomplete 40-answer one showed "New" for the URLs it lacked.
+  it('an incomplete comparison window gives dashes on every row, matched or not', () => {
+    const current = win([row('a'), row('b'), row('c')], { totalAnswers: 400 })
+    const prior = win([row('a', { answersUsing: 4 })], { totalAnswers: 40, complete: false })
+    const r = joinWindows('peec', current, prior)
+    expect(r.compared).toBe(true)
+    expect(r.complete).toBe(false)
+    for (const x of r.rows) expect(x.prior).toEqual({ usedPct: null, citationRate: null })
+  })
+
   it('an empty comparison window gives dashes, not New', () => {
     const r = joinWindows('peec', win([row('a'), row('b')]), { rows: [], totalAnswers: 0, totalCitations: 0, complete: true })
     expect(r.compared).toBe(true)
@@ -119,6 +130,18 @@ describe('joinWindows', () => {
     expect(joinWindows('peec', win([]), null).hasPageType).toBe(true)
     expect(joinWindows('profound', win([]), null).hasPageType).toBe(false)
     expect(emptyCitedUrls('profound').hasPageType).toBe(false)
+  })
+})
+
+describe('windowsTooLong', () => {
+  // Thomas, #582: custom:2025-01-01,2025-04-02 is 92 days; its year-ago window 2024-01-01..2024-04-02 is 93.
+  it('lets a year-ago comparison window carry 29 February', () => {
+    expect(windowsTooLong({ startDate: '2025-01-01', endDate: '2025-04-02' }, { startDate: '2024-01-01', endDate: '2024-04-02' })).toBe(false)
+  })
+  it('refuses a comparison window two days over, and the page window one day over', () => {
+    expect(windowsTooLong({ startDate: '2025-01-01', endDate: '2025-04-02' }, { startDate: '2024-01-01', endDate: '2024-04-03' })).toBe(true)
+    expect(windowsTooLong({ startDate: '2025-01-01', endDate: '2025-04-03' }, null)).toBe(true)
+    expect(windowsTooLong({ startDate: '2025-01-01', endDate: '2025-04-02' }, null)).toBe(false)
   })
 })
 

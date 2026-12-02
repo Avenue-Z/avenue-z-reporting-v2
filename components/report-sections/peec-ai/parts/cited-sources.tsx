@@ -3,7 +3,7 @@ import type { PartImpl } from '@/lib/report-sections/types'
 import type { PeecCtx } from '../ctx'
 import type { AeoProvider } from '../provider-tabs'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import { emptyCitedUrls, windowTooLong, type IsoWindow } from '@/lib/aeo/cited-urls'
+import { emptyCitedUrls, windowsTooLong, type IsoWindow } from '@/lib/aeo/cited-urls'
 import { getPeecCitedUrls } from '@/lib/peec/cited-urls'
 import { getProfoundCitedUrls } from '@/lib/profound/cited-urls'
 import { fetchCompareMode, type AeoCompare } from '../v2/compare'
@@ -21,7 +21,7 @@ export function citedSourcesWindows(
   const range = dateRange ?? 'last_30_days'
   const current = parseDateRange(range)
   const prior = compare === 'none' ? null : deriveCompareRange(range, fetchCompareMode(compare))
-  return { current, prior, tooLong: windowTooLong(current) || (prior !== null && windowTooLong(prior)) }
+  return { current, prior, tooLong: windowsTooLong(current, prior) }
 }
 
 export async function CitedSourcesSection({

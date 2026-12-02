@@ -89,6 +89,14 @@ test('compare previous_year passes the year-ago window; none passes null', async
   expect(vi.mocked(getPeecCitedUrls).mock.calls[1][2]).toBeNull()
 })
 
+// Thomas, #582: a 92-day range compared with the same period last year spans 29 Feb 2024, so its comparison is 93 days.
+test('a 92-day range with previous_year across a leap day still fetches', async () => {
+  await CitedSourcesSection(props({ dateRange: 'custom:2025-01-01,2025-04-02', compare: 'previous_year' }))
+  const [, current, prior] = vi.mocked(getPeecCitedUrls).mock.calls[0]
+  expect(current).toEqual({ startDate: '2025-01-01', endDate: '2025-04-02' })
+  expect(prior).toEqual({ startDate: '2024-01-01', endDate: '2024-04-02' })
+})
+
 test('too-long window skips fetchers and shows the notice', async () => {
   const { container } = render(<TooltipProvider>{await CitedSourcesSection(props({ dateRange: 'year_to_date' }))}</TooltipProvider>)
   expect(getPeecCitedUrls).not.toHaveBeenCalled()

@@ -71,12 +71,20 @@ function utcDay(iso: string): number {
 }
 
 // Fails closed: a malformed or inverted window counts as too long, so it never reaches a vendor.
-export function windowTooLong(w: IsoWindow): boolean {
+export function windowTooLong(w: IsoWindow, maxDays: number = MAX_URL_WINDOW_DAYS): boolean {
   const start = utcDay(w.startDate)
   const end = utcDay(w.endDate)
   if (Number.isNaN(start) || Number.isNaN(end)) return true
   const days = Math.round((end - start) / 86_400_000) + 1
-  return days < 1 || days > MAX_URL_WINDOW_DAYS
+  return days < 1 || days > maxDays
+}
+
+/** A year-ago comparison window can gain 29 February, so it may be one day longer than the page's window. */
+export const MAX_COMPARE_WINDOW_DAYS = MAX_URL_WINDOW_DAYS + 1
+
+/** The one window check the part and both fetchers share: the page's window, then the comparison window. */
+export function windowsTooLong(current: IsoWindow, prior: IsoWindow | null): boolean {
+  return windowTooLong(current) || (prior !== null && windowTooLong(prior, MAX_COMPARE_WINDOW_DAYS))
 }
 
 export function emptyCitedUrls(provider: Provider, opts?: { tooLong?: boolean }): CitedUrls {
@@ -121,9 +129,12 @@ export function joinWindows(
       pageType: r.pageType,
       citations: r.citations,
       ...metrics(r, current.totalAnswers),
+      // No comparison values when the comparison window has no answers or is incomplete (a short stream, a
+      // truncated walk): a URL it lacks may still have been used, so it can't be called New, and a matched
+      // row's change would be against a partial sample.
       prior: !prior
         ? null
-        : prior.totalAnswers === 0
+        : prior.totalAnswers === 0 || !prior.complete
           ? { usedPct: null, citationRate: null }
           : p
             ? metrics(p, prior.totalAnswers)
