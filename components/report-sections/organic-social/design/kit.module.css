@@ -106,11 +106,14 @@
 
 /* Horizontal stacked bars */
 .hbars { display: flex; flex-direction: column; gap: 8px; }
-.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
-.hrow .lab { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: start; }
+.hrow .lab { font-size: 13px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .lab span { color: var(--muted); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--subtle); }
 .hbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 800; color: var(--on-seg); min-width: 0; overflow: hidden; }
+/* The bar and the line under it with every segment's number (charts.tsx SegLine, 2026-12-01). */
+.hcell { min-width: 0; }
+.segLine { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
 .key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; }
 .key span { display: inline-flex; align-items: center; gap: 6px; }
 .key i { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
@@ -185,6 +188,13 @@
 .commBody ul { margin: 0 0 8px; padding-left: 20px; list-style: disc; }
 .commBody ol { margin: 0 0 8px; padding-left: 20px; list-style: decimal; }
 .commBody a { color: var(--cyan); text-decoration: underline; }
+/* The keyword appendix, one box per heading side by side (Savannah, 2026-12-01; social-listening/analysis.tsx Body). */
+.appendixGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
+.appendixBox { margin-top: 0; max-width: none; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: var(--subtle); padding: 14px 16px; }
+.appendixCols { column-count: 2; column-gap: 24px; }
+.appendixCols h3 { column-span: all; }
+.appendixCols p { break-inside: avoid; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .appendixGrid { grid-template-columns: minmax(0, 1fr); } }
 .tbtn { border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--fg); padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .tbtn:hover { background: rgba(255,255,255,0.1); }
 .tbtn:disabled { opacity: 0.5; cursor: default; }

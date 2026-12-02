@@ -104,3 +104,16 @@ test('every note control is the kit\'s: Add annotation, the form\'s fields and b
   expect(within(form).getByRole('textbox', { name: 'Note text' }).className).toBe(`${kit.field} px-2 py-1 text-xs min-w-[12rem] flex-1`)
   expect(within(form).getByRole('combobox').className).toBe(`${kit.field} px-2 py-1 text-xs`)
 })
+
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.3): the AEO Informed Social graphs use this panel, by week,
+// under their own channel. Social Listening's behaviour above is unchanged.
+test('with a channel and unit Week (the AEO graphs): asks for a week, saves on its start under that channel, with no posts', async () => {
+  const notes: SlChartNotes = { marks: [], panel: [], controls: { clientSlug: 'a-client', chart: 'aeo-citations-linkedin', canApprove: false, channel: 'AEO_INFORMED', unit: 'Week', options: [{ key: '2026-11-08', label: 'Week of 11/8' }] } }
+  render(<SlNotesPanel notes={notes} title="Citations on LinkedIn" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Add annotation' }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Week' }), { target: { value: '2026-11-08' } })
+  expect((screen.getByRole('textbox', { name: 'Note text' }) as HTMLInputElement).placeholder).toBe('What happened this week?')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Note text' }), { target: { value: 'Post went viral' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save draft' })) })
+  expect(actions.saveChartNoteAction).toHaveBeenCalledWith({ clientSlug: 'a-client', channel: 'AEO_INFORMED', chart: 'aeo-citations-linkedin', day: '2026-11-08', body: 'Post went viral', postIds: [] })
+})

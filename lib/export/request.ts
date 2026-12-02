@@ -27,6 +27,8 @@ export interface ExportRequest {
   /** The Social Listening authors table's order (slsort, Unit F), `reach` or `engagement`; absent for posts, so every other
    *  request is exactly what it was. */
   slSort?: 'reach' | 'engagement'
+  /** AEO Overview: the page's Show deltas switch is off (`deltas=off`). Absent means deltas show. */
+  deltas?: 'off'
   /** The requester's IANA timezone, for the stamp and the filename date. */
   tz: string
 }
@@ -62,6 +64,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
   if (b.aeoMin != null && !(typeof b.aeoMin === 'number' && Number.isInteger(b.aeoMin) && b.aeoMin >= 1 && b.aeoMin <= 5)) return null
   if (b.slCols != null && !isSlColsValue(b.slCols)) return null
   if (b.slSort != null && !isSlSortValue(b.slSort)) return null
+  if (b.deltas != null && b.deltas !== 'off') return null
   return {
     clientSlug: b.clientSlug,
     section,
@@ -74,6 +77,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
     ...(typeof b.snapshot === 'string' && SNAPSHOT.test(b.snapshot) ? { snapshot: b.snapshot } : {}),
     ...(b.slCols != null ? { slCols: b.slCols as string } : {}),
     ...(b.slSort != null ? { slSort: b.slSort as 'reach' | 'engagement' } : {}),
+    ...(b.deltas === 'off' ? { deltas: 'off' as const } : {}),
     tz: safeTimeZone(b.tz),
   }
 }
@@ -90,6 +94,7 @@ export function exportPagePath(r: ExportRequest): string {
   if (r.snapshot) sp.set('snapshot', r.snapshot)
   if (r.slCols) sp.set('slcols', r.slCols)
   if (r.slSort) sp.set('slsort', r.slSort)
+  if (r.deltas) sp.set('deltas', r.deltas)
   sp.set('tz', r.tz)
   return `/export/${r.clientSlug}/${r.section}?${sp.toString()}`
 }

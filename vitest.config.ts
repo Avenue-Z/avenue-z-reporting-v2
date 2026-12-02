@@ -22,6 +22,7 @@ export default defineConfig({
       'lib/peec/citation-dates.test.ts',
       'lib/peec/models.test.ts',
       'lib/peec/scatter-window.test.ts',
+      'lib/peec/overview-compare.test.ts',
       'lib/peec/url-citations.test.ts',
       'lib/peec/owned-hosts.test.ts',
       'lib/peec/coverage-projection.test.ts',

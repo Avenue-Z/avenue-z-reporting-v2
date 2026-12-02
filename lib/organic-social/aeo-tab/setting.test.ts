@@ -65,6 +65,32 @@ describe('the design key (Organic Social design overhaul: accepted before any co
   })
 })
 
+describe('the hideFourthGraph key (feedback 2026-12-01: Renaissance has no Instagram citations)', () => {
+  it('true gives ok with hideFourthGraph set and every other field as before', () => {
+    expect(parseAeoInformedSetting({ ...valid, hideFourthGraph: true })).toEqual({
+      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', hideFourthGraph: true },
+    })
+  })
+  it('false or absent leaves the parsed setting exactly as today, with no hideFourthGraph field', () => {
+    const today = parseAeoInformedSetting(valid)
+    expect(parseAeoInformedSetting({ ...valid, hideFourthGraph: false })).toEqual(today)
+    expect('hideFourthGraph' in (today as { setting: object }).setting).toBe(false)
+  })
+  it('any non-boolean is malformed, naming the key and never the value', () => {
+    for (const hideFourthGraph of ['yes', 'true', 1, 0, null, {}]) {
+      const r = parseAeoInformedSetting({ ...valid, hideFourthGraph })
+      expect(r.kind, JSON.stringify(hideFourthGraph)).toBe('malformed')
+      const reason = (r as { reason: string }).reason
+      expect(reason).toBe('hideFourthGraph must be true or false')
+    }
+  })
+  it('works together with design "kit" and TikTok', () => {
+    expect(parseAeoInformedSetting({ ...valid, fourthGraph: 'tiktok', design: 'kit', hideFourthGraph: true })).toEqual({
+      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'tiktok', design: 'kit', hideFourthGraph: true },
+    })
+  })
+})
+
 describe('hasAeoInformedTab', () => {
   const dsc = (s: unknown) => ({ aeoInformedSocial: s })
   it('is true only with a valid setting and a non-empty Peec project id', () => {

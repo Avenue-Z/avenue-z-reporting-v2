@@ -9,7 +9,7 @@ import { signOutAction } from '@/app/actions/auth'
 import { REPORT_NAMES, NAV_GROUPS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, PAID_MEDIA_SUBSECTIONS, TEAMS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
 import type { Client } from '@/lib/db/schema'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
-import { carriesRange, isOrganicSocialView } from '@/lib/organic-social/section-range'
+import { carriedCompareRange, carriesRange, isOrganicSocialView } from '@/lib/organic-social/section-range'
 import {
   LayoutGrid,
   ChevronLeft,
@@ -354,7 +354,8 @@ function ClientSidebar({
   const carry = (p: URLSearchParams, target: string) => {
     if (!carriesRange(lockedMonths, inOrganic, target)) return
     if (dateRange) p.set('dateRange', dateRange)
-    if (compareRange) p.set('compareRange', compareRange)
+    const compare = carriedCompareRange(compareRange, target)
+    if (compare) p.set('compareRange', compare)
   }
 
   return (
