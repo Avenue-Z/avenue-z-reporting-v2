@@ -14,7 +14,7 @@ import {
   approvePost, approveTrends, countApprovedPosts, deleteImage, findImageOwner, findPost, forkPostDraft, getSlMonth, insertImage, insertPick, insertPost,
   insertUpload, revokePost, saveTrendsDraft, softDeletePostDraft, updatePostDraft, type PostState,
 } from '@/lib/organic-social/social-listening/store'
-import { checkTrendLists } from '@/lib/organic-social/social-listening/trends'
+import { checkTrendRows, type TrendRow } from '@/lib/organic-social/social-listening/trends'
 import type { SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
 import { checkImage, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_POSTS, MAX_PRINT_BYTES, validatePostInput } from '@/lib/organic-social/social-listening/posts'
 import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
@@ -267,10 +267,10 @@ export async function removePostImageAction(input: { clientSlug: string; imageId
 const rangeOf = (range: unknown) => (typeof range === 'string' && range ? range : undefined)
 
 /** Save the three lists (one theme per line, an optional trailing change) as the month's draft. */
-export async function saveTrendsAction(input: { clientSlug: string; range?: string; emerging: string; decreasing: string; newThemes: string }): Promise<Result> {
+export async function saveTrendsAction(input: { clientSlug: string; range?: string; emerging: TrendRow[]; decreasing: TrendRow[]; newThemes: TrendRow[] }): Promise<Result> {
   const s = await staffClient(input?.clientSlug, 'edit')
   if (!('client' in s)) return s
-  const checked = checkTrendLists(input)
+  const checked = checkTrendRows(input)
   if (!checked.ok) return fail(checked.error)
   const when = uploadMonth(s.client, rangeOf(input.range), requestClock())
   if (!when.ok) return fail(when.error)

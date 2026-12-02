@@ -1,16 +1,26 @@
 'use client'
 // Trends in keyword themes, as the approved mockup draws them (docs/social-listening/mock.template.html, #brand-trends):
 // Emerging and Decreasing with their changes, New as chips. A client and the PDF see the approved lists only
-// (view-model.ts); staff see the draft, edit it as one theme per line, and an approver approves exactly the lists on screen.
+// (view-model.ts); staff see the draft and edit it one row per theme, the change in its own box (Savannah's walkthrough,
+// 2026-12-02; New themes have no change), and an approver approves exactly the lists on screen.
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
 import { approveTrendsAction, saveTrendsAction } from '@/app/actions/social-listening'
-import { formatTrendLines } from '@/lib/organic-social/social-listening/trends'
-import type { SlTrendLists } from '@/lib/organic-social/social-listening/types'
+import type { SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
 import s from '../design/kit.module.css'
 
 const EMPTY: SlTrendLists = { emerging: [], decreasing: [], newThemes: [] }
+const KEYS = ['emerging', 'decreasing', 'newThemes'] as const
+type ListKey = (typeof KEYS)[number]
+const NAMES: Record<ListKey, string> = { emerging: 'Emerging', decreasing: 'Decreasing', newThemes: 'New themes' }
+/** One editor row: a stable id for React, the theme and the change as typed (no %, the server adds it). */
+type Row = { id: number; theme: string; change: string }
+let nextId = 0
+const blank = (): Row => ({ id: ++nextId, theme: '', change: '' })
+/** A stored list as editor rows: each change without its %, and at least one row to type into. */
+const toRows = (list: readonly SlTrend[]): Row[] =>
+  list.length === 0 ? [blank()] : list.map((t) => ({ id: ++nextId, theme: t.theme, change: (t.change ?? '').replace(/%$/, '') }))
 const signed = (change: string, sign: '+' | '-') => (/^[+-]/.test(change) ? change : `${sign}${change}`)
 
 export function TrendLists({ lists }: { lists: SlTrendLists }) {
@@ -52,30 +62,53 @@ export function TrendsBlock({ lists, draft, clientSlug, range, caps }: {
   const staff = caps.canEdit && !exportMode
   const shown = staff ? (draft?.lists ?? lists ?? EMPTY) : (lists ?? EMPTY)
   const [editing, setEditing] = useState(false)
-  const [text, setText] = useState({ emerging: '', decreasing: '', newThemes: '' })
+  const [rows, setRows] = useState<Record<ListKey, Row[]>>({ emerging: [], decreasing: [], newThemes: [] })
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   if (!staff) return <TrendLists lists={shown} />
 
   const open = () => {
-    setText({ emerging: formatTrendLines(shown.emerging), decreasing: formatTrendLines(shown.decreasing), newThemes: formatTrendLines(shown.newThemes) })
+    setRows({ emerging: toRows(shown.emerging), decreasing: toRows(shown.decreasing), newThemes: toRows(shown.newThemes) })
+    setError(null)
     setEditing(true)
   }
+  const edit = (k: ListKey, id: number, patch: Partial<Row>) => setRows((r) => ({ ...r, [k]: r[k].map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
+  const add = (k: ListKey) => setRows((r) => ({ ...r, [k]: [...r[k], blank()] }))
+  const remove = (k: ListKey, id: number) => setRows((r) => ({ ...r, [k]: r[k].length === 1 ? [blank()] : r[k].filter((x) => x.id !== id) }))
+  // Rows as typed; the server trims, skips blank rows, checks each change and stores it with its % (checkTrendRows).
+  const payload = (k: ListKey) => rows[k].map((r) => ({ theme: r.theme, change: k === 'newThemes' || !r.change.trim() ? null : r.change }))
   const done = (r: { ok: boolean; error?: string }) => { if (!r.ok) setError(r.error ?? 'Something went wrong.'); else { setEditing(false); router.refresh() } }
   return (
     <div>
       {editing ? (
         <div className={s.pform}>
-          {(['emerging', 'decreasing', 'newThemes'] as const).map((k) => (
-            <label key={k} className={k === 'newThemes' ? s.wide : undefined}>{{ emerging: 'Emerging', decreasing: 'Decreasing', newThemes: 'New themes' }[k]}
-              <textarea rows={7} value={text[k]} onChange={(e) => setText((t) => ({ ...t, [k]: e.target.value }))} />
-            </label>
-          ))}
+          <div className={`${s.wide} ${s.trendEdit}`}>
+            {KEYS.map((k) => (
+              <div key={k} className={s.trendEditCol}>
+                <h4>{NAMES[k]}</h4>
+                {rows[k].map((r, i) => (
+                  <div key={r.id} className={k === 'newThemes' ? `${s.trendRow} ${s.trendRowNew}` : s.trendRow}>
+                    <input aria-label={`${NAMES[k]} theme ${i + 1}`} placeholder="Theme" value={r.theme} onChange={(e) => edit(k, r.id, { theme: e.target.value })} />
+                    {k !== 'newThemes' && (
+                      <span className={s.trendPct}>
+                        <input aria-label={`${NAMES[k]} change ${i + 1}`} placeholder={k === 'emerging' ? '12' : '-40'} inputMode="decimal" value={r.change} onChange={(e) => edit(k, r.id, { change: e.target.value })} />%
+                      </span>
+                    )}
+                    <button type="button" className={s.tbtn} aria-label={`Remove ${NAMES[k]} theme ${i + 1}`} onClick={() => remove(k, r.id)}>×</button>
+                  </div>
+                ))}
+                <button type="button" className={s.tbtn} aria-label={`Add a theme to ${NAMES[k]}`} onClick={() => add(k)}>+ Add theme</button>
+              </div>
+            ))}
+          </div>
           <div className={`${s.wide} ${s.editRow}`}>
             <button type="button" className={`${s.tbtn} ${s.primary}`} disabled={pending}
-              onClick={() => start(async () => { setError(null); done(await saveTrendsAction({ clientSlug, range, ...text })) })}>{pending ? 'Saving...' : 'Save'}</button>
+              onClick={() => start(async () => {
+                setError(null)
+                done(await saveTrendsAction({ clientSlug, range, emerging: payload('emerging'), decreasing: payload('decreasing'), newThemes: payload('newThemes') }))
+              })}>{pending ? 'Saving...' : 'Save'}</button>
             <button type="button" className={s.tbtn} disabled={pending} onClick={() => setEditing(false)}>Cancel</button>
-            <span className={s.hint}>One theme per line. End a line with its change, for example <code>theme name +12%</code> or <code>other theme -40%</code>.</span>
+            <span className={s.hint}>One theme per box. Type each change as a number, like 12, -40 or 5.1K; the % is added for you. New themes have no change.</span>
           </div>
         </div>
       ) : (
