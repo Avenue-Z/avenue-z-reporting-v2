@@ -100,6 +100,19 @@ describe('buildProfoundBrandRows', () => {
   })
 })
 
+// Thomas, PR #587 (comment 4775913149): an empty current visibility report is no data, not every brand measured at 0.0%. With
+// current [] and a prior of visibility 10 / share of voice 2, no row may show a drop that was never measured.
+describe('buildProfoundBrandRows with an empty current report', () => {
+  it('lists no brand at all', () => {
+    expect(buildProfoundBrandRows(assets, [], [vis('Avenue Z', 0.1, 0.02)], cites, [cite('avenuez.com', 0.01)], 'Avenue Z')).toEqual([])
+  })
+  it('still lists an unmentioned asset at 0 when the report has other rows', () => {
+    const r = buildProfoundBrandRows(assets, [vis('iPullRank', 0.3, 0.05)], [vis('Avenue Z', 0.1, 0.02)], cites, [], 'Avenue Z')
+    const az = r.find((x) => x.name === 'Avenue Z')!
+    expect([az.visibility, az.sov, az.visibilityPrior, az.sovPrior]).toEqual([0, 0, 10, 2])
+  })
+})
+
 describe('getProfoundVisibilityV2', () => {
   beforeEach(() => {
     vi.mocked(profoundPost).mockReset()

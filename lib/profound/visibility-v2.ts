@@ -45,8 +45,11 @@ export function buildProfoundBrandRows(
   }
   const currentByName = byAssetName(current)
   const priorByName = byAssetName(prior)
-  // Every tracked asset is listed: one no answer mentioned this window has no row and shows 0 visibility and 0 share of voice
-  // (no mentions), so the client can always be pinned. A brand with no prior row is new this period: no prior in any column.
+  // A report with no row for any tracked asset is no data, not every brand measured at 0: no rows, so the table shows its
+  // empty state rather than a drop from the prior that was never measured.
+  if (!assets.some((a) => currentByName.has(a.name))) return []
+  // Otherwise every tracked asset is listed: one no answer mentioned this window has no row and shows 0 visibility and 0 share
+  // of voice (no mentions), so the client can always be pinned. A brand with no prior row is new this period: no prior in any column.
   const out: Omit<BrandRowV2, 'rank'>[] = assets.map((asset) => {
     const r = currentByName.get(asset.name)
     const p = priorByName.get(asset.name)

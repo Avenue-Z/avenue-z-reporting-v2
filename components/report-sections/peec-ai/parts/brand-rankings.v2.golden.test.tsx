@@ -63,10 +63,17 @@ test('deltas off drops the Δ columns', async () => {
   expect(container.textContent).not.toContain('Δ')
 })
 
-test('renders nothing without a client or without brands', async () => {
+test('renders nothing without a client', async () => {
   expect(await BrandTableV2Section({ ctx: pick({ ...CTX, clientSlug: undefined }) })).toBeNull()
-  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: [] })
-  expect(await BrandTableV2Section({ ctx: pick(CTX) })).toBeNull()
+})
+
+// Thomas, PR #587 (comment 4775913149): a window with no data (an empty Profound report, say) shows the table's empty state,
+// never a blank card and never fabricated zeros.
+test('without brands the table shows its empty state', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: [], usedAsSourceBasis: 'citations' })
+  const { container, getByText } = render(<TooltipProvider>{await BrandTableV2Section({ ctx: pick(CTX) })}</TooltipProvider>)
+  expect(getByText('No brand rankings available.')).toBeTruthy()
+  expect(container.textContent).not.toContain('0.0%')
 })
 
 test('the part wraps the async section in an error boundary around Suspense, passing plain ctx fields', () => {
