@@ -29,11 +29,13 @@ function Delta({ value }: { value: number }) {
 export function TopDomainsTable({
   domains,
   totalCitations,
+  showDeltas = true,
 }: {
   domains: TopDomain[]
   totalCitations: number
+  /** The AEO Overview v2 Show deltas switch (PR 532 review, finding 3); on by default, as before. */
+  showDeltas?: boolean
 }) {
-  const showDeltas = true
 
   const columns: SortableColumn<TopDomain>[] = [
     {

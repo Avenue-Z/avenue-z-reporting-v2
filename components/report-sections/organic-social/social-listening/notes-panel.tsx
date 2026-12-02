@@ -4,7 +4,8 @@
 // spec F6). A client, and every PDF, sees each approved note as a numbered line matching its mark on the graph, and
 // nothing when there is none. Someone who can edit gets Add annotation and every noted day or month with the Organic
 // Social notes' own buttons (note-actions.tsx, imported, not changed). The form is this tab's own: it saves on a day of
-// the graph, or a month's 1st, with no posts. Same draft and approve steps as every chart note.
+// the graph, or a month's 1st, with no posts. Same draft and approve steps as every chart note. The AEO Informed Social graphs
+// use it too (feedback 2026-12-01): their controls carry their own channel and unit Week, and save on the week's start.
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { saveChartNoteAction } from '@/app/actions/chart-notes'
@@ -42,8 +43,11 @@ export function SlNotesPanel({ notes, title }: { notes: SlChartNotes; title: str
   )
 }
 
+/** Month when the controls say so, or (Social Listening, no unit) when the chart is a month chart. */
+const isMonth = (c: SlNoteControls) => (c.unit ? c.unit === 'Month' : isSlMonthNoteChart(c.chart))
+
 function EditorPanel({ notes, controls, title }: { notes: SlChartNotes; controls: SlNoteControls; title: string }) {
-  const month = isSlMonthNoteChart(controls.chart)
+  const month = isMonth(controls)
   const dayOf = (key: string) => (month ? `${key}-01` : key)
   const [form, setForm] = useState<{ fixed?: string; initial?: string } | null>(null)
   const [saved, setSavedState] = useState<string | null>(null)
@@ -111,9 +115,10 @@ function NoteForm({ controls, month, fixed, initial, rows, onClose, onSaved }: {
   const [text, setText] = useState(initial ?? '')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-  const labelOf = (k: string) => controls.options.find((o) => o.key === k)?.label ?? k
+  // A note saved from another view sits on a day that is not one of this graph's options: its list label names it (AEO notes).
+  const labelOf = (k: string) => controls.options.find((o) => o.key === k)?.label ?? rows.get(k)?.label ?? k
   const existing = key ? rows.get(key) : undefined
-  const unit = month ? 'Month' : 'Day'
+  const unit = controls.unit ?? (month ? 'Month' : 'Day')
 
   function save() {
     if (!key) return
@@ -121,7 +126,7 @@ function NoteForm({ controls, month, fixed, initial, rows, onClose, onSaved }: {
     startTransition(async () => {
       let r: { ok: boolean; error?: string }
       try {
-        r = await saveChartNoteAction({ clientSlug: controls.clientSlug, channel: SL_NOTES_CHANNEL, chart: controls.chart, day: month ? `${key}-01` : key, body: text, postIds: [] })
+        r = await saveChartNoteAction({ clientSlug: controls.clientSlug, channel: controls.channel ?? SL_NOTES_CHANNEL, chart: controls.chart, day: month ? `${key}-01` : key, body: text, postIds: [] })
       } catch {
         r = { ok: false, error: 'Could not save. Try again.' }
       }
@@ -154,7 +159,7 @@ function NoteForm({ controls, month, fixed, initial, rows, onClose, onSaved }: {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <input aria-label="Note text" className={`${field('kit', '')} min-w-[12rem] flex-1`} value={text}
-          maxLength={NOTE_MAX_CHARS} onChange={(e) => setText(e.target.value)} placeholder={month ? 'What happened this month?' : 'What happened this day?'} />
+          maxLength={NOTE_MAX_CHARS} onChange={(e) => setText(e.target.value)} placeholder={`What happened this ${unit.toLowerCase()}?`} />
         <span className="text-[11px] text-text-muted" aria-live="polite">{[...text].length}/{NOTE_MAX_CHARS}</span>
         <button type="button" className={noteButton('kit')} onClick={save} disabled={pending || !key || !text.trim()}>Save draft</button>
         <button type="button" className={noteButton('kit')} onClick={onClose} disabled={pending}>Cancel</button>

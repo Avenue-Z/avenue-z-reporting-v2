@@ -8,12 +8,14 @@ export const winnersLosersV1: PartImpl<PeecCtx> = {
   published: true,
   defaultLabel: 'Winners & Losers',
   render: (ctx) => {
-    const { clientSlug, winners, losers } = ctx
+    const { clientSlug, winners, losers, compare, showDeltas } = ctx
     return (
       <WinnersLosersCards
         clientSlug={clientSlug}
         winners={winners}
         losers={losers}
+        compare={compare}
+        showDeltas={showDeltas}
       />
     )
   },

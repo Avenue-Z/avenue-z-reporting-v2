@@ -138,3 +138,19 @@ test('only the Social Listening page takes slSort; every other body is unchanged
     expect('slSort' in bulkRequest(p, withSort), p.key).toBe(false)
   }
 })
+
+// PR 532 review, finding 1: a bulk export started on the AEO Overview with No Comparison keeps `none` on the AEO
+// pages only; every other page gets no comparison value, so it opens on its own default.
+test('compareRange none reaches the AEO pages only', () => {
+  const none = { ...RANGES, compareRange: 'none', fromSection: 'peec-ai' }
+  expect(bulkRequest(page('peec-ai'), none).compareRange).toBe('none')
+  expect(bulkRequest(page('peec-ai', 'content-impact'), none).compareRange).toBe('none')
+  for (const p of [page('paid-media'), page('paid-media', 'meta'), page('paid-media', 'linkedin'), page('paid-media', 'paid-search'), page('organic-social'), page('organic-social', 'organic-instagram')]) {
+    expect(bulkRequest(p, none), p.key).toMatchObject({ dateRange: RANGES.dateRange, compareRange: null })
+  }
+})
+
+test.each(['previous_year', 'previous_period', 'custom:2026-08-01,2026-08-31'])('compareRange %s is carried to every page unchanged', (compareRange) => {
+  const r = { ...RANGES, compareRange, fromSection: 'peec-ai' }
+  for (const p of [page('peec-ai'), page('paid-media', 'meta'), page('organic-social')]) expect(bulkRequest(p, r).compareRange).toBe(compareRange)
+})

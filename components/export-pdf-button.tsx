@@ -26,6 +26,8 @@ export interface ServerExport {
   slCols?: string
   /** The Social Listening authors table's order (slsort), on that tab only, when it is reach or engagement. */
   slSort?: 'reach' | 'engagement'
+  /** AEO Overview with its Show deltas switch off. */
+  deltas?: 'off'
 }
 
 interface ExportPdfButtonProps {

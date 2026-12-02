@@ -9,7 +9,8 @@ import { findElements, runRoute } from '@/lib/test-utils/element-tree'
  * Same harness as lib/organic-social/locked-months-parity.test.tsx: nothing renders or fetches.
  */
 const { getClientBySlug } = vi.hoisted(() => ({ getClientBySlug: vi.fn() }))
-vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug }))
+// The AEO Overview reads its section template to know whether its layout is v2 (no row: the code default, v1).
+vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getSectionTemplate: vi.fn(async () => null) }))
 vi.mock('@/components/report-sections/organic-social', () => ({
   OrganicSocialReport: function OrganicSocialReport() { return null },
 }))

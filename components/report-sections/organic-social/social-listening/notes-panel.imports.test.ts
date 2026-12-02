@@ -41,3 +41,11 @@ test('the notes panel never loads the database client in the browser', () => {
 test('the walk does find the database client where it is reached, so the check above is real', () => {
   expect(browserModules('lib/organic-social/social-listening/notes.ts').has('lib/db/client.ts')).toBe(true)
 })
+
+// Feedback 2026-12-01: the AEO graphs (a browser module) draw the AEO note marks; their type comes from lib/organic-social/aeo-tab/notes.ts,
+// which reaches the database, so it must stay a type-only import.
+test('the AEO graphs never load the database client in the browser', () => {
+  const mods = browserModules('components/report-sections/organic-social/aeo-informed/graphs.tsx')
+  expect([...mods].filter((m) => m.startsWith('lib/db/'))).toEqual([])
+  expect(browserModules('lib/organic-social/aeo-tab/notes.ts').has('lib/db/client.ts')).toBe(true)
+})

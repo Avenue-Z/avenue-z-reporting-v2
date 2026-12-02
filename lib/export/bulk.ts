@@ -1,7 +1,7 @@
 // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the selected pages are exported one request at a time through
 // the single-page route (B6), and the browser merges them (lib/export/merge-pdfs.ts). Pure: the request itself is
 // passed in, so this runs the same in a test as in the Export PDF button.
-import { carriesRange } from '@/lib/organic-social/section-range'
+import { carriedCompareRange, carriesRange } from '@/lib/organic-social/section-range'
 import { exportFilename } from './filename'
 import type { ExportPage } from './pages'
 import type { ExportRequest } from './request'
@@ -43,7 +43,8 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     section: page.section,
     subsection: page.subsection,
     dateRange: fixed ? 'last_30_days' : r.dateRange,
-    compareRange: fixed ? null : r.compareRange,
+    // AEO's No Comparison (`none`) goes to the AEO pages only (carriedCompareRange, as the sidebar carries it).
+    compareRange: fixed ? null : carriedCompareRange(r.compareRange, page.section),
     models: page.section === 'peec-ai' ? r.models : null,
     // Only the AEO Informed Social page takes the range and min the export was started with; every other body is as it was.
     ...(page.subsection === AEO_TAB_ID && r.aeo ? { aeo: r.aeo } : {}),
