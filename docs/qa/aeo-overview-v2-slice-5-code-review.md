@@ -356,7 +356,7 @@ Fix range `4fc31e1e..9fc7836d` on `feat/aeo-v2-slice5-models`. Merges, not rebas
 | 5 | `182bfe80` | `ModelsV2` carries `you` (null when none resolves); the grid takes `clientResolved` and says "Client brand not identified for this project." (section 02's wording) before either other line. Both fetchers' cache `version` goes `v1` → `v2` for the shape change, which also retires entries cached before 3 and 8: one cold fetch per client and range after deploy. |
 | merge | `9fc7836d` | Slices 2 and 3's round 2 fixes (slice 3 head `6b960b5b`), including slice 3's blocker (no prompts when the Profound client is not identified, `4d4b526b`); Thomas's note that #587 and #588's findings travel with this PR. One conflict, `lib/profound/visibility-v2.ts`, resolved to slice 5's exported `rankAssets` helper, which ranks exactly as slice 2's inline code did; slice 2's other changes to that file (the no-data return, the measured-days trend, `you`, cache `v2`) are kept. |
 
-**Verification at `9fc7836d`:** MAKE_CHECK_S5
+**Verification at `9fc7836d`:** `make check` exits 0 (typecheck, 587 files / 7638 tests, check:rsc, `next build`), run in a real checkout on 2 Dec 2026.
 
 **Still open, not fixed:**
 - **1, declined.** Section 03's per-model share of voice stays the plain row mean, the rule v1's `aggToMetrics` and section 02 use; weighting it alone would make 03 disagree with 02 for the same brand and model. Weighting, if wanted, changes v1, 02 and 03 together in one PR. The AI Mode label stays open (§5).
