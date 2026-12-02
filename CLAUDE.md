@@ -898,8 +898,8 @@ The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is
 
 The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; no client has it on when this ships.
 
-- [ ] **The comment sheet stopped on 2026-11-17** (open item O1, asked Paul 2026-12-02). A November run on that sheet covers half
-  the month; the coverage panel warns and the sentence names the real last day.
+- [x] **RESOLVED: the comment sheet stopped on 2026-11-17** (O1). On 2026-12-02 it held ad comments from November 1 through
+  November 30 (the coverage line on dev). The coverage panel still warns whenever a month's comments end early.
 - [ ] **October's real ad comment count** (O2) is not on the October deck (its sentence is September's), so November's comments
   change shows "no comparison" until someone supplies it for `scripts/sl-enter-paid-history.ts`.
 - [ ] **The OpenAI organization's credit grant expires 2026-12-18 with no payment method** (O8): no spend limit can be set, and
@@ -913,6 +913,12 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
   does not show the run's comment count and cost (section 4); a `CheckFailed` call's tokens are not added to the run's cost.
 - [ ] **Vercel runs cron jobs on production deployments only**, so on staging a run left when a browser closed resumes only when
   staff reopen the page (E16). Production is unaffected.
+- [ ] **Last month's change prefers an approved paid run over the deck's history row** (`store.ts`, `previousFor`). Right
+  from the first live month on, since an approved run is what clients saw. So never approve a paid run for a month already
+  delivered as a deck (October 2026): enter that deck's figures as history instead, or the next month's change compares against
+  the re-labelled month, not what the client was shown.
+- [ ] **Takeaways shape is "about" 4 and 2** (D8): the check accepts 2 to 5 insights and 1 to 3 strategy points
+  (`jobs.ts`, `checkTakeaways`), so a draft can come out 4 and 3. Tighten to exactly 4 and 2 only if the team wants it.
 - [ ] **The section's paid branch has no render test**; the rules it calls (`view.ts`) are tested, and it is checked on dev.
 - [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
   the page's month follows New York. Every client is New York today.
