@@ -29,6 +29,18 @@ type DistinctMap = Map<string, Map<AEOModel, number>>
 const modelOf = (r: { model?: { id: string }; model_channel?: { id: string } }): AEOModel | null =>
   normalizeSource(r.model?.id ?? r.model_channel?.id ?? '')
 
+/** One warning per fetch naming every Peec model the app does not show (its rows are dropped), as Profound does. */
+function warnUnmapped(sets: readonly (readonly { model?: { id: string }; model_channel?: { id: string } }[])[]): void {
+  const names = new Set<string>()
+  for (const rows of sets) {
+    for (const r of rows) {
+      const raw = r.model?.id ?? r.model_channel?.id
+      if (raw && !modelOf(r)) names.add(raw)
+    }
+  }
+  if (names.size > 0) console.warn(`[peec] unmapped models dropped: ${Array.from(names).sort().join(', ')}`)
+}
+
 /** brand name -> model -> summed visibility and share-of-voice rows. */
 function aggregate(rows: readonly ApiBrandRow[]): Map<string, Map<AEOModel, Agg>> {
   const out = new Map<string, Map<AEOModel, Agg>>()
@@ -109,6 +121,7 @@ export function buildPeecModels(input: {
   yourBrand: string
 }): ModelsV2 {
   const { roster, yourBrand } = input
+  warnUnmapped([input.brandRows, input.brandRowsPrior, input.domainRows, input.domainRowsPrior])
   const current = aggregate(input.brandRows)
   const prior = aggregate(input.brandRowsPrior)
 

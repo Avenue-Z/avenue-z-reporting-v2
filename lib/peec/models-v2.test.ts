@@ -80,6 +80,23 @@ describe('buildPeecModels', () => {
     })
     expect(o.models[0].usedAsSource.you).toBeCloseTo(40)
   })
+  it('warns once per fetch naming the unmapped models it drops (review record ○4)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    buildPeecModels({
+      roster,
+      brandRows: [...brandRows, brow('r', 'Renaissance', 'grok-scraper', 5, 50, 0.1)],
+      brandRowsPrior: [...brandRowsPrior, brow('r', 'Renaissance', 'grok-scraper', 4, 50, 0.1)],
+      domainRows: [...domainRows, drow('renaissancebenefits.com', 'deepseek-scraper', 3, 30)],
+      domainRowsPrior,
+      yourBrand: 'Renaissance',
+    })
+    const calls = warn.mock.calls.filter(([m]) => String(m).startsWith('[peec] unmapped'))
+    expect(calls).toEqual([['[peec] unmapped models dropped: deepseek-scraper, grok-scraper']])
+    warn.mockClear()
+    buildPeecModels({ roster, brandRows, brandRowsPrior, domainRows, domainRowsPrior, yourBrand: 'Renaissance' })
+    expect(warn.mock.calls.filter(([m]) => String(m).startsWith('[peec] unmapped'))).toEqual([])
+    warn.mockRestore()
+  })
   it('merges a domain across raw models that share one bucket (AI Overview + AI Mode -> Google)', () => {
     const AO = 'google-ai-overview-scraper'
     const AM = 'google-ai-mode-scraper'
