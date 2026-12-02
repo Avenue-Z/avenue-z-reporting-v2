@@ -1,6 +1,6 @@
-# Code Review Record — `feat/aeo-v2-slice6-kpis` (PR #__FEATURE_PR__)
+# Code Review Record — `feat/aeo-v2-slice6-kpis` (PR #583)
 
-**Feature under review:** PR #__FEATURE_PR__, `feat(aeo-v2): slice 6, 01 · Snapshot KPIs (catalog, tiles, staff-only editor)`
+**Feature under review:** PR #583, `feat(aeo-v2): slice 6, 01 · Snapshot KPIs (catalog, tiles, staff-only editor)`
 
 **Diff range reviewed:** `f8976c1b..905ac6e6`, the PR's diff against `dev`. That is:
 - 12 feature commits (`42674a4f..72d012f4`), built on the slice 1 head `143a57e0` plus the plan commit `f46accdd`;
@@ -137,7 +137,7 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
   - `healthCritical: true` on the sentiment fetcher;
   - an env-brand fallback in the sentiment fetcher.
 - **v1 unchanged:** `parity.golden.test.tsx` and every existing `parts/*.golden.test.tsx` pass. The only snapshot in the diff is the new `kpi-cards.v2` one.
-- **Suite:** `make check` on `905ac6e6`, in a real checkout with its own `npm ci` (no symlinked `node_modules`): __MAKE_CHECK__. The first run, on `50389d77` with the machine's load average above 130, failed one test: slice 1's `compare.test.ts` Content Impact case hit the 5 s limit on a cold import (7.5 s). `905ac6e6` gives that case its own limit (finding 8).
+- **Suite:** `make check` on `905ac6e6`, in a real checkout with its own `npm ci` (no symlinked `node_modules`): exits 0 (typecheck, 522 files / 6,768 tests, check:rsc, `next build`). The first run, on `50389d77` with the machine's load average above 130, failed one test: slice 1's `compare.test.ts` Content Impact case hit the 5 s limit on a cold import (7.5 s). `905ac6e6` gives that case its own limit (finding 8).
 - **Lint:** the branch's own files have 0 errors and 4 warnings (`_ignored`-style destructuring, the existing pattern). Repo-wide lint has 71 errors on `dev` and on this branch alike, and CI does not run lint.
 - **Not run:** a staging render, and a browser look at the strip at 1440px (finding 9).
 
