@@ -75,3 +75,18 @@ test('the part wraps the async section in an error boundary around Suspense, pas
   expect(isValidElement(child) && child.type).toBe(BrandTableV2Section)
   expect((child as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(CTX))
 })
+
+// Test-gap hunt (slice 2): the table follows the page's comparison.
+test('previous year: the table fetches against last year', async () => {
+  render(<TooltipProvider>{await BrandTableV2Section({ ctx: pick({ ...CTX, compare: 'previous_year' }) })}</TooltipProvider>)
+  expect(getVisibilityV2).toHaveBeenCalledWith('peec', 'fixture-client', 'last_30_days', 'previous_year')
+})
+
+// Test-gap hunt (slice 2): CTX holds the values a bug would hard-code (previous period, deltas on, no model filter), so the
+// part is also checked with every one of them changed.
+test('the part passes a non-default ctx through: last year, deltas off, a model filter', () => {
+  const ctx: PeecCtx = { ...CTX, compare: 'previous_year', showDeltas: false, modelActive: true }
+  const el = brandRankingsV2.render(ctx, { id: 'brand-rankings', version: 2, label: 'Brand Rankings' }) as ReactElement<{ children: ReactNode }>
+  const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
+  expect((Children.only(suspense.props.children) as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(ctx))
+})

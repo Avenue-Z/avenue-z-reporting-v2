@@ -22,3 +22,8 @@ test('section 04 lays out its own blocks: the matrix prints several tables with 
   expect(peecWrapsAsBlock('topic-matrix', 1)).toBe(false)
   expect(peecWrapsAsBlock('prompt-performance', 1)).toBe(false)
 })
+
+// Test-gap hunt (slice 2): section 02's chart and table each lay out their own blocks in the PDF.
+test('the v2 visibility chart and brand table lay out their own blocks', () => {
+  expect([peecWrapsAsBlock('visibility-chart', 2), peecWrapsAsBlock('brand-rankings', 2)]).toEqual([false, false])
+})

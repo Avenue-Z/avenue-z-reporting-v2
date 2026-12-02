@@ -172,3 +172,78 @@ describe('getPeecVisibilityV2', () => {
     warn.mockRestore()
   })
 })
+
+// Test-gap hunt (slice 2): the windows each request is sent with, and that each answer lands in the right column. The mocks
+// above answer every window alike, so a swapped window or an ignored comparison mode passed them.
+describe('getPeecVisibilityV2 windows', () => {
+  const RANGE = 'custom:2026-10-25,2026-11-23'
+  const post = vi.mocked(peecPost)
+  const fetchAll = vi.mocked(fetchAllRows)
+  type Body = { start_date: string; end_date: string; limit?: number; dimensions?: string[]; filters?: unknown }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    post.mockReset(); fetchAll.mockReset()
+    fetchAll.mockResolvedValue([])
+    vi.mocked(getPeecRoster).mockResolvedValue([
+      { id: 'r', name: 'Renaissance', isOwn: true, domains: ['renaissance.com', 'tenncare.renaissance.com'] },
+      { id: 'g', name: 'Guardian', isOwn: false, domains: ['guardian.com'] },
+    ])
+    post.mockImplementation(async (path, body) => {
+      const b = body as Body
+      const lastYear = b.start_date.startsWith('2025')
+      if (path === '/reports/domains' && b.dimensions?.[0] === 'chat_id') {
+        // Current: 3 distinct answers across Renaissance's two domains; last year: 1.
+        return { data: lastYear
+          ? [{ domain: 'renaissance.com', chat: { id: 'p1' } }, { domain: 'tenncare.renaissance.com', chat: { id: 'p1' } }]
+          : [{ domain: 'renaissance.com', chat: { id: 'c1' } }, { domain: 'tenncare.renaissance.com', chat: { id: 'c2' } }, { domain: 'renaissance.com', chat: { id: 'c3' } }] } as never
+      }
+      if (path === '/reports/domains') {
+        const share = (d: string, answers: number) => ({ domain: d, retrieved_chat_count: answers, total_chat_count: 100 })
+        return { data: [share('renaissance.com', 2), share('tenncare.renaissance.com', 1), share('guardian.com', lastYear ? 7 : 9)] } as never
+      }
+      return { data: lastYear ? prior : current } as never
+    })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('sends current, same-period-last-year and year-to-date windows, and reads each into its column', async () => {
+    const res = await getPeecVisibilityV2('renaissance', RANGE, 'previous_year')
+    const label = ([path, body]: [string, unknown]) => {
+      const b = body as Body
+      return `${path}${b.dimensions ? ` ${b.dimensions.join('+')}` : ''} ${b.start_date}..${b.end_date}`
+    }
+    expect(post.mock.calls.map((c) => label(c as [string, unknown])).sort()).toEqual([
+      '/reports/brands 2025-10-25..2025-11-23',
+      '/reports/brands 2026-10-25..2026-11-23',
+      '/reports/domains 2025-10-25..2025-11-23',
+      '/reports/domains 2026-10-25..2026-11-23',
+      '/reports/domains chat_id 2025-10-25..2025-11-23',
+      '/reports/domains chat_id 2026-10-25..2026-11-23',
+    ])
+    expect(fetchAll).toHaveBeenCalledWith({ start_date: '2026-01-01', end_date: '2026-11-30', dimensions: ['date'] }, 'or_test', 20_000)
+    // The domains report asks for its 10,000-row ceiling; the per-answer pull is filtered to the multi-row brand's domains.
+    for (const [path, body] of post.mock.calls) {
+      if (path !== '/reports/domains') continue
+      const b = body as Body
+      expect(b.limit).toBe(10_000)
+      if (b.dimensions?.[0] === 'chat_id') {
+        expect(b.filters).toEqual([{ field: 'domain', operator: 'in', values: ['renaissance.com', 'tenncare.renaissance.com'] }])
+      }
+    }
+    const by = Object.fromEntries(res.brands.map((b) => [b.name, b]))
+    expect(by.Renaissance.visibility).toBeCloseTo(20)
+    expect(by.Renaissance.visibilityPrior).toBeCloseTo(22)
+    expect(by.Renaissance.usedAsSource).toBeCloseTo(3)
+    expect(by.Renaissance.usedAsSourcePrior).toBeCloseTo(1)
+    expect(by.Guardian.usedAsSource).toBeCloseTo(9)
+    expect(by.Guardian.usedAsSourcePrior).toBeCloseTo(7)
+  })
+
+  it('compares with the previous period when asked', async () => {
+    await getPeecVisibilityV2('renaissance', RANGE, 'previous_period')
+    const priorCalls = post.mock.calls.filter(([, b]) => (b as Body).start_date === '2026-09-25' && (b as Body).end_date === '2026-10-24')
+    expect(priorCalls).toHaveLength(3) // brands, domains and the per-answer pull
+  })
+})

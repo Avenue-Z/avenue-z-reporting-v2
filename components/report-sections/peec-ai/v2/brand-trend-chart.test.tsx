@@ -11,6 +11,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ExportModeProvider } from '@/components/export/export-mode'
+import { bucketKey } from '@/lib/aeo/bucket'
 import { BrandTrendChart } from './brand-trend-chart'
 
 // Every day of the year to date, as the fetchers return it.
@@ -207,4 +208,26 @@ test('no client brand and aeoTrend=off: the default competitors are drawn', () =
   expect(polylines(container).map((p) => p.dataset.brand).sort()).toEqual(['amwins', 'guardian', 'renaissance', 'unum'])
   expect(screen.getByRole('checkbox', { name: 'Guardian' })).toBeChecked()
   expect(container.querySelector('[data-band]')).toBeNull()
+})
+
+// Test-gap hunt (slice 2): each band sits over its own window, a whole number of weekly buckets wide. The test above only asks
+// that both bands exist, so a band drawn over the wrong window, or one bucket short, passed it.
+test('aeoTrend=off: each band spans exactly the weeks of its own window', () => {
+  search += '&aeoTrend=off'
+  const { container } = render(<BrandTrendChart {...PROPS} />)
+  const keys = [...new Set(DATES.map((d) => bucketKey(new Date(`${d}T00:00:00Z`), 'weekly')))].sort()
+  const n = keys.length
+  const span = (from: string, to: string) => {
+    const a = keys.indexOf(from)
+    const b = keys.indexOf(to)
+    expect(a).toBeGreaterThan(0)
+    return { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` }
+  }
+  const style = (sel: string) => {
+    const el = container.querySelector<HTMLElement>(sel)!
+    return { left: el.style.left, width: el.style.width }
+  }
+  // 25 Oct (a Sunday) is in the week of Monday 19 Oct; 23 Nov is a Monday. 25 Sep (a Friday) is in the week of 21 Sep; 24 Oct in that of 19 Oct.
+  expect(style('[data-band="period"]')).toEqual(span('2026-10-19', '2026-11-23'))
+  expect(style('[data-band="comparison"]')).toEqual(span('2026-09-21', '2026-10-19'))
 })

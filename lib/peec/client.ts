@@ -131,6 +131,14 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type TopDomain = {
@@ -142,6 +150,14 @@ export type TopDomain = {
   citationCount: number  // Peec citation_count (raw integer), used for share-of-period math
   priorCitationCount: number  // FB-058: prior-period citation_count, for §H.1 Citation Share delta
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -519,7 +535,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const brandRankings: BrandRanking[] = Array.from(currentAgg.entries())
     .map(([id, agg]) => {
       const curr = aggToMetrics(agg)
-      const prev = priorAgg.has(id) ? aggToMetrics(priorAgg.get(id)!) : curr
+      const hasPrior = priorAgg.has(id)
+      const prev = hasPrior ? aggToMetrics(priorAgg.get(id)!) : curr
       return {
         name: agg.name,
         visibility: curr.visibility,
@@ -531,6 +548,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
         position: curr.position,
         positionDelta: curr.position - prev.position,
         isYou: yourBrand ? agg.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
@@ -552,6 +570,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
           citationCount: d.citation_count ?? 0,
           priorCitationCount: prior?.citation_count ?? 0,
           type: normalizeClassification(d.classification),
+          hasPrior: prior !== undefined,
         }
       })
   }
