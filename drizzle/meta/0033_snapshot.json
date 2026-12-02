@@ -1,5 +1,5 @@
 {
-  "id": "1b64f442-8038-48e4-8e5e-be3f8afdac54",
+  "id": "395a4bf1-b6f7-4f6f-9531-43199e949f1d",
   "prevId": "64175991-cd35-4c78-8891-a2bbba15a4d5",
   "version": "7",
   "dialect": "postgresql",
@@ -873,6 +873,18 @@
         },
         "sf_prev_csv_file_id": {
           "name": "sf_prev_csv_file_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_drive_folder_id": {
+          "name": "sf_drive_folder_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ahrefs_project_id": {
+          "name": "ahrefs_project_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1753,891 +1765,13 @@
       "checkConstraints": {
         "social_listening_history_topic": {
           "name": "social_listening_history_topic",
-          "value": "\"social_listening_history\".\"topic\" IN ('brand', 'industry', 'paid')"
+          "value": "\"social_listening_history\".\"topic\" IN ('brand', 'industry')"
         },
         "social_listening_history_month_first": {
           "name": "social_listening_history_month_first",
           "value": "EXTRACT(DAY FROM \"social_listening_history\".\"month\") = 1"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_box_runs": {
-      "name": "social_listening_paid_box_runs",
-      "schema": "",
-      "columns": {
-        "commentary_id": {
-          "name": "commentary_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "social_listening_paid_box_runs_commentary_id_report_commentary_id_fk": {
-          "name": "social_listening_paid_box_runs_commentary_id_report_commentary_id_fk",
-          "tableFrom": "social_listening_paid_box_runs",
-          "tableTo": "report_commentary",
-          "columnsFrom": [
-            "commentary_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "social_listening_paid_box_runs_run_id_social_listening_paid_runs_id_fk": {
-          "name": "social_listening_paid_box_runs_run_id_social_listening_paid_runs_id_fk",
-          "tableFrom": "social_listening_paid_box_runs",
-          "tableTo": "social_listening_paid_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_comments": {
-      "name": "social_listening_paid_comments",
-      "schema": "",
-      "columns": {
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cid": {
-          "name": "cid",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interaction_id": {
-          "name": "interaction_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "comment_at": {
-          "name": "comment_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text_hash": {
-          "name": "text_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cut": {
-          "name": "cut",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sentiment": {
-          "name": "sentiment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ambiguous": {
-          "name": "ambiguous",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "theme": {
-          "name": "theme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "social_listening_paid_comments_run_id_social_listening_paid_runs_id_fk": {
-          "name": "social_listening_paid_comments_run_id_social_listening_paid_runs_id_fk",
-          "tableFrom": "social_listening_paid_comments",
-          "tableTo": "social_listening_paid_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "sl_paid_comments_pk": {
-          "name": "sl_paid_comments_pk",
-          "columns": [
-            "run_id",
-            "cid"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_labels": {
-      "name": "social_listening_paid_labels",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interaction_id": {
-          "name": "interaction_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text_hash": {
-          "name": "text_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt_version": {
-          "name": "prompt_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sentiment": {
-          "name": "sentiment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ambiguous": {
-          "name": "ambiguous",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sl_paid_labels_key": {
-          "name": "sl_paid_labels_key",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "interaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "text_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "model",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "prompt_version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "social_listening_paid_labels_client_id_clients_id_fk": {
-          "name": "social_listening_paid_labels_client_id_clients_id_fk",
-          "tableFrom": "social_listening_paid_labels",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "sl_paid_labels_sentiment": {
-          "name": "sl_paid_labels_sentiment",
-          "value": "\"social_listening_paid_labels\".\"sentiment\" IN ('positive', 'neutral', 'negative')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_runs": {
-      "name": "social_listening_paid_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "approved": {
-          "name": "approved",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "approved_by": {
-          "name": "approved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "approved_at": {
-          "name": "approved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt_version": {
-          "name": "prompt_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sheet_read_at": {
-          "name": "sheet_read_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tabs_read": {
-          "name": "tabs_read",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "n": {
-          "name": "n",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pos": {
-          "name": "pos",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "neu": {
-          "name": "neu",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "neg": {
-          "name": "neg",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "first_comment_at": {
-          "name": "first_comment_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_comment_at": {
-          "name": "last_comment_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "theme_lists": {
-          "name": "theme_lists",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "themes": {
-          "name": "themes",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage": {
-          "name": "usage",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "previous": {
-          "name": "previous",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "sl_paid_runs_one_running": {
-          "name": "sl_paid_runs_one_running",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "status = 'running'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sl_paid_runs_one_approved": {
-          "name": "sl_paid_runs_one_approved",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "approved",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sl_paid_runs_client_month_idx": {
-          "name": "sl_paid_runs_client_month_idx",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "month",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "social_listening_paid_runs_client_id_clients_id_fk": {
-          "name": "social_listening_paid_runs_client_id_clients_id_fk",
-          "tableFrom": "social_listening_paid_runs",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "sl_paid_runs_status": {
-          "name": "sl_paid_runs_status",
-          "value": "\"social_listening_paid_runs\".\"status\" IN ('running', 'ready', 'failed')"
-        },
-        "sl_paid_runs_counts": {
-          "name": "sl_paid_runs_counts",
-          "value": "\"social_listening_paid_runs\".\"n\" IS NULL OR \"social_listening_paid_runs\".\"pos\" + \"social_listening_paid_runs\".\"neu\" + \"social_listening_paid_runs\".\"neg\" = \"social_listening_paid_runs\".\"n\""
-        },
-        "sl_paid_runs_month_first": {
-          "name": "sl_paid_runs_month_first",
-          "value": "EXTRACT(DAY FROM \"social_listening_paid_runs\".\"month\") = 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_steps": {
-      "name": "social_listening_paid_steps",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "phase": {
-          "name": "phase",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sentiment": {
-          "name": "sentiment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size": {
-          "name": "size",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "not_before": {
-          "name": "not_before",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "lease_token": {
-          "name": "lease_token",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lease_until": {
-          "name": "lease_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "request_hash": {
-          "name": "request_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "input": {
-          "name": "input",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "output": {
-          "name": "output",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model_served": {
-          "name": "model_served",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage": {
-          "name": "usage",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sl_paid_steps_claim": {
-          "name": "sl_paid_steps_claim",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "not_before",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "sl_paid_steps_run_idx": {
-          "name": "sl_paid_steps_run_idx",
-          "columns": [
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "social_listening_paid_steps_run_id_social_listening_paid_runs_id_fk": {
-          "name": "social_listening_paid_steps_run_id_social_listening_paid_runs_id_fk",
-          "tableFrom": "social_listening_paid_steps",
-          "tableTo": "social_listening_paid_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sl_paid_steps_run_phase_seq": {
-          "name": "sl_paid_steps_run_phase_seq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "run_id",
-            "phase",
-            "seq"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "sl_paid_steps_status": {
-          "name": "sl_paid_steps_status",
-          "value": "\"social_listening_paid_steps\".\"status\" IN ('pending', 'running', 'done', 'failed')"
-        },
-        "sl_paid_steps_kind": {
-          "name": "sl_paid_steps_kind",
-          "value": "\"social_listening_paid_steps\".\"kind\" IN ('label', 'propose', 'tag', 'examples', 'takeaways', 'finish')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.social_listening_paid_tags": {
-      "name": "social_listening_paid_tags",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interaction_id": {
-          "name": "interaction_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text_hash": {
-          "name": "text_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "prompt_version": {
-          "name": "prompt_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sentiment": {
-          "name": "sentiment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "theme_list_hash": {
-          "name": "theme_list_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "theme": {
-          "name": "theme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "sl_paid_tags_key": {
-          "name": "sl_paid_tags_key",
-          "columns": [
-            {
-              "expression": "client_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "interaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "text_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "model",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "prompt_version",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sentiment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "theme_list_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "social_listening_paid_tags_client_id_clients_id_fk": {
-          "name": "social_listening_paid_tags_client_id_clients_id_fk",
-          "tableFrom": "social_listening_paid_tags",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.social_listening_picks": {
@@ -3349,6 +2483,593 @@
         "social_listening_uploads_raw_size": {
           "name": "social_listening_uploads_raw_size",
           "value": "octet_length(\"social_listening_uploads\".\"raw\") <= 2097152 AND \"social_listening_uploads\".\"byte_size\" = octet_length(\"social_listening_uploads\".\"raw\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tech_audit_issue_overrides": {
+      "name": "tech_audit_issue_overrides",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_key": {
+          "name": "issue_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hidden": {
+          "name": "hidden",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note_by": {
+          "name": "note_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note_at": {
+          "name": "note_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tech_audit_issue_overrides_client_id_clients_id_fk": {
+          "name": "tech_audit_issue_overrides_client_id_clients_id_fk",
+          "tableFrom": "tech_audit_issue_overrides",
+          "tableTo": "clients",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tech_audit_issue_overrides_client_issue_key": {
+          "name": "tech_audit_issue_overrides_client_issue_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "client_id",
+            "issue_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tech_audit_issue_overrides_note_len": {
+          "name": "tech_audit_issue_overrides_note_len",
+          "value": "\"tech_audit_issue_overrides\".\"note\" IS NULL OR char_length(\"tech_audit_issue_overrides\".\"note\") <= 280"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tech_audit_metrics": {
+      "name": "tech_audit_metrics",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sf_issue_types_issue": {
+          "name": "sf_issue_types_issue",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_issue_types_warning": {
+          "name": "sf_issue_types_warning",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_issue_types_opportunity": {
+          "name": "sf_issue_types_opportunity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_urls_issue": {
+          "name": "sf_urls_issue",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_urls_warning": {
+          "name": "sf_urls_warning",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_urls_opportunity": {
+          "name": "sf_urls_opportunity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ahrefs_health_score": {
+          "name": "ahrefs_health_score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gsc_indexed": {
+          "name": "gsc_indexed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gsc_not_indexed": {
+          "name": "gsc_not_indexed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_mobile_poor": {
+          "name": "cwv_mobile_poor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_mobile_ni": {
+          "name": "cwv_mobile_ni",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_mobile_good": {
+          "name": "cwv_mobile_good",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_desktop_poor": {
+          "name": "cwv_desktop_poor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_desktop_ni": {
+          "name": "cwv_desktop_ni",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cwv_desktop_good": {
+          "name": "cwv_desktop_good",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tech_audit_metrics_snapshot_id_tech_audit_snapshots_id_fk": {
+          "name": "tech_audit_metrics_snapshot_id_tech_audit_snapshots_id_fk",
+          "tableFrom": "tech_audit_metrics",
+          "tableTo": "tech_audit_snapshots",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tech_audit_metrics_snapshot_key": {
+          "name": "tech_audit_metrics_snapshot_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "snapshot_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.tech_audit_snapshots": {
+      "name": "tech_audit_snapshots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_date": {
+          "name": "snapshot_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sf_run_folder_id": {
+          "name": "sf_run_folder_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sf_crawl_date": {
+          "name": "sf_crawl_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ahrefs_crawl_date": {
+          "name": "ahrefs_crawl_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gsc_export_date": {
+          "name": "gsc_export_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ahrefs_health_score": {
+          "name": "ahrefs_health_score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "crawl_settings_changed": {
+          "name": "crawl_settings_changed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_by": {
+          "name": "published_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tech_audit_snapshots_client_id_clients_id_fk": {
+          "name": "tech_audit_snapshots_client_id_clients_id_fk",
+          "tableFrom": "tech_audit_snapshots",
+          "tableTo": "clients",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tech_audit_snapshots_client_date_key": {
+          "name": "tech_audit_snapshots_client_date_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "client_id",
+            "snapshot_date"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tech_audit_snapshots_status": {
+          "name": "tech_audit_snapshots_status",
+          "value": "\"tech_audit_snapshots\".\"status\" IN ('draft', 'published')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tech_audit_source_issues": {
+      "name": "tech_audit_source_issues",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "native_issue_name": {
+          "name": "native_issue_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "native_severity": {
+          "name": "native_severity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "url_count": {
+          "name": "url_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device": {
+          "name": "device",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "tech_audit_source_issues_snapshot_idx": {
+          "name": "tech_audit_source_issues_snapshot_idx",
+          "columns": [
+            {
+              "expression": "snapshot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tech_audit_source_issues_snapshot_id_tech_audit_snapshots_id_fk": {
+          "name": "tech_audit_source_issues_snapshot_id_tech_audit_snapshots_id_fk",
+          "tableFrom": "tech_audit_source_issues",
+          "tableTo": "tech_audit_snapshots",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "tech_audit_source_issues_source": {
+          "name": "tech_audit_source_issues_source",
+          "value": "\"tech_audit_source_issues\".\"source\" IN ('ahrefs', 'sf', 'gsc_indexing', 'gsc_cwv')"
+        },
+        "tech_audit_source_issues_device": {
+          "name": "tech_audit_source_issues_device",
+          "value": "\"tech_audit_source_issues\".\"device\" IS NULL OR \"tech_audit_source_issues\".\"device\" IN ('mobile', 'desktop')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.tech_audit_source_runs": {
+      "name": "tech_audit_source_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "uploaded_by": {
+          "name": "uploaded_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw": {
+          "name": "raw",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tech_audit_source_runs_snapshot_id_tech_audit_snapshots_id_fk": {
+          "name": "tech_audit_source_runs_snapshot_id_tech_audit_snapshots_id_fk",
+          "tableFrom": "tech_audit_source_runs",
+          "tableTo": "tech_audit_snapshots",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "tech_audit_source_runs_snapshot_source_key": {
+          "name": "tech_audit_source_runs_snapshot_source_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "snapshot_id",
+            "source"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "tech_audit_source_runs_source": {
+          "name": "tech_audit_source_runs_source",
+          "value": "\"tech_audit_source_runs\".\"source\" IN ('sf', 'ahrefs', 'gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop')"
+        },
+        "tech_audit_source_runs_status": {
+          "name": "tech_audit_source_runs_status",
+          "value": "\"tech_audit_source_runs\".\"status\" IN ('pending', 'complete', 'failed', 'missing')"
+        },
+        "tech_audit_source_runs_raw_size": {
+          "name": "tech_audit_source_runs_raw_size",
+          "value": "\"tech_audit_source_runs\".\"raw\" IS NULL OR octet_length(\"tech_audit_source_runs\".\"raw\") <= 2097152"
         }
       },
       "isRLSEnabled": false

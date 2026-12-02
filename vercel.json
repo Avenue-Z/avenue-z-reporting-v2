@@ -16,6 +16,10 @@
     {
       "path": "/api/social-listening/paid/work-cron",
       "schedule": "5,35 * * * *"
+    },
+    {
+      "path": "/api/tech-audit/sweep",
+      "schedule": "20 6 * * *"
     }
   ]
 }

@@ -55,7 +55,8 @@ beforeAll(async () => {
     CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "client_id" uuid NOT NULL, "view_key" text NOT NULL, "body_html" text NOT NULL,
       "period_start" date NOT NULL, "period_end" date NOT NULL, "status" "commentary_status" NOT NULL DEFAULT 'draft', "created_by" text NOT NULL, "updated_by" text NOT NULL);`)
   const dir = join(process.cwd(), 'drizzle')
-  for (const prefix of ['0030_', '0031_', '0032_', '0033_']) {
+  // 0033 is the Technical Audit's (#534) and the worker needs none of it.
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }

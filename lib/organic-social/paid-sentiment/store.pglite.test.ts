@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The job store's SQL against a real Postgres engine (PGlite, in memory), with migrations 0030 to 0033 applied. PGlite is one
+// The job store's SQL against a real Postgres engine (PGlite, in memory), with migrations 0030 to 0032 and 0034 applied (0033 is the Technical Audit's, #534). PGlite is one
 // connection and runs a batch's statements in order without neon's transaction, so the two-pass claim race is proven
 // once on the dev database instead (plan Task 15); here each statement's logic is proven.
 import { readFileSync, readdirSync } from 'node:fs'
@@ -36,7 +36,7 @@ beforeAll(async () => {
     CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid(), "client_id" uuid NOT NULL, "view_key" text NOT NULL, "body_html" text NOT NULL,
       "period_start" date NOT NULL, "period_end" date NOT NULL, "status" "commentary_status" NOT NULL DEFAULT 'draft', "created_by" text NOT NULL, "updated_by" text NOT NULL);`)
   const dir = join(process.cwd(), 'drizzle')
-  for (const prefix of ['0030_', '0031_', '0032_', '0033_']) {
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Migration 0033 (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.1, 8.2, 8.5, 8.6) against a real
+// Migration 0034 (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.1, 8.2, 8.5, 8.6) against a real
 // Postgres engine (PGlite, in memory): the constraints the job relies on hold in the database, not only in code.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,7 +22,8 @@ beforeAll(async () => {
     CREATE TABLE "clients" ("id" uuid PRIMARY KEY, "slug" text NOT NULL DEFAULT 'a-client', "dash_social_config" jsonb, "hidden_reports" text[] NOT NULL DEFAULT '{}', "enabled_reports" text[] NOT NULL DEFAULT '{organic-social}');
     CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid());`)
   const dir = join(process.cwd(), 'drizzle')
-  for (const prefix of ['0030_', '0031_', '0032_', '0033_']) {
+  // 0033 is the Technical Audit's (#534) and none of these tables need it.
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }
@@ -37,7 +38,7 @@ const run = (status: string, approved = false, month = '2026-11-01') => `INSERT 
   ("client_id","month","status","approved","created_by","model","prompt_version","sheet_read_at","tabs_read")
   VALUES ('${CLIENT}','${month}','${status}',${approved},'staff@avenuez.com','gpt-6.2-sol',1,now(),'{2026-11}')`
 
-describe('migration 0033', () => {
+describe('migration 0034', () => {
   test('one running run per client and month', async () => {
     expect(await constraintOf(run('running'))).toBeNull()
     expect(await constraintOf(run('running'))).toBe('sl_paid_runs_one_running')
