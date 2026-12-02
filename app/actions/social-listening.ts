@@ -266,7 +266,7 @@ export async function removePostImageAction(input: { clientSlug: string; imageId
 
 const rangeOf = (range: unknown) => (typeof range === 'string' && range ? range : undefined)
 
-/** Save the three lists (one theme per line, an optional trailing change) as the month's draft. */
+/** Save the editor's three lists of rows (a theme and its change, checked by checkTrendRows) as the month's draft. */
 export async function saveTrendsAction(input: { clientSlug: string; range?: string; emerging: TrendRow[]; decreasing: TrendRow[]; newThemes: TrendRow[] }): Promise<Result> {
   const s = await staffClient(input?.clientSlug, 'edit')
   if (!('client' in s)) return s
