@@ -183,6 +183,43 @@ describe('getPeecVisibilityV2', () => {
     warn.mockRestore()
   })
 
+  // Thomas, PR #587 (review body): one 10,000-row domains page could print 0.0% "Used as a source" for a brand past the cut.
+  const domainCalls = () => post.mock.calls.filter(([p, b]) => p === '/reports/domains' && !(b as { dimensions?: string[] }).dimensions)
+  const filler = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ domain: `filler${from + i}.com`, retrieved_chat_count: 1, total_chat_count: 100 }))
+
+  it('pages the domains report past a full first page, and a brand on page 2 gets its value', async () => {
+    setup(['renaissance.com'])
+    post.mockImplementation(async (path, body) => {
+      if (path !== '/reports/domains') return { data: current } as never
+      const offset = (body as { offset?: number }).offset ?? 0
+      return { data: offset === 0 ? filler(0, 10_000) : [...filler(10_000, 5), { domain: 'guardian.com', retrieved_chat_count: 12, total_chat_count: 100 }] } as never
+    })
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    // Two windows, paged concurrently.
+    expect(domainCalls().map(([, b]) => (b as { offset?: number }).offset).sort((a, b) => a! - b!)).toEqual([0, 0, 10_000, 10_000])
+    expect(res.brands.find((b) => b.name === 'Guardian')?.usedAsSource).toBeCloseTo(12)
+    expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBe(0)
+  })
+
+  it('stops domains paging after 5 pages, warns, and leaves a brand it never reached unknown rather than 0', async () => {
+    setup(['renaissance.com'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    post.mockImplementation(async (path, body) => {
+      if (path !== '/reports/domains') return { data: current } as never
+      const offset = (body as { offset?: number }).offset ?? 0
+      const page = filler(offset, 10_000)
+      if (offset === 0) page[0] = { domain: 'guardian.com', retrieved_chat_count: 12, total_chat_count: 100 }
+      return { data: page } as never
+    })
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(domainCalls()).toHaveLength(10) // 5 pages per window
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[peec] domains report hit 50000 rows for renaissance'))
+    expect(res.brands.find((b) => b.name === 'Guardian')?.usedAsSource).toBeCloseTo(12)
+    expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBeNull()
+    warn.mockRestore()
+  })
+
   it('skips a trend day with no data and warns at the YTD ceiling', async () => {
     setup(['renaissance.com'])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
