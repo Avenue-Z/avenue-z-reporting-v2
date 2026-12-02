@@ -20,18 +20,21 @@ export async function CompetitorVisibilitySection({
   dateRange,
   data,
   models,
+  showDeltas = true,
 }: {
   clientSlug: string | undefined
   dateRange: string | undefined
   data: PeecOverview
   models: AEOModel[] | null
+  /** The AEO Overview v2 Show deltas switch: off hides every Δ and skips the prior walk (PR 532 review, finding 3). */
+  showDeltas?: boolean
 }) {
   const range = dateRange ?? 'last_30_days'
   const current = parseDateRange(range)
   // D-8: Overview always compares to the previous period. Deltas are hidden under a model
   // filter (FB-063, in the builder), so the prior walk is skipped then.
   const modelFilterActive = models != null && models.length > 0
-  const previous = modelFilterActive ? null : deriveCompareRange(range, 'previous_period')
+  const previous = modelFilterActive || !showDeltas ? null : deriveCompareRange(range, 'previous_period')
 
   const [covRes, covPriorRes] = await Promise.allSettled([
     getCoverageProjection(clientSlug, current),
@@ -50,7 +53,7 @@ export async function CompetitorVisibilitySection({
     coveragePrior: usable(covPriorRes),
     totalTrackedPrompts: data.trackedPrompts.length,
     models,
-    showDeltas: true,
+    showDeltas,
   })
 
   return (
@@ -80,6 +83,7 @@ export const competitorVisibilityV1: PartImpl<PeecCtx> = {
             dateRange={ctx.dateRange}
             data={ctx.data as PeecOverview}
             models={ctx.models}
+            showDeltas={ctx.showDeltas}
           />
         </ReportErrorBoundary>
       </Suspense>

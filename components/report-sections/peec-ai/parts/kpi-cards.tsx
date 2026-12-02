@@ -2,9 +2,17 @@ import type { PartImpl } from '@/lib/report-sections/types'
 import type { PeecCtx } from '../ctx'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { cn } from '@/lib/utils'
+import { compareSuffix, type AeoCompare } from '../v2/compare'
+
+/** The tooltips' comparison clause for the selected window; none when there is no comparison. */
+function vsClause(c: AeoCompare): string {
+  if (c === 'previous_year') return ' vs. the same period last year'
+  if (c === 'previous_period') return ' vs. the previous period'
+  return ''
+}
 
 function KpiCard({
-  title, value, delta, tooltip, subtitle, invertDelta = false,
+  title, value, delta, tooltip, subtitle, invertDelta = false, suffix,
 }: {
   title: string
   value: string | number
@@ -12,6 +20,8 @@ function KpiCard({
   tooltip?: string
   subtitle?: string
   invertDelta?: boolean
+  /** The comparison the change is against, e.g. "vs previous period" (compareSuffix). */
+  suffix: string
 }) {
   const positive = invertDelta ? (delta ?? 0) <= 0 : (delta ?? 0) >= 0
   return (
@@ -25,7 +35,7 @@ function KpiCard({
       <p className="mt-2 text-3xl font-extrabold tabular-nums text-white">{value}</p>
       {delta !== undefined && (
         <p className={cn('mt-1 text-sm font-bold', positive ? 'text-[#60FF80]' : 'text-[#FF4444]')}>
-          {(invertDelta ? delta <= 0 : delta >= 0) ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}% vs previous period
+          {(invertDelta ? delta <= 0 : delta >= 0) ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}{`% ${suffix}`}
         </p>
       )}
       {subtitle && (
@@ -43,8 +53,12 @@ export const kpiCardsV1: PartImpl<PeecCtx> = {
   render: (ctx, resolved) => {
     const {
       you, modelActive, visFiltered, data, citationShareValue, citationShareDeltaShown,
-      citShareNumer, citShareDenom, aiTraffic, aiTrafficDelta, DEF, label,
+      citShareNumer, citShareDenom, aiTraffic, aiTrafficDelta, DEF, label, compare, showDeltas,
     } = ctx
+    // One fetch feeds every part, so on a v2 page these follow the selected comparison and the Show deltas switch
+    // (PR 532 review, finding 3). The v1 defaults (previous period, deltas on) give exactly the old output.
+    const vs = vsClause(compare)
+    const shown = (d: number | undefined) => (showDeltas ? d : undefined)
     if (!you) return null
     return (
       <div>
@@ -54,32 +68,32 @@ export const kpiCardsV1: PartImpl<PeecCtx> = {
             {
               title: 'Visibility',
               value: modelActive ? (visFiltered != null ? `${visFiltered.toFixed(1)}%` : '--') : `${you.visibility.toFixed(1)}%`,
-              delta: modelActive ? undefined : you.visibilityDelta,
+              delta: shown(modelActive ? undefined : you.visibilityDelta),
               subtitle: `Competitor avg · ${data.competitorAverages.visibility.toFixed(1)}%`,
-              tooltip: `${DEF.visibility.text} (${label}.) Shown for the selected date range vs. the previous period. Competitor avg is the mean across all tracked brands for that range.`,
+              tooltip: `${DEF.visibility.text} (${label}.) Shown for the selected date range${vs}. Competitor avg is the mean across all tracked brands for that range.`,
             },
             {
               title: 'Citation Share',
               value: citationShareValue != null ? `${citationShareValue.toFixed(1)}%` : '--',
-              delta: citationShareDeltaShown,
+              delta: shown(citationShareDeltaShown),
               subtitle: modelActive
                 ? (citShareDenom > 0
                     ? `${citShareNumer.toLocaleString()} of ${citShareDenom.toLocaleString()} citations`
                     : 'No per-model data')
                 : `${data.yourBrandCitations.toLocaleString()} of ${data.totalCitations.toLocaleString()} citations`,
-              tooltip: `Share of total tracked-domain citations attributed to your brand's own domain in the selected date range vs. the previous period. Sourced from ${label}.`,
+              tooltip: `Share of total tracked-domain citations attributed to your brand's own domain in the selected date range${vs}. Sourced from ${label}.`,
             },
             {
               title: 'AI Referral Traffic',
               value: aiTraffic.available ? aiTraffic.sessions.toLocaleString() : '--',
-              delta: modelActive ? undefined : aiTrafficDelta,
+              delta: shown(modelActive ? undefined : aiTrafficDelta),
               subtitle: aiTraffic.available
                 ? (modelActive ? 'GA4 sessions from selected AI sources' : 'GA4 sessions from AI sources')
                 : 'GA4 not configured',
-              tooltip: 'Sessions from AI referrers (ChatGPT, Perplexity, Gemini, etc.) tracked in GA4. Selected date range vs. the previous period.',
+              tooltip: `Sessions from AI referrers (ChatGPT, Perplexity, Gemini, etc.) tracked in GA4. Selected date range${vs}.`,
             },
           ].map(({ title, value, delta, tooltip, subtitle }) => (
-            <KpiCard key={title} title={title} value={value} delta={delta} tooltip={tooltip} subtitle={subtitle} />
+            <KpiCard key={title} title={title} value={value} delta={delta} tooltip={tooltip} subtitle={subtitle} suffix={compareSuffix(compare)} />
           ))}
         </div>
       </div>

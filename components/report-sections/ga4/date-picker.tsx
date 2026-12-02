@@ -66,7 +66,6 @@ export function GA4DatePicker({ dateRange, compareRange, explicitNone = false, d
   const [pendingDate, setPendingDate]       = useState(dateRange)
   const effectiveCompare = compareRange ?? defaultCompare ?? null
   const [pendingCompare, setPendingCompare] = useState<string | null>(effectiveCompare)
-  const [compareTouched, setCompareTouched] = useState(false)
   const [customOpen, setCustomOpen]         = useState(dateRange.startsWith('custom:'))
   const [pendingCalendar, setPendingCalendar] = useState<DateRange | undefined>(
     customToCalendarRange(dateRange),
@@ -76,7 +75,6 @@ export function GA4DatePicker({ dateRange, compareRange, explicitNone = false, d
     if (next) {
       setPendingDate(dateRange)
       setPendingCompare(effectiveCompare)
-      setCompareTouched(false)
       setCustomOpen(dateRange.startsWith('custom:'))
       setPendingCalendar(customToCalendarRange(dateRange))
     }
@@ -103,8 +101,11 @@ export function GA4DatePicker({ dateRange, compareRange, explicitNone = false, d
     if (!canApply) return
     const params = new URLSearchParams(searchParams.toString())
     params.set('dateRange', pendingDate)
-    // Untouched Compare to leaves the URL param exactly as it is (present stays, absent stays absent).
-    if (compareTouched) {
+    // Compare to is written only when the choice differs from the one in effect (the URL value, else the default), so
+    // an untouched or re-clicked choice leaves the URL param exactly as it is (present stays, absent stays absent).
+    // `none` and no value both mean No Comparison.
+    const norm = (v: string | null) => (v === 'none' ? null : v)
+    if (norm(pendingCompare) !== norm(effectiveCompare)) {
       if (pendingCompare) params.set('compareRange', pendingCompare)
       else if (explicitNone) params.set('compareRange', 'none')
       else params.delete('compareRange')
@@ -199,7 +200,7 @@ export function GA4DatePicker({ dateRange, compareRange, explicitNone = false, d
             {COMPARE_PRESETS.map((opt) => (
               <button
                 key={opt.value ?? 'none'}
-                onClick={() => { setPendingCompare(opt.value); setCompareTouched(true) }}
+                onClick={() => setPendingCompare(opt.value)}
                 className={cn(
                   'block w-full px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-white/[0.05]',
                   (pendingCompare === 'none' ? null : pendingCompare) === opt.value ? 'font-semibold text-brand-cyan' : 'text-white/75',

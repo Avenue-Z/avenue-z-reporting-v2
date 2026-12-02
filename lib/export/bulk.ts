@@ -1,12 +1,13 @@
 // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the selected pages are exported one request at a time through
 // the single-page route (B6), and the browser merges them (lib/export/merge-pdfs.ts). Pure: the request itself is
 // passed in, so this runs the same in a test as in the Export PDF button.
-import { carriesRange } from '@/lib/organic-social/section-range'
+import { carriedCompareRange, carriesRange } from '@/lib/organic-social/section-range'
 import { exportFilename } from './filename'
 import type { ExportPage } from './pages'
 import type { ExportRequest } from './request'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { AEO_TAB_ID } from '@/lib/organic-social/aeo-tab/setting'
+import { SOCIAL_LISTENING_TAB_ID } from '@/lib/organic-social/social-listening/setting'
 
 /** One page's request body, before the button adds the requester's timezone. */
 export type PageRequest = Omit<ExportRequest, 'tz'>
@@ -31,6 +32,10 @@ export interface BulkRanges {
   aeoTrend?: string
   aeoMatrix?: 'platforms' | 'all'
   aeoGauge?: 'sov' | 'source'
+  /** The Social Listening tab's charts set to columns (slcols), set only when the export starts from that tab with a chart on its columns. */
+  slCols?: string
+  /** The Social Listening authors table's order (slsort), set only when the export starts from that tab sorted by reach or engagement. */
+  slSort?: 'reach' | 'engagement'
 }
 
 export type PageResult = { ok: true; pdf: ArrayBuffer; filename: string } | { ok: false; error: string }
@@ -45,7 +50,8 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     section: page.section,
     subsection: page.subsection,
     dateRange: fixed ? 'last_30_days' : r.dateRange,
-    compareRange: fixed ? null : r.compareRange,
+    // AEO's No Comparison (`none`) goes to the AEO pages only (carriedCompareRange, as the sidebar carries it).
+    compareRange: fixed ? null : carriedCompareRange(r.compareRange, page.section),
     models: page.section === 'peec-ai' ? r.models : null,
     // Only the AEO Informed Social page takes the range and min the export was started with; every other body is as it was.
     ...(page.subsection === AEO_TAB_ID && r.aeo ? { aeo: r.aeo } : {}),
@@ -55,6 +61,9 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     ...(aeoOverview && r.aeoTrend ? { aeoTrend: r.aeoTrend } : {}),
     ...(aeoOverview && r.aeoMatrix ? { aeoMatrix: r.aeoMatrix } : {}),
     ...(aeoOverview && r.aeoGauge ? { aeoGauge: r.aeoGauge } : {}),
+    // Only the Social Listening page takes the charts set to columns the export was started with.
+    ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slCols ? { slCols: r.slCols } : {}),
+    ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slSort ? { slSort: r.slSort } : {}),
   }
 }
 

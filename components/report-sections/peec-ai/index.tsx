@@ -8,7 +8,7 @@ import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource, aiSourceModel } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import type { AEOModel } from '@/lib/peec/models'
-import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
+import { getClientBySlug } from '@/lib/db/queries'
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
@@ -24,6 +24,7 @@ import type { SectionOverride } from '@/lib/report-sections/types'
 import { V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent } from './v2/sections'
 import { overviewCompare, type AeoCompare } from './v2/compare'
 import { OverviewBody } from './v2/overview-body'
+import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
@@ -110,10 +111,8 @@ export async function PeecAIReport({
 }: { clientSlug?: string; dateRange?: string; models?: AEOModel[] | null; audience: ReportAudience; compareRange?: string | null; deltas?: string | null }) {
   const config = clientSlug ? await getClientBySlug(clientSlug) : null
   // Template + override first: whether the layout is v2 decides which compare window the fetchers use.
-  const dbTemplate = await getSectionTemplate('peec-ai')
-  const template = dbTemplate ?? PEEC_TEMPLATE
-  const override = config?.reportSectionConfig?.['peec-ai']
-  const { compare, showDeltas, fetchMode } = overviewCompare(isV2Layout(resolveSection(template, override), V2_PART_SECTIONS), compareRange, deltas)
+  const { template, override, isV2 } = await resolveAeoOverviewLayout(config)
+  const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
   const peecConfigured = !!config?.peecCustomerProjectId
   const profoundConfigured = !!config?.profoundCategoryId
 
@@ -128,7 +127,8 @@ export async function PeecAIReport({
   const mainIso = `${mainDates.startDate},${mainDates.endDate}`
   const compareIso = compareDates ? `${compareDates.startDate},${compareDates.endDate}` : null
 
-  // The two-argument call (no compareMode) for previous_period is deliberate: it keeps v1 cache keys (JSON.stringify(args)) unchanged.
+  // Only previous_year passes compareMode. Every other case (v1, and v2 on Previous Period or No Comparison) makes the
+  // two-argument call on purpose, so its cache key (JSON.stringify(args)) is the one v1 has always used.
   const [peecRes, profoundRes, aiNowRes, aiPriorRes] = await Promise.allSettled([
     peecConfigured ? (fetchMode === 'previous_year' ? getPeecOverview(clientSlug, dateRange, fetchMode) : getPeecOverview(clientSlug, dateRange)) : Promise.resolve(null),
     profoundConfigured ? (fetchMode === 'previous_year' ? getProfoundOverview(clientSlug, dateRange, fetchMode) : getProfoundOverview(clientSlug, dateRange)) : Promise.resolve(null),

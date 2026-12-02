@@ -38,3 +38,35 @@ export function editorName(email: string | null | undefined): string {
   const first = (email ?? '').split('@')[0].split(/[._-]/)[0]
   return first ? first.charAt(0).toUpperCase() + first.slice(1) : ''
 }
+
+/** The stored HTML as one part per `<h3>` heading, for the keyword appendix's side by side boxes (Savannah, 2026-12-01).
+ *  Each part runs from its heading to the next. Text above the first heading stays with the first part, so a box never
+ *  lacks a heading. No heading: one part, the whole HTML. Empty: none. Joining the parts gives the HTML back. */
+export function splitAtHeadings(html: string): string[] {
+  const parts = html.split(/(?=<h3[\s>])/i).filter(Boolean)
+  if (parts.length >= 2 && !/^<h3[\s>]/i.test(parts[0])) return [parts[0] + parts[1], ...parts.slice(2)]
+  return parts
+}
+
+/** The two keyword appendix boxes, by their view key. A plain string on purpose: the analysis box is a client component
+ *  and its `labels` arrive as a serialized copy, so comparing those objects by identity never matches on the real page. */
+export function isKeywordAppendix(viewKey: string): boolean {
+  return /:(b|i)-keywords$/.test(viewKey)
+}
+
+const lineCount = (part: string) => (part.match(/<p[\s>]/gi) ?? []).length
+
+/** Fewer lines than this always stay one column: a short list is never tall enough to split a page, and two or three
+ *  keywords side by side read oddly (fresh-eyes review of #574, 2026-12-02). */
+const MIN_LONG_LINES = 10
+
+/** Which appendix boxes flow into two columns inside themselves: a part of at least `MIN_LONG_LINES` lines with more
+ *  than one and a half times the lines of every other part, so the boxes balance and the appendix fits a PDF page
+ *  (2026-12-01: industry's 28 keywords against 14 sources split across two pages). One part, or none, is never long. */
+export function longParts(parts: readonly string[]): boolean[] {
+  const counts = parts.map(lineCount)
+  return counts.map((n, i) => {
+    const others = counts.filter((_, j) => j !== i)
+    return others.length > 0 && n >= MIN_LONG_LINES && n > 1.5 * Math.max(...others)
+  })
+}
