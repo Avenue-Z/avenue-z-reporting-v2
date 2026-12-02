@@ -10,6 +10,7 @@ vi.mock('./client', async (orig) => ({ ...(await orig<typeof import('./client')>
 import { buildPeecModels, getPeecModelsV2 } from './models-v2'
 import { peecPost, type ApiBrandRow, type ApiDomainRow } from './client'
 import { getPeecRoster } from './roster'
+import type { AEOModel } from './models'
 
 const CH = 'chatgpt-scraper'
 const GE = 'gemini-scraper'
@@ -164,5 +165,91 @@ describe('getPeecModelsV2', () => {
     vi.mocked(getClientBySlug).mockResolvedValueOnce({ peecCustomerProjectId: null } as never)
     await expect(getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')).rejects.toThrow('[peec] no Peec project configured for renaissance')
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+// Gaps found by planting bugs in the source (slice 5 test-gap hunt): each test below fails on one of them.
+describe('buildPeecModels: per-model rules', () => {
+  const byModel = (o: ReturnType<typeof buildPeecModels>) => Object.fromEntries(o.models.map((m) => [m.model, m]))
+
+  it("reads each model's own distinct count for a multi-row brand", () => {
+    const multiRoster = [{ ...roster[0], domains: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }, roster[1], roster[2]]
+    const dr = [
+      drow('renaissancebenefits.com', CH, 300, 1000), drow('tenncare.renaissancebenefits.com', CH, 200, 1000),
+      drow('renaissancebenefits.com', GE, 60, 500), drow('tenncare.renaissancebenefits.com', GE, 50, 500),
+    ]
+    const distinct = new Map([['Renaissance', new Map<AEOModel, number>([['ChatGPT', 400], ['Gemini', 100]])]])
+    const by = byModel(buildPeecModels({ roster: multiRoster, brandRows, brandRowsPrior, domainRows: dr, domainRowsPrior: [], distinct, yourBrand: 'Renaissance' }))
+    expect(by.ChatGPT.usedAsSource.you).toBeCloseTo(40) // 400 / 1000
+    expect(by.Gemini.usedAsSource.you).toBeCloseTo(20) // 100 / 500, not ChatGPT's 400
+  })
+
+  it('with no configured brand, picks the best-ranked of several own brands', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r2 = [...roster, { id: 'rd', name: 'Renaissance Dental', isOwn: true, domains: [] }]
+    const br = [...brandRows, brow('rd', 'Renaissance Dental', CH, 500, 1000, 0.4)]
+    const o = buildPeecModels({ roster: r2, brandRows: br, brandRowsPrior, domainRows, domainRowsPrior, yourBrand: '' })
+    // Renaissance Dental is 50% visible overall, Renaissance 250 / 1500: Dental is you, and it is on ChatGPT only.
+    expect(o.models.map((m) => m.model)).toEqual(['ChatGPT'])
+    expect(o.models[0].visibility.you).toBeCloseTo(50)
+    warn.mockRestore()
+  })
+
+  it('averages Used as a source over every roster competitor, one with no brand row included', () => {
+    const r2 = [...roster, { id: 'm', name: 'MetLife', isOwn: false, domains: ['metlife.com'] }]
+    const dr = [...domainRows, drow('metlife.com', CH, 500, 1000)]
+    const by = byModel(buildPeecModels({ roster: r2, brandRows, brandRowsPrior, domainRows: dr, domainRowsPrior, yourBrand: 'Renaissance' }))
+    expect(by.ChatGPT.usedAsSource.competitorAvg).toBeCloseTo((10 + 50) / 2) // Guardian and MetLife; Unum has no domains
+    expect(by.ChatGPT.visibility.competitorAvg).toBeCloseTo((30 + 10) / 2) // visibility stays over brands with a brand row
+  })
+
+  it('has no Used as a source prior on a model with no prior brand row, even when prior domain rows exist', () => {
+    const by = byModel(buildPeecModels({
+      roster, brandRows, brandRowsPrior, domainRows,
+      domainRowsPrior: [...domainRowsPrior, drow('renaissancebenefits.com', GE, 40, 500)], yourBrand: 'Renaissance',
+    }))
+    expect(by.Gemini.usedAsSource.youPrior).toBeNull()
+    expect(by.ChatGPT.usedAsSource.youPrior).toBeCloseTo(10)
+  })
+})
+
+describe('getPeecModelsV2: comparison window and client brand', () => {
+  const post = vi.mocked(peecPost)
+  type Body = { start_date: string; end_date: string; dimensions?: string[] }
+  const body = (b: unknown) => b as Body
+  const windows = (path: string) => post.mock.calls
+    .filter(([p, b]) => p === path && !body(b).dimensions?.includes('chat_id'))
+    .map(([, b]) => `${body(b).start_date}..${body(b).end_date}`)
+    .sort()
+  beforeEach(() => {
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue(roster)
+  })
+
+  it.each([
+    ['previous_year', '2025-10-01..2025-10-31'],
+    ['previous_period', '2026-08-31..2026-09-30'],
+  ] as const)('%s: the prior calls ask for the comparison window, and its rows become the prior', async (mode, priorWindow) => {
+    post.mockImplementation(async (path, b) => {
+      const prior = body(b).start_date !== '2026-10-01'
+      if (path === '/reports/brands') return { data: prior ? brandRowsPrior : brandRows } as never
+      return { data: prior ? domainRowsPrior : domainRows } as never
+    })
+    const res = await getPeecModelsV2('renaissance', 'custom:2026-10-01,2026-10-31', mode)
+    const both = ['2026-10-01..2026-10-31', priorWindow].sort()
+    expect(windows('/reports/brands')).toEqual(both)
+    expect(windows('/reports/domains')).toEqual(both)
+    const chat = res.models.find((m) => m.model === 'ChatGPT')!
+    expect(chat.visibility.you).toBeCloseTo(20)
+    expect(chat.visibility.youPrior).toBeCloseTo(10)
+    expect(chat.usedAsSource.youPrior).toBeCloseTo(10)
+  })
+
+  it('resolves you from the configured client brand, not the Peec own flag', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ peecCustomerProjectId: 'or_test', peecYourBrand: 'Guardian' } as never)
+    post.mockImplementation(async (path) => ({ data: path === '/reports/brands' ? brandRows : domainRows }) as never)
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.models.find((m) => m.model === 'ChatGPT')!.visibility.you).toBeCloseTo(30)
   })
 })

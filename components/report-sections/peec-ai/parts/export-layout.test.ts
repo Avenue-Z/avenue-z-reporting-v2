@@ -22,3 +22,7 @@ test('section 04 lays out its own blocks: the matrix prints several tables with 
   expect(peecWrapsAsBlock('topic-matrix', 1)).toBe(false)
   expect(peecWrapsAsBlock('prompt-performance', 1)).toBe(false)
 })
+
+test('section 03 lays out its own blocks: each gauge is one block, so the grid can break between gauges', () => {
+  expect(peecWrapsAsBlock('llm-breakdown', 2)).toBe(false)
+})

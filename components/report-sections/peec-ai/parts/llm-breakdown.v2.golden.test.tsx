@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import type { ModelsV2 } from '@/lib/aeo/v2/types'
 
 vi.mock('next/navigation', () => ({
@@ -72,4 +72,27 @@ test('the part wraps the async section in an error boundary around Suspense, pas
   const child = Children.only(suspense.props.children)
   expect(isValidElement(child) && child.type).toBe(ModelsSection)
   expect((child as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(CTX))
+})
+
+// Gap found by planting bugs (slice 5 test-gap hunt): the fixture ctx holds the defaults a bug would hard-code (no model
+// filter, deltas on, previous period), so the part is also driven with non-default values, end to end.
+test('the part carries a non-default ctx through: last year, deltas off, a model filter', async () => {
+  const ctx: PeecCtx = { ...CTX, compare: 'previous_year', showDeltas: false, models: ['Gemini'] }
+  const el = llmBreakdownV2.render(ctx, { id: 'llm-breakdown', version: 2, label: 'Performance by AI model' }) as ReactElement<{ children: ReactNode }>
+  const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
+  const child = Children.only(suspense.props.children) as ReactElement<{ ctx: ReturnType<typeof pick> }>
+  expect(child.props.ctx).toEqual({ ...pick(CTX), compare: 'previous_year', showDeltas: false, models: ['Gemini'] })
+  const { container } = render(<>{await ModelsSection({ ctx: child.props.ctx })}</>)
+  expect(getModelsV2).toHaveBeenCalledWith('peec', 'fixture-client', 'last_30_days', 'previous_year')
+  expect([...container.querySelectorAll('svg[role="img"]')].map((s) => s.getAttribute('aria-label'))).toEqual(['Gemini: Visibility 31.0%'])
+  expect(screen.queryByText(/vs same period last year|vs previous period|No comparison data/)).toBeNull()
+})
+
+test('with deltas on and last year, the change line names the year-ago comparison', async () => {
+  const ctx: PeecCtx = { ...CTX, compare: 'previous_year', models: ['Gemini'] }
+  const el = llmBreakdownV2.render(ctx, { id: 'llm-breakdown', version: 2, label: 'Performance by AI model' }) as ReactElement<{ children: ReactNode }>
+  const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
+  const child = Children.only(suspense.props.children) as ReactElement<{ ctx: ReturnType<typeof pick> }>
+  render(<>{await ModelsSection({ ctx: child.props.ctx })}</>)
+  expect(screen.getByText('+1.5 pts vs same period last year')).toBeTruthy()
 })

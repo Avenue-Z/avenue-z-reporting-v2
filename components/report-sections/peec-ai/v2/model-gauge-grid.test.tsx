@@ -218,3 +218,17 @@ test('ModelsSection passes the basis through: Profound citations read Citation s
   expect(getModelsV2).toHaveBeenCalledWith('profound', 'renaissance', 'last_30_days', 'previous_year')
   expect(gauges(container)[0]).toBe('ChatGPT: Citation share 15.0%')
 })
+
+test('ModelsSection fetches the page date range, and the last 30 days when the page has none', async () => {
+  await ModelsSection({ ctx: { ...CTX, dateRange: 'last_90_days' } })
+  expect(getModelsV2).toHaveBeenLastCalledWith('peec', 'renaissance', 'last_90_days', 'previous_year')
+  await ModelsSection({ ctx: { ...CTX, dateRange: undefined } })
+  expect(getModelsV2).toHaveBeenLastCalledWith('peec', 'renaissance', 'last_30_days', 'previous_year')
+})
+
+test('ModelsSection with Show deltas off draws no change line on any gauge', async () => {
+  const { container } = render(<>{await ModelsSection({ ctx: { ...CTX, showDeltas: false } })}</>)
+  expect(gauges(container)).toHaveLength(3)
+  expect(screen.queryByText(/vs same period last year/)).toBeNull()
+  expect(screen.queryByText('No comparison data')).toBeNull()
+})

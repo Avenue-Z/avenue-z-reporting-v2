@@ -180,3 +180,55 @@ describe('getProfoundModelsV2', () => {
     expect(profoundPost).not.toHaveBeenCalled()
   })
 })
+
+// Gaps found by planting bugs in the source (slice 5 test-gap hunt): each test below fails on one of them.
+describe('buildProfoundModels: zeros and priors', () => {
+  // console.warn is already silenced by the spy at the top of the first describe.
+  const model = (o: ReturnType<typeof buildProfoundModels>, m: string) => o.models.find((x) => x.model === m)!
+
+  it('reads 0, not null, for the client on a model where only a competitor has a row', () => {
+    const o = buildProfoundModels({
+      ...base,
+      vis: [...base.vis.filter((r) => !(r.dims.model === 'Google AI Overviews' && r.dims.asset_name === 'Avenue Z')), vis('Google AI Overviews', 'iPullRank', 0.3, 0.2)],
+    })
+    const google = model(o, 'Google')
+    expect(google.visibility.you).toBe(0)
+    expect(google.sov.you).toBe(0)
+    expect(google.visibility.competitorAvg).toBeCloseTo(30, 6)
+    expect(google.visibility.youPrior).toBeNull()
+  })
+
+  it('has no citation prior on a model with no prior visibility row, even when prior citations exist', () => {
+    const o = buildProfoundModels({ ...base, citesPrior: [...base.citesPrior, cite('Google AI Overviews', 'avenuez.com', 0.06)] })
+    expect(model(o, 'Google').usedAsSource.youPrior).toBeNull()
+    expect(model(o, 'ChatGPT').usedAsSource.youPrior).toBeCloseTo(4, 6)
+  })
+})
+
+describe('getProfoundModelsV2: comparison window', () => {
+  type Body = { start_date: string; end_date: string; dimensions: string[]; metrics: string[] }
+  beforeEach(() => {
+    vi.mocked(profoundPost).mockReset()
+    vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: 'Avenue Z' } as never)
+    vi.mocked(getProfoundAssets).mockResolvedValue(assets)
+    vi.mocked(profoundPost).mockImplementation((async (_p: string, body: Body) => ({
+      info: { query: { dimensions: [...body.dimensions].sort(), metrics: [...body.metrics].sort() } },
+      data: [],
+    })) as never)
+  })
+  const windows = (path: string, dims: number) => (vi.mocked(profoundPost).mock.calls as unknown as [string, Body][])
+    .filter(([p, b]) => p === path && b.dimensions.length === dims)
+    .map(([, b]) => `${b.start_date}..${b.end_date}`)
+    .sort()
+
+  it.each([
+    ['previous_year', '2025-10-01..2025-10-31'],
+    ['previous_period', '2026-08-31..2026-09-30'],
+  ] as const)('%s: model calls ask for the current and the comparison window; the ranking only the current', async (mode, prior) => {
+    await getProfoundModelsV2('avenue-z', 'custom:2026-10-01,2026-10-31', mode)
+    const both = ['2026-10-01..2026-10-31', prior].sort()
+    expect(windows('/v1/reports/visibility', 2)).toEqual(both)
+    expect(windows('/v1/reports/citations', 2)).toEqual(both)
+    expect(windows('/v1/reports/visibility', 1)).toEqual(['2026-10-01..2026-10-31'])
+  })
+})
