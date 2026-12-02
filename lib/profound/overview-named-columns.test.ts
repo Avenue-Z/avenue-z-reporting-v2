@@ -186,7 +186,18 @@ describe('a response whose columns cannot be named fails loudly', () => {
     }
     await expect(getProfoundOverview('c', RANGE)).rejects.toThrow(/info\.query/)
     expect(err.mock.calls.some((c) => String(c[0]).includes('[profound]') && String(c[0]).includes('client=c')
-      && String(c[0]).includes('/v1/reports/visibility'))).toBe(true)
+      && String(c[0]).includes('/v1/reports/visibility') && String(c[0]).includes('dimensions=asset_name')
+      && String(c[0]).includes('metrics=visibility_score,share_of_voice,average_position'))).toBe(true)
+  })
+
+  it('an empty answer that carries info.query gives empty tables, not a rejection', async () => {
+    // Live, 2 Dec 2026: a brand-filtered request matching no asset returns data [] WITH info.query. The model and
+    // prompt requests are filtered to the client's brand, so a brand name Profound does not know lands here.
+    answer = (path, b) => (b.filters ? profoundAnswer(b, []) : profoundAnswer(b, fixture(path, b)))
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.llmBreakdown).toEqual([])
+    expect(o.trackedPrompts).toEqual([])
+    expect(o.brandRankings).toHaveLength(2)
   })
 
   it('the Overview rejects when info.query does not carry a column it asked for', async () => {

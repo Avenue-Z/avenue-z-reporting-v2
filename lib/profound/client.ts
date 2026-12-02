@@ -449,7 +449,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
       try {
         return namedRows(res, body)
       } catch (err) {
-        console.error(`[profound] overview client=${clientSlug ?? '(env)'} ${path} dimensions=${body.dimensions.join(',')}: ${(err as Error).message}`)
+        console.error(`[profound] overview client=${clientSlug ?? '(env)'} ${path} dimensions=${body.dimensions.join(',')} metrics=${body.metrics.join(',')}: ${(err as Error).message}`)
         throw err
       }
     })
