@@ -543,5 +543,3 @@ export function Cloud({ themes, colorFor }: { themes: { theme: string; share: nu
   )
 }
 
-/** The industry cloud's decoration colours, as the mockup's (they mean nothing). */
-export const decoColor = (_t: unknown, i: number) => ['#60FDFF', '#39A0FF', '#A08BFF', '#9EFEFF'][i % 4]

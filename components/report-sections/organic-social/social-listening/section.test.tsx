@@ -23,6 +23,7 @@ vi.mock('@/components/report-sections/commentary/monthly', () => ({
 import { parseTalkwalkerExport } from '@/lib/organic-social/social-listening/export-parse'
 import { buildWorkbook } from '@/lib/organic-social/social-listening/test-workbook'
 import { NOT_READY_TEXT } from '@/lib/organic-social/social-listening/view-model'
+import { CARD_SURFACE, readableOn } from '@/lib/organic-social/social-listening/colors'
 import { SocialListeningSection } from './section'
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import frames from '../design/frames.module.css'
@@ -490,6 +491,23 @@ describe('keyword themes cards', () => {
     expect(container.textContent).not.toContain(DECO)
     expect(container.textContent).not.toContain('Size = share of results')
     expect(container.textContent).not.toContain('Mostly positive')
+  })
+  // Savannah's walkthrough (2026-12-02): the industry cloud draws each theme in the export's own colour (it used four
+  // fixed placeholder colours by position), made readable on the dark card (readableOn, colors.ts).
+  test("an export in one-off colours draws each theme in its own colour, made readable on the card", async () => {
+    const industry = parsed('industry')
+    const given = ['#F7D794', '#1B1464', 'red']
+    const oneOff = { ...industry, themes: industry.themes.map((t, i) => ({ ...t, color: given[i % 3] })) }
+    h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand')), up(oneOff)]))
+    const { container } = await show({ topic: 'industry', role: 'CLIENT_VIEWER', email: null })
+    const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+    const words = Array.from(container.querySelectorAll('[aria-label="Keyword themes"] span')) as HTMLElement[]
+    expect(words.length).toBe(oneOff.themes.length)
+    for (const w of words) {
+      const theme = oneOff.themes.find((t) => t.theme === w.textContent)!
+      expect(w.style.color).toBe(rgb(readableOn(theme.color, CARD_SURFACE)))
+    }
+    expect(words.map((w) => w.style.color)).not.toContain(rgb('#60FDFF'))
   })
   test("an export in brand's sentiment colours draws by sentiment with the key, and no gray line", async () => {
     const industry = parsed('industry')
