@@ -55,12 +55,17 @@ function warnUnmapped(sets: ProfoundNamedRow[][]): void {
 
 /**
  * Profound reports each raw model separately and gives no counts per model x asset here, so two raw names landing in one
- * bucket cannot be combined (their fractions would add). Keep one raw name per bucket, the first in sorted order over
- * every row set so all four agree, warn naming the others, and drop their rows.
+ * bucket cannot be combined (their fractions would add). Keep one raw name per bucket per window: the first in sorted order
+ * among that window's visibility rows (its citation rows' names only when it has none), applied to both of the window's row
+ * sets, so a model renamed between windows keeps its rows in each. Warn naming the others, and drop their rows.
  */
-function oneRawModelPerBucket(sets: ProfoundNamedRow[][]): ProfoundNamedRow[][] {
-  const raw = new Map<AEOModel, Set<string>>()
-  for (const rows of sets) {
+function oneRawModelPerBucket(
+  vis: ProfoundNamedRow[],
+  cites: ProfoundNamedRow[],
+  warnings: Set<string>,
+): [ProfoundNamedRow[], ProfoundNamedRow[]] {
+  const namesOf = (rows: ProfoundNamedRow[]) => {
+    const raw = new Map<AEOModel, Set<string>>()
     for (const r of rows) {
       const model = modelOf(r)
       if (!model || !r.dims.model) continue
@@ -68,17 +73,22 @@ function oneRawModelPerBucket(sets: ProfoundNamedRow[][]): ProfoundNamedRow[][] 
       names.add(r.dims.model)
       raw.set(model, names)
     }
+    return raw
   }
+  const visNames = namesOf(vis)
+  const citeNames = namesOf(cites)
   const keep = new Map<AEOModel, string>()
-  for (const [model, names] of raw) {
-    const sorted = Array.from(names).sort()
-    keep.set(model, sorted[0])
-    if (sorted.length > 1) console.warn(`[profound] several models map to ${model}: ${sorted.join(', ')}; using ${sorted[0]}`)
+  for (const model of new Set([...visNames.keys(), ...citeNames.keys()])) {
+    const kept = Array.from(visNames.get(model) ?? citeNames.get(model)!).sort()[0]
+    keep.set(model, kept)
+    const all = Array.from(new Set([...(visNames.get(model) ?? []), ...(citeNames.get(model) ?? [])])).sort()
+    if (all.length > 1) warnings.add(`[profound] several models map to ${model}: ${all.join(', ')}; using ${kept}`)
   }
-  return sets.map((rows) => rows.filter((r) => {
+  const only = (rows: ProfoundNamedRow[]) => rows.filter((r) => {
     const model = modelOf(r)
     return !model || keep.get(model) === r.dims.model
-  }))
+  })
+  return [only(vis), only(cites)]
 }
 
 export function buildProfoundModels(input: {
@@ -93,7 +103,10 @@ export function buildProfoundModels(input: {
 }): ModelsV2 {
   const { assets, yourBrand } = input
   warnUnmapped([input.vis, input.visPrior, input.cites, input.citesPrior])
-  const [vis, visPrior, citeRows, citeRowsPrior] = oneRawModelPerBucket([input.vis, input.visPrior, input.cites, input.citesPrior])
+  const warnings = new Set<string>()
+  const [vis, citeRows] = oneRawModelPerBucket(input.vis, input.cites, warnings)
+  const [visPrior, citeRowsPrior] = oneRawModelPerBucket(input.visPrior, input.citesPrior, warnings)
+  for (const w of warnings) console.warn(w)
   const tracked = new Set(assets.map((a) => a.name))
   const current = visByModel(vis, tracked)
   const prior = visByModel(visPrior, tracked)

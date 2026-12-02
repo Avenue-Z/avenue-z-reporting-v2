@@ -119,6 +119,24 @@ describe('buildProfoundModels', () => {
     const calls = warn.mock.calls.filter(([m]) => String(m).startsWith('[profound] several models'))
     expect(calls).toEqual([['[profound] several models map to Gemini: Gemini, Google Gemini; using Gemini']])
   })
+  it('picks the kept raw name per window, so a model renamed between windows keeps its gauge (review record, slice 5)', () => {
+    // 'Gemini' in the prior window only, 'Google Gemini' in the current only: one name across both windows would keep
+    // 'Gemini' (sorted first) and drop every current row, losing the gauge.
+    const o = buildProfoundModels({
+      ...base,
+      vis: [...base.vis.filter((r) => r.dims.model !== 'Google Gemini'), vis('Google Gemini', 'Avenue Z', 0.3, 0.6)],
+      visPrior: [...base.visPrior, vis('Gemini', 'Avenue Z', 0.2, 0.5)],
+      cites: [...base.cites, cite('Google Gemini', 'avenuez.com', 0.07)],
+      citesPrior: [...base.citesPrior, cite('Gemini', 'avenuez.com', 0.05)],
+    })
+    const gemini = o.models.find((m) => m.model === 'Gemini')!
+    expect(gemini).toBeDefined()
+    expect(gemini.visibility.you).toBeCloseTo(30, 6)
+    expect(gemini.visibility.youPrior).toBeCloseTo(20, 6)
+    expect(gemini.usedAsSource.you).toBeCloseTo(7, 6)
+    expect(gemini.usedAsSource.youPrior).toBeCloseTo(5, 6)
+    expect(warn.mock.calls.filter(([m]) => String(m).startsWith('[profound] several models'))).toEqual([])
+  })
   it('ranks owned assets for you by overall visibility, not the sum over models', () => {
     // Per model, iPullRank sums higher (0.5 + 0.5); overall, Avenue Z is the more visible.
     const owned = assets.map((a) => ({ ...a, isOwned: true }))
