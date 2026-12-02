@@ -241,6 +241,17 @@ describe('the PDF export (Review Focus 4)', () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /page/ })).toBeNull()
   })
+  // A row never splits across two PDF pages (staging PDF 2026-12-02: row 5 of Renaissance Only Socials printed its title on page 4 and its
+  // link on page 5). The export keeps a [data-export-row] whole (app/export/export-theme.css:44), as every other report table does.
+  it('in the PDF every row is kept whole across pages; on screen no row carries the mark', () => {
+    const many = Array.from({ length: 20 }, (_, i) => social(i))
+    const { unmount } = render(<ExportModeProvider><AeoTable kind="socials" rows={many} brands={BRANDS} showChange={false} /></ExportModeProvider>)
+    expect(rows()).toHaveLength(14)
+    for (const r of rows()) expect(r.getAttribute('data-export-row')).toBe('')
+    unmount()
+    render(<AeoTable kind="socials" rows={many} brands={BRANDS} showChange={false} />)
+    for (const r of rows()) expect(r.hasAttribute('data-export-row')).toBe(false)
+  })
   // The PDF's content box is 979 px wide (lib/export/render-pdf.ts:8) and cannot scroll sideways. Measured on the export page, 2026-11-13: at
   // the screen layout the tables needed 1,041 to 1,166 px, so their right columns were cut off (URL Gaps already was, at 1,089 px, before the
   // two screenshot columns). With these three print-only limits the widest needs 901 px, and still 901 px with 20 brands mentioned.

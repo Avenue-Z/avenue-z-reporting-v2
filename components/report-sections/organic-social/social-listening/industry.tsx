@@ -41,7 +41,9 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
             {/* The month-by-month card ("Sentiment, May to October") is removed, as Savannah's list asks (2026-11-24). Its box
                 id i-ytd stays in SL_INDUSTRY_BOX_IDS, so any text written there keeps its view key; it is just not drawn. With
                 its neighbour gone, share of sentiment has a full row of its own, like every other single card here. */}
-            <SlCard title="Share of sentiment" meta="All results" box={boxes['i-sent']} tooltip={slCardTooltip('i-sent')} bodyClassName={s.donutWrap}>
+            {/* On a full row the plain legend stretched each share to the far edge; donutWide sets the three side by side
+                next to the donut (Thomas, 2026-12-02, kit.module.css). */}
+            <SlCard title="Share of sentiment" meta="All results" box={boxes['i-sent']} tooltip={slCardTooltip('i-sent')} bodyClassName={`${s.donutWrap} ${s.donutWide}`}>
               <Donut counts={r.sentiment.counts} />
               <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} />
             </SlCard>
