@@ -51,6 +51,18 @@ describe('IssueList', () => {
     await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'foo', note: 'hi' }))
   })
 
+  it('Hide and a note save send the row key, not its display name', async () => {
+    setIssueOverride.mockResolvedValue({ ok: true })
+    setIssueHidden.mockResolvedValue({ ok: true })
+    render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('ahrefs:Foo', { name: 'Display name of Foo' })]} viewer="team" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    await waitFor(() => expect(setIssueHidden).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'ahrefs:Foo', hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
+    await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'ahrefs:Foo', note: 'hi' }))
+  })
+
   it('numbers visible rows 1..n and uses the exact headers', () => {
     render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={issues} viewer="team" />)
     expect(within(screen.getAllByRole('table')[0]).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'Issue', 'Severity', 'URLs affected', 'Sources'])
