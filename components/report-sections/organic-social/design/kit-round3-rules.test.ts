@@ -56,3 +56,20 @@ test('AEO Informed never takes .tight', () => {
   const d = 'components/report-sections/organic-social/aeo-informed'
   for (const f of readdirSync(d)) if (/\.tsx?$/.test(f)) expect(read(`${d}/${f}`), `${d}/${f}`).not.toMatch(/\.tight\b/)
 })
+
+// The keyword appendix, one box per heading side by side (Savannah, 2026-12-01; analysis.tsx Body). Two equal columns
+// that stack on a narrow screen; each box sits after .commBody so it overrides its width cap and top margin.
+test('the appendix boxes: two equal columns, one per heading', () => {
+  expect(rule('.appendixGrid')).toEqual({ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', gap: '16px', 'margin-top': '10px' })
+  expect(rule('.appendixBox')).toEqual({ 'margin-top': '0', 'max-width': 'none', 'border-radius': '12px', border: '1px solid rgba(255,255,255,0.1)', background: 'var(--subtle)', padding: '14px 16px' })
+  expect(css).toMatch(/@media \(max-width: 720px\) \{ \.appendixGrid \{ grid-template-columns: minmax\(0, 1fr\); \} \}/)
+  expect(css.indexOf('.appendixBox {')).toBeGreaterThan(css.indexOf('.commBody {'))
+})
+
+// A much longer appendix box flows into two columns inside itself (analysis.tsx Body, longParts; 2026-12-01). Its heading
+// spans both columns and no line splits across them.
+test('a long appendix box: two inner columns, the heading across both, no line split', () => {
+  expect(rule('.appendixCols')).toEqual({ 'column-count': '2', 'column-gap': '24px' })
+  expect(rule('.appendixCols h3')).toEqual({ 'column-span': 'all' })
+  expect(rule('.appendixCols p')).toEqual({ 'break-inside': 'avoid', 'overflow-wrap': 'anywhere' })
+})

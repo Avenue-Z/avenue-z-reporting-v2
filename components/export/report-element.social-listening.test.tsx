@@ -10,10 +10,13 @@ test('the Social Listening export renders the client view (exporting), and no ot
   const sl = exportReportElement({ section: 'organic-social', subsectionId: 'organic-social-listening', channel: null, view: 'social-listening', pageTitle: 'Social Listening' }, params)
   expect(sl.props).toMatchObject({ view: 'social-listening', exporting: true })
   expect(sl.props).not.toHaveProperty('sl')
-  for (const view of [null, 'influencer', 'aeo-informed'] as const) {
+  for (const view of [null, 'influencer'] as const) {
     const el = exportReportElement({ section: 'organic-social', subsectionId: null, channel: null, view, pageTitle: 'x' }, params)
     expect(el.props).not.toHaveProperty('exporting')
   }
+  // Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): the AEO tab's PDF prints the client's view of its notes.
+  const aeo = exportReportElement({ section: 'organic-social', subsectionId: null, channel: null, view: 'aeo-informed', pageTitle: 'x' }, params)
+  expect(aeo.props).toMatchObject({ view: 'aeo-informed', exporting: true })
 })
 
 test('the Social Listening export takes the charts set to columns; without them, and on every other tab, nothing is passed', () => {

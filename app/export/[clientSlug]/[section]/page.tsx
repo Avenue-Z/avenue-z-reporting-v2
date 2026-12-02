@@ -54,7 +54,7 @@ export default async function ReportExportPage({
   const slCols = parseSlCols(str(sp.slcols))
   // ...and its authors table's order (Unit F).
   const slSort = parseSlSort(str(sp.slsort))
-  const report = exportReportElement(view, { clientSlug, dateRange, compareRange, models: parseModelsParam(str(sp.models)), aeo, aeoMin, slCols, slSort })
+  const report = exportReportElement(view, { clientSlug, dateRange, compareRange, models: parseModelsParam(str(sp.models)), aeo, aeoMin, slCols, slSort, deltas: str(sp.deltas) })
   // The period stamped is the range the report serves: Organic Social's locked month for an opted-in client (the
   // same lookup OrganicSocialBody makes), else the requested range. No month to serve, no period. The Executive
   // Overview has no picker and mixes windows (30 days, year to date, as of today), so it stamps none, as its live

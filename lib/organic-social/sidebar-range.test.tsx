@@ -93,3 +93,27 @@ for (const [name, draw] of [['portal', portal], ['dashboard', dashboard]] as con
     for (const h of os) expect(q(h).get('dateRange')).toBe('custom:2026-09-01,2026-09-30')
   })
 }
+
+// PR 532 review, finding 1: AEO's No Comparison (compareRange=none) stays inside AEO. Every other section reads
+// `compareRange ?? 'previous_period'`, so a carried `none` would silently drop its comparison.
+test('dashboard sidebar: compareRange=none reaches the AEO links only; Paid Media and Organic Social links drop it', () => {
+  at('/dashboard/acme/reports?section=peec-ai&dateRange=last_30_days&compareRange=none')
+  const hrefs = dashboard(BASE)
+  const bySection = (s: string) => hrefs.filter((h) => q(h).get('section') === s)
+  for (const s of ['paid-media', 'organic-social']) {
+    expect(bySection(s).length).toBeGreaterThan(0)
+    for (const h of bySection(s)) {
+      expect(q(h).get('compareRange'), h).toBeNull()
+      expect(q(h).get('dateRange'), h).toBe('last_30_days')
+    }
+  }
+  expect(bySection('peec-ai').length).toBeGreaterThan(1)
+  for (const h of bySection('peec-ai')) expect(q(h).get('compareRange'), h).toBe('none')
+})
+
+test.each(['previous_year', 'previous_period', 'custom:2026-08-01,2026-08-31'])('dashboard sidebar: compareRange=%s is carried to every carrying link unchanged', (cr) => {
+  at(`/dashboard/acme/reports?section=peec-ai&dateRange=last_30_days&compareRange=${encodeURIComponent(cr)}`)
+  const carried = dashboard(BASE).filter((h) => ['peec-ai', 'paid-media', 'organic-social'].includes(q(h).get('section') ?? ''))
+  expect(carried.length).toBeGreaterThan(3)
+  for (const h of carried) expect(q(h).get('compareRange'), h).toBe(cr)
+})
