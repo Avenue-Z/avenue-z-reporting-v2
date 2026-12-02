@@ -16,8 +16,17 @@ export const SL_INDUSTRY_BOX_IDS = [
   'i-kpis', 'i-daily', 'i-sent', 'i-ytd', 'i-sentday', 'i-cross', 'i-themes', 'i-conv', 'i-takeaways', 'i-keywords',
 ] as const
 
-/** All 27 box ids, brand then industry (b-mediasent added 2026-11-24, Unit D; no id was renamed). */
-export const SL_BOX_IDS = [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS] as const
+/** Paid Ads Sentiment boxes, in page order (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.2).
+ *  p-data is a person's analysis box; the model drafts the other seven. */
+export const SL_PAID_BOX_IDS = [
+  'p-data', 'p-themes-pos', 'p-themes-neu', 'p-themes-neg', 'p-examples-pos', 'p-examples-neu', 'p-examples-neg', 'p-takeaways',
+] as const
+
+export type SlPaidBoxId = (typeof SL_PAID_BOX_IDS)[number]
+
+/** All 35 box ids, brand, industry, then paid (b-mediasent added 2026-11-24, Unit D; the paid boxes 2026-12-02; no id was
+ *  renamed). */
+export const SL_BOX_IDS = [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS, ...SL_PAID_BOX_IDS] as const
 
 export type SlBoxId = (typeof SL_BOX_IDS)[number]
 
@@ -59,6 +68,14 @@ export const SL_BOX_SECTION: Record<SlBoxId, string> = {
   'i-conv': 'Industry top conversation themes',
   'i-takeaways': 'Industry key takeaways',
   'i-keywords': 'Industry keyword appendix',
+  'p-data': 'Paid ads sentiment overview',
+  'p-themes-pos': 'Paid positive themes',
+  'p-themes-neu': 'Paid neutral themes',
+  'p-themes-neg': 'Paid negative themes',
+  'p-examples-pos': 'Paid positive comment examples',
+  'p-examples-neu': 'Paid neutral comment examples',
+  'p-examples-neg': 'Paid negative comment examples',
+  'p-takeaways': 'Paid key takeaways',
 }
 
 /** The words a box shows: the keyword appendix boxes their own, every other box the shared analysis wording. */

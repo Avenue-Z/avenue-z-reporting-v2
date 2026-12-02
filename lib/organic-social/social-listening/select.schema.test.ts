@@ -26,7 +26,25 @@ test('0030 exists and holds its place in the journal', () => {
   expect(journal.entries[31]?.tag).toBe('0031_sl_history_media_authors')
   // 0032 follows that (Unit F: the month's author and card picks).
   expect(journal.entries[32]?.tag).toBe('0032_sl_picks')
-  expect(journal.entries).toHaveLength(33)
+  // 0033 is the Technical Audit's (#534). 0034 is Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 8),
+  // numbered 0033 until #534 took that number; its file and `when` are unchanged, so a database that applied it under the
+  // old number (dev) records it as applied and never runs it again.
+  expect(journal.entries[34]?.tag).toBe('0034_paid_ads_sentiment')
+  expect((journal.entries[34] as { when?: number } | undefined)?.when).toBe(1796231422645)
+  // Later migrations follow, so only the floor is pinned.
+  expect(journal.entries.length).toBeGreaterThanOrEqual(35)
+})
+
+test('0034 only creates the paid tables and widens the history topic check', () => {
+  const s0034 = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('0034_'))!), 'utf8')
+  const stmts = s0034.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)
+  for (const s of stmts) {
+    const touchesPaid = /"social_listening_paid_[a-z_]+"/.test(s)
+    const historyCheck = /^ALTER TABLE "social_listening_history" (DROP|ADD) CONSTRAINT "social_listening_history_topic"/.test(s)
+    expect(touchesPaid || historyCheck, s.slice(0, 80)).toBe(true)
+  }
+  expect(s0034).toContain(`CHECK ("social_listening_history"."topic" IN ('brand', 'industry', 'paid'))`)
+  expect(s0034).not.toMatch(/DROP TABLE|DROP COLUMN|ALTER COLUMN/)
 })
 
 test('0031 only adds two nullable jsonb columns to the history rows', () => {
