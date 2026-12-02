@@ -253,4 +253,16 @@ describe('the kpis guards', () => {
     expect(r.ok).toBe(true)
     expect(h.set.mock.calls[0][0].reportSectionConfig['peec-ai'].kpis).toEqual(['ai-leads'])
   })
+
+  test('saveReportSectionConfig keeps both kpis and clientVisible, and an empty kpis list is still refused', async () => {
+    h.cfg = { 'peec-ai': { kpis: ['ai-leads'], clientVisible: ['prompt-gaps'] } }
+    asRole('CLIENT_ADMIN', 'acme')
+    expect(await saveReportSectionConfig('acme', 'peec-ai', { kpis: [] })).toEqual({ ok: false, error: 'kpis is set with setAeoKpis' })
+    expect(h.set).not.toHaveBeenCalled()
+    expect((await saveReportSectionConfig('acme', 'peec-ai', { hidden: ['footer'] })).ok).toBe(true)
+    const saved = h.set.mock.calls[0][0].reportSectionConfig['peec-ai']
+    expect(saved.kpis).toEqual(['ai-leads'])
+    expect(saved.clientVisible).toEqual(['prompt-gaps'])
+    expect(saved.hidden).toEqual(['footer'])
+  })
 })

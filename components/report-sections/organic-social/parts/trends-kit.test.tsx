@@ -31,8 +31,14 @@ const { getAnnotationHides } = vi.hoisted(() => ({ getAnnotationHides: vi.fn(asy
 vi.mock('@/lib/organic-social/annotation-hides/select', () => ({ getAnnotationHides }))
 const { getChartNotes } = vi.hoisted(() => ({ getChartNotes: vi.fn(async () => [] as unknown[]) }))
 vi.mock('@/lib/organic-social/chart-notes/select', () => ({ getChartNotes }))
+const { boxRows } = vi.hoisted(() => ({ boxRows: { rows: [] as unknown[] } }))
 vi.mock('@/lib/db/queries', () => ({
-  getClientBySlug: vi.fn(async () => ({ id: 'client-uuid', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' } } })),
+  getClientBySlug: vi.fn(async () => ({ id: 'client-uuid', slug: 'fixture-client', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' } } })),
+  getCommentaryForViewPrefix: vi.fn(async () => boxRows.rows),
+}))
+// The analysis box (#539): a stand-in that shows which key it is and which entries it was handed.
+vi.mock('../social-listening/analysis', () => ({
+  SlAnalysis: (p: { viewKey: string; entries: { id: string }[] }) => <div data-box={p.viewKey} data-entries={p.entries.map((e) => e.id).join(',')} />,
 }))
 vi.mock('@/app/actions/organic-social', () => ({ setAnnotationHiddenAction: vi.fn(async () => ({ ok: true })) }))
 
@@ -51,6 +57,7 @@ import { ChannelTrendChart, EngagementTrend } from '../trends'
 import { FollowerGraph } from '../follower-graph'
 import { FIXTURE_ORGANIC_SOCIAL_CTX } from './__fixtures__/organic-social-ctx'
 import kit from '../design/kit.module.css'
+import f from '../design/frames.module.css'
 
 // A closed month, in the served canonical form locked months hands the parts.
 const AUG = { ...FIXTURE_ORGANIC_SOCIAL_CTX, dateRange: 'custom:2026-08-01,2026-08-31', channel: 'INSTAGRAM' as const }
@@ -125,6 +132,8 @@ describe.each(VIEWS)('the trend graphs with the kit read and plot exactly as tod
     // And the kit really drew: the chart shaded and frameless, inside a kit card.
     for (const c of kitCharts) expect([c.shaded, c.frameless]).toEqual([true, true])
     expect(kitted.firstElementChild?.classList.contains(kit.root)).toBe(true)
+    // Round 3, Task 6: line height normal, as the artifact (the class only Organic Social's kit wrappers carry).
+    expect(kitted.firstElementChild?.classList.contains(kit.tight)).toBe(true)
     expect(kitted.firstElementChild?.classList.contains(kit.card)).toBe(true)
   })
   test('the annotated graphs really carry annotations on this data, so the comparison above covers them', async () => {
@@ -213,5 +222,103 @@ describe('the two chart options on the shared trend chart', () => {
       draw(make({}), exporting)
       for (const c of charts) { expect('shaded' in c).toBe(false); expect('frameless' in c).toBe(false) }
     }
+  })
+})
+
+// #539 (spec 2026-11-30 section 4.4): on a kit month the graph's card, then its analysis box under it, outside it.
+describe('the analysis box under each kit trend graph', () => {
+  const r = { id: 'x', version: 0, label: 'x' } as never
+  const STAFF_BOXES = { role: 'INTERNAL_ADMIN', email: 'thomas@avenuez.com', chartBoxes: { role: 'INTERNAL_ADMIN', email: 'thomas@avenuez.com', preview: false } }
+  const CLIENT_BOXES = { role: 'CLIENT_VIEWER', chartBoxes: { role: 'CLIENT_VIEWER', email: null, preview: false } }
+  const kitDraw = async (v: { render: (c: never, r: never) => ReactNode }, ctx: object, exporting = false) => {
+    const k = sectionOf(v.render(ctx as never, r))
+    return draw(await (k.type as (p: object) => Promise<ReactNode>)(k.props), exporting)
+  }
+  const approved = (key: string) => ({
+    id: 'a1', viewKey: key, bodyHtml: '<p>a</p>', periodStart: '2026-08-01', periodEnd: '2026-08-31', status: 'approved',
+    updatedBy: 'x@avenuez.com', updatedAt: '2026-09-02T00:00:00.000Z', approvedBy: 'x@avenuez.com', approvedAt: '2026-09-03T00:00:00.000Z', deletedAt: null, deletedBy: null,
+  })
+  beforeEach(() => { boxRows.rows = [] })
+
+  test.each([
+    ['follower-graph@3, Instagram', followerGraphV3, AUG, 'organic-social:chart:instagram:followers'],
+    ['engagement-trend@3, Instagram', engagementTrendV3, AUG, 'organic-social:chart:instagram:engagements'],
+    ['engagement-trend@3, Overview', engagementTrendV3, { ...AUG, channel: null }, 'organic-social:chart:overview:engagements'],
+    ['engagement-trend@4, Overview', engagementTrendV4, { ...AUG, channel: null }, 'organic-social:chart:overview:engagements'],
+    ['engagement-trend@4, X', engagementTrendV4, { ...AUG, channel: 'TWITTER' }, 'organic-social:chart:twitter:engagements'],
+  ] as const)('staff, %s: the kit card first, then the box on its own key', async (_n, v, ctx, key) => {
+    const item = (await kitDraw(v, { ...ctx, ...STAFF_BOXES })).firstElementChild!
+    expect(item.className).toBe(f.item)
+    const [card, cell] = [...item.children]
+    expect(card.classList.contains(kit.card)).toBe(true)
+    expect(cell.className.split(' ')).toContain(f.box)
+    expect(cell.querySelector('[data-box]')!.getAttribute('data-box')).toBe(key)
+    // Nothing a client would see yet, so the cell is dropped from the PDF.
+    expect(cell.getAttribute('data-export-hide')).toBe('')
+  })
+
+  test('a client with nothing approved gets exactly the kit markup of a month without boxes', async () => {
+    for (const v of [followerGraphV3, engagementTrendV3, engagementTrendV4]) {
+      // Recharts numbers its clip paths per chart drawn and React's useId per render, so two draws differ only in those ids.
+      const html = (c: Element) => c.innerHTML.replace(/recharts\d+-clip/g, 'recharts-clip').replace(/_r_[0-9a-z]+_/g, '_r_')
+      const without = html(await kitDraw(v, { ...AUG, role: 'CLIENT_VIEWER' }))
+      const w = html(await kitDraw(v, { ...AUG, ...CLIENT_BOXES }))
+      expect(w).toBe(without)
+    }
+  })
+
+  test('a client with an approved box sees it, and it prints', async () => {
+    boxRows.rows = [approved('organic-social:chart:instagram:followers')]
+    const cell = (await kitDraw(followerGraphV3, { ...AUG, ...CLIENT_BOXES })).firstElementChild!.children[1]
+    expect(cell.querySelector('[data-box]')!.getAttribute('data-entries')).toBe('a1')
+    expect(cell.hasAttribute('data-export-hide')).toBe(false)
+  })
+
+  test('a failed box read logs one line per graph, for its own box only (not twice)', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { getCommentaryForViewPrefix } = await import('@/lib/db/queries')
+    vi.mocked(getCommentaryForViewPrefix).mockRejectedValueOnce(new Error('db down')).mockRejectedValueOnce(new Error('db down'))
+    await kitDraw(followerGraphV3, { ...AUG, ...STAFF_BOXES })
+    await kitDraw(engagementTrendV3, { ...AUG, ...STAFF_BOXES })
+    expect(err.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('chart box read failed'))).toEqual([
+      '[organic-social] chart box read failed slug=fixture-client box=instagram:followers',
+      '[organic-social] chart box read failed slug=fixture-client box=instagram:engagements',
+    ])
+    err.mockRestore()
+  })
+
+  test('a failed graph request: the old fallback card alone, no box', async () => {
+    vi.mocked(getFollowerGraph).mockRejectedValueOnce(new Error('boom'))
+    const old = draw(await FollowerSectionV2(AUG), false).innerHTML
+    vi.mocked(getFollowerGraph).mockRejectedValueOnce(new Error('boom'))
+    expect((await kitDraw(followerGraphV3, { ...AUG, ...STAFF_BOXES })).innerHTML).toBe(old)
+  })
+
+  test('the follower graph on Overview: nothing, no box', async () => {
+    const k = sectionOf(followerGraphV3.render({ ...AUG, channel: null, ...STAFF_BOXES } as never, r))
+    expect(await (k.type as (p: object) => Promise<ReactNode>)(k.props)).toBeNull()
+  })
+
+  test('PDF, a graph that prints annotations: the box pages on its own, after the annotation list (D2)', async () => {
+    const item = (await kitDraw(followerGraphV3, { ...AUG, ...STAFF_BOXES }, true)).firstElementChild!
+    expect(item.hasAttribute('data-export-block')).toBe(false)
+    // The printed annotations are list items, each its own block (export-annotations.tsx).
+    const notes = item.querySelectorAll('li[data-export-block]')
+    expect(notes.length).toBeGreaterThan(0)
+    const box = item.querySelector('[data-box]')!
+    expect(notes[notes.length - 1].compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('PDF, a graph that prints no annotation list: the chart and its box are one block (D2)', async () => {
+    vi.mocked(getEngagementTrend).mockResolvedValue(series(DAYS, ['Instagram', 'Facebook']) as never)
+    const item = (await kitDraw(engagementTrendV3, { ...AUG, channel: null, ...STAFF_BOXES }, true)).firstElementChild!
+    expect(item.querySelectorAll('li[data-export-block]')).toHaveLength(0)
+    expect(item.getAttribute('data-export-block')).toBe('')
+  })
+
+  test('PDF, an empty series prints no list either: one block', async () => {
+    vi.mocked(getFollowerGraph).mockResolvedValue({ channels: ['Instagram'], points: [] } as never)
+    const item = (await kitDraw(followerGraphV3, { ...AUG, ...STAFF_BOXES }, true)).firstElementChild!
+    expect(item.getAttribute('data-export-block')).toBe('')
   })
 })

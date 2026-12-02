@@ -5,9 +5,17 @@ import { KPI_CATALOG, effectiveKpis, peecSentimentScore, unavailableReason } fro
 describe('KPI_CATALOG', () => {
   it('has an entry for every id with the right units', () => {
     for (const id of AEO_KPI_IDS) expect(KPI_CATALOG[id]).toBeDefined()
-    expect(KPI_CATALOG['visibility-rank'].unit).toBe('places')
-    expect(KPI_CATALOG['ai-sessions'].unit).toBe('pct')
-    expect(KPI_CATALOG['ai-cvr'].unit).toBe('pts')
+    expect(Object.fromEntries(AEO_KPI_IDS.map((id) => [id, KPI_CATALOG[id].unit]))).toEqual({
+      visibility: 'pts',
+      'share-of-voice': 'pts',
+      'visibility-rank': 'places',
+      'used-as-source': 'pts',
+      sentiment: 'pts',
+      'ai-sessions': 'pct',
+      'ai-traffic-share': 'pts',
+      'ai-leads': 'pct',
+      'ai-cvr': 'pts',
+    })
   })
 })
 

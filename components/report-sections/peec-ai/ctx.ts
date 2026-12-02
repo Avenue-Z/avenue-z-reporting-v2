@@ -47,9 +47,10 @@ export type PeecCtx = {
   models: AEOModel[] | null
   /** Who this render is for; the competitor gap table shows prompt text only to 'internal' (D-15). */
   audience: ReportAudience
-  /** AEO Overview v2: which window the deltas compare against. v1 parts ignore it. */
+  /** AEO Overview v2: which window the deltas compare against. v1 parts label their changes by it (one fetch feeds every
+   *  part); on a v1 layout it is always previous_period, so their output is unchanged. */
   compare: AeoCompare
-  /** AEO Overview v2: the Show deltas switch. v1 parts ignore it. */
+  /** AEO Overview v2: the Show deltas switch; off hides every part's changes, v1 parts' included. Always on for a v1 layout. */
   showDeltas: boolean
   /** AEO Overview v2: Snapshot KPI inputs. v1 parts ignore it. */
   kpi: KpiInputs

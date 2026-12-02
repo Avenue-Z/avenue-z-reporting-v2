@@ -129,6 +129,19 @@ describe('kpi-cards@2', () => {
     expect(kpiStripHidden({ ...client, audience: 'internal' })).toBe(false)
   })
 
+  it('a client does not see a KPI whose data failed to load; staff see it with the reason', () => {
+    const base = ctxWith({ audience: 'client', saved: ['visibility', 'ai-sessions'] })
+    const failed: PeecCtx = { ...base, kpi: { ...base.kpi, ga4: { status: 'error' } } }
+    const c = renderPart(failed)
+    expect(c.container.textContent).toContain('AI visibility')
+    expect(c.container.textContent).not.toContain('AI search sessions')
+    expect(c.container.textContent).not.toContain('GA4 data unavailable')
+    c.unmount()
+    const staff = renderPart({ ...failed, audience: 'internal' })
+    expect(staff.container.textContent).toContain('AI search sessions')
+    expect(staff.container.textContent).toContain('GA4 data unavailable')
+  })
+
   it('staff empty state', () => {
     renderPart(ctxWith({ audience: 'internal', saved: [] }))
     expect(screen.getByText('No KPIs selected. Use Edit KPIs to choose up to five.')).toBeTruthy()

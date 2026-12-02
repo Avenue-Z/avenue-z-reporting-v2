@@ -60,6 +60,26 @@ function ctx(over: { kpi?: Partial<KpiInputs>; models?: ('ChatGPT')[] | null; pr
   })
 }
 
+// Every KPI's unit and the delta it prints, against the spec (5.3): rates in pts, counts in %, rank in places.
+// A planted unit swap (pts <-> pct), a pct change computed as a difference, or a rank sign flip each fails a row.
+describe('every KPI prints its delta in its own unit', () => {
+  it.each([
+    ['visibility', 'pts', '-4.0 pts'],
+    ['share-of-voice', 'pts', '+1.2 pts'],
+    ['visibility-rank', 'places', '↓ 1 place'],
+    ['used-as-source', 'pts', '-10.3 pts'],
+    ['sentiment', 'pts', '-0.8 pts'],
+    ['ai-sessions', 'pct', '+125.0%'],
+    ['ai-traffic-share', 'pts', '+0.6 pts'],
+    ['ai-leads', 'pct', '+300.0%'],
+    ['ai-cvr', 'pts', '+0.7 pts'],
+  ] as const)('%s: %s, prints %s', (id, unit, text) => {
+    const t = computeKpiTile(id, ctx())
+    expect(t.unit).toBe(unit)
+    expect(formatDelta(t.delta, t.unit)).toBe(text)
+  })
+})
+
 describe('computeKpiTile', () => {
   it('visibility', () => {
     const t = computeKpiTile('visibility', ctx())
@@ -171,7 +191,7 @@ describe('computeKpiTile', () => {
     const t = computeKpiTile('ai-sessions', c)
     expect(t.value).toBe('--')
     expect(t.footer).toBe('GA4 data unavailable')
-    expect(t.state).toBe('ok')
+    expect(t.state).toBe('unavailable')
     expect(computeKpiTile('visibility', c).value).toBe('24.9%')
   })
 
@@ -221,6 +241,13 @@ describe('computeKpiTile', () => {
     expect(t.value).toBe('--')
     expect(t.delta).toBeNull()
     expect(t.footer).toBe('Profound data unavailable')
+    expect(t.state).toBe('unavailable')
+  })
+
+  it('a KPI that cannot be split by model stays visible under a model filter, even on Profound', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', models: ['ChatGPT'] }))
+    expect(t.footer).toBe('Not available with a model filter')
+    expect(t.state).toBe('ok')
   })
 
   it('profound sentiment with no prior has no delta', () => {

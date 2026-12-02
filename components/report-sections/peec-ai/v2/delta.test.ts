@@ -10,9 +10,9 @@ test.each([
 ])('formatDelta(%j, %s) = %s', (v, unit, want) => expect(formatDelta(v as number, unit as DeltaUnit)).toBe(want))
 test('formatDelta isNew wins over value', () => expect(formatDelta(3, 'places', { isNew: true })).toBe('New'))
 test('deltaTone', () => {
-  expect(deltaTone(1, 'higher')).toBe('good'); expect(deltaTone(-1, 'higher')).toBe('bad')
-  expect(deltaTone(1, 'lower')).toBe('bad'); expect(deltaTone(0, 'higher')).toBe('neutral')
-  expect(deltaTone(null, 'higher')).toBe('neutral')
+  expect(deltaTone(1, 'higher', 'pts')).toBe('good'); expect(deltaTone(-1, 'higher', 'pts')).toBe('bad')
+  expect(deltaTone(1, 'lower', 'pts')).toBe('bad'); expect(deltaTone(0, 'higher', 'pts')).toBe('neutral')
+  expect(deltaTone(null, 'higher', 'pts')).toBe('neutral')
 })
 test('pctChange', () => {
   expect(pctChange(221, 103)).toBeCloseTo(114.56, 1)
@@ -20,9 +20,22 @@ test('pctChange', () => {
 })
 test('deltaTone with unit uses the displayed rounding', () => {
   expect(deltaTone(0.04, 'higher', 'pts')).toBe('neutral')
-  expect(deltaTone(0.04, 'higher')).toBe('good')
   expect(deltaTone(0.4, 'higher', 'places')).toBe('neutral')
   expect(deltaTone(-0.4, 'higher', 'places')).toBe('neutral')
   expect(deltaTone(0.6, 'higher', 'places')).toBe('good')
   expect(deltaTone(-0.04, 'higher', 'pct')).toBe('neutral')
+})
+
+// PR 532 review: a half rounds away from zero for either sign, so a loss prints the same size as the equal gain.
+test.each([
+  [0.25, 'pts', '+0.3 pts'], [-0.25, 'pts', '-0.3 pts'],
+  [1.25, 'pct', '+1.3%'], [-1.25, 'pct', '-1.3%'],
+  [2.5, 'places', '↑ 3 places'], [-2.5, 'places', '↓ 3 places'],
+  [0.5, 'places', '↑ 1 place'], [-0.5, 'places', '↓ 1 place'],
+])('formatDelta rounds half away from zero: %j %s = %s', (v, unit, want) => expect(formatDelta(v as number, unit as DeltaUnit)).toBe(want))
+test('deltaTone follows the same symmetric rounding', () => {
+  expect(deltaTone(-0.5, 'higher', 'places')).toBe('bad')
+  expect(deltaTone(0.5, 'higher', 'places')).toBe('good')
+  expect(deltaTone(-0.05, 'higher', 'pts')).toBe('bad')
+  expect(deltaTone(0.05, 'higher', 'pts')).toBe('good')
 })

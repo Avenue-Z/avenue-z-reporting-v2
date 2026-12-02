@@ -2,7 +2,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, act } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { ANALYSIS_LABELS } from '@/lib/commentary/labels'
+import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
+import kit from '../design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 
 const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
@@ -91,4 +92,124 @@ test('the PDF prints the client entry, whoever exports, and nothing when there i
   expect(screen.queryAllByRole('button')).toEqual([])
   const none = render(<ExportModeProvider>{box([approved], APPROVER, null)}</ExportModeProvider>)
   expect(none.container.innerHTML).toBe('')
+})
+
+// Spec 2026-12-01-preview-unopened-month-note: staff's preview of a month clients can't open yet passes the note read-only
+// with a label (monthlyCommentary is the only caller that gives entryNotes, and only to the team).
+test('read-only with a note label (staff preview of a month not open yet): the text and the label, no controls', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  render(<SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:b-kpis" entries={[approved]} initialId={approved.id}
+    clientEntryId={null} capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }}
+    entryNotes={{ [approved.id]: 'Approved, clients see this from Dec 14' }} />)
+  expect(screen.getByText('A made-up note.')).toBeTruthy()
+  expect(screen.getByText('Approved, clients see this from Dec 14')).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+  expect(screen.queryByText('Writer')).toBeNull()
+})
+
+test('the PDF never prints that labelled note: its client entry is none', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  const { container } = render(<ExportModeProvider><SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:b-kpis" entries={[approved]}
+    initialId={approved.id} clientEntryId={null} capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS}
+    defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} entryNotes={{ [approved.id]: 'Approved, clients see this from Dec 14' }} /></ExportModeProvider>)
+  expect(container.innerHTML).toBe('')
+})
+
+// Unit G (plan 2026-11-24, F5): a keyword appendix carried from an earlier month.
+const SEP: CommentaryEntry = { ...ENTRY, id: 'sep', viewKey: 'organic-social:social-listening:b-keywords', bodyHtml: '<p>September keywords</p>', periodStart: '2026-09-01', periodEnd: '2026-09-30', status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-10-02T00:00:00.000Z' }
+const carried = (capabilities: typeof STAFF) => (
+  <SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:b-keywords" entries={[SEP]} initialId="sep" clientEntryId="sep"
+    capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} carriedFrom="September 2026" />
+)
+
+test("carried, for staff: where it came from, Edit, and no Approve or Revoke", () => {
+  render(carried(APPROVER))
+  expect(screen.getByText("From September 2026. Edit to write this month's.")).toBeTruthy()
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit'])
+})
+
+test("carried: Edit drafts this month's own entry, prefilled, never the earlier month's row", async () => {
+  render(carried(STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('September keywords')
+  expect(screen.queryByRole('button', { name: 'Remove analysis' })).toBeNull()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith({ clientSlug: 'acme', viewKey: 'organic-social:social-listening:b-keywords', bodyHtml: '<p>September keywords</p>', periodStart: '2026-10-01', periodEnd: '2026-10-31' })
+})
+
+test('carried, for a client and in the PDF: the text, with no note and no button', () => {
+  const { unmount } = render(carried(CLIENT))
+  expect(screen.getByText('September keywords')).toBeTruthy()
+  expect(screen.queryByText(/From September/)).toBeNull()
+  expect(screen.queryByRole('button')).toBeNull()
+  unmount()
+  render(<ExportModeProvider>{carried(STAFF)}</ExportModeProvider>)
+  expect(screen.getByText('September keywords')).toBeTruthy()
+})
+
+// The keyword appendix, one box per heading side by side (Savannah, 2026-12-01). Under Vitest a CSS module returns the
+// key as the class name, so these count the elements carrying the class; the rules themselves are pinned in
+// design/kit-round3-rules.test.ts.
+const TWO = '<h3>Keywords</h3><p>made-up one</p><h3>Source Inclusions</h3><p>made-up two</p>'
+const keywordBox = (bodyHtml: string, capabilities: typeof STAFF, o: { viewKey?: string; carriedFrom?: string } = {}) => {
+  const entry: CommentaryEntry = { ...ENTRY, id: 'kw', viewKey: (o.viewKey ?? 'organic-social:social-listening:b-keywords') as CommentaryEntry['viewKey'], bodyHtml, status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-03T00:00:00.000Z' }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId="kw" clientEntryId="kw" capabilities={capabilities}
+      history={[]} labels={KEYWORD_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} carriedFrom={o.carriedFrom} />
+  )
+}
+const appendixBoxes = (c: HTMLElement) => [...c.querySelectorAll(`.${kit.appendixGrid} > .${kit.appendixBox}`)]
+
+test('keyword appendix: one box per heading, side by side, for staff and a client', () => {
+  for (const caps of [STAFF, CLIENT]) {
+    const { container, unmount } = render(keywordBox(TWO, caps))
+    const found = appendixBoxes(container)
+    expect(found).toHaveLength(2)
+    expect(found[0].textContent).toBe('Keywordsmade-up one')
+    expect(found[1].textContent).toBe('Source Inclusionsmade-up two')
+    expect(container.querySelectorAll(`.${kit.appendixGrid}`)).toHaveLength(1)
+    unmount()
+  }
+})
+
+test('keyword appendix in the PDF: the same two boxes', () => {
+  const { container } = render(<ExportModeProvider>{keywordBox(TWO, CLIENT)}</ExportModeProvider>)
+  expect(appendixBoxes(container)).toHaveLength(2)
+})
+
+test('keyword appendix with one heading: one box, as today', () => {
+  const { container } = render(keywordBox('<h3>Keywords</h3><p>a</p>', STAFF))
+  expect(container.querySelector(`.${kit.appendixGrid}`)).toBeNull()
+  expect(container.querySelectorAll(`.${kit.commBody}`)).toHaveLength(1)
+})
+
+test('an analysis box with two headings stays one block', () => {
+  const { container } = render(keywordBox(TWO, STAFF, { viewKey: 'organic-social:social-listening:b-kpis' }))
+  expect(container.querySelector(`.${kit.appendixGrid}`)).toBeNull()
+  expect(container.querySelectorAll(`.${kit.commBody}`)).toHaveLength(1)
+})
+
+test('carried appendix keeps its note and gets the columns', () => {
+  const { container } = render(keywordBox(TWO, APPROVER, { carriedFrom: 'September 2026' }))
+  expect(screen.getByText("From September 2026. Edit to write this month's.")).toBeTruthy()
+  expect(appendixBoxes(container)).toHaveLength(2)
+})
+
+// A much longer box flows into two columns inside itself, so the two boxes balance and fit a PDF page (2026-12-01).
+const listOf = (heading: string, lines: number) => `<h3>${heading}</h3>${Array.from({ length: lines }, (_, i) => `<p>made-up ${i + 1}</p>`).join('')}`
+
+test('a keyword list twice as long as the sources gets two columns inside its box, the sources one', () => {
+  const { container } = render(keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT))
+  const found = appendixBoxes(container)
+  expect(found.map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
+})
+
+test('lists of similar length stay one column each', () => {
+  const { container } = render(keywordBox(listOf('Keywords', 16) + listOf('Source Inclusions', 14), CLIENT))
+  expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([false, false])
+})
+
+test('the PDF gets the same two columns', () => {
+  const { container } = render(<ExportModeProvider>{keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT)}</ExportModeProvider>)
+  expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
 })

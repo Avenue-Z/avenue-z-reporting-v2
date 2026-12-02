@@ -124,14 +124,19 @@ export function computeKpiTile(id: KpiId, ctx: PeecCtx): KpiTileModel {
   let body: Body
   let state: KpiTileModel['state'] = 'ok'
   const profoundSentiment = ctx.provider === 'profound' && id === 'sentiment'
+  // A KPI whose data failed to load is 'unavailable': clients never see it (the part drops non-ok tiles for them),
+  // staff see it dimmed with the reason. Pending Paul's confirmation (slice 6 PR).
   if (source === 'ga4') {
     body = ga4Body(id, ctx)
+    if (ctx.kpi.ga4.status !== 'ok') state = 'unavailable'
   } else if (profoundSentiment) {
     const s = ctx.kpi.profoundSentiment
-    body =
-      s && s.now !== null
-        ? { value: `${Math.round(s.now)}%`, delta: s.prior === null ? null : s.now - s.prior, footer: 'Share of positive mentions' }
-        : { value: NO_VALUE, delta: null, footer: 'Profound data unavailable' }
+    if (s && s.now !== null) {
+      body = { value: `${Math.round(s.now)}%`, delta: s.prior === null ? null : s.now - s.prior, footer: 'Share of positive mentions' }
+    } else {
+      state = 'unavailable'
+      body = { value: NO_VALUE, delta: null, footer: 'Profound data unavailable' }
+    }
   } else if (!ctx.you) {
     // Clients never see this tile (the part drops non-ok tiles for them); staff see it dimmed.
     state = 'unavailable'
@@ -143,6 +148,8 @@ export function computeKpiTile(id: KpiId, ctx: PeecCtx): KpiTileModel {
   if (ctx.modelActive) {
     body = { ...body, delta: null }
     if (id === 'visibility-rank' || id === 'sentiment') {
+      // Not a failure: the KPI has no per-model figure, so everyone sees why it is blank.
+      state = 'ok'
       body = { value: NO_VALUE, delta: null, footer: 'Not available with a model filter' }
     }
   }
