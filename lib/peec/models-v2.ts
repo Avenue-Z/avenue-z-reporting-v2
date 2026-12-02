@@ -136,7 +136,7 @@ export function buildPeecModels(input: {
     })
     .sort((a, b) => b.visibility - a.visibility)
   const you = resolveYou(ranked, yourBrand)
-  if (you === null) return { models: [], usedAsSourceBasis: 'answers' }
+  if (you === null) return { you: null, models: [], usedAsSourceBasis: 'answers' }
 
   const used = usedByModel(roster, input.domainRows, input.distinct)
   const usedPrior = usedByModel(roster, input.domainRowsPrior, input.distinctPrior)
@@ -165,7 +165,7 @@ export function buildPeecModels(input: {
       ),
     })
   }
-  return { models, usedAsSourceBasis: 'answers' }
+  return { you, models, usedAsSourceBasis: 'answers' }
 }
 
 async function pagedDomains(
@@ -255,7 +255,7 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
 }
 
 export const getPeecModelsV2 = cached('peec', 'getModelsV2', getPeecModelsV2Impl, {
-  version: 'v1',
+  version: 'v2',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

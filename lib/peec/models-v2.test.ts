@@ -71,6 +71,10 @@ describe('buildPeecModels', () => {
     expect(buildPeecModels({ roster, brandRows: rows, brandRowsPrior, domainRows, domainRowsPrior, yourBrand: 'Renaissance' }).models.map((m) => m.model)).toEqual(['ChatGPT', 'Gemini'])
     expect(buildPeecModels({ roster, brandRows, brandRowsPrior, domainRows, domainRowsPrior, yourBrand: 'Nobody' }).models).toEqual([])
   })
+  it('names the resolved client, and says so when none resolves (review record ○5)', () => {
+    expect(out.you).toBe('Renaissance')
+    expect(buildPeecModels({ roster, brandRows, brandRowsPrior, domainRows, domainRowsPrior, yourBrand: 'Nobody' }).you).toBeNull()
+  })
   it('uses distinct answers for a multi-row brand on that model', () => {
     const multiRoster = [{ ...roster[0], domains: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }, roster[1], roster[2]]
     const dr = [drow('renaissancebenefits.com', CH, 300, 1000), drow('tenncare.renaissancebenefits.com', CH, 200, 1000)]

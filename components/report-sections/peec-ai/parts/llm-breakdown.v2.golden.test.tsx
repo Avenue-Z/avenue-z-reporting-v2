@@ -18,6 +18,7 @@ import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import type { PeecCtx } from '../ctx'
 
 const MODELS: ModelsV2 = {
+  you: 'Fixture Client',
   usedAsSourceBasis: 'answers',
   models: [
     {

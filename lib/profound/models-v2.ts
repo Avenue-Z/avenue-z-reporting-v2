@@ -114,7 +114,7 @@ export function buildProfoundModels(input: {
   const citesPrior = citesByModel(citeRowsPrior)
 
   const you = resolveYou(rankAssets(assets, input.overall), yourBrand)
-  if (you === null) return { models: [], usedAsSourceBasis: 'citations' }
+  if (you === null) return { you: null, models: [], usedAsSourceBasis: 'citations' }
   const youAsset = assets.find((a) => a.name === you)!
   const competitors = assets.filter((a) => a.name !== you)
 
@@ -143,7 +143,7 @@ export function buildProfoundModels(input: {
       },
     })
   }
-  return { models, usedAsSourceBasis: 'citations' }
+  return { you, models, usedAsSourceBasis: 'citations' }
 }
 
 async function getProfoundModelsV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<ModelsV2> {
@@ -179,7 +179,7 @@ async function getProfoundModelsV2Impl(clientSlug: string, dateRange: string, co
 }
 
 export const getProfoundModelsV2 = cached('profound', 'getModelsV2', getProfoundModelsV2Impl, {
-  version: 'v1',
+  version: 'v2',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

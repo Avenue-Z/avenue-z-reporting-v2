@@ -29,6 +29,7 @@ const MODELS: ModelStatV2[] = [stat('ChatGPT', 60), stat('Gemini', 40), stat('Go
 const PROPS: ComponentProps<typeof ModelGaugeGrid> = {
   models: MODELS,
   filterActive: false,
+  clientResolved: true,
   basis: 'answers',
   showDeltas: true,
   compareSuffix: 'vs previous period',
@@ -163,7 +164,7 @@ test('the metric line is not drawn on screen', () => {
 })
 
 // The section: the server fetch and the model filter.
-const DATA: ModelsV2 = { models: MODELS, usedAsSourceBasis: 'answers' }
+const DATA: ModelsV2 = { you: 'Renaissance', models: MODELS, usedAsSourceBasis: 'answers' }
 const CTX = {
   provider: 'peec' as const,
   clientSlug: 'renaissance',
@@ -210,6 +211,17 @@ test('ModelsSection: no models and no filter (no client resolved, or no data) sh
   vi.mocked(getModelsV2).mockResolvedValue({ ...DATA, models: [] })
   render(<>{await ModelsSection({ ctx: CTX })}</>)
   expect(screen.getByText('No AI model data for this period.')).toBeTruthy()
+})
+
+test('ModelsSection: an unresolved client brand says so, with or without a filter, as section 02 does (review record ○5)', async () => {
+  vi.mocked(getModelsV2).mockResolvedValue({ ...DATA, you: null, models: [] })
+  const one = render(<>{await ModelsSection({ ctx: CTX })}</>)
+  expect(one.getByText('Client brand not identified for this project.')).toBeTruthy()
+  expect(one.queryByText('No AI model data for this period.')).toBeNull()
+  one.unmount()
+  render(<>{await ModelsSection({ ctx: { ...CTX, models: ['Gemini'] } })}</>)
+  expect(screen.getByText('Client brand not identified for this project.')).toBeTruthy()
+  expect(screen.queryByText('No data for the selected models.')).toBeNull()
 })
 
 test('ModelsSection: no clientSlug renders nothing and fetches nothing, like the sibling sections', async () => {

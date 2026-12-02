@@ -8,8 +8,8 @@ import { getProfoundModelsV2 } from '@/lib/profound/models-v2'
 import type { ModelsV2 } from './types'
 import { getModelsV2 } from './models'
 
-const PEEC: ModelsV2 = { models: [], usedAsSourceBasis: 'answers' }
-const PROFOUND: ModelsV2 = { models: [], usedAsSourceBasis: 'citations' }
+const PEEC: ModelsV2 = { you: null, models: [], usedAsSourceBasis: 'answers' }
+const PROFOUND: ModelsV2 = { you: null, models: [], usedAsSourceBasis: 'citations' }
 
 beforeEach(() => {
   vi.mocked(getPeecModelsV2).mockReset().mockResolvedValue(PEEC)

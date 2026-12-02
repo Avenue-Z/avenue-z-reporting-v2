@@ -152,6 +152,10 @@ describe('buildProfoundModels', () => {
   it('is empty when nobody is the client', () => {
     expect(buildProfoundModels({ ...base, yourBrand: 'Nobody' }).models).toEqual([])
   })
+  it('names the resolved client, and says so when none resolves (review record ○5)', () => {
+    expect(out.you).toBe('Avenue Z')
+    expect(buildProfoundModels({ ...base, yourBrand: 'Nobody' }).you).toBeNull()
+  })
   it('does not break on a vendor name like __proto__', () => {
     const o = buildProfoundModels({ ...base, cites: [...base.cites, cite('ChatGPT', '__proto__', 0.5)], vis: [...base.vis, vis('ChatGPT', '__proto__', 0.1, 0.1)] })
     expect(o.models.length).toBe(3)

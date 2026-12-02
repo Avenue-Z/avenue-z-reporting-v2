@@ -16,17 +16,19 @@ const pick = (s: ModelStatV2, m: GaugeMetric) => (m === 'visibility' ? s.visibil
  * (`aeoGauge`, ./gauge-metric.ts), so the PDF prints the same metric. Switching replaces the URL, which re-renders the
  * page through the server; the fetchers are cached, so that costs no new vendor call.
  * `compareSuffix` is the comparison's wording, passed in because ./compare.ts is server-only. `filterActive` says whether a
- * model filter is on, which decides the empty line.
+ * model filter removed every model and `clientResolved` whether the client brand was found; together they word the empty line.
  */
 export function ModelGaugeGrid({
   models,
   filterActive,
+  clientResolved,
   basis,
   showDeltas,
   compareSuffix,
 }: {
   models: ModelStatV2[]
   filterActive: boolean
+  clientResolved: boolean
   basis: UsedAsSourceBasis
   showDeltas: boolean
   compareSuffix: string
@@ -42,7 +44,11 @@ export function ModelGaugeGrid({
     return (
       <div className="rounded-lg border border-white/[0.06] bg-bg-surface" data-export-block="">
         <p className="px-5 py-4 text-sm text-text-muted">
-          {filterActive ? 'No data for the selected models.' : 'No AI model data for this period.'}
+          {!clientResolved
+            ? 'Client brand not identified for this project.'
+            : filterActive
+              ? 'No data for the selected models.'
+              : 'No AI model data for this period.'}
         </p>
       </div>
     )
