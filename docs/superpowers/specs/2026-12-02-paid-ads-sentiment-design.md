@@ -45,6 +45,8 @@ in code, no LLM.
 | D18 | **A run is a resumable job of small steps, not one request.** Each piece of work is a stored step (8.6) a worker claims, runs and records. A step that fails on a passing error waits and runs again; a slow OpenAI day takes longer instead of failing. No step depends on finishing inside one function's time limit, so a month of any size works the same way. | Trial O6: the same batch took 23 s once and 40 s later |
 | D19 | **A month's theme list is frozen once proposed.** A re-run of the month tags comments against the list of the month's latest run that got as far as themes, unless the person pressing Generate asks for new themes. A tag is stored under the comment, its text hash and a SHA-256 of the theme list (8.5), so a comment is tagged once per list. | My call 2026-12-02 |
 | D20 | **Model: `gpt-6.2-sol`, reasoning effort `low`, Chat Completions with strict JSON schemas.** It ran the real pipeline in both trial runs (a half month, then a full month after the tag batching fix), read closest to the deck, is OpenAI's default for this kind of work, and a full month measured $0.58. Reasons and the alternatives: `docs/findings/2026-12-02-paid-ads-model-choice.md`. It has no dated version, so every step stores the `model` string OpenAI answers with. | Model research and trial O6, 2026-12-02 |
+| D21 | **Savannah sees a real status bar, never a bare spinner,** drawn only from finished steps (section 4). | My call 2026-12-02 |
+| D22 | **The key and the job are paired so a run never starts with a key that cannot finish it** (7.8): a dedicated OpenAI project with a hard budget and only this model, a restricted key, and a preflight before anything is stored. | My call 2026-12-02 |
 
 ## 3. Inputs
 
@@ -100,6 +102,24 @@ staff opens sl=paid  ->  coverage panel (count, first and last comment in the mo
 - **Coverage panel (staff only).** Before generating, it shows the month's ad comment count and the first and last
   `comment_at` in the month. When the last comment is more than 2 days before the month's last day, it says so in a
   warning line. It never blocks: November 2026 stops on the 17th today, and a person decides.
+- **Status bar while a run works (D21).** From the moment Generate is pressed until the draft is ready or fails, staff
+  see a progress bar in place of the Generate button, so the analysis is never a bare spinner:
+  - **The bar moves only when a step finishes,** computed from the run's stored steps, never a timer or a guess. Each
+    phase has a fixed share of the bar: reading the sheet 5, labelling 45, finding themes 5, tagging 30, choosing
+    examples 5, writing takeaways 5, saving the draft 5. Within a phase the share fills by steps done over steps planned. A
+    phase with no steps (every label already stored, D17) fills at once.
+  - **One line in words under the bar:** "Reading the comment sheet", "Labelling comments: 600 of 1,460", "Finding
+    themes", "Tagging comments: 450 of 1,460", "Choosing examples", "Writing takeaways", "Saving the draft". The counts are
+    comments covered by finished steps.
+  - **A second, smaller line keeps it honest:** the time since Generate was pressed, and the time the last step finished
+    ("Last update 12 seconds ago"). When a step waits on OpenAI it says "OpenAI is busy, trying again in 40 seconds".
+  - **It survives leaving the page.** The bar is drawn from the database, so a reload, another tab or another staff
+    member sees the same bar, and the cron (below) keeps the run going while nobody watches. Generate stays disabled for
+    everyone while it runs.
+  - **The end state replaces it:** "Draft ready. Review it below." with the run's comment count and cost, or the failure
+    message for the run's code (section 10) and a "Try again" button.
+  - Accessible: `role="progressbar"` with `aria-valuenow`, and the words line is a polite live region. Staff only; never in
+    the client view or the PDF.
 - **When "Generate draft" is offered.** Staff with edit rights (`slCapabilities`, `lib/organic-social/social-listening/capabilities.ts:11`),
   only once the month has ended in the setting's time zone. The month in progress shows "Generate opens when <Month>
   ends."
@@ -275,6 +295,21 @@ A full month (October 2026, about 1,500 ad comments) with labels 8 at a time and
 retry, $0.58. With D17 and D19, a re-run of an unchanged month makes no label or tag calls, and a month that grew pays only
 for its new comments. A run has no overall time limit (D18); each worker pass ends by 270 s.
 
+### 7.8 The OpenAI project and key (D22)
+
+- **Project:** a dedicated OpenAI project, "Paid Ads Sentiment", with a hard monthly budget and, where OpenAI's project
+  settings allow it, access to `PAID_MODEL` only. A spent budget answers 429 `project_spend_limit_exceeded`, which 7.6
+  never retries.
+- **Key:** one key of that project with restricted permissions (model calls and reading the model list only). It lives in
+  `OPENAI_API_KEY`: server only, never in a client bundle, never logged (a log may show a prefix and the length). The same
+  value is in local `.env.local` and Vercel Preview and Production (O5); `.env.example` names it with no value.
+- **Preflight in `draft`:** before the run is stored, one `GET /v1/models/<PAID_MODEL>` with the key (5 s timeout). 401
+  fails with `openai-auth` ("The OpenAI key isn't valid"); 403 or 404 with `openai-model-unavailable` ("This OpenAI
+  project can't use the model"); a passing error with `openai-unavailable`. Nothing is stored and no step is planned, so a
+  bad key or project never leaves a half-made run.
+- **Parity check:** `scripts/paid-sentiment-check.ts`, read-only: it makes the same preflight call with the local key and
+  prints the status, the model and the key's prefix and length. It never asks the model anything, so it costs nothing.
+
 ## 8. Storage
 
 ### 8.1 `social_listening_paid_runs` (new table, migration 0033)
@@ -383,6 +418,7 @@ read again during a run. Migration 0033 holds these tables with 8.1's.
 | Metadata read fails | As a sheet read failure | as above | `status=` |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` missing or unreadable (`no-key`, `bad-key`, `auth`, `ytd-sheet.ts:80-83,110`) | Panel and run fail | "The sheet connection isn't set up" | the status code only |
 | Key missing | Generate hidden; panel says it isn't configured | "Drafting isn't set up" | once per render |
+| Preflight fails (7.8) | Nothing stored; Generate offered again | by code, 7.8 | `[paid-sentiment] preflight failed slug= status=` |
 | DB write fails | Run `failed`; drafts are written only after the run row is `ready`, in one transaction | "The draft failed" | SQL state |
 
 A failed run never changes what a client sees.
@@ -430,7 +466,7 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 | O4 | Savannah on `COMMENTARY_APPROVERS` in dev, staging, production | Me, on my go per environment |
 | O5 | `OPENAI_API_KEY` in Vercel (Preview, Production), same value as local | Me |
 | O6 | Settled: `docs/findings/2026-12-02-paid-ads-sentiment-trial.md`, 7.7 | |
-| O7 | A dedicated OpenAI project and key for this feature with a hard monthly spend limit (for example $20) | Thomas |
+| O7 | The OpenAI project (7.8): created in my browser up to the key; the key itself and its budget amount are mine | Thomas |
 
 ## 14. Tests (written before the code)
 
@@ -468,6 +504,10 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 - Examples shortlist: the length band, the tagged-name pattern (with made-up names), cut comments excluded.
 - Takeaways checks: a number that is not a given share or change, a dash, a count outside the bounds each fail the check.
 - Usage: per-step tokens summed on the run.
+- Status bar: the share from stored steps (each phase's weight, an empty phase full at once), the words line per phase
+  with comment counts, "Last update", the OpenAI wait line from `not_before`, the ready and failed end states, the same
+  bar after a reload and for a second staff member, Generate disabled while running, never in the client view or PDF.
+- Preflight: 401, 403, 404 and a passing error each store nothing; the parity script makes no model call.
 - Setting: `brandName` and `definitions` required; an unknown definitions set is malformed.
 - Route: 403, 404, 400, 409 (not ended, already running), stale run marked failed, the two unique indexes.
 - Approve and revoke: approver only, one approved run, revoke removes the pill.
