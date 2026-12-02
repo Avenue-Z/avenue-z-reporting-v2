@@ -1,15 +1,18 @@
-// The industry topic, laid out as the approved mockup (docs/social-listening/mock.template.html, #view-industry): data tiles
-// (results, then the three shares with their points changes), results over time, share of sentiment beside sentiment year
-// to date, sentiment over time, sentiment by media type, keyword themes, top conversation themes, key takeaways, keyword
-// appendix. Server component.
-import { AnalysisOnly, SourceLine, fmt, fromFirst, short, vsLabel, ytdSpan, type TopicPageProps } from './brand'
-import { Cloud, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart, YtdColumns, decoColor } from '../design/charts'
+// The industry topic, laid out as the approved mockup (docs/social-listening/mock.template.html, #view-industry): the
+// Results tile (the three share tiles removed 2026-12-01), results over time, share of sentiment, sentiment year to
+// date (each chart card on a row of its own since 2026-11-24), sentiment over time, sentiment by media type, keyword
+// themes with the top conversation themes box, key takeaways, keyword appendix. Server component.
+import { AnalysisOnly, ConversationThemes, SourceLine, Toggled, fmt, notesFor, short, vsLabel, type TopicPageProps } from './brand'
+import { SlNotesPanel } from './notes-panel'
+import { slCardTooltip, slTileTooltip } from '@/lib/organic-social/social-listening/tooltips'
+import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart, decoColor } from '../design/charts'
 import { SlCard, SlSection } from '../design/frames'
 import { SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
 import s from '../design/kit.module.css'
 
-export function IndustryPage({ view, boxes, upload, topicName }: TopicPageProps) {
+export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, notes }: TopicPageProps) {
   const r = view.ready
+  const daily = notesFor(notes, 'sl-i-daily', r ? r.daily.map((d) => d.day) : [])
   const label = vsLabel(view.month)
   return (
     <div className={s.view}>
@@ -17,53 +20,60 @@ export function IndustryPage({ view, boxes, upload, topicName }: TopicPageProps)
       {r && (
         <>
           <SlSection title="Data" line={view.sampleLine}>
+            {/* Only the Results tile (Savannah, 2026-12-01): the three sentiment shares and their points changes are on the
+                Share of sentiment card below. The view model still builds all four tiles. */}
             <div className={`${s.grid} ${s.g4}`}>
-              {r.tiles.map((t) => {
-                if (t.unit !== '%') {
-                  return <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : short(t.value)} sub={t.value === null ? undefined : `${fmt(t.value)} exact`} delta={t.change} label={label} />
-                }
-                return <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : `${t.value}%`} delta={t.points} unit="pts" label={label}
-                  invert={t.title === 'Negative'} neutral={t.title === 'Neutral'} />
-              })}
+              {r.tiles.filter((t) => t.unit !== '%').map((t) => (
+                <Kpi key={t.title} title={t.title} value={t.value === null ? 'n/a' : short(t.value)} sub={t.value === null ? undefined : `${fmt(t.value)} exact`} delta={t.change} label={label} tooltip={slTileTooltip('industry', t.id)} />
+              ))}
             </div>
             {boxes['i-kpis']}
           </SlSection>
 
           <SlSection>
-            <SlCard title="Results over time" meta={`${fmt(r.results)} results`} box={boxes['i-daily']}>
-              <LineChart days={r.daily} color="#A08BFF" id="sl-gi" />
+            <SlCard title="Results over time" meta={`${fmt(r.results)} results`} box={boxes['i-daily']} tooltip={slCardTooltip('i-daily')}>
+              <LineChart days={r.daily} color="#A08BFF" id="sl-gi" marks={daily.marks} />
+              <SlNotesPanel notes={daily} title="Results over time" />
             </SlCard>
           </SlSection>
 
           <SlSection title="Sentiment">
-            <div className={`${s.grid} ${s.g2}`}>
-              <SlCard title="Share of sentiment" meta="All results" box={boxes['i-sent']} bodyClassName={s.donutWrap}>
-                <Donut counts={r.sentiment.counts} />
-                <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} />
-              </SlCard>
-              <SlCard title={`Sentiment, ${ytdSpan(r.ytd, view.month)}`} meta="% of results" box={boxes['i-ytd']}>
-                <YtdColumns points={fromFirst(r.ytd)} aria={`Industry sentiment by month, ${ytdSpan(r.ytd, view.month)}`} />
-              </SlCard>
-            </div>
-            <SlCard title="Sentiment over time" meta="Results per day" box={boxes['i-sentday']}>
-              <DailyStack rows={r.dailyBySentiment} />
-              <Key items={[{ name: 'Positive', color: SENTIMENT_COLORS.pos }, { name: 'Neutral', color: SENTIMENT_COLORS.neu }, { name: 'Negative', color: SENTIMENT_COLORS.neg }]} />
+            {/* The month-by-month card ("Sentiment, May to October") is removed, as Savannah's list asks (2026-11-24). Its box
+                id i-ytd stays in SL_INDUSTRY_BOX_IDS, so any text written there keeps its view key; it is just not drawn. With
+                its neighbour gone, share of sentiment has a full row of its own, like every other single card here. */}
+            <SlCard title="Share of sentiment" meta="All results" box={boxes['i-sent']} tooltip={slCardTooltip('i-sent')} bodyClassName={s.donutWrap}>
+              <Donut counts={r.sentiment.counts} />
+              <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} />
             </SlCard>
-            <SlCard title="Sentiment by media type" meta="Results per media type" box={boxes['i-cross']}>
+            <SlCard title="Sentiment over time" meta="Results per day" box={boxes['i-sentday']} tooltip={slCardTooltip('i-sentday')}>
+              <Toggled id="i-sentday" cols={cols} exporting={exporting} line={<DailyLines rows={r.dailyBySentiment} />}
+                columns={<><DailyStack rows={r.dailyBySentiment} /><Key items={[{ name: 'Positive', color: SENTIMENT_COLORS.pos }, { name: 'Neutral', color: SENTIMENT_COLORS.neu }, { name: 'Negative', color: SENTIMENT_COLORS.neg }]} /></>} />
+            </SlCard>
+            <SlCard title="Sentiment by media type" meta="Results per media type" box={boxes['i-cross']} tooltip={slCardTooltip('i-cross')}>
               <HBars rows={r.cross} />
             </SlCard>
           </SlSection>
 
-          <SlSection title="Themes">
-            <SlCard title="Keyword themes" meta="Size = share of results" box={boxes['i-themes']}
-              note="Colour is decoration on the industry cloud. It does not mean sentiment.">
-              <Cloud themes={r.themes} colorFor={decoColor} />
-            </SlCard>
-          </SlSection>
         </>
       )}
 
-      <AnalysisOnly title="Top conversation themes" show={view.show.conv} box={boxes['i-conv']} />
+      {(r || (view.show.conv && boxes['i-conv'])) && (
+        <SlSection title="Themes">
+          {r && (r.themeColors === 'sentiment' ? (
+            // Unit H (F15): the export's colours are sentiment colours, so the cloud reads as brand's does.
+            // No gray lines on this card in either colouring (Savannah, 2026-12-01); brand's card keeps its line.
+            <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
+              <Cloud themes={r.themes} colorFor={(t) => t.color} />
+              <Key items={[{ name: 'Mostly positive', color: SENTIMENT_COLORS.pos }, { name: 'Mostly neutral', color: SENTIMENT_COLORS.neu }, { name: 'Mostly negative', color: SENTIMENT_COLORS.neg }]} />
+            </SlCard>
+          ) : (
+            <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
+              <Cloud themes={r.themes} colorFor={decoColor} />
+            </SlCard>
+          ))}
+          <ConversationThemes show={view.show.conv} box={boxes['i-conv']} />
+        </SlSection>
+      )}
       <AnalysisOnly title="Key takeaways" show={view.show.takeaways} box={boxes['i-takeaways']} />
       <AnalysisOnly title="Keyword appendix" show={view.show.keywords} box={boxes['i-keywords']} />
 

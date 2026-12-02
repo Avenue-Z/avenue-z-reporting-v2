@@ -130,6 +130,90 @@ async function discardBody(res: Response): Promise<void> {
   }
 }
 
+// Bounds on reading a failed response's body for its reason. Supermetrics error
+// bodies are a few hundred bytes; anything past 4096 is not one, and is dropped
+// whole rather than parsed in part. 2s keeps a stalled body from holding a 4xx,
+// which used to throw at once, for the rest of a 60s Salesforce budget.
+const REASON_READ_BYTES = 4096
+const REASON_READ_MS = 2000
+const REASON_MAX_CHARS = 300
+const SAFE_CODE = /^[A-Z0-9_]{1,64}$/
+
+/** The bearer token this request sent, so it can be scrubbed from vendor text. */
+function bearerToken(init: RequestInit): string | null {
+  const auth = (init.headers as Record<string, unknown> | undefined)?.Authorization
+  return typeof auth === 'string' && auth.startsWith('Bearer ') && auth.length > 'Bearer '.length
+    ? auth.slice('Bearer '.length)
+    : null
+}
+
+/** Up to `maxBytes` of the body as text, giving up after `ms`. Always releases the stream. */
+async function readHead(res: Response, maxBytes: number, ms: number): Promise<string | null> {
+  const body = res.body as ReadableStream<Uint8Array> | null | undefined
+  if (!body || typeof body.getReader !== 'function') {
+    await discardBody(res)
+    return null
+  }
+  const reader = body.getReader()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<'timeout'>((r) => { timer = setTimeout(() => r('timeout'), Math.max(ms, 0)) })
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size <= maxBytes) {
+      const next = await Promise.race([reader.read(), timedOut])
+      if (next === 'timeout') return null
+      if (next.done) break
+      chunks.push(next.value)
+      size += next.value.byteLength
+    }
+    // Over the cap: not an error body we know, and a cut-off JSON would not parse anyway.
+    if (size > maxBytes) return null
+    const all = new Uint8Array(size)
+    let at = 0
+    for (const c of chunks) { all.set(c, at); at += c.byteLength }
+    return new TextDecoder().decode(all)
+  } finally {
+    clearTimeout(timer)
+    // Releases the socket. Rejects if the stream already errored, which is fine.
+    reader.cancel().catch(() => {})
+  }
+}
+
+/**
+ * A short reason from a failed response's JSON body, or null when there is no
+ * usable one. Format: `CODE: text`, `text`, or `CODE`, where text is the
+ * vendor's message and description. The key is scrubbed from each part first,
+ * then `<` and `>` go (the text reaches a Slack alert, where `<!here>` pings),
+ * then control characters and separators collapse to one space (one log line),
+ * then the cap. Never throws: a reason is a nicety, the status is the error.
+ */
+async function failureReason(res: Response, secret: string | null, ms: number): Promise<string | null> {
+  try {
+    const text = await readHead(res, REASON_READ_BYTES, ms)
+    if (!text) return null
+    const err = (JSON.parse(text) as { error?: unknown } | null)?.error
+    if (!err || typeof err !== 'object') return null
+    const { code, message, description } = err as Record<string, unknown>
+    const scrub = (v: unknown): string | null => {
+      if (typeof v !== 'string') return null
+      const s = (secret ? v.split(secret).join('[key]') : v)
+        .replace(/[<>]/g, '')
+        .replace(/[\p{Cc}\p{Cf}\p{Z}\s]+/gu, ' ')
+        .trim()
+      return s || null
+    }
+    const c = scrub(code)
+    const safeCode = c && SAFE_CODE.test(c) ? c : null
+    const words = [scrub(message), scrub(description)].filter(Boolean).join(' ')
+    const reason = safeCode && words ? `${safeCode}: ${words}` : (safeCode ?? words)
+    if (!reason) return null
+    return reason.slice(0, REASON_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, '')
+  } catch {
+    return null
+  }
+}
+
 /**
  * One call to the API, retries included.
  *
@@ -224,21 +308,25 @@ async function call(
       // 503 in particular tends to carry Retry-After, and the vendor's own
       // estimate beats our guess; exponential back-off is the fallback.
       const wait = retryAfterMs(res) ?? retryDelayMs * 2 ** attempt
-      await discardBody(res)
       if (roomToRetry(wait)) {
+        await discardBody(res)
         await new Promise((r) => setTimeout(r, wait))
         return call(url, init, fetchImpl, timeoutMs, attempt + 1, retryDelayMs, deadline)
       }
-      // Budget spent. Report the status we actually got: a retry issued here
-      // would abort and surface as SmTimeoutError, hiding a real 500 behind a
-      // timeout and sending whoever reads the log looking in the wrong place.
-      throw new SmQueryError(`Supermetrics ${res.status}`, res.status)
+      // Time spent with attempts left. Fall through to the failure branch below,
+      // which reports the status we actually got (a retry issued here would abort
+      // and surface as SmTimeoutError, hiding a real 500 behind a timeout) and
+      // reads the reason from the body within what is left of the deadline. This
+      // is the slow, wide Salesforce query, the 5xx most likely to need a reason
+      // (Paul's review of #547).
     }
     if (!res.ok) {
-      // Reached by a 4xx, and by a 5xx whose retry budget is spent. Either way
-      // the body is never read, so release the socket before unwinding.
-      await discardBody(res)
-      throw new SmQueryError(`Supermetrics ${res.status}`, res.status)
+      // Reached by a 4xx, and by a 5xx that is out of attempts or out of time. The body
+      // says why (2026-11-29: days of bare "Supermetrics 403" in the logs while
+      // the body said QUERY_AUTH_EXPIRED), so a short, cleaned reason goes on the
+      // message. failureReason releases the socket on every path.
+      const reason = await failureReason(res, bearerToken(init), Math.min(REASON_READ_MS, deadline - Date.now()))
+      throw new SmQueryError(reason ? `Supermetrics ${res.status} ${reason}` : `Supermetrics ${res.status}`, res.status)
     }
     return await res.json()
   } catch (e) {

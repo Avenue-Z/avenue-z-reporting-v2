@@ -2,8 +2,13 @@ export type DeltaUnit = 'pts' | 'pct' | 'places'
 
 const NO_VALUE = '–'
 
+/** Rounds half away from zero, so a loss prints the same size as the equal gain (Math.round alone takes -2.5 to -2). */
+function roundHalfAway(value: number): number {
+  return Math.sign(value) * Math.round(Math.abs(value))
+}
+
 function signedOneDecimal(value: number): string {
-  const rounded = Math.round(value * 10) / 10
+  const rounded = roundHalfAway(value * 10) / 10
   const text = Math.abs(rounded).toFixed(1)
   if (rounded > 0) return `+${text}`
   if (rounded < 0) return `-${text}`
@@ -12,7 +17,7 @@ function signedOneDecimal(value: number): string {
 
 /** Rounds the way `formatDelta` displays: one decimal for pts/pct, whole numbers for places. */
 function roundForUnit(value: number, unit: DeltaUnit): number {
-  return unit === 'places' ? Math.round(value) : Math.round(value * 10) / 10
+  return unit === 'places' ? roundHalfAway(value) : roundHalfAway(value * 10) / 10
 }
 
 /**

@@ -81,3 +81,40 @@ test('choosing a compare preset writes it', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
   expect(push.mock.calls[0][0]).toContain('compareRange=previous_year')
 })
+
+// Re-clicking the comparison already in effect writes nothing (PR 532 follow-up): on a v2 Overview the highlighted
+// Previous Period is the default, not a URL value, and the AEO sidebar tabs would carry an explicit one to Content
+// Impact, which reads a missing compareRange as no comparison.
+function applyCompare(label: string, props: { compareRange: string | null; explicitNone?: boolean; defaultCompare?: string }, alsoClick?: string) {
+  render(<GA4DatePicker dateRange="last_30_days" {...props} />)
+  fireEvent.click(screen.getByRole('button', { name: /Last 30 Days/ }))
+  if (alsoClick) fireEvent.click(screen.getByRole('button', { name: alsoClick }))
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+  return push.mock.calls[0][0] as string
+}
+
+test('v2 Overview: clicking the highlighted default Previous Period and applying leaves compareRange absent', () => {
+  const url = applyCompare('Previous Period', { compareRange: null, explicitNone: true, defaultCompare: 'previous_period' })
+  expect(url).not.toContain('compareRange')
+})
+
+test('changing Compare to away and back before Apply writes nothing', () => {
+  const url = applyCompare('Previous Period', { compareRange: null, explicitNone: true, defaultCompare: 'previous_period' }, 'Previous Year')
+  expect(url).not.toContain('compareRange')
+})
+
+test('re-clicking the comparison the URL already holds keeps it exactly as it is', () => {
+  search = 'section=peec-ai&compareRange=previous_year'
+  expect(applyCompare('Previous Year', { compareRange: 'previous_year', explicitNone: true, defaultCompare: 'previous_period' })).toContain('compareRange=previous_year')
+})
+
+test('compareRange=none in the URL: re-clicking No Comparison keeps it', () => {
+  search = 'section=peec-ai&compareRange=none'
+  expect(applyCompare('No Comparison', { compareRange: 'none', explicitNone: true, defaultCompare: 'previous_period' })).toContain('compareRange=none')
+})
+
+test('compareRange=none in the URL: choosing Previous Period writes it', () => {
+  search = 'section=peec-ai&compareRange=none'
+  expect(applyCompare('Previous Period', { compareRange: 'none', explicitNone: true, defaultCompare: 'previous_period' })).toContain('compareRange=previous_period')
+})
