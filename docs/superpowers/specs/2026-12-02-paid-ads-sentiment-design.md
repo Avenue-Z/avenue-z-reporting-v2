@@ -466,7 +466,8 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 | O4 | Savannah on `COMMENTARY_APPROVERS` in dev, staging, production | Me, on my go per environment |
 | O5 | `OPENAI_API_KEY` in Vercel (Preview, Production), same value as local | Me |
 | O6 | Settled: `docs/findings/2026-12-02-paid-ads-sentiment-trial.md`, 7.7 | |
-| O7 | The OpenAI project (7.8): created in my browser up to the key; the key itself and its budget amount are mine | Thomas |
+| O7 | The OpenAI project (7.8) is created, with only `gpt-6.2-sol` allowed (2026-12-02). The key (a service account key, restricted) is mine to create | Thomas |
+| O8 | The OpenAI organization runs on a credit grant that expires 2026-12-18 with no payment method, so no spend limit can be set and every call fails `openai-billing` after that date. Add payment details, then a monthly limit, before staging | Thomas |
 
 ## 14. Tests (written before the code)
 
