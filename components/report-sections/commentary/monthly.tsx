@@ -19,7 +19,7 @@ type MonthlyClient = { id: string; slug: string; dashSocialConfig?: unknown }
  *  clock as the section, so both serve the same month. `entries`, when given, are rows already read for several boxes
  *  at once (the Social Listening tab's one prefix read, spec 2026-11-19 section 9): the box keeps the rows of its own
  *  view key and makes no query. Without it the box reads its own view, as every other caller does. */
-export async function monthlyCommentary({ client, role, email, viewKey, requestedRange, labels, entries: prefetched, Panel = CommentaryPanel, look, preview }: {
+export async function monthlyCommentary({ client, role, email, viewKey, requestedRange, labels, entries: prefetched, Panel = CommentaryPanel, look, preview, staffNotes }: {
   client: MonthlyClient; role: unknown; email: string | null; viewKey: CommentaryViewKey; requestedRange: string | undefined
   labels: CommentaryLabels; entries?: CommentaryEntry[]
   /** The design kit's look, passed through to the Panel unchanged (CommentarySection decides when). Absent: no key. */
@@ -35,6 +35,9 @@ export async function monthlyCommentary({ client, role, email, viewKey, requeste
    *  2026-12-01-preview-unopened-month-note). Otherwise, nothing when the client gets none. Staff only: a client with the
    *  flag already is the client view. */
   preview?: boolean
+  /** Extra notes staff see on given entries, by entry id (the Paid Ads Sentiment pill marks a draft from an older run). Never
+   *  shown to a client or in a preview. Absent: no change. */
+  staffNotes?: Record<string, string>
 }) {
   const viewer = viewerForRole(role)
   // Paul's review of #544 (#546): the flag comes from the URL, so a client can carry it; only staff take the preview path.
@@ -136,7 +139,7 @@ export async function monthlyCommentary({ client, role, email, viewKey, requeste
       history={history}
       defaultPeriod={{ start: firstOf(month.key), end: lastOf(month.key) }}
       emptyText={emptyMonthText(labels, monthTitle(month.key))}
-      entryNotes={entryNotes}
+      entryNotes={staffNotes && viewer === 'team' ? { ...(entryNotes ?? {}), ...staffNotes } : entryNotes}
       labels={labels}
       {...kitLook}
     />

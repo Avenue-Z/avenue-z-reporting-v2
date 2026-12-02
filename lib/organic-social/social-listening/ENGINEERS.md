@@ -113,6 +113,12 @@ the file and image sizes too.
    which compares with October's history row.
 4. Staging, then production, as in spec section 13.
 
+## The Paid Ads Sentiment pill
+
+A third pill (`sl=paid`), opt in with `socialListening.paidSheet`. Its own guide:
+`lib/organic-social/paid-sentiment/ENGINEERS.md`. Brand and Industry read their own history topics only, so a paid history row
+never reaches them.
+
 ## Private checks (outside this repo)
 
 `~/.claude/organic-social-work/social-listening/real-export-check.mts` runs the parser on the real October exports and

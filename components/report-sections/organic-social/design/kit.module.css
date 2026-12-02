@@ -67,6 +67,11 @@
 .kpi { border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); padding: 20px 24px; min-width: 0; }
 /* Title row when a tile has a hover hint, as KpiCard's (gap-1.5). */
 .kpi .th { display: flex; align-items: center; gap: 6px; }
+/* A sentiment dot before a number card's title (Kpi's tone), in the tab's sentiment colours. */
+.toneDot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+.toneDot[data-tone='pos'] { background: var(--pos); }
+.toneDot[data-tone='neu'] { background: var(--neu); }
+.toneDot[data-tone='neg'] { background: var(--neg); }
 .kpi .t { margin: 0; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
 .kpi .v { margin: 8px 0 0; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .kpi .d { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
@@ -103,6 +108,21 @@
 .num { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
 .legend .chg { grid-column: 2 / 4; font-size: 12px; font-weight: 700; margin-top: -4px; }
 .mutedText { color: var(--muted); }
+/* Industry's sentiment pair (Thomas, 2026-12-02; frames.tsx SlJoinedCards). The left box: the donut alone, centred,
+   drawn exactly as every other donut on the tab (the same size as .donutWrap svg). The right box: Positive, Neutral and
+   Negative as three rows spread over the box's height, a line between them, the name and count with the change under it
+   on the left and the share large on the right. The donut's rule follows `.root svg` above, which it must outrank by
+   order (same specificity). */
+.donutFill { display: flex; align-items: center; justify-content: center; flex: 1; padding: 8px 0; }
+.donutFill svg { width: 168px; flex-shrink: 0; }
+.breakdown { display: flex; flex: 1; }
+.breakdown .legend { flex: 1; justify-content: space-evenly; gap: 0; min-width: 0; }
+.breakdown .legend li { grid-template-columns: 12px 1fr auto; column-gap: 12px; row-gap: 2px; padding: 14px 0; }
+.breakdown .legend li + li { border-top: 1px solid var(--border); }
+.breakdown .legend .sw { width: 12px; height: 12px; }
+.breakdown .legend li > span:nth-child(2) { font-size: 16px; font-weight: 700; }
+.breakdown .legend .num { grid-column: 3; grid-row: 1 / 3; font-size: 32px; line-height: 1; }
+.breakdown .legend .chg { grid-column: 2; grid-row: 2; margin-top: 0; }
 
 /* Horizontal stacked bars */
 .hbars { display: flex; flex-direction: column; gap: 8px; }
@@ -169,6 +189,9 @@
 /* Analysis (commentary) */
 .comm { border-radius: var(--r-lg); border: 1px solid rgba(255,252,96,0.22); background: rgba(255,252,96,0.035); padding: 16px 20px; min-width: 0; }
 .commClient { border-color: var(--border); background: var(--surface); }
+/* The bare analysis box (paid-card.tsx holds it): no frame, the card around it is the frame. */
+.commBare { min-width: 0; }
+.commBare > .commBody:first-child { margin-top: 0; }
 .card .comm { padding: 12px 14px; }
 .inCard { margin-top: 14px; }
 .addAnalysis { align-self: flex-start; border-style: dashed !important; background: none !important; color: var(--muted) !important; }

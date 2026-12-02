@@ -6,7 +6,7 @@ import { AnalysisOnly, ConversationThemes, SourceLine, Toggled, fmt, notesFor, s
 import { SlNotesPanel } from './notes-panel'
 import { slCardTooltip, slTileTooltip } from '@/lib/organic-social/social-listening/tooltips'
 import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart, decoColor } from '../design/charts'
-import { SlCard, SlSection } from '../design/frames'
+import { SlCard, SlJoinedCards, SlSection } from '../design/frames'
 import { SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
 import s from '../design/kit.module.css'
 
@@ -41,10 +41,12 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
             {/* The month-by-month card ("Sentiment, May to October") is removed, as Savannah's list asks (2026-11-24). Its box
                 id i-ytd stays in SL_INDUSTRY_BOX_IDS, so any text written there keeps its view key; it is just not drawn. With
                 its neighbour gone, share of sentiment has a full row of its own, like every other single card here. */}
-            <SlCard title="Share of sentiment" meta="All results" box={boxes['i-sent']} tooltip={slCardTooltip('i-sent')} bodyClassName={s.donutWrap}>
-              <Donut counts={r.sentiment.counts} />
-              <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} />
-            </SlCard>
+            {/* Two boxes joined into one frame (Thomas, 2026-12-02): the donut fills the left, Positive, Neutral and Negative
+                are rows on the right, and the one Share of sentiment analysis box (i-sent, unchanged) sits under both. */}
+            <SlJoinedCards box={boxes['i-sent']}
+              left={{ title: 'Share of sentiment', meta: 'All results', tooltip: slCardTooltip('i-sent'), bodyClassName: s.donutFill, children: <Donut counts={r.sentiment.counts} /> }}
+              right={{ title: 'Sentiment breakdown', meta: '% of results', bodyClassName: s.breakdown,
+                children: <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} /> }} />
             <SlCard title="Sentiment over time" meta="Results per day" box={boxes['i-sentday']} tooltip={slCardTooltip('i-sentday')}>
               <Toggled id="i-sentday" cols={cols} exporting={exporting} line={<DailyLines rows={r.dailyBySentiment} />}
                 columns={<><DailyStack rows={r.dailyBySentiment} /><Key items={[{ name: 'Positive', color: SENTIMENT_COLORS.pos }, { name: 'Neutral', color: SENTIMENT_COLORS.neu }, { name: 'Negative', color: SENTIMENT_COLORS.neg }]} /></>} />
