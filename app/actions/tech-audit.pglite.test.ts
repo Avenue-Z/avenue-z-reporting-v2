@@ -43,6 +43,7 @@ let pg: PGlite
 const CLIENT = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
 const NOW = new Date('2026-12-15T12:00:00Z')
+const ROW_CHANGED = 'This row has changed. Reload the page and try again.'
 const count = async (where = 'true') =>
   Number((await pg.query<{ n: string }>(`SELECT count(*) AS n FROM tech_audit_issue_overrides WHERE ${where}`)).rows[0].n)
 const sf = (nativeName: string, urlCount = 40): SourceIssue => ({ source: 'sf', nativeName, nativeSeverity: 'Issue', urlCount })
@@ -118,17 +119,27 @@ describe('Thomas round 2: the server builds the keys, so no map size or name len
     const mine = await snapshot('2026-11-01', [sf('Foo')])
     const theirs = await snapshot('2026-11-01', [sf('Foo')], OTHER)
     const refusals = [
-      [await hide(mine, 'nope'), 'issue not found'],
-      [await hide(mine, 'sf:Foo'), 'issue not found'], // a contributor key is not the row key
-      [await note(mine, 'nope', 'n'), 'issue not found'],
-      [await hide(theirs, 'foo'), 'issue not found'],
-      [await note(theirs, 'foo', 'n'), 'issue not found'],
+      [await hide(mine, 'nope'), ROW_CHANGED],
+      [await hide(mine, 'sf:Foo'), ROW_CHANGED], // a contributor key is not the row key
+      [await note(mine, 'nope', 'n'), ROW_CHANGED],
+      [await hide(theirs, 'foo'), ROW_CHANGED],
+      [await note(theirs, 'foo', 'n'), ROW_CHANGED],
       [await hide('not-a-uuid', 'foo'), 'invalid snapshot'],
       [await note("x'; drop", 'foo', 'n'), 'invalid snapshot'],
     ] as const
     for (const [r, error] of refusals) expect(r).toEqual({ ok: false, error })
     expect(await count()).toBe(0)
     expect(await store.getOverrides(OTHER)).toEqual([])
+  })
+
+  test('the map changed since the page loaded (key renamed, or a map without the row): reload message, nothing written', async () => {
+    h.issueMap = new Map([['ahrefs:A', { key: 'k1', name: 'K' }], ['sf:S', { key: 'k1', name: 'K' }]])
+    const id = await snapshot('2026-11-01', [ahrefs('A'), sf('S')])
+    h.issueMap = new Map([['ahrefs:A', { key: 'k2', name: 'K' }], ['sf:S', { key: 'k2', name: 'K' }]])
+    expect(await hide(id, 'k1')).toEqual({ ok: false, error: ROW_CHANGED })
+    h.issueMap = new Map()
+    expect(await note(id, 'k1', 'n')).toEqual({ ok: false, error: ROW_CHANGED })
+    expect(await count()).toBe(0)
   })
 
   test('a note save is written to the note in effect and clears the row\'s other notes (keys built on the server)', async () => {

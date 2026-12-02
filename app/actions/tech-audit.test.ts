@@ -23,6 +23,7 @@ import { rowOverrideKeys } from '@/lib/technical-audit/view'
 import { publishSnapshot, setIssueHidden, setIssueOverride, unpublishSnapshot, uploadGscExport } from './tech-audit'
 
 const SNAP = '3f0c2a52-7a53-4a55-9c1e-1b1f2f3a4b5c'
+const ROW_CHANGED = 'This row has changed. Reload the page and try again.'
 const FILE_NAME = 'private-file-name.xlsx'
 const as = (email: string | null, role = 'INTERNAL_ANALYST') =>
   (auth as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(email ? { user: { email, role } } : null)
@@ -257,7 +258,7 @@ describe('setIssueOverride', () => {
   })
   test('no such row (or another client\'s snapshot) is refused and writes nothing', async () => {
     vi.mocked(rowOverrideKeys).mockResolvedValue(null)
-    expect(await setIssueOverride({ ...row, note: 'n' })).toEqual({ ok: false, error: 'issue not found' })
+    expect(await setIssueOverride({ ...row, note: 'n' })).toEqual({ ok: false, error: ROW_CHANGED })
     expect(setOverride).not.toHaveBeenCalled()
     expect(revalidatePath).not.toHaveBeenCalled()
   })
@@ -296,7 +297,7 @@ describe('setIssueHidden', () => {
   })
   test('no such row (or another client\'s snapshot) is refused and writes nothing', async () => {
     vi.mocked(rowOverrideKeys).mockResolvedValue(null)
-    expect(await setIssueHidden(ok)).toEqual({ ok: false, error: 'issue not found' })
+    expect(await setIssueHidden(ok)).toEqual({ ok: false, error: ROW_CHANGED })
     expect(setHidden).not.toHaveBeenCalled()
   })
   test('an unknown client and a failed write are plain results', async () => {

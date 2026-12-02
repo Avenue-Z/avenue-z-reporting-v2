@@ -20,6 +20,9 @@ type Result = { ok: true } | { ok: false; error: string }
 const fail = (error: string): Result => ({ ok: false, error })
 const FORBIDDEN = fail('forbidden')
 const SAVE_FAILED = fail('Could not save. Try again.')
+/** The row the page named is not in that snapshot now: usually the issue map changed (an hourly refresh after a Sheet
+ *  edit, or a fallback to the built-in list) since the page loaded. Also returned for another client's snapshot. */
+const ROW_CHANGED = fail('This row has changed. Reload the page and try again.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NOTE_MAX = 280
 const SLOTS = ['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const
@@ -168,7 +171,7 @@ async function findRow(slug: string, snapshotId: string, issueKey: string): Prom
     console.error(`[tech-audit] ${client.slug} ${snapshotId} issue lookup failed`)
     return SAVE_FAILED
   }
-  if (!keys) return fail('issue not found')
+  if (!keys) return ROW_CHANGED
   return { slug: client.slug, clientId: client.id, keys }
 }
 
