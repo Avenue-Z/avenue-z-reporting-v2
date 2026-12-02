@@ -5,9 +5,9 @@
 import { AnalysisOnly, ConversationThemes, SourceLine, Toggled, fmt, notesFor, short, vsLabel, type TopicPageProps } from './brand'
 import { SlNotesPanel } from './notes-panel'
 import { slCardTooltip, slTileTooltip } from '@/lib/organic-social/social-listening/tooltips'
-import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart, decoColor } from '../design/charts'
+import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart } from '../design/charts'
 import { SlCard, SlJoinedCards, SlSection } from '../design/frames'
-import { SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
+import { CARD_SURFACE, readableOn, SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
 import s from '../design/kit.module.css'
 
 export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, notes }: TopicPageProps) {
@@ -70,7 +70,9 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
             </SlCard>
           ) : (
             <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
-              <Cloud themes={r.themes} colorFor={decoColor} />
+              {/* Each theme in the export's own colour, made readable on the dark card (Savannah's walkthrough, 2026-12-02;
+                  readableOn keeps a readable colour exactly and lightens a dark one, same hue). */}
+              <Cloud themes={r.themes} colorFor={(t) => readableOn(t.color, CARD_SURFACE)} />
             </SlCard>
           ))}
           <ConversationThemes show={view.show.conv} box={boxes['i-conv']} />
