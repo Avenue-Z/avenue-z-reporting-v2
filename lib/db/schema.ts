@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, jsonb, timestamp, pgEnum, index, integer, unique, boolean, date, check, bigint, uniqueIndex, doublePrecision, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, jsonb, timestamp, pgEnum, index, integer, unique, boolean, date, check, bigint, uniqueIndex, doublePrecision, customType, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { SnapshotPayload } from '@/lib/organic-social/content-types'
 import { TA_SOURCES } from '@/lib/technical-audit/types'
 import type { SlExport, SlHistoryAuthor, SlHistoryMedia, SlTrend } from '@/lib/organic-social/social-listening/types'
@@ -677,7 +677,8 @@ export const socialListeningHistory = pgTable('social_listening_history', {
   authors: jsonb('authors').$type<SlHistoryAuthor[]>(),
 }, (table) => ({
   clientMonthTopicUnique: unique('social_listening_history_client_month_topic_key').on(table.clientId, table.month, table.topic),
-  topicKnown: check('social_listening_history_topic', sql`${table.topic} IN ('brand', 'industry')`),
+  // 'paid' since 0034: a delivered deck's Paid Ads Sentiment split. Brand and Industry read their own topics only (store.ts getSlMonth).
+  topicKnown: check('social_listening_history_topic', sql`${table.topic} IN ('brand', 'industry', 'paid')`),
   monthFirst: check('social_listening_history_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))
 
@@ -780,6 +781,133 @@ export const socialListeningPicks = pgTable('social_listening_picks', {
   keySize: check('social_listening_picks_key_size', sql`char_length(${table.key}) BETWEEN 1 AND 500`),
   monthFirst: check('social_listening_picks_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))
+
+// --- Paid Ads Sentiment (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.1, 8.2, 8.5, 8.6) ---
+
+/** One "Generate draft" for a client and month. `running` until its finish step sets `ready`, or `failed` with a code. At
+ *  most one running and at most one approved run per client and month (partial unique indexes: the HTTP driver holds no
+ *  row lock). The tile columns and first and last comment time are filled by the finish step; comment text lives in
+ *  social_listening_paid_comments, so a page read of a run stays small. */
+export const socialListeningPaidRuns = pgTable('social_listening_paid_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),
+  status: text('status').notNull(),               // 'running' | 'ready' | 'failed'
+  approved: boolean('approved').notNull().default(false),
+  approvedBy: text('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  model: text('model').notNull(),                 // PAID_MODEL, the constant
+  promptVersion: integer('prompt_version').notNull(),
+  sheetReadAt: timestamp('sheet_read_at', { withTimezone: true }).notNull(),
+  tabsRead: text('tabs_read').array().notNull(),
+  n: integer('n'),
+  pos: integer('pos'),
+  neu: integer('neu'),
+  neg: integer('neg'),
+  firstCommentAt: timestamp('first_comment_at', { withTimezone: true }),
+  lastCommentAt: timestamp('last_comment_at', { withTimezone: true }),
+  themeLists: jsonb('theme_lists'),               // per sentiment: { themes: [{ key, title }], hash }
+  themes: jsonb('themes'),                        // per sentiment: the top 5 with counts
+  usage: jsonb('usage'),                          // summed tokens and cost
+  previous: jsonb('previous'),                    // last month's figures the takeaways were written against (phase 5)
+  error: text('error'),                           // a code, never a message from the model or the sheet
+}, (table) => ({
+  oneRunning: uniqueIndex('sl_paid_runs_one_running').on(table.clientId, table.month).where(sql`status = 'running'`),
+  oneApproved: uniqueIndex('sl_paid_runs_one_approved').on(table.clientId, table.month).where(sql`approved`),
+  clientMonthIdx: index('sl_paid_runs_client_month_idx').on(table.clientId, table.month),
+  statusKnown: check('sl_paid_runs_status', sql`${table.status} IN ('running', 'ready', 'failed')`),
+  counts: check('sl_paid_runs_counts', sql`${table.n} IS NULL OR ${table.pos} + ${table.neu} + ${table.neg} = ${table.n}`),
+  monthFirst: check('sl_paid_runs_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
+}))
+
+/** One piece of a run's work (spec 7.1, 7.2): claimed by a worker with a lease, recorded once with a checked output. */
+export const socialListeningPaidSteps = pgTable('social_listening_paid_steps', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+  phase: integer('phase').notNull(),              // 1 label, 2 propose, 3 tag, 4 examples, 5 takeaways, 6 finish
+  seq: integer('seq').notNull(),
+  kind: text('kind').notNull(),
+  sentiment: text('sentiment'),                   // propose, tag and examples steps
+  size: integer('size').notNull(),                // comments this step covers, for the status bar
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  notBefore: timestamp('not_before', { withTimezone: true }).notNull().defaultNow(),
+  leaseToken: uuid('lease_token'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  requestHash: text('request_hash'),
+  input: jsonb('input').notNull(),
+  output: jsonb('output'),
+  modelServed: text('model_served'),
+  usage: jsonb('usage'),
+  error: text('error'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runPhaseSeq: unique('sl_paid_steps_run_phase_seq').on(table.runId, table.phase, table.seq),
+  claimIdx: index('sl_paid_steps_claim').on(table.status, table.notBefore),
+  runIdx: index('sl_paid_steps_run_idx').on(table.runId),
+  statusKnown: check('sl_paid_steps_status', sql`${table.status} IN ('pending', 'running', 'done', 'failed')`),
+  kindKnown: check('sl_paid_steps_kind', sql`${table.kind} IN ('label', 'propose', 'tag', 'examples', 'takeaways', 'finish')`),
+}))
+
+/** A run's comments, written once by its draft route in a fixed order (`cid`); the sheet is never read again during a run. */
+export const socialListeningPaidComments = pgTable('social_listening_paid_comments', {
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+  cid: integer('cid').notNull(),
+  interactionId: text('interaction_id').notNull(),
+  commentAt: timestamp('comment_at', { withTimezone: true }).notNull(),
+  text: text('text').notNull(),
+  textHash: text('text_hash').notNull(),
+  cut: boolean('cut').notNull(),
+  sentiment: text('sentiment'),
+  ambiguous: boolean('ambiguous'),
+  theme: text('theme'),
+}, (table) => ({
+  pk: primaryKey({ name: 'sl_paid_comments_pk', columns: [table.runId, table.cid] }),
+}))
+
+/** A comment's label, stored once per text, model and prompt version (D17), and reused by every later run. */
+export const socialListeningPaidLabels = pgTable('social_listening_paid_labels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  interactionId: text('interaction_id').notNull(),
+  textHash: text('text_hash').notNull(),
+  model: text('model').notNull(),
+  promptVersion: integer('prompt_version').notNull(),
+  sentiment: text('sentiment').notNull(),
+  ambiguous: boolean('ambiguous').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  key: uniqueIndex('sl_paid_labels_key').on(table.clientId, table.interactionId, table.textHash, table.model, table.promptVersion),
+  sentimentKnown: check('sl_paid_labels_sentiment', sql`${table.sentiment} IN ('positive', 'neutral', 'negative')`),
+}))
+
+/** A comment's theme tag, stored once per text, model, prompt version, sentiment and that sentiment's theme list (D19). */
+export const socialListeningPaidTags = pgTable('social_listening_paid_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  interactionId: text('interaction_id').notNull(),
+  textHash: text('text_hash').notNull(),
+  model: text('model').notNull(),
+  promptVersion: integer('prompt_version').notNull(),
+  sentiment: text('sentiment').notNull(),
+  themeListHash: text('theme_list_hash').notNull(),
+  theme: text('theme'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  key: uniqueIndex('sl_paid_tags_key').on(table.clientId, table.interactionId, table.textHash, table.model, table.promptVersion, table.sentiment, table.themeListHash),
+}))
+
+/** Which run drafted a commentary row (D13): a client sees a model-drafted box only from the month's approved run. */
+export const socialListeningPaidBoxRuns = pgTable('social_listening_paid_box_runs', {
+  commentaryId: uuid('commentary_id').primaryKey().references(() => reportCommentary.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+})
+
+export type SocialListeningPaidRunRow = typeof socialListeningPaidRuns.$inferSelect
+export type SocialListeningPaidStepRow = typeof socialListeningPaidSteps.$inferSelect
 
 export type SocialListeningUploadRow = typeof socialListeningUploads.$inferSelect
 export type SocialListeningHistoryRow = typeof socialListeningHistory.$inferSelect

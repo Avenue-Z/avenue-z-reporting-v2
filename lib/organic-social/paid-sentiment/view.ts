@@ -1,0 +1,65 @@
+// lib/organic-social/paid-sentiment/view.ts
+// What the Paid pill shows to whom (spec 2026-12-02-paid-ads-sentiment-design.md, 4, 5, 8.2, D12, D13). Pure.
+import type { SlPill } from '@/lib/organic-social/social-listening/types'
+
+/** Staff see the pill whenever the client has paidSheet; a client, a preview and the PDF only with an approved run. */
+export function paidPillShown(i: { paidOn: boolean; clientView: boolean; approvedRunId: string | null }): boolean {
+  return i.paidOn && (!i.clientView || i.approvedRunId !== null)
+}
+
+/** The pill a render opens: the one asked for when it is shown; Paid for a client with no brand upload but an approved
+ *  paid run (D12); else Brand. */
+export function pickPill(i: { requested: SlPill; paidShown: boolean; brandShown: boolean; industryShown: boolean }): SlPill {
+  if (i.requested === 'paid' && i.paidShown) return 'paid'
+  if (!i.brandShown && i.paidShown) return 'paid'
+  if (i.requested === 'industry' && i.industryShown) return 'industry'
+  return 'brand'
+}
+
+/** The run link rule (D13): an entry a run drafted shows to a client only when that run is the month's approved run; an
+ *  entry a person wrote (no link) always can. Dropped before the visible entry is chosen, so an older entry from the
+ *  approved run still shows when a newer one came from another run (E9). */
+export function visiblePaidEntries<E extends { id: string }>(entries: E[], links: Map<string, string>, approvedRunId: string | null): E[] {
+  return entries.filter((e) => {
+    const run = links.get(e.id)
+    return run === undefined || run === approvedRunId
+  })
+}
+
+/** D13 fails closed: when the run links cannot be read, a client gets no model-drafted box, only the person's p-data. */
+export function paidBoxAllowed(i: { clientView: boolean; linksRead: boolean; id: string }): boolean {
+  return !i.clientView || i.linksRead || i.id === 'p-data'
+}
+
+/** Whether a paid box is drawn: staff always; a client, a preview and the PDF when a client would open on an approved
+ *  entry; and staff's preview only, a month clients can't open yet with an approved entry waiting, as the Brand and
+ *  Industry boxes do (spec 2026-12-01-preview-unopened-month-note). Found on the dev check, 2026-12-02: the preview of
+ *  November before it opened showed the approved numbers and none of the approved boxes. */
+export function paidClientBoxShown(i: { clientView: boolean; previewing: boolean; clientEntry: boolean; upcoming: boolean }): boolean {
+  return !i.clientView || i.clientEntry || (i.previewing && i.upcoming)
+}
+
+/** Staff's note on every entry a run other than the one on screen drafted (spec 8.2), by entry id. */
+export function olderDraftNotes(entries: { id: string }[], links: Map<string, string>, shownRunId: string | null): Record<string, string> {
+  return Object.fromEntries(entries.flatMap((e) => {
+    const run = links.get(e.id)
+    return run && run !== shownRunId ? [[e.id, 'From an older draft: another run wrote this.']] : []
+  }))
+}
+
+/** The columns a section draws: a client only those with an approved box (spec section 5), staff every one. */
+export function paidColumns<K extends string>(all: readonly K[], clientView: boolean, has: Record<K, boolean>): K[] {
+  return all.filter((k) => !clientView || has[k])
+}
+
+/** The coverage panel's warning (E2): the newest comment in the sheet is more than 2 days before the month's last day. */
+export function coverageWarning(lastAt: string | null, month: string, timeZone: string): string | null {
+  if (!lastAt) return null
+  const [y, m] = month.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).formatToParts(new Date(lastAt))
+  const day = Number(parts.find((p) => p.type === 'day')?.value ?? lastDay)
+  if (lastDay - day <= 2) return null
+  const name = parts.find((p) => p.type === 'month')?.value ?? ''
+  return `The sheet has comments only up to ${name} ${day}. Check the sheet is complete before generating.`
+}

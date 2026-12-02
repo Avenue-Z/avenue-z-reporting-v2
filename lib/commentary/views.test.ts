@@ -117,8 +117,9 @@ test('the AEO Informed Social tab has its own Insights key and no Recommendation
 describe('Social Listening analysis box keys (spec section 9)', () => {
   test('every box key is canonical, has a "Social Listening, ..." entry and no Recommendations key', async () => {
     const { SL_BOX_IDS, slBoxViewKey } = await import('@/lib/organic-social/social-listening/boxes')
-    // 27 since 2026-11-24: b-mediasent, the media types by sentiment box (Social Listening Unit D).
-    expect(SL_BOX_IDS).toHaveLength(27)
+    // 27 since 2026-11-24: b-mediasent, the media types by sentiment box (Social Listening Unit D); 35 with the 8 Paid Ads
+    // Sentiment boxes (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2).
+    expect(SL_BOX_IDS).toHaveLength(35)
     for (const id of SL_BOX_IDS) {
       const k = slBoxViewKey(id)
       expect(isCommentaryViewKey(k)).toBe(true)
@@ -148,7 +149,8 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
     expect(CHART_BOX_IDS).toHaveLength(26)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
-    // Informed Social, 27 Social Listening boxes; plus the AEO Technical Audit snapshot page (#534).
-    expect(keys.length - boxKeys.length).toBe(48)
+    // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
+    // snapshot page (#534).
+    expect(keys.length - boxKeys.length).toBe(56)
   })
 })

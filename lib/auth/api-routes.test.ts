@@ -43,6 +43,13 @@ const ROUTES = [
   // Social Listening screenshots (Organic Social): checks the session, the client and the post itself, outside the proxy
   // matcher; 404 for anything the viewer may not see (lib/organic-social/social-listening/image-access.ts).
   'api/social-listening/image/[id]',
+  // Paid Ads Sentiment (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 4, 8.3): draft and work check for
+  // a staff session with edit rights (403 otherwise); labels is 404 to anyone but staff; work-cron needs CRON_SECRET
+  // (cronAuthError). All outside the proxy matcher.
+  'api/social-listening/paid/draft',
+  'api/social-listening/paid/labels',
+  'api/social-listening/paid/work',
+  'api/social-listening/paid/work-cron',
 ]
 
 test('every API route is listed here, so adding one is deliberate', () => {
