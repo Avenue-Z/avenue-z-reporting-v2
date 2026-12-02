@@ -497,6 +497,9 @@ A couple of easy-to-trip gotchas, called out because they've bitten before:
   read with `GOOGLE_SERVICE_ACCOUNT_KEY`; without it the page uses the built-in map).
   Its data arrives through the daily **`/api/tech-audit/sweep`** cron (`vercel.json`),
   which requires `Authorization: Bearer <CRON_SECRET>` like the other cron routes.
+  - **Editing the issue-map Sheet:** don't rename a canonical issue key back to a name it
+    had before. If you do, an old hide or note stored under that earlier name comes back
+    on its own. If you must, Unhide the row and clear its note first.
 
 ### Vercel scoping
 
