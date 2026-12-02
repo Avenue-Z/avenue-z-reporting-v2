@@ -77,4 +77,10 @@ describe('longParts', () => {
     expect(longParts([part(40)])).toEqual([false])
     expect(longParts([])).toEqual([])
   })
+  test('a short list never flows into columns, however lopsided (fewer than 10 lines)', () => {
+    expect(longParts([part(2), part(1)])).toEqual([false, false])
+    expect(longParts([part(1), part(0)])).toEqual([false, false])
+    expect(longParts([part(9), part(0)])).toEqual([false, false])
+    expect(longParts([part(10), part(0)])).toEqual([true, false])
+  })
 })

@@ -193,7 +193,7 @@
 .appendixBox { margin-top: 0; max-width: none; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: var(--subtle); padding: 14px 16px; }
 .appendixCols { column-count: 2; column-gap: 24px; }
 .appendixCols h3 { column-span: all; }
-.appendixCols p { break-inside: avoid; }
+.appendixCols p { break-inside: avoid; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .appendixGrid { grid-template-columns: minmax(0, 1fr); } }
 .tbtn { border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--fg); padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .tbtn:hover { background: rgba(255,255,255,0.1); }

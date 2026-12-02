@@ -71,5 +71,5 @@ test('the appendix boxes: two equal columns, one per heading', () => {
 test('a long appendix box: two inner columns, the heading across both, no line split', () => {
   expect(rule('.appendixCols')).toEqual({ 'column-count': '2', 'column-gap': '24px' })
   expect(rule('.appendixCols h3')).toEqual({ 'column-span': 'all' })
-  expect(rule('.appendixCols p')).toEqual({ 'break-inside': 'avoid' })
+  expect(rule('.appendixCols p')).toEqual({ 'break-inside': 'avoid', 'overflow-wrap': 'anywhere' })
 })
