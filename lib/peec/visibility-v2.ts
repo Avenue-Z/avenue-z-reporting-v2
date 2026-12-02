@@ -138,10 +138,14 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
   const [used, usedPrior] = await Promise.all([usedForWindow(roster, current, pid, clientSlug), usedForWindow(roster, prior, pid, clientSlug)])
 
   if (ytdRows.length >= YTD_MAX_ROWS) console.warn(`[peec] YTD trend rows hit ${YTD_MAX_ROWS} for ${clientSlug}; the chart may be truncated`)
-  // Brands in visibility-rank order, so several matches resolve to the best-ranked one.
+  // The client comes from every tracked brand (the roster, plus any brand the reports name that it lacks), never from the
+  // selected window alone: a client with no row this window is still the client, and keeps its year-to-date line. Brands with a
+  // row this window come first in visibility-rank order, so several matches resolve to the best-ranked one.
   const ownByName = new Map(roster.map((b) => [b.name, b.isOwn]))
-  const ranked = Array.from(aggregateBrandRows(currentRes.data ?? []).values())
-    .map((agg) => ({ name: agg.name, isOwn: ownByName.get(agg.name) ?? false, visibility: aggToMetrics(agg).visibility }))
+  const visByName = new Map(Array.from(aggregateBrandRows(currentRes.data ?? []).values()).map((agg) => [agg.name, aggToMetrics(agg).visibility]))
+  const names = new Set([...roster.map((b) => b.name), ...visByName.keys(), ...ytdRows.map((r) => r.brand.name)])
+  const ranked = Array.from(names)
+    .map((name) => ({ name, isOwn: ownByName.get(name) ?? false, visibility: visByName.get(name) ?? -1 }))
     .sort((a, b) => b.visibility - a.visibility)
   const you = resolveYou(ranked, yourBrand)
 
@@ -150,11 +154,12 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
     brands: buildPeecBrandRows(currentRes.data ?? [], priorRes.data ?? [], used, usedPrior, you),
     trend: buildTrend(ytdRows, you),
     usedAsSourceBasis: 'answers',
+    you,
   }
 }
 
 export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisibilityV2Impl, {
-  version: 'v1',
+  version: 'v2',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

@@ -144,6 +144,29 @@ describe('getPeecVisibilityV2', () => {
     expect(res.trend.filter((t) => t.isYou).map((t) => t.name)).toEqual(['Allstate'])
   })
 
+  // Thomas, PR #587 (comment 4775913142): the client is resolved from the roster and the configured name, never from the
+  // selected window's rows, so a client with no row this window keeps its year line and stays identified.
+  it('resolves the client when it has no row in the selected window', async () => {
+    setup(['renaissance.com'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    post.mockImplementation(async (path) => (path === '/reports/domains' ? { data: [] } : { data: [row('g', 'Guardian', 300, 1000, 0.2)] }) as never)
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Renaissance')
+    expect(res.brands.map((b) => b.name)).toEqual(['Guardian'])
+    expect(res.trend.filter((t) => t.isYou).map((t) => t.name)).toEqual(['Renaissance'])
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('no tracked brand is named'))
+    warn.mockRestore()
+  })
+
+  it('resolves the client with an empty selected window', async () => {
+    setup(['renaissance.com'])
+    post.mockImplementation(async (path) => (path === '/reports/domains' ? { data: [] } : { data: [] }) as never)
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Renaissance')
+    expect(res.brands).toEqual([])
+    expect(res.trend.map((t) => [t.name, t.isYou])).toEqual([['Renaissance', true], ['Guardian', false]])
+  })
+
   it('stops chat_id paging after 5 pages and leaves the multi-row brand null', async () => {
     setup(['renaissance.com', 'tenncare.renaissance.com'])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -13,11 +13,10 @@ export async function BrandTableV2Section({
   if (!ctx.clientSlug) return null
   const v = await getVisibilityV2(ctx.provider, ctx.clientSlug, ctx.dateRange ?? 'last_30_days', fetchCompareMode(ctx.compare))
   if (v.brands.length === 0) return null
-  const you = v.brands.find((b) => b.isYou)?.name ?? null
   return (
     <BrandTableV2
       rows={v.brands}
-      colors={brandColors(v.roster, you)}
+      colors={brandColors(v.roster, v.you)}
       showDeltas={ctx.showDeltas}
       usedAsSourceBasis={v.usedAsSourceBasis}
       note={ctx.modelActive ? 'Model filter not applied here: all models.' : null}

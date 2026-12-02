@@ -149,6 +149,14 @@ describe('getProfoundVisibilityV2', () => {
     expect(res.brands.filter((b) => b.isYou).map((b) => b.name)).toEqual(['Avenue Z'])
   })
 
+  // Thomas, PR #587 (comment 4775913142): the client comes from the tracked assets, so the chart can find it whatever the window.
+  it('exposes the client resolved from the tracked assets', async () => {
+    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Avenue Z')
+    vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: 'iPullRank' } as never)
+    expect((await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')).you).toBe('iPullRank')
+  })
+
   // Final review M8: fail closed with an error card, as Peec does.
   it('throws without a category', async () => {
     vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: null } as never)

@@ -8,8 +8,10 @@ import { BrandTrendChart, type TrendSeries } from './brand-trend-chart'
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
- * Section 02's trend chart, fetched server-side. One series per brand in the brand table's order (visibility desc), so
- * the legend and the default selection follow the table; colors depend on the roster only, never on rank.
+ * Section 02's trend chart, fetched server-side. The chart is year to date, so its series come from the trend (every brand with
+ * a year-to-date point), never from the selected window's rows: brands ranked in the window follow the brand table's order
+ * (visibility desc), then the rest by name, so the legend and the default selection follow the table. The client is the
+ * fetcher's `you` (roster and configured name), and colors depend on the roster only, never on rank.
  */
 export async function VisibilityV2Section({
   ctx,
@@ -20,15 +22,20 @@ export async function VisibilityV2Section({
   const range = ctx.dateRange ?? 'last_30_days'
   const v = await getVisibilityV2(ctx.provider, ctx.clientSlug, range, fetchCompareMode(ctx.compare))
 
-  const you = v.brands.find((b) => b.isYou)?.name ?? null
-  const colors = brandColors(v.roster, you)
-  const pointsByName = new Map(v.trend.map((t) => [t.name, t.points.map((p) => ({ ...p, visibility: round2(p.visibility) }))]))
-  const series: TrendSeries[] = v.brands.map((b) => ({
-    key: brandKey(b.name),
-    name: b.name,
-    color: colors[b.name] ?? FALLBACK_COLOR,
-    isYou: b.isYou,
-    points: pointsByName.get(b.name) ?? [],
+  const colors = brandColors(v.roster, v.you)
+  const rankByName = new Map(v.brands.map((b) => [b.name, b.rank]))
+  const unranked = Number.MAX_SAFE_INTEGER
+  const ordered = [...v.trend].sort(
+    (a, b) =>
+      (rankByName.get(a.name) ?? unranked) - (rankByName.get(b.name) ?? unranked) ||
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  )
+  const series: TrendSeries[] = ordered.map((t) => ({
+    key: brandKey(t.name),
+    name: t.name,
+    color: colors[t.name] ?? FALLBACK_COLOR,
+    isYou: t.name === v.you,
+    points: t.points.map((p) => ({ ...p, visibility: round2(p.visibility) })),
   }))
   if (!series.some((s) => s.points.length > 0)) return null
 
@@ -36,7 +43,7 @@ export async function VisibilityV2Section({
   return (
     <BrandTrendChart
       series={series}
-      competitorKeysByVisibility={v.brands.filter((b) => !b.isYou).map((b) => brandKey(b.name))}
+      competitorKeysByVisibility={series.filter((s) => !s.isYou).map((s) => s.key)}
       period={period}
       comparePeriod={comparePeriod}
       showDeltas={ctx.showDeltas}

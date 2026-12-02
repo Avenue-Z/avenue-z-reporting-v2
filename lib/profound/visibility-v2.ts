@@ -117,7 +117,7 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
   ])
 
   // Every tracked brand (one missing from the current answer at 0), in visibility-rank order, so several matches resolve to the
-  // best-ranked.
+  // best-ranked. Resolved over the tracked assets, so the client never depends on the selected window having its row.
   const visByName = new Map<string, number>()
   for (const r of cur) if (r.dims.asset_name) visByName.set(r.dims.asset_name, r.metrics.visibility_score ?? 0)
   const ranked = assets
@@ -130,11 +130,12 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
     brands: buildProfoundBrandRows(assets, cur, pri, cites, citesPrior, you),
     trend: buildTrend(ytdRows, assets, you),
     usedAsSourceBasis: 'citations',
+    you,
   }
 }
 
 export const getProfoundVisibilityV2 = cached('profound', 'getVisibilityV2', getProfoundVisibilityV2Impl, {
-  version: 'v1',
+  version: 'v2',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
