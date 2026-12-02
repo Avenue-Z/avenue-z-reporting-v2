@@ -21,6 +21,7 @@ import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import type { PeecCtx } from '../ctx'
 
 const VIS: VisibilityV2 = {
+  you: 'Acme Corp',
   roster: ['Acme Corp', 'Beta LLC', 'Rival Inc'],
   brands: [
     { name: 'Acme Corp', isYou: true, rank: 1, visibility: 55.2, visibilityPrior: 52.1, sov: 28.4, sovPrior: 27.2, usedAsSource: 36.7, usedAsSourcePrior: 35.0 },

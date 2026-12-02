@@ -45,8 +45,11 @@ export function buildProfoundBrandRows(
   }
   const currentByName = byAssetName(current)
   const priorByName = byAssetName(prior)
-  // Every tracked asset is listed: one no answer mentioned this window has no row and shows 0 visibility and 0 share of voice
-  // (no mentions), so the client can always be pinned. A brand with no prior row is new this period: no prior in any column.
+  // A report with no row for any tracked asset is no data, not every brand measured at 0: no rows, so the table shows its
+  // empty state rather than a drop from the prior that was never measured.
+  if (!assets.some((a) => currentByName.has(a.name))) return []
+  // Otherwise every tracked asset is listed: one no answer mentioned this window has no row and shows 0 visibility and 0 share
+  // of voice (no mentions), so the client can always be pinned. A brand with no prior row is new this period: no prior in any column.
   const out: Omit<BrandRowV2, 'rank'>[] = assets.map((asset) => {
     const r = currentByName.get(asset.name)
     const p = priorByName.get(asset.name)
@@ -64,22 +67,30 @@ export function buildProfoundBrandRows(
   return out.sort((a, b) => b.visibility - a.visibility).map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
+/** One line per tracked asset over every measured day: a day any tracked asset has a row for. Profound returns no row for an
+ *  asset on a day no answer mentioned it, so such a day is 0 for that asset; averaging only the days present would overstate a
+ *  small brand (70% on one day of seven is a 10% week, not 70%). */
 function buildTrend(rows: ProfoundNamedRow[], assets: ProfoundAsset[], you: string | null): BrandTrend[] {
-  const byName = new Map(assets.map((a) => [a.name, a]))
-  const byBrand = new Map<string, DailyPoint[]>()
+  const tracked = new Set(assets.map((a) => a.name))
+  const byBrand = new Map<string, Map<string, number>>()
+  const days = new Set<string>()
   for (const r of rows) {
     const name = r.dims.asset_name
     const date = r.dims.date
-    if (!name || !date || !byName.has(name)) continue
-    const pts = byBrand.get(name) ?? []
-    pts.push({ date: date.slice(0, 10), visibility: (r.metrics.visibility_score ?? 0) * 100 })
-    byBrand.set(name, pts)
+    if (!name || !date || !tracked.has(name)) continue
+    const day = date.slice(0, 10)
+    days.add(day)
+    const values = byBrand.get(name) ?? new Map<string, number>()
+    values.set(day, (r.metrics.visibility_score ?? 0) * 100)
+    byBrand.set(name, values)
   }
-  return Array.from(byBrand.entries()).map(([name, pts]) => ({
-    name,
-    isYou: name === you,
-    points: pts.sort((a, b) => a.date.localeCompare(b.date)),
-  }))
+  const measured = Array.from(days).sort()
+  if (measured.length === 0) return []
+  return assets.map((a) => {
+    const values = byBrand.get(a.name)
+    const points: DailyPoint[] = measured.map((date) => ({ date, visibility: values?.get(date) ?? 0 }))
+    return { name: a.name, isYou: a.name === you, points }
+  })
 }
 
 async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<VisibilityV2> {
@@ -117,7 +128,7 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
   ])
 
   // Every tracked brand (one missing from the current answer at 0), in visibility-rank order, so several matches resolve to the
-  // best-ranked.
+  // best-ranked. Resolved over the tracked assets, so the client never depends on the selected window having its row.
   const visByName = new Map<string, number>()
   for (const r of cur) if (r.dims.asset_name) visByName.set(r.dims.asset_name, r.metrics.visibility_score ?? 0)
   const ranked = assets
@@ -130,11 +141,12 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
     brands: buildProfoundBrandRows(assets, cur, pri, cites, citesPrior, you),
     trend: buildTrend(ytdRows, assets, you),
     usedAsSourceBasis: 'citations',
+    you,
   }
 }
 
 export const getProfoundVisibilityV2 = cached('profound', 'getVisibilityV2', getProfoundVisibilityV2Impl, {
-  version: 'v1',
+  version: 'v2',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

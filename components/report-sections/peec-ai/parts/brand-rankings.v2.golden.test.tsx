@@ -15,6 +15,7 @@ import { ReportErrorBoundary } from '@/components/report-sections/error-boundary
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BrandTableV2Section } from '../v2/brand-table-section'
 import { brandRankingsV2 } from './brand-rankings.v2'
+import { brandColors } from '../v2/brand-colors'
 import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import type { PeecCtx } from '../ctx'
 
@@ -27,6 +28,7 @@ const FIXTURE: VisibilityV2 = {
   ],
   trend: [],
   usedAsSourceBasis: 'answers',
+  you: 'Acme Corp',
 }
 const CTX: PeecCtx = { ...FIXTURE_PEEC_CTX, compare: 'previous_period' }
 const pick = (ctx: PeecCtx) => ({
@@ -61,10 +63,17 @@ test('deltas off drops the Δ columns', async () => {
   expect(container.textContent).not.toContain('Δ')
 })
 
-test('renders nothing without a client or without brands', async () => {
+test('renders nothing without a client', async () => {
   expect(await BrandTableV2Section({ ctx: pick({ ...CTX, clientSlug: undefined }) })).toBeNull()
-  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: [] })
-  expect(await BrandTableV2Section({ ctx: pick(CTX) })).toBeNull()
+})
+
+// Thomas, PR #587 (comment 4775913149): a window with no data (an empty Profound report, say) shows the table's empty state,
+// never a blank card and never fabricated zeros.
+test('without brands the table shows its empty state', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: [], usedAsSourceBasis: 'citations' })
+  const { container, getByText } = render(<TooltipProvider>{await BrandTableV2Section({ ctx: pick(CTX) })}</TooltipProvider>)
+  expect(getByText('No brand rankings available.')).toBeTruthy()
+  expect(container.textContent).not.toContain('0.0%')
 })
 
 test('the part wraps the async section in an error boundary around Suspense, passing plain ctx fields', () => {
@@ -89,4 +98,13 @@ test('the part passes a non-default ctx through: last year, deltas off, a model 
   const el = brandRankingsV2.render(ctx, { id: 'brand-rankings', version: 2, label: 'Brand Rankings' }) as ReactElement<{ children: ReactNode }>
   const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
   expect((Children.only(suspense.props.children) as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(ctx))
+})
+
+// Thomas, PR #587 (comment 4775913142): the client comes from the roster, not the selected window, so a client missing from the
+// window does not shift every other brand's color away from the trend chart's.
+test('a client missing from the selected window keeps the chart colors', async () => {
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...FIXTURE, brands: FIXTURE.brands.filter((b) => !b.isYou) })
+  const el = await BrandTableV2Section({ ctx: pick(CTX) })
+  const colors = (el as ReactElement<{ colors: Record<string, string> }>).props.colors
+  expect(colors).toEqual(brandColors(FIXTURE.roster, 'Acme Corp'))
 })

@@ -1,4 +1,4 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 
@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { bucketKey } from '@/lib/aeo/bucket'
 import { BrandTrendChart } from './brand-trend-chart'
+import { periodWindows } from './compare'
 
 // Every day of the year to date, as the fetchers return it.
 const DATES = Array.from({ length: 327 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10))
@@ -210,24 +211,57 @@ test('no client brand and aeoTrend=off: the default competitors are drawn', () =
   expect(container.querySelector('[data-band]')).toBeNull()
 })
 
-// Test-gap hunt (slice 2): each band sits over its own window, a whole number of weekly buckets wide. The test above only asks
-// that both bands exist, so a band drawn over the wrong window, or one bucket short, passed it.
-test('aeoTrend=off: each band spans exactly the weeks of its own window', () => {
+// Test-gap hunt (slice 2), then Thomas, PR #587 (comment 4775913160): each band sits over its own window's days, positioned by
+// day within the weeks it touches, not over whole buckets.
+test('aeoTrend=off: each band spans exactly the days of its own window', () => {
   search += '&aeoTrend=off'
   const { container } = render(<BrandTrendChart {...PROPS} />)
   const keys = [...new Set(DATES.map((d) => bucketKey(new Date(`${d}T00:00:00Z`), 'weekly')))].sort()
   const n = keys.length
-  const span = (from: string, to: string) => {
-    const a = keys.indexOf(from)
-    const b = keys.indexOf(to)
-    expect(a).toBeGreaterThan(0)
-    return { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` }
+  // `day` days into the week starting `key`.
+  const at = (key: string, day: number) => {
+    expect(keys.indexOf(key)).toBeGreaterThan(0)
+    return ((keys.indexOf(key) + day / 7) / n) * 100
   }
   const style = (sel: string) => {
     const el = container.querySelector<HTMLElement>(sel)!
-    return { left: el.style.left, width: el.style.width }
+    return { left: parseFloat(el.style.left), right: parseFloat(el.style.left) + parseFloat(el.style.width) }
   }
-  // 25 Oct (a Sunday) is in the week of Monday 19 Oct; 23 Nov is a Monday. 25 Sep (a Friday) is in the week of 21 Sep; 24 Oct in that of 19 Oct.
-  expect(style('[data-band="period"]')).toEqual(span('2026-10-19', '2026-11-23'))
-  expect(style('[data-band="comparison"]')).toEqual(span('2026-09-21', '2026-10-19'))
+  // 25 Oct (a Sunday) is day 6 of the week of 19 Oct; 23 Nov is a Monday. 25 Sep (a Friday) is day 4 of the week of 21 Sep;
+  // 24 Oct (a Saturday) ends 6 days into the week of 19 Oct, where the period starts.
+  const period = style('[data-band="period"]')
+  const comparison = style('[data-band="comparison"]')
+  expect(period.left).toBeCloseTo(at('2026-10-19', 6), 3)
+  expect(period.right).toBeCloseTo(at('2026-11-23', 1), 3)
+  expect(comparison.left).toBeCloseTo(at('2026-09-21', 4), 3)
+  expect(comparison.right).toBeCloseTo(at('2026-10-19', 6), 3)
+})
+
+// Thomas, PR #587 (comment 4775913160): on 2 Dec 2026 with last_30_days, competitors off and Quarterly, both bands drew
+// `left: 75%; width: 25%`, so the comparison could not be seen. Weekly was distinct in the same case.
+describe('2 Dec 2026, last_30_days against the previous period', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-02T12:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const ytd = Array.from({ length: 335 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10))
+  const series = [{ key: 'renaissance', name: 'Renaissance', color: '#60FDFF', isYou: true, points: ytd.map((date) => ({ date, visibility: 30 })) }]
+  const bands = (c: HTMLElement) =>
+    ['period', 'comparison'].map((b) => {
+      const el = c.querySelector<HTMLElement>(`[data-band="${b}"]`)!
+      return `left: ${el.style.left}; width: ${el.style.width}`
+    })
+
+  for (const g of ['Quarterly', 'Monthly', 'Weekly']) {
+    test(`${g}: the selected and comparison bands differ`, () => {
+      search += '&aeoTrend=off'
+      const { period, comparePeriod } = periodWindows('last_30_days', 'previous_period')
+      const { container } = render(<BrandTrendChart {...PROPS} series={series} competitorKeysByVisibility={[]} period={period} comparePeriod={comparePeriod} />)
+      if (g !== 'Weekly') fireEvent.click(screen.getByRole('button', { name: g }))
+      const [p, c] = bands(container)
+      expect(p).not.toBe(c)
+    })
+  }
 })
