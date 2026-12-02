@@ -30,6 +30,7 @@ const WRITERS = [
   'app/actions/commentary.ts',
   'app/actions/dashboard.ts',
   'app/actions/organic-social.ts',
+  'app/actions/paid-sentiment.ts',
   'app/actions/report-sections.ts',
   'app/actions/reports.ts',
   'app/actions/team.ts',
@@ -37,6 +38,10 @@ const WRITERS = [
 
 test.each(WRITERS)('%s expires the db tag with updateTag', (file) => {
   expect(readFileSync(file, 'utf8')).toMatch(/\bupdateTag\('db'\)/)
+})
+
+test('the Paid Ads Sentiment store leaves invalidation to its Server Actions: nothing it writes is cached under db', () => {
+  expect(readFileSync('lib/organic-social/paid-sentiment/store.ts', 'utf8')).not.toMatch(/from ['"]next\/cache['"]|invalidate/)
 })
 
 test('the client-access writers in lib/db/admin-queries.ts leave invalidation to their callers', () => {

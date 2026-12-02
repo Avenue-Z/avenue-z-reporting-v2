@@ -30,6 +30,9 @@ type Props = {
    *  entry is another month's, so staff get a "From <month>" note and Edit drafts this month's own entry (no id, the
    *  default period) prefilled with the carried text; Approve and Revoke are not offered on it. */
   carriedFrom?: string
+  /** No frame and no label of its own: a Paid Ads Sentiment card (paid-card.tsx) is its frame and names it. Staff keep
+   *  who wrote it, its state and the buttons; a client and the PDF get the text only. Default false: unchanged. */
+  bare?: boolean
 }
 
 function Body({ html, columns }: { html: string; columns: boolean }) {
@@ -48,7 +51,7 @@ function Body({ html, columns }: { html: string; columns: boolean }) {
   return <div className={s.commBody} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntryId, capabilities, history, defaultPeriod, entryNotes, labels = INSIGHTS_LABELS, carriedFrom }: Props) {
+export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntryId, capabilities, history, defaultPeriod, entryNotes, labels = INSIGHTS_LABELS, carriedFrom, bare = false }: Props) {
   const router = useRouter()
   const exportMode = useExportMode()
   const [editing, setEditing] = useState<null | 'new' | string>(null)
@@ -63,6 +66,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   if (exportMode) {
     const shown = entries.find((e) => e.id === clientEntryId) ?? null
     if (!shown) return null
+    if (bare) return <div className={s.commBare}><Body html={shown.bodyHtml} columns={false} /></div>
     // Top conversation themes and Key takeaways print as page text: no box, and no label (the section heading names them).
     if (isSectionText(viewKey)) {
       return <div className={`${s.comm} ${s.commClient} ${s.commPlain}`} data-export-block=""><Body html={shown.bodyHtml} columns={false} /></div>
@@ -127,16 +131,35 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     return staff ? <button type="button" className={`${s.tbtn} ${s.addAnalysis}`} onClick={() => open('new')}>+ {addText(labels)}</button> : null
   }
 
+  if (bare && !staff) {
+    // Only the team is ever given notes (monthly.tsx): here, staff's preview of a month clients can't open yet.
+    const note = entryNotes?.[selected.id]
+    return (
+      <div className={s.commBare}>
+        {note && <div className={s.commHead}><span className={s.by}>{note}</span></div>}
+        <Body html={selected.bodyHtml} columns={false} />
+      </div>
+    )
+  }
+
   // Top conversation themes and Key takeaways read as page text (Savannah's walkthrough, 2026-12-02): a client sees no
-  // box and no label; staff keep the label and controls in a light dashed outline.
+  // box and no label (a staff preview of a month not open yet keeps its note); staff keep the label and controls in a
+  // light dashed outline.
   const plain = isSectionText(viewKey)
   if (plain && !staff) {
-    return <div className={`${s.comm} ${s.commClient} ${s.commPlain}`}><Body html={selected.bodyHtml} columns={false} /></div>
+    const note = entryNotes?.[selected.id]
+    return (
+      <div className={`${s.comm} ${s.commClient} ${s.commPlain}`}>
+        {note && <div className={s.commHead}><span className={s.by}>{note}</span></div>}
+        <Body html={selected.bodyHtml} columns={false} />
+      </div>
+    )
   }
+
   return (
-    <div className={staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : `${s.comm} ${s.commClient}`}>
+    <div className={bare ? s.commBare : staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : `${s.comm} ${s.commClient}`}>
       <div className={s.commHead}>
-        <span className={s.lbl}>{labels.title}</span>
+        {!bare && <span className={s.lbl}>{labels.title}</span>}
         {staff && carriedFrom && <span className={s.by}>{`From ${carriedFrom}. Edit to write this month's.`}</span>}
         {staff && !carriedFrom && <span className={s.by}>{editorName(selected.updatedBy)}</span>}
         {staff && !carriedFrom && (selected.status === 'approved' ? <span className={s.approved}>Approved</span> : <span className={s.edited}>Draft</span>)}
