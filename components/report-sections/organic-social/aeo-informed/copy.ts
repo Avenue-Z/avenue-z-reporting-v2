@@ -2,21 +2,16 @@
 // Every word the AEO Informed Social tab shows, in one place. Titles are the outline's, verbatim (spec 2026-11-12, R6 and section 3; the outline
 // doc's "Graphs to Add", "BEFORE THE TABLES" and table headings). No dash characters in any of it.
 import { AEO_RANGE_LABEL, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
-import type { FourthGraph, GraphId } from '@/lib/organic-social/aeo-informed'
+import type { FourthGraph } from '@/lib/organic-social/aeo-informed'
+import { GRAPH_TITLE } from '@/lib/organic-social/aeo-tab/graph-titles'
 import { pctCompact } from '@/lib/organic-social/format'
 
 export const RANGE_LABEL: Record<AeoRange, string> = AEO_RANGE_LABEL
 export const MIN_COMPETITORS_LABEL = 'Min competitors'
 
-/** The graph titles, as the outline writes them. The fourth is "Citations on Instagram", or TikTok for a client whose fourthGraph says so
- *  (the outline: "Instagram, or other relevant social channels"). */
-export const GRAPH_TITLE: Record<GraphId, string> = {
-  used_as_source_all: 'Used as a source on Reddit, YouTube, Instagram, TikTok, and LinkedIn',
-  citations_all: 'Citations on LinkedIn, TikTok, Reddit, YouTube, and Instagram',
-  citations_linkedin: 'Citations on LinkedIn',
-  citations_instagram: 'Citations on Instagram',
-  citations_tiktok: 'Citations on TikTok',
-}
+/** The graph titles, as the outline writes them; defined in lib (lib/organic-social/aeo-tab/graph-titles.ts) so the analysis box labels
+ *  can use them too. */
+export { GRAPH_TITLE }
 export const fourthGraphTitle = (g: FourthGraph) => GRAPH_TITLE[g === 'tiktok' ? 'citations_tiktok' : 'citations_instagram']
 export const NO_SOURCE_DATA = 'No source data'
 export const PARTIAL_WEEK = '(partial week)'
@@ -42,7 +37,15 @@ export const URL_GAPS_TITLE = 'URL Gaps'
 export const URL_GAPS_LINE = 'Sources that mention competitors and not you.'
 export const TABLE_EMPTY = 'No URLs in this window.'
 export const SEARCH_PLACEHOLDER = 'Search URLs'
-export const pagerLabel = (a: number, b: number, n: number) => `Showing ${a} to ${b} of ${n}`
+/** A search with no match in a table the server cut to its top 50s (issue #577): the URL may exist past them, so never TABLE_EMPTY. */
+export const SEARCH_CUT_EMPTY = 'No match in the top 50 by any column.'
+/** "Showing 1 to 14 of 50", and "(top 50 of 932)" after it when the table had more rows than it shows (feedback 2026-12-01). While
+ *  searching such a table, "(search covers the top 50 by any column, not all 932)", since search only sees the rows sent (issue #577). */
+export const pagerLabel = (a: number, b: number, n: number, top?: { cap: number; total: number; search?: boolean }) => {
+  const total = top?.total.toLocaleString('en-US')
+  const tail = !top ? '' : top.search ? ` (search covers the top ${top.cap} by any column, not all ${total})` : ` (top ${top.cap} of ${total})`
+  return `Showing ${a} to ${b} of ${n}${tail}`
+}
 
 export const COLUMN = {
   rank: '#', url: 'URL', urlType: 'URL type', domainType: 'Domain type', mentions: 'Mentions', citationShare: 'Citation share', citationPosition: 'Citation position',

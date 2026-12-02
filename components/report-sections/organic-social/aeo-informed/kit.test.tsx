@@ -11,7 +11,10 @@ const { getClientBySlug, getAeoTabData, clock } = vi.hoisted(() => ({
   getClientBySlug: vi.fn(), getAeoTabData: vi.fn(),
   clock: { value: { today: '2026-11-12', lastCompleteUtcDay: '2026-11-11', liveDayInProgress: false } },
 }))
-vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug }))
+const { getChartNotes } = vi.hoisted(() => ({ getChartNotes: vi.fn(async () => [] as unknown[]) }))
+vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getCommentaryForViewPrefix: vi.fn(async () => []) }))
+vi.mock('@/lib/organic-social/chart-notes/select', () => ({ getChartNotes }))
+vi.mock('@/app/actions/chart-notes', () => ({ saveChartNoteAction: vi.fn(), approveChartNoteAction: vi.fn(), revokeChartNoteAction: vi.fn(), deleteChartNoteDraftAction: vi.fn() }))
 vi.mock('@/lib/organic-social/aeo-tab/data', () => ({ getAeoTabData }))
 vi.mock('@/lib/organic-social/locked-range', async (orig) => ({ ...(await orig<object>()), requestClock: () => clock.value }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/x', useSearchParams: () => new URLSearchParams() }))
@@ -182,5 +185,21 @@ describe('the glow marker on the AEO tab (L1)', () => {
     getClientBySlug.mockResolvedValue(clientWith({ ...SETTING, design: 'kit' }, { designFrom: '2026-11' }))
     getAeoTabData.mockResolvedValue({ kind: 'ok', result: RESULT, locked: false })
     expect((await draw(false)).querySelectorAll(`.${kit.glowMark}`).length).toBe(0)
+  })
+})
+
+// Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.3): an approved note is drawn on its graph, at its week.
+describe('a note mark on a kit month', () => {
+  it('the section hands the graph its approved note, drawn as a numbered mark on that graph only', async () => {
+    getClientBySlug.mockResolvedValue(clientWith({ ...SETTING, design: 'kit' }, { designFrom: '2026-10', reportingMonths: { firstMonth: '2026-08' } }))
+    const week = RESULT.graphs.find((p) => p.graphId === 'citations_linkedin')!.weekStart
+    getChartNotes.mockResolvedValue([{ id: 'n1', chart: 'aeo-citations-linkedin', day: week, body: 'Post went viral', postIds: [], status: 'approved',
+      approvedAt: new Date('2026-11-01T00:00:00Z'), updatedAt: new Date('2026-11-01T00:00:00Z'), deletedAt: null }])
+    const c = await draw(false, { role: 'CLIENT_VIEWER', viewer: { role: 'CLIENT_VIEWER', email: 'c@client.test', preview: false, exporting: false } })
+    const marks = c.querySelectorAll('[data-note-mark]')
+    expect(marks).toHaveLength(1)
+    expect(marks[0].textContent).toContain('1')
+    const card = [...c.querySelectorAll('h3')].find((h) => h.textContent === 'Citations on LinkedIn')!.parentElement!
+    expect(card.querySelector('[data-note-mark]')).not.toBeNull()
   })
 })
