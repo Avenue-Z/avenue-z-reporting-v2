@@ -2,12 +2,36 @@
    design kit's dark theme. */
 .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .colHead { margin: 0 0 8px; font-weight: 600; }
-.panel { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
 .small { font-size: 13px; opacity: 0.75; margin: 4px 0 0; }
-.warn { font-size: 13px; color: #FFFC60; margin: 6px 0 0; }
-.error { font-size: 14px; color: #FF4444; margin: 8px 0 0; }
-.bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 8px 0; }
-.fill { height: 100%; background: #60FDFF; transition: width 0.4s ease; }
-.line { margin: 4px 0 0; font-weight: 600; }
+.warn { display: inline-block; font-size: 12px; font-weight: 700; color: #FFFC60; border: 1px solid rgba(255, 252, 96, 0.35); border-radius: 999px; padding: 4px 12px; margin: 12px 0 0; }
+.error { font-size: 14px; color: #FF4444; margin: 0 0 12px; }
+
+/* The status card (D21): the kit's card, with the brand's 2px top-edge accent. */
+.status { position: relative; overflow: hidden; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.06); background: #272727; padding: 20px 24px; margin-bottom: 16px; }
+.accent { position: absolute; inset: 0 0 auto 0; height: 2px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: #8A8A8A; }
+.pct { margin: 0; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.now { margin: 2px 0 14px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.fill { position: relative; height: 100%; border-radius: 999px; transition: width 0.6s ease; overflow: hidden; }
+/* A soft sweep says the run is alive between steps; the width itself only ever follows the server. */
+.fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent); transform: translateX(-100%); animation: sweep 1.8s ease-in-out infinite; }
+@keyframes sweep { to { transform: translateX(100%); } }
+.stages { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 16px 0 0; padding: 0; }
+.stage { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #8A8A8A; }
+.stage[data-state='done'] { color: #FFFFFF; }
+.stage[data-state='now'] { color: #60FDFF; }
+.dot { width: 8px; height: 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); flex: none; }
+.stage[data-state='done'] .dot { background: #60FF80; border-color: #60FF80; }
+.stage[data-state='now'] .dot { background: #60FDFF; border-color: #60FDFF; box-shadow: 0 0 0 0 rgba(96, 253, 255, 0.6); animation: pulse 1.6s ease-out infinite; }
+@keyframes pulse { to { box-shadow: 0 0 0 8px rgba(96, 253, 255, 0); } }
+.meta { margin: 14px 0 0; font-size: 12px; color: #8A8A8A; }
+.ready { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 16px; font-weight: 700; }
+.check { width: 18px; height: 18px; border-radius: 999px; background: #60FF80; flex: none; position: relative; }
+.check::after { content: ''; position: absolute; left: 6px; top: 3px; width: 4px; height: 8px; border: solid #000000; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.option { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #8A8A8A; cursor: pointer; }
+.option input { accent-color: #60FDFF; width: 16px; height: 16px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .fill { transition: none; } .fill::after, .stage[data-state='now'] .dot { animation: none; } }
 @media (max-width: 900px) { .g3 { grid-template-columns: minmax(0, 1fr); } }

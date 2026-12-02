@@ -4,7 +4,9 @@
 
 export type PhaseName = 'read' | 'label' | 'propose' | 'tag' | 'examples' | 'takeaways' | 'finish'
 export const PHASE_WEIGHTS: Record<PhaseName, number> = { read: 5, label: 45, propose: 5, tag: 30, examples: 5, takeaways: 5, finish: 5 }
-const BY_NUMBER: PhaseName[] = ['read', 'label', 'propose', 'tag', 'examples', 'takeaways', 'finish']
+/** The phases in the order a run moves through them (the status bar's stages). */
+export const PHASE_ORDER: readonly PhaseName[] = ['read', 'label', 'propose', 'tag', 'examples', 'takeaways', 'finish']
+const BY_NUMBER = PHASE_ORDER
 
 export type ProgressStep = { phase: number; status: string; size: number }
 
