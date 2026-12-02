@@ -352,6 +352,14 @@ export async function finishRun(i: {
   return ready
 }
 
+/** Whether any client has the Paid Ads Sentiment setting (a socialListening.paidSheet object). Reads only the clients table,
+ *  which every database has, so the cron can stop before the job tables on a database without migration 0033 (Paul, #575). */
+export async function paidClientExists(): Promise<boolean> {
+  const res = await db.execute(sql`SELECT 1 AS "x" FROM "clients"
+    WHERE jsonb_typeof("dash_social_config" #> '{socialListening,paidSheet}') = 'object' LIMIT 1`)
+  return rowsOf(res).length > 0
+}
+
 /** The run link of a forked commentary row (D13): editing an approved model-drafted entry forks a new draft
  *  (lib/commentary/mutations.ts planCommentaryWrite), and the fork keeps its run. Copies nothing for an unlinked row. A
  *  query, so saveCommentary runs it in the same batch as its insert. */

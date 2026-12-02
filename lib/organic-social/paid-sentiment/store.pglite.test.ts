@@ -56,6 +56,18 @@ async function newRun(month = '2026-11', steps: StepInput[] = [labelStep(1, [1, 
   return r.runId
 }
 
+describe('paidClientExists (the cron guard; Paul, #575)', () => {
+  test('false with no client on the Paid setting, a JSON null or a socialListening with no paidSheet; true once one has it', async () => {
+    expect(await store.paidClientExists()).toBe(false)
+    await pg.exec(`UPDATE "clients" SET "dash_social_config" = '{"socialListening":{"brandTopic":"x"}}'::jsonb`)
+    expect(await store.paidClientExists()).toBe(false)
+    await pg.exec(`UPDATE "clients" SET "dash_social_config" = '{"socialListening":{"paidSheet":null}}'::jsonb`)
+    expect(await store.paidClientExists()).toBe(false)
+    await pg.exec(`UPDATE "clients" SET "dash_social_config" = '{"socialListening":{"paidSheet":{"sheetId":"made-up","brandName":"A Brand","definitions":"senior-care"}}}'::jsonb`)
+    expect(await store.paidClientExists()).toBe(true)
+  })
+})
+
 describe('createRun', () => {
   test('writes the run, its comments in order and its phase 1 steps; a second running run for the month conflicts', async () => {
     const id = await newRun()
