@@ -441,7 +441,7 @@ Tracked separately so this stays a pure review record:
   with Issues Overview on the 15th, Ahrefs monthly on the 14th, GSC access) or hide the tab for it; migrate `0033`
   first, env vars, client columns, commentary opt-in, publish a first month, then remove `technical-audit` from
   Renaissance's `hidden_reports`.
-- **Team rule:** #29 — don't rename a canonical issue-map key back to an earlier name (see §6). Now in `ENGINEERS.md` and at `loadIssueMap`; add a note at the top of the issue-map Sheet too (team, not code).
+- **Team rule:** #29 — don't rename a canonical issue-map key back to an earlier name; if it happens, Unhide the row and clear its note *after* the rename back (see §6). Now in `ENGINEERS.md` and at `loadIssueMap`; add a note at the top of the issue-map Sheet too (team, not code).
 - **Cleanup:** #7 (sweep budget guard), #8 (parked race), #16 (metrics allowlist), #17 (sweep labels), #18
   (transition error handling), #19, #20, #21, #22 (tests for #1 and #2 land with their fixes).
 
@@ -453,8 +453,8 @@ list must be settled before this reaches production.
 
 ## 6. Resolution on #534
 
-Fix range `94e122b2..29763052` on `feat/technical-audit-snapshots`. `origin/dev` was merged in twice (`224b4c97`
-before this review, `ec05eb64` after the round 1 fixes, `3f258e40` after #565's `ws` bump; merges, not rebases, so every SHA above still resolves).
+Fix range `94e122b2..9020acb8` on `feat/technical-audit-snapshots`. `origin/dev` was merged in four times (`224b4c97`
+before this review, `ec05eb64` after the round 1 fixes, `3f258e40` after #565's `ws` bump, `9020acb8` after #531–#533; merges, not rebases, so every SHA above still resolves).
 
 **Blockers from this record.**
 
@@ -497,7 +497,7 @@ on the real actions, store and view), and `next build` passes. Three new finding
 | # | Sev | Status | Location | Finding | Resolution |
 |---|---|---|---|---|---|
 | 28 | ○ | CONFIRMED | `app/actions/tech-audit.ts:212` | Hide refuses a row with more than 100 keys, or any key over 300 characters, with "invalid issue". The team edits the Sheet and nothing limits it there. | `8a9bf5e8`: the browser names the row (snapshot id + canonical key) and the **server builds the key lists** with the same function the page uses (`rowOverrides` in `view.ts`), from the client's snapshot, stored overrides and issue map at click time. The 100-key and 300-character limits are gone (`1d4701ce` also drops the length cap on the row key the browser names, since SF issue names are unbounded); `setHidden` writes long lists in 1,000-row inserts inside one `db.batch`, so it stays atomic. A row the current map no longer has (e.g. the Sheet is down and the fallback map lacks it) is refused as "issue not found", nothing written. |
-| 29 | ○ | CONFIRMED | `lib/technical-audit/view.ts:99` | A canonical key that has left the map is never cleared, so renaming a key away and back again brings its old hide or note back. | **Documented, not coded** (Paul, 1 Dec): it takes two renames. Rule for the team: **don't rename a canonical key back to a name it had before**; if you must, Unhide and clear the note on the row first. Since round 3 the rule is where Sheet editors will see it (`29763052`: `ENGINEERS.md`'s Technical Audit settings and the `loadIssueMap` comment, with what happens if it is broken). |
+| 29 | ○ | CONFIRMED | `lib/technical-audit/view.ts:99` | A canonical key that has left the map is never cleared, so renaming a key away and back again brings its old hide or note back. | **Documented, not coded** (Paul, 1 Dec): it takes two renames. Rule for the team: **don't rename a canonical key back to a name it had before**; if it happens, the old hide or note comes back on its own: Unhide the row and clear its note **after** you rename it back (round 4: doing it before the rename back doesn't reach the old name's entry, and the old note isn't even shown then; wording fixed in `a2e804b1`). Since round 3 the rule is where Sheet editors will see it (`29763052`: `ENGINEERS.md`'s Technical Audit settings and the `loadIssueMap` comment, with what happens if it is broken). |
 | 30 | ○ | CONFIRMED | `lib/technical-audit/store.ts:280` | Nothing tests that a note save leaves another row's audit stamp (`updated_by`, `updated_at`) alone when that row only holds a hide. | `01006641`: a store test pins it (fails with the `isNotNull(note)` guard removed). |
 
 **Verification at `1d4701ce`:** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest 509 files / 6,745 tests passed, gitleaks on `3f258e40..1d4701ce` exit 0. The round 2 fixes had their own task review (spec ✅ on every item, no Critical/Important). Its minors: the length cap and a comment that hiding through `setIssueOverride` writes one key only (both in `1d4701ce`); the chunked `setHidden` write is atomic through neon-http's `db.batch`, which the in-tree stand-in does not exercise; a note save on a row with more than ~65,000 keys would fail safely ("Could not save", nothing written). Not rerun after round 2: `next build`.
@@ -513,7 +513,19 @@ payload), and `next build` passes at `1d4701ce`. Three new findings on #534 and 
 | 33 | ○ | CONFIRMED | `components/report-sections/peec-ai/technical-audit/issue-list.test.tsx:21` | Every fixture's name equals its key, so sending the display name instead of the key would pass every test while every Hide and note save failed. | `25d2557e`: Thomas's test (key `ahrefs:Foo`, name `Display name of Foo`) for Hide and for a note save; it fails with `issueKey={issue.name}` planted. |
 | 34 | ○ | CONFIRMED | this record, #29 | The rename rule lived only in this record, which Sheet editors don't read. | `29763052` (see #29). A note at the top of the Sheet itself is for the team to add (not done from code). |
 
-**Verification at `29763052`:** `npx tsc --noEmit` clean, full vitest 509 files / 6,748 tests passed, `npm run check:rsc` passes, gitleaks on `1d4701ce..29763052` exit 0. `next build` passes at `1d4701ce` (Thomas, round 3); not rerun on the round 3 commits.
+**Verification at `29763052`:** `npx tsc --noEmit` clean, full vitest 509 files / 6,748 tests passed, `npm run check:rsc` passes, gitleaks on `1d4701ce..29763052` exit 0. `next build` passes at `29763052` (Thomas, round 4).
+
+**Round 4 (Thomas, 2 Dec 2026, at `29763052`).** All round 3 fixes confirmed (30 planted bugs, all caught). Two
+changes needed before the merge, both done:
+
+| # | Sev | Status | Location | Finding | Fix |
+|---|---|---|---|---|---|
+| 35 | ● | CONFIRMED | `ENGINEERS.md:502`, `lib/technical-audit/issue-map.ts:103`, this record | The rename-back remedy ("Unhide and clear the note first") doesn't work in that order: an Unhide before the rename back writes only the row's keys at that moment, so the old name's entry stays hidden; a note isn't even shown then. | `a2e804b1` (and this record): Unhide and clear the note **after** the rename back. Thomas ran that order (and Unhide before the first rename) for a hide. |
+| 36 | ● | CONFIRMED | both report pages, export page, `report-element.tsx` | #534 conflicted with `dev` after #531–#533 landed (12 places, 4 files). | `9020acb8`, a merge: `getReportComponent` takes `snapshot` then `deltas` in both pages and every call; the Technical Audit tab renders `TechnicalAuditPage` with `snapshot` (and `exporting` in the export), and `PeecAIReport` keeps #532's `compareRange` and `deltas`; the export page passes both `snapshot` and `deltas`. No reference to the removed `TechnicalAuditReport` remains. |
+
+**Verification at `9020acb8` (the merged tree):** `npx tsc --noEmit` clean, `npm run check:rsc` passes, full vitest
+530 files / 6,979 tests passed (the first run had 4 timeouts under load in unrelated and tech-audit files; each passed
+alone and the full rerun was clean), `npm run build` passes, gitleaks on `29763052..9020acb8` exit 0.
 
 **Still open, not blocking:** #9–#11 (decide together), #14 (Task 6 GSC parsers), #15 brand list in production.
 The task review of `d29582e6..2a27149e` was clean (no Critical/Important); its minors are folded in above
