@@ -274,6 +274,19 @@ export async function finishRun(i: {
   return ready
 }
 
+/** The run link of a forked commentary row (D13): editing an approved model-drafted entry forks a new draft
+ *  (lib/commentary/mutations.ts planCommentaryWrite), and the fork keeps its run. Copies nothing for an unlinked row. A
+ *  query, so saveCommentary runs it in the same batch as its insert. */
+export function copyPaidBoxRunLinkQuery(fromCommentaryId: string, toCommentaryId: string) {
+  return db.execute(sql`INSERT INTO "social_listening_paid_box_runs" ("commentary_id","run_id")
+    SELECT ${toCommentaryId}::uuid, "run_id" FROM "social_listening_paid_box_runs" WHERE "commentary_id" = ${fromCommentaryId}
+    ON CONFLICT DO NOTHING`)
+}
+
+export async function copyPaidBoxRunLink(fromCommentaryId: string, toCommentaryId: string): Promise<void> {
+  await copyPaidBoxRunLinkQuery(fromCommentaryId, toCommentaryId)
+}
+
 /** Approves a ready run of this client: clears the month's other approved runs first, then sets this one, in one batch
  *  (a partial unique index is checked row by row, as approvePost in social-listening/store.ts). */
 export async function approveRun(clientId: string, runId: string, by: string): Promise<boolean> {

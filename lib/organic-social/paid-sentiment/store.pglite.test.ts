@@ -195,6 +195,21 @@ describe('markStalled', () => {
   })
 })
 
+describe('copyPaidBoxRunLink (a fork keeps its run, D13)', () => {
+  test('copies the link of a linked row and does nothing for an unlinked one', async () => {
+    const id = await newRun('2026-11', [])
+    const [linked, fork, plain, plainFork] = ['a', 'b', 'c', 'd'].map((x) => `${x.repeat(8)}-aaaa-4aaa-8aaa-${x.repeat(12)}`)
+    await pg.exec(`INSERT INTO "report_commentary" ("id","client_id","view_key","body_html","period_start","period_end","created_by","updated_by") VALUES
+      ('${linked}','${CLIENT}','k','<p>x</p>','2026-11-01','2026-11-30','s','s'), ('${fork}','${CLIENT}','k','<p>y</p>','2026-11-01','2026-11-30','s','s'),
+      ('${plain}','${CLIENT}','k','<p>x</p>','2026-11-01','2026-11-30','s','s'), ('${plainFork}','${CLIENT}','k','<p>y</p>','2026-11-01','2026-11-30','s','s');
+      INSERT INTO "social_listening_paid_box_runs" VALUES ('${linked}', '${id}');`)
+    await store.copyPaidBoxRunLink(linked, fork)
+    await store.copyPaidBoxRunLink(plain, plainFork)
+    const rows = (await pg.query<{ commentary_id: string; run_id: string }>('SELECT * FROM "social_listening_paid_box_runs" ORDER BY "commentary_id"')).rows
+    expect(rows).toEqual([{ commentary_id: linked, run_id: id }, { commentary_id: fork, run_id: id }])
+  })
+})
+
 describe('approve and revoke', () => {
   async function readyRun(month: string) {
     const id = await newRun(month, [])

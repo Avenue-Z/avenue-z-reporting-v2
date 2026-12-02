@@ -11,6 +11,8 @@ import { isCommentaryViewKey } from '@/lib/commentary/views'
 import { sanitizeCommentaryHtml } from '@/lib/commentary/sanitize'
 import { validateCommentaryInput, planCommentaryWrite, authorizeRowForClient, guardNotDeleted, canDeleteDraft } from '@/lib/commentary/mutations'
 import type { CommentaryInput, CommentaryStatus } from '@/lib/commentary/types'
+import { randomUUID } from 'node:crypto'
+import { copyPaidBoxRunLinkQuery } from '@/lib/organic-social/paid-sentiment/store'
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -96,7 +98,9 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
     // work into a row nothing will ever render again.
     if (affectedNothing(updated)) return { ok: false, error: 'not found' }
   } else {
-    await db.insert(reportCommentary).values({
+    const id = randomUUID()
+    const insert = db.insert(reportCommentary).values({
+      id,
       clientId: client.id,
       viewKey: input.viewKey,
       bodyHtml,
@@ -106,6 +110,10 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
       createdBy: email!,
       updatedBy: email!,
     })
+    // A fork of an approved entry keeps a Paid Ads Sentiment run link if the old row had one (spec
+    // 2026-12-02-paid-ads-sentiment-design.md, 8.2, D13), in the same transaction. Copies nothing for every other view.
+    if (input.id) await db.batch([insert, copyPaidBoxRunLinkQuery(input.id, id)])
+    else await insert
   }
 
   updateTag('db')
