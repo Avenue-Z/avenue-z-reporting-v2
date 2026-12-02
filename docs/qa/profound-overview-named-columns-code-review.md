@@ -2,11 +2,11 @@
 
 **Feature under review:** PR #__FIX_PR__, `fix(profound): read overview report columns by name, not position`
 
-**Diff range reviewed:** `87782413..47212e41`, one commit on `fix/profound-overview-named-columns`, branched from `dev` at `87782413`. No unrelated code.
+**Diff range reviewed:** `87782413..ccf63c66`, two commits on `fix/profound-overview-named-columns`, branched from `dev` at `87782413`. No unrelated code.
 
 **Origin:** Thomas's review of PR #583 (AEO v2 slice 6, KPI tiles). He fed the real v1 `getProfoundOverview` a response in Profound's real column order and got visibility 350 for a true 18 and position 0.18 for a true 3.5. The column order was confirmed live on 25 Nov 2026 (read-only checks for slices 2, 3 and 5).
 
-**Reviewers:** Paul and Thomas, on PR #__FIX_PR__.
+**Reviewers:** Paul and Thomas, on PR #__FIX_PR__. An independent review of `47212e41` (2 Dec) found it correct and in scope, with one condition (empty answers, §2) and three minors (findings 9 to 11), addressed in `ccf63c66`.
 
 **This document changes no code.**
 
@@ -28,7 +28,7 @@
 
 - `profoundRows` (`report-rows.ts:20`) names each row's columns from the response's own `info.query`. It throws when `info.query` is missing or a row's length differs from it.
 - `namedRows` also refuses a response whose `info.query` lacks a column the request asked for, so a renamed column can never read as 0.
-- On either failure the Overview **rejects** (no numbers rather than wrong ones) and logs `[profound] overview client=<slug> <path> dimensions=<…>: <message>`, with no data values. `cached()` records the failure for health and does not cache it.
+- On either failure the Overview **rejects** (no numbers rather than wrong ones) and logs `[profound] overview client=<slug> <path> dimensions=<…> metrics=<…>: <message>`, column names only, no data values. `cached()` records the failure for health and does not cache it.
 - Cache version `v5 → v6` (`client.ts:628`): v5 entries hold the misread values.
 
 **Where each number comes from, by name.** All windows are as before: current = the page range, prior = the compare window, YTD = 1 Jan to today. Every request carries `pagination.limit: 2000` and no `order_by` (see finding 2).
@@ -54,7 +54,9 @@
 ## §2 Verification method
 
 - **RED first, executed.** With `report-rows.ts` added and `client.ts` still at `87782413`, `npx vitest run lib/profound/overview-named-columns.test.ts`: **5 failed, 3 passed**. The fixture answers every request as Profound does (columns sorted by name, `info.query` set). Failing: brand rankings (old code ranked the client first with visibility 350, position 0.18; the competitor 210 / 0.40), per-model breakdown, tracked prompts, and both "Overview rejects" cases. Passing on the old code, as expected: trend points and domain rows (the shape split already handled those dimensions, and their metrics are already alphabetical) and the `profoundRows` unit case (new code). So those two cases guard against regression, not this bug.
+- **Empty answers, probed live (2 Dec, read-only).** The `model` and `prompt` requests are filtered to the client's brand, so they come back empty whenever `peec_your_brand` does not match a Profound asset name. If Profound left `info.query` off an empty answer, the whole Overview would now reject where before only those two tables were empty. Probe: the `model` request's body plus `filters: [{ field: 'asset_name', operator: 'is', value: 'zz-no-such-brand' }]` returned `data` [] with `info` keys `total_rows, query`, and `info.query` naming `dimensions ["model"]` and the three metrics. So no code change; `ccf63c66` adds a test that an empty answer carrying `info.query` gives empty tables, not a rejection.
 - **GREEN, executed at `47212e41`.** Same file: 8 of 8. `npx vitest run lib/profound components/report-sections/profound-ai components/report-sections/peec-ai`: 43 files / 264 tests passed. `npx tsc --noEmit -p .` clean. `npm run check:rsc` passes. No snapshot changed (no Profound v1 snapshot exists; v1 Peec goldens untouched, no file outside `lib/profound` changed).
+- **At `ccf63c66`:** `npx vitest run lib/profound` 3 files / 44 tests passed (the named-columns file 9 of 9); `npx tsc --noEmit -p .` clean.
 - **One flake seen, not this change.** A first run with `tsc` in parallel timed out `peec-ai/v2/compare.test.ts` "Content Impact treats compareRange none like a missing param" (cold import over the 5 s default) and a technical-audit export case (20 s). Both pass alone and in the clean full run. Slice 6 already gives the Content Impact case its own limit (`905ac6e6`).
 - **Fixture change.** `overview-compare.test.ts` answered `{ info: {}, data: [] }`, which the fixed reader rejects. It now echoes `info.query` sorted by name, as Profound does. Its assertions (the date windows sent) are unchanged and pass on both commits.
 - **Live check, read-only, 2 Dec 2026** (`CACHE_DISABLE=1`, fixed code, `getProfoundOverview('avenue-z', 'last_30_days')`, window 2 Nov to 1 Dec; report POSTs only):
@@ -83,6 +85,9 @@
 | 6 | ● | PLAUSIBLE | `components/report-sections/peec-ai/index.tsx:132`, `:144`, `:171` | The AEO page settles both overviews with `Promise.allSettled` and drops a rejected Profound overview with no log at that site; a Profound-only client then reads "No AEO provider is configured for this client." This PR makes rejection the answer to an unnameable response, so it is more reachable. The `[profound] overview` log and `cached()`'s health record are the signal today. |
 | 7 | ○ | CONFIRMED | `lib/profound/sentiment-normalize.ts:102`, `:126`, `:131-133` | The sentiment reader names metrics from `info.query` but takes dimensions by position, and falls back to an assumed `['negative','occurrences','positive']` when `info.query` is missing. Right today (`model` < `theme` alphabetically, and the fallback is alphabetical), so no wrong number. It also calls `/v1/reports/sentiment`, which returns 422 for dates from 9 Jul 2026 (25 Nov check). Not touched here. |
 | 8 | ○ | CONFIRMED | `lib/profound/report-rows.ts:1`, `lib/profound/client.ts:7` | `report-rows.ts` imports `profoundPost` from `./client`, and `client.ts` now imports `profoundRows` from `./report-rows`: a circular import. Safe (both use the other only at call time; tests and the live run pass), but kept only so the file stays byte-identical to slice 2's. |
+| 9 | ○ | CONFIRMED | `lib/profound/client.ts:447-455` | The failure log named the dimensions but not the metrics, so a "lacks requested column" failure on a metric could not be matched to its request from the log alone. **Fixed in `ccf63c66`:** the log names both (names only). (Independent review) |
+| 10 | ○ | CONFIRMED | `lib/peec/synopsis.ts:120-132` | Raised as: the AI synopsis cache (`v2-glean`, TTL 3600) can serve text written from the misread numbers for up to an hour after deploy. Checked: it cannot, because Next's `unstable_cache` keys every entry on `${fixedKey}-${JSON.stringify(args)}` (`next/dist/server/web/spec-extension/unstable-cache.js:77`), and the args include the overview `data`, which changes with this fix. What is wrong is the comment at `synopsis.ts:120-124`, which says the wrapper keys on the primitive args only. (Independent review) |
+| 11 | ○ | CONFIRMED | `lib/profound/sentiment-normalize.ts:102`, `:131-133` | Same as finding 7, raised independently: the sentiment reader still takes dimensions by position, correct today only because `model` and `model, theme` are already alphabetical. (Independent review) |
 
 ---
 
@@ -102,6 +107,12 @@
 
 **7. Sentiment reader.** *Fix:* read dimensions by name through `profoundRows` when the tab moves to `/v2/reports/sentiment`.
 
+**9. Log names.** Fixed; the test asserts `metrics=visibility_score,share_of_voice,average_position` in the log line.
+
+**10. Synopsis cache.** *Fix:* correct the comment (the key includes `data`, so each distinct overview gets its own synopsis, and a Glean call). No stale-hour risk from this PR.
+
+**11.** See 7.
+
 **8. Circular import.** *Fix:* when slice 2 and this PR are both on `dev`, move `profoundPost` (and its types) to its own module and import it from both.
 
 ---
@@ -116,4 +127,4 @@ Fixes are tracked separately. None are applied here.
 | Correctness | 2, 3, 4 | **2 is the highest value:** with this PR alone, Avenue Z's v1 Profound Overview still has no KPI cards and a rankings table of tail brands, now with the right column in each cell. |
 | Needs a live call first | 5 | One read-only probe. |
 | Decide together | 2 (order vs tracked-asset filter), 6 | |
-| Cleanup | 7, 8 | 8 once slice 2 has landed. |
+| Cleanup | 7, 8, 10, 11 | 8 once slice 2 has landed; 11 with 7. 9 is fixed here. |
