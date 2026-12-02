@@ -10,7 +10,8 @@ import { useExportMode } from '@/components/export/export-mode'
 import { addText, INSIGHTS_LABELS, type CommentaryLabels } from '@/lib/commentary/labels'
 import type { CommentaryCapabilities, CommentaryEntry, CommentaryPeriodHistory } from '@/lib/commentary/types'
 import type { CommentaryViewKey } from '@/lib/commentary/views'
-import { analysisHtmlToText, analysisTextToHtml, editorName, isKeywordAppendix, longParts, splitAtHeadings } from '@/lib/organic-social/social-listening/analysis-text'
+import { analysisHtmlToText, editorName, isKeywordAppendix, isSectionText, longParts, splitAtHeadings } from '@/lib/organic-social/social-listening/analysis-text'
+import { SlRichText } from './rich-text'
 import s from '../design/kit.module.css'
 
 type Props = {
@@ -51,7 +52,8 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   const router = useRouter()
   const exportMode = useExportMode()
   const [editing, setEditing] = useState<null | 'new' | string>(null)
-  const [text, setText] = useState('')
+  // The editor's HTML as it reports it, and whether it is empty (Tiptap's empty HTML is "<p></p>").
+  const [draft, setDraft] = useState({ html: '', empty: true })
   const [error, setError] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [pending, start] = useTransition()
@@ -61,6 +63,10 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   if (exportMode) {
     const shown = entries.find((e) => e.id === clientEntryId) ?? null
     if (!shown) return null
+    // Top conversation themes and Key takeaways print as page text: no box, and no label (the section heading names them).
+    if (isSectionText(viewKey)) {
+      return <div className={`${s.comm} ${s.commClient} ${s.commPlain}`} data-export-block=""><Body html={shown.bodyHtml} columns={false} /></div>
+    }
     return (
       <div className={`${s.comm} ${s.commClient}`} data-export-block="">
         <div className={s.commHead}><span className={s.lbl}>{labels.title}</span></div>
@@ -78,7 +84,8 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   }
   const run = (f: () => Promise<{ ok: boolean; error?: string } | void>) => start(async () => { done((await f()) ?? { ok: true }) })
   const open = (target: 'new' | CommentaryEntry) => {
-    setText(target === 'new' ? '' : analysisHtmlToText(target.bodyHtml))
+    const html = target === 'new' ? '' : target.bodyHtml
+    setDraft({ html, empty: !analysisHtmlToText(html) })
     setError(null)
     // A carried entry belongs to an earlier month: editing it drafts this month's own entry, never changes that row.
     setEditing(target === 'new' || carriedFrom ? 'new' : target.id)
@@ -88,16 +95,16 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     const entry = editing === 'new' ? null : entries.find((e) => e.id === editing) ?? null
     const period = entry ? { start: entry.periodStart, end: entry.periodEnd } : defaultPeriod
     const save = () => {
-      const bodyHtml = analysisTextToHtml(text)
-      if (!bodyHtml) { setError('Write something first, or Cancel.'); return }
+      // Saved as the editor wrote it; the server keeps only the formatting tags (lib/commentary/sanitize.ts).
+      const bodyHtml = draft.html
+      if (draft.empty || !bodyHtml) { setError('Write something first, or Cancel.'); return }
       if (!period) { setError('No reporting month to save this for.'); return }
       run(() => saveCommentary({ ...(entry ? { id: entry.id } : {}), clientSlug, viewKey, bodyHtml, periodStart: period.start, periodEnd: period.end }))
     }
     return (
       <div className={s.comm}>
         <div className={s.commHead}><span className={s.lbl}>{labels.title}</span><span className={s.by}>Editing</span></div>
-        <textarea className={s.editArea} aria-label={`${labels.title} text`} placeholder="What stands out this month and why"
-          value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+        <SlRichText label={`${labels.title} text`} initialHtml={draft.html} onChange={(html, empty) => setDraft({ html, empty })} />
         <div className={s.editRow}>
           <button type="button" className={`${s.tbtn} ${s.primary}`} onClick={save} disabled={pending}>{pending ? 'Saving...' : 'Save'}</button>
           <button type="button" className={s.tbtn} onClick={() => { setEditing(null); setError(null) }} disabled={pending}>Cancel</button>
@@ -107,7 +114,9 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
               Remove analysis
             </button>
           )}
-          <span className={s.hint}>Start a line with # for a heading. Leave a blank line between paragraphs.</span>
+          <span className={s.hint}>{isKeywordAppendix(viewKey)
+            ? 'Use the buttons for bold, a heading and lists. Make "Keywords" and "Source Inclusions" headings to show them side by side.'
+            : 'Use the buttons for bold, a heading and lists.'}</span>
         </div>
         {error && <p role="alert" className={s.statusError}>{error}</p>}
       </div>
@@ -118,8 +127,14 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     return staff ? <button type="button" className={`${s.tbtn} ${s.addAnalysis}`} onClick={() => open('new')}>+ {addText(labels)}</button> : null
   }
 
+  // Top conversation themes and Key takeaways read as page text (Savannah's walkthrough, 2026-12-02): a client sees no
+  // box and no label; staff keep the label and controls in a light dashed outline.
+  const plain = isSectionText(viewKey)
+  if (plain && !staff) {
+    return <div className={`${s.comm} ${s.commClient} ${s.commPlain}`}><Body html={selected.bodyHtml} columns={false} /></div>
+  }
   return (
-    <div className={staff ? s.comm : `${s.comm} ${s.commClient}`}>
+    <div className={staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : `${s.comm} ${s.commClient}`}>
       <div className={s.commHead}>
         <span className={s.lbl}>{labels.title}</span>
         {staff && carriedFrom && <span className={s.by}>{`From ${carriedFrom}. Edit to write this month's.`}</span>}

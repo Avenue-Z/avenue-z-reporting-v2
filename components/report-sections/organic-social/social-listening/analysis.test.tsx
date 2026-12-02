@@ -9,6 +9,13 @@ import type { CommentaryEntry } from '@/lib/commentary/types'
 const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }))
 vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: h.approve, revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
+// The rich editor itself is tested on real Tiptap in rich-text.test.tsx; here a plain stand-in reports what is typed as
+// the HTML, so these tests cover the box: what the editor starts from, what is saved, and the empty check.
+vi.mock('./rich-text', () => ({
+  SlRichText: ({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string, empty: boolean) => void }) => (
+    <textarea aria-label={label} defaultValue={initialHtml} onChange={(e) => onChange(e.target.value, !e.target.value.trim())} />
+  ),
+}))
 
 import { SlAnalysis } from './analysis'
 
@@ -38,10 +45,10 @@ test('empty, for a client: nothing at all', () => {
   expect(container.innerHTML).toBe('')
 })
 
-test('the plain text editor saves the month as commentary HTML, "# " lines as headings', async () => {
+test('the rich editor saves the HTML it writes, for the month', async () => {
   render(box([], STAFF))
   fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '# Theme\nA made-up line.' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '<h3>Theme</h3><p>A made-up line.</p>' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith({
     clientSlug: 'acme', viewKey: 'organic-social:social-listening:b-kpis', bodyHtml: '<h3>Theme</h3><p>A made-up line.</p>',
@@ -61,7 +68,7 @@ test('saving nothing says so and does not call the action', async () => {
 test('editing an entry starts from its text and saves to that entry and its period', async () => {
   render(box([ENTRY], STAFF))
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('# A heading\n\nA made-up note.')
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('<h3>A heading</h3><p>A made-up note.</p>')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', periodStart: '2026-10-01', periodEnd: '2026-10-31' }))
 })
@@ -131,7 +138,7 @@ test("carried, for staff: where it came from, Edit, and no Approve or Revoke", (
 test("carried: Edit drafts this month's own entry, prefilled, never the earlier month's row", async () => {
   render(carried(STAFF))
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('September keywords')
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('<p>September keywords</p>')
   expect(screen.queryByRole('button', { name: 'Remove analysis' })).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith({ clientSlug: 'acme', viewKey: 'organic-social:social-listening:b-keywords', bodyHtml: '<p>September keywords</p>', periodStart: '2026-10-01', periodEnd: '2026-10-31' })
@@ -212,4 +219,61 @@ test('lists of similar length stay one column each', () => {
 test('the PDF gets the same two columns', () => {
   const { container } = render(<ExportModeProvider>{keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT)}</ExportModeProvider>)
   expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
+})
+
+test('the hint says how to format, and on the keyword appendix how to get the two boxes', () => {
+  render(box([], STAFF))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+  expect(screen.getByText('Use the buttons for bold, a heading and lists.')).toBeTruthy()
+  const { getAllByRole } = render(keywordBox('<h3>Keywords</h3><p>a</p>', STAFF))
+  fireEvent.click(getAllByRole('button', { name: 'Edit' })[0])
+  expect(screen.getByText('Use the buttons for bold, a heading and lists. Make "Keywords" and "Source Inclusions" headings to show them side by side.')).toBeTruthy()
+})
+
+// Savannah's walkthrough (2026-12-02): Top conversation themes and Key takeaways should read as part of the page, not a
+// box. For a client and in the PDF they have no border, fill or "Analysis" label (the section heading names them); staff
+// keep the label and controls in a light dashed outline. Every other analysis box is unchanged.
+const SECTIONS = ['b-conv', 'b-takeaways', 'i-conv', 'i-takeaways'] as const
+const sectionBox = (key: string, capabilities: typeof STAFF) => {
+  const entry: CommentaryEntry = { ...ENTRY, viewKey: `organic-social:social-listening:${key}` as CommentaryEntry['viewKey'], status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-02T00:00:00.000Z' }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId="e1" clientEntryId="e1"
+      capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} />
+  )
+}
+
+test('Top conversation themes and Key takeaways, for a client: page text, no box and no label', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(sectionBox(key, CLIENT))
+    const root = container.firstElementChild!
+    expect(root.className).toContain(kit.commPlain)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeNull()
+    expect(container.textContent).toContain('A made-up note.')
+    unmount()
+  }
+})
+
+test('the same in the PDF', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(<ExportModeProvider>{sectionBox(key, STAFF)}</ExportModeProvider>)
+    expect(container.firstElementChild!.className).toContain(kit.commPlain)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeNull()
+    unmount()
+  }
+})
+
+test('for staff they keep the label and Edit, in a light dashed outline', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(sectionBox(key, STAFF))
+    expect(container.firstElementChild!.className).toContain(kit.commPlainStaff)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    unmount()
+  }
+})
+
+test('every other analysis box keeps its box', () => {
+  const { container } = render(box([{ ...ENTRY, status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-02T00:00:00.000Z' }], CLIENT, 'e1'))
+  expect(container.firstElementChild!.className).not.toContain(kit.commPlain)
+  expect(container.querySelector(`.${kit.lbl}`)).toBeTruthy()
 })

@@ -188,6 +188,20 @@
 .commBody ul { margin: 0 0 8px; padding-left: 20px; list-style: disc; }
 .commBody ol { margin: 0 0 8px; padding-left: 20px; list-style: decimal; }
 .commBody a { color: var(--cyan); text-decoration: underline; }
+.commBody strong { font-weight: 800; color: var(--fg); }
+.commBody li { margin: 2px 0; }
+/* Tiptap wraps each list item in a paragraph; inside a list it takes no paragraph gap. */
+.commBody li > p { margin: 0; }
+/* Top conversation themes and Key takeaways read as page text (Savannah's walkthrough, 2026-12-02;
+   social-listening/analysis.tsx): no box for a client or the PDF, a light dashed outline for staff. */
+.commPlain { border: 0; background: none; padding: 0; }
+.commPlain .commBody { margin-top: 0; }
+.commPlainStaff { background: none; border-style: dashed; border-color: rgba(255,255,255,0.16); }
+/* The rich analysis editor (social-listening/rich-text.tsx): a toolbar over a text area drawn like the box's own text. */
+.richEdit { margin-top: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); background: var(--subtle); }
+.richBar { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.richOn { background: rgba(255,255,255,0.16); }
+.richArea { margin-top: 0; max-width: none; min-height: 160px; padding: 10px 12px; outline: none; }
 /* The keyword appendix, one box per heading side by side (Savannah, 2026-12-01; social-listening/analysis.tsx Body). */
 .appendixGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
 .appendixBox { margin-top: 0; max-width: none; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: var(--subtle); padding: 14px 16px; }
