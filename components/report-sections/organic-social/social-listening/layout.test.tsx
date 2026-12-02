@@ -86,11 +86,17 @@ describe('rows', () => {
     expect(item.parentElement!.tagName).toBe('SECTION')
   })
 
-  test('the donuts keep the approved markup inside their cards', async () => {
+  test('the donuts keep the approved markup inside their cards; only industry\'s solo donut is laid out wide', async () => {
+    const want = { brand: 'cardBody donutWrap', industry: 'cardBody donutWrap donutWide' }
     for (const topic of ['brand', 'industry'] as const) {
       const body = cardTitled(await page({ topic }), 'Share of sentiment')!.querySelector('ul')!.parentElement!
-      expect(body.className.replace(/_([A-Za-z][\w-]*)_[0-9a-f]{6}/g, '$1')).toBe('cardBody donutWrap')
+      expect(body.className.replace(/_([A-Za-z][\w-]*)_[0-9a-f]{6}/g, '$1')).toBe(want[topic])
     }
+  })
+
+  test('brand\'s paired donuts are never laid out wide', async () => {
+    const root = await page()
+    expect(Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'donutWide'))).toEqual([])
   })
 })
 
