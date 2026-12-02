@@ -158,7 +158,8 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     const view = resolveExportView(AEO_CLIENT as ExportViewClient, 'organic-social', 'organic-aeo-informed')
     expect(view.pageTitle).toBe(button.props.pageTitle)
     // Named drift: the export gives the tab its own 30 s limit, inside the export's 40 s ready budget; the page keeps its 120 s.
-    expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000 })
+    // The export's own limit, and the client's view of the graph notes (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md 4.5).
+    expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000, exporting: true })
   })
   test(`${routeName}: on the AEO tab the button sends the tab's range and min, for the single export and the bulk one`, async () => {
     getClientBySlug.mockResolvedValue(AEO_CLIENT)

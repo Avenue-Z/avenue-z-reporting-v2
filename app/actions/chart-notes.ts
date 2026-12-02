@@ -15,6 +15,8 @@ import {
 import { checkSlNoteInput, isSlMonthNoteChart, SL_NOTES_CHANNEL, slNoteEarliest, type SlNoteChart } from '@/lib/organic-social/social-listening/notes'
 import { hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
 import { sqlState } from '@/lib/organic-social/social-listening/sql-state'
+import { AEO_NOTES_CHANNEL, checkAeoNoteInput } from '@/lib/organic-social/aeo-tab/notes'
+import { hasAeoInformedTab, parseAeoInformedSetting } from '@/lib/organic-social/aeo-tab/setting'
 import type { NoteChart } from '@/lib/organic-social/annotations'
 import type { DashChannel } from '@/lib/organic-social/metrics'
 
@@ -49,6 +51,8 @@ export async function saveChartNoteAction(input: {
   // A Social Listening note takes its own path before any Organic Social check (plan 2026-11-24, Unit E), so the Organic
   // Social key checks never learn its channel or charts.
   if (input.channel === SL_NOTES_CHANNEL) return saveSlNote(input, v.email!)
+  // An AEO Informed Social note takes its own path too (feedback 2026-12-01), before any Organic Social check.
+  if (input.channel === AEO_NOTES_CHANNEL) return saveAeoNote(input, v.email!)
   const valid = validateNoteInput(input, todayUtc())
   if (!valid.ok) return { ok: false, error: valid.error! }
 
@@ -120,6 +124,42 @@ async function saveSlNote(input: { clientSlug: string; channel: string; chart: s
     }
     // The code from the cause too: Drizzle wraps the driver's error (sql-state.ts).
     console.error(`[social-listening] note save failed ${where} code=${sqlState(e)}`)
+    throw e
+  }
+  updateTag('db')
+  return { ok: true }
+}
+
+const AEO_OFF: Result = { ok: false, error: 'AEO Informed Social is not on for this client.' }
+
+/** An AEO Informed Social note (feedback 2026-12-01; spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.3): its own key check
+ *  (aeo-tab/notes.ts), the client's AEO tab, and notesOn, which approve, revoke and delete check (so a note can always be approved once
+ *  saved); the client's first Peec day (allTimeFrom) as the bound; then the same draft insert or edit as above. A failed write logs the
+ *  client, chart, day and database code, never the text. Not exported: a 'use server' module exports only actions. */
+async function saveAeoNote(input: { clientSlug: string; channel: string; chart: string; day: string; body: string; postIds: number[] }, by: string): Promise<Result> {
+  const valid = checkAeoNoteInput(input, todayUtc())
+  if (!valid.ok) return valid
+  const client = await getClientBySlug(input.clientSlug)
+  if (!client) return { ok: false, error: 'client not found' }
+  if (!hasAeoInformedTab(client)) return AEO_OFF
+  const setting = parseAeoInformedSetting(client.dashSocialConfig?.aeoInformedSocial)
+  if (setting.kind !== 'ok') return AEO_OFF
+  if (!notesOn(client)) return NOT_ON
+  if (input.day < setting.setting.allTimeFrom) return { ok: false, error: "That day is before this client's AEO data starts." }
+
+  // The table's channel and chart columns are text; NoteKey names the Organic Social values only.
+  const key = { clientId: client.id, channel: AEO_NOTES_CHANNEL, chart: input.chart, day: input.day } as unknown as NoteKey
+  const body = input.body.trim()
+  const where = `slug=${input.clientSlug} chart=${input.chart} day=${input.day}`
+  try {
+    const open = await findOpenDraft(key)
+    if (!open || !(await updateDraft(open.id, { body, postIds: [], by }))) await insertDraft({ ...key, body, postIds: [], by })
+  } catch (e) {
+    if (isOpenDraftConflict(e)) {
+      console.warn(`[aeo-informed] note save refused, a draft is already open ${where}`)
+      return { ok: false, error: 'A draft is already open on this day. Reload to see it.' }
+    }
+    console.error(`[aeo-informed] note save failed ${where} code=${sqlState(e)}`)
     throw e
   }
   updateTag('db')
