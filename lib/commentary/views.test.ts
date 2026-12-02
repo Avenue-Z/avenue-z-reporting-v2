@@ -138,7 +138,7 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
   })
   test('the registry gained exactly the chart box keys (26); nothing else starts with the box prefix', async () => {
     const { CHART_BOX_IDS, CHART_BOX_PREFIX } = await import('@/lib/organic-social/chart-boxes')
-    const keys = Object.keys(COMMENTARY_VIEWS)
+    const keys = Object.keys(COMMENTARY_VIEWS).filter((k) => !k.startsWith('organic-social:aeo-informed:chart:')) // the 15 AEO graph boxes: aeo-tab/boxes.test.ts
     const boxKeys = keys.filter((k) => k.startsWith(CHART_BOX_PREFIX))
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
     expect(CHART_BOX_IDS).toHaveLength(26)

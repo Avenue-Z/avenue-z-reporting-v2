@@ -12,3 +12,10 @@ export function isOrganicSocialView(pathname: string, section: string | null): b
 export function carriesRange(lockedMonths: boolean, inOrganic: boolean, targetSection: string): boolean {
   return !lockedMonths || inOrganic === (targetSection === 'organic-social')
 }
+
+/** The comparison a link or bulk page to `targetSection` takes. AEO's No Comparison (`compareRange=none`) stays inside
+ *  AEO (every AEO tab is `section=peec-ai`): every other section reads `compareRange ?? 'previous_period'`, so a carried
+ *  `none` would silently drop its comparison (PR 532 review, finding 1). Any other value is carried unchanged. */
+export function carriedCompareRange(compareRange: string | null, targetSection: string): string | null {
+  return compareRange === 'none' && targetSection !== 'peec-ai' ? null : compareRange
+}

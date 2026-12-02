@@ -33,23 +33,26 @@ export interface ExportViewParams {
   slCols?: readonly SlToggleChart[]
   /** The Social Listening authors table's order (slsort); posts when absent. */
   slSort?: SlAuthorSort
+  /** AEO Overview's `?deltas=` as the page holds it (only `off` means anything). */
+  deltas?: string | null
 }
 
-export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models, aeo, aeoMin, slCols, slSort }: ExportViewParams): ReactElement {
+export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models, aeo, aeoMin, slCols, slSort, deltas }: ExportViewParams): ReactElement {
   switch (view.section) {
     case 'organic-social':
       // Locked months resolve inside OrganicSocialReport from the raw range, as on the page.
       // aeo and aeoMin on the AEO Informed Social tab only, as the report pages pass them (getReportComponent), with the export's own limit:
       // a slow Peec read must print its card rather than leave the export "still loading" (the 40 s ready budget below, as the CRM's 25 s).
-      // The Social Listening tab prints the client's view, brand then industry, whichever pill was open (spec 2026-11-19 R2-5).
+      // The Social Listening tab prints the client's view, brand then industry, whichever pill was open (spec 2026-11-19 R2-5). The AEO tab
+      // prints the client's view of its graph notes too (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md section 4.5).
       return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={view.channel} view={view.view}
-        {...(view.view === 'aeo-informed' ? { aeo: aeo ?? 'month', aeoMin: aeoMin ?? 2, aeoDeadlineMs: AEO_EXPORT_DEADLINE_MS } : {})}
+        {...(view.view === 'aeo-informed' ? { aeo: aeo ?? 'month', aeoMin: aeoMin ?? 2, aeoDeadlineMs: AEO_EXPORT_DEADLINE_MS, exporting: true } : {})}
         {...(view.view === 'social-listening' ? { exporting: true, ...(slCols?.length ? { slCols } : {}), ...(slSort && slSort !== 'posts' ? { slSort } : {}) } : {})} />
     case 'peec-ai':
       if (view.subsectionId === 'pr-influence')    return <PRInfluenceReport clientSlug={clientSlug} dateRange={dateRange} models={models} />
       if (view.subsectionId === 'content-impact')  return <ContentImpactReport audience="client" clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange ?? undefined} models={models} />
       if (view.subsectionId === 'technical-audit') return <TechnicalAuditReport clientSlug={clientSlug} dateRange={dateRange} />
-      return <PeecAIReport audience="client" clientSlug={clientSlug} dateRange={dateRange} models={models} />
+      return <PeecAIReport audience="client" clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} deltas={deltas ?? null} models={models} />
     case 'paid-media':
       if (view.subsectionId === 'meta')        return <MetaAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       if (view.subsectionId === 'linkedin')    return <LinkedInAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />

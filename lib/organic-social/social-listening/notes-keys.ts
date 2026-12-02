@@ -33,8 +33,13 @@ export function slNoteLabel(key: string): string {
 export type SlNoteMark = { at: string; n: number; label: string; text: string }
 /** One noted day or month in the editor's list: its number when approved, its approved text, its draft and ids. */
 export type SlNoteRow = { key: string; label: string; n: number | null; text: string | null; editor?: NoteEditorState }
-/** What the Add annotation form and the buttons need. Editors only. */
-export type SlNoteControls = { clientSlug: string; chart: SlNoteChart; canApprove: boolean; options: { key: string; label: string }[] }
+/** What the Add annotation form and the buttons need. Editors only. `channel` and `unit` let the AEO Informed Social graphs use this panel
+ *  (feedback 2026-12-01): absent, a Social Listening note, by day or month as its chart says, exactly as before. `chart` is a Social
+ *  Listening chart unless `channel` says otherwise. */
+export type SlNoteControls = {
+  clientSlug: string; chart: SlNoteChart | (string & {}); canApprove: boolean; options: { key: string; label: string }[]
+  channel?: string; unit?: 'Day' | 'Month' | 'Week'
+}
 /** One graph's notes: the marks (approved notes, numbered in order) and, for an editor, the list and the controls. With no
  *  approved note there is no mark, and the graph draws exactly as without notes. */
 export type SlChartNotes = { marks: SlNoteMark[]; panel: SlNoteRow[]; controls?: SlNoteControls }

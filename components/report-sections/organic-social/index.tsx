@@ -30,7 +30,7 @@ import { PreviewToggleRow } from './preview-row'
 
 /** The AEO Informed Social tab's own settings, read from the URL by the route (parseAeoRange, parseAeoMin) and its time limit (page 120 s,
  *  export 30 s). Handed to the body on that tab only, so every other tab's body and parts get exactly what they got before. */
-export type AeoViewSettings = { range: AeoRange; min: number; deadlineMs: number }
+export type AeoViewSettings = { range: AeoRange; min: number; deadlineMs: number; /** The PDF export: the client's view of the graph notes. */ exporting?: boolean }
 const AEO_DEFAULTS: AeoViewSettings = { range: 'month', min: 2, deadlineMs: 120_000 }
 
 export function OrganicSocialReport({
@@ -47,8 +47,9 @@ export function OrganicSocialReport({
   aeo?: AeoRange
   aeoMin?: number
   aeoDeadlineMs?: number
-  /** The Social Listening tab only: the open pill (sl=) and whether this render is the PDF export, which prints the client's view,
-   *  brand then industry (spec 2026-11-19 sections 4 and 9). Ignored on every other tab. */
+  /** The Social Listening tab only: the open pill (sl=). `exporting`: whether this render is the PDF export, which prints the client's
+   *  view: on Social Listening, brand, industry, then paid (spec 2026-11-19 sections 4 and 9; spec 2026-12-02-paid-ads-sentiment);
+   *  on the AEO Informed Social tab, the approved graph notes (feedback 2026-12-01). Ignored on every other tab. */
   sl?: SlPill
   exporting?: boolean
   /** Staff's "Preview as client" (slview=client), on every Organic Social tab (the last look fixes, L5). The page passes it
@@ -72,7 +73,7 @@ export function OrganicSocialReport({
     )
   }
   const aeoSettings: AeoViewSettings | undefined = view === 'aeo-informed'
-    ? { range: aeo ?? AEO_DEFAULTS.range, min: aeoMin ?? AEO_DEFAULTS.min, deadlineMs: aeoDeadlineMs ?? AEO_DEFAULTS.deadlineMs }
+    ? { range: aeo ?? AEO_DEFAULTS.range, min: aeoMin ?? AEO_DEFAULTS.min, deadlineMs: aeoDeadlineMs ?? AEO_DEFAULTS.deadlineMs, ...(exporting ? { exporting: true } : {}) }
     : undefined
   // Both boxes (Insights on top, Recommendations at the bottom) are per platform subpage: each channel
   // carries its own content key, while opt-in stays gated on the base 'organic-social' config (configKey)
@@ -127,6 +128,9 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   // other tab: the same three locked-months calls as the parts path below, written out here so that path, Renaissance's, is not touched.
   if (rctx.view === 'aeo-informed') {
     const settings = aeo ?? AEO_DEFAULTS
+    // The viewer for the graph boxes and notes (feedback 2026-12-01), as the parts' boxes get it (pctx below): the real role, no email
+    // under Preview as client. The PDF export prints the client's view and beats preview, as on Social Listening.
+    const aeoExporting = settings.exporting === true
     let aeoClient: unknown
     let aeoReadFailed = false
     try { aeoClient = await getClientBySlug(rctx.clientSlug) } catch { aeoReadFailed = true }
@@ -140,7 +144,8 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
     }
     return (
       <AeoInformedSection clientSlug={rctx.clientSlug} servedRange={aeoLocked?.month?.dateRange ?? rctx.dateRange}
-        aeo={settings.range} aeoMin={settings.min} role={role} deadlineMs={settings.deadlineMs} monthKey={aeoLocked?.month?.key ?? null} />
+        aeo={settings.range} aeoMin={settings.min} role={role} deadlineMs={settings.deadlineMs} monthKey={aeoLocked?.month?.key ?? null}
+        viewer={{ role, email: previewing || aeoExporting ? null : (email ?? null), preview: previewing && !aeoExporting, exporting: aeoExporting }} />
     )
   }
   // The Social Listening tab (spec 2026-11-19 section 4): its own section, no template parts, served the same month as every other tab

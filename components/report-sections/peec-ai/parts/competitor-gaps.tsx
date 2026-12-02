@@ -21,18 +21,21 @@ export async function CompetitorGapsSection({
   modelActive,
   audience,
   trackedPrompts,
+  showDeltas = true,
 }: {
   clientSlug: string | undefined
   dateRange: string | undefined
   modelActive: boolean
   audience: ReportAudience
   trackedPrompts: TrackedPrompt[]
+  /** The AEO Overview v2 Show deltas switch: off hides every Δ and skips the prior fetch (PR 532 review, finding 3). */
+  showDeltas?: boolean
 }) {
   const range = dateRange ?? 'last_30_days'
   // D-10: the rows are fixed to the last 30 days (getUrlCitations' own window), so their
   // citation-share Δ against the previous period is only meaningful on "last 30 days" (D-8),
   // and every Δ is hidden under a model filter (FB-063). The prior fetch is skipped otherwise.
-  const showDelta = !modelActive && range === 'last_30_days'
+  const showDelta = showDeltas && !modelActive && range === 'last_30_days'
   const previous = showDelta ? deriveCompareRange(range, 'previous_period') : null
 
   const [citRes, citPriorRes, covRes] = await Promise.allSettled([
@@ -89,6 +92,7 @@ export const competitorGapsV1: PartImpl<PeecCtx> = {
             modelActive={ctx.modelActive}
             audience={ctx.audience}
             trackedPrompts={(ctx.data as PeecOverview).trackedPrompts}
+            showDeltas={ctx.showDeltas}
           />
         </ReportErrorBoundary>
       </Suspense>
