@@ -55,7 +55,8 @@ export function CitedSourcesTable({ data, showDeltas, modelActive }: { data: Cit
       {
         key: 'page',
         label: 'Page',
-        accessor: (r) => r.title ?? r.url,
+        // Title and URL, so filtering by a domain finds titled rows too (the URL is visible in the cell).
+        accessor: (r) => (r.title ? `${r.title} ${r.url}` : r.url),
         render: (r) => (
           <div className="min-w-0">
             {r.title !== null && <div className="text-white break-words">{r.title}</div>}
@@ -97,12 +98,14 @@ export function CitedSourcesTable({ data, showDeltas, modelActive }: { data: Cit
     ? 'Choose a date range of 92 days or less to see cited pages.'
     : rows.length === 0
       ? 'No cited pages for this period.'
-      : 'No URLs of this type in this period.'
+      : data.totalRows > data.rows.length
+        ? 'No URLs of this type among the rows shown.'
+        : 'No URLs of this type in this period.'
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-text-muted">
-        <span>{data.totalCitations.toLocaleString()} citations</span>
+        {!data.tooLong && <span>{data.totalCitations.toLocaleString()} citations</span>}
         {data.totalRows > data.rows.length && (
           <span>Top {data.rows.length.toLocaleString()} of {data.totalRows.toLocaleString()} URLs</span>
         )}

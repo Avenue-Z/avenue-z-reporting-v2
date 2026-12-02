@@ -55,9 +55,26 @@ test('chips filter rows', () => {
 })
 
 test('a chip with no rows says so', () => {
-  render(ui({ rows: DATA.rows.filter((r) => r.sourceType !== 'competitor') }))
+  render(ui({ rows: DATA.rows.filter((r) => r.sourceType !== 'competitor'), totalRows: 2 }))
   fireEvent.click(screen.getByRole('radio', { name: 'Competitor URLs' }))
   expect(screen.getByText('No URLs of this type in this period.')).toBeTruthy()
+})
+
+// Thomas, #582: with rows truncated, Competitor URLs said none existed while some sat below the cap.
+test('a chip with no rows among truncated rows says among the rows shown', () => {
+  render(ui({ rows: DATA.rows.filter((r) => r.sourceType !== 'competitor'), totalRows: 20625 }))
+  fireEvent.click(screen.getByRole('radio', { name: 'Competitor URLs' }))
+  expect(screen.getByText('No URLs of this type among the rows shown.')).toBeTruthy()
+  expect(screen.queryByText('No URLs of this type in this period.')).toBeNull()
+})
+
+// Thomas, #582: filtering Page by `rival.com` hid the titled row whose URL is https://rival.com/x.
+test('the Page filter matches the URL of a titled row', () => {
+  const { container } = render(ui())
+  fireEvent.click(screen.getByRole('button', { name: 'Filter Page' }))
+  fireEvent.change(screen.getByPlaceholderText('Filter page…'), { target: { value: 'rival.com' } })
+  expect(rows(container)).toHaveLength(1)
+  expect(rows(container)[0].textContent).toContain('Rival page')
 })
 
 test('own row highlighted', () => {
@@ -99,6 +116,8 @@ test('too-long notice', () => {
   const { container } = render(ui({ tooLong: true, rows: [] }))
   expect(screen.getByText('Choose a date range of 92 days or less to see cited pages.')).toBeTruthy()
   expect(container.querySelectorAll('tbody td')).toHaveLength(1)
+  // Nothing was fetched, so no citation total (Thomas, #582: it printed "0 citations").
+  expect(screen.queryByText(/citations$/)).toBeNull()
 })
 
 test('no rows notice', () => {
