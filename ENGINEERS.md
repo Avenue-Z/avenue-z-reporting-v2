@@ -589,7 +589,8 @@ npm run dev
 ```
 INTERNAL_ADMIN    → All clients, all reports, admin actions (e.g. manage connections)
 INTERNAL_ANALYST  → All clients, all reports; read-only on the Reports product + admin actions
-                    (MAY still edit configurable dashboards — see lib/dashboard/permissions.ts)
+                    (MAY still edit configurable dashboards — see lib/dashboard/permissions.ts —
+                    and save a client's AEO Overview KPIs via setAeoKpis, app/actions/aeo-kpis.ts)
 CLIENT_ADMIN      → Own client only: auth hub + all enabled reports
 CLIENT_VIEWER     → Own client only: enabled reports, read-only
 ```
