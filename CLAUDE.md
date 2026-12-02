@@ -902,8 +902,9 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
   November 30 (the coverage line on dev). The coverage panel still warns whenever a month's comments end early.
 - [ ] **October's real ad comment count** (O2) is not on the October deck (its sentence is September's), so November's comments
   change shows "no comparison" until someone supplies it for `scripts/sl-enter-paid-history.ts`.
-- [ ] **The OpenAI organization's credit grant expires 2026-12-18 with no payment method** (O8): no spend limit can be set, and
-  every call fails `openai-billing` after that date. Add payment details and a monthly limit before staging.
+- [x] **RESOLVED (O8): OpenAI billing.** The account runs on my $100 a month of API credit, refreshed every month (2026-12-02).
+  A full month's run cost about $0.40 to $0.70 on dev. A call past the month's credit fails `openai-billing` and the run fails
+  with that code.
 - [ ] **`OPENAI_API_KEY` in Vercel Preview and Production** (O5), the same value as local; **Savannah on `COMMENTARY_APPROVERS`**
   in each environment (O4). That list is app-wide, so she can approve every commentary view.
 - [ ] **Editing a model-drafted themes or examples box flattens its list** (whole-branch review, 13): the box editor
@@ -913,6 +914,10 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
   does not show the run's comment count and cost (section 4); a `CheckFailed` call's tokens are not added to the run's cost.
 - [ ] **Vercel runs cron jobs on production deployments only**, so on staging a run left when a browser closed resumes only when
   staff reopen the page (E16). Production is unaffected.
+- [ ] **Apply migrations in journal order: 0033 (Technical Audit, #534), then 0034 (Paid Ads Sentiment).** Ours was numbered 0033
+  until #534 took that number; its file and `when` are unchanged, so dev (which applied it as 0033) never re-runs it. Drizzle's
+  migrator applies only entries newer than the newest one a database recorded, so never apply 0034 by hand ahead of 0033 on
+  staging or production: 0033 would then be skipped as older. The normal migrate step does them in order.
 - [ ] **Last month's change prefers an approved paid run over the deck's history row** (`store.ts`, `previousFor`). Right
   from the first live month on, since an approved run is what clients saw. So never approve a paid run for a month already
   delivered as a deck (October 2026): enter that deck's figures as history instead, or the next month's change compares against

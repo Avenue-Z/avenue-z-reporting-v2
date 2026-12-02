@@ -53,7 +53,7 @@ client view                   section.tsx paid branch, paid.tsx: approved run an
 
 ## Switching it on (each step on my go)
 
-1. Apply `drizzle/0033_paid_ads_sentiment.sql` (six new tables and the history topic check; nothing else changes).
+1. Apply `drizzle/0034_paid_ads_sentiment.sql` (six new tables and the history topic check; nothing else changes).
 2. Put `OPENAI_API_KEY` (the "Paid Ads Sentiment" OpenAI project's service account key) in the environment.
    `npx tsx --env-file=<env file> scripts/paid-sentiment-check.ts` checks it for free.
 3. Set `paidSheet` on the client: `{ "sheetId": "...", "brandName": "...", "definitions": "senior-care" }`; share the sheet

@@ -353,7 +353,7 @@ export async function finishRun(i: {
 }
 
 /** Whether any client has the Paid Ads Sentiment setting (a socialListening.paidSheet object). Reads only the clients table,
- *  which every database has, so the cron can stop before the job tables on a database without migration 0033 (Paul, #575). */
+ *  which every database has, so the cron can stop before the job tables on a database without migration 0034 (Paul, #575). */
 export async function paidClientExists(): Promise<boolean> {
   const res = await db.execute(sql`SELECT 1 AS "x" FROM "clients"
     WHERE jsonb_typeof("dash_social_config" #> '{socialListening,paidSheet}') = 'object' LIMIT 1`)

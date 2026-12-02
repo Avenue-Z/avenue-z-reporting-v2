@@ -68,7 +68,7 @@ async function getSlMonthRowsImpl(clientId: string, monthsKey: string): Promise<
       authors: socialListeningHistory.authors,
     })
       .from(socialListeningHistory)
-      // Brand and industry rows only: a Paid Ads Sentiment history row (topic 'paid', migration 0033) belongs to the Paid pill,
+      // Brand and industry rows only: a Paid Ads Sentiment history row (topic 'paid', migration 0034) belongs to the Paid pill,
       // and toSlHistory (select.ts) throws on any other topic, which would break both pills.
       .where(and(eq(socialListeningHistory.clientId, clientId), inArray(socialListeningHistory.month, dates), inArray(socialListeningHistory.topic, ['brand', 'industry']))),
     db.select({

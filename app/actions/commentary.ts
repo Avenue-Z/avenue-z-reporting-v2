@@ -112,8 +112,9 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
       updatedBy: email!,
     })
     // A fork of an approved Paid Ads Sentiment box keeps its run link (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2,
-    // D13), in the same transaction. Only those seven views run the copy: every other view does the plain insert, so editing
-    // commentary anywhere else never touches social_listening_paid_box_runs and works on a database without migration 0033
+    // D13), in the same transaction. Only the eight Paid box views run the copy (the seven drafted boxes, and p-data, a
+    // person's box with no run link, whose copy inserts nothing): every other view does the plain insert, so editing
+    // commentary anywhere else never touches social_listening_paid_box_runs and works on a database without migration 0034
     // (Paul, #575 review).
     const paidBox = SL_PAID_BOX_IDS.some((b) => slBoxViewKey(b) === input.viewKey)
     if (input.id && paidBox) await db.batch([insert, copyPaidBoxRunLinkQuery(input.id, id)])

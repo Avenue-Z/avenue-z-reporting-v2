@@ -25,7 +25,7 @@ in code, no LLM.
 
 | # | Decision | Source |
 |---|---|---|
-| D1 | **OpenAI, not Glean.** This is a deliberate exception to the repo rule "Glean Chat API for ALL LLM inference" (`docs/official-feedback/handoff.md:105`, FB-003 at `docs/official-feedback/feedback-log.md:1868`). The other features keep `gleanChat` (`lib/glean.ts:27`). Reason: per-comment labelling of a whole month needs a fixed JSON shape on every answer, and the Glean chat API is too weak for it; `gleanChat` returns free text. | My call, 2026-12-02 |
+| D1 | **OpenAI, not Glean.** This is a deliberate exception to the repo rule "Glean Chat API for ALL LLM inference" (`docs/official-feedback/handoff.md:105`, FB-003 at `docs/official-feedback/feedback-log.md:1868`). The other features keep `gleanChat` (`lib/glean.ts:27`). Reason: per-comment labelling of a whole month needs a fixed JSON shape on every answer, and the Glean chat API is too weak for it; `gleanChat` returns free text. Glean's own API spec agrees (Paul's check in the #575 review, `gleanwork/open-api`, `generated_specs/client_rest.yaml` and `platform.yaml`): neither chat API, `POST /rest/api/v1/chat` or the Platform `POST /api/chat`, has a field for a JSON schema or a response format; the only `output_schema` in the spec is read-only metadata on the Agents API. | My call, 2026-12-02: the OpenAI account and key are mine and I approve the exception; no separate sign-off is needed. Billing: my $100 a month of API credit, refreshed every month (O8). |
 | D2 | **Precompute and approve.** The model runs only when a staff member presses "Generate draft". Nothing it writes reaches a client until a person approves it (section 9). Never generated on a page load. | AI review layer rule |
 | D3 | **Code does every number.** The model labels comments and writes words; counts, shares and changes are arithmetic in our code over the stored labels. | Savannah's prompt counts in code too (stage 4); its change columns differ, see D4 |
 | D4 | **Change vs last month is relative change** (`100 x (now / prev - 1)`), not percentage points. The October deck's three shares and changes only add up to about 100% when read as relative change (checked 2026-12-02, private note). This differs from the Brand pill, which shows points (`lib/organic-social/social-listening/ENGINEERS.md:66`). Savannah's prompt (stage 4) also shows a percentage-point change and one decimal; both are dropped on purpose, because slide 29, the page the client reads, shows only the relative change as a whole percent. | October deck, slide 29 |
@@ -314,7 +314,7 @@ for its new comments. A run has no overall time limit (D18); each worker pass en
 
 ## 8. Storage
 
-### 8.1 `social_listening_paid_runs` (new table, migration 0033)
+### 8.1 `social_listening_paid_runs` (new table, migration 0034; numbered 0033 until the Technical Audit, #534, took that number)
 
 `id`, `client_id`, `month` (the 1st), `status` (`running`, `ready`, `failed`), `approved` (boolean), `approved_by`,
 `approved_at`, `created_by`, `created_at`, `model`, `prompt_version`, `sheet_read_at`, `tabs_read` (text array), `n`,
@@ -346,7 +346,7 @@ record `approved_by` and `approved_at`.
 or a script shows as plain text.
 
 **The run link (D13).** Each drafted row's id is stored with its run in `social_listening_paid_box_runs` (`commentary_id`
-primary key, `run_id`), in migration 0033, written in the same transaction as the drafts. For a client, a paid box's
+primary key, `run_id`), in migration 0034, written in the same transaction as the drafts. For a client, a paid box's
 entries linked to a run other than the month's approved run are dropped first; the client-visible entry (the rule at
 `section.tsx:105`) is then chosen from what is left, so an approved entry from the approved run still shows when a newer
 one from another run exists (E9). Entries linked to no run (a person wrote them) stay. Staff see a line on an entry from
@@ -361,7 +361,7 @@ Editing an approved entry forks a new draft (`lib/commentary/mutations.ts:20`, `
 
 ### 8.4 History rows for months before the tab
 
-`social_listening_history.topic` gains `paid` (migration 0033 widens the check at `lib/db/schema.ts:677`).
+`social_listening_history.topic` gains `paid` (migration 0034 widens the check at `lib/db/schema.ts:677`).
 
 **Brand and Industry must never see a paid row.** `getSlMonth` reads every history row of the months with no topic filter
 (`lib/organic-social/social-listening/store.ts:70-71`), and `toSlHistory` throws on any topic but brand and industry
@@ -393,7 +393,7 @@ list, and for propose, examples and takeaways what the step needs), `output` (js
 `social_listening_paid_comments`: `run_id`, `cid`, `interaction_id`, `comment_at`, `text`, `text_hash`, `cut`,
 `sentiment`, `ambiguous`, `theme`; primary key (`run_id`, `cid`). Written once by `draft`; `sentiment`, `ambiguous` and
 `theme` are filled from the stores by finish. Steps, the shortlist and the labels CSV (8.3) read it; the sheet is never
-read again during a run. Migration 0033 holds these tables with 8.1's.
+read again during a run. Migration 0034 holds these tables with 8.1's.
 
 ## 9. AI-output review (before client delivery)
 
@@ -469,7 +469,7 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 | O5 | `OPENAI_API_KEY` in Vercel (Preview, Production), same value as local | Me |
 | O6 | Settled: `docs/findings/2026-12-02-paid-ads-sentiment-trial.md`, 7.7 | |
 | O7 | Done 2026-12-02: project created with only `gpt-6.2-sol` allowed; service account key made and saved locally; the earlier user key revoked | |
-| O8 | The OpenAI organization runs on a credit grant that expires 2026-12-18 with no payment method, so no spend limit can be set and every call fails `openai-billing` after that date. Add payment details, then a monthly limit, before staging | Thomas |
+| O8 | RESOLVED 2026-12-02: the OpenAI account runs on my $100 a month of API credit, refreshed every month. A full month's run cost about $0.40 to $0.70 on dev; a call past the month's credit fails `openai-billing` and the run fails with that code | Thomas |
 
 ## 14. Tests (written before the code)
 
@@ -523,7 +523,7 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 
 ## 15. Rollout (each step on my go)
 
-1. Dev: migration 0033, the setting on the dev client, a real November run, my look.
+1. Dev: migration 0034 (applied there as 0033, same file and `when`), the setting on the dev client, a real November run, my look.
 2. Paul's review of the PR into `dev`.
 3. Staging: migration, setting, `OPENAI_API_KEY`, Savannah runs November and checks it against her Glean output.
 4. Production after Savannah and Jasmine approve on staging.

@@ -677,7 +677,7 @@ export const socialListeningHistory = pgTable('social_listening_history', {
   authors: jsonb('authors').$type<SlHistoryAuthor[]>(),
 }, (table) => ({
   clientMonthTopicUnique: unique('social_listening_history_client_month_topic_key').on(table.clientId, table.month, table.topic),
-  // 'paid' since 0033: a delivered deck's Paid Ads Sentiment split. Brand and Industry read their own topics only (store.ts getSlMonth).
+  // 'paid' since 0034: a delivered deck's Paid Ads Sentiment split. Brand and Industry read their own topics only (store.ts getSlMonth).
   topicKnown: check('social_listening_history_topic', sql`${table.topic} IN ('brand', 'industry', 'paid')`),
   monthFirst: check('social_listening_history_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))

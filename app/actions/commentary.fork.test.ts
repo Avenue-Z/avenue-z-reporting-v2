@@ -1,7 +1,7 @@
 // @vitest-environment node
 // saveCommentary's fork (Paul, #575 review): editing an approved entry forks a new draft, and only a Paid Ads Sentiment box
 // copies its run link in the same batch. Every other view does the plain insert it did before #575, so editing commentary
-// anywhere else never touches social_listening_paid_box_runs (migration 0033) and cannot fail on a database without it.
+// anywhere else never touches social_listening_paid_box_runs (migration 0034) and cannot fail on a database without it.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
