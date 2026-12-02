@@ -66,8 +66,27 @@ describe('topicMatrix', () => {
     const m = topicMatrix(data, null)
     // Guardian had no prior Gemini cell but the topic had 20 prior answers: prior = 1/20 = 5%, delta 30 - 5.
     expect(at(m, 'A', 'Guardian')?.delta).toBe(25)
-    const only = topicMatrix({ ...data, cellsPrior: [] }, null)
-    expect(at(only, 'A', 'Renaissance')?.delta).toBe(30)
+  })
+  it('a brand with no cell anywhere in the comparison window has no prior: its change is a dash, as in the brand table (+12.9 before)', () => {
+    const d: TopicsPromptsV2 = {
+      you: 'Renaissance',
+      brands: ['Renaissance', 'Newcomer', 'Guardian'],
+      cells: [c('A', 'Renaissance', 'ChatGPT', 20, 70), c('A', 'Newcomer', 'ChatGPT', 9, 70), c('A', 'Guardian', 'ChatGPT', 7, 70)],
+      // Guardian was measured in the comparison window, on topic B only.
+      cellsPrior: [c('A', 'Renaissance', 'ChatGPT', 10, 70), c('B', 'Guardian', 'ChatGPT', 2, 20)],
+      topicAnswers: [t('A', 'ChatGPT', 70)],
+      topicAnswersPrior: [t('A', 'ChatGPT', 70), t('B', 'ChatGPT', 20)],
+      prompts: [],
+    }
+    const m = topicMatrix(d, null)
+    expect(at(m, 'A', 'Newcomer')?.value?.toFixed(1)).toBe('12.9')
+    expect(at(m, 'A', 'Newcomer')?.delta).toBeNull()
+    // Prior cells elsewhere but none on this topic: measured and not mentioned, so prior 0 and a real change.
+    expect(at(m, 'A', 'Guardian')?.delta).toBe(10)
+    // The client too, in both views.
+    const none = topicMatrix({ ...data, cellsPrior: [] }, null)
+    expect(at(none, 'A', 'Renaissance')?.delta).toBeNull()
+    expect(none.byModel.get('A')?.ChatGPT?.delta).toBeNull()
   })
   it('keeps a topic where the client has no cell as a row with client 0', () => {
     const d: TopicsPromptsV2 = { ...data, cells: [...data.cells, c('C', 'Guardian', 'ChatGPT', 3, 6)], topicAnswers: [...data.topicAnswers, t('C', 'ChatGPT', 6)] }
