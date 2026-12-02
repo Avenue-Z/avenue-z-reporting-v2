@@ -67,22 +67,30 @@ export function buildProfoundBrandRows(
   return out.sort((a, b) => b.visibility - a.visibility).map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
+/** One line per tracked asset over every measured day: a day any tracked asset has a row for. Profound returns no row for an
+ *  asset on a day no answer mentioned it, so such a day is 0 for that asset; averaging only the days present would overstate a
+ *  small brand (70% on one day of seven is a 10% week, not 70%). */
 function buildTrend(rows: ProfoundNamedRow[], assets: ProfoundAsset[], you: string | null): BrandTrend[] {
-  const byName = new Map(assets.map((a) => [a.name, a]))
-  const byBrand = new Map<string, DailyPoint[]>()
+  const tracked = new Set(assets.map((a) => a.name))
+  const byBrand = new Map<string, Map<string, number>>()
+  const days = new Set<string>()
   for (const r of rows) {
     const name = r.dims.asset_name
     const date = r.dims.date
-    if (!name || !date || !byName.has(name)) continue
-    const pts = byBrand.get(name) ?? []
-    pts.push({ date: date.slice(0, 10), visibility: (r.metrics.visibility_score ?? 0) * 100 })
-    byBrand.set(name, pts)
+    if (!name || !date || !tracked.has(name)) continue
+    const day = date.slice(0, 10)
+    days.add(day)
+    const values = byBrand.get(name) ?? new Map<string, number>()
+    values.set(day, (r.metrics.visibility_score ?? 0) * 100)
+    byBrand.set(name, values)
   }
-  return Array.from(byBrand.entries()).map(([name, pts]) => ({
-    name,
-    isYou: name === you,
-    points: pts.sort((a, b) => a.date.localeCompare(b.date)),
-  }))
+  const measured = Array.from(days).sort()
+  if (measured.length === 0) return []
+  return assets.map((a) => {
+    const values = byBrand.get(a.name)
+    const points: DailyPoint[] = measured.map((date) => ({ date, visibility: values?.get(date) ?? 0 }))
+    return { name: a.name, isYou: a.name === you, points }
+  })
 }
 
 async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<VisibilityV2> {
