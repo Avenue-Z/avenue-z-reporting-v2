@@ -139,3 +139,10 @@ test('the part wraps the async section in an error boundary around Suspense, pas
   expect(isValidElement(child) && child.type).toBe(TopicMatrixSection)
   expect((child as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(CTX))
 })
+
+test('the part passes the page model filter, Show deltas and comparison through unchanged', () => {
+  const ctx: PeecCtx = { ...CTX, models: ['Gemini'], modelActive: true, showDeltas: false, compare: 'previous_year' }
+  const el = topicMatrixV1.render(ctx, { id: 'topic-matrix', version: 1, label: 'Visibility by topic' }) as ReactElement<{ children: ReactNode }>
+  const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
+  expect((Children.only(suspense.props.children) as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(ctx))
+})
