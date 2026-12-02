@@ -66,8 +66,9 @@ export function ModelGauge({
         className="w-full max-w-[220px]"
       >
         <path d={track} fill="none" stroke="#3a3a3a" strokeWidth={10} strokeLinecap="round" />
+        {/* A butt cap: a round one runs 5 units (about 3 points) past the value and over the competitor tick. */}
         {filled && angle > -90 && (
-          <path d={fill} fill="none" stroke={color} strokeWidth={10} strokeLinecap="round" />
+          <path d={fill} fill="none" stroke={color} strokeWidth={10} strokeLinecap="butt" />
         )}
         {tickIn && tickOut && (
           <line data-tick x1={tickIn.x} y1={tickIn.y} x2={tickOut.x} y2={tickOut.y} stroke="#FFFFFF" strokeWidth={2} />

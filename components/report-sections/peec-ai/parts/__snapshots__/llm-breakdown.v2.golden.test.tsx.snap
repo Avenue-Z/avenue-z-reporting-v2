@@ -56,7 +56,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           d="M 10 60 A 50 50 0 0 1 48.022485197903904 11.45580220906345"
           fill="none"
           stroke="#10A37F"
-          stroke-linecap="round"
+          stroke-linecap="butt"
           stroke-width="10"
         />
         <line
@@ -115,7 +115,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           d="M 10 60 A 50 50 0 0 1 31.89583110739347 18.64597128627191"
           fill="none"
           stroke="#4285F4"
-          stroke-linecap="round"
+          stroke-linecap="butt"
           stroke-width="10"
         />
         <line
@@ -174,7 +174,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           d="M 10 60 A 50 50 0 0 1 110 60"
           fill="none"
           stroke="#34A853"
-          stroke-linecap="round"
+          stroke-linecap="butt"
           stroke-width="10"
         />
         <line

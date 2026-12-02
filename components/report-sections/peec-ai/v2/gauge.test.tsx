@@ -119,3 +119,27 @@ describe('ModelGauge fill arc', () => {
     expect(end.y).toBeCloseTo(60, 6)
   })
 })
+
+// Thomas, PR #589: a round cap runs strokeWidth / 2 past the path's end (5.7 degrees on this 50-radius arc, about 3.2
+// points), so a value just under the competitor average was drawn past its tick. The drawn end is the path end plus the
+// cap's overhang; it must stay before the tick.
+describe('ModelGauge fill end against the competitor tick', () => {
+  const angleOf = (x: number, y: number) => (Math.atan2(x - 60, 60 - y) * 180) / Math.PI
+  test('the fill path has a butt cap; the track may stay round', () => {
+    const paths = render(gauge(metric())).container.querySelectorAll('path')
+    expect(paths[0].getAttribute('stroke-linecap')).toBe('round')
+    expect(paths[1].getAttribute('stroke-linecap')).toBe('butt')
+  })
+  test('1.75 against an average of 3.51 (Renaissance Gemini share of voice) is drawn before the tick', () => {
+    const { container } = render(gauge(metric({ you: 1.75, competitorAvg: 3.51 })))
+    const fill = container.querySelectorAll('path')[1]
+    const [x, y] = fill.getAttribute('d')!.trim().split(/\s+/).slice(-2).map(Number)
+    const width = Number(fill.getAttribute('stroke-width'))
+    const overhang = fill.getAttribute('stroke-linecap') === 'butt' ? 0 : ((width / 2 / 50) * 180) / Math.PI
+    const drawnEnd = angleOf(x, y) + overhang
+    const tick = container.querySelector('[data-tick]')!
+    const tickAngle = angleOf(Number(tick.getAttribute('x1')), Number(tick.getAttribute('y1')))
+    const tickHalfWidth = ((Number(tick.getAttribute('stroke-width')) / 2 / 50) * 180) / Math.PI
+    expect(drawnEnd).toBeLessThan(tickAngle - tickHalfWidth)
+  })
+})
