@@ -141,6 +141,30 @@ describe('getPeecModelsV2', () => {
     expect(res.models[0].usedAsSource.you).toBeNull()
     warn.mockRestore()
   })
+  it('a capped chat_id pull dashes the Used as a source competitor average instead of dropping the brand (Thomas, PR #589)', async () => {
+    // Client 30.0, Guardian 10, MetLife on two domains (at least 60): without the distinct count MetLife is null, and the
+    // mean over Guardian alone would read 10.0, three times below the client.
+    vi.mocked(getPeecRoster).mockResolvedValue([
+      roster[0], roster[1], { id: 'm', name: 'MetLife', isOwn: false, domains: ['metlife.com', 'brighthouse.metlife.com'] },
+    ])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dr = [
+      drow('renaissancebenefits.com', CH, 300, 1000), drow('guardianlife.com', CH, 100, 1000),
+      drow('metlife.com', CH, 600, 1000), drow('brighthouse.metlife.com', CH, 100, 1000),
+    ]
+    const full = new Array(10_000).fill({ domain: 'metlife.com', chat: { id: 'c1' }, model_channel: { id: CH } })
+    post.mockImplementation(async (path, body) => {
+      if ((body as { dimensions?: string[] }).dimensions?.includes('chat_id')) return { data: full } as never
+      return { data: path === '/reports/brands' ? brandRows : dr } as never
+    })
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    const chat = res.models.find((m) => m.model === 'ChatGPT')!
+    expect(chat.usedAsSource.you).toBeCloseTo(30)
+    expect(chat.usedAsSource.competitorAvg).toBeNull()
+    // Visibility and share of voice do not use the pull, so their averages stand.
+    expect(chat.visibility.competitorAvg).toBeCloseTo((30 + 10) / 2)
+    warn.mockRestore()
+  }, 20_000)
   it('makes no chat_id call when one domain appears on two raw models of one bucket', async () => {
     const AO = 'google-ai-overview-scraper'
     const AM = 'google-ai-mode-scraper'

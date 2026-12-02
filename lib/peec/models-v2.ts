@@ -104,6 +104,8 @@ export function buildPeecModels(input: {
   domainRowsPrior: ApiDomainRow[]
   distinct?: DistinctMap
   distinctPrior?: DistinctMap
+  /** The current window's chat_id pull hit its cap: every multi-domain brand is null, so the competitor mean is unknown. */
+  distinctCapped?: boolean
   yourBrand: string
 }): ModelsV2 {
   const { roster, yourBrand } = input
@@ -144,7 +146,9 @@ export function buildPeecModels(input: {
       usedAsSource: metric(
         usedNow?.get(you) ?? null,
         usedPrior.get(model)?.get(you) ?? null,
-        competitorRoster.map((n) => usedNow?.get(n) ?? null),
+        // A capped pull leaves every multi-domain brand null; a mean without them could put the client far above a
+        // field it trails, so the average is a dash instead.
+        input.distinctCapped ? [] : competitorRoster.map((n) => usedNow?.get(n) ?? null),
       ),
     })
   }
@@ -175,7 +179,7 @@ async function windowData(
   window: { start_date: string; end_date: string },
   pid: string,
   clientSlug: string,
-): Promise<{ brandRows: ApiBrandRow[]; domainRows: ApiDomainRow[]; distinct: DistinctMap | undefined }> {
+): Promise<{ brandRows: ApiBrandRow[]; domainRows: ApiDomainRow[]; distinct: DistinctMap | undefined; distinctCapped: boolean }> {
   const [brandsRes, domains] = await Promise.all([
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...window, dimensions: MODEL_DIMS, limit: BRAND_LIMIT }, pid),
     pagedDomains({ ...window, dimensions: MODEL_DIMS }, pid, 'domains', clientSlug),
@@ -193,6 +197,7 @@ async function windowData(
     }
   }
   let distinct: DistinctMap | undefined
+  let distinctCapped = false
   if (byBrand.size > 0) {
     const multi = Array.from(byBrand.entries()).map(([name, d]) => ({ name, domains: Array.from(d) }))
     const values = Array.from(new Set(multi.flatMap((m) => m.domains)))
@@ -200,9 +205,10 @@ async function windowData(
       { ...window, dimensions: ['chat_id', ...MODEL_DIMS], filters: [{ field: 'domain', operator: 'in', values }] },
       pid, 'chat_id', clientSlug,
     )
-    if (!chat.capped) distinct = distinctAnswersByBrandModel(multi, chat.rows)
+    if (chat.capped) distinctCapped = true
+    else distinct = distinctAnswersByBrandModel(multi, chat.rows)
   }
-  return { brandRows, domainRows: rows, distinct }
+  return { brandRows, domainRows: rows, distinct, distinctCapped }
 }
 
 async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<ModelsV2> {
@@ -230,6 +236,7 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
     domainRowsPrior: before.domainRows,
     distinct: now.distinct,
     distinctPrior: before.distinct,
+    distinctCapped: now.distinctCapped,
     yourBrand,
   })
 }
