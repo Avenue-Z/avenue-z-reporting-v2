@@ -194,3 +194,22 @@ test('carried appendix keeps its note and gets the columns', () => {
   expect(screen.getByText("From September 2026. Edit to write this month's.")).toBeTruthy()
   expect(appendixBoxes(container)).toHaveLength(2)
 })
+
+// A much longer box flows into two columns inside itself, so the two boxes balance and fit a PDF page (2026-12-01).
+const listOf = (heading: string, lines: number) => `<h3>${heading}</h3>${Array.from({ length: lines }, (_, i) => `<p>made-up ${i + 1}</p>`).join('')}`
+
+test('a keyword list twice as long as the sources gets two columns inside its box, the sources one', () => {
+  const { container } = render(keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT))
+  const found = appendixBoxes(container)
+  expect(found.map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
+})
+
+test('lists of similar length stay one column each', () => {
+  const { container } = render(keywordBox(listOf('Keywords', 16) + listOf('Source Inclusions', 14), CLIENT))
+  expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([false, false])
+})
+
+test('the PDF gets the same two columns', () => {
+  const { container } = render(<ExportModeProvider>{keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT)}</ExportModeProvider>)
+  expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
+})
