@@ -67,13 +67,17 @@ export function Change({ v, unit, label, invert, neutral, noPrior, zeroDash, one
 /** A tile. `tooltip` draws the shared hover hint beside the title, as KpiCard does (kpi-card.tsx:49); `noChange` drops
  *  the change line, as KpiCard does when there is no delta and no comparison is expected; `noPrior`, `zeroDash` and
  *  `oneDecimal` are passed to `Change`. All absent: the tile is as before. */
-export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal }: {
+export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal, tone }: {
   title: string; value: string; delta: number | null | undefined; unit?: '%' | 'pts'; label: string; sub?: string; invert?: boolean; neutral?: boolean
   tooltip?: string; noPrior?: string; zeroDash?: boolean; noChange?: boolean; oneDecimal?: boolean
+  /** A sentiment dot before the title (the Paid Ads Sentiment tiles). Absent: the tile draws exactly as before. */
+  tone?: 'pos' | 'neu' | 'neg'
 }) {
   return (
     <div className={s.kpi} data-export-block="">
-      {tooltip ? (
+      {tone ? (
+        <div className={s.th}><span className={s.toneDot} data-tone={tone} aria-hidden="true" /><p className={s.t}>{title}</p>{tooltip && <HoverHint text={tooltip} />}</div>
+      ) : tooltip ? (
         <div className={s.th}><p className={s.t}>{title}</p><HoverHint text={tooltip} /></div>
       ) : (
         <p className={s.t}>{title}</p>

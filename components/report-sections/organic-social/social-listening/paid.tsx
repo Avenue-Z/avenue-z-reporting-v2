@@ -20,6 +20,7 @@ import { passResultFor } from '@/lib/organic-social/paid-sentiment/worker'
 import { Kpi } from '../design/charts'
 import { SlSection, StaffNote } from '../design/frames'
 import { SlAnalysis } from './analysis'
+import { PaidCard, PaidCardPanel } from './paid-card'
 import { fmt, vsLabel } from './brand'
 import { PaidRunActions } from './paid-actions'
 import { PaidStatus } from './paid-status'
@@ -55,7 +56,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
     if (clientView && !clientMonthEntry(rows, month, clientMonths)) continue
     boxes[id] = await monthlyCommentary({
       client: client as never, role, email: previewing ? null : (email ?? null), viewKey: slBoxViewKey(id), requestedRange: range, labels: slBoxLabels(id),
-      entries: usable, ...(previewing ? { preview: true } : {}), ...(staffNotes ? { staffNotes } : {}), Panel: SlAnalysis,
+      entries: usable, ...(previewing ? { preview: true } : {}), ...(staffNotes ? { staffNotes } : {}), Panel: id === 'p-data' ? SlAnalysis : PaidCardPanel,
     })
   }
 
@@ -102,7 +103,6 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   const label = vsLabel(month)
   const sentence = shown.firstCommentAt && shown.lastCommentAt
     ? paidSentence(counts.n, shown.firstCommentAt.toISOString(), shown.lastCommentAt.toISOString(), paid.timeZone) : null
-  const col = (title: string, box: ReactNode) => <div><p className={p.colHead}>{title}</p>{box}</div>
   // A client sees a column only with an approved box, and a section only with one column (spec section 5).
   const has = (prefix: string) => ({ pos: !!boxes[`${prefix}-pos` as SlPaidBoxId], neu: !!boxes[`${prefix}-neu` as SlPaidBoxId], neg: !!boxes[`${prefix}-neg` as SlPaidBoxId] })
   const keys = SENT.map(([k]) => k)
@@ -114,12 +114,12 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
       {staff}
       {!clientView && !shown.approved && <StaffNote>This draft isn&apos;t approved yet. Clients see Paid Ads Sentiment only once the numbers are approved.</StaffNote>}
       <p className={s.source}>How audiences respond to {paid.brandName}&apos;s paid social ads, from the comments on active ad campaigns: the overall sentiment, the recurring themes, and the comments behind them.</p>
-      <SlSection title="Performance overview">
+      <SlSection title="Overview">
         <div className={`${s.grid} ${s.g4}`}>
           <Kpi title="Ad comments" value={fmt(tiles.comments.value)} delta={tiles.comments.change} label={label} />
-          <Kpi title="Positive sentiment" value={`${tiles.positive.value}%`} delta={tiles.positive.change} label={label} />
-          <Kpi title="Neutral sentiment" value={`${tiles.neutral.value}%`} delta={tiles.neutral.change} label={label} />
-          <Kpi title="Negative sentiment" value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} invert />
+          <Kpi title="Positive sentiment" value={`${tiles.positive.value}%`} delta={tiles.positive.change} label={label} tone="pos" />
+          <Kpi title="Neutral sentiment" value={`${tiles.neutral.value}%`} delta={tiles.neutral.change} label={label} tone="neu" />
+          <Kpi title="Negative sentiment" value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} invert tone="neg" />
         </div>
         {sentence && <p className={p.small}>{sentence}</p>}
         {boxes['p-data']}
@@ -127,18 +127,18 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
       {themeCols.length > 0 && (
         <SlSection title="Themes">
           <div className={p.g3}>
-            {themeCols.map(([k, name]) => <div key={k}>{col(`${name} themes`, boxes[`p-themes-${k}` as SlPaidBoxId])}</div>)}
+            {themeCols.map(([k, name]) => <PaidCard key={k} tone={k} title={`${name} themes`} kind="themes">{boxes[`p-themes-${k}` as SlPaidBoxId]}</PaidCard>)}
           </div>
         </SlSection>
       )}
       {exampleCols.length > 0 && (
         <SlSection title="Comment examples by sentiment" line="Selected examples that best illustrate the sentiment and themes identified in paid ad feedback.">
           <div className={p.g3}>
-            {exampleCols.map(([k, name]) => <div key={k}>{col(`${name} comments`, boxes[`p-examples-${k}` as SlPaidBoxId])}</div>)}
+            {exampleCols.map(([k, name]) => <PaidCard key={k} tone={k} title={`${name} comments`} kind="quotes">{boxes[`p-examples-${k}` as SlPaidBoxId]}</PaidCard>)}
           </div>
         </SlSection>
       )}
-      {boxes['p-takeaways'] && <SlSection title="Key takeaways">{boxes['p-takeaways']}</SlSection>}
+      {boxes['p-takeaways'] && <SlSection title="Key takeaways"><PaidCard kind="text">{boxes['p-takeaways']}</PaidCard></SlSection>}
     </div>
   )
 }
