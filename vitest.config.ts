@@ -26,6 +26,8 @@ export default defineConfig({
       'lib/peec/scatter-window.test.ts',
       'lib/peec/overview-compare.test.ts',
       'lib/peec/overview-has-prior.test.ts',
+      'lib/peec/roster.test.ts',
+      'lib/peec/fetch-all-rows.test.ts',
       'lib/peec/url-citations.test.ts',
       'lib/peec/owned-hosts.test.ts',
       'lib/peec/coverage-projection.test.ts',

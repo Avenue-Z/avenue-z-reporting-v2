@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('./client', async (orig) => ({
   ...(await orig<typeof import('./client')>()),
@@ -160,5 +160,57 @@ describe('getProfoundVisibilityV2', () => {
     vi.mocked(getProfoundAssets).mockResolvedValue([])
     await expect(getProfoundVisibilityV2('x', 'last_30_days', 'previous_period')).rejects.toThrow('[profound] no tracked assets for x')
     expect(profoundPost).not.toHaveBeenCalled()
+  })
+})
+
+// Test-gap hunt (slice 2): the windows each request is sent with, and that each answer lands in the right column. The default
+// mock above answers every window alike, so a swapped window or an ignored comparison mode passed it.
+describe('getProfoundVisibilityV2 windows', () => {
+  const RANGE = 'custom:2026-10-25,2026-11-23'
+  type Body = { start_date: string; end_date: string; dimensions: string[]; metrics: string[]; date_interval?: string }
+  const sent = () => (vi.mocked(profoundPost).mock.calls as unknown as [string, Body][])
+  const labels = () => sent().map(([path, b]) => `${path} ${[...b.dimensions].sort().join('+')} ${b.start_date}..${b.end_date}`).sort()
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    vi.mocked(profoundPost).mockReset()
+    vi.mocked(getClientBySlug).mockResolvedValue({ profoundCategoryId: 'cat1', peecYourBrand: 'Avenue Z' } as never)
+    vi.mocked(getProfoundAssets).mockResolvedValue(assets)
+    vi.mocked(profoundPost).mockImplementation((async (path: string, body: Body) => {
+      const dims = [...body.dimensions].sort()
+      const metrics = [...body.metrics].sort()
+      const lastYear = body.start_date.startsWith('2025')
+      const answer = (data: { dimensions: string[]; metrics: number[] }[]) => ({ info: { query: { dimensions: dims, metrics } }, data })
+      // Metrics come back in alphabetical order: citation_share, count / share_of_voice, visibility_score / visibility_score.
+      if (path === '/v1/reports/citations') return answer([{ dimensions: ['avenuez.com'], metrics: [lastYear ? 0.01 : 0.03, 5] }])
+      if (dims.includes('date')) {
+        // An untracked brand in the YTD answer must not get a line.
+        return answer([{ dimensions: ['Avenue Z', '2026-01-05'], metrics: [0.2] }, { dimensions: ['Siege Media', '2026-01-05'], metrics: [0.9] }])
+      }
+      return answer([{ dimensions: ['Avenue Z'], metrics: lastYear ? [0.02, 0.1] : [0.04, 0.3] }])
+    }) as never)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('sends current, same-period-last-year and daily year-to-date windows, and reads each into its column', async () => {
+    const res = await getProfoundVisibilityV2('avenue-z', RANGE, 'previous_year')
+    expect(labels()).toEqual([
+      '/v1/reports/citations hostname 2025-10-25..2025-11-23',
+      '/v1/reports/citations hostname 2026-10-25..2026-11-23',
+      '/v1/reports/visibility asset_name 2025-10-25..2025-11-23',
+      '/v1/reports/visibility asset_name 2026-10-25..2026-11-23',
+      '/v1/reports/visibility asset_name+date 2026-01-01..2026-11-30',
+    ])
+    expect(sent().find(([, b]) => b.dimensions.includes('date'))![1].date_interval).toBe('day')
+    const az = res.brands.find((b) => b.name === 'Avenue Z')!
+    expect([az.visibility, az.visibilityPrior, az.sov, az.sovPrior, az.usedAsSource, az.usedAsSourcePrior].map((v) => Math.round(v! * 100) / 100))
+      .toEqual([30, 10, 4, 2, 3, 1])
+    expect(res.trend.map((t) => t.name)).toEqual(['Avenue Z'])
+  })
+
+  it('compares with the previous period when asked', async () => {
+    await getProfoundVisibilityV2('avenue-z', RANGE, 'previous_period')
+    expect(labels().filter((l) => l.endsWith('2026-09-25..2026-10-24'))).toHaveLength(2)
   })
 })

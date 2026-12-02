@@ -17,3 +17,8 @@ test('tables lay out their own rows; short parts are wrapped whole; an unknown p
   expect(['kpi-cards', 'footer', 'overview-synopsis'].map((id) => peecWrapsAsBlock(id, 1))).toEqual([true, true, true])
   expect(peecWrapsAsBlock('not-a-part', 1)).toBe(true)
 })
+
+// Test-gap hunt (slice 2): section 02's chart and table each lay out their own blocks in the PDF.
+test('the v2 visibility chart and brand table lay out their own blocks', () => {
+  expect([peecWrapsAsBlock('visibility-chart', 2), peecWrapsAsBlock('brand-rankings', 2)]).toEqual([false, false])
+})

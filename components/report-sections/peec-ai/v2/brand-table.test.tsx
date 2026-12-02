@@ -133,3 +133,12 @@ test('re-sorting by another column still pins the client when it falls outside t
   expect(trs[10].hasAttribute('data-pinned')).toBe(true)
   expect(trs[10].textContent).toContain('Brand 14')
 })
+
+// Test-gap hunt (slice 2): the first rank outside the page is pinned too (the boundary of the pin rule).
+test('a client ranked 11th is pinned as the 11th row', () => {
+  const { container } = render(ui(rows(11)))
+  const trs = bodyRows(container)
+  expect(trs).toHaveLength(11)
+  expect(trs[10].hasAttribute('data-pinned')).toBe(true)
+  expect(trs[10].textContent).toContain('#11')
+})

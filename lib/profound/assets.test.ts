@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/cache', () => ({ cached: (_v: string, _n: string, fn: unknown) => fn }))
+vi.mock('./client', async (orig) => ({ ...(await orig<typeof import('./client')>()), profoundGet: vi.fn() }))
 
-import { assetDomains, type ProfoundAsset } from './assets'
+import { profoundGet } from './client'
+import { assetDomains, getProfoundAssets, type ProfoundAsset } from './assets'
 
 const asset = (website: string | null, alternateDomains: string[] = []): ProfoundAsset => ({ name: 'A', website, alternateDomains, isOwned: false })
 
@@ -28,5 +30,21 @@ describe('assetDomains', () => {
   })
   it('normalises alternate domains too and drops empty entries', () => {
     expect(assetDomains(asset(null, ['http://Blog.AvenueZ.com/', '  ', 'https://']))).toEqual(['blog.avenuez.com'])
+  })
+})
+
+// Test-gap hunt (slice 2): the assets fetch maps Profound's fields. The owned flag decides "you" when no brand name is set, and
+// alternate domains count toward citation share.
+describe('getProfoundAssets', () => {
+  it('maps every field from the category assets call', async () => {
+    vi.mocked(profoundGet).mockResolvedValue([
+      { id: 'a1', name: 'Avenue Z', website: 'avenuez.com', alternate_domains: ['avenuez.co'], is_owned: true, created_at: '', logo_url: null },
+      { id: 'a2', name: 'iPullRank', website: null, alternate_domains: null, is_owned: false, created_at: '', logo_url: null },
+    ])
+    expect(await getProfoundAssets('cat1')).toEqual([
+      { name: 'Avenue Z', website: 'avenuez.com', alternateDomains: ['avenuez.co'], isOwned: true },
+      { name: 'iPullRank', website: null, alternateDomains: [], isOwned: false },
+    ])
+    expect(profoundGet).toHaveBeenCalledWith('/v1/org/categories/cat1/assets')
   })
 })
