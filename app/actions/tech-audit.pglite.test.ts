@@ -145,6 +145,21 @@ describe('Thomas round 2: the server builds the keys, so no map size or name len
   })
 })
 
+describe('Thomas round 3: one way to hide a row', () => {
+  test('a hidden field sent to setIssueOverride is ignored; setIssueHidden\'s hide survives a key rename', async () => {
+    h.issueMap = new Map([['ahrefs:A', { key: 'k1', name: 'K' }], ['sf:S', { key: 'k1', name: 'K' }]])
+    const id = await snapshot('2026-11-01', [ahrefs('A'), sf('S')])
+    const viaOverride = { clientSlug: 'a-client', snapshotId: id, issueKey: 'k1', hidden: true }
+    expect(await actions.setIssueOverride(viaOverride as never)).toEqual({ ok: false, error: 'nothing to change' })
+    expect(await actions.setIssueOverride({ ...viaOverride, note: 'n' } as never)).toEqual({ ok: true })
+    expect(await count('hidden')).toBe(0)
+    expect(await clientKeys('2026-11-01')).toEqual(['k1'])
+    expect(await hide(id, 'k1')).toEqual({ ok: true })
+    h.issueMap = new Map([['ahrefs:A', { key: 'k2', name: 'K' }], ['sf:S', { key: 'k2', name: 'K' }]])
+    expect(await clientKeys('2026-11-01')).toEqual([])
+  })
+})
+
 describe('round 1 sequences (Thomas findings 1-3) through the new action signatures', () => {
   test('finding 1: Unhide in a month missing one tool clears the hide for every month', async () => {
     h.issueMap = new Map([['ahrefs:A', { key: 'k', name: 'K' }], ['sf:S', { key: 'k', name: 'K' }]])

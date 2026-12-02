@@ -172,12 +172,13 @@ async function findRow(slug: string, snapshotId: string, issueKey: string): Prom
   return { slug: client.slug, clientId: client.id, keys }
 }
 
-/** Hide or annotate one issue row for a brand. `issueKey` is the row's canonical key in snapshot `snapshotId`. `note`:
- *  trimmed, at most 280 characters, empty clears it; omit a field to leave it as it is. Both are written to the row's
- *  `overrideKey` (the override row whose note is in effect). A note save or clear also clears the notes under the row's
- *  other keys in the same write, so clearing the note in effect never brings another one back. */
+/** Annotate one issue row for a brand. `issueKey` is the row's canonical key in snapshot `snapshotId`. `note`: trimmed,
+ *  at most 280 characters, empty clears it. It is written to the row's `overrideKey` (the override row whose note is in
+ *  effect), and the notes under the row's other keys are cleared in the same write, so clearing the note in effect never
+ *  brings another one back. Notes only: hiding goes through setIssueHidden, which writes every key the row may be
+ *  stored under; a `hidden` field sent here is ignored. */
 export async function setIssueOverride(
-  input: { clientSlug: string; snapshotId: string; issueKey: string; hidden?: boolean; note?: string | null },
+  input: { clientSlug: string; snapshotId: string; issueKey: string; note?: string | null },
 ): Promise<Result> {
   const email = await staffEmail()
   if (!email) return FORBIDDEN
@@ -188,25 +189,18 @@ export async function setIssueOverride(
   if (!slug) return fail('invalid client')
   if (!snapshotId) return fail('invalid snapshot')
   if (!issueKey) return fail('invalid issue')
-  const { hidden, note } = input
-  if (hidden !== undefined && typeof hidden !== 'boolean') return fail('invalid hidden value')
+  const { note } = input
   if (note != null && typeof note !== 'string') return fail('invalid note')
-
-  const patch: { hidden?: boolean; note?: string | null } = {}
-  // A `hidden` patch here writes only overrideKey, not the row's other keys; to hide a row use setIssueHidden (the UI does).
-  if (hidden !== undefined) patch.hidden = hidden
-  if (note !== undefined) {
-    const trimmed = note === null ? '' : note.trim()
-    if (trimmed.length > NOTE_MAX) return fail(`The note is longer than ${NOTE_MAX} characters.`)
-    patch.note = trimmed === '' ? null : trimmed
-  }
-  if (Object.keys(patch).length === 0) return fail('nothing to change')
+  if (note === undefined) return fail('nothing to change')
+  const trimmed = note === null ? '' : note.trim()
+  if (trimmed.length > NOTE_MAX) return fail(`The note is longer than ${NOTE_MAX} characters.`)
+  const patch = { note: trimmed === '' ? null : trimmed }
 
   const row = await findRow(slug, snapshotId, issueKey)
   if ('ok' in row) return row
   const { overrideKey, hideKeys } = row.keys
   try {
-    await setOverride(row.clientId, overrideKey, patch, email, 'note' in patch ? hideKeys.filter((k) => k !== overrideKey) : [])
+    await setOverride(row.clientId, overrideKey, patch, email, hideKeys.filter((k) => k !== overrideKey))
   } catch {
     console.error(`[tech-audit] ${row.slug} override failed`)
     return SAVE_FAILED
