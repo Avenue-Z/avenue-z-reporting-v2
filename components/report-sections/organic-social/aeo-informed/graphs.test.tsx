@@ -103,6 +103,17 @@ describe('the fourth graph hidden, the layout, and what sits under each graph', 
     expect(container.querySelector('.recharts-reference-line line')?.getAttribute('stroke-dasharray')).toBe('3 3')
     expect(drawnMarks([{ week: '2026-10-08', label: '1', text: 'a' }, { week: '2026-12-31', label: '2', text: 'b' }], chartRows(pts('citations_linkedin', [1, 2]))).map((m) => m.label)).toEqual(['1'])
   })
+  // Issue #576: per-graph PDF blocks, so a tall stack breaks between graphs, never through one.
+  it('blocks: each graph, with what sits under it, is one PDF block', () => {
+    const { container } = render(<AeoGraphs graphs={all} fourthGraph="instagram" hideFourth blocks below={{ citations_all: <p>under all</p> }} />)
+    const blocks = [...container.querySelectorAll('[data-export-block]')]
+    expect(blocks.map((b) => b.querySelector('h3')?.textContent)).toEqual(graphSpecs('instagram').slice(0, 3).map((g) => g.title))
+    expect(blocks[1].textContent).toContain('under all')
+  })
+  it('no blocks: no graph carries the mark, exactly as before', () => {
+    const { container } = render(<AeoGraphs graphs={all} fourthGraph="instagram" below={{ citations_all: <p>under all</p> }} />)
+    expect(container.querySelectorAll('[data-export-block]')).toHaveLength(0)
+  })
   it('no marks: no reference line at all', () => {
     const { container } = render(<AeoGraphs graphs={all} fourthGraph="instagram" />)
     expect(container.querySelectorAll('.recharts-reference-line')).toHaveLength(0)

@@ -148,13 +148,17 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
       if (notesNode || box) below[id] = <>{notesNode}{box && <ChartBoxCell box={box} />}</>
     }
   }
+  // The PDF (issue #576): stacked graphs, or graphs with notes and boxes under them, are taller than a page (739 px; three kit cards alone
+  // are about 920 px), so each graph is its own unbreakable block and the export breaks between them. Four graphs two across with nothing
+  // under them still fit a page and stay one block, exactly as before.
+  const perGraphBlocks = hideFourth || Object.keys(below).length > 0
   return (
     <div className={kitLook ? `${kit.root} space-y-10` : 'space-y-8'}>
       {glow}
       {controls}
-      <section data-aeo-block="graphs" data-export-block="">
+      <section data-aeo-block="graphs" {...(perGraphBlocks ? {} : { 'data-export-block': '' })}>
         <AeoGraphs graphs={graphPoints} fourthGraph={setting.fourthGraph} {...(hideFourth ? { hideFourth } : {})} {...(kitLook ? { look: 'kit' as const } : {})}
-          {...(Object.keys(below).length ? { below } : {})} {...(Object.keys(marks).length ? { marks } : {})} />
+          {...(Object.keys(below).length ? { below } : {})} {...(Object.keys(marks).length ? { marks } : {})} {...(perGraphBlocks ? { blocks: true } : {})} />
       </section>
       <section data-aeo-block="tiles" data-export-block="">
         <AeoTiles totals={r.totals} previousDays={w.previousDays} {...(kitLook ? { kit: true } : {})} />

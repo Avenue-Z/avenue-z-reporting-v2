@@ -127,18 +127,22 @@ function Graph({ spec, points, look, marks }: { spec: GraphSpec; points: GraphPo
 /**
  * The graphs. `hideFourth` (the client's hideFourthGraph): three graphs, one per row (feedback 2026-12-01: "stack these one by one").
  * `marks`: approved notes per graph. `below`: what sits under each graph (its notes list and analysis box, section.tsx), each graph then
- * a frames item (card, then its node). With none of the three the markup is exactly as before.
+ * a frames item (card, then its node). `blocks`: each graph, with what sits under it, is its own PDF block, so a stack taller than a page
+ * breaks between graphs, never through one (issue #576; section.tsx then drops the section's own block). With none of these the markup is
+ * exactly as before.
  */
-export function AeoGraphs({ graphs, fourthGraph, look, hideFourth, marks, below }: {
+export function AeoGraphs({ graphs, fourthGraph, look, hideFourth, marks, below, blocks }: {
   graphs: GraphPoint[]; fourthGraph: FourthGraph; look?: 'kit'; hideFourth?: boolean
-  marks?: Partial<Record<GraphId, readonly AeoMark[]>>; below?: Partial<Record<GraphId, ReactNode>>
+  marks?: Partial<Record<GraphId, readonly AeoMark[]>>; below?: Partial<Record<GraphId, ReactNode>>; blocks?: boolean
 }) {
   return (
     <div className={hideFourth ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 md:grid-cols-2'}>
       {graphSpecs(fourthGraph, hideFourth).map((spec) => {
         const card = <Graph key={spec.id} spec={spec} points={graphs.filter((p) => p.graphId === spec.id)} {...(look ? { look } : {})} {...(marks?.[spec.id] ? { marks: marks[spec.id] } : {})} />
         const under = below?.[spec.id]
-        return under ? <div key={spec.id} className={f.item}>{card}{under}</div> : card
+        const block = blocks ? { 'data-export-block': '' } : {}
+        if (under) return <div key={spec.id} className={f.item} {...block}>{card}{under}</div>
+        return blocks ? <div key={spec.id} {...block}>{card}</div> : card
       })}
     </div>
   )

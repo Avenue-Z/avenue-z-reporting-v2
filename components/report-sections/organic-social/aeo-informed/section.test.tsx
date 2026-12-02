@@ -143,6 +143,17 @@ describe('hideFourthGraph (feedback 2026-12-01)', () => {
     const key = (a: typeof before) => ({ projectId: a.projectId, window: a.window, asOf: a.asOf, min: a.min, range: a.range, today: a.today, deadlineMs: a.deadlineMs, selector: a.setting.selector, fourthGraph: a.setting.fourthGraph, allTimeFrom: a.setting.allTimeFrom })
     expect(key(after)).toEqual(key(before))
   })
+  // Issue #576 (Paul, #572 review): three stacked graphs are taller than a PDF page (739 px), so one unbreakable section would be split
+  // wherever it fell. Each graph is its own block instead, so the export breaks between graphs.
+  it('in the PDF each stacked graph is its own block, and the graphs section is not one', async () => {
+    getClientBySlug.mockResolvedValue({ ...CLIENT, dashSocialConfig: { ...CLIENT.dashSocialConfig, aeoInformedSocial: { ...CLIENT.dashSocialConfig.aeoInformedSocial, hideFourthGraph: true } } })
+    const { container } = await show()
+    const graphs = container.querySelector('[data-aeo-block="graphs"]') as HTMLElement
+    expect(graphs.hasAttribute('data-export-block')).toBe(false)
+    const blocks = [...graphs.querySelectorAll('[data-export-block]')]
+    expect(blocks).toHaveLength(3)
+    for (const b of blocks) expect(b.querySelectorAll('h3')).toHaveLength(1)
+  })
 })
 
 // Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): an analysis box under each drawn graph, kit months only.
