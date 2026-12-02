@@ -11,7 +11,7 @@ export const KIT_WRAPS: Wraps = {
   'engagement-breakdown': { 2: 1 }, // parts/tiles-kit.tsx
   'follower-graph': { 3: 2 }, // parts/trends-kit.tsx
   'engagement-trend': { 3: 2, 4: 1 }, // parts/trends-kit.tsx
-  'ytd-review': { 5: 2 }, // parts/ytd-kit.tsx
+  'ytd-review': { 5: 2, 6: 4 }, // parts/ytd-kit.tsx
   'top-content': { 4: 3, 5: 2 }, // parts/posts-kit.tsx
   'influencer-posts': { 2: 1 }, // parts/posts-kit.tsx
   'kpi-check-in': { 2: 1 }, // parts/kpi-kit.tsx

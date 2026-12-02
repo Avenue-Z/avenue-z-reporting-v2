@@ -83,10 +83,10 @@ export const domainsRowV1: PartImpl<PeecCtx> = {
   published: true,
   defaultLabel: 'Top Domains',
   render: (ctx) => {
-    const { data, provider, Domains } = ctx
+    const { data, provider, Domains, showDeltas } = ctx
     return (
       <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
-        <Domains domains={data.topDomains} totalCitations={data.totalCitations} />
+        <Domains domains={data.topDomains} totalCitations={data.totalCitations} showDeltas={showDeltas} />
         <div className="flex flex-col gap-5">
           <DomainTypesChart types={data.domainTypes} source={provider} />
           <DomainTypeDefinitions source={provider} />

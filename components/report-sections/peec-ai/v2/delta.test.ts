@@ -34,3 +34,17 @@ test('deltaTone agrees with the rounded places value', () => {
   expect(deltaTone(0.5, 'higher', 'places')).toBe('good')
   expect(deltaTone(-0.49, 'higher', 'places')).toBe('neutral')
 })
+
+// PR 532 review: a half rounds away from zero for either sign, so a loss prints the same size as the equal gain.
+test.each([
+  [0.25, 'pts', '+0.3 pts'], [-0.25, 'pts', '-0.3 pts'],
+  [1.25, 'pct', '+1.3%'], [-1.25, 'pct', '-1.3%'],
+  [2.5, 'places', '↑ 3 places'], [-2.5, 'places', '↓ 3 places'],
+  [0.5, 'places', '↑ 1 place'], [-0.5, 'places', '↓ 1 place'],
+])('formatDelta rounds half away from zero: %j %s = %s', (v, unit, want) => expect(formatDelta(v as number, unit as DeltaUnit)).toBe(want))
+test('deltaTone follows the same symmetric rounding', () => {
+  expect(deltaTone(-0.5, 'higher', 'places')).toBe('bad')
+  expect(deltaTone(0.5, 'higher', 'places')).toBe('good')
+  expect(deltaTone(-0.05, 'higher', 'pts')).toBe('bad')
+  expect(deltaTone(0.05, 'higher', 'pts')).toBe('good')
+})

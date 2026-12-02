@@ -34,6 +34,10 @@
    would match nothing. Live pages never carry .export-theme, so they keep the kit stack above. */
 :global(.export-theme) .root { font-family: var(--font-sans); }
 
+/* Line height `normal`, as the artifact (round 3, Task 6). Not on `.root`: Social Listening and AEO Informed draw on
+   `.root` too and were approved with the app's line height, so only Organic Social's own kit wrappers carry this. */
+.tight { line-height: normal; }
+
 /* Topics and the preview toggle */
 .topics { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; border: 1px solid var(--active); background: none; padding: 6px 14px; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
@@ -102,11 +106,14 @@
 
 /* Horizontal stacked bars */
 .hbars { display: flex; flex-direction: column; gap: 8px; }
-.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: center; }
-.hrow .lab { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hrow { display: grid; grid-template-columns: 170px 1fr; gap: 12px; align-items: start; }
+.hrow .lab { font-size: 13px; font-weight: 600; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrow .lab span { color: var(--muted); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .hbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--subtle); }
 .hbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 800; color: var(--on-seg); min-width: 0; overflow: hidden; }
+/* The bar and the line under it with every segment's number (charts.tsx SegLine, 2026-12-01). */
+.hcell { min-width: 0; }
+.segLine { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
 .key { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; }
 .key span { display: inline-flex; align-items: center; gap: 6px; }
 .key i { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
@@ -139,6 +146,7 @@
 /* Overview cards + table */
 .ov { border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); padding: 16px 20px; min-width: 0; }
 .ov .t { margin: 0; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.ov .th { display: flex; align-items: center; gap: 6px; }
 .ov .who { margin: 8px 0 0; font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
 .ov .net { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
 .ov .val { margin: 8px 0 0; font-size: 14px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
@@ -180,9 +188,19 @@
 .commBody ul { margin: 0 0 8px; padding-left: 20px; list-style: disc; }
 .commBody ol { margin: 0 0 8px; padding-left: 20px; list-style: decimal; }
 .commBody a { color: var(--cyan); text-decoration: underline; }
+/* The keyword appendix, one box per heading side by side (Savannah, 2026-12-01; social-listening/analysis.tsx Body). */
+.appendixGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
+.appendixBox { margin-top: 0; max-width: none; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); background: var(--subtle); padding: 14px 16px; }
+.appendixCols { column-count: 2; column-gap: 24px; }
+.appendixCols h3 { column-span: all; }
+.appendixCols p { break-inside: avoid; overflow-wrap: anywhere; }
+@media (max-width: 720px) { .appendixGrid { grid-template-columns: minmax(0, 1fr); } }
 .tbtn { border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--fg); padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .tbtn:hover { background: rgba(255,255,255,0.1); }
 .tbtn:disabled { opacity: 0.5; cursor: default; }
+/* A note field on a kit graph (round 3, Task 3): the artifact's form field colours and border (its post form inputs and
+   analysis text area). Each field keeps its own size; only these change. */
+.field { border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); background: var(--subtle); color: var(--fg); }
 .primary { background: var(--cyan) !important; border-color: var(--cyan) !important; color: #000 !important; }
 .ghost { border-color: transparent !important; background: none !important; color: var(--muted) !important; }
 .ghost:hover { color: var(--fg) !important; }
@@ -244,4 +262,21 @@
   .g4 { grid-template-columns: 1fr; }
   .hrow { grid-template-columns: 110px 1fr; }
   .mrow, .mhead { grid-template-columns: 100px 1fr 52px 64px; }
+}
+/* The last look fixes, L2 (spec 2026-11-26): an Organic Social kit tab's parts stack with the artifact's 40px section gap
+   (index.html:115, the same as .view above). The wrapper keeps 40px to the Recommendations box after it; the tab's own
+   space-y-8 (32px, zero specificity in Tailwind v4) gives way to this rule. */
+.parts { display: flex; flex-direction: column; gap: 40px; }
+.parts:not(:last-child) { margin-block-end: 40px; }
+/* The last look fixes, L1 (spec 2026-11-26; trial docs/findings/2026-11-26-os-glow-trial.md): the artifact's page glow
+   (index.html:39-43, over its --bg #000000), painted on the page's `main` while a kit tab's marker (GlowMark, frames.tsx)
+   is inside it. Not on body: the shell's opaque bg-black div would cover it. The export page has no `main`, so it can't
+   print. No layering changes. */
+.glowMark { display: none; }
+:global(main):has(.glowMark) {
+  background:
+    radial-gradient(ellipse 60% 40% at 90% 100%, rgba(0,60,60,0.5) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 30% at 80% 100%, rgba(30,0,80,0.4) 0%, transparent 60%),
+    #000000;
+  background-attachment: fixed;
 }

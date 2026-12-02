@@ -53,34 +53,74 @@ a client **only** through that client's `report_section_config['peec-ai']`:
 - `extraParts`: new part ids the template doesn't have (`[{ "id": "...", "version": 1 }]`).
 - `versions`: pin an existing part to a new version (`{ "<part>": 2 }`).
 - `hidden`: part ids removed from the layout.
-- `order`: a priority list, not a partial reorder: the ids it names come first, in its order, and every visible part it
-  leaves out follows in template order (`lib/report-sections/resolve.ts`). So `order` must list **every visible part id, in
-  page order**; a partial list moves the listed parts to the top of the page.
+- `order`: the ids that go first, in this order. It is **not** a final ordering of just the ids
+  listed: `resolveSection` (`lib/report-sections/resolve.ts`) places the listed ids first, then
+  every other id in template order. So list **every id from the top of the page down to the last
+  one that has to move**. `order: ["<new-part-id>"]` alone puts the new part above the synopsis.
 
 Apply it to **staging Neon only** until the account lead approves. The production flip is slice 7
 (spec section 4). Slice 1 added no parts: the compare/deltas
 plumbing is live for every client but only honored on the v2 layout (v1 pages, cache keys and export bodies are unchanged, and the picker only writes `compareRange` when the user changes Compare to).
 
-Slice 2 (02 Visibility vs Competitors) adds `visibility-chart@2` and `brand-rankings@2`. **Read the client's current staging override first and add only these entries**: slices 4 and 6 edit the same JSON in parallel, so never paste over it.
+Staging override shape. `competitor-visibility` and `competitor-gaps` are the removals every v2
+layout makes. Leave `domains-row` (the sources table) in place until slice 4 ships the URL table,
+and hide it in that slice. Add the v1 part each later slice replaces as that slice lands, and list
+its replacement in `extraParts`/`versions`/`order`. Omit `versions`/`extraParts`/`order` until a
+slice adds a part.
 
-Slice 3 (04 Topics & Prompts) adds `topic-matrix@1` and `prompt-performance@1` and replaces `winners-losers`. **Read the current staging override first and add only this slice's entries**: put both new parts in `extraParts` (`version: 1`), add `"winners-losers"` to `hidden`, and in `order` put `topic-matrix` then `prompt-performance` where `winners-losers` stood (after `llm-breakdown`). Slices 4 and 6 edit the same JSON.
-
-Staging override after slice 3 (after slice 2 it was the same without the slice 3 entries). The three `hidden` entries are the removals every v2 layout makes; add the v1 part each
-later slice replaces as that slice lands, list its replacement in `extraParts`/`versions`, and insert its id into `order`
-at its place on the page (`order` always names every visible part):
+Example: a slice adds `<new-part-id>` (v1) to sit right after the KPI cards, and moves
+`kpi-cards` to v2. The new part is the last id that has to move, so `order` lists everything
+above it too:
 
 ```json
 {
   "peec-ai": {
-    "hidden": ["domains-row", "competitor-visibility", "competitor-gaps", "winners-losers"],
-    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
-    "extraParts": [{ "id": "topic-matrix", "version": 1 }, { "id": "prompt-performance", "version": 1 }],
-    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings", "llm-breakdown", "topic-matrix", "prompt-performance", "footer"]
+    "hidden": ["competitor-visibility", "competitor-gaps"],
+    "versions": { "kpi-cards": 2 },
+    "extraParts": [{ "id": "<new-part-id>", "version": 1 }],
+    "order": ["overview-synopsis", "kpi-cards", "<new-part-id>"]
   }
 }
 ```
 
-A new part from a later slice goes in `extraParts` (`[{ "id": "<new-part-id>", "version": 1 }]`) and in `order`.
+That resolves to `overview-synopsis@1 → kpi-cards@2 → <new-part-id>@1 → visibility-chart@1 →
+llm-breakdown@1 → winners-losers@1 → brand-rankings@1 → domains-row@1 → footer@1`. With
+`"order": ["<new-part-id>"]` it would resolve to `<new-part-id>@1 → overview-synopsis@1 → …`.
+
+**Slice 2 (02 Visibility vs Competitors)** adds `visibility-chart@2` and `brand-rankings@2`, and moves the brand table
+directly under the trend chart. **Read the client's current staging override first and add only these entries**: slices
+4 and 6 edit the same JSON in parallel, so never paste over it. `brand-rankings` is the last id that moves, so `order` lists
+every id down to it:
+
+```json
+{
+  "peec-ai": {
+    "hidden": ["competitor-visibility", "competitor-gaps"],
+    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
+    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings"]
+  }
+}
+```
+
+That resolves to `overview-synopsis@1 → kpi-cards@1 → visibility-chart@2 → brand-rankings@2 → llm-breakdown@1 →
+winners-losers@1 → domains-row@1 → footer@1`.
+
+**Slice 3 (04 Topics & Prompts)** adds `topic-matrix@1` and `prompt-performance@1` (new ids, so `extraParts`) and replaces
+`winners-losers`. Add only these entries to the current staging override: both ids in `extraParts`, `"winners-losers"` in
+`hidden`, and the two new ids in `order` right after `llm-breakdown` (new ids not in `order` would land after the footer):
+
+```json
+{
+  "peec-ai": {
+    "hidden": ["competitor-visibility", "competitor-gaps", "winners-losers"],
+    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
+    "extraParts": [{ "id": "topic-matrix", "version": 1 }, { "id": "prompt-performance", "version": 1 }],
+    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings", "llm-breakdown", "topic-matrix", "prompt-performance"]
+  }
+}
+```
+
+That resolves to `… → brand-rankings@2 → llm-breakdown@1 → topic-matrix@1 → prompt-performance@1 → domains-row@1 → footer@1`.
 
 **Two "Citation share" numbers on a Profound client (Avenue Z) until slice 6.** Until slice 6 replaces `kpi-cards@1`, a
 Profound client on the v2 layout sees two different figures with similar names, and they are not expected to agree:
