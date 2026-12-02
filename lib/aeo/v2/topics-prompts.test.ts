@@ -8,7 +8,7 @@ import { getProfoundTopicsPromptsV2 } from '@/lib/profound/topics-prompts-v2'
 import type { TopicsPromptsV2 } from './types'
 import { getTopicsPromptsV2 } from './topics-prompts'
 
-const marked = (you: string): TopicsPromptsV2 => ({ you, cells: [], cellsPrior: [], topicAnswers: [], topicAnswersPrior: [], prompts: [] })
+const marked = (you: string): TopicsPromptsV2 => ({ you, brands: [], cells: [], cellsPrior: [], topicAnswers: [], topicAnswersPrior: [], prompts: [] })
 
 beforeEach(() => {
   vi.mocked(getPeecTopicsPromptsV2).mockReset().mockResolvedValue(marked('peec'))

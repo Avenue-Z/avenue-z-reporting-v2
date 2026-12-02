@@ -73,7 +73,8 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
   const modelsPresent = AEO_MODELS.filter((m) => present.has(m))
   if (you === null) return { topics: [], byBrand: new Map(), byModel: new Map(), modelsPresent }
 
-  const brands = new Set<string>([you])
+  // Every tracked brand gets a column, with or without cells (never mentioned, or not on the selected models).
+  const brands = new Set<string>([you, ...data.brands])
   for (const c of data.cells) if (selected(c.model, models)) brands.add(c.brand)
 
   const byBrand: TopicMatrixData['byBrand'] = new Map()

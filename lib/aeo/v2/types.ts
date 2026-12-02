@@ -49,6 +49,8 @@ export type PromptV2 = {
 export type TopicAnswers = { topic: string; model: AEOModel; answers: number }
 export type TopicsPromptsV2 = {
   you: string | null
+  /** Every tracked brand (Peec roster, Profound assets), whether or not it has a cell: each gets a matrix column. */
+  brands: string[]
   cells: TopicCell[]
   cellsPrior: TopicCell[]
   topicAnswers: TopicAnswers[]

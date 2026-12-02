@@ -94,6 +94,8 @@ export function buildPeecTopicsPrompts(input: {
   yourBrand: string
   /** Peec roster own flags by brand name; only breaks ties or decides when no brand name is configured. */
   ownByName?: ReadonlyMap<string, boolean>
+  /** Every tracked brand's name (the Peec roster). */
+  brands?: string[]
 }): TopicsPromptsV2 {
   const tagNameById = new Map(input.tags.map((t) => [t.id, t.name]))
   const meta = new Map<string, { text: string; topic: string }>()
@@ -117,6 +119,7 @@ export function buildPeecTopicsPrompts(input: {
   }
   return {
     you,
+    brands: input.brands ?? [],
     cells: sumCells(input.rows, topicOf),
     cellsPrior: sumCells(input.rowsPrior, topicOf),
     topicAnswers: sumTopicAnswers(input.rows, topicOf),
@@ -153,12 +156,13 @@ async function getPeecTopicsPromptsV2Impl(clientSlug: string, dateRange: string,
     rowsPrior,
     yourBrand,
     ownByName: new Map(roster.map((b) => [b.name, b.isOwn])),
+    brands: roster.map((b) => b.name),
   })
 }
 
 export const getPeecTopicsPromptsV2 = cached('peec', 'getTopicsPromptsV2', getPeecTopicsPromptsV2Impl, {
-  // v2: the result gained topicAnswers (lib/cache.ts: bump on a shape change).
-  version: 'v2',
+  // v3: the result gained brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
+  version: 'v3',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

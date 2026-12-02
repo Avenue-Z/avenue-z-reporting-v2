@@ -9,6 +9,7 @@ const t = (topic: string, model: TopicAnswers['model'], answers: number): TopicA
 
 const data: TopicsPromptsV2 = {
   you: 'Renaissance',
+  brands: ['Renaissance', 'Guardian', 'Other'],
   cells: [
     c('A', 'Renaissance', 'ChatGPT', 2, 10),
     c('A', 'Renaissance', 'Gemini', 4, 10),
@@ -52,7 +53,7 @@ describe('topicMatrix', () => {
   })
   it('divides a brand mentioned on one model by every selected model answer on the topic (the review probe)', () => {
     const probe: TopicsPromptsV2 = {
-      you: 'You', cells: [c('T', 'Solo', 'ChatGPT', 50, 100)], cellsPrior: [],
+      you: 'You', brands: [], cells: [c('T', 'Solo', 'ChatGPT', 50, 100)], cellsPrior: [],
       topicAnswers: [t('T', 'ChatGPT', 100), t('T', 'Gemini', 100)], topicAnswersPrior: [], prompts: [],
     }
     expect(at(topicMatrix(probe, null), 'T', 'Solo')?.value).toBe(25)
@@ -74,6 +75,13 @@ describe('topicMatrix', () => {
     expect(m.topics).toEqual(['B', 'A', 'C'])
     expect(at(m, 'C', 'Renaissance')?.value).toBe(0)
     expect(m.byModel.get('C')?.ChatGPT?.value).toBe(0)
+  })
+  it('gives every tracked brand a cell, 0 on a topic with answers, though it has no cells (a third asset with no rows)', () => {
+    const m = topicMatrix({ ...data, brands: [...data.brands, 'Quiet Co'] }, null)
+    expect(at(m, 'A', 'Quiet Co')?.value).toBe(0)
+    expect(at(m, 'B', 'Quiet Co')?.value).toBe(0)
+    // Also when the model filter leaves a tracked brand with no cells.
+    expect(at(topicMatrix(data, ['Gemini']), 'B', 'Other')?.value).toBe(0)
   })
   it('always has a client column, even with no client cells', () => {
     const m = topicMatrix({ ...data, cells: data.cells.filter((x) => x.brand !== 'Renaissance') }, null)
@@ -121,6 +129,7 @@ describe('topicMatrix', () => {
   it('aggregates a topic named __proto__ and a brand named constructor', () => {
     const d: TopicsPromptsV2 = {
       you: 'constructor',
+      brands: [],
       cells: [c('__proto__', 'constructor', 'ChatGPT', 3, 4), c('__proto__', 'hasOwnProperty', 'ChatGPT', 1, 4)],
       cellsPrior: [c('__proto__', 'constructor', 'ChatGPT', 1, 4)],
       topicAnswers: [t('__proto__', 'ChatGPT', 4)],

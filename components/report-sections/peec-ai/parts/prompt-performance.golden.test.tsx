@@ -22,7 +22,7 @@ const stat = (mentions: number, answers: number, posSum: number, posCount: numbe
 const p = (id: string, cur: PromptV2['current'], prior: PromptV2['prior']): PromptV2 =>
   ({ id, text: `Prompt ${id}`, topic: 'Pricing', current: cur, prior })
 const DATA: TopicsPromptsV2 = {
-  you: 'Acme Corp', cells: [], cellsPrior: [], topicAnswers: [], topicAnswersPrior: [],
+  you: 'Acme Corp', brands: [], cells: [], cellsPrior: [], topicAnswers: [], topicAnswersPrior: [],
   prompts: [
     p('a', { ChatGPT: stat(6, 10, 6, 6), Gemini: stat(3, 10, 6, 3) }, { ChatGPT: stat(5, 10, 15, 5) }),
     p('b', { ChatGPT: stat(2, 8, 6, 2) }, null),

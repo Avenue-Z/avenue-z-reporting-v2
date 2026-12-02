@@ -71,6 +71,10 @@ describe('buildProfoundTopicsPrompts', () => {
     expect(out.cellsPrior).toHaveLength(1)
     expect(out.you).toBe('Avenue Z')
   })
+  it('lists every tracked asset, with or without rows', () => {
+    const o = buildProfoundTopicsPrompts({ ...base, assets: [...assets, { name: 'Quiet Co', website: 'quiet.co', alternateDomains: [], isOwned: false }] })
+    expect(o.brands).toEqual(['Avenue Z', 'iPullRank', 'Quiet Co'])
+  })
   it('gives a prompt with runs but no you row zero mentions', () => {
     const p1 = out.prompts.find((p) => p.id === 'p1')!
     expect(p1.current.ChatGPT).toEqual({ mentions: 0, answers: 58, posSum: 0, posCount: 0 })

@@ -107,6 +107,10 @@ describe('buildPeecTopicsPrompts', () => {
     expect(o.you).toBeNull()
     expect(o.prompts).toEqual([])
   })
+  it('lists every tracked brand from the roster, with or without rows', () => {
+    const o = buildPeecTopicsPrompts({ prompts, tags, rows, rowsPrior, yourBrand: 'Renaissance', brands: ['Renaissance', 'Guardian', 'Quiet Co'] })
+    expect(o.brands).toEqual(['Renaissance', 'Guardian', 'Quiet Co'])
+  })
   it('drops a prompt with no current rows', () => {
     const o = buildPeecTopicsPrompts({ prompts, tags, rows: rows.slice(0, 2), rowsPrior, yourBrand: 'Renaissance' })
     expect(o.prompts.map((p) => p.id)).toEqual(['P1'])
@@ -137,6 +141,7 @@ describe('getPeecTopicsPromptsV2', () => {
   it('pages both windows by prompt, model channel and model with the large caps', async () => {
     const out = await getPeecTopicsPromptsV2('renaissance', 'last_30_days', 'previous_period')
     expect(out.you).toBe('Renaissance')
+    expect(out.brands).toEqual(['Renaissance'])
     const calls = vi.mocked(fetchAllRows).mock.calls
     expect(calls).toHaveLength(2)
     expect(calls[0][0]).toMatchObject({ dimensions: ['prompt_id', 'model_channel_id', 'model_id'] })
