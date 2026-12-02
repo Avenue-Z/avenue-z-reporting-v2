@@ -333,7 +333,7 @@ Fix range `b012c53c..93a3b34b` on `feat/aeo-v2-slice2-visibility`. `origin/dev` 
 | 14 | `490ae8a4` | `usedForWindow` pages `/reports/domains` like the `chat_id` loop: `offset` steps of 10,000, at most 5 pages. At the cap it warns `[peec] domains report hit 50000 rows for <slug>; …`, and a brand with no row in what was read gets `null` (`–`), not 0. |
 | 1 | `93a3b34b` | Profound's `buildTrend` gives every tracked asset a point on each measured day (a day any tracked asset has a row for), 0 where it has none; a day with no rows at all stays a gap. Test: one 70% day in a week of seven reads 10%, not 70%. Applied without the read-only call §4 asked for first: if Profound already returns zero rows, the fill changes nothing. |
 
-**Verification at `93a3b34b`:** MAKE_CHECK_S2
+**Verification at `93a3b34b`:** `make check` exits 0 (typecheck, 573 files / 7374 tests, check:rsc, `next build`), run in a real checkout on 2 Dec 2026.
 
 **Still open, not fixed:**
 - Declined: none. Thomas's four findings and the record's finding 1 are fixed.
