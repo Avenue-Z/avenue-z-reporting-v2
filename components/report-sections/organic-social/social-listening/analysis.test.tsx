@@ -28,6 +28,49 @@ const box = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntry
 
 beforeEach(() => { vi.clearAllMocks() })
 
+const bare = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntryId: string | null = null) => (
+  <SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={entries} initialId={entries[0]?.id ?? null}
+    clientEntryId={clientEntryId} capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS}
+    defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} bare />
+)
+
+test('bare (a paid sentiment card holds it): a client sees only the text, no label and no frame', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  const { container } = render(bare([approved], CLIENT, approved.id))
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.querySelector(`.${kit.commBody}`)?.textContent).toBe('A headingA made-up note.')
+})
+
+test('bare, for staff: no label and no frame, but who wrote it, its state and Edit stay', () => {
+  const { container } = render(bare([ENTRY], APPROVER))
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.firstElementChild?.className).toContain(kit.commBare)
+  expect(screen.getByText('Draft')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
+})
+
+test('bare, read-only with a note (staff preview of a month not open yet): the text and the note, no controls', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  render(<SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={[approved]} initialId={approved.id}
+    clientEntryId={null} capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }}
+    entryNotes={{ [approved.id]: 'Approved, clients see this from Dec 14' }} bare />)
+  expect(screen.getByText('A made-up note.')).toBeTruthy()
+  expect(screen.getByText('Approved, clients see this from Dec 14')).toBeTruthy()
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+test('bare in the PDF: the client entry\'s text only', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  const { container } = render(<ExportModeProvider>{bare([approved], APPROVER, approved.id)}</ExportModeProvider>)
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.querySelector(`.${kit.commBody}`)?.textContent).toBe('A headingA made-up note.')
+})
+
 test('empty, for staff: only the dashed "+ Add analysis" button', () => {
   render(box([], STAFF))
   expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['+ Add analysis'])

@@ -1,0 +1,63 @@
+// lib/organic-social/paid-sentiment/comments.ts
+// Which comments a month holds, in what order, and each one's fingerprint (spec 2026-12-02-paid-ads-sentiment-design.md,
+// D5 to D7, 3.2, 7). Pure: the same rows always give the same comments, cids and hashes.
+import { createHash } from 'node:crypto'
+import type { PaidComment, PaidRow } from './types'
+
+export const REQUIRED_HEADERS = ['What they said', 'comment_at', 'is_ad_comment', 'interaction_id'] as const
+/** Text longer than this is cut when sent to the model, and the comment is never an example (spec 7). */
+export const MAX_TEXT = 2000
+
+const ISO_Z = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/
+const cell = (row: unknown, i: number) => String((Array.isArray(row) ? row[i] : '') ?? '').trim()
+
+/** A tab's rows by header name in row 1 (never by column letter), or the first required header it lacks. A row without an
+ *  interaction id is counted as bad and dropped. Text and time are not judged here (selectMonth does). */
+export function parsePaidTab(grid: unknown[][]): { rows: PaidRow[]; bad: number } | { missing: string } {
+  const header = (grid[0] ?? []).map((h) => String(h ?? '').trim())
+  const at: Record<string, number> = {}
+  for (const h of REQUIRED_HEADERS) {
+    const i = header.indexOf(h)
+    if (i < 0) return { missing: h }
+    at[h] = i
+  }
+  const rows: PaidRow[] = []
+  let bad = 0
+  for (const row of grid.slice(1)) {
+    const interactionId = cell(row, at.interaction_id)
+    if (!interactionId) { bad++; continue }
+    rows.push({ interactionId, commentAt: cell(row, at.comment_at), text: cell(row, at['What they said']), isAd: cell(row, at.is_ad_comment) === 'Yes' })
+  }
+  return { rows, bad }
+}
+
+/** SHA-256 hex of the trimmed, NFC-normalised text: the same words always give the same hash (D17). */
+export function textHash(text: string): string {
+  return createHash('sha256').update(text.trim().normalize('NFC'), 'utf8').digest('hex')
+}
+
+function monthIn(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).format(new Date(iso)).slice(0, 7)
+}
+
+/** The month's comments (D5 ad comments with text, D6 the month in `timeZone`, D7 the first row per id), ordered by time
+ *  then id by code unit, numbered from 1. A time that is not ISO 8601 with Z is a bad row. */
+export function selectMonth(rows: PaidRow[], month: string, timeZone: string): { comments: PaidComment[]; bad: number; firstAt: string | null; lastAt: string | null } {
+  const seen = new Set<string>()
+  const kept: Omit<PaidComment, 'cid'>[] = []
+  let bad = 0
+  for (const r of rows) {
+    if (seen.has(r.interactionId)) continue
+    seen.add(r.interactionId)
+    if (!r.isAd) continue
+    const text = r.text.trim()
+    if (!text) continue
+    if (!ISO_Z.test(r.commentAt) || Number.isNaN(Date.parse(r.commentAt))) { bad++; continue }
+    if (monthIn(r.commentAt, timeZone) !== month) continue
+    kept.push({ interactionId: r.interactionId, commentAt: r.commentAt, text, textHash: textHash(text), cut: text.length > MAX_TEXT })
+  }
+  // ISO 8601 UTC text sorts as time; ids compare by code unit, never by locale.
+  kept.sort((a, b) => (a.commentAt < b.commentAt ? -1 : a.commentAt > b.commentAt ? 1 : a.interactionId < b.interactionId ? -1 : a.interactionId > b.interactionId ? 1 : 0))
+  const comments = kept.map((c, i) => ({ cid: i + 1, ...c }))
+  return { comments, bad, firstAt: comments[0]?.commentAt ?? null, lastAt: comments.at(-1)?.commentAt ?? null }
+}

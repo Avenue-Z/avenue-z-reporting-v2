@@ -9,6 +9,8 @@ import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { AEO_TAB_ID } from '@/lib/organic-social/aeo-tab/setting'
 import { SOCIAL_LISTENING_TAB_ID } from '@/lib/organic-social/social-listening/setting'
 
+const TECH_AUDIT_TAB_ID = 'technical-audit'
+
 /** One page's request body, before the button adds the requester's timezone. */
 export type PageRequest = Omit<ExportRequest, 'tz'>
 
@@ -32,6 +34,8 @@ export interface BulkRanges {
   aeoTrend?: string
   aeoMatrix?: 'platforms' | 'all'
   aeoGauge?: 'sov' | 'source'
+  /** The Technical Audit tab's snapshot, set only when the export starts from that tab. */
+  snapshot?: string
   /** The Social Listening tab's charts set to columns (slcols), set only when the export starts from that tab with a chart on its columns. */
   slCols?: string
   /** The Social Listening authors table's order (slsort), set only when the export starts from that tab sorted by reach or engagement. */
@@ -61,6 +65,8 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     ...(aeoOverview && r.aeoTrend ? { aeoTrend: r.aeoTrend } : {}),
     ...(aeoOverview && r.aeoMatrix ? { aeoMatrix: r.aeoMatrix } : {}),
     ...(aeoOverview && r.aeoGauge ? { aeoGauge: r.aeoGauge } : {}),
+    // Only the Technical Audit page takes the snapshot it was started from.
+    ...(page.subsection === TECH_AUDIT_TAB_ID && r.snapshot ? { snapshot: r.snapshot } : {}),
     // Only the Social Listening page takes the charts set to columns the export was started with.
     ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slCols ? { slCols: r.slCols } : {}),
     ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slSort ? { slSort: r.slSort } : {}),
