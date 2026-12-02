@@ -300,7 +300,9 @@ for its new comments. A run has no overall time limit (D18); each worker pass en
 - **Project:** a dedicated OpenAI project, "Paid Ads Sentiment", with a hard monthly budget and, where OpenAI's project
   settings allow it, access to `PAID_MODEL` only. A spent budget answers 429 `project_spend_limit_exceeded`, which 7.6
   never retries.
-- **Key:** one key of that project with restricted permissions (model calls and reading the model list only). It lives in
+- **Key:** one service account key of that project (`orgsoc-paidads-sentiment`, no expiry, created 2026-12-02). A service
+  account key takes the project's permissions; the project's model allowlist is what limits it (a blocked model answers 403
+  `model_not_found`, checked 2026-12-02). It lives in
   `OPENAI_API_KEY`: server only, never in a client bundle, never logged (a log may show a prefix and the length). The same
   value is in local `.env.local` and Vercel Preview and Production (O5); `.env.example` names it with no value.
 - **Preflight in `draft`:** before the run is stored, one `GET /v1/models/<PAID_MODEL>` with the key (5 s timeout). 401
@@ -466,7 +468,7 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 | O4 | Savannah on `COMMENTARY_APPROVERS` in dev, staging, production | Me, on my go per environment |
 | O5 | `OPENAI_API_KEY` in Vercel (Preview, Production), same value as local | Me |
 | O6 | Settled: `docs/findings/2026-12-02-paid-ads-sentiment-trial.md`, 7.7 | |
-| O7 | The OpenAI project (7.8) is created, with only `gpt-6.2-sol` allowed (2026-12-02). The key (a service account key, restricted) is mine to create | Thomas |
+| O7 | Done 2026-12-02: project created with only `gpt-6.2-sol` allowed; service account key made and saved locally; the earlier user key revoked | |
 | O8 | The OpenAI organization runs on a credit grant that expires 2026-12-18 with no payment method, so no spend limit can be set and every call fails `openai-billing` after that date. Add payment details, then a monthly limit, before staging | Thomas |
 
 ## 14. Tests (written before the code)
