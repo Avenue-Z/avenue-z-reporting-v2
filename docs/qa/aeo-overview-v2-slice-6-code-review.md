@@ -11,7 +11,7 @@
 
 **Design and plan:** spec `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (sections 5.3, 5.4, 6 "01 · Snapshot KPIs", 7, 10). Plan `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-6-kpis.md`, which is in this diff.
 
-**Reviewers:** Paul and Thomas, on GitHub. This record was written before their review, from the build's own task reviews and the whole-branch review.
+**Reviewers:** Paul and Thomas, on GitHub. The first version of this record was written before their review, from the build's own task reviews and the whole-branch review. Thomas reviewed PR #583 (at `dbb37f5c`, `f8976c1b..dbb37f5c`) and this record on 2 Dec 2026; his corrections are folded in below (finding 7 and the §1 model-filter line, corrected; findings 13–17 new) and §6 lists the fixes.
 
 **This document changes no code.**
 
@@ -66,7 +66,7 @@ Slice 6 adds section 01 of the v2 Overview: a strip of up to five KPI tiles, cho
 
 No prior gives `–`, never `0`: zero prior sessions, zero prior leads, and a failed prior window all give `–`. Exception: see finding 1.
 
-- **Model filter.** Every Δ is hidden. Rank and sentiment show `--` with "Not available with a model filter". The GA4 tiles count only that model's referrers, and visibility, SoV and used-as-source use the per-model rows.
+- **Model filter.** Every Δ is hidden: no change line is printed on any tile (since `54799434`; at `905ac6e6` each tile still printed "– vs previous period", finding 13). Rank and sentiment show `--` with "Not available with a model filter", unless no brand was identified, in which case they stay "Brand not identified" (finding 16). The GA4 tiles count only that model's referrers, and visibility, SoV and used-as-source use the per-model rows.
 - **Profound prompt scope** (spec 7) needs no filter:
   - the visibility report covers only Visibility-type prompts, and rejects a prompt-type filter with 422;
   - the v2 sentiment report covers only Sentiment-type prompts.
@@ -156,12 +156,17 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
 | 4 | ○ | CONFIRMED | `lib/cache.ts:117`, via `ga4Query` | The GA4 KPI queries go through `ga4Query`, which is health-critical by default, so a GA4 failure flags the AEO page even though only the GA4 tiles go blank. v1's AI Referral query behaves the same way. |
 | 5 | ● | CONFIRMED | `components/report-sections/peec-ai/index.tsx:172`, `:175` | Pre-existing, v1. The AI Referral Traffic query (`limit: 150`) drops AI sources when a window has more than 150 sources (Renaissance's prior 30 days: 596 sources, 99 AI sessions shown, 104 real). v2 tiles use `AI_SOURCE_FILTER` and are not affected. Filed separately. |
 | 6 | ● | CONFIRMED | `lib/profound/sentiment.ts:93`, `:167`, `:171` | Pre-existing, Sentiment tab. It still calls `/v1/reports/sentiment`, which returns 422 for dates on or after 9 Jul 2026, and it falls back to the environment's brand and category when a client row lacks them. Slice 6 uses neither. |
-| 7 | ○ | CONFIRMED | `lib/profound/client.ts` (Track A) | Pre-existing. The v1 Profound overview reads metrics by position, though Profound returns them in alphabetical order, and its brand rankings return 0 of Avenue Z's 4 tracked brands. So Profound visibility, SoV and rank tiles read "Brand not identified", which staff see and clients don't, until Track A's Profound data lands. |
+| 7 | ● **Major** | CONFIRMED | `lib/profound/client.ts:254-570` | Pre-existing on `dev`. The v1 `getProfoundOverview`, which the Profound tiles read, takes report columns by position, but Profound returns dimensions and metrics in alphabetical order. Fed that order, it reports visibility **350** for a true 18 and position 0.18 for a true 3.5; share of voice is right only because it sits in the middle. So a Profound client whose brand is in the response sees wrong numbers, not only "Brand not identified". (Corrected by Thomas: slice 2 does **not** fix this reader; it adds a separate v2 fetcher.) |
 | 8 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/compare.test.ts:24`, `report-compare.test.tsx` | Under heavy machine load (load average above 130) a cold dynamic import can take longer than the 5 s test limit. `905ac6e6` gives `compare.test.ts`'s Content Impact case a 60 s limit. `report-compare.test.tsx` keeps slice 1's one import per layout in `beforeAll` (90 s limit), now with a third layout for the KPI strip. |
 | 9 | ○ | PLAUSIBLE | `components/report-sections/peec-ai/v2/kpi-tile.tsx:25`, `:33` | At five tiles, a tile has about 118 px of text width at a 1440 px window. Footers now wrap to two lines (`line-clamp-2`, full text on hover) and the value can wrap, but nobody has looked at it in a browser yet. |
 | 10 | ○ | CONFIRMED | `components/report-sections/peec-ai/index.tsx:146` | `readSavedKpis` runs for v1 clients too. It changes nothing, but a v1 client with a malformed `kpis` value logs a warning. |
 | 11 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-editor.tsx` | Cancel stays clickable while a save is pending; if the save succeeds the panel closes anyway. Harmless. |
 | 12 | ○ | CONFIRMED | `components/report-sections/peec-ai/parts/kpi-cards.v2.tsx` | v1's tiles had a definition tooltip each; v2's tiles have none (the plan gave no copy). A product question for Tina. |
+| 13 | ● **Major** | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-tile.tsx:25` | Under a model filter every delta is null, but each tile still printed a change line: a dash, "vs previous period", and the tooltip "No comparison data", which is not the reason. The tests only asserted `delta === null`. (Thomas) |
+| 14 | ● Medium | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-values.ts:72`, `lib/peec/client.ts:294` | The Peec aggregate returns sentiment 0 when nothing was scored (`sentSum / sentCount` with no count), and `peecSentimentScore(0)` is 50, so the tile printed a neutral "50" with state `ok`; an unscored prior invented a change. Whether Peec returns such rows is not verified. (Thomas) |
+| 15 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-values.ts:59` | The rank value printed the positional `you.rank` while the change used the tie-aware rule: tied at 30 with one other brand, the tile read `#2 of 2` and up 1 place. (Thomas) |
+| 16 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/kpi-values.ts:151` | Under a model filter, rank and sentiment were forced to `ok` even with no identified brand, so they showed to clients while visibility was hidden. (Thomas) |
+| 17 | ○ | PLAUSIBLE | `app/actions/aeo-kpis.ts:33` | The save wrote back the whole `reportSectionConfig`, built from `getClientBySlug`, cached for up to 300 s and not busted by a SQL edit (which `MAINTAINING.md` tells people to make), so a save could undo that edit; two saves at once could lose one. From reading, not run. (Thomas) |
 
 ---
 
@@ -171,7 +176,7 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
 - *Mechanism:* `aggToMetrics` reuses the current period when a brand has no prior rows (`lib/peec/client.ts:474`), so every delta is exactly 0. `retrievedDelta` is 0 when the domain is absent from the prior window (`:501`). The tile can't tell "unchanged" from "no prior".
 - *Fix:* slice 2 (Track A, commit `3613749e`) adds an optional `hasPrior` on `BrandRanking` and `TopDomain`, for Peec and Profound, false when there is no prior row. Once slice 2 is in `dev`, the visibility, share of voice, rank, used-as-source and Peec sentiment tiles return a `null` delta (shown as `–`) when `hasPrior === false`. That is a follow-up to this PR: slice 6 does not contain slice 2, and adding the same field here would conflict with it. Settle it before the flip.
 
-**2. Analyst write access.** *Decided (Paul, 2 Dec 2026): keep it.* README and ENGINEERS role tables say so in `8d0379e2`; the CLAUDE.md Roles Reference still needs the same line.
+**2. Analyst write access.** *Decided (Paul, 2 Dec 2026): keep it.* README and ENGINEERS role tables say so in `8d0379e2`, and the CLAUDE.md Roles Reference in `dbb37f5c`.
 
 **3. Failed KPIs.** *Decided (Paul, 2 Dec 2026): keep as built.* Clients don't see a broken tile; staff see it dimmed with the reason.
 
@@ -181,9 +186,21 @@ A KPI that is blank only because of a model filter stays visible to everyone. If
 
 **6. Sentiment tab.** *Fix:* move it to `/v2/reports/sentiment`, and resolve brand and category from the client row only (the slice 6 fetcher shows how). Its own PR.
 
-**7. Profound overview.** Owned by Track A (slice 2). The tiles pick it up with no change here.
+**7. Profound overview (corrected by Thomas).**
+- *Mechanism:* every read in the overview path is `row.metrics[i]` / `row.dimensions[i]` in request order, while Profound answers in alphabetical order (`average_position, share_of_voice, visibility_score`; `asset_name, date`; `citation_category, hostname`), recorded in each response's `info.query`.
+- *Fix:* read by name through `profoundRows` (the same helper slice 2 adds, copied byte-identical so the two merge in either order), in its own PR off `dev` with its own review record, because it changes what the v1 Profound Overview shows. Slice 6 **depends on it** rather than reading Profound a second way: the tiles keep using `getProfoundOverview`, and #583 must land after the fix (§6).
 
 **8. Cold-import timeouts.** *Fix if CI still shows it:* the same per-case limit on any other cold-import test.
+
+**13. Change lines under a model filter.** *Fix:* the part passes `showDeltas && !modelActive`, and a tile that is not `ok` prints no change line either. Tested on the rendered tiles: no "vs previous period" and no "No comparison data" anywhere under a filter.
+
+**14. Unscored sentiment.** *Fix:* `BrandRanking` gains optional `sentimentScored` and `priorSentimentScored`, from the rows' `sentiment_count` (absent on older cached values, read as scored). An unscored period shows `--` and is `unavailable`; an unscored prior gives no change; the competitor average leaves unscored competitors out.
+
+**15. Rank value vs change.** *Fix:* both use the tie-aware rule (1 + brands with strictly higher visibility), so the tied case reads `#1 of 2`, up 1 place.
+
+**16. Missing brand under a model filter.** *Fix:* the model-filter override applies only when a brand was identified (or for Profound sentiment, which needs none); otherwise the tile stays "Brand not identified" and hidden from clients.
+
+**17. Stale write-back.** *Fix:* one `UPDATE … SET report_section_config = jsonb_set(…, '{peec-ai}', … || jsonb_build_object('kpis', …)) … RETURNING slug`, so only that key changes, on the row as it is now; no app read at all. The action's tests run this SQL in PGlite, including a change made in the database after the app cached the row.
 
 **Fixed before the PR opened (for the record):**
 
@@ -212,11 +229,35 @@ Fixes are tracked separately. None are applied here.
 
 | Bucket | Items | Note |
 |---|---|---|
-| Decided (Paul, 2 Dec 2026) | 2, 3 | Both kept as built. Left: the CLAUDE.md Roles Reference line for 2. |
+| Decided (Paul, 2 Dec 2026) | 2, 3 | Both kept as built; every role doc updated (`8d0379e2`, `dbb37f5c`). |
 | Correctness, before the flip | 1 | Depends on slice 2's `hasPrior` (`3613749e`); a small follow-up once slice 2 lands. Highest value. |
 | Correctness, own PR | 5, 6 | Pre-existing; each changes what a live page shows, so each needs a Renaissance or Avenue Z proof. |
-| Other track | 7 | Track A, slice 2. |
+| Blocks the ship | 7 | Fixed in its own PR off `dev` (§6); #583 lands after it. |
+| Correctness (Thomas) | 13, 14, 15, 16, 17 | Fixed on #583 (§6). |
 | Needs a look first | 9 | Check at 1440 px on staging before Melena sets anyone's KPIs. |
 | Cleanup | 4, 8, 10, 11, 12 | Any later slice. |
 
-**Blocks the ship:** nothing. Section 01 reaches a client only through a staging config pin. Findings 1 and 9 should be settled before Melena sets KPIs on staging; 2 and 3 are decided (kept).
+**Blocks the ship:** finding 7 (the Profound reader), fixed in its own PR, which must land before #583. Otherwise nothing: section 01 reaches a client only through a staging config pin. Findings 1 and 9 should be settled before Melena sets KPIs on staging; 2 and 3 are decided (kept).
+
+---
+
+## §6 Resolution on #583
+
+Thomas's review (2 Dec 2026, at `dbb37f5c`). Fix range `dbb37f5c..f70453b2` on `feat/aeo-v2-slice6-kpis`, plus one PR off `dev`. `origin/dev` was merged in (`f70453b2`, a merge, not a rebase, so the SHAs above still resolve).
+
+| Finding | Commit | Change |
+|---|---|---|
+| 7 (Thomas 1) | PR #606 (`ccf63c66`, branch `fix/profound-overview-named-columns`) | The v1 Profound overview reads every report column by name (`profoundRows`). Own PR off `dev`, own review record (PR #607), because it changes what the v1 Profound Overview shows. #583 depends on it and lands after it. |
+| 13 (Thomas 2) | `54799434` | No change line under a model filter or on a tile that is not `ok`; rendered-output tests. |
+| 14 (Thomas 3), 15 (Thomas 4), 16 (Thomas 5) | `72b94b2f` | Unscored Peec sentiment is no data; one rank rule for value and change; a missing brand stays hidden under a model filter. |
+| 17 (Thomas 6) | `209a2389` | The KPI save is one `jsonb_set` on `peec-ai.kpis` with `RETURNING`; tests run the SQL in PGlite. |
+| 2 (record) | `dbb37f5c` | The CLAUDE.md Roles Reference line (record corrected: it is done). |
+| merge | `f70453b2` | `origin/dev` at `6cb94e3a` merged, no conflicts. |
+
+**Each fix was checked against its planted bug** (2 Dec 2026): reverting the model-filter hide, printing the positional rank, dropping the unscored-sentiment check, and forcing `ok` without a brand each fail a test; the save tests fail if the update drops the rest of the override.
+
+**Verification at `f70453b2`:** `make check` in a real checkout with its own `npm ci`: type check, `check:rsc` and `next build` pass; tests: 558 of 566 files pass, and the other 8 (seven PGlite suites whose `beforeAll` hit the 10 s hook limit, and one Organic Social YTD case at 5 s; none is in this PR) timed out while the machine's load average was about 300, and pass when re-run with longer limits (7 files / 106 tests).
+
+**Profound rankings, after #606.** #606 makes every cell the right column, but the brand-rankings request (no `order_by`, 2,000 of 4,427 brands, Profound's default sort by `average_position` desc) still returns the wrong set of brands, so Avenue Z is not in it (#607, finding 2). Until a follow-up changes that request, Avenue Z's Profound visibility, share of voice, rank and Peec-style sentiment tiles read "Brand not identified": dimmed for staff, hidden from clients, never a wrong number. Avenue Z's true figures from a filtered read are 19.2% visibility, 2.2% share of voice, position 4.85.
+
+**Still open, not blocking this PR:** finding 1 (`hasPrior`): the tiles must show `–` when `hasPrior === false`, which needs slice 2's field (#587), landing first. Tracked here, not pulled in. Merging: #583 conflicts with #587, #589 and #582 (mostly `v2/sections.ts`, `sections.test.ts`, `compare.test.ts`, `parts/registry.ts`); landing order is slice 2 → 3 → 5 → 4 → 6, so #583 is hand-merged last.
