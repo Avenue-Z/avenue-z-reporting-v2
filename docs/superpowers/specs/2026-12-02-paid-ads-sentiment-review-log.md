@@ -1,0 +1,36 @@
+# Paid Ads Sentiment spec: review log
+
+Spec: `2026-12-02-paid-ads-sentiment-design.md`. Reviews are one fresh subagent per round on a fixed checklist (inputs and
+outputs defined, claims cited, parity with the old process, downstream readers, failure behavior, a test per output).
+
+## Round 1 (whole spec, 2026-12-02): 1 BLOCKER, 14 MAJOR, 9 MINOR
+
+| # | Sev | Finding | Done |
+|---|---|---|---|
+| R1-1 | BLOCKER | A paid history row makes `getSlMonth` throw for Brand and Industry (`store.ts:70-71`, `select.ts:48-51`) | 8.4: Brand and Industry read only their topics; test in 14 |
+| R1-2 | MAJOR | Untrusted comment text could become a live link through the sanitizer | 8.2 Escaping; test in 14 |
+| R1-3 | MAJOR | Numbers from one run next to boxes from another | D13 and 8.2 run link table; test in 14 |
+| R1-4 | MAJOR | The prompt's second pass and seven audit columns dropped silently | D11 records it as a decision |
+| R1-5 | MAJOR | Points change and one decimal dropped silently | D4 records it; D3 citation fixed |
+| R1-6 | MAJOR | Prompt names the client; nothing supplies it for another client | 3.1 `brandName`, `definitions` |
+| R1-7 | MAJOR | Coverage panel read has no deadline, cache or failure text | Section 10 rows |
+| R1-8 | MAJOR | Missing neighbour tab and the tab list read undefined | 3.2, D6 |
+| R1-9 | MAJOR | No size or time bound on theme and example calls | 7.2, 7.3, 7.5, O6 (timed trial) |
+| R1-10 | MAJOR | Route body, responses, approve and revoke undefined | Section 4 route contract and actions |
+| R1-11 | MAJOR | "One at a time" not enforceable under neon-http | 8.1 partial unique indexes; stale run marked failed first |
+| R1-12 | MAJOR | Sentence would claim a full month on a partial sheet | Section 6 full template from first and last comment days |
+| R1-13 | MAJOR | Client Paid pill blocked by the no-brand-upload early return | D12, section 5 |
+| R1-14 | MAJOR | `SlTopic` readers not listed | Section 12 lists every reader |
+| R1-15 | MAJOR | Outputs with no test | Section 14 lines added |
+
+**MINOR, for the plan (no further round):**
+
+1. `scripts/sl-enter-report.ts` only fills `media` and `authors`; a paid history row needs its own guarded insert script (host check, dry run, insert only).
+2. Slide numbers: this spec says 28 to 31, the Social Listening spec section 12 says 29 to 32. Settle from the deck and fix both.
+3. `paidSheet.timeZone` versus the served month's New York clock (`upload-month.ts:18-24`): drop the key or use it for both.
+4. Labels CSV: RFC 4180 quoting and neutralize a leading `=`, `+`, `-`, `@`; test it.
+5. `SL_BOX_IDS` count tests (`boxes.test.ts:15-16`, `lib/commentary/views.test.ts:115`) change with the paid ids.
+6. Drafted commentary rows set `updated_by` too, and the exact `period_start` and `period_end`.
+7. `COMMENTARY_APPROVERS` is app-wide: adding Savannah lets her approve every commentary view. Accept or give the run its own list.
+8. Page reads of a run select the tile columns and `themes`, never `comments` (row size, Neon transfer).
+9. OpenAI: SDK or `fetch`; add `OPENAI_API_KEY` and `PAID_MODEL` to `.env.example`. Pin `valueRenderOption` on the sheet read and test a non-ISO `comment_at` as a bad row. Examples: one re-pick call or accept fewer than 5; the no-dash rule in the takeaways prompt, checked in code.
