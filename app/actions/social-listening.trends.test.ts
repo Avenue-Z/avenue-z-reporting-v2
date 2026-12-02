@@ -22,7 +22,7 @@ import { approveTrendsAction, saveTrendsAction } from './social-listening'
 
 const as = (role: string, email: string) => (auth as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ user: { role, email } })
 const OCT = 'custom:2026-10-01,2026-10-31'
-const TEXT = { emerging: 'made up theme +5.1K%', decreasing: 'other theme -77%', newThemes: 'new theme' }
+const TEXT = { emerging: [{ theme: 'made up theme', change: '+5.1K' }], decreasing: [{ theme: 'other theme', change: '-77%' }], newThemes: [{ theme: 'new theme', change: null }] }
 const LISTS = {
   emerging: [{ theme: 'made up theme', change: '+5.1K%' }],
   decreasing: [{ theme: 'other theme', change: '-77%' }],
@@ -61,8 +61,14 @@ describe('saveTrendsAction', () => {
   })
   test('the lists are bounded', async () => {
     as('INTERNAL_ANALYST', 'writer@avenuez.com')
-    const many = Array.from({ length: 26 }, (_, i) => `t${i}`).join('\n')
+    const many = Array.from({ length: 26 }, (_, i) => ({ theme: `t${i}`, change: null }))
     expect(await saveTrendsAction({ clientSlug: 'a-client', range: OCT, ...TEXT, emerging: many })).toEqual({ ok: false, error: 'Emerging has more than 25 themes.' })
+  })
+  test('a change that is not a number is refused before anything is written', async () => {
+    as('INTERNAL_ANALYST', 'writer@avenuez.com')
+    expect(await saveTrendsAction({ clientSlug: 'a-client', range: OCT, ...TEXT, decreasing: [{ theme: 'other theme', change: 'lots' }] }))
+      .toEqual({ ok: false, error: 'The change for "other theme" in Decreasing isn\'t a number. Type it like 12, -40 or 5.1K.' })
+    expect(saveTrendsDraft).not.toHaveBeenCalled()
   })
   test('a failed write says so and logs the code only', async () => {
     as('INTERNAL_ANALYST', 'writer@avenuez.com')
