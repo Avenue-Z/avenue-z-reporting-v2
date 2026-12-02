@@ -277,7 +277,7 @@ Fix range `3fc469c9..6b960b5b` on `feat/aeo-v2-slice3-topics-prompts`. Slice 2 w
 
 No snapshot changed (`topic-matrix@1` and `prompt-performance@1` pass without `-u`); the golden fixtures gained `brands` with the same three brands as their cells. No v1 code touched.
 
-**Verification at `6b960b5b`:** MAKE_CHECK_S3
+**Verification at `6b960b5b`:** `make check` exits 0 (typecheck, 581 files / 7524 tests, check:rsc, `next build`), run in a real checkout on 2 Dec 2026.
 
 **Still open, not fixed:**
 - Finding 4, Prompt Performance side: it still takes the topic fetcher's `data.you`, which ranks over its own rows, so with several brands matching the configured name the two cards can still name different clients. Decide which fetch owns "you" for section 04.
