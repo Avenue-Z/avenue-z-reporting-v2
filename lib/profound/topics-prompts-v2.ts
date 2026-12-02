@@ -116,7 +116,8 @@ export function buildProfoundTopicsPrompts(input: {
   const current = promptStats(input.runs, input.you, meta)
   const prior = promptStats(input.runsPrior, input.youPrior, new Map())
   const prompts: PromptV2[] = []
-  for (const [id, cur] of current) {
+  // With no client identified there are no client rows, so every prompt would read 0.0%: show none, as the matrix does.
+  if (you !== null) for (const [id, cur] of current) {
     const m = meta.get(id)!
     prompts.push({ id, text: m.text, topic: m.topic, current: cur, prior: prior.get(id) ?? null })
   }

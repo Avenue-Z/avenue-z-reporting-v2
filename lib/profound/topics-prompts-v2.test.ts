@@ -113,6 +113,14 @@ describe('buildProfoundTopicsPrompts', () => {
       expect(p.current.ChatGPT?.mentions).toBeGreaterThan(0)
     }
   })
+  it('returns no prompts when the client is not identified (configured AvenueZ, asset Avenue Z), never 0.0% rows', () => {
+    const o = buildProfoundTopicsPrompts({ ...base, yourBrand: 'AvenueZ', you: [], youPrior: [] })
+    expect(o.you).toBeNull()
+    // Before the fix: `best seo?` and `new one` both printed 0.0% visibility.
+    expect(o.prompts).toEqual([])
+    // The topic totals still come from the runs report.
+    expect(o.topicAnswers).toEqual([{ topic: 'SEO', model: 'ChatGPT', answers: 62 }])
+  })
   it('resolves you over assets in visibility-rank order, so a tie goes to the best-ranked', () => {
     const owned = assets.map((a) => ({ ...a, isOwned: true }))
     const o = buildProfoundTopicsPrompts({ ...base, assets: owned, yourBrand: '', cells: [cell('SEO', 'ChatGPT', 'Avenue Z', 1, 20), cell('SEO', 'ChatGPT', 'iPullRank', 8, 20)] })

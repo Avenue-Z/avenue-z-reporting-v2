@@ -102,6 +102,11 @@ describe('buildPeecTopicsPrompts', () => {
     const tie = buildPeecTopicsPrompts({ prompts, tags, rows, rowsPrior, yourBrand: '', ownByName: new Map([['Renaissance', true], ['Guardian', true]]) })
     expect(tie.you).toBe('Guardian')
   })
+  it('returns no prompts when the client is not identified (a configured name no brand has)', () => {
+    const o = buildPeecTopicsPrompts({ prompts, tags, rows, rowsPrior, yourBrand: 'Renaisance' })
+    expect(o.you).toBeNull()
+    expect(o.prompts).toEqual([])
+  })
   it('drops a prompt with no current rows', () => {
     const o = buildPeecTopicsPrompts({ prompts, tags, rows: rows.slice(0, 2), rowsPrior, yourBrand: 'Renaissance' })
     expect(o.prompts.map((p) => p.id)).toEqual(['P1'])
