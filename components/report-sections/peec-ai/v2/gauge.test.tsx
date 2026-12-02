@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ModelGauge, gaugeArc } from './gauge'
 import type { ModelMetricV2 } from '@/lib/aeo/v2/types'
+import { MODEL_COLORS } from '@/lib/peec/models'
 
 describe('gaugeArc', () => {
   test('maps 0, 50 and 100 to -90, 0 and 90', () => {
@@ -90,5 +91,31 @@ describe('ModelGauge', () => {
     const svg = container.querySelector('svg[role="img"]')
     expect(svg?.getAttribute('aria-label')).toBe('ChatGPT: Visibility 42.3%')
     expect(container.querySelectorAll('[data-export-block]')).toHaveLength(1)
+  })
+})
+
+describe('ModelGauge fill arc', () => {
+  // The gauge's own geometry: angle = -90 + v / 100 * 180 on a 50-radius arc centred at (60, 60).
+  const at = (v: number) => {
+    const rad = ((-90 + (v / 100) * 180) * Math.PI) / 180
+    return { x: 60 + 50 * Math.sin(rad), y: 60 - 50 * Math.cos(rad) }
+  }
+  const fillOf = (you: number) => {
+    const paths = render(gauge(metric({ you }))).container.querySelectorAll('path')
+    expect(paths).toHaveLength(2)
+    const fill = paths[1]
+    const nums = fill.getAttribute('d')!.trim().split(/\s+/).slice(-2).map(Number)
+    return { end: { x: nums[0], y: nums[1] }, stroke: fill.getAttribute('stroke') }
+  }
+  test.each([25, 50, 80])('a %s%% value ends the fill on the arc at its own angle, in the model colour', (v) => {
+    const { end, stroke } = fillOf(v)
+    expect(end.x).toBeCloseTo(at(v).x, 6)
+    expect(end.y).toBeCloseTo(at(v).y, 6)
+    expect(stroke).toBe(MODEL_COLORS.ChatGPT)
+  })
+  test('a value over 100% ends the fill at the end of the arc', () => {
+    const { end } = fillOf(130)
+    expect(end.x).toBeCloseTo(110, 6)
+    expect(end.y).toBeCloseTo(60, 6)
   })
 })

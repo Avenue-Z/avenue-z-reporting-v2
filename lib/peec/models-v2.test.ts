@@ -154,12 +154,21 @@ describe('getPeecModelsV2', () => {
   })
   it('warns when the model x brand call returns its limit', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const full = Array.from({ length: 2_000 }, (_, i) => brow(i === 0 ? 'r' : `b${i}`, i === 0 ? 'Renaissance' : `B${i}`, CH, 10, 100, 0.01))
+    // One shared row object 2,000 times: the warning reads only the row count, so the test stays cheap under load.
+    const row = brow('r', 'Renaissance', CH, 10, 100, 0.01)
+    const full = new Array<ApiBrandRow>(2_000).fill(row)
     post.mockImplementation(async (path) => ({ data: path === '/reports/brands' ? full : domainRows }) as never)
     await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
     expect(warn).toHaveBeenCalledWith('[peec] model x brand rows hit 2000 for renaissance')
     warn.mockRestore()
-  })
+  }, 20_000)
+  it('does not warn below the model x brand limit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    post.mockImplementation(async (path) => ({ data: path === '/reports/brands' ? new Array<ApiBrandRow>(1_999).fill(brandRows[0]) : domainRows }) as never)
+    await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('model x brand rows hit'))
+    warn.mockRestore()
+  }, 20_000)
   it('fails closed without a configured project', async () => {
     const { getClientBySlug } = await import('@/lib/db/queries')
     vi.mocked(getClientBySlug).mockResolvedValueOnce({ peecCustomerProjectId: null } as never)
@@ -252,4 +261,33 @@ describe('getPeecModelsV2: comparison window and client brand', () => {
     const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
     expect(res.models.find((m) => m.model === 'ChatGPT')!.visibility.you).toBeCloseTo(30)
   })
+})
+
+describe('getPeecModelsV2: the chat_id call', () => {
+  const post = vi.mocked(peecPost)
+  type Body = { start_date: string; dimensions?: string[]; limit?: number; offset?: number; filters?: unknown }
+  beforeEach(() => {
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue([{ ...roster[0], domains: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }, roster[1], roster[2]])
+  })
+
+  it('filters to the multi-row domains and pages by offset', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dr = [drow('renaissancebenefits.com', CH, 300, 1000), drow('tenncare.renaissancebenefits.com', CH, 200, 1000), drow('guardianlife.com', CH, 100, 1000)]
+    // A full first page, then a short one: the second request must ask for the next 10,000 rows.
+    const page = new Array(10_000).fill({ domain: 'renaissancebenefits.com', chat: { id: 'c1' }, model_channel: { id: CH } })
+    post.mockImplementation(async (path, b) => {
+      const body = b as Body
+      if (body.dimensions?.includes('chat_id')) return { data: body.offset === 0 ? page : [] } as never
+      return { data: path === '/reports/brands' ? brandRows : dr } as never
+    })
+    await getPeecModelsV2('renaissance', 'custom:2026-10-01,2026-10-31', 'previous_period')
+    const chat = post.mock.calls.map(([, b]) => b as Body).filter((b) => b.dimensions?.includes('chat_id'))
+    for (const b of chat) {
+      expect(b.filters).toEqual([{ field: 'domain', operator: 'in', values: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }])
+    }
+    const current = chat.filter((b) => b.start_date === '2026-10-01')
+    expect(current.map((b) => [b.offset, b.limit])).toEqual([[0, 10_000], [10_000, 10_000]])
+    warn.mockRestore()
+  }, 20_000)
 })
