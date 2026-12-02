@@ -161,6 +161,33 @@ describe('getProfoundCitedUrls', () => {
     expect(urls.filter((u) => u.includes('/v1/reports/citations'))).toHaveLength(1)
   })
 
+  it('the prior stream asks for the prior window and its answers become prior values', async () => {
+    const prior = { startDate: '2026-09-01', endDate: '2026-09-30' }
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string)
+      if (String(url).includes('/v2/prompts/answers/stream')) {
+        // Current window: 1 of 1 answers cites the page. Prior window: 1 of 4.
+        return body.start_date === prior.startDate
+          ? new Response(sse(4, [['https://a.com/p'], ['https://b.com/q'], ['https://b.com/q'], ['https://b.com/q']]), { status: 200 })
+          : new Response(sse(1, [['https://a.com/p']]), { status: 200 })
+      }
+      return new Response(
+        JSON.stringify({ info: { total_rows: 1, query: { dimensions: ['citation_category', 'hostname', 'url'] } }, data: [{ metrics: [1], dimensions: ['owned', 'a.com', 'a.com/p'] }] }),
+        { status: 200 },
+      )
+    })
+    const out = await getProfoundCitedUrls('c', win, prior)
+    const streams = fetchMock.mock.calls
+      .filter(([u]) => String(u).includes('/v2/prompts/answers/stream'))
+      .map(([, init]) => JSON.parse(init.body as string))
+      .map((b) => [b.start_date, b.end_date])
+      .sort()
+    expect(streams).toEqual([['2026-09-01', '2026-09-30'], ['2026-10-01', '2026-10-31']])
+    const row = out.rows.find((r) => r.key === 'a.com/p')!
+    expect(row.usedPct).toBe(100)
+    expect(row.prior?.usedPct).toBe(25)
+  })
+
   it('a failing prior stream rejects the call', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     let streams = 0

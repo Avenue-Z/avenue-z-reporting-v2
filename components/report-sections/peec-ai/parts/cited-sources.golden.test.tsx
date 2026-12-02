@@ -13,6 +13,9 @@ import { CitedSourcesSection, citedSourcesV1 } from './cited-sources'
 import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import type { AeoCompare } from '../v2/compare'
 import type { AeoProvider } from '../provider-tabs'
+import { resolveSection } from '@/lib/report-sections/resolve'
+import { PEEC_TEMPLATE } from '../template'
+import { isV2Layout } from '../v2/sections'
 
 const FIXTURE: CitedUrls = {
   provider: 'peec',
@@ -68,6 +71,17 @@ test('Profound routes to the Profound fetcher', async () => {
   expect(getPeecCitedUrls).not.toHaveBeenCalled()
 })
 
+// The main path (spec 5.1): the current call takes the page's date range, the prior call the selected comparison.
+test.each([
+  ['previous_period', { startDate: '2026-08-31', endDate: '2026-09-30' }],
+  ['previous_year', { startDate: '2025-10-01', endDate: '2025-10-31' }],
+] as const)('last_month with %s: current is the page range, prior is the selected comparison', async (compare, prior) => {
+  await CitedSourcesSection(props({ dateRange: 'last_month', compare }))
+  const [, current, priorArg] = vi.mocked(getPeecCitedUrls).mock.calls[0]
+  expect(current).toEqual({ startDate: '2026-10-01', endDate: '2026-10-31' })
+  expect(priorArg).toEqual(prior)
+})
+
 test('compare previous_year passes the year-ago window; none passes null', async () => {
   await CitedSourcesSection(props({ compare: 'previous_year' }))
   expect(vi.mocked(getPeecCitedUrls).mock.calls[0][2]).toEqual({ startDate: '2025-10-26', endDate: '2025-11-24' })
@@ -90,4 +104,19 @@ test('no client slug renders nothing and never fetches', async () => {
 test('the part wraps the section in Suspense with an export-pending skeleton and a boundary', () => {
   const { container } = render(<>{citedSourcesV1.render(FIXTURE_PEEC_CTX, { id: 'cited-sources', version: 1, label: 'Cited Sources' })}</>)
   expect(container.firstChild).toMatchSnapshot()
+})
+
+// The staging override MAINTAINING.md gives for slice 4 resolves to the order it documents.
+test('MAINTAINING slice 4 override puts cited-sources where domains-row was', () => {
+  const resolved = resolveSection(PEEC_TEMPLATE, {
+    hidden: ['competitor-visibility', 'competitor-gaps', 'domains-row'],
+    extraParts: [{ id: 'cited-sources', version: 1 }],
+    order: ['overview-synopsis', 'kpi-cards', 'visibility-chart', 'llm-breakdown', 'winners-losers', 'brand-rankings', 'cited-sources'],
+  })
+  expect(resolved.map((r) => `${r.id}@${r.version}`)).toEqual([
+    'overview-synopsis@1', 'kpi-cards@1', 'visibility-chart@1', 'llm-breakdown@1', 'winners-losers@1',
+    'brand-rankings@1', 'cited-sources@1', 'footer@1',
+  ])
+  expect(isV2Layout(resolved)).toBe(true)
+  expect(isV2Layout(resolveSection(PEEC_TEMPLATE, undefined))).toBe(false)
 })
