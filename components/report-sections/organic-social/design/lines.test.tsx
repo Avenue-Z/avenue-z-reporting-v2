@@ -2,7 +2,7 @@
 // three lines, as the October deck draws them. The year to date line view reuses PointLines (tested through the page).
 import { describe, expect, test } from 'vitest'
 import { render } from '@testing-library/react'
-import { DailyLines, PosNeuColumns } from './charts'
+import { DailyLines, PointLines, PosNeuColumns, spreadLabels } from './charts'
 
 const day = (d: number, pos: number, neu: number, neg: number) => ({ day: `2026-10-${String(d).padStart(2, '0')}`, pos, neu, neg })
 
@@ -48,5 +48,87 @@ describe('PosNeuColumns', () => {
     expect(Array.from(container.querySelectorAll('text')).map((t) => t.textContent)).toEqual(['91', '9', 'Aug', 'Sep', '87', '13', 'Oct'])
     expect(container.textContent).toContain('Positive + neutral')
     expect(container.querySelector('svg')!.getAttribute('aria-label')).toBe('Positive + neutral and negative by month: Aug 91% and 9%, Sep no data, Oct 87% and 13%')
+  })
+})
+
+// Savannah's walkthrough (2026-12-02): where the lines cross, the numbers printed above and below the points landed on
+// top of each other (Reddit sentiment, Aug to Oct). Each month's numbers now keep a line of text between them.
+describe('spreadLabels', () => {
+  test('labels already far enough apart stay where they are', () => {
+    expect(spreadLabels([40, 80, 120], 13, 10, 220)).toEqual([40, 80, 120])
+  })
+  test('two labels at the same height are pushed apart by the gap, in their input order', () => {
+    expect(spreadLabels([100, 100], 13, 10, 220)).toEqual([100, 113])
+  })
+  test('a cluster spreads downward from its highest label, keeping the order of heights', () => {
+    // Heights 105, 100, 102: 100 stays, 102 goes to 113, 105 (the lowest on screen) to 126, each back in its input slot.
+    expect(spreadLabels([105, 100, 102], 13, 10, 220)).toEqual([126, 100, 113])
+  })
+  test('a cluster pushed past the bottom moves up, and one pushed past the top moves down', () => {
+    expect(spreadLabels([215, 218, 219], 13, 10, 220)).toEqual([194, 207, 220])
+    expect(spreadLabels([2, 4], 13, 10, 220)).toEqual([10, 23])
+  })
+  test('nothing in, nothing out', () => {
+    expect(spreadLabels([], 13, 10, 220)).toEqual([])
+  })
+})
+
+describe('PointLines labels', () => {
+  const months = ['2026-08', '2026-09', '2026-10']
+  /** The printed numbers per month: [x, y, text] of each label, grouped by x. */
+  const labelsByMonth = (container: HTMLElement) => {
+    const out = new Map<string, number[]>()
+    for (const t of Array.from(container.querySelectorAll('text'))) {
+      if (t.getAttribute('font-weight') !== '700') continue
+      const x = t.getAttribute('x')!
+      out.set(x, [...(out.get(x) ?? []), Number(t.getAttribute('y'))])
+    }
+    return out
+  }
+  test('crossing lines: every month keeps at least a line of text between its numbers', () => {
+    const { container } = render(<PointLines months={months} series={[
+      { name: 'Positive', vals: [35, 44, 39], color: '#60FF80' },
+      { name: 'Neutral', vals: [35, 20, 21], color: '#FFFC60' },
+      { name: 'Negative', vals: [30, 44, 40], color: '#FF4444', below: true },
+    ]} />)
+    const groups = labelsByMonth(container)
+    expect(groups.size).toBe(3)
+    for (const ys of groups.values()) {
+      const sorted = [...ys].sort((a, b) => a - b)
+      for (let i = 1; i < sorted.length; i++) expect(sorted[i] - sorted[i - 1]).toBeGreaterThanOrEqual(13)
+    }
+  })
+  test('lines far apart keep their numbers just above the point, or just below for the below series', () => {
+    const { container } = render(<PointLines months={['2026-10']} series={[
+      { name: 'Positive', vals: [80], color: '#60FF80' },
+      { name: 'Negative', vals: [10], color: '#FF4444', below: true },
+    ]} />)
+    const circles = Array.from(container.querySelectorAll('circle')).map((c) => Number(c.getAttribute('cy')))
+    const ys = [...labelsByMonth(container).values()][0]
+    expect(ys).toEqual([circles[0] - 10, circles[1] + 18])
+  })
+  test("each number is printed in its line's colour, so a spread-out stack still says which line it belongs to", () => {
+    const { container } = render(<PointLines months={['2026-05']} series={[
+      { name: 'Positive', vals: [37], color: '#60FF80' },
+      { name: 'Neutral', vals: [27], color: '#FFFC60' },
+      { name: 'Negative', vals: [37], color: '#FF4444', below: true },
+    ]} />)
+    const labels = Array.from(container.querySelectorAll('text')).filter((t) => t.getAttribute('font-weight') === '700')
+    expect(labels.map((t) => [t.textContent, (t as SVGTextElement).style.fill])).toEqual([
+      ['37', '#60FF80'], ['27', '#FFFC60'], ['37', '#FF4444'],
+    ])
+  })
+  test('each number has an outline in the card colour drawn under it, so it reads where it crosses a line or a point', () => {
+    const { container } = render(<PointLines months={['2026-05']} series={[{ name: 'Positive', vals: [37], color: '#60FF80' }]} />)
+    const t = Array.from(container.querySelectorAll('text')).find((x) => x.getAttribute('font-weight') === '700') as SVGTextElement
+    expect([t.getAttribute('stroke'), t.getAttribute('stroke-width'), t.getAttribute('paint-order')]).toEqual(['#272727', '3', 'stroke'])
+  })
+  test('every number is still printed, and a month with no data prints none', () => {
+    const { container } = render(<PointLines months={months} series={[
+      { name: 'Positive', vals: [35, null, 39], color: '#60FF80' },
+      { name: 'Neutral', vals: [35, null, 21], color: '#FFFC60' },
+    ]} />)
+    const texts = Array.from(container.querySelectorAll('text')).filter((t) => t.getAttribute('font-weight') === '700').map((t) => t.textContent)
+    expect(texts.sort()).toEqual(['21', '35', '35', '39'])
   })
 })
