@@ -894,6 +894,24 @@ The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is
 - [x] **The data contract is enforced, not a design copy.** `contract.ts` is the source of truth; the YAML in `docs/contracts/aeo-informed-social/` is generated from it and a test fails on drift; `gate.ts` (50 rules as of 2026-11-13, recounted from the raw Peec rows) enforces it on every result and `contract.test.ts` proves the Peec parsers match it. Remaining: contract-core (Python) cannot run in the app, so its own `reconcile` check is not used.
 - [ ] **No URL carries the Organic Social source tag**, so a `url_tag_id` filter returns nothing; only the domain level works. Revisit if URLs get tagged.
 
+## Known Follow-ups: Paid Ads Sentiment pill (from PR #575)
+
+The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; no client has it on when this ships.
+
+- [ ] **The comment sheet stopped on 2026-11-17** (open item O1, asked Paul 2026-12-02). A November run on that sheet covers half
+  the month; the coverage panel warns and the sentence names the real last day.
+- [ ] **October's real ad comment count** (O2) is not on the October deck (its sentence is September's), so November's comments
+  change shows "no comparison" until someone supplies it for `scripts/sl-enter-paid-history.ts`.
+- [ ] **The OpenAI organization's credit grant expires 2026-12-18 with no payment method** (O8): no spend limit can be set, and
+  every call fails `openai-billing` after that date. Add payment details and a monthly limit before staging.
+- [ ] **`OPENAI_API_KEY` in Vercel Preview and Production** (O5), the same value as local; **Savannah on `COMMENTARY_APPROVERS`**
+  in each environment (O4). That list is app-wide, so she can approve every commentary view.
+- [ ] **Staff are not told when a box's draft came from an older run** (spec 8.2's staff line). A client never sees such an entry
+  (the run link rule is enforced); staff see the drafts as usual.
+- [ ] **The section's paid branch has no render test**; the rules it calls (`view.ts`) are tested, and it is checked on dev.
+- [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
+  the page's month follows New York. Every client is New York today.
+
 ## Roadmap / Future Considerations
 
 - [ ] Scheduled PDF email delivery of reports
