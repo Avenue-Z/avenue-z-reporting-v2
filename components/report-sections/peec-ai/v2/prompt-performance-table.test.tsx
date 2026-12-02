@@ -40,6 +40,16 @@ test('default order is Rank Δ descending; New and not-ranked rows last, New sho
   expect(container.textContent).toContain('New')
 })
 
+test('turning deltas on after loading with them off sorts by Rank Δ, as a fresh load does (the gainer first)', () => {
+  const pair = [row('loser', { rank: 2, priorRank: 1, rankDelta: -1 }), row('gainer', { rank: 3, priorRank: 5, rankDelta: 2 })]
+  const { container, rerender } = render(ui(pair, false))
+  expect(order(container)).toEqual(['Prompt loser', 'Prompt gainer'])
+  rerender(ui(pair, true))
+  expect(order(container)).toEqual(['Prompt gainer', 'Prompt loser'])
+  rerender(ui(pair, false))
+  expect(order(container)).toEqual(['Prompt loser', 'Prompt gainer'])
+})
+
 test('ascending Rank Δ keeps New last', () => {
   const { container } = render(ui())
   // From the default descending sort the first click clears the sort, the second sorts ascending.

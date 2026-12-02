@@ -173,6 +173,8 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
         </>
       ) : (
       <SortableTable
+        // The default sort applies on mount only, so the table remounts when Show deltas flips and its default follows.
+        key={showDeltas ? 'deltas' : 'no-deltas'}
         columns={columns}
         rows={visible}
         rowKey={(r) => r.id}
