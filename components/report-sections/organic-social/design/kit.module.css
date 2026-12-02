@@ -67,6 +67,11 @@
 .kpi { border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); padding: 20px 24px; min-width: 0; }
 /* Title row when a tile has a hover hint, as KpiCard's (gap-1.5). */
 .kpi .th { display: flex; align-items: center; gap: 6px; }
+/* A sentiment dot before a number card's title (Kpi's tone), in the tab's sentiment colours. */
+.toneDot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
+.toneDot[data-tone='pos'] { background: var(--pos); }
+.toneDot[data-tone='neu'] { background: var(--neu); }
+.toneDot[data-tone='neg'] { background: var(--neg); }
 .kpi .t { margin: 0; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
 .kpi .v { margin: 8px 0 0; font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .kpi .d { margin: 4px 0 0; font-size: 14px; font-weight: 700; }
@@ -169,6 +174,9 @@
 /* Analysis (commentary) */
 .comm { border-radius: var(--r-lg); border: 1px solid rgba(255,252,96,0.22); background: rgba(255,252,96,0.035); padding: 16px 20px; min-width: 0; }
 .commClient { border-color: var(--border); background: var(--surface); }
+/* The bare analysis box (paid-card.tsx holds it): no frame, the card around it is the frame. */
+.commBare { min-width: 0; }
+.commBare > .commBody:first-child { margin-top: 0; }
 .card .comm { padding: 12px 14px; }
 .inCard { margin-top: 14px; }
 .addAnalysis { align-self: flex-start; border-style: dashed !important; background: none !important; color: var(--muted) !important; }

@@ -894,6 +894,40 @@ The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is
 - [x] **The data contract is enforced, not a design copy.** `contract.ts` is the source of truth; the YAML in `docs/contracts/aeo-informed-social/` is generated from it and a test fails on drift; `gate.ts` (50 rules as of 2026-11-13, recounted from the raw Peec rows) enforces it on every result and `contract.test.ts` proves the Peec parsers match it. Remaining: contract-core (Python) cannot run in the app, so its own `reconcile` check is not used.
 - [ ] **No URL carries the Organic Social source tag**, so a `url_tag_id` filter returns nothing; only the domain level works. Revisit if URLs get tagged.
 
+## Known Follow-ups: Paid Ads Sentiment pill (from PR #575)
+
+The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; no client has it on when this ships.
+
+- [x] **RESOLVED: the comment sheet stopped on 2026-11-17** (O1). On 2026-12-02 it held ad comments from November 1 through
+  November 30 (the coverage line on dev). The coverage panel still warns whenever a month's comments end early.
+- [ ] **October's real ad comment count** (O2) is not on the October deck (its sentence is September's), so November's comments
+  change shows "no comparison" until someone supplies it for `scripts/sl-enter-paid-history.ts`.
+- [x] **RESOLVED (O8): OpenAI billing.** The account runs on my $100 a month of API credit, refreshed every month (2026-12-02).
+  A full month's run cost about $0.40 to $0.70 on dev. A call past the month's credit fails `openai-billing` and the run fails
+  with that code.
+- [ ] **`OPENAI_API_KEY` in Vercel Preview and Production** (O5), the same value as local; **Savannah on `COMMENTARY_APPROVERS`**
+  in each environment (O4). That list is app-wide, so she can approve every commentary view.
+- [ ] **Editing a model-drafted themes or examples box flattens its list** (whole-branch review, 13): the box editor
+  (`lib/organic-social/social-listening/analysis-text.ts`) saves list items back as paragraphs, so a one-word edit loses the
+  numbered list. Shared with the Social Listening boxes, so its own PR.
+- [ ] **Small spec items not built yet** (review, 15): no staff note when fewer than 5 examples survive (7.4); the ready state
+  does not show the run's comment count and cost (section 4); a `CheckFailed` call's tokens are not added to the run's cost.
+- [ ] **Vercel runs cron jobs on production deployments only**, so on staging a run left when a browser closed resumes only when
+  staff reopen the page (E16). Production is unaffected.
+- [ ] **Apply migrations in journal order: 0033 (Technical Audit, #534), then 0034 (Paid Ads Sentiment).** Ours was numbered 0033
+  until #534 took that number; its file and `when` are unchanged, so dev (which applied it as 0033) never re-runs it. Drizzle's
+  migrator applies only entries newer than the newest one a database recorded, so never apply 0034 by hand ahead of 0033 on
+  staging or production: 0033 would then be skipped as older. The normal migrate step does them in order.
+- [ ] **Last month's change prefers an approved paid run over the deck's history row** (`store.ts`, `previousFor`). Right
+  from the first live month on, since an approved run is what clients saw. So never approve a paid run for a month already
+  delivered as a deck (October 2026): enter that deck's figures as history instead, or the next month's change compares against
+  the re-labelled month, not what the client was shown.
+- [ ] **Takeaways shape is "about" 4 and 2** (D8): the check accepts 2 to 5 insights and 1 to 3 strategy points
+  (`jobs.ts`, `checkTakeaways`), so a draft can come out 4 and 3. Tighten to exactly 4 and 2 only if the team wants it.
+- [ ] **The section's paid branch has no render test**; the rules it calls (`view.ts`) are tested, and it is checked on dev.
+- [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
+  the page's month follows New York. Every client is New York today.
+
 ## Roadmap / Future Considerations
 
 - [ ] Scheduled PDF email delivery of reports

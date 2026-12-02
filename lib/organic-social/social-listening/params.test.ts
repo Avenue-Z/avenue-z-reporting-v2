@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { SL_TOGGLE_CHARTS, formatSlCols, formatSlSort, isSlColsValue, isSlSortValue, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic } from './params'
 
-test('sl=industry is Industry; anything else is Brand', () => {
+test('sl=industry is Industry, sl=paid is Paid Ads Sentiment; anything else is Brand', () => {
   expect(parseSlTopic('industry')).toBe('industry')
-  for (const raw of ['brand', undefined, null, '', 'Industry', 'paid', ['industry'], 1]) expect(parseSlTopic(raw)).toBe('brand')
+  expect(parseSlTopic('paid')).toBe('paid')
+  for (const raw of ['brand', undefined, null, '', 'Industry', 'Paid', ['industry'], ['paid'], 1]) expect(parseSlTopic(raw)).toBe('brand')
 })
 
 test('slview=client is the client preview; anything else is off', () => {
