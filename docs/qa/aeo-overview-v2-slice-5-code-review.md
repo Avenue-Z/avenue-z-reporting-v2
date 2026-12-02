@@ -4,9 +4,11 @@
 
 **Diff range reviewed:** `3fc469c9..4fc31e1e` on `feat/aeo-v2-slice5-models`, the net diff `git diff 3fc469c9 4fc31e1e` (39 files, +2,129 / −36). The branch carries slice 2 (#587) and slice 3 (#588) until they merge; `3fc469c9` is the slice 3 head it was last merged from, and `4fc31e1e^2 = 3fc469c9`, so the net diff is slice 5's own work: ten slice 5 commits (`afb944d4` … `51f7f602`), two gap-hunt test commits (`622d5c48`, `c228aa20`) and two merges of slice 3 (`b9923693`, `4fc31e1e`). No unrelated code.
 
+**Fix range (after Thomas's review):** `4fc31e1e..9fc7836d` on the same branch: the merge of slice 3 with `origin/dev` (`77c0651c`, PR 534 included), six fix commits (`5c8ec96f` … `182bfe80`) and the merge of slices 2 and 3's round 2 fixes (`9fc7836d`). See §6.
+
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (on `dev`; sections 6 "03", 5.2, 5.3, 7, 9 Q3, 10) and `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-5-models.md` (on the feature branch).
 
-**Reviewers:** Paul wrote this record; Thomas reviews PR #589 and this record on GitHub.
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #589 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 7–9, and the corrected §1 call count and §5).
 
 **This document changes no code.**
 
@@ -43,7 +45,7 @@ All prompts (spec 7). Two windows, each with the same calls:
 - **Share of voice** = mean of the rows' `share_of_voice` × 100 (v1's rule; see finding 1 for a bucket with two raw models).
 - **Used as a source %** = answers that retrieved one of the brand's domains / the bucket's answers. Domain rows are merged per bucket first (`bucketShareRows`): `retrieved_chat_count` summed per domain across raw models, and the bucket's answers = each raw model's `total_chat_count` taken once. A row is the brand's when its domain equals, or is a subdomain of, one of the brand's `/brands` domains (the brand table's rule, slice 2).
   - one matching row: `retrieved_chat_count / answers`;
-  - several: distinct `chat_id`s over those domains on that model / answers. If the `chat_id` pull hits its cap, the figure is null (warned), never a sum.
+  - several: distinct `chat_id`s over those domains on that model / answers. If the `chat_id` pull hits its cap, the figure is null (warned), never a sum. At `4fc31e1e` the competitor average then silently left those brands out (finding 8); since `9579feaf` a capped current-window pull makes it a dash.
 - **Null vs 0:** a brand with no domains configured, or a model with no domain rows at all, reads null (`–`, empty arc); domains configured but no matching row reads 0.
 - **Which models get a gauge:** the `AEO_MODELS` in order where the client has a brand row with `visibility_total > 0` in the current window.
 
@@ -72,8 +74,8 @@ Visibility-type prompts only (spec 7): the visibility report covers only them by
 - **Prior value:** the same calls on the comparison window. `youPrior` is null when the client has no prior row on that model (Peec brand row, Profound visibility row), and that gate also covers the Used-as-a-source prior, so a missing comparison never reads as a change.
 - **Change line:** `formatDelta(you − youPrior, 'pts')` + " vs previous period" / " vs same period last year", coloured by `deltaTone(…, 'higher', 'pts')` on the rounded value; "No comparison data" (muted) when either value is null.
 - **Show deltas off** (`deltas=off`, or Compare to = No comparison) removes the change line from every gauge.
-- **Gauge:** a 180° arc of radius 50 centred at (60, 60). Angle = −90° + value/100 × 180°, clamped to 0–100 for drawing only; the printed value is the real one. Fill in the model's colour, a white tick at the competitor average, and an empty arc for 0 or null.
-- **Model filter (`models=`):** only the selected models get a gauge. Empty grid: "No data for the selected models." with a filter on, else "No AI model data for this period."
+- **Gauge:** a 180° arc of radius 50 centred at (60, 60). Angle = −90° + value/100 × 180°, clamped to 0–100 for drawing only; the printed value is the real one. Fill in the model's colour, a white tick at the competitor average, and an empty arc for 0 or null. At `4fc31e1e` the fill had a round cap, which draws past the value and over the tick (finding 7); since `5c8ec96f` it has a butt cap.
+- **Model filter (`models=`):** only the selected models get a gauge. Empty grid at `4fc31e1e`: "No data for the selected models." with a filter on, else "No AI model data for this period." Since `2c4e59d7` and `182bfe80` (findings 9 and 5): "Client brand not identified for this project." first, and the filter line only when the filter removed models that had data.
 
 ### URL, PDF and how it reaches a client
 
@@ -81,7 +83,7 @@ Visibility-type prompts only (spec 7): the visibility report covers only them by
 - **PDF:** the page puts `aeoGauge` in the single `serverExport` body and in `BulkRanges` (AEO Overview only; `bulkRequest` gives it to the AEO Overview page alone). `parseExportRequest` rejects any other value, and `exportPagePath` writes it back for the export page. In export mode the switch is replaced by "Metric shown: <metric>", kept with the first gauge. The layout is `'own'`: every gauge is its own unbreakable block.
 - **Rollout:** nobody sees section 03 until their `report_section_config['peec-ai'].versions` pins `"llm-breakdown": 2`. The slice 5 recipe in `MAINTAINING.md` adds exactly that to the current staging override, with `order` unchanged, on staging Neon only. Production waits for the flip script (spec slice 7). v1's `llm-breakdown@1`, `getPeecOverview` and `getProfoundOverview` keep their behaviour and cache keys.
 
-**Vendor calls per uncached render:** Peec 5 to 7 (roster; brands and domains per window; `chat_id` only for a multi-row brand). Profound 6 (assets, plus five reports, one of them repeating section 02's ranking call).
+**Vendor calls per uncached render:** Peec 5 to 23. Per window: one brands call, 1 to 5 pages of domains, and, only for a multi-row brand, 1 to 5 pages of `chat_id`. At most roster 1 + brands 2 + domains 10 + `chat_id` 10 = 23; the fetcher test "stops chat_id paging at 5 pages" expects the 10 `chat_id` calls. Renaissance today makes 5 (one domains page per window, no multi-row brand; §2 b). (Corrected after Thomas's review: this line said 5 to 7, counting one call per page-able report.) Profound 6 when each report fits one 10,000-row page (assets, plus five reports, one of them repeating section 02's ranking call).
 
 ---
 
@@ -249,6 +251,9 @@ Throwaway `tsx` scripts in a scratchpad, run from the feature worktree and calli
 | 4 | ○ | PLAUSIBLE | `lib/peec/models-v2.ts:29-30`, `:36-37`, `:115-123` | A Peec model outside `AEO_MODELS` (`normalizeSource` returns null) is dropped with no log, where Profound warns (`warnUnmapped`). A project tracking such a model gets no gauge, against spec 6/03 "one speedometer per AI model the client tracks". The same drop makes section 03's Peec "you" ranking use mapped models only, while section 02 ranks over all models, so with several own or name matches the two sections could pick different brands. Renaissance tracks three mapped models. |
 | 5 | ○ | CONFIRMED | `lib/peec/models-v2.ts:124`, `lib/profound/models-v2.ts:104`, `components/report-sections/peec-ai/v2/model-gauge-grid.tsx:45` | When the configured client brand matches no tracked brand, both fetchers return no models, and the grid says "No AI model data for this period.": a data gap, not the configuration error it is. Section 02 still draws its table, with no highlighted row. The only signal is the server log. |
 | 6 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/gauge.tsx:57` | The change line reads "-3.1 pts vs previous period" (`formatDelta`, as the plan's Global Constraints specify), while spec 6/03's example reads "↓ 3.1 pts vs previous period". A wording choice to settle before staging QA compares the page to the spec. |
+| 7 | ● **Blocker** | CONFIRMED | `components/report-sections/peec-ai/v2/gauge.tsx:70` | The fill path's round cap runs about 5.7° (about 3.2 points of the scale) past the value, and the tick is only about 1.3 points wide. So the colour shows beyond the competitor tick whenever the client is within about 2.5 points below the average: a below-average value reads as above it. Thomas rendered 1.75 against 3.51, this record's own Renaissance Gemini share of voice (§2 b): the blue is visibly past the tick. Live for both clients today. (Thomas) |
+| 8 | ● | PLAUSIBLE | `lib/peec/models-v2.ts:203` | When the current window's shared `chat_id` pull hits 50,000 rows, every multi-domain brand reads null and `mean` drops it, so "Competitor avg" covers the single-domain brands only, with no marker. Thomas's run: client 30.0, Guardian 10, MetLife on two domains at 60 or more; "Competitor avg" prints 10.0, so a client below the field reads as three times above it. Whether real ranges reach the cap is not verified. (Thomas) |
+| 9 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/models-section.tsx:24` | `filterActive` is true whenever `?models=` is set, even when `data.models` is empty. The grid then says "No data for the selected models.", and clearing the filter shows a different reason. (Thomas) |
 
 ---
 
@@ -294,6 +299,28 @@ Throwaway `tsx` scripts in a scratchpad, run from the feature worktree and calli
 
 *Fix, if the spec wins:* an arrow form for pts on the gauge only (`↓ 3.1 pts`), keeping the sign and the tone rule. If the plan wins, correct the spec's example. Decide with the mockup in hand.
 
+**7. The gauge's round cap draws past the competitor tick (blocker, Thomas).**
+
+*Mechanism:*
+- The fill is a 10-wide stroke on a radius-50 arc with `strokeLinecap="round"`. A round cap adds a half-disc of radius 5 beyond the path's end, about 5.7°, which is about 3.2 points of the 0–100 scale.
+- The tick is a 2-wide line, about 1.3 points. So whenever the client is within about 2.5 points below the competitor average, the colour runs past the tick.
+- Thomas rendered 1.75 against 3.51 (Renaissance Gemini share of voice, §2 b) to an image: the blue is past the tick. By that margin, six of the 18 live values in §2 b fall in the range: Renaissance ChatGPT and Gemini share of voice; Avenue Z ChatGPT, Gemini and Google AI Overview share of voice, and Gemini citation share.
+- The gauge tests checked only the path's end point (`c228aa20`, §2 a G7), which is where the value is, so nothing caught the cap. This record's earlier "every finding needs a trigger neither live client has" was wrong.
+
+*Fix (Thomas):* a butt cap on the fill path (the track can stay round), and a test on `stroke-linecap`.
+
+**8. A capped `chat_id` pull drops the biggest competitor from the average (Thomas).**
+
+*Mechanism:* `windowData` sets `distinct` only when the pull is not capped. A capped pull leaves it undefined, so `usedAsSourceByBrand` reads every multi-domain brand as null, and `mean` skips nulls. Nothing on the gauge says the average is partial. §2 b did not exercise the multi-row path, so whether a real range reaches 50,000 rows is unknown.
+
+*Fix (Thomas):* show a dash for the average when the pull was capped.
+
+**9. The filter line blames the filter over no data (Thomas).**
+
+*Mechanism:* `ModelsSection` passes `filterActive={selected != null}`, so a filter over an empty result reads as the filter's fault, while the same page without the filter says "No AI model data for this period."
+
+*Fix (Thomas):* `selected != null && data.models.length > 0`.
+
 ---
 
 ## §5 Follow-ups
@@ -302,19 +329,46 @@ Fixes are tracked separately. None are applied here.
 
 | Bucket | Items | Note |
 |---|---|---|
-| **Blocks the ship** | none | Every finding needs a trigger neither live client has (1–4), or is wording (5, 6). Both clients' numbers check out live (§2 b). |
-| Correctness | 3 | **Highest value.** It is the one a vendor can trigger without us changing any configuration (a rename), and it removes a whole gauge. Cheap and testable. |
-| Needs a live call first | 1, 2 | Both turn on what Peec's model × brand rows carry. Settle them together, with a project that tracks AI Mode, before any client has two raw Google models. |
-| Decide together | 6, and the AI Mode label in 1 | Paul and Tina, against the mockup. |
-| Cleanup | 4, 5 | Logging and an empty line. Can ride with slice 6 or the flip. |
-| Tests | the unrun mutations (§2 a) | Finish the planted-bug pass: P18, P20, P23, the Profound fetcher, the gauge, grid and gauge-metric files, and the request and bulk validators. |
+| **Blocks the ship** | **7** | Live for both clients' current numbers (§4 7). Fixed on #589 in `5c8ec96f` (§6). |
+| Correctness | 3, 8 | 3 was the highest value of the record's own findings: a vendor can trigger it without us changing any configuration (a rename), and it removes a whole gauge. Both fixed on #589 (§6). |
+| Needs a live call first | 1, 2 | Both turn on what Peec's model × brand rows carry. Declined on #589 (§6, "Still open"); the AI Mode label in 1 stays open. |
+| Decide together | 6, and the AI Mode label in 1 | 6 declined on #589 (§6). The label is for Paul and Tina, against the mockup. |
+| Cleanup | 4, 5, 9 | Fixed on #589 (§6). |
+| Tests | the unrun mutations (§2 a) | Finish the planted-bug pass: P18, P20, P23, the Profound fetcher, the gauge, grid and gauge-metric files, and the request and bulk validators. Still open. |
 | Outside this range | v1's Profound `normalizeModel` merges Google AI Overviews into Gemini | The plan's "follow-up to file, not fix here". v1 only; it leaves with the flip. |
 
-**Blocks the ship:** nothing. PR #589 can merge into `dev` once #587 and #588 are in and CI is green. The staging check from its test plan then follows on `staging`: section 03 between 02 and 04, three gauges each for Renaissance and Avenue Z, the switch updates the URL and the gauges, Show deltas off removes every change line, and a PDF with `aeoGauge=sov` prints the share of voice gauges.
+**Blocks the ship:** finding 7. At `4fc31e1e` the gauges show the opposite of the numbers under them for a client just below the competitor average, and both live clients have such values (§4 7). (The earlier conclusion here, "nothing blocks", was wrong; corrected after Thomas's review.) It is fixed in `5c8ec96f`, with 3, 4, 5, 8 and 9 alongside it (§6). PR #589 can merge into `dev` once #587 and #588 are in, Thomas has seen the fixes, and CI is green at `9fc7836d`. The staging check from its test plan then follows on `staging`: section 03 between 02 and 04, three gauges each for Renaissance and Avenue Z, the switch updates the URL and the gauges, Show deltas off removes every change line, and a PDF with `aeoGauge=sov` prints the share of voice gauges.
 
 ---
 
-## §6 Build history
+## §6 Resolution on #589
+
+Fix range `4fc31e1e..9fc7836d` on `feat/aeo-v2-slice5-models`. Merges, not rebases, so the SHAs above still resolve.
+
+| Finding | Commit | Change |
+|---|---|---|
+| merge | `77c0651c` | Slice 3 (`851c2fae`) merged in, carrying slice 2 and `origin/dev` at `87782413` (PR 534 included), the conflict Thomas named. Conflicts in both report pages, `lib/export/bulk.ts` and `bulk.test.ts`, resolved keeping both sides: `aeoGauge` and PR 534's Technical Audit `snapshot` are both in `BulkRanges`, `bulkRequest` and the pages. `lib/export/request.ts` merged without a conflict. |
+| 7 | `5c8ec96f` | The fill path in `v2/gauge.tsx` has `strokeLinecap="butt"`; the track stays round. `gauge.test.tsx` checks the linecap, and Thomas's case (1.75 against 3.51): the drawn end, path end plus any cap overhang, is before the tick (failed before at −81.12° against a tick edge of −84.83°; −86.85° now). The `llm-breakdown.v2` golden changes in the three fill paths' linecap only (`-u` on that one file). |
+| 8 | `9579feaf` | `windowData` returns `distinctCapped`; when the current window's pull is capped, `buildPeecModels` makes the Used as a source competitor average a dash on every model. Visibility and share of voice keep their averages (they do not use the pull). Test: Thomas's scenario, 10.0 before, null now. Broader than the bug: it also dashes the average when only the client was multi-domain, where the mean would have been right. |
+| 9 | `2c4e59d7` | `filterActive={selected != null && data.models.length > 0}`, as Thomas suggested. Test: a filter over no data reads "No AI model data for this period." |
+| 3 | `b2350e03` | `oneRawModelPerBucket` runs once per window: the kept name is the sorted first among that window's visibility rows (its citation names only when it has none), applied to both of the window's row sets. The warning names every raw name in the bucket, de-duplicated across windows. Test: `Gemini` only in the prior window and `Google Gemini` only in the current one keeps the gauge, with its prior. |
+| 4 | `52da61aa` | `warnUnmapped` in `lib/peec/models-v2.ts`: one `[peec] unmapped models dropped: <sorted names>` per fetch, over the brand and domain rows of both windows. |
+| 5 | `182bfe80` | `ModelsV2` carries `you` (null when none resolves); the grid takes `clientResolved` and says "Client brand not identified for this project." (section 02's wording) before either other line. Both fetchers' cache `version` goes `v1` → `v2` for the shape change, which also retires entries cached before 3 and 8: one cold fetch per client and range after deploy. |
+| merge | `9fc7836d` | Slices 2 and 3's round 2 fixes (slice 3 head `6b960b5b`), including slice 3's blocker (no prompts when the Profound client is not identified, `4d4b526b`); Thomas's note that #587 and #588's findings travel with this PR. One conflict, `lib/profound/visibility-v2.ts`, resolved to slice 5's exported `rankAssets` helper, which ranks exactly as slice 2's inline code did; slice 2's other changes to that file (the no-data return, the measured-days trend, `you`, cache `v2`) are kept. |
+
+**Verification at `9fc7836d`:** MAKE_CHECK_S5
+
+**Still open, not fixed:**
+- **1, declined.** Section 03's per-model share of voice stays the plain row mean, the rule v1's `aggToMetrics` and section 02 use; weighting it alone would make 03 disagree with 02 for the same brand and model. Weighting, if wanted, changes v1, 02 and 03 together in one PR. The AI Mode label stays open (§5).
+- **2, declined.** A raw model with no domain rows has no `total_chat_count` to add; the brand report's `visibility_total` counts brand-mention opportunities, not answers, so adding it would mix units in the denominator.
+- **6, declined.** "-3.1 pts" is slice 1's shared `formatDelta` convention used by every delta on the page; the spec's arrow is illustrative, and changing it only on the gauges would make section 03 the odd one out.
+- **Tests:** the unrun planted-bug mutations (§2 a).
+- **Merging (Thomas):** the slice branches still conflict with each other, mostly in `v2/sections.ts`, `sections.test.ts` and `parts/registry.ts`; slices 2 and 3 are now merged into this branch, so whichever other slice lands after it needs a hand merge and a fresh run.
+- **Not verified, by Thomas or here:** a real browser or PDF render of the butt-capped gauge, live Peec and Profound responses after the fixes (8 depends on a real range reaching the cap), and staging.
+
+---
+
+## §7 Build history
 
 The decisions that shape this code, from the build rulings, each with what it costs if wrong.
 
