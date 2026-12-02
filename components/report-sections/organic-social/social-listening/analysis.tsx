@@ -55,8 +55,8 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   const router = useRouter()
   const exportMode = useExportMode()
   const [editing, setEditing] = useState<null | 'new' | string>(null)
-  // The editor's HTML as it reports it, and whether it is empty (Tiptap's empty HTML is "<p></p>").
-  const [draft, setDraft] = useState({ html: '', empty: true })
+  // The editor's HTML as it reports it. Whether it is empty is analysisHtmlToText's call alone (see save).
+  const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [pending, start] = useTransition()
@@ -89,7 +89,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   const run = (f: () => Promise<{ ok: boolean; error?: string } | void>) => start(async () => { done((await f()) ?? { ok: true }) })
   const open = (target: 'new' | CommentaryEntry) => {
     const html = target === 'new' ? '' : target.bodyHtml
-    setDraft({ html, empty: !analysisHtmlToText(html) })
+    setDraft(html)
     setError(null)
     // A carried entry belongs to an earlier month: editing it drafts this month's own entry, never changes that row.
     setEditing(target === 'new' || carriedFrom ? 'new' : target.id)
@@ -100,15 +100,17 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     const period = entry ? { start: entry.periodStart, end: entry.periodEnd } : defaultPeriod
     const save = () => {
       // Saved as the editor wrote it; the server keeps only the formatting tags (lib/commentary/sanitize.ts).
-      const bodyHtml = draft.html
-      if (draft.empty || !bodyHtml) { setError('Write something first, or Cancel.'); return }
+      // Empty means no text once the tags go, the server's own test (validateCommentaryInput): Tiptap's isEmpty calls a
+      // line of spaces not empty, so it is not used here (Paul, #596).
+      const bodyHtml = draft
+      if (!analysisHtmlToText(bodyHtml)) { setError('Write something first, or Cancel.'); return }
       if (!period) { setError('No reporting month to save this for.'); return }
       run(() => saveCommentary({ ...(entry ? { id: entry.id } : {}), clientSlug, viewKey, bodyHtml, periodStart: period.start, periodEnd: period.end }))
     }
     return (
       <div className={s.comm}>
         <div className={s.commHead}><span className={s.lbl}>{labels.title}</span><span className={s.by}>Editing</span></div>
-        <SlRichText label={`${labels.title} text`} initialHtml={draft.html} onChange={(html, empty) => setDraft({ html, empty })} />
+        <SlRichText label={`${labels.title} text`} initialHtml={draft} onChange={setDraft} />
         <div className={s.editRow}>
           <button type="button" className={`${s.tbtn} ${s.primary}`} onClick={save} disabled={pending}>{pending ? 'Saving...' : 'Save'}</button>
           <button type="button" className={s.tbtn} onClick={() => { setEditing(null); setError(null) }} disabled={pending}>Cancel</button>

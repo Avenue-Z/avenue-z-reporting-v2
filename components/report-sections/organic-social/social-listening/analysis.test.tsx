@@ -12,8 +12,8 @@ vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveComm
 // The rich editor itself is tested on real Tiptap in rich-text.test.tsx; here a plain stand-in reports what is typed as
 // the HTML, so these tests cover the box: what the editor starts from, what is saved, and the empty check.
 vi.mock('./rich-text', () => ({
-  SlRichText: ({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string, empty: boolean) => void }) => (
-    <textarea aria-label={label} defaultValue={initialHtml} onChange={(e) => onChange(e.target.value, !e.target.value.trim())} />
+  SlRichText: ({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string) => void }) => (
+    <textarea aria-label={label} defaultValue={initialHtml} onChange={(e) => onChange(e.target.value)} />
   ),
 }))
 
@@ -103,6 +103,16 @@ test('the rich editor saves the HTML it writes, for the month', async () => {
 test('saving nothing says so and does not call the action', async () => {
   render(box([], STAFF))
   fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
+})
+
+test('saving only spaces says so too, and does not call the action (Paul, #596)', async () => {
+  // Real Tiptap calls three typed spaces not empty (its HTML is "<p>   </p>"); the box must still refuse them.
+  render(box([], STAFF))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '<p>   </p>' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).not.toHaveBeenCalled()
   expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')

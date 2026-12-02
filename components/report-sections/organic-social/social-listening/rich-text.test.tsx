@@ -41,7 +41,7 @@ describe('SlRichText', () => {
     render(<SlRichText label="Analysis text" initialHtml="<p>first point</p>" onChange={onChange} />)
     const b = await ready('Bulleted list')
     await act(async () => { fireEvent.click(b) })
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<ul><li><p>first point</p></li></ul>', false))
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<ul><li><p>first point</p></li></ul>'))
   })
 
   test('Heading turns the line into a heading', async () => {
@@ -49,7 +49,7 @@ describe('SlRichText', () => {
     render(<SlRichText label="Analysis text" initialHtml="<p>Keywords</p>" onChange={onChange} />)
     const b = await ready('Heading')
     await act(async () => { fireEvent.click(b) })
-    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Keywords</h3>', false))
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<h3>Keywords</h3>'))
     expect(b.getAttribute('aria-pressed')).toBe('true')
   })
 })

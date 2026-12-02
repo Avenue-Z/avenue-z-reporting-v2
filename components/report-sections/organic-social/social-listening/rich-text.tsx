@@ -19,8 +19,9 @@ const TOOLS: Tool[] = [
 /** The editor's HTML without empty paragraphs at its end. */
 export const trimTrailing = (html: string) => html.replace(/(?:<p>(?:<br\s*\/?>)?<\/p>)+$/, '')
 
-/** `onChange` gets the editor's HTML and whether it is empty (an empty editor's HTML is `<p></p>`, not ""). */
-export function SlRichText({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string, empty: boolean) => void }) {
+/** `onChange` gets the editor's HTML. Whether that is empty is the caller's call: Tiptap's isEmpty calls a line of spaces
+ *  not empty, so it is not passed on (Paul, #596). */
+export function SlRichText({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string) => void }) {
   const editor = useEditor({
     // Tiptap v3 StarterKit bundles Link; this box has no links.
     // trailingNode off: StarterKit v3 adds an empty paragraph after a list, which would print as a gap.
@@ -30,7 +31,7 @@ export function SlRichText({ label, initialHtml, onChange }: { label: string; in
     shouldRerenderOnTransaction: true, // so each tool shows when it is on as the cursor moves (Tiptap v3 defaults to off)
     editorProps: { attributes: { class: `${s.commBody} ${s.richArea}`, role: 'textbox', 'aria-label': label, 'aria-multiline': 'true' } },
     // Empty paragraphs at the end (an extra Enter) are dropped, so they never print as a gap under the text.
-    onUpdate: ({ editor: e }) => onChange(trimTrailing(e.getHTML()), e.isEmpty),
+    onUpdate: ({ editor: e }) => onChange(trimTrailing(e.getHTML())),
   })
   return (
     <div className={s.richEdit}>
