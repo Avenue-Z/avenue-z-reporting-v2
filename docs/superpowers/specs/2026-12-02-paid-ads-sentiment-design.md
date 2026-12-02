@@ -34,11 +34,12 @@ in code, no LLM.
 | D7 | **One row per `interaction_id`.** The same id appears in more than one row (probe 2026-12-02); the first row in tab order wins. | Sheet probe |
 | D8 | **Takeaways follow the deck:** about 4 insights, then about 2 strategy points under "How this should inform strategy" (slide 31), not the prompt's 6 and 9. | October deck, slide 31 |
 | D9 | **"Top 5" is a real ranking.** The model groups each sentiment's comments into themes and tags every comment with one; code counts the tags and keeps the five largest. | Outline says "Top 5" |
-| D10 | **Shares show one decimal,** as the Brand pill's tiles do (`ENGINEERS.md:52`); changes are whole percents, as `KpiCard wholeDelta` rounds them (`ENGINEERS.md:64`). | Page consistency |
+| D10 | **Shares and changes show whole percents,** as slide 29 shows them, with the change in brackets after the share. This differs from the Brand pill's one-decimal shares (`ENGINEERS.md:52`); the deck is the reference for this pill (D15). Changes round as `KpiCard wholeDelta` does (`ENGINEERS.md:64`). | October deck, slide 29; my call 2026-12-02 |
 | D11 | **One labelling pass, no model self-review.** Savannah's prompt (stage 3) has the model re-check its own labels and keeps first-pass and final labels, a review status and a note. Here the model labels once and flags `ambiguous`; the check is a person's (section 9), with the labels CSV. So the CSV has the run's columns (8.3), not the prompt's seven, and there is no correction count. | My call: a second pass doubles model time against the 300 s limit (7.5), and a model re-checking itself is not a review |
 | D12 | **Paid stands alone.** A client sees the Paid pill when the month has an approved run, with or without a brand upload. With an approved run and no brand upload, a client's page opens on Paid and shows only the Paid pill, and the PDF prints paid without the not-ready line. | Outline: its own tab; my call 2026-12-02 |
 | D13 | **A drafted box belongs to its run.** A client sees a model-drafted box only when it came from the month's approved run (8.2), so numbers and words never come from two different labellings. | Review round 1 |
 | D14 | **Themes from an even spread when a sentiment needs more than one call.** The first chunk is an even spread across the month and proposes the themes; every comment is still assigned to one, so the top 5 counts cover the whole month. Savannah's prompt (stage 5) uses the full set; when a sentiment fits one call, this is the full set. | My call 2026-12-02 |
+| D15 | **The October deck is the reference for how the pill looks and sounds** (slides 28 to 31): the purpose line (28); three sentiment tiles, the sentence, and three columns of themes (29); three columns of quoted examples under "Selected examples that best illustrate the sentiment and themes identified in paid ad feedback." (30); takeaways as "Insights" then "How This Should Inform Strategy" (31). The prompts describe that voice in words: a theme is a short, specific noun phrase; a takeaway is one to three plain, practical sentences grounded in the comments, with no hype. The deck's own themes, quotes and takeaways never go into this public repo; the trial (O6) compares the model's drafts with them privately. | My call 2026-12-02 |
 
 ## 3. Inputs
 
@@ -131,7 +132,7 @@ For month `M`, with the approved run's final labels:
 | Number | Formula |
 |---|---|
 | Comments | `n` = ad comments in `M` after D5, D6, D7 |
-| Share | `100 x count / n`, shown to one decimal |
+| Share | `100 x count / n`, shown as a whole percent (D10) |
 | Comments change | `100 x (n / prevN - 1)`, whole percent |
 | Share change | `100 x (share / prevShare - 1)`, whole percent (D4) |
 
