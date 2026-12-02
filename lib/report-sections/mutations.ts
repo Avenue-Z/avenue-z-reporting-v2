@@ -3,7 +3,6 @@
 // the `'use server'` action file so (a) they can be unit-tested without a DB and
 // (b) they don't violate Next.js's rule that Server Action modules export only
 // async functions. Mirrors the config-mutations.ts / dashboard.ts split.
-import type { KpiId } from './aeo-kpis'
 import { parseReportSectionConfig } from './validate'
 import { resolveSection } from './resolve'
 import { assertReferencedPinsPublished } from './registry'
@@ -31,11 +30,6 @@ export function mergePreservingSharedParts(
   const merged: SectionOverride = sharedParts === undefined ? rest : { ...rest, sharedParts }
   const withVisible = prev?.clientVisible === undefined ? merged : { ...merged, clientVisible: prev.clientVisible }
   return prev?.kpis === undefined ? withVisible : { ...withVisible, kpis: prev.kpis }
-}
-
-/** Sets the AEO Snapshot KPI selection. Only 'peec-ai' is ever written; the rest of its override is kept. */
-export function applyAeoKpis(cfg: ReportSectionConfig, kpis: KpiId[]): ReportSectionConfig {
-  return { ...cfg, 'peec-ai': { ...(cfg['peec-ai'] ?? {}), kpis } }
 }
 
 export function applyClientVisible(

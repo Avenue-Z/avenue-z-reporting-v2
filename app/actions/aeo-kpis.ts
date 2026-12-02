@@ -4,13 +4,11 @@
 // imports this statically, and report-sections.ts imports the registries, which would be a cycle.
 
 import { updateTag } from 'next/cache'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clients } from '@/lib/db/schema'
-import { getClientBySlug } from '@/lib/db/queries'
 import { auth } from '@/auth'
 import { isInternalStaff } from '@/lib/dashboard/permissions'
-import { applyAeoKpis } from '@/lib/report-sections/mutations'
 import { parseKpiSelection } from '@/lib/report-sections/aeo-kpis'
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -26,12 +24,20 @@ export async function setAeoKpis(slug: string, kpis: unknown): Promise<Result> {
   } catch (e) {
     return { ok: false, error: (e as Error).message }
   }
-  const client = await getClientBySlug(slug)
-  if (!client) return { ok: false, error: 'client not found' }
-  await db
+  // One statement that sets only report_section_config['peec-ai'].kpis, from the row as it is in the database now.
+  // Rebuilding the whole config from getClientBySlug (cached for up to 300 s, and not busted by a SQL edit) could write
+  // back a stale copy and undo another change, and two saves at once could lose one (PR #583 review).
+  const cfg = sql`coalesce(${clients.reportSectionConfig}, '{}'::jsonb)`
+  const peec = sql`coalesce(${clients.reportSectionConfig} -> 'peec-ai', '{}'::jsonb)`
+  const updated = await db
     .update(clients)
-    .set({ reportSectionConfig: applyAeoKpis(client.reportSectionConfig ?? {}, parsed), updatedAt: new Date() })
+    .set({
+      reportSectionConfig: sql`jsonb_set(${cfg}, '{peec-ai}', ${peec} || jsonb_build_object('kpis', ${JSON.stringify(parsed)}::jsonb))`,
+      updatedAt: new Date(),
+    })
     .where(eq(clients.slug, slug))
+    .returning({ slug: clients.slug })
+  if (updated.length === 0) return { ok: false, error: 'client not found' }
   updateTag('db')
   return { ok: true }
 }
