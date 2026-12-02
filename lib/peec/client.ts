@@ -130,6 +130,11 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /** False when none of the brand's mentions in the period was sentiment-scored: `sentiment` is then 0 by
+   *  construction (sentSum / sentCount with no count), not a neutral score. Absent on older cached values. */
+  sentimentScored?: boolean
+  /** The same for the comparison period (false when the brand has no prior rows at all). */
+  priorSentimentScored?: boolean
 }
 
 export type TopDomain = {
@@ -483,6 +488,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
         position: curr.position,
         positionDelta: curr.position - prev.position,
         isYou: yourBrand ? agg.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        sentimentScored: agg.sentCount > 0,
+        priorSentimentScored: (priorAgg.get(id)?.sentCount ?? 0) > 0,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)

@@ -37,7 +37,8 @@ function currentRank(rankings: BrandRanking[], you: BrandRanking): number {
   return 1 + rankings.filter((b) => b !== you && b.visibility > you.visibility).length
 }
 
-type Body = { value: string; delta: number | null; footer: string }
+/** `noData`: the source answered but has nothing to show for this KPI, so the tile is 'unavailable' (hidden from clients). */
+type Body = { value: string; delta: number | null; footer: string; noData?: boolean }
 
 const pct = (n: number, d: number): number | null => (d > 0 ? (100 * n) / d : null)
 const pctText = (x: number | null): string => (x === null ? NO_VALUE : `${fmt1(x)}%`)
@@ -56,7 +57,8 @@ function aeoBody(id: KpiId, ctx: PeecCtx, you: BrandRanking): Body {
     }
     case 'visibility-rank':
       return {
-        value: `#${you.rank} of ${ctx.data.brandRankings.length}`,
+        // Value and change use one rule (ties count as level), so a tie can never read as #2 and "up 1 place" at once.
+        value: `#${currentRank(ctx.data.brandRankings, you)} of ${ctx.data.brandRankings.length}`,
         delta: priorRank(ctx.data.brandRankings, you) - currentRank(ctx.data.brandRankings, you),
         footer: 'Ranked by AI visibility among tracked brands',
       }
@@ -67,11 +69,15 @@ function aeoBody(id: KpiId, ctx: PeecCtx, you: BrandRanking): Body {
       return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: own.retrievedDelta, footer: `Answers that retrieved ${own.domain}` }
     }
     default: {
-      // sentiment (Peec)
+      // sentiment (Peec). A brand with no scored mention has sentiment 0 by construction, which would print as a
+      // neutral 50: show no data instead, and no change when either period was unscored.
+      if (you.sentimentScored === false) return { value: NO_VALUE, delta: null, footer: 'No sentiment scored in this period', noData: true }
+      const scored = ctx.data.brandRankings.filter((b) => b !== you && !('sentimentScored' in b && b.sentimentScored === false))
+      const compAvg = mean(scored.map((b) => peecSentimentScore(b.sentiment)))
       return {
         value: String(Math.round(peecSentimentScore(you.sentiment))),
-        delta: 50 * you.sentimentDelta,
-        footer: `0–100 score · Competitor avg ${Math.round(peecSentimentScore(avg.sentiment))}`,
+        delta: you.priorSentimentScored === false ? null : 50 * you.sentimentDelta,
+        footer: compAvg === null ? '0–100 score' : `0–100 score · Competitor avg ${Math.round(compAvg)}`,
       }
     }
   }
@@ -143,12 +149,15 @@ export function computeKpiTile(id: KpiId, ctx: PeecCtx): KpiTileModel {
     body = { value: NO_VALUE, delta: null, footer: 'Brand not identified' }
   } else {
     body = aeoBody(id, ctx, ctx.you)
+    if (body.noData) state = 'unavailable'
   }
 
   if (ctx.modelActive) {
     body = { ...body, delta: null }
-    if (id === 'visibility-rank' || id === 'sentiment') {
-      // Not a failure: the KPI has no per-model figure, so everyone sees why it is blank.
+    // A KPI with no per-model figure is blank for everyone, with the reason; not a failure, so it stays visible.
+    // Unless the brand itself is missing: that tile stays 'Brand not identified' and hidden from clients.
+    const brandMissing = !profoundSentiment && !ctx.you
+    if ((id === 'visibility-rank' || id === 'sentiment') && !brandMissing) {
       state = 'ok'
       body = { value: NO_VALUE, delta: null, footer: 'Not available with a model filter' }
     }

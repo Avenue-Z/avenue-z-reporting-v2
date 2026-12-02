@@ -112,7 +112,8 @@ describe('computeKpiTile', () => {
     const t = brand({ rank: 2, name: 'T', visibility: 30 })
     const you = brand({ rank: 3, name: 'You', visibility: 30, isYou: true })
     const tile = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [a, t, you] } as PeecOverview }))
-    expect(tile.value).toBe('#3 of 3')
+    // Value and change share the tie-aware rule: tied for 2nd, no move.
+    expect(tile.value).toBe('#2 of 3')
     expect(tile.delta).toBe(0)
   })
 
@@ -121,7 +122,7 @@ describe('computeKpiTile', () => {
     for (let i = 2; i <= 9; i++) rows.push(brand({ rank: i, name: `Z${i}`, visibility: 0 }))
     rows.push(brand({ rank: 10, name: 'You', visibility: 0, isYou: true }))
     const tile = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
-    expect(tile.value).toBe('#10 of 10')
+    expect(tile.value).toBe('#2 of 10')
     expect(tile.delta).toBe(0)
   })
 
@@ -146,7 +147,47 @@ describe('computeKpiTile', () => {
     const t = computeKpiTile('sentiment', ctx())
     expect(t.value).toBe('59')
     expect(t.delta).toBeCloseTo(-0.75)
-    expect(t.footer).toBe('0–100 score · Competitor avg 55')
+    // The fixture's competitors all carry raw sentiment 0 (scored), so their average is 50.
+    expect(t.footer).toBe('0–100 score · Competitor avg 50')
+  })
+
+  it('peec sentiment with nothing scored is no data, not a neutral 50 (PR #583 review)', () => {
+    const rows = rankings().map((b) => (b.isYou ? { ...b, sentiment: 0, sentimentDelta: 0, sentimentScored: false } : b))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.value).toBe('--')
+    expect(t.delta).toBeNull()
+    expect(t.footer).toBe('No sentiment scored in this period')
+    expect(t.state).toBe('unavailable')
+  })
+
+  it('peec sentiment invents no change when only the prior period was unscored', () => {
+    const rows = rankings().map((b) => (b.isYou ? { ...b, sentiment: 0.2, sentimentDelta: 0.2, priorSentimentScored: false } : b))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.value).toBe('60')
+    expect(t.delta).toBeNull()
+  })
+
+  it('peec sentiment competitor average leaves out unscored competitors', () => {
+    const rows = rankings().map((b) => (b.isYou ? b : { ...b, sentiment: 0.4, sentimentScored: b.rank > 3 ? false : true }))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.footer).toBe('0–100 score · Competitor avg 70')
+  })
+
+  it('rank value and change use one rule: tied at 30 with the only other brand reads #1 of 2 and up 1 place', () => {
+    const other = brand({ rank: 1, name: 'Other', visibility: 30, visibilityDelta: -10 })
+    const you = brand({ rank: 2, name: 'You', visibility: 30, visibilityDelta: 0, isYou: true })
+    const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [other, you] } as PeecOverview }))
+    expect(t.value).toBe('#1 of 2')
+    expect(formatDelta(t.delta, t.unit)).toBe('↑ 1 place')
+  })
+
+  it('with a model filter and no identified brand, rank and sentiment stay unavailable (PR #583 review)', () => {
+    const d = { ...data, brandRankings: data.brandRankings.map((b) => ({ ...b, isYou: false })) } as PeecOverview
+    for (const id of ['visibility-rank', 'sentiment', 'visibility'] as const) {
+      const t = computeKpiTile(id, ctx({ d, models: ['ChatGPT'] }))
+      expect(t.state).toBe('unavailable')
+      expect(t.footer).toBe('Brand not identified')
+    }
   })
 
   it('used as a source with no owned domain', () => {
