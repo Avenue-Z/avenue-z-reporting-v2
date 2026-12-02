@@ -5,7 +5,7 @@
 // CSV and, for approvers, approve and revoke.
 import type { ReactNode } from 'react'
 import type { CommentaryEntry } from '@/lib/commentary/types'
-import { clientMonthEntry } from '@/lib/commentary/month'
+import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import { requestClock } from '@/lib/organic-social/locked-range'
 import { monthTitle } from '@/lib/organic-social/reporting-months'
@@ -15,7 +15,7 @@ import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
 import { paidSentence, paidTiles, type PaidPrevious } from '@/lib/organic-social/paid-sentiment/numbers'
 import { PaidSheetError, readPaidCoverage } from '@/lib/organic-social/paid-sentiment/sheet'
 import { boxRunLinks, previousFor, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
-import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
+import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
 import { passResultFor } from '@/lib/organic-social/paid-sentiment/worker'
 import { Kpi } from '../design/charts'
 import { SlSection, StaffNote } from '../design/frames'
@@ -49,11 +49,17 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   // Staff see which drafts came from a run other than the one on screen (spec 8.2).
   const staffNotes = clientView ? undefined : olderDraftNotes(paidEntries, links, shown?.id ?? null)
   const boxes: Partial<Record<SlPaidBoxId, ReactNode>> = {}
+  const reportingMonthsCfg = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
+  const clock = requestClock()
   for (const id of SL_PAID_BOX_IDS) {
     // Fails closed (D13): without the run links a client sees no model-drafted box, only the person's p-data.
     if (!paidBoxAllowed({ clientView, linksRead, id })) continue
     const rows = usable.filter((e) => e.viewKey === slBoxViewKey(id))
-    if (clientView && !clientMonthEntry(rows, month, clientMonths)) continue
+    if (!paidClientBoxShown({
+      clientView, previewing,
+      clientEntry: clientView && !!clientMonthEntry(rows, month, clientMonths),
+      upcoming: previewing && !!upcomingClientEntry(rows, month, clientMonths, reportingMonthsCfg, clock),
+    })) continue
     boxes[id] = await monthlyCommentary({
       client: client as never, role, email: previewing ? null : (email ?? null), viewKey: slBoxViewKey(id), requestedRange: range, labels: slBoxLabels(id),
       entries: usable, ...(previewing ? { preview: true } : {}), ...(staffNotes ? { staffNotes } : {}), Panel: id === 'p-data' ? SlAnalysis : PaidCardPanel,

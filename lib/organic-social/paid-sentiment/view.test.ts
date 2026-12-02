@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
+import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
 
 describe('paidPillShown (spec 5, D12)', () => {
   it('staff see it whenever paidSheet is set; a client only with an approved run', () => {
@@ -30,6 +30,21 @@ describe('visiblePaidEntries (spec 8.2, D13)', () => {
   })
   it('with no approved run, every drafted entry is dropped', () => {
     expect(visiblePaidEntries([e('a'), e('c')], new Map([['a', 'r']]), null).map((x: { id: string }) => x.id)).toEqual(['c'])
+  })
+})
+
+describe('paidClientBoxShown (found on the dev check, 2026-12-02)', () => {
+  it('staff always get the box', () => {
+    expect(paidClientBoxShown({ clientView: false, previewing: false, clientEntry: false, upcoming: false })).toBe(true)
+  })
+  it('a client, a preview and the PDF get it when a client would open on an approved entry', () => {
+    expect(paidClientBoxShown({ clientView: true, previewing: false, clientEntry: true, upcoming: false })).toBe(true)
+    expect(paidClientBoxShown({ clientView: true, previewing: false, clientEntry: false, upcoming: false })).toBe(false)
+  })
+  it('only staff\'s preview also gets a month clients cannot open yet, as the Brand boxes do', () => {
+    expect(paidClientBoxShown({ clientView: true, previewing: true, clientEntry: false, upcoming: true })).toBe(true)
+    expect(paidClientBoxShown({ clientView: true, previewing: false, clientEntry: false, upcoming: true })).toBe(false)
+    expect(paidClientBoxShown({ clientView: true, previewing: true, clientEntry: false, upcoming: false })).toBe(false)
   })
 })
 

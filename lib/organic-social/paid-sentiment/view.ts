@@ -31,6 +31,14 @@ export function paidBoxAllowed(i: { clientView: boolean; linksRead: boolean; id:
   return !i.clientView || i.linksRead || i.id === 'p-data'
 }
 
+/** Whether a paid box is drawn: staff always; a client, a preview and the PDF when a client would open on an approved
+ *  entry; and staff's preview only, a month clients can't open yet with an approved entry waiting, as the Brand and
+ *  Industry boxes do (spec 2026-12-01-preview-unopened-month-note). Found on the dev check, 2026-12-02: the preview of
+ *  November before it opened showed the approved numbers and none of the approved boxes. */
+export function paidClientBoxShown(i: { clientView: boolean; previewing: boolean; clientEntry: boolean; upcoming: boolean }): boolean {
+  return !i.clientView || i.clientEntry || (i.previewing && i.upcoming)
+}
+
 /** Staff's note on every entry a run other than the one on screen drafted (spec 8.2), by entry id. */
 export function olderDraftNotes(entries: { id: string }[], links: Map<string, string>, shownRunId: string | null): Record<string, string> {
   return Object.fromEntries(entries.flatMap((e) => {

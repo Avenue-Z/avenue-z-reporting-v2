@@ -120,7 +120,16 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     return staff ? <button type="button" className={`${s.tbtn} ${s.addAnalysis}`} onClick={() => open('new')}>+ {addText(labels)}</button> : null
   }
 
-  if (bare && !staff) return <div className={s.commBare}><Body html={selected.bodyHtml} columns={false} /></div>
+  if (bare && !staff) {
+    // Only the team is ever given notes (monthly.tsx): here, staff's preview of a month clients can't open yet.
+    const note = entryNotes?.[selected.id]
+    return (
+      <div className={s.commBare}>
+        {note && <div className={s.commHead}><span className={s.by}>{note}</span></div>}
+        <Body html={selected.bodyHtml} columns={false} />
+      </div>
+    )
+  }
 
   return (
     <div className={bare ? s.commBare : staff ? s.comm : `${s.comm} ${s.commClient}`}>
