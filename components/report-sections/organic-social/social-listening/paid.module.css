@@ -1,0 +1,13 @@
+/* The Paid Ads Sentiment pill's own layout (spec 2026-12-02-paid-ads-sentiment-design.md, D15, D21). Colours follow the
+   design kit's dark theme. */
+.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.colHead { margin: 0 0 8px; font-weight: 600; }
+.panel { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.small { font-size: 13px; opacity: 0.75; margin: 4px 0 0; }
+.warn { font-size: 13px; color: #FFFC60; margin: 6px 0 0; }
+.error { font-size: 14px; color: #FF4444; margin: 8px 0 0; }
+.bar { height: 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 8px 0; }
+.fill { height: 100%; background: #60FDFF; transition: width 0.4s ease; }
+.line { margin: 4px 0 0; font-weight: 600; }
+@media (max-width: 900px) { .g3 { grid-template-columns: minmax(0, 1fr); } }

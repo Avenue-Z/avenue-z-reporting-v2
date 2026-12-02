@@ -20,7 +20,10 @@ import { getChartNotes } from '@/lib/organic-social/chart-notes/select'
 import { noteCapabilities } from '@/lib/organic-social/chart-notes/permissions'
 import { todayUtc } from '@/lib/organic-social/chart-notes/validate'
 import type { DashChannel } from '@/lib/organic-social/metrics'
-import type { SlMonthData, SlTopic } from '@/lib/organic-social/social-listening/types'
+import type { SlMonthData, SlPill, SlTopic } from '@/lib/organic-social/social-listening/types'
+import { runsForMonth, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
+import { paidPillShown, pickPill } from '@/lib/organic-social/paid-sentiment/view'
+import { PaidPage } from './paid'
 import { buildTopicView, NOT_READY_TEXT, servedMonths, topicPills } from '@/lib/organic-social/social-listening/view-model'
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import { Fallback } from '../parts/shared'
@@ -45,7 +48,7 @@ const RANGE = /^custom:(\d{4}-(?:0[1-9]|1[0-2]))-01,\d{4}-\d{2}-\d{2}$/
  * nothing).
  */
 export async function SocialListeningSection({ clientSlug, servedRange, role, email, topic, exporting, preview = false, cols = [], sort = 'posts' }: {
-  clientSlug: string; servedRange: string; role: unknown; email: string | null | undefined; topic: SlTopic; exporting: boolean
+  clientSlug: string; servedRange: string; role: unknown; email: string | null | undefined; topic: SlPill; exporting: boolean
   /** The charts set to columns (slcols, plan 2026-11-24 Unit C); every other toggle chart starts on its line. The PDF prints the
    *  same choice. */
   cols?: readonly SlToggleChart[]
@@ -109,6 +112,36 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
 
   const pills = topicPills({ month, data, setting, clientView })
   const toggle = staffViewer && !exporting ? <PreviewToggle on={previewing} /> : null
+
+  // Paid Ads Sentiment (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 5, D12): its runs are read only
+  // when the client has paidSheet, so every other client renders exactly as before.
+  let paidRuns: RunsForMonth = { latest: null, approved: null }
+  if (setting.paid) {
+    try { paidRuns = await runsForMonth(client.id, month) } catch (e) { console.error(`[paid-sentiment] runs read failed slug=${clientSlug} month=${month} code=${sqlState(e)}`) }
+  }
+  const paidShown = paidPillShown({ paidOn: !!setting.paid, clientView, approvedRunId: paidRuns.approved?.id ?? null })
+  const pill = pickPill({ requested: topic, paidShown, brandShown: !clientView || pills.brand, industryShown: pills.industry })
+  if (pill === 'paid' || (exporting && topic === 'paid')) {
+    // The PDF prints the pill from its paid call only; with no brand upload (D12) its brand and industry calls print nothing.
+    if (exporting && topic !== 'paid') return null
+    if (pill !== 'paid' || !setting.paid) return null
+    return (
+      <div className={`${s.root} ${s.tight}`}>
+        {!exporting && <GlowMark />}
+        {!exporting && (
+          <div className={s.topics}>
+            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+            <span className={s.hint}>Paid ad comments: {setting.paid.brandName}</span>
+            <span className={s.spacer} />
+            {toggle}
+          </div>
+        )}
+        {exporting && <div className={s.section}><h2>Paid Ads Sentiment</h2></div>}
+        <PaidPage client={client as never} paid={setting.paid} clientSlug={clientSlug} range={servedRange} month={month} role={role} email={email}
+          clientView={clientView} previewing={previewing} canApprove={!clientView && caps.canApprove} runs={paidRuns} entries={entries} clientMonths={clientMonths} />
+      </div>
+    )
+  }
   if (clientView && !pills.brand) {
     // Only the export's industry call prints nothing (the brand call already printed the not-ready text). A client who
     // lands on ?sl=industry, which the month picker and the locked-month redirect keep, sees the text (#476).
@@ -177,7 +210,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       {!exporting && <GlowMark />}
       {!exporting && (
         <div className={s.topics}>
-          <TopicPills topic={shown} industry={pills.industry} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
           <span className={s.hint}>{topics}</span>
           <span className={s.spacer} />
           {toggle}

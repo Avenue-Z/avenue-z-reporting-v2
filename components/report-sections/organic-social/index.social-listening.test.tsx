@@ -85,13 +85,14 @@ describe('the body', () => {
       .toEqual({ topic: 'brand', exporting: false })
     const ctx = buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange: OCT })
     const exp = await OrganicSocialBody({ ctx, sl: { topic: 'brand', exporting: true, sort: 'engagement' } }) as ReactElement
-    expect(find(exp, SocialListeningSection).map((s) => s.props.sort)).toEqual(['engagement', 'engagement'])
+    // Three calls since Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 5): brand, industry, paid.
+    expect(find(exp, SocialListeningSection).map((s) => s.props.sort)).toEqual(['engagement', 'engagement', 'engagement'])
   })
-  test('the export prints brand then industry, whichever pill was open (R2-5)', async () => {
+  test('the export prints brand, industry, then paid, whichever pill was open (R2-5; Paid Ads Sentiment spec, 5)', async () => {
     as('INTERNAL_ADMIN')
     const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange: OCT }), sl: { topic: 'industry', exporting: true } }) as ReactElement
     const sections = find(out, SocialListeningSection)
-    expect(sections.map((s) => [s.props.topic, s.props.exporting])).toEqual([['brand', true], ['industry', true]])
+    expect(sections.map((s) => [s.props.topic, s.props.exporting])).toEqual([['brand', true], ['industry', true], ['paid', true]])
   })
   test('a client asking for the live month is served the locked month, as on every other tab', async () => {
     as('CLIENT_VIEWER', 'someone@client.test')

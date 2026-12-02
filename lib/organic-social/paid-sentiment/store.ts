@@ -284,6 +284,18 @@ export async function runsForMonth(clientId: string, month: string): Promise<{ l
   return { latest: rows[0] ?? null, approved: rows.find((r) => r.approved) ?? null }
 }
 
+export type RunsForMonth = Awaited<ReturnType<typeof runsForMonth>>
+
+/** Which run drafted each of these commentary rows (D13); rows with no link are absent. */
+export async function boxRunLinks(commentaryIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const part of chunks(commentaryIds, 1000)) {
+    const res = await db.execute(sql`SELECT "commentary_id", "run_id" FROM "social_listening_paid_box_runs" WHERE "commentary_id" IN (${list(part.map((x) => sql`${x}::uuid`))})`)
+    for (const r of rowsOf<{ commentary_id: string; run_id: string }>(res)) out.set(r.commentary_id, r.run_id)
+  }
+  return out
+}
+
 export type Draft = { viewKey: string; bodyHtml: string; periodStart: string; periodEnd: string }
 
 /** The finish step (spec 7.2): fills the comments' results, writes the drafts and their run links only while the run is

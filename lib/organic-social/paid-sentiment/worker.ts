@@ -31,7 +31,9 @@ const RETRY_WAIT_MS = 60_000
 const MAX_STEPS = 400
 
 type ThemeLists = Partial<Record<PaidSentiment, ThemeList>>
-export type PassResult = { runId: string | null; status: 'running' | 'ready' | 'failed'; phase: PhaseName; done: number; total: number; percent: number; error: PaidErrorCode | null }
+export type PassResult = { runId: string | null; status: 'running' | 'ready' | 'failed'; phase: PhaseName; done: number; total: number; percent: number; error: PaidErrorCode | null
+  /** Seconds until a waiting step may run again (OpenAI busy), or null. */
+  waitingSeconds: number | null }
 
 class RequestChanged extends Error {}
 class Unusable extends Error {}
@@ -299,12 +301,19 @@ async function finish(step: ClaimedStep, brand: string): Promise<void> {
   })
 }
 
-async function resultFor(runId: string | null): Promise<PassResult> {
-  if (!runId) return { runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null }
+/** The status bar's numbers for a run, from its stored steps only (D21). */
+export async function passResultFor(runId: string | null): Promise<PassResult> {
+  if (!runId) return { runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null, waitingSeconds: null }
   const run = await runRow(runId)
-  const p = progressOf((await runSteps(runId)).map((s) => ({ phase: s.phase, status: s.status, size: s.size })))
+  const steps = await runSteps(runId)
+  const p = progressOf(steps.map((s) => ({ phase: s.phase, status: s.status, size: s.size })))
   const status = (run?.status ?? 'failed') as PassResult['status']
-  return { runId, status, phase: p.phase, done: p.done, total: p.total, percent: status === 'ready' ? 100 : p.percent, error: (run?.error as PaidErrorCode | null) ?? null }
+  const nowMs = Date.now()
+  const waits = steps.filter((s) => s.status === 'pending' && s.notBefore.getTime() > nowMs).map((s) => Math.ceil((s.notBefore.getTime() - nowMs) / 1000))
+  return {
+    runId, status, phase: p.phase, done: p.done, total: p.total, percent: status === 'ready' ? 100 : p.percent,
+    error: (run?.error as PaidErrorCode | null) ?? null, waitingSeconds: status === 'running' && waits.length ? Math.min(...waits) : null,
+  }
 }
 
 /** One worker pass over one run (`runId`) or every running run (the cron). Claims only in its first 100 s. */
@@ -318,5 +327,5 @@ export async function runPass(i: { runId: string | null; startedAt: number; now?
     await Promise.all(steps.map(execute))
     for (const id of [...new Set(steps.map((s) => s.runId))]) await advance(id)
   }
-  return resultFor(i.runId)
+  return passResultFor(i.runId)
 }

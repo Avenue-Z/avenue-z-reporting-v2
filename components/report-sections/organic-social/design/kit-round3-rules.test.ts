@@ -48,7 +48,8 @@ test.each(OS_KIT_FILES)('every kit.root in %s carries kit.tight', (file) => {
 // its kit roots carry it, and so does the preview toggle row the other tabs got. AEO Informed's own blocks still never do.
 test('both Social Listening kit roots and the preview toggle row carry .tight', () => {
   const roots = read('components/report-sections/organic-social/social-listening/section.tsx').split('\n').filter((l) => /className=\{`?\$?\{?s\.root/.test(l))
-  expect(roots.length).toBe(2)
+  // 3 since the Paid Ads Sentiment pill (spec 2026-12-02-paid-ads-sentiment-design.md, 5) draws its own root.
+  expect(roots.length).toBe(3)
   for (const l of roots) expect(l, l.trim()).toContain('s.tight')
   expect(read('components/report-sections/organic-social/preview-row.tsx')).toMatch(/\$\{kit\.root\} \$\{kit\.tight\} \$\{kit\.topics\}/)
 })

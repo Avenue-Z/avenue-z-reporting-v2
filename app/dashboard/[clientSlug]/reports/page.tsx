@@ -45,7 +45,7 @@ import { requireStaff } from '@/lib/auth/page-access'
 import { parseAeoMin, parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { formatSlCols, formatSlSort, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
-import type { SlTopic } from '@/lib/organic-social/social-listening/types'
+import type { SlPill } from '@/lib/organic-social/social-listening/types'
 
 function getReportComponent(
   slug: ReportSlug,
@@ -62,7 +62,7 @@ function getReportComponent(
   aeo: AeoRange = 'month',
   aeoMin = 2,
   // The Social Listening tab's sl= (its open pill), handed to the section on that tab only.
-  sl: SlTopic = 'brand',
+  sl: SlPill = 'brand',
   slPreview = false,
   // The Social Listening tab's charts set to columns (slcols), handed to the section on that tab only.
   slCols: readonly SlToggleChart[] = [],
