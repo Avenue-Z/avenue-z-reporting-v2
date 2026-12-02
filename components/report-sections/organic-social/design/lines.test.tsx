@@ -68,6 +68,12 @@ describe('spreadLabels', () => {
     expect(spreadLabels([215, 218, 219], 13, 10, 220)).toEqual([194, 207, 220])
     expect(spreadLabels([2, 4], 13, 10, 220)).toEqual([10, 23])
   })
+  test('a label pushed past the bottom moves up alone, and labels clear of it stay on their points (Paul, #594)', () => {
+    // A negative under 5.26% wants a baseline past the bottom (220). Only it moves; the two numbers above stay put.
+    expect(spreadLabels([88, 129.8, 226.2], 13, 12, 220)).toEqual([88, 129.8, 220])
+    // One it lands on moves up with it, by the gap, and no further; the label far above does not move.
+    expect(spreadLabels([100, 215, 218], 13, 12, 220)).toEqual([100, 207, 220])
+  })
   test('nothing in, nothing out', () => {
     expect(spreadLabels([], 13, 10, 220)).toEqual([])
   })

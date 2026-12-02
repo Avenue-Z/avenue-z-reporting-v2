@@ -395,15 +395,19 @@ export function CountColumns({ points, aria }: { points: { label: string; value:
 }
 
 /** Label heights (SVG y of each label's baseline) moved apart so no two are closer than `gap`: sorted by height, each label
- *  sits at its own height or `gap` below the one above it, whichever is lower; a cluster that runs past `max` moves up as
- *  one, and one that then starts above `min` starts at `min`. Returned in the input order. Where the lines cross, the
- *  numbers above and below the points used to land on each other (Savannah's walkthrough, 2026-12-02). */
+ *  sits at its own height or `gap` below the one above it, whichever is lower. A label past `max` then comes up to `max`,
+ *  and each label above it moves up only as far as it must to stay `gap` clear of the one below, so labels clear of the
+ *  bottom stay on their points (Paul, #594). A stack too tall to fit starts at `min` and runs past `max`. Returned in the
+ *  input order. Where the lines cross, the numbers above and below the points used to land on each other (Savannah's
+ *  walkthrough, 2026-12-02). */
 export function spreadLabels(want: readonly number[], gap: number, min: number, max: number): number[] {
   const order = want.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y || a.i - b.i)
   const at: number[] = []
   order.forEach((o, k) => { at.push(k === 0 ? Math.max(o.y, min) : Math.max(o.y, at[k - 1] + gap)) })
-  const over = at.length > 0 ? at[at.length - 1] - max : 0
-  if (over > 0) for (let k = 0; k < at.length; k++) at[k] -= over
+  if (at.length > 0) {
+    at[at.length - 1] = Math.min(at[at.length - 1], max)
+    for (let k = at.length - 2; k >= 0; k--) at[k] = Math.min(at[k], at[k + 1] - gap)
+  }
   if (at.length > 0 && at[0] < min) {
     at[0] = min
     for (let k = 1; k < at.length; k++) at[k] = Math.max(at[k], at[k - 1] + gap)
@@ -413,12 +417,12 @@ export function spreadLabels(want: readonly number[], gap: number, min: number, 
   return out
 }
 
-/** Two lines with every point labelled (positive + neutral above, negative below); a month with no data breaks the line.
- *  Each month's numbers are spread apart (spreadLabels) so crossing lines never print one number on another. */
 // A line of 11px text, and the highest baseline that keeps a number inside the chart's top.
 const LABEL_GAP = 13
 const LABEL_MIN = 12
 
+/** Two lines with every point labelled (positive + neutral above, negative below); a month with no data breaks the line.
+ *  Each month's numbers are spread apart (spreadLabels) so crossing lines never print one number on another. */
 export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string; below?: boolean }[]; marks?: readonly ChartMark[] }) {
   const W = 960, H = 240, L = 34, R = 16, T = 22, B = 28
   // A single month sits in the middle rather than on the left axis.
