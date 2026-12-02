@@ -9,7 +9,7 @@ import { parseSocialListeningSetting } from '@/lib/organic-social/social-listeni
 import { slBoxViewKey } from '@/lib/organic-social/social-listening/boxes'
 import { buildDrafts } from './drafts'
 import {
-  SPREAD_MAX, TAG_BATCH, checkLabels, checkTags, checkTakeaways, checkThemes, examplesRequest, keepPicks, labelRequest, proposeRequest, shortlist,
+  SPREAD_MAX, TAG_BATCH, checkLabels, numbersIn, checkTags, checkTakeaways, checkThemes, examplesRequest, keepPicks, labelRequest, proposeRequest, shortlist,
   spreadSample, tagRequest, takeawaysRequest, themeList, type JobRequest, type LabelOut, type PicksOut, type TagsOut, type TakeawaysInput,
   type TakeawaysOut, type ThemeList, type ThemesOut,
 } from './jobs'
@@ -19,7 +19,7 @@ import { planLabels, topThemes } from './plan'
 import { progressOf, type PhaseName } from './progress'
 import {
   claimSteps, clientSocialListening, commentsByCids, completeStep, createPhaseSteps, createRun, failRun, finishRun, latestThemeLists, markStalled,
-  previousFor, retryStepLater, runComments, runRow, runSteps, runningRunIds, setThemeLists, storedLabels, storedTags,
+  markSplit, previousFor, retryStepLater, runComments, runRow, runSteps, runningRunIds, setRequestHash, setRunPrevious, setThemeLists, storedLabels, storedTags,
   type ClaimedStep, type LabelRow, type RunComment, type StepInput, type TagRow,
 } from './store'
 import { PAID_SENTIMENTS, type PaidComment, type PaidErrorCode, type PaidSentiment } from './types'
@@ -33,7 +33,9 @@ const MAX_STEPS = 400
 type ThemeLists = Partial<Record<PaidSentiment, ThemeList>>
 export type PassResult = { runId: string | null; status: 'running' | 'ready' | 'failed'; phase: PhaseName; done: number; total: number; percent: number; error: PaidErrorCode | null
   /** Seconds until a waiting step may run again (OpenAI busy), or null. */
-  waitingSeconds: number | null }
+  waitingSeconds: number | null
+  /** Seconds since the run's newest step change, from the database clock of each step, or null with no steps. */
+  lastUpdateSeconds: number | null }
 
 class RequestChanged extends Error {}
 class Unusable extends Error {}
@@ -92,7 +94,7 @@ async function planPhase(runId: string, phase: number): Promise<number> {
     await setThemeLists(runId, frozen)
     for (const s of PAID_SENTIMENTS) {
       const list = frozen[s]
-      if (!list || by[s].length === 0) continue
+      if (!list || list.themes.length === 0 || by[s].length === 0) continue
       const tagged = await tagsFor(run.clientId, s, list, by[s])
       const todo = by[s].filter((c) => !tagged.has(key(c)))
       for (let i = 0; i < todo.length; i += TAG_BATCH) {
@@ -104,7 +106,7 @@ async function planPhase(runId: string, phase: number): Promise<number> {
     const brand = await brandOf(run.clientId)
     for (const s of PAID_SENTIMENTS) {
       const list = lists[s]
-      if (!list || by[s].length === 0) continue
+      if (!list || list.themes.length === 0 || by[s].length === 0) continue
       const tags = await tagsFor(run.clientId, s, list, by[s])
       const top = topThemes(list.themes, by[s].map((c) => tags.get(key(c)) ?? null))
       const sl = shortlist(top.map((t) => ({ theme: t.key, comments: by[s].filter((c) => tags.get(key(c)) === t.key) })), brand)
@@ -113,7 +115,9 @@ async function planPhase(runId: string, phase: number): Promise<number> {
     }
   } else if (phase === 5) {
     const counts = { n: cs.length, pos: by.positive.length, neu: by.neutral.length, neg: by.negative.length }
-    const tiles = paidTiles(counts, await previousFor(run.clientId, month))
+    const previous = await previousFor(run.clientId, month)
+    await setRunPrevious(runId, previous)
+    const tiles = paidTiles(counts, previous)
     const themes = {} as Record<PaidSentiment, string[]>
     for (const s of PAID_SENTIMENTS) {
       const list = lists[s]
@@ -157,8 +161,9 @@ async function advance(runId: string): Promise<void> {
 async function call<T>(step: ClaimedStep, req: JobRequest, check: (v: T) => boolean) {
   const requestHash = hashOf(req)
   if (step.requestHash && step.requestHash !== requestHash) throw new RequestChanged()
+  if (!step.requestHash) await setRequestHash(step.id, step.leaseToken, requestHash)
   const r = await chatJson<T>({ model: PAID_MODEL, ...req, check })
-  return { ...r, requestHash }
+  return { ...r, usage: { ...r.usage, requestId: r.requestId } as ChatUsage, requestHash }
 }
 
 async function later(step: ClaimedStep, code: PaidErrorCode, retryAfterMs: number | null) {
@@ -167,20 +172,23 @@ async function later(step: ClaimedStep, code: PaidErrorCode, retryAfterMs: numbe
 }
 
 async function split(step: ClaimedStep): Promise<boolean> {
-  const input = step.input as { cids: number[]; also?: Record<string, number[]>; sentiment?: PaidSentiment; listHash?: string }
-  if (input.cids.length < 2) return false
+  const input = step.input as { cids: number[]; also?: Record<string, number[]>; sentiment?: PaidSentiment; listHash?: string; split?: boolean }
+  // Once only (spec 7.6): a half that is cut off again fails the run truncated.
+  if (input.split || input.cids.length < 2) return false
+  const all = await runSteps(step.runId)
+  if (all.length + 2 > MAX_STEPS) throw new TooMany()
   const mid = Math.ceil(input.cids.length / 2)
   const halves = [input.cids.slice(0, mid), input.cids.slice(mid)]
-  const maxSeq = (await runSteps(step.runId)).filter((s) => s.phase === step.phase).reduce((m, s) => Math.max(m, s.seq), 0)
+  const maxSeq = all.filter((s) => s.phase === step.phase).reduce((m, s) => Math.max(m, s.seq), 0)
   const steps: StepInput[] = halves.map((cids, i) => {
     const also: Record<string, number[]> = {}
     for (const c of cids) if (input.also?.[c]) also[c] = input.also[c]
     const extra = Object.values(also).reduce((t, x) => t + x.length, 0)
     return { phase: step.phase, seq: maxSeq + 1 + i, kind: step.kind, sentiment: step.sentiment, size: cids.length + extra,
-      input: step.kind === 'label' ? { cids, also } : { sentiment: input.sentiment, cids, listHash: input.listHash } }
+      input: step.kind === 'label' ? { cids, also, split: true } : { sentiment: input.sentiment, cids, listHash: input.listHash, split: true } }
   })
   await createPhaseSteps(step.runId, steps)
-  await completeStep({ stepId: step.id, leaseToken: step.leaseToken, output: { split: true }, usage: null, modelServed: '', requestHash: '' })
+  await markSplit(step.id, step.leaseToken)
   return true
 }
 
@@ -228,7 +236,7 @@ async function execute(step: ClaimedStep): Promise<void> {
       await done(r, { sentiment: input.sentiment, cids: keepPicks(sl, r.value) })
     } else if (step.kind === 'takeaways') {
       const input = step.input as TakeawaysInput
-      const allowed = [...Object.values(input.shares), ...Object.values(input.changes).filter((x): x is number => x !== null)]
+      const allowed = [...Object.values(input.shares), ...Object.values(input.changes).filter((x): x is number => x !== null), ...numbersIn(Object.values(input.themes).flat())]
       const r = await call<TakeawaysOut>(step, takeawaysRequest(input, brand), (v) => checkTakeaways(v, allowed))
       await done(r, r.value)
     } else if (step.kind === 'finish') {
@@ -236,7 +244,9 @@ async function execute(step: ClaimedStep): Promise<void> {
     }
   } catch (e) {
     if (e instanceof OpenAiError) {
-      if (e.code === 'truncated' && (step.kind === 'label' || step.kind === 'tag') && await split(step)) return
+      if (e.code === 'truncated' && (step.kind === 'label' || step.kind === 'tag')) {
+        try { if (await split(step)) return } catch (x) { if (x instanceof TooMany) return failRun(step.runId, 'too-many-steps'); throw x }
+      }
       if (e.code === 'openai-unavailable') return later(step, e.code, e.retryAfterMs)
       console.warn(`[paid-sentiment] step failed run=${step.runId} step=${step.id} kind=${step.kind} code=${e.code} status=${e.status ?? '-'} request=${e.requestId ?? '-'}`)
       return failRun(step.runId, e.code)
@@ -303,7 +313,7 @@ async function finish(step: ClaimedStep, brand: string): Promise<void> {
 
 /** The status bar's numbers for a run, from its stored steps only (D21). */
 export async function passResultFor(runId: string | null): Promise<PassResult> {
-  if (!runId) return { runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null, waitingSeconds: null }
+  if (!runId) return { runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null, waitingSeconds: null, lastUpdateSeconds: null }
   const run = await runRow(runId)
   const steps = await runSteps(runId)
   const p = progressOf(steps.map((s) => ({ phase: s.phase, status: s.status, size: s.size })))
@@ -313,13 +323,15 @@ export async function passResultFor(runId: string | null): Promise<PassResult> {
   return {
     runId, status, phase: p.phase, done: p.done, total: p.total, percent: status === 'ready' ? 100 : p.percent,
     error: (run?.error as PaidErrorCode | null) ?? null, waitingSeconds: status === 'running' && waits.length ? Math.min(...waits) : null,
+    lastUpdateSeconds: steps.length ? Math.max(0, Math.round((nowMs - Math.max(...steps.map((s) => s.updatedAt.getTime()))) / 1000)) : null,
   }
 }
 
 /** One worker pass over one run (`runId`) or every running run (the cron). Claims only in its first 100 s. */
 export async function runPass(i: { runId: string | null; startedAt: number; now?: () => number }): Promise<PassResult> {
   const now = i.now ?? Date.now
-  await markStalled()
+  const stalled = await markStalled()
+  if (stalled) console.warn(`[paid-sentiment] stalled runs marked failed n=${stalled}`)
   for (const id of i.runId ? [i.runId] : await runningRunIds()) await advance(id)
   while (now() - i.startedAt < CLAIM_WINDOW_MS) {
     const steps = await claimSteps({ runId: i.runId, limit: CLAIM_LIMIT })

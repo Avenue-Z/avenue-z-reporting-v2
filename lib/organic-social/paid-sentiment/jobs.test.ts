@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LABEL_BATCH, TAG_BATCH, SPREAD_MAX, checkLabels, checkTags, checkTakeaways, checkThemes, examplesRequest, keepPicks, labelRequest,
+  LABEL_BATCH, TAG_BATCH, SPREAD_MAX, checkLabels, numbersIn, checkTags, checkTakeaways, checkThemes, examplesRequest, keepPicks, labelRequest,
   proposeRequest, shortlist, spreadSample, startsWithTaggedName, tagRequest, takeawaysRequest, themeList,
 } from './jobs'
 import type { PaidComment } from './types'
@@ -38,7 +38,8 @@ describe('themes', () => {
   it('checkThemes wants 1 to 8 distinct keys and plain titles of 3 to 90 characters', () => {
     const t = (key: string, title = 'Help finding memory care') => ({ key, title })
     expect(checkThemes({ themes: [t('a'), t('b')] })).toBe(true)
-    expect(checkThemes({ themes: [] })).toBe(false)
+    // Zero themes is valid: a sentiment of only generic reactions has none (D9, E7; review 10).
+    expect(checkThemes({ themes: [] })).toBe(true)
     expect(checkThemes({ themes: Array.from({ length: 9 }, (_, i) => t(`k${i}`)) })).toBe(false)
     expect(checkThemes({ themes: [t('a'), t('a')] })).toBe(false)
     expect(checkThemes({ themes: [t('a', 'Ok')] })).toBe(false)
@@ -107,6 +108,12 @@ describe('the example shortlist (spec 7.4)', () => {
   it('examplesRequest sends the shortlist', () => {
     const r = examplesRequest([{ theme: 'help', comments: [c(5, 'A real comment about help')] }], 'positive')
     expect(r.user).toEqual({ sentiment: 'positive', themes: [{ theme: 'help', comments: [{ id: 'c5', text: 'A real comment about help' }] }] })
+  })
+})
+
+describe('numbersIn', () => {
+  it('finds the whole numbers written in theme titles', () => {
+    expect(numbersIn(['Help with 24/7 care', 'Top 5 cities', 'No numbers'])).toEqual([24, 7, 5])
   })
 })
 

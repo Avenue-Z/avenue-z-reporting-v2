@@ -210,6 +210,26 @@ describe('copyPaidBoxRunLink (a fork keeps its run, D13)', () => {
   })
 })
 
+describe('runsForMonth', () => {
+  test('finds the approved run however many newer runs the month has (review 7)', async () => {
+    const first = await newRun('2026-11', [])
+    await pg.exec(`UPDATE "social_listening_paid_runs" SET "status" = 'ready', "n" = 1, "pos" = 1, "neu" = 0, "neg" = 0, "approved" = true WHERE "id" = '${first}'`)
+    for (let i = 0; i < 22; i++) {
+      const id = await newRun('2026-11', [])
+      await store.failRun(id, 'stalled')
+    }
+    const got = await store.runsForMonth(CLIENT, '2026-11')
+    expect(got.approved?.id).toBe(first)
+    expect(got.latest?.id).not.toBe(first)
+  })
+
+  test('commentsByCids reads only the cids asked for', async () => {
+    const id = await newRun()
+    expect((await store.commentsByCids(id, [3, 1])).map((c) => c.cid)).toEqual([1, 3])
+    expect(await store.commentsByCids(id, [])).toEqual([])
+  })
+})
+
 describe('approve and revoke', () => {
   async function readyRun(month: string) {
     const id = await newRun(month, [])
@@ -220,8 +240,8 @@ describe('approve and revoke', () => {
   test('approving B while A is approved leaves only B, and revoking leaves none', async () => {
     const a = await readyRun('2026-11')
     const b = await readyRun('2026-11')
-    expect(await store.approveRun(CLIENT, a, 'boss@avenuez.com')).toBe(true)
-    expect(await store.approveRun(CLIENT, b, 'boss@avenuez.com')).toBe(true)
+    expect(await store.approveRun(CLIENT, a, 'boss@avenuez.com')).toBe('ok')
+    expect(await store.approveRun(CLIENT, b, 'boss@avenuez.com')).toBe('ok')
     expect((await store.runRow(a))?.approved).toBe(false)
     expect(await store.runRow(b)).toMatchObject({ approved: true, approvedBy: 'boss@avenuez.com' })
     expect((await store.runsForMonth(CLIENT, '2026-11')).approved?.id).toBe(b)
@@ -231,8 +251,8 @@ describe('approve and revoke', () => {
 
   test('a running run cannot be approved, nor another client\'s', async () => {
     const id = await newRun()
-    expect(await store.approveRun(CLIENT, id, 'boss@avenuez.com')).toBe(false)
+    expect(await store.approveRun(CLIENT, id, 'boss@avenuez.com')).toBe('not-ready')
     const ready = await readyRun('2026-10')
-    expect(await store.approveRun('22222222-2222-4222-8222-222222222222', ready, 'boss@avenuez.com')).toBe(false)
+    expect(await store.approveRun('22222222-2222-4222-8222-222222222222', ready, 'boss@avenuez.com')).toBe('not-ready')
   })
 })

@@ -12,10 +12,10 @@ import { monthTitle } from '@/lib/organic-social/reporting-months'
 import { SL_PAID_BOX_IDS, slBoxLabels, slBoxViewKey, type SlPaidBoxId } from '@/lib/organic-social/social-listening/boxes'
 import type { PaidSheetSetting } from '@/lib/organic-social/social-listening/setting'
 import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
-import { paidSentence, paidTiles } from '@/lib/organic-social/paid-sentiment/numbers'
-import { readPaidCoverage } from '@/lib/organic-social/paid-sentiment/sheet'
+import { paidSentence, paidTiles, type PaidPrevious } from '@/lib/organic-social/paid-sentiment/numbers'
+import { PaidSheetError, readPaidCoverage } from '@/lib/organic-social/paid-sentiment/sheet'
 import { boxRunLinks, previousFor, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
-import { coverageWarning, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
+import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
 import { passResultFor } from '@/lib/organic-social/paid-sentiment/worker'
 import { Kpi } from '../design/charts'
 import { SlSection, StaffNote } from '../design/frames'
@@ -29,10 +29,10 @@ import p from './paid.module.css'
 const SENT = [['pos', 'Positive'], ['neu', 'Neutral'], ['neg', 'Negative']] as const
 const day = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(iso))
 
-export async function PaidPage({ client, paid, clientSlug, range, month, role, email, clientView, previewing, canApprove, runs, entries, clientMonths }: {
+export async function PaidPage({ client, paid, clientSlug, range, month, role, email, clientView, previewing, canEdit, canApprove, runs, entries, clientMonths }: {
   client: { id: string; dashSocialConfig?: unknown } & Record<string, unknown>
   paid: PaidSheetSetting; clientSlug: string; range: string; month: string; role: unknown; email: string | null | undefined
-  clientView: boolean; previewing: boolean; canApprove: boolean; runs: RunsForMonth; entries: CommentaryEntry[]; clientMonths: Parameters<typeof clientMonthEntry>[2]
+  clientView: boolean; previewing: boolean; canEdit: boolean; canApprove: boolean; runs: RunsForMonth; entries: CommentaryEntry[]; clientMonths: Parameters<typeof clientMonthEntry>[2]
 }) {
   const approved = runs.approved
   const latest = runs.latest
@@ -42,15 +42,20 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   const paidKeys = new Set(SL_PAID_BOX_IDS.map((id) => slBoxViewKey(id) as string))
   const paidEntries = entries.filter((e) => paidKeys.has(e.viewKey))
   let links = new Map<string, string>()
-  try { links = await boxRunLinks(paidEntries.map((e) => e.id)) } catch { console.error(`[paid-sentiment] run links unreadable slug=${clientSlug}`) }
+  let linksRead = true
+  try { links = await boxRunLinks(paidEntries.map((e) => e.id)) } catch { linksRead = false; console.error(`[paid-sentiment] run links unreadable slug=${clientSlug}`) }
   const usable = clientView ? visiblePaidEntries(paidEntries, links, approved?.id ?? null) : paidEntries
+  // Staff see which drafts came from a run other than the one on screen (spec 8.2).
+  const staffNotes = clientView ? undefined : olderDraftNotes(paidEntries, links, shown?.id ?? null)
   const boxes: Partial<Record<SlPaidBoxId, ReactNode>> = {}
   for (const id of SL_PAID_BOX_IDS) {
+    // Fails closed (D13): without the run links a client sees no model-drafted box, only the person's p-data.
+    if (!paidBoxAllowed({ clientView, linksRead, id })) continue
     const rows = usable.filter((e) => e.viewKey === slBoxViewKey(id))
     if (clientView && !clientMonthEntry(rows, month, clientMonths)) continue
     boxes[id] = await monthlyCommentary({
       client: client as never, role, email: previewing ? null : (email ?? null), viewKey: slBoxViewKey(id), requestedRange: range, labels: slBoxLabels(id),
-      entries: usable, ...(previewing ? { preview: true } : {}), Panel: SlAnalysis,
+      entries: usable, ...(previewing ? { preview: true } : {}), ...(staffNotes ? { staffNotes } : {}), Panel: SlAnalysis,
     })
   }
 
@@ -59,8 +64,8 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
     let c: Awaited<ReturnType<typeof readPaidCoverage>> | null = null
     try {
       c = await readPaidCoverage(paid.sheetId, month, paid.timeZone)
-    } catch {
-      console.warn(`[paid-sentiment] coverage read failed slug=${clientSlug} month=${month}`)
+    } catch (e) {
+      console.warn(`[paid-sentiment] coverage read failed slug=${clientSlug} month=${month} status=${e instanceof PaidSheetError ? e.status : 'unknown'}`)
     }
     const warn = c ? coverageWarning(c.lastAt, month, paid.timeZone) : null
     const coverage: ReactNode = c ? (
@@ -76,7 +81,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
     staff = (
       <div>
         {coverage}
-        <PaidStatus clientSlug={clientSlug} range={range} canGenerate={!blockedText} blockedText={blockedText} initial={initial} startedAt={latest ? latest.createdAt.toISOString() : null} />
+        <PaidStatus clientSlug={clientSlug} range={range} canGenerate={canEdit && !blockedText} blockedText={canEdit ? blockedText : 'Only editors can generate a draft.'} initial={initial} startedAt={latest ? latest.createdAt.toISOString() : null} />
         {shown && (
           <div className={p.row}>
             <a className={s.btn} href={`/api/social-listening/paid/labels?run=${shown.id}`}>Download labels (CSV)</a>
@@ -90,13 +95,19 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
 
   if (!shown || shown.n === null) return <div className={s.view}>{staff}</div>
 
-  const previous = await previousFor(client.id, month).catch(() => null)
+  // Last month as the takeaways were written against it (stored at phase 5), so the tiles and the text agree; else read now.
+  const previous = (shown.previous as PaidPrevious | null) ?? await previousFor(client.id, month).catch(() => null)
   const counts = { n: shown.n ?? 0, pos: shown.pos ?? 0, neu: shown.neu ?? 0, neg: shown.neg ?? 0 }
   const tiles = paidTiles(counts, previous)
   const label = vsLabel(month)
   const sentence = shown.firstCommentAt && shown.lastCommentAt
     ? paidSentence(counts.n, shown.firstCommentAt.toISOString(), shown.lastCommentAt.toISOString(), paid.timeZone) : null
   const col = (title: string, box: ReactNode) => <div><p className={p.colHead}>{title}</p>{box}</div>
+  // A client sees a column only with an approved box, and a section only with one column (spec section 5).
+  const has = (prefix: string) => ({ pos: !!boxes[`${prefix}-pos` as SlPaidBoxId], neu: !!boxes[`${prefix}-neu` as SlPaidBoxId], neg: !!boxes[`${prefix}-neg` as SlPaidBoxId] })
+  const keys = SENT.map(([k]) => k)
+  const themeCols = SENT.filter(([k]) => paidColumns(keys, clientView, has('p-themes')).includes(k))
+  const exampleCols = SENT.filter(([k]) => paidColumns(keys, clientView, has('p-examples')).includes(k))
 
   return (
     <div className={s.view}>
@@ -108,21 +119,25 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
           <Kpi title="Ad comments" value={fmt(tiles.comments.value)} delta={tiles.comments.change} label={label} />
           <Kpi title="Positive sentiment" value={`${tiles.positive.value}%`} delta={tiles.positive.change} label={label} />
           <Kpi title="Neutral sentiment" value={`${tiles.neutral.value}%`} delta={tiles.neutral.change} label={label} />
-          <Kpi title="Negative sentiment" value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} />
+          <Kpi title="Negative sentiment" value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} invert />
         </div>
         {sentence && <p className={p.small}>{sentence}</p>}
         {boxes['p-data']}
       </SlSection>
-      <SlSection title="Themes">
-        <div className={p.g3}>
-          {SENT.map(([k, name]) => <div key={k}>{col(`${name} themes`, boxes[`p-themes-${k}` as SlPaidBoxId])}</div>)}
-        </div>
-      </SlSection>
-      <SlSection title="Comment examples by sentiment" line="Selected examples that best illustrate the sentiment and themes identified in paid ad feedback.">
-        <div className={p.g3}>
-          {SENT.map(([k, name]) => <div key={k}>{col(`${name} comments`, boxes[`p-examples-${k}` as SlPaidBoxId])}</div>)}
-        </div>
-      </SlSection>
+      {themeCols.length > 0 && (
+        <SlSection title="Themes">
+          <div className={p.g3}>
+            {themeCols.map(([k, name]) => <div key={k}>{col(`${name} themes`, boxes[`p-themes-${k}` as SlPaidBoxId])}</div>)}
+          </div>
+        </SlSection>
+      )}
+      {exampleCols.length > 0 && (
+        <SlSection title="Comment examples by sentiment" line="Selected examples that best illustrate the sentiment and themes identified in paid ad feedback.">
+          <div className={p.g3}>
+            {exampleCols.map(([k, name]) => <div key={k}>{col(`${name} comments`, boxes[`p-examples-${k}` as SlPaidBoxId])}</div>)}
+          </div>
+        </SlSection>
+      )}
       {boxes['p-takeaways'] && <SlSection title="Key takeaways">{boxes['p-takeaways']}</SlSection>}
     </div>
   )

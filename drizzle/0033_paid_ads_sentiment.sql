@@ -54,6 +54,7 @@ CREATE TABLE "social_listening_paid_runs" (
 	"theme_lists" jsonb,
 	"themes" jsonb,
 	"usage" jsonb,
+	"previous" jsonb,
 	"error" text,
 	CONSTRAINT "sl_paid_runs_status" CHECK ("social_listening_paid_runs"."status" IN ('running', 'ready', 'failed')),
 	CONSTRAINT "sl_paid_runs_counts" CHECK ("social_listening_paid_runs"."n" IS NULL OR "social_listening_paid_runs"."pos" + "social_listening_paid_runs"."neu" + "social_listening_paid_runs"."neg" = "social_listening_paid_runs"."n"),

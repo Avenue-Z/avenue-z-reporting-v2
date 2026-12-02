@@ -7,6 +7,8 @@ import type { PaidErrorCode } from '@/lib/organic-social/paid-sentiment/types'
 
 const BASE = 'https://api.openai.com/v1'
 export const CALL_TIMEOUT_MS = 75_000
+/** All of one chatJson's attempts and waits fit in this, so a step stays inside its 200 s lease (spec 7.2). */
+export const CALL_DEADLINE_MS = 150_000
 const MAX_WAIT_MS = 10_000
 const BILLING_CODES = new Set(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'])
 
@@ -28,7 +30,7 @@ export class CheckFailed extends Error {
 
 export type ChatJsonInput<T> = {
   model: string; name: string; system: string; user: unknown; schema: object; check: (v: T) => boolean; maxCompletionTokens: number
-  timeoutMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number
+  timeoutMs?: number; deadlineMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number; now?: () => number
 }
 export type ChatJsonResult<T> = { value: T; modelServed: string; requestId: string | null; usage: ChatUsage }
 
@@ -66,7 +68,12 @@ export async function chatJson<T>(o: ChatJsonInput<T>): Promise<ChatJsonResult<T
   let transientLeft = 1
   let contentLeft = 1
   let refusalLeft = 1
+  const now = o.now ?? Date.now
+  const end = now() + (o.deadlineMs ?? CALL_DEADLINE_MS)
+  const left = () => end - now()
   for (;;) {
+    // No time for another attempt inside the deadline: a passing failure, so the step waits and tries again.
+    if (left() < 5_000) throw new OpenAiError('openai-unavailable', null, null, null, usage)
     let res: Response
     try {
       res = await fetch(`${BASE}/chat/completions`, {
@@ -77,7 +84,7 @@ export async function chatJson<T>(o: ChatJsonInput<T>): Promise<ChatJsonResult<T
           response_format: { type: 'json_schema', json_schema: { name: o.name, strict: true, schema: o.schema } },
           messages: [{ role: 'system', content: o.system }, { role: 'user', content: JSON.stringify(o.user) }],
         }),
-        signal: AbortSignal.timeout(o.timeoutMs ?? CALL_TIMEOUT_MS),
+        signal: AbortSignal.timeout(Math.min(o.timeoutMs ?? CALL_TIMEOUT_MS, left())),
       })
     } catch {
       if (transientLeft-- > 0) { await sleep(2000 + Math.floor(random() * 1000)); continue }

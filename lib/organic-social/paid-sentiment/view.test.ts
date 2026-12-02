@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageWarning, paidPillShown, pickPill, visiblePaidEntries } from './view'
+import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
 
 describe('paidPillShown (spec 5, D12)', () => {
   it('staff see it whenever paidSheet is set; a client only with an approved run', () => {
@@ -30,6 +30,27 @@ describe('visiblePaidEntries (spec 8.2, D13)', () => {
   })
   it('with no approved run, every drafted entry is dropped', () => {
     expect(visiblePaidEntries([e('a'), e('c')], new Map([['a', 'r']]), null).map((x: { id: string }) => x.id)).toEqual(['c'])
+  })
+})
+
+describe('the review fixes (majors 1 to 3)', () => {
+  it('fails closed: without the run links a client gets only the person\'s p-data box', () => {
+    expect(paidBoxAllowed({ clientView: true, linksRead: false, id: 'p-themes-pos' })).toBe(false)
+    expect(paidBoxAllowed({ clientView: true, linksRead: false, id: 'p-data' })).toBe(true)
+    expect(paidBoxAllowed({ clientView: true, linksRead: true, id: 'p-themes-pos' })).toBe(true)
+    expect(paidBoxAllowed({ clientView: false, linksRead: false, id: 'p-themes-pos' })).toBe(true)
+  })
+
+  it('marks, for staff, every entry another run drafted', () => {
+    const links = new Map([['a', 'run-old'], ['b', 'run-shown']])
+    expect(olderDraftNotes([{ id: 'a' }, { id: 'b' }, { id: 'c' }], links, 'run-shown')).toEqual({ a: 'From an older draft: another run wrote this.' })
+  })
+
+  it('a client sees a column only with its box, staff always', () => {
+    const all = ['pos', 'neu', 'neg'] as const
+    expect(paidColumns(all, true, { pos: true, neu: false, neg: false })).toEqual(['pos'])
+    expect(paidColumns(all, true, { pos: false, neu: false, neg: false })).toEqual([])
+    expect(paidColumns(all, false, { pos: false, neu: false, neg: false })).toEqual(['pos', 'neu', 'neg'])
   })
 })
 

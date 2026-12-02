@@ -47,6 +47,16 @@ describe('PaidStatus', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  test('a refused poll keeps the bar and asks again after the next wait', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"error":"forbidden"}', { status: 403 })).mockResolvedValueOnce(Response.json(running({ percent: 20 })))
+    render(<PaidStatus clientSlug="a" range="r" canGenerate blockedText={null} initial={running() as never} startedAt="2026-12-02T14:59:00Z" />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('14')
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('20')
+  })
+
   test('says when OpenAI is busy', () => {
     render(<PaidStatus clientSlug="a" range="r" canGenerate blockedText={null} initial={running({ waitingSeconds: 40 }) as never} startedAt="2026-12-02T14:59:00Z" />)
     expect(screen.getByText('OpenAI is busy, trying again in 40 seconds')).toBeTruthy()

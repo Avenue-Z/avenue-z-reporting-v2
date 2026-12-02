@@ -21,7 +21,9 @@ export async function approvePaidRun(clientSlug: string, runId: string): Promise
   if (!who.canApprove) return { ok: false, error: 'forbidden' }
   const client = await getClientBySlug(clientSlug)
   if (!client) return { ok: false, error: 'client not found' }
-  if (!(await approveRun(client.id, runId, who.email!))) return { ok: false, error: 'This draft is not ready to approve.' }
+  const r = await approveRun(client.id, runId, who.email!)
+  if (r === 'conflict') return { ok: false, error: 'Someone else just approved a draft for this month. Reload to see it.' }
+  if (r !== 'ok') return { ok: false, error: 'This draft is not ready to approve.' }
   return { ok: true }
 }
 

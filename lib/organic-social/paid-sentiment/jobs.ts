@@ -75,7 +75,8 @@ export function proposeRequest(sample: PaidComment[], sentiment: PaidSentiment, 
 
 export function checkThemes(out: ThemesOut): boolean {
   const t = out?.themes
-  if (!Array.isArray(t) || t.length < 1 || t.length > 8) return false
+  // Zero themes is a valid answer: a sentiment of only generic reactions has none (D9, E7).
+  if (!Array.isArray(t) || t.length > 8) return false
   const keys = new Set(t.map((x) => x.key))
   return keys.size === t.length && t.every((x) => /^[a-z0-9-]{1,40}$/.test(x.key) && x.title.trim().length >= 3 && x.title.trim().length <= 90 && !DASHES.test(x.title))
 }
@@ -148,6 +149,11 @@ export function takeawaysRequest(input: TakeawaysInput, brand: string): JobReque
     name: 'takeaways', system: takeawaysSystem(brand), maxCompletionTokens: 3000, user: input,
     schema: obj({ insights: { type: 'array', items: str }, strategy: { type: 'array', items: str } }),
   }
+}
+
+/** Every whole number written in these texts (a theme title like "24/7 placement help" may hold one). */
+export function numbersIn(texts: string[]): number[] {
+  return texts.flatMap((t) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Math.round(Number(x.replace(/,/g, '')))))
 }
 
 /** 2 to 5 insights and 1 to 3 strategy points, each plain text with no dash, and every number in them one of the shares or

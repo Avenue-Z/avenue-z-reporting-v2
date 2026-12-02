@@ -12,7 +12,7 @@ import p from './paid.module.css'
 
 export type PaidStatusResult = {
   runId: string | null; status: 'running' | 'ready' | 'failed'; phase: PhaseName; done: number; total: number; percent: number
-  error: PaidErrorCode | null; waitingSeconds: number | null
+  error: PaidErrorCode | null; waitingSeconds: number | null; lastUpdateSeconds?: number | null
 }
 
 const POLL_MS = 5000
@@ -38,6 +38,8 @@ export function PaidStatus({ clientSlug, range, canGenerate, blockedText, initia
   const [clock, setClock] = useState<{ elapsed: number; since: number } | null>(null)
   const started = useRef<number | null>(startedAt ? Date.parse(startedAt) : null)
   const lastChange = useRef<number | null>(null)
+  // The server's own last step change, and when that answer arrived, so 'Last update' follows the database, not this page.
+  const serverLast = useRef<{ secs: number; at: number } | null>(null)
   const lastKey = useRef<string>('')
 
   const running = result?.status === 'running'
@@ -47,6 +49,7 @@ export function PaidStatus({ clientSlug, range, canGenerate, blockedText, initia
     const k = `${result.status}:${result.phase}:${result.done}:${result.percent}`
     if (started.current === null) started.current = Date.now()
     if (k !== lastKey.current) { lastKey.current = k; lastChange.current = Date.now() }
+    serverLast.current = result.lastUpdateSeconds != null ? { secs: result.lastUpdateSeconds, at: Date.now() } : null
   }, [result])
 
   useEffect(() => {
@@ -55,6 +58,8 @@ export function PaidStatus({ clientSlug, range, canGenerate, blockedText, initia
     const t = setTimeout(async () => {
       try {
         const r = await fetch('/api/social-listening/paid/work', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId }) })
+        // A refused or failed pass keeps the bar and asks again after the next wait.
+        if (!r.ok) { setResult((prev) => (prev ? { ...prev } : prev)); return }
         const next = (await r.json()) as PaidStatusResult
         if (next.status === 'ready') { setFinished(true); routerRef.current.refresh() }
         setResult(next)
@@ -69,7 +74,8 @@ export function PaidStatus({ clientSlug, range, canGenerate, blockedText, initia
     if (!running) return
     const i = setInterval(() => {
       const t = Date.now()
-      setClock({ elapsed: t - (started.current ?? t), since: t - (lastChange.current ?? t) })
+      const sl = serverLast.current
+      setClock({ elapsed: t - (started.current ?? t), since: sl ? sl.secs * 1000 + (t - sl.at) : t - (lastChange.current ?? t) })
     }, 1000)
     return () => clearInterval(i)
   }, [running])

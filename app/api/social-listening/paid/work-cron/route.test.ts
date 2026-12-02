@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   process.env.CRON_SECRET = 'made-up-cron-secret'
   process.env.AUTH_SECRET = 'made-up-auth-secret'
-  vi.mocked(runPass).mockResolvedValue({ runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null, waitingSeconds: null })
+  vi.mocked(runPass).mockResolvedValue({ runId: null, status: 'running', phase: 'read', done: 0, total: 0, percent: 0, error: null, waitingSeconds: null, lastUpdateSeconds: null })
 })
 
 describe('the cron fallback', () => {

@@ -809,6 +809,7 @@ export const socialListeningPaidRuns = pgTable('social_listening_paid_runs', {
   themeLists: jsonb('theme_lists'),               // per sentiment: { themes: [{ key, title }], hash }
   themes: jsonb('themes'),                        // per sentiment: the top 5 with counts
   usage: jsonb('usage'),                          // summed tokens and cost
+  previous: jsonb('previous'),                    // last month's figures the takeaways were written against (phase 5)
   error: text('error'),                           // a code, never a message from the model or the sheet
 }, (table) => ({
   oneRunning: uniqueIndex('sl_paid_runs_one_running').on(table.clientId, table.month).where(sql`status = 'running'`),

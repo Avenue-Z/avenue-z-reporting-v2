@@ -73,3 +73,16 @@ it and it never turns `ready`; stall after 90 minutes; the tag key carries model
 findings notes now hold every number the spec cites. Minors fixed on the same lines: code-unit order and NFC hash, the
 label key uses the constant, `draft` in one batch, finish idempotent, an Examples row, a stricter number check on
 takeaways, the cron route named and its check cited, more test lines. No further round.
+
+## Whole-branch code review after the build (2026-12-02): 3 MAJOR, 13 MINOR
+
+All three majors fixed, each with one fix and a test: the run link rule fails closed when the links cannot be read (a client
+gets only p-data); staff see "From an older draft" on entries another run wrote (an optional `staffNotes` on
+monthlyCommentary, used only here); a client sees a themes or examples column only with an approved box, and a section only
+with one column. Minors fixed: the request hash stored on the first build, one 150 s deadline per OpenAI call, a step splits
+once and within the step cap (the split step counts 0 in the bar), the approved run read on its own, a concurrent approve
+answers "Someone else just approved", Generate only for editors and a refused poll keeps the bar, zero themes valid and
+numbers in theme titles allowed in takeaways, last month's figures stored on the run so the tiles match the takeaways, the
+negative tile inverted, comments read by cid, the request id kept with each call's usage, a stalled-run log line, the
+coverage log's status, and "Last update" from the database. Filed in CLAUDE.md: the box editor flattening lists, three small
+spec items, and Vercel's production-only crons.

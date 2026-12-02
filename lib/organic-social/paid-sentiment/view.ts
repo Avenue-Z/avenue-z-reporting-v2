@@ -26,6 +26,24 @@ export function visiblePaidEntries<E extends { id: string }>(entries: E[], links
   })
 }
 
+/** D13 fails closed: when the run links cannot be read, a client gets no model-drafted box, only the person's p-data. */
+export function paidBoxAllowed(i: { clientView: boolean; linksRead: boolean; id: string }): boolean {
+  return !i.clientView || i.linksRead || i.id === 'p-data'
+}
+
+/** Staff's note on every entry a run other than the one on screen drafted (spec 8.2), by entry id. */
+export function olderDraftNotes(entries: { id: string }[], links: Map<string, string>, shownRunId: string | null): Record<string, string> {
+  return Object.fromEntries(entries.flatMap((e) => {
+    const run = links.get(e.id)
+    return run && run !== shownRunId ? [[e.id, 'From an older draft: another run wrote this.']] : []
+  }))
+}
+
+/** The columns a section draws: a client only those with an approved box (spec section 5), staff every one. */
+export function paidColumns<K extends string>(all: readonly K[], clientView: boolean, has: Record<K, boolean>): K[] {
+  return all.filter((k) => !clientView || has[k])
+}
+
 /** The coverage panel's warning (E2): the newest comment in the sheet is more than 2 days before the month's last day. */
 export function coverageWarning(lastAt: string | null, month: string, timeZone: string): string | null {
   if (!lastAt) return null

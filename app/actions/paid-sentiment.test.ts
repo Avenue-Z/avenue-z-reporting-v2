@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   process.env.COMMENTARY_APPROVERS = 'boss@avenuez.com'
   vi.mocked(getClientBySlug).mockResolvedValue({ id: 'c1', slug: 'a-client' } as never)
-  vi.mocked(approveRun).mockResolvedValue(true)
+  vi.mocked(approveRun).mockResolvedValue('ok')
   vi.mocked(revokeRun).mockResolvedValue(true)
 })
 
@@ -35,7 +35,9 @@ describe('approve and revoke a run (spec 4)', () => {
     expect(await approvePaidRun('a-client', RUN)).toEqual({ ok: false, error: 'forbidden' })
     expect(approveRun).not.toHaveBeenCalled()
     session({ role: 'INTERNAL_ADMIN', email: 'boss@avenuez.com' })
-    vi.mocked(approveRun).mockResolvedValue(false)
+    vi.mocked(approveRun).mockResolvedValue('not-ready')
     expect(await approvePaidRun('a-client', RUN)).toEqual({ ok: false, error: 'This draft is not ready to approve.' })
+    vi.mocked(approveRun).mockResolvedValue('conflict')
+    expect(await approvePaidRun('a-client', RUN)).toEqual({ ok: false, error: 'Someone else just approved a draft for this month. Reload to see it.' })
   })
 })

@@ -9,7 +9,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import type { PaidComment } from './types'
 
 vi.mock('next/cache', () => ({ updateTag: vi.fn() }))
-const h = vi.hoisted(() => ({ db: null as unknown as Record<string, unknown>, calls: [] as string[], fail: null as null | (() => never) }))
+const h = vi.hoisted(() => ({ db: null as unknown as Record<string, unknown>, calls: [] as string[], fail: null as null | (() => never), noThemes: false }))
 vi.mock('@/lib/db/client', () => ({
   db: new Proxy({}, {
     get: (_t, k) => {
@@ -30,7 +30,7 @@ vi.mock('@/lib/openai/chat', async () => {
       let value: unknown
       const sentimentOf = (t: string) => (/love|thank/i.test(t) ? 'positive' : /expensive|bad/i.test(t) ? 'negative' : 'neutral')
       if (o.name === 'labels') value = { labels: u.comments!.map((c) => ({ id: c.id, sentiment: sentimentOf(c.text), ambiguous: false })) }
-      if (o.name === 'themes') value = { themes: [{ key: 'service', title: 'Help from the advisors' }, { key: 'cost', title: 'The cost of senior care' }] }
+      if (o.name === 'themes') value = h.noThemes ? { themes: [] } : { themes: [{ key: 'service', title: 'Help from the advisors' }, { key: 'cost', title: 'The cost of senior care' }] }
       if (o.name === 'tags') value = { tags: u.comments!.map((c) => ({ id: c.id, theme: /expensive|cost/i.test(c.text) ? 'cost' : 'service' })) }
       if (o.name === 'examples') value = { picks: (u.themes as { comments: { id: string }[] }[]).flatMap((t) => t.comments.map((c) => ({ id: c.id, theme: 'x' }))).slice(0, 5) }
       if (o.name === 'takeaways') value = { insights: ['Positive comments praised the advisors.', 'Cost came up in negative comments.'], strategy: ['Answer cost questions plainly.'] }
@@ -68,6 +68,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   h.calls.length = 0
   h.fail = null
+  h.noThemes = false
   await pg.exec(`TRUNCATE "social_listening_paid_runs", "social_listening_paid_labels", "social_listening_paid_tags", "report_commentary", "social_listening_history", "clients" CASCADE;
     INSERT INTO "clients" ("id", "dash_social_config") VALUES ('${CLIENT}', '${JSON.stringify({ socialListening: SETTING })}');`)
 })
@@ -120,6 +121,15 @@ describe('a whole run', () => {
   })
 })
 
+describe('a month with no themes', () => {
+  test('zero themes is valid: no tag or example calls, and the run still finishes ready (review 10)', async () => {
+    h.noThemes = true
+    const res = await drive(await start(30))
+    expect(res.status).toBe('ready')
+    expect(h.calls.filter((c) => c === 'tags' || c === 'examples')).toEqual([])
+  })
+})
+
 describe('failures', () => {
   test('a billing error fails the run and its waiting steps at once', async () => {
     const id = await start(30)
@@ -152,8 +162,26 @@ describe('failures', () => {
     h.fail = () => { if (once) { once = false; throw new OpenAiError('truncated', 200, null, 'req') } return undefined as never }
     await worker.runPass({ runId: id, startedAt: Date.now() })
     const label = (await store.runSteps(id)).filter((s) => s.phase === 1)
-    expect(label.map((s) => [s.seq, s.size])).toEqual([[1, 30], [2, 15], [3, 15]])
+    // The split step keeps size 0, so the status bar counts its comments once, in the halves (review 6).
+    expect(label.map((s) => [s.seq, s.size, s.status])).toEqual([[1, 0, 'done'], [2, 15, 'done'], [3, 15, 'done']])
     expect((await drive(id)).status).toBe('ready')
+  })
+
+  test('a half that is cut off again fails the run truncated: a step splits once (review 6)', async () => {
+    const id = await start(30)
+    const { OpenAiError } = await import('@/lib/openai/chat')
+    h.fail = () => { throw new OpenAiError('truncated', 200, null, 'req') }
+    const res = await worker.runPass({ runId: id, startedAt: Date.now() })
+    expect(res).toMatchObject({ status: 'failed', error: 'truncated' })
+  })
+
+  test('a step stores its request hash on the first build (review 4)', async () => {
+    const id = await start(30)
+    const { OpenAiError } = await import('@/lib/openai/chat')
+    h.fail = () => { throw new OpenAiError('openai-unavailable', 503, null, 'req') }
+    await worker.runPass({ runId: id, startedAt: Date.now() })
+    const rows = (await pg.query<{ request_hash: string | null }>(`SELECT "request_hash" FROM "social_listening_paid_steps" WHERE "run_id" = '${id}'`)).rows
+    expect(rows[0].request_hash).toMatch(/^[0-9a-f]{64}$/)
   })
 
   test('a step whose stored request differs from the rebuilt one fails request-changed', async () => {

@@ -122,6 +122,18 @@ describe('chatJson retries (spec 7.6)', () => {
   })
 })
 
+describe('chatJson deadline (spec 7.2; review 5)', () => {
+  it('stops before an attempt it has no time for, as a passing failure', async () => {
+    let t = 0
+    queue(err(503, 'server_is_overloaded', 'service_unavailable_error'), ok({ ok: true }))
+    const sleepAdvance = async (ms: number) => { t += ms; sleeps.push(ms) }
+    // The first attempt eats almost all of a 10 s deadline, so the retry never starts.
+    await expect(chatJson({ ...base, deadlineMs: 10_000, now: () => t, sleep: async (ms) => { await sleepAdvance(ms); t += 6_000 } }))
+      .rejects.toMatchObject({ code: 'openai-unavailable' })
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('checkModelAccess (spec 7.8 preflight)', () => {
   it.each([[200, { ok: true }], [401, { ok: false, code: 'openai-auth' }], [403, { ok: false, code: 'openai-model-unavailable' }],
     [404, { ok: false, code: 'openai-model-unavailable' }], [503, { ok: false, code: 'openai-unavailable' }]] as const)(

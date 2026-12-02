@@ -6,7 +6,7 @@
 // logs: callers log codes. Comment text is read only by the steps and the staff CSV.
 import { randomUUID } from 'node:crypto'
 import { updateTag } from 'next/cache'
-import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { socialListeningPaidRuns, socialListeningPaidSteps, socialListeningPaidComments, type SocialListeningPaidRunRow } from '@/lib/db/schema'
 import type { PaidComment, PaidErrorCode, PaidSentiment } from './types'
@@ -219,8 +219,30 @@ export async function runComments(runId: string): Promise<RunComment[]> {
 
 /** Some of a run's comments, in cid order. */
 export async function commentsByCids(runId: string, cids: number[]): Promise<RunComment[]> {
-  const want = new Set(cids)
-  return (await runComments(runId)).filter((c) => want.has(c.cid))
+  if (!cids.length) return []
+  const rows = await db.select().from(socialListeningPaidComments)
+    .where(and(eq(socialListeningPaidComments.runId, runId), inArray(socialListeningPaidComments.cid, cids))).orderBy(asc(socialListeningPaidComments.cid))
+  return rows.map((r) => ({
+    cid: r.cid, interactionId: r.interactionId, commentAt: r.commentAt.toISOString(), text: r.text, textHash: r.textHash, cut: r.cut,
+    sentiment: (r.sentiment as PaidSentiment | null) ?? null, ambiguous: r.ambiguous ?? null, theme: r.theme ?? null,
+  }))
+}
+
+/** Stores a step's request hash on its first build (spec 7.1), under the caller's lease. */
+export async function setRequestHash(stepId: string, leaseToken: string, hash: string): Promise<void> {
+  await db.execute(sql`UPDATE "social_listening_paid_steps" SET "request_hash" = ${hash} WHERE "id" = ${stepId} AND "lease_token" = ${leaseToken} AND "status" = 'running' AND "request_hash" IS NULL`)
+}
+
+/** Closes a step that was split in two: done, size 0 so the status bar counts its comments once (in the halves). */
+export async function markSplit(stepId: string, leaseToken: string): Promise<boolean> {
+  const res = await db.execute(sql`UPDATE "social_listening_paid_steps" SET "status" = 'done', "size" = 0, "output" = '{"split":true}'::jsonb, "updated_at" = now()
+    WHERE "id" = ${stepId} AND "lease_token" = ${leaseToken} AND "status" = 'running' RETURNING "id"`)
+  return rowsOf(res).length > 0
+}
+
+/** Stores last month's figures the takeaways are written against (phase 5), so the tiles later use the same ones. */
+export async function setRunPrevious(runId: string, previous: unknown): Promise<void> {
+  await db.execute(sql`UPDATE "social_listening_paid_runs" SET "previous" = ${JSON.stringify(previous)}::jsonb, "updated_at" = now() WHERE "id" = ${runId}`)
 }
 
 /** Freezes the month's theme lists on the run (D19). */
@@ -280,8 +302,10 @@ export async function runRow(runId: string): Promise<SocialListeningPaidRunRow |
 export async function runsForMonth(clientId: string, month: string): Promise<{ latest: SocialListeningPaidRunRow | null; approved: SocialListeningPaidRunRow | null }> {
   const rows = await db.select().from(socialListeningPaidRuns)
     .where(and(eq(socialListeningPaidRuns.clientId, clientId), eq(socialListeningPaidRuns.month, `${month}-01`)))
-    .orderBy(desc(socialListeningPaidRuns.createdAt)).limit(20)
-  return { latest: rows[0] ?? null, approved: rows.find((r) => r.approved) ?? null }
+    .orderBy(desc(socialListeningPaidRuns.createdAt)).limit(1)
+  const [approved] = await db.select().from(socialListeningPaidRuns)
+    .where(and(eq(socialListeningPaidRuns.clientId, clientId), eq(socialListeningPaidRuns.month, `${month}-01`), eq(socialListeningPaidRuns.approved, true))).limit(1)
+  return { latest: rows[0] ?? null, approved: approved ?? null }
 }
 
 export type RunsForMonth = Awaited<ReturnType<typeof runsForMonth>>
@@ -348,17 +372,24 @@ export async function copyPaidBoxRunLink(fromCommentaryId: string, toCommentaryI
 
 /** Approves a ready run of this client: clears the month's other approved runs first, then sets this one, in one batch
  *  (a partial unique index is checked row by row, as approvePost in social-listening/store.ts). */
-export async function approveRun(clientId: string, runId: string, by: string): Promise<boolean> {
-  const [, set] = await db.batch([
+export async function approveRun(clientId: string, runId: string, by: string): Promise<'ok' | 'not-ready' | 'conflict'> {
+  let res: unknown[]
+  try {
+    res = await db.batch([
     db.execute(sql`UPDATE "social_listening_paid_runs" SET "approved" = false, "approved_by" = NULL, "approved_at" = NULL, "updated_at" = now()
       WHERE "client_id" = ${clientId} AND "approved" AND "id" <> ${runId}
         AND "month" = (SELECT "month" FROM "social_listening_paid_runs" WHERE "id" = ${runId} AND "client_id" = ${clientId} AND "status" = 'ready')`),
     db.execute(sql`UPDATE "social_listening_paid_runs" SET "approved" = true, "approved_by" = ${by}, "approved_at" = now(), "updated_at" = now()
       WHERE "id" = ${runId} AND "client_id" = ${clientId} AND "status" = 'ready' RETURNING "id"`),
-  ])
-  const ok = rowsOf(set).length > 0
+    ])
+  } catch (e) {
+    // Two approvers at once: the second transaction meets the one-approved index.
+    if (isConstraintViolation(e, 'sl_paid_runs_one_approved')) return 'conflict'
+    throw e
+  }
+  const ok = rowsOf(res[1]).length > 0
   if (ok) updateTag('db')
-  return ok
+  return ok ? 'ok' : 'not-ready'
 }
 
 /** Revokes a run's approval: the month then has no approved run and a client loses the Paid pill (E10). */

@@ -138,7 +138,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         )}
         {exporting && <div className={s.section}><h2>Paid Ads Sentiment</h2></div>}
         <PaidPage client={client as never} paid={setting.paid} clientSlug={clientSlug} range={servedRange} month={month} role={role} email={email}
-          clientView={clientView} previewing={previewing} canApprove={!clientView && caps.canApprove} runs={paidRuns} entries={entries} clientMonths={clientMonths} />
+          clientView={clientView} previewing={previewing} canEdit={!clientView && caps.canEdit} canApprove={!clientView && caps.canApprove} runs={paidRuns} entries={entries} clientMonths={clientMonths} />
       </div>
     )
   }

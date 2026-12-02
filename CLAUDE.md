@@ -906,8 +906,13 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
   every call fails `openai-billing` after that date. Add payment details and a monthly limit before staging.
 - [ ] **`OPENAI_API_KEY` in Vercel Preview and Production** (O5), the same value as local; **Savannah on `COMMENTARY_APPROVERS`**
   in each environment (O4). That list is app-wide, so she can approve every commentary view.
-- [ ] **Staff are not told when a box's draft came from an older run** (spec 8.2's staff line). A client never sees such an entry
-  (the run link rule is enforced); staff see the drafts as usual.
+- [ ] **Editing a model-drafted themes or examples box flattens its list** (whole-branch review, 13): the box editor
+  (`lib/organic-social/social-listening/analysis-text.ts`) saves list items back as paragraphs, so a one-word edit loses the
+  numbered list. Shared with the Social Listening boxes, so its own PR.
+- [ ] **Small spec items not built yet** (review, 15): no staff note when fewer than 5 examples survive (7.4); the ready state
+  does not show the run's comment count and cost (section 4); a `CheckFailed` call's tokens are not added to the run's cost.
+- [ ] **Vercel runs cron jobs on production deployments only**, so on staging a run left when a browser closed resumes only when
+  staff reopen the page (E16). Production is unaffected.
 - [ ] **The section's paid branch has no render test**; the rules it calls (`view.ts`) are tested, and it is checked on dev.
 - [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
   the page's month follows New York. Every client is New York today.
