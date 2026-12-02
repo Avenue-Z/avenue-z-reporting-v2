@@ -4,7 +4,7 @@ import { CHART_COLORS } from '@/lib/constants'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import type { GapRow, SocialsRow } from '@/lib/organic-social/aeo-informed'
 import { AeoTable } from './aeo-table'
-import { EMPTY_MARK, TABLE_EMPTY } from './copy'
+import { EMPTY_MARK, SEARCH_CUT_EMPTY, TABLE_EMPTY } from './copy'
 
 const BRANDS = [
   { id: 'b_own', name: 'Example', color: '#60FDFF', isOwn: true },
@@ -203,12 +203,27 @@ describe('the top 50', () => {
     render(<AeoTable kind="gaps" rows={many.slice(0, 60)} total={932} brands={BRANDS} showChange={false} />)
     expect(screen.getByText('Showing 1 to 14 of 50 (top 50 of 932)')).toBeTruthy()
   })
-  it('a search finds matches among the rows sent, at most 50, without the full count', () => {
+  // Issue #577 (Paul, #572 review): a search only covers the rows sent, so the pager says so while searching, and a search that finds
+  // nothing never claims the URL is not in the window.
+  it('a search finds matches among the rows sent, at most 50, and the pager says the search covers only the top 50', () => {
     render(<AeoTable kind="gaps" rows={many} brands={BRANDS} showChange={false} />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'thread 1' } }) // Thread 1, 10 to 19, 100 to 119: 31
-    expect(screen.getByText('Showing 1 to 14 of 31')).toBeTruthy()
+    expect(screen.getByText('Showing 1 to 14 of 31 (search covers the top 50 by any column, not all 120)')).toBeTruthy()
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'r/x' } }) // every row
-    expect(screen.getByText('Showing 1 to 14 of 50')).toBeTruthy()
+    expect(screen.getByText('Showing 1 to 14 of 50 (search covers the top 50 by any column, not all 120)')).toBeTruthy()
+  })
+  it('a search with no match in a cut table says it looked in the top 50, never that the URL is not in the window', () => {
+    render(<AeoTable kind="gaps" rows={many.slice(0, 60)} total={932} brands={BRANDS} showChange={false} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nothing like this' } })
+    expect(screen.getByText(SEARCH_CUT_EMPTY)).toBeTruthy()
+    expect(screen.queryByText(TABLE_EMPTY)).toBeNull()
+  })
+  it('a search in a table that was not cut keeps today\'s wording', () => {
+    render(<AeoTable kind="gaps" rows={many.slice(0, 50)} brands={BRANDS} showChange={false} />)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'thread 1' } }) // Thread 1, 10 to 19: 11
+    expect(screen.getByText('Showing 1 to 11 of 11')).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nothing like this' } })
+    expect(screen.getByText(TABLE_EMPTY)).toBeTruthy()
   })
   it('a table of 50 or fewer shows every row and no full count', () => {
     render(<AeoTable kind="gaps" rows={many.slice(0, 50)} brands={BRANDS} showChange={false} />)

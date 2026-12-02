@@ -37,9 +37,15 @@ export const URL_GAPS_TITLE = 'URL Gaps'
 export const URL_GAPS_LINE = 'Sources that mention competitors and not you.'
 export const TABLE_EMPTY = 'No URLs in this window.'
 export const SEARCH_PLACEHOLDER = 'Search URLs'
-/** "Showing 1 to 14 of 50", and "(top 50 of 932)" after it when the table had more rows than it shows (feedback 2026-12-01). */
-export const pagerLabel = (a: number, b: number, n: number, top?: { cap: number; total: number }) =>
-  `Showing ${a} to ${b} of ${n}${top ? ` (top ${top.cap} of ${top.total.toLocaleString('en-US')})` : ''}`
+/** A search with no match in a table the server cut to its top 50s (issue #577): the URL may exist past them, so never TABLE_EMPTY. */
+export const SEARCH_CUT_EMPTY = 'No match in the top 50 by any column.'
+/** "Showing 1 to 14 of 50", and "(top 50 of 932)" after it when the table had more rows than it shows (feedback 2026-12-01). While
+ *  searching such a table, "(search covers the top 50 by any column, not all 932)", since search only sees the rows sent (issue #577). */
+export const pagerLabel = (a: number, b: number, n: number, top?: { cap: number; total: number; search?: boolean }) => {
+  const total = top?.total.toLocaleString('en-US')
+  const tail = !top ? '' : top.search ? ` (search covers the top ${top.cap} by any column, not all ${total})` : ` (top ${top.cap} of ${total})`
+  return `Showing ${a} to ${b} of ${n}${tail}`
+}
 
 export const COLUMN = {
   rank: '#', url: 'URL', urlType: 'URL type', domainType: 'Domain type', mentions: 'Mentions', citationShare: 'Citation share', citationPosition: 'Citation position',

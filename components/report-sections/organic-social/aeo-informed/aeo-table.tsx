@@ -14,7 +14,7 @@ import { CHART_COLORS } from '@/lib/constants'
 import { useExportMode } from '@/components/export/export-mode'
 import type { GapRow, SocialsRow } from '@/lib/organic-social/aeo-informed/tables'
 import { SORT_KEYS, TABLE_CAP, topBy, type SortKey } from '@/lib/organic-social/aeo-tab/top-rows'
-import { COLUMN, EMPTY_MARK, MENTIONED, SEARCH_PLACEHOLDER, TABLE_EMPTY, aeoPct, mentionedColumn, pagerLabel } from './copy'
+import { COLUMN, EMPTY_MARK, MENTIONED, SEARCH_CUT_EMPTY, SEARCH_PLACEHOLDER, TABLE_EMPTY, aeoPct, mentionedColumn, pagerLabel } from './copy'
 
 export const PAGE_SIZE = 14
 type Brand = { id: string; name: string; color: string | null; isOwn: boolean }
@@ -95,8 +95,12 @@ export function AeoTable({ kind, rows, total, brands, showChange }: {
   const slice = shown.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
   const toggle = (key: SortKey) => { setSort((s) => (s?.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: firstDir(key) })); setPage(0) }
   const all = total ?? rows.length
-  // The full count only when nothing is searched and the table had more than it shows.
-  const top = !query.trim() && all > TABLE_CAP ? { cap: TABLE_CAP, total: all } : undefined
+  // The full count when the table had more than it shows. A search only sees the rows sent, so while searching the pager and the empty
+  // line say so (issue #577), rather than "No URLs in this window." for a URL that was cut.
+  const searching = query.trim() !== ''
+  const cut = all > TABLE_CAP
+  const top = cut ? { cap: TABLE_CAP, total: all, ...(searching ? { search: true } : {}) } : undefined
+  const empty = searching && cut ? SEARCH_CUT_EMPTY : TABLE_EMPTY
 
   const numberCols: { key: SortKey; label: string }[] = SORT_KEYS[kind].map((key) => ({ key, label: COLUMN[key] }))
   const head = (c: { key: SortKey; label: string }) => (
@@ -116,7 +120,7 @@ export function AeoTable({ kind, rows, total, brands, showChange }: {
           onChange={(e) => { setQuery(e.target.value); setPage(0) }}
           className="w-full max-w-xs rounded-md border border-white/10 bg-bg-surface px-3 py-1.5 text-sm text-white placeholder:text-text-muted" />
       )}
-      {shown.length === 0 ? <p className="rounded-lg border border-white/[0.06] bg-bg-surface p-6 text-sm text-text-muted">{TABLE_EMPTY}</p> : (
+      {shown.length === 0 ? <p className="rounded-lg border border-white/[0.06] bg-bg-surface p-6 text-sm text-text-muted">{empty}</p> : (
         <div className="overflow-x-auto rounded-lg border border-white/[0.08] bg-bg-surface">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="text-[11px] font-extrabold uppercase tracking-widest text-text-muted">
