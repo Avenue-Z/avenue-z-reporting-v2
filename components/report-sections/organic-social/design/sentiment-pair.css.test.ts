@@ -37,9 +37,9 @@ describe('the joined frame (frames.module.css)', () => {
 })
 
 describe('inside the pair (kit.module.css)', () => {
-  test('the donut fills its box, centred, and never overflows it', () => {
+  test('the donut sits centred in its box, drawn exactly as every other donut on the tab (Thomas, 2026-12-02)', () => {
     expect(rule(kit, '.donutFill')).toMatchObject({ display: 'flex', 'align-items': 'center', 'justify-content': 'center', flex: '1' })
-    expect(rule(kit, '.donutFill svg')).toMatchObject({ width: '240px', 'max-width': '100%' })
+    expect(rule(kit, '.donutFill svg')).toEqual(rule(kit, '.donutWrap svg'))
   })
   test('the breakdown: three rows filling the box, a line between them, each share large on the right', () => {
     expect(rule(kit, '.breakdown .legend')).toMatchObject({ flex: '1', 'justify-content': 'space-evenly' })

@@ -108,12 +108,13 @@
 .num { font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
 .legend .chg { grid-column: 2 / 4; font-size: 12px; font-weight: 700; margin-top: -4px; }
 .mutedText { color: var(--muted); }
-/* Industry's sentiment pair (Thomas, 2026-12-02; frames.tsx SlJoinedCards). The left box: the donut alone, large and
-   centred, filling its box. The right box: Positive, Neutral and Negative as three rows spread over the box's height, a
-   line between them, the name and count with the change under it on the left and the share large on the right. The
-   donut's rule follows `.root svg` above, which it must outrank by order (same specificity). */
+/* Industry's sentiment pair (Thomas, 2026-12-02; frames.tsx SlJoinedCards). The left box: the donut alone, centred,
+   drawn exactly as every other donut on the tab (the same size as .donutWrap svg). The right box: Positive, Neutral and
+   Negative as three rows spread over the box's height, a line between them, the name and count with the change under it
+   on the left and the share large on the right. The donut's rule follows `.root svg` above, which it must outrank by
+   order (same specificity). */
 .donutFill { display: flex; align-items: center; justify-content: center; flex: 1; padding: 8px 0; }
-.donutFill svg { width: 240px; max-width: 100%; }
+.donutFill svg { width: 168px; flex-shrink: 0; }
 .breakdown { display: flex; flex: 1; }
 .breakdown .legend { flex: 1; justify-content: space-evenly; gap: 0; min-width: 0; }
 .breakdown .legend li { grid-template-columns: 12px 1fr auto; column-gap: 12px; row-gap: 2px; padding: 14px 0; }
