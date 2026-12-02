@@ -4,9 +4,11 @@
 
 **Diff range reviewed:** `b012c53c..3fc469c9` on `feat/aeo-v2-slice3-topics-prompts`: 13 commits plus two merges of slice 2 (`4aa0d2c5`, `3fc469c9`). Slice 3 branched from slice 2 at `17c15877`. `b012c53c` is slice 2's head (the second parent of `3fc469c9`), and the second parent of `4aa0d2c5` (`f496686a`) is its ancestor. So the net diff `git diff b012c53c 3fc469c9` (48 files, +3,416 / −54) is slice 3's own work. No unrelated code. Slice 2 itself is reviewed on #587.
 
+**Fix range (after Thomas's review):** `3fc469c9..6b960b5b` on the same branch: one merge of slice 2 with `origin/dev` (`851c2fae`), seven fix commits, one merge of slice 2's round-2 fixes (`d5b5f972`) and one last fix (`6b960b5b`). Its net diff is large (221 files) because `origin/dev` with PR #534 comes in through slice 2; slice 3's own changes are the eight non-merge commits listed in §6.
+
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (sections 6 "04", 5.3, 7 and 10) and `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-3-topics-prompts.md`.
 
-**Reviewers:** Paul wrote this record; Thomas reviews PR #588 and this record on GitHub.
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #588 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 8–10, the corrected §1 matrix columns, default sort and PDF layout, finding 2 ranked blocking, and §5). Every finding fixed in this round is in §6.
 
 **This document changes no code.**
 
@@ -24,7 +26,7 @@
 
 ## §1 How it works
 
-Slice 3 adds section **04 · Topics & Prompts** to the v2 AEO Overview as two new part ids. On screen, `topic-matrix@1` sits directly above `prompt-performance@1`, which replaces Biggest Winners / Losers. Both parts call one React-`cache`d loader, `getTopicsPromptsV2(provider, clientSlug, dateRange, compareMode)`, so one render fetches once. The loader sends the call to a cached fetcher per provider (`cached(…, { version: 'v2', healthCritical: false })`; v2 because the result gained `topicAnswers`). The fetchers keep counts **per model**, so each part applies the page's model filter itself by summing only the selected models. Neither part shows a "filter not applied" note.
+Slice 3 adds section **04 · Topics & Prompts** to the v2 AEO Overview as two new part ids. On screen, `topic-matrix@1` sits directly above `prompt-performance@1`, which replaces Biggest Winners / Losers. Both parts call one React-`cache`d loader, `getTopicsPromptsV2(provider, clientSlug, dateRange, compareMode)`, so one render fetches once. The loader sends the call to a cached fetcher per provider (`cached(…, { version: 'v2', healthCritical: false })`; v2 because the result gained `topicAnswers`; `v3` since `e57b3c67`, when it gained `brands`). The fetchers keep counts **per model**, so each part applies the page's model filter itself by summing only the selected models. Neither part shows a "filter not applied" note.
 
 **How a client gets it.** The section template is unchanged. A client sees section 04 only when its `report_section_config['peec-ai']` override adds both ids to `extraParts`, hides `winners-losers`, and orders the new ids right after `llm-breakdown` (the slice 3 recipe in `MAINTAINING.md`, applied to the **staging** Neon branch only). Every v1 layout, fetcher, cache key and golden is unchanged. No snapshot was updated.
 
@@ -55,6 +57,7 @@ Slice 3 adds section **04 · Topics & Prompts** to the v2 AEO Overview as two ne
 - Tracked assets: `GET /v1/org/categories/{id}/assets`.
 - The visibility report covers only Visibility-type prompts by construction, so no prompt-type filter is sent (spec 7; live check 25 Nov: `/v1/reports/visibility` rejects one with a 422).
 - A prompt × model where the client is never mentioned has no `you` row. Its answers still come from runs, and its mentions are 0.
+- At `3fc469c9`, with no client resolved every prompt was still built from runs at 0 mentions (finding 2). Since `4d4b526b` the builder returns no prompts when `you` is null, as Peec does; since `ab779a31` the runs rows of one prompt × model are summed first and the client's rows added once (finding 3).
 - **Rank** inputs: `posSum = average_position × mentions_count`, `posCount = mentions_count`, counted only when `average_position` is a finite number.
 - **Model** = `profoundModel`: `ChatGPT`, `Google AI Overviews` → Google (kept apart from Gemini, unlike v1's `normalizeModel`), `Google Gemini`/`Gemini` → Gemini; anything else is dropped with one warning per fetch.
 - A null topic goes under **Other**. A prompt's prior is `null` when it has no prior runs row.
@@ -65,26 +68,27 @@ Slice 3 adds section **04 · Topics & Prompts** to the v2 AEO Overview as two ne
 |---|---|---|
 | Matrix cell (Competitors) | brand's mentions summed over the selected models ÷ the topic's answers summed over the same models × 100 | `–`, no fill, when the topic has no answers on the selection; **0.0%** when it has answers and the brand no mention |
 | Matrix cell (Platforms) | the client's mentions on that model ÷ the topic's answers on that model × 100 | same rule, per model |
-| Matrix hover Δ | current value − prior value, in pts, `"+x.x pts vs previous period"` (`compareSuffix`) | "No comparison data" when either value is null |
+| Matrix hover Δ | current value − prior value, in pts, `"+x.x pts vs previous period"` (`compareSuffix`) | "No comparison data" when either value is null; since `47d52ed6` also for a brand with no cell anywhere in the comparison window (finding 1) |
 | Prompt Visibility | client mentions ÷ answers × 100, over the selected models | a prompt with no answers on the selection is dropped |
 | Rank | `posSum ÷ posCount` over the selected models (a mention-weighted average position, not a mean of per-model ranks); one decimal | `–` when the client was never ranked |
 | Rank Δ | prior rank − current rank, in places (+ = moved up), rounded half away from zero | `New` when the prompt had no answers in the comparison window on the selected models; `Newly ranked` / `No longer ranked` when it had answers in both windows and the client was ranked in only one |
 | Visibility Δ | current − prior, in pts | `–` when there is no prior |
 
 - **Rows of the matrix:** every topic with answers on the selection (not only topics where the client appears), sorted by the client's value high → low, then by name.
-- **Columns:** the client first (outlined), then competitors in the brand table's visibility order (`getVisibilityV2().brands`, slice 2), then any brand the topic data has that the table lacks, by name. Competitors mode shows the client plus 7; **Show all brands** shows every one, scrolling sideways. Dot colors come from `brandColors` (slice 2).
-- **Heatmap:** cyan fill from 8% opacity at 0 to 80% at 100; text turns near-black above 50% for contrast (a ruling, §6).
-- **Chips** (Prompt Performance, deltas on, screen only): All / Gained / Lost / No change, from `promptChange`. Gained and Lost include Newly ranked and No longer ranked; New and never-ranked rows show under All only. Default sort is Rank Δ descending (Newly ranked above every gain, No longer ranked below every loss, New and no data last in both directions); 25 rows, then "See all".
+- **Columns:** the client first (outlined), then competitors in the brand table's visibility order (`getVisibilityV2().brands`, slice 2), then any brand the topic data has that the table lacks, by name. Competitors mode shows the client plus 7; **Show all brands** shows every brand that has at least one cell, scrolling sideways. At `3fc469c9` columns came from cells only, so a tracked brand with no cell (never mentioned, or not on the filtered models) got no column even under Show all brands (finding 9, Thomas). Since `e57b3c67` every tracked brand (Peec roster, Profound assets) gets a column, 0.0% on a topic with answers. Dot colors come from `brandColors` (slice 2).
+- **Heatmap:** cyan fill from 8% opacity at 0 to 80% at 100; text turns near-black above 50% for contrast (a ruling, §7).
+- **Chips** (Prompt Performance, deltas on, screen only): All / Gained / Lost / No change, from `promptChange`. Gained and Lost include Newly ranked and No longer ranked; New and never-ranked rows show under All only. Default sort is Rank Δ descending (Newly ranked above every gain, No longer ranked below every loss, New and no data last in both directions); 25 rows, then "See all". At `3fc469c9` that default applied on first mount only: loaded with deltas off and then switched on, the table stayed sorted by Rank (finding 10, Thomas). Since `c7c4c74e` the table remounts when Show deltas flips, so the default follows (and a column filter or "See all" resets with it).
 
 ### Page-wide rules applied here
 
-- **The client brand.** `resolveYou` (slice 2): the client's configured brand name (`peecYourBrand`, also used for Profound) matched exactly, ignoring case and outer whitespace, never a substring. The provider's own flag decides only when no name is configured, and breaks a tie between exact matches. Among several, the best-ranked wins. No env fallback: a client with no Peec project or Profound category throws, and the part shows its error card. The matrix takes the **brand table's** client, so chart, table and matrix agree (Prompt Performance does not; finding 4).
+- **The client brand.** `resolveYou` (slice 2): the client's configured brand name (`peecYourBrand`, also used for Profound) matched exactly, ignoring case and outer whitespace, never a substring. The provider's own flag decides only when no name is configured, and breaks a tie between exact matches. Among several, the best-ranked wins. No env fallback: a client with no Peec project or Profound category throws, and the part shows its error card. The matrix takes the **brand table's** client, so chart, table and matrix agree (Prompt Performance does not; finding 4). At `3fc469c9` that was the brand table row marked `isYou`, so a client with no row in the selected window lost its column; since `6b960b5b` it is section 02's resolved `VisibilityV2.you` (roster and configured name, independent of the window), falling back to the topic fetcher's.
 - **Comparison window.** `fetchCompareMode(ctx.compare)`: Same period last year fetches last year's dates (`deriveCompareRange`); Previous period and No comparison fetch the previous period. No comparison hides every delta. The cache key is `(clientSlug, dateRange, compareMode)`.
 - **Show deltas off.** No hover deltas in the matrix. Prompt Performance has no Rank Δ or Δ columns and no chips, and sorts by Rank ascending (never-ranked last).
 - **URL and PDF state.** The matrix mode is `?aeoMatrix=` (`platforms` or `all`; the default Competitors removes the param; anything else, including `PLATFORMS`, reads as the default). Writing it keeps every other param. The single PDF (`serverExport` body) and the bulk export (AEO Overview page only) carry it; `parseExportRequest` rejects any other value; the export page's matrix reads it back from its URL.
 - **PDF layout.**
   - The matrix prints the current mode with a line naming it (`Competitors · top 8 brands`, `All brands`, `Platforms`). With every brand it prints tables of 10 brand columns, each its own unbreakable block, the topic column repeated.
   - Prompt Performance with deltas prints two tables, **the 12 biggest gains and the 12 biggest losses** (Paul), ordered by the same Rank Δ accessor the screen sorts by. With deltas off it prints the first 25 rows by Rank. The screen table is unchanged.
+  - Missing case at `3fc469c9` (finding 8, Thomas): when every prompt is New or unchanged, neither list has a row, so the PDF printed **no prompts** ("No prompts gained rank this period." and "No prompts lost rank this period.") while the screen showed them. That is the normal case for a new client, or Same period last year without a year of history. Since `84c73673` the PDF then prints the first 25 rows by Rank (unranked last), with a `25 of N prompts` line when cut, and a movers heading reads `Biggest gains: 12 of N` when its list is cut.
 - **Prompt text is visible to clients** (Paul, 27 Nov). An automated security review suggested hiding it for the `client` audience. Not applied: the D-15 rule gates only the competitor-gap table, v1 Winners/Losers already shows clients their tracked prompts, and spec 6/04 asks for full prompt text.
 
 ---
@@ -147,7 +151,7 @@ The hunt's concerns, carried here:
   - Summing Profound mentions and executions over models reproduces its own `['topic','asset_name']` figure to within 0.31 pts. The matrix uses the summed form everywhere so the model filter works and cells agree with each other.
 - No live call was made for this record.
 
-**(c) `make check` at `3fc469c9`:** exit 0. Typecheck clean, **537 test files / 6,971 tests**, `check:rsc` passed, `next build` succeeded. For this record the eight slice 3 test files were re-run at the head: 8 files / 115 tests passed.
+**(c) `make check` at `3fc469c9`:** exit 0. Typecheck clean, **537 test files / 6,971 tests**, `check:rsc` passed, `next build` succeeded. For this record the eight slice 3 test files were re-run at the head: 8 files / 115 tests passed. Thomas's own run at `3fc469c9` matched (537 files / 6,971 tests). The run at the fixed head is in §6.
 
 **(d) Review rounds during the build.**
 - Built task by task (six tasks), each with a spec-and-quality review. One security-rulings pass bound every v2 fetcher to slice 2's fail-closed tenant and `resolveYou` rules, overriding the plan's v1-copy text.
@@ -160,7 +164,9 @@ The hunt's concerns, carried here:
 - Test-gap hunt: `251473e0` (part (a) above).
 - Two merges of slice 2: `4aa0d2c5` (slice 2 with `origin/dev`; conflicts in both report pages, `MAINTAINING.md`, `delta.ts`, `bulk.ts`, `bulk.test.ts`) and `3fc469c9` (slice 2's hasPrior must-fix and test gaps; conflicts in three test files).
 
-**(e) This review's own probes.** A throwaway `tsx` script in the session scratchpad, run against the feature worktree's pure builders (`buildPeecTopicsPrompts`, `buildPeecBrandRows`, `buildProfoundTopicsPrompts`, `topicMatrix`, `promptPerformanceRows`) with a dummy `DATABASE_URL` and `CACHE_DISABLE=1`. No network, no database, nothing written in the worktree. The output is quoted under findings 1–3 in §4. Planting finding 5's bug to prove it was not run (the edit to the feature worktree was declined), so finding 5 rests on reading the tests.
+**(e) This review's own probes.** A throwaway `tsx` script in the session scratchpad, run against the feature worktree's pure builders (`buildPeecTopicsPrompts`, `buildPeecBrandRows`, `buildProfoundTopicsPrompts`, `topicMatrix`, `promptPerformanceRows`) with a dummy `DATABASE_URL` and `CACHE_DISABLE=1`. No network, no database, nothing written in the worktree. The output is quoted under findings 1–3 in §4. Planting finding 5's bug to prove it was not run (the edit to the feature worktree was declined), so finding 5 rests on reading the tests. It was planted during the fix round instead (§6, `26176ebd`).
+
+**(f) Thomas's review (2 Dec 2026, at `3fc469c9`).** `tsc --noEmit` and `check:rsc` passed, vitest 537 files / 6,971 tests passed, `next build` passed at the PR #589 head (which contains this one), gitleaks over `b012c53c..3fc469c9` found no leaks. He reproduced findings 1, 2, 3, 8, 9 and 10 with temporary tests on the code (not committed). Not verified by him: live Peec or Profound responses, this record's live figures and planted-bug tables, a real browser or PDF render, and staging.
 
 ---
 
@@ -171,13 +177,16 @@ The hunt's concerns, carried here:
 
 | # | Sev | Status | Location | Finding |
 |---|-----|--------|----------|---------|
-| 1 | ● | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:54`, `:86` | A Peec brand with **no row at all** in the comparison window (a competitor tracked only from this period) reads prior **0**, so its matrix hover shows its whole value as a gain (`+40.0 pts`). The brand table on the same page shows `–` for the same brand (`lib/peec/visibility-v2.ts:52`). |
-| 2 | ● | CONFIRMED | `lib/profound/topics-prompts-v2.ts:155`, `:78-89`; `components/report-sections/peec-ai/v2/topics-section.tsx:90-91` | Profound, client brand not resolved (configured name matches no tracked asset): the matrix shows its empty card, but Prompt Performance lists **every prompt at 0.0% visibility with a 0.0 pts Δ**, figures that look real. Peec in the same case shows the empty card. |
-| 3 | ● | PLAUSIBLE | `lib/profound/topics-prompts-v2.ts:71`, `:79-80` | Profound adds the client's mentions for a prompt × model to **every** runs row of that prompt × model. If the runs report splits one prompt × model into two rows (the prompt text or topic changed inside the window), mentions are counted twice: visibility 137.9% in the probe. A second raw model name mapping to the same model (e.g. `Gemini` beside `Google Gemini`) overwrites `youBy` instead of summing. |
-| 4 | ○ | PLAUSIBLE | `components/report-sections/peec-ai/v2/topics-section.tsx:46`, `:89-90` | The matrix uses the brand table's client (`getVisibilityV2`), Prompt Performance the topics fetcher's own (`data.you`). The two resolve with the same rule but rank over different rows, so they differ only when several brands match the configured name. Then the two cards in one section describe different brands. |
+| 1 | ● | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:54`, `:86` | A Peec brand with **no row at all** in the comparison window (a competitor tracked only from this period) reads prior **0**, so its matrix hover shows its whole value as a gain (`+40.0 pts`). The brand table on the same page shows `–` for the same brand (`lib/peec/visibility-v2.ts:52`). Thomas reproduced it (`topics.ts:86`, +12.9 pts in his run). |
+| 2 | ● **Blocker** | CONFIRMED | `lib/profound/topics-prompts-v2.ts:155`, `:78-89`, `:116`; `components/report-sections/peec-ai/v2/topics-section.tsx:90-91` | Profound, client brand not resolved (configured name matches no tracked asset): the matrix shows its empty card, but Prompt Performance lists **every prompt at 0.0% visibility with a 0.0 pts Δ**, figures that look real. Peec in the same case shows the empty card. Thomas reproduced it (`AvenueZ` configured, asset `Avenue Z`: `best seo?` at 0.0%, prior 0, Δ 0) and ranks it blocking: a client would read it as being absent from every prompt. |
+| 3 | ● | PLAUSIBLE | `lib/profound/topics-prompts-v2.ts:71`, `:79-80`, `:88` | Profound adds the client's mentions for a prompt × model to **every** runs row of that prompt × model. If the runs report splits one prompt × model into two rows (the prompt text or topic changed inside the window), mentions are counted twice: visibility 137.9% in the probe, and in Thomas's run. A second raw model name mapping to the same model (e.g. `Gemini` beside `Google Gemini`) overwrites `youBy` instead of summing. Whether Profound returns two such rows is not verified (Thomas). |
+| 4 | ○ | PLAUSIBLE | `components/report-sections/peec-ai/v2/topics-section.tsx:46`, `:89-90` | The matrix uses the brand table's client (`getVisibilityV2`), Prompt Performance the topics fetcher's own (`data.you`). The two resolve with the same rule but rank over different rows, so they differ only when several brands match the configured name. Then the two cards in one section describe different brands. (The matrix side moved to section 02's window-independent client in `6b960b5b`; §6.) |
 | 5 | ○ | CONFIRMED | `lib/peec/client.ts:367`; `lib/peec/fetch-all-rows.test.ts:34` | Test gap: no test runs the real paging loop with a `pageSize`. The only real-loop test asserts the 500 default, and the topics fetcher test mocks `fetchAllRows`. Ignoring `pageSize` (back to 500) passes every test and turns Renaissance's 2 calls per window into 18. |
 | 6 | ○ | CONFIRMED | `lib/profound/topics-prompts-v2.ts:96-100` | **Parked (ruling):** an unmapped Profound model is dropped with a warning only. Avenue Z's three models all map; a future client's extra model would be missing on screen without a note. |
 | 7 | ○ | CONFIRMED | `lib/peec/client.ts:502`, `:522` | **Deferred (plan follow-up, outside this diff):** v1 Winners/Losers still builds from one 5,000-row page (223 of Renaissance's 300 cells). Slice 3 hides it on v2 layouts; v1 layouts keep the partial lists until the flip. |
+| 8 | ● | CONFIRMED | `components/report-sections/peec-ai/v2/prompt-performance-table.tsx:70` | In the PDF with deltas on, only prompts that gained or lost rank print. When every prompt is New or unchanged, the PDF has **no prompt rows**, only "No prompts gained rank this period." and "No prompts lost rank this period.", while the screen shows 25. Every row New is the normal case for a new client, or Same period last year without a year of history (spec 10). Reproduced with 30 New rows. (Thomas) |
+| 9 | ● | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:77` | Matrix brand columns come from cells only. A tracked brand with no cell (never mentioned, or not on the filtered model) gets no column, even under **Show all brands**, which spec 6 says expands to every tracked brand. Reproduced with a third asset that has no rows. (Thomas) |
+| 10 | ○ | CONFIRMED | `components/report-sections/peec-ai/v2/prompt-performance-table.tsx:159` | `defaultSortKey` applies on first mount only. Rendered with deltas off and then switched on, Prompt Performance stays sorted by Rank (the loser first); a fresh load with deltas on puts the gainer first. (Thomas) |
 
 ---
 
@@ -200,6 +209,7 @@ The hunt's concerns, carried here:
   [aeo-v2] no tracked brand is named "Avenue  Zed"
   P2 you: null | matrix topics: 0 | prompt rows: [{"rank":null,"visibility":0,"visibilityDelta":0}]
   ```
+- *Thomas (PR #588):* reproduced with `AvenueZ` configured for the asset `Avenue Z`: `best seo?` shows 0.0% visibility with prior 0 and Δ 0, `new one` shows 0.0%. Ranked **blocking**, overriding this record's first call: a client would read it as being absent from every prompt.
 - *Fix:* in `buildProfoundTopicsPrompts`, return `prompts: []` when `you` is null (as Peec does), or have `PromptPerformanceSection` return the empty card when `data.you` is null. Test both providers.
 
 **3. Profound mentions applied per runs row.**
@@ -218,23 +228,69 @@ The hunt's concerns, carried here:
 
 **7. v1 Winners/Losers partial set (deferred).** *Fix:* file it as the plan says. It goes away at the flip, so only fix it sooner if a v1 client asks about its Winners/Losers.
 
+**8. The PDF can print no prompts (Thomas).**
+- *Mechanism:* in export mode with deltas on, `movers` is true and the card prints only `byDelta('gained')` and `byDelta('lost')`, each filtered by `promptChange`. New rows and rows with no rank change belong to neither list, so a period where every prompt is New or unchanged prints two empty lines and no table. Thomas rendered 30 New rows: 0 rows in the PDF, 25 on screen.
+- *Fix (his suggestion):* when neither list has a row, fall back to the first rows by Rank, and say "12 of N" when a list is cut.
+
+**9. Show all brands leaves out tracked brands with no cells (Thomas).**
+- *Mechanism:* `topicMatrix` builds its brand set from `you` plus the brands of `data.cells` on the selected models. The fetchers do not return the tracked roster, so a brand never mentioned (or mentioned only on an unselected model) has no cell and no column. Spec 6: Show all brands expands to every tracked brand.
+- *Fix:* return every tracked brand from both fetchers (Peec roster, Profound assets) and seed the matrix's brand set with them, so each gets a 0 cell on every topic with answers.
+
+**10. Default sort sticks after loading with deltas off (Thomas, nit).**
+- *Mechanism:* `SortableTable` reads `defaultSortKey` / `defaultSortDir` into state on mount. Flipping Show deltas changes the props but not the state, so the table keeps sorting by Rank ascending after deltas come on.
+- *Fix:* remount the table when Show deltas changes (a `key`), or sync the sort state to the default when it changes.
+
 ---
 
 ## §5 Follow-ups
 
-Fixes are tracked separately. None are applied here.
+Fixes are tracked separately. None are applied in this document; the fixes on #588 are in §6.
 
 | Bucket | Items | Note |
 |---|---|---|
-| **Blocks the ship** | none | The parts reach a client only through a staging override, and v1 output is unchanged (no golden updated). Nothing changes for any client when #588 merges to `dev`. |
-| Correctness | **1**, 2 | Fix both before any production client is switched to the v2 layout. **1 is the highest value:** it happens with no misconfiguration whenever a Peec project adds a competitor, and it contradicts the brand table on the same page. 2 shows a client zeros that look real. |
-| Needs a live call first | 3 | One read-only runs report over a window where an Avenue Z prompt was edited, or a check of whether Profound groups runs by `prompt` text, decides whether this is live. The fix is cheap either way. |
-| Decide together | 4, 6 | 4: which fetch owns "you" for section 04. 6: map or show dropped Profound models (with the second Profound client). |
-| Cleanup | 5, 7 | 5 is a one-case test. 7 is the plan's deferred v1 follow-up; file it. |
+| **Blocks the ship** | **2** | Thomas's call. Fixed on #588 in `4d4b526b` (§6). |
+| Correctness | **1**, 8, 9 | Fixed on #588 (§6). **1 is the highest value:** it happens with no misconfiguration whenever a Peec project adds a competitor, and it contradicts the brand table on the same page. 8 is the normal case for a new client's PDF. |
+| Needs a live call first | 3 | Fixed on #588 in `ab779a31` either way (§6). Whether Profound really returns two runs rows for one prompt × model is still not verified. |
+| Decide together | 4, 6 | 4: the matrix side is fixed in `6b960b5b`; which fetch owns "you" for Prompt Performance is still open. 6: map or show dropped Profound models (with the second Profound client). |
+| Cleanup | 5, 7, 10 | 5 and 10 fixed on #588 (§6). 7 is the plan's deferred v1 follow-up; file it. |
+
+**Blocks the ship:** finding 2. At `3fc469c9` a Profound client whose configured name matches no asset sees a table of 0.0% prompts that read as real results. (The earlier conclusion here, "nothing blocks" because the parts reach a client only through a staging override, was wrong as a ranking; corrected after Thomas's review. The staging-only rollout still means nothing changes for a production client when #588 merges to `dev`.) Fixed in `4d4b526b`.
 
 ---
 
-## §6 Build history
+## §6 Resolution on #588
+
+Fix range `3fc469c9..6b960b5b` on `feat/aeo-v2-slice3-topics-prompts`. Slice 2 with `origin/dev` was merged in first (`851c2fae`, a merge, not a rebase, so the SHAs above still resolve). Each of the seven fix commits from `4d4b526b` to `26176ebd` has a test that failed before it and passes after (for the test-only `26176ebd`, failed against a planted bug).
+
+| Finding | Commit | Change |
+|---|---|---|
+| merge | `851c2fae` | Merges slice 2 at `55b0427a`, which had merged `origin/dev` with PR #534 (`1b8e6e93`) and resolved the five files Thomas named (both report pages, `lib/export/bulk.ts`, `bulk.test.ts`, `lib/export/request.ts`). Here four of them conflicted again (both report pages, `bulk.ts`, `bulk.test.ts`), resolved keeping both sides: slice 3's `aeoMatrix` beside PR #534's Technical Audit `snapshot`, in the search params, the single export body and the bulk one. |
+| 2 (Thomas: blocking) | `4d4b526b` | `buildProfoundTopicsPrompts` returns `prompts: []` when `you` is null; topic totals and cells still come back, so the matrix keeps its own empty card and Prompt Performance shows "No prompt data for this period." A Peec test pins Peec's existing behaviour in the same case. |
+| 3 | `ab779a31` | `promptStats` sums the runs rows of one prompt × model first, then adds the client's rows once (30 + 28 answers, 40 mentions: 69.0%, was 137.9%). Two raw model names that map to one model (`Gemini`, `Google Gemini`) now sum instead of the last one winning. A client row with no runs row is still ignored. |
+| 9 | `e57b3c67` | `TopicsPromptsV2.brands` (Peec roster names, Profound asset names). `topicMatrix` seeds its brand set with them, so every tracked brand gets a 0 cell on each topic with answers and a column after the brand table's ranked brands, by name. Both fetchers' cache version `v2` → `v3`. |
+| 1 | `47d52ed6` | A brand with no cell anywhere in the comparison window (any model) has prior `null`, so its hover reads "No comparison data", as the brand table shows a dash. A brand with prior cells elsewhere keeps prior 0 on a topic it was not mentioned on. Applied to the client's Platforms cells too. Applied to **both** providers, not Peec only as §4 suggested (see Still open). The test that pinned the old behaviour (`cellsPrior: []` → client Δ 30) now expects `null`. |
+| 8 | `84c73673` | In the PDF with deltas, when neither list has a row, the card prints the first 25 rows by Rank (unranked last) with a `25 of N prompts` line when cut. A movers heading reads `Biggest gains: 12 of N` / `Biggest losses: 12 of N` only when its list is cut. The empty lines still print when one list alone is empty. |
+| 10 | `c7c4c74e` | The screen `SortableTable` gets `key={showDeltas ? 'deltas' : 'no-deltas'}`, so it remounts and the default sort follows Show deltas. |
+| 5 | `26176ebd` | Two cases in `lib/peec/fetch-all-rows.test.ts` run the real paging loop: `pageSize` is sent as `limit` and the offset advances by it; 8,700 rows (Renaissance per window) read in 2 pages of 5,000. Planting `const limit = 500` in `lib/peec/client.ts` fails both; the file was restored with `git checkout`. Test only. |
+| merge | `d5b5f972` | Merges slice 2's round-2 fixes for Thomas's PR #587 review (`b2e46296`..`93a3b34b`). One conflict, `v2/visibility-v2-section.tsx`, resolved to slice 2's version with slice 3's `Map`-based `brandColors`. |
+| 4 (matrix side) | `6b960b5b` | `TopicMatrixSection` takes the client from `VisibilityV2.you` (section 02's client, resolved from the roster and the configured name, independent of the selected window; slice 2's PR #587 fix), falling back to the topic fetcher's. At `3fc469c9` it took the brand table row marked `isYou`, so a client with no row in the selected window lost its column and colour. Test: `topic-matrix.golden.test.tsx`, the client column stays `Acme Corp` with its colour when it has no brand table row. |
+
+No snapshot changed (`topic-matrix@1` and `prompt-performance@1` pass without `-u`); the golden fixtures gained `brands` with the same three brands as their cells. No v1 code touched.
+
+**Verification at `6b960b5b`:** MAKE_CHECK_S3
+
+**Still open, not fixed:**
+- Finding 4, Prompt Performance side: it still takes the topic fetcher's `data.you`, which ranks over its own rows, so with several brands matching the configured name the two cards can still name different clients. Decide which fetch owns "you" for section 04.
+- Finding 3: whether Profound actually returns two runs rows for one prompt × model is not verified; the fix holds either way.
+- Finding 1 on Profound: Profound omits zero-mention cells, so a Profound competitor never mentioned in the whole comparison window now reads "No comparison data" instead of a rise from 0. It matches the brand table's dash but hides a real 0 → X rise.
+- Finding 6 (parked) and finding 7 (deferred v1 follow-up) as in §5.
+- The no-deltas PDF still cuts at 25 with `SortableTable`'s own `Showing 25 of N` line, worded differently from the new `25 of N prompts`.
+- Side effects to know: Competitors mode (client plus 7) can now show a tracked brand at 0.0% when fewer than 7 competitors have cells (spec 6 expects it); flipping Show deltas also resets a column filter or "See all" on the screen table.
+- Merging (Thomas): the five slice branches conflict with each other, mostly in `v2/sections.ts`, `sections.test.ts` and `parts/registry.ts`, so each one that lands after the first needs a hand merge and a fresh run. Not verified here: a merged tree with slice 5, live Peec or Profound responses, a real PDF render.
+
+---
+
+## §7 Build history
 
 Paul's decisions and the controller rulings that shape this code, each with what it costs if wrong.
 
