@@ -10,6 +10,9 @@ vi.mock('@/components/report-sections/organic-social', () => ({
 vi.mock('@/components/report-sections/executive-overview', () => ({
   ExecutiveOverviewReport: function ExecutiveOverviewReport() { return null },
 }))
+vi.mock('@/components/report-sections/peec-ai', () => ({
+  PeecAIReport: function PeecAIReport() { return null },
+}))
 
 import ExportPage from './page'
 
@@ -124,4 +127,17 @@ test('the page sets a black Letter-landscape page with a 0.4 in margin, and a bl
   const css = findElements(r.element, (e) => e.type === 'style').map((e) => String((e.props as { children: unknown }).children)).join('\n')
   expect(css).toMatch(/@page\s*\{\s*size:\s*11in 8\.5in;\s*margin:\s*0\.4in;\s*background:\s*#000;?\s*\}/)
   expect(css).toMatch(/html,\s*body\s*\{\s*background:\s*#000 !important;\s*margin:\s*0;\s*\}/)
+})
+
+// PR 532 review, finding 5: the AEO Overview export prints with the page's Show deltas switch (deltas=off) and its
+// comparison; without deltas the report gets null, as the live page passes it.
+test('the AEO Overview export hands deltas and compareRange to the report', async () => {
+  getClientBySlug.mockResolvedValue({ ...CLIENT, enabledReports: ['peec-ai'] })
+  const r = await open({ dateRange: 'last_30_days', compareRange: 'previous_year', deltas: 'off' }, 'peec-ai')
+  if ('redirect' in r) throw new Error('unexpected redirect')
+  const [report] = findElements(r.element, (e) => nameOf(e.type) === 'PeecAIReport')
+  expect(report.props).toMatchObject({ compareRange: 'previous_year', deltas: 'off' })
+  const r2 = await open({ dateRange: 'last_30_days' }, 'peec-ai')
+  if ('redirect' in r2) throw new Error('unexpected redirect')
+  expect(findElements(r2.element, (e) => nameOf(e.type) === 'PeecAIReport')[0].props.deltas).toBeNull()
 })

@@ -8,7 +8,8 @@ import { findElements, runRoute } from '@/lib/test-utils/element-tree'
  * Report components are stubbed by name, so nothing fetches.
  */
 const { getClientBySlug } = vi.hoisted(() => ({ getClientBySlug: vi.fn() }))
-vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug }))
+// The AEO Overview reads its section template to know whether its layout is v2 (no row: the code default, v1).
+vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getSectionTemplate: vi.fn(async () => null) }))
 vi.mock('@/lib/auth/page-access', async (orig) => ({ ...(await orig<object>()), requireStaff: vi.fn(async () => undefined), requirePortalAccess: vi.fn(async () => undefined) }))
 // vi.mock factories are hoisted above the file, so the helper they call must be too.
 const { stub } = vi.hoisted(() => ({ stub: (name: string) => ({ [name]: { [name]: () => null }[name] }) }))
