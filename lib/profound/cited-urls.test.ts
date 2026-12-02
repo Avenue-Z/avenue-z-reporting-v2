@@ -24,6 +24,9 @@ describe('profoundPageKey', () => {
     ['https://www.siegemedia.com//services/geo?utm_source=chatgpt.com', 'siegemedia.com/services/geo'],
     ['https://a.com/', 'a.com'],
     ['https://a.com/?x=1', 'a.com/?x=1'],
+    // One parameter whose value holds an encoded `&`, and two parameters: different pages, different keys.
+    ['https://a.com/s?q=x%26page%3D2', 'a.com/s?q=x%26page%3D2'],
+    ['https://a.com/s?q=x&page=2', 'a.com/s?q=x&page=2'],
     ['https://minuttia.com/best/#:~:text=x', 'minuttia.com/best/'],
     ['https://www.youtube.com/watch?v=abc&utm_source=x', 'youtube.com/watch?v=abc'],
     ['https://seller-us.tiktok.com/partners/us/?seller_type=2', 'seller-us.tiktok.com/partners/us/?seller_type=2'],
@@ -109,6 +112,11 @@ describe('parseCategoryRows', () => {
     })
     expect(b).toEqual(a)
   })
+
+  it('throws when rows arrive without the dimension order, and allows an empty answer', () => {
+    expect(() => parseCategoryRows({ info: {}, data: [{ dimensions: ['owned', 'a.com', 'a.com/p'] }] })).toThrow(/info\.query\.dimensions/)
+    expect(parseCategoryRows({ info: {}, data: [] })).toEqual([])
+  })
 })
 
 describe('getProfoundCitedUrls', () => {
@@ -186,6 +194,17 @@ describe('getProfoundCitedUrls', () => {
     const row = out.rows.find((r) => r.key === 'a.com/p')!
     expect(row.usedPct).toBe(100)
     expect(row.prior?.usedPct).toBe(25)
+  })
+
+  it('a categories answer without info.query rejects the call instead of caching every page as Other', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes('/v2/prompts/answers/stream')
+        ? new Response(sse(1, [['https://a.com/p']]), { status: 200 })
+        : new Response(JSON.stringify({ info: {}, data: [{ metrics: [1], dimensions: ['owned', 'a.com', 'a.com/p'] }] }), { status: 200 }),
+    )
+    await expect(getProfoundCitedUrls('c', win, null)).rejects.toThrow(/info\.query\.dimensions/)
+    err.mockRestore()
   })
 
   it('a failing prior stream rejects the call', async () => {

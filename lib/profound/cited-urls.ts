@@ -7,7 +7,7 @@ import { profoundPost } from '@/lib/profound/client'
 import {
   emptyCitedUrls,
   joinWindows,
-  windowTooLong,
+  windowsTooLong,
   type CitedUrls,
   type IsoWindow,
   type SourceType,
@@ -29,7 +29,8 @@ export function profoundPageKey(raw: string): string | null {
   const host = u.hostname.toLowerCase().replace(/^www\./, '')
   const path = u.pathname.replace(/\/{2,}/g, '/')
   const kept = [...u.searchParams.entries()].filter(([k]) => !k.toLowerCase().startsWith('utm_'))
-  const query = kept.length ? '?' + kept.map(([k, v]) => `${k}=${v}`).join('&') : ''
+  // Re-encoded, so `q=x%26page%3D2` (one parameter) and `q=x&page=2` (two) stay different pages.
+  const query = kept.length ? '?' + new URLSearchParams(kept).toString() : ''
   return `${host}${path === '/' && !query ? '' : path}${query}`
 }
 
@@ -76,7 +77,11 @@ export function parseCategoryRows(res: {
   const iUrl = dims.indexOf('url')
   const iHost = dims.indexOf('hostname')
   const iCat = dims.indexOf('citation_category')
-  if (iUrl < 0 || iHost < 0 || iCat < 0) return []
+  // Without the dimension order the rows can't be read. Throw rather than cache every page as Other.
+  if (iUrl < 0 || iHost < 0 || iCat < 0) {
+    if ((res.data ?? []).length === 0) return []
+    throw new Error('Profound citations response has no url/hostname/citation_category in info.query.dimensions')
+  }
   const out: ProfoundCategoryRow[] = []
   for (const r of res.data ?? []) {
     const url = r.dimensions[iUrl]
@@ -215,7 +220,7 @@ async function getProfoundCitedUrlsImpl(
   current: IsoWindow,
   prior: IsoWindow | null,
 ): Promise<CitedUrls> {
-  if (windowTooLong(current) || (prior && windowTooLong(prior))) return emptyCitedUrls('profound', { tooLong: true })
+  if (windowsTooLong(current, prior)) return emptyCitedUrls('profound', { tooLong: true })
   const { getClientBySlug } = await import('@/lib/db/queries')
   const categoryId = (await getClientBySlug(clientSlug))?.profoundCategoryId
   if (!categoryId) return emptyCitedUrls('profound')
