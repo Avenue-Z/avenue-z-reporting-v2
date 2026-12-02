@@ -36,8 +36,9 @@ in code, no LLM.
 | D9 | **"Top 5" is a real ranking.** The model groups each sentiment's comments into themes and tags every comment with one; code counts the tags and keeps the five largest. | Outline says "Top 5" |
 | D10 | **Shares show one decimal,** as the Brand pill's tiles do (`ENGINEERS.md:52`); changes are whole percents, as `KpiCard wholeDelta` rounds them (`ENGINEERS.md:64`). | Page consistency |
 | D11 | **One labelling pass, no model self-review.** Savannah's prompt (stage 3) has the model re-check its own labels and keeps first-pass and final labels, a review status and a note. Here the model labels once and flags `ambiguous`; the check is a person's (section 9), with the labels CSV. So the CSV has the run's columns (8.3), not the prompt's seven, and there is no correction count. | My call: a second pass doubles model time against the 300 s limit (7.5), and a model re-checking itself is not a review |
-| D12 | **Paid stands alone.** A client sees the Paid pill when the month has an approved run, with or without a brand upload. | Outline: its own tab |
+| D12 | **Paid stands alone.** A client sees the Paid pill when the month has an approved run, with or without a brand upload. With an approved run and no brand upload, a client's page opens on Paid and shows only the Paid pill, and the PDF prints paid without the not-ready line. | Outline: its own tab; my call 2026-12-02 |
 | D13 | **A drafted box belongs to its run.** A client sees a model-drafted box only when it came from the month's approved run (8.2), so numbers and words never come from two different labellings. | Review round 1 |
+| D14 | **Themes from an even spread when a sentiment needs more than one call.** The first chunk is an even spread across the month and proposes the themes; every comment is still assigned to one, so the top 5 counts cover the whole month. Savannah's prompt (stage 5) uses the full set; when a sentiment fits one call, this is the full set. | My call 2026-12-02 |
 
 ## 3. Inputs
 
@@ -166,10 +167,12 @@ The definitions are Savannah's prompt's stage 2, word for word (positive, neutra
 rules, ambiguous means neutral), with `brandName` filled in. Each call has a 60 s timeout. A batch whose answer misses an id, repeats one, or names one not sent is retried once,
 then the run fails.
 
-### 7.2 Themes (one call per sentiment)
+### 7.2 Themes (one or more calls per sentiment)
 
 Input: that sentiment's ids and texts, each cut to 300 characters for this call, in chunks of at most 60,000 characters.
-The first chunk proposes the themes; every chunk, the first included, assigns its comments to that fixed list. Output:
+The first chunk is an even spread across the month (every k-th comment in `comment_at` order, up to the budget) and
+proposes the themes (D14); every chunk, the first included, assigns its comments to that fixed list, and later chunks
+return `assign` only. Output:
 `{ themes: [{ key, title }], assign: [{ id, theme: key | null }] }`, up to 8 themes. Code counts `assign` per theme and keeps the 5 largest (D9), ties by the model's order. Fewer than 5 themes
 is allowed and shown as fewer. An `assign` that misses or invents ids fails the call, retried once.
 
@@ -337,7 +340,9 @@ only to copy a paid row's run link when it forks; every other view's commentary 
   older approved entry from the approved run shows when a newer one is from another run; editing an approved drafted
   entry keeps its link on the fork.
 - Approve race (pglite): approving run B while run A is approved leaves only B approved, with no index error.
-- Paid pill for a client with an approved run and no brand upload.
+- Paid pill for a client with an approved run and no brand upload: the page opens on Paid with only the Paid pill, and
+  the PDF prints paid with no not-ready line.
+- Themes chunks: the first chunk is an even spread in `comment_at` order; later chunks return `assign` only.
 - Setting: `brandName` and `definitions` required; an unknown definitions set is malformed.
 - Route: 403, 404, 400, 409 (not ended, already running), stale run marked failed, the two unique indexes.
 - Approve and revoke: approver only, one approved run, revoke removes the pill.

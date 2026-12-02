@@ -41,8 +41,8 @@ outputs defined, claims cited, parity with the old process, downstream readers, 
 |---|---|---|---|
 | R2-1 | MAJOR | One UPDATE that approves and clears can trip the partial unique index | Single fix: two statements in one `db.batch` (`approvePost` pattern); index columns named; pglite test |
 | R2-2 | MAJOR | Editing an approved drafted box forks an unlinked row | Single fix: `saveCommentary` copies the run link on fork; test |
-| R2-3 | MAJOR | No brand upload plus an approved paid run: the client lands on nothing | **Decision for me** (open) |
-| R2-4 | MAJOR | Themes proposed from the first chunk only, chunk order undefined | **Decision for me** (open) |
+| R2-3 | MAJOR | No brand upload plus an approved paid run: the client lands on nothing | **Decided (my call 2026-12-02)**, see D12 and D14 |
+| R2-4 | MAJOR | Themes proposed from the first chunk only, chunk order undefined | **Decided (my call 2026-12-02)**, see D12 and D14 |
 | R2-5 | MAJOR | Hiding an other-run entry after choosing the newest drops a valid older one | Single fix: drop other-run entries before choosing; test |
 
 **MINOR, for the plan:** `tabs_read` column; route answers for `n = 0` and over the cap, and the error code list; a
