@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 vi.mock('@/lib/organic-social/paid-sentiment/store', () => ({ approveRun: vi.fn(), revokeRun: vi.fn() }))
+const cache = vi.hoisted(() => ({ updateTag: vi.fn() }))
+vi.mock('next/cache', () => ({ updateTag: cache.updateTag }))
 
 import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
@@ -18,6 +20,30 @@ beforeEach(() => {
   vi.mocked(getClientBySlug).mockResolvedValue({ id: 'c1', slug: 'a-client' } as never)
   vi.mocked(approveRun).mockResolvedValue('ok')
   vi.mocked(revokeRun).mockResolvedValue(true)
+})
+
+describe('the db tag (spec 4, E10; app/actions/cache-invalidation.test.ts)', () => {
+  test('expires the db tag once after an approve or revoke that took effect', async () => {
+    session({ role: 'INTERNAL_ADMIN', email: 'boss@avenuez.com' })
+    await approvePaidRun('a-client', RUN)
+    expect(cache.updateTag).toHaveBeenCalledTimes(1)
+    expect(cache.updateTag).toHaveBeenCalledWith('db')
+    await revokePaidRun('a-client', RUN)
+    expect(cache.updateTag).toHaveBeenCalledTimes(2)
+  })
+
+  test('never on a refusal or a write that did not happen', async () => {
+    session({ role: 'CLIENT_VIEWER', email: 'c@client.test', clientSlug: 'a' })
+    await approvePaidRun('a-client', RUN)
+    session({ role: 'INTERNAL_ADMIN', email: 'boss@avenuez.com' })
+    vi.mocked(approveRun).mockResolvedValue('not-ready')
+    await approvePaidRun('a-client', RUN)
+    vi.mocked(approveRun).mockResolvedValue('conflict')
+    await approvePaidRun('a-client', RUN)
+    vi.mocked(revokeRun).mockResolvedValue(false)
+    await revokePaidRun('a-client', RUN)
+    expect(cache.updateTag).not.toHaveBeenCalled()
+  })
 })
 
 describe('approve and revoke a run (spec 4)', () => {

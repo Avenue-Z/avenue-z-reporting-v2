@@ -5,7 +5,6 @@
 // them (at most one pass works a run at a time). A step's result is written only by the holder of its lease. Nothing here
 // logs: callers log codes. Comment text is read only by the steps and the staff CSV.
 import { randomUUID } from 'node:crypto'
-import { invalidateDb } from './invalidate'
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { socialListeningPaidRuns, socialListeningPaidSteps, socialListeningPaidComments, type SocialListeningPaidRunRow } from '@/lib/db/schema'
@@ -63,7 +62,6 @@ export async function createRun(i: {
     if (isConstraintViolation(e, 'sl_paid_runs_one_running')) return { conflict: true }
     throw e
   }
-  invalidateDb()
   return { runId }
 }
 
@@ -153,7 +151,6 @@ export async function failRun(runId: string, code: PaidErrorCode): Promise<void>
       UPDATE "social_listening_paid_runs" SET "status" = 'failed', "error" = ${code}, "updated_at" = now() WHERE "id" = ${runId} AND "status" = 'running' RETURNING "id"
     ) UPDATE "social_listening_paid_steps" SET "status" = 'failed', "error" = ${code}, "updated_at" = now()
       WHERE "run_id" IN (SELECT "id" FROM r) AND "status" IN ('pending', 'running')`)
-  invalidateDb()
 }
 
 /** Fails every running run with no progress for `minutes` (from the later of its newest step change and its creation),
@@ -169,7 +166,6 @@ export async function markStalled(minutes = 90): Promise<number> {
       WHERE "run_id" IN (SELECT "id" FROM stale) AND "status" IN ('pending', 'running') RETURNING 1
     ) SELECT count(*)::int AS n FROM stale`)
   const n = Number(rowsOf<{ n: number }>(res)[0]?.n ?? 0)
-  if (n) invalidateDb()
   return n
 }
 
@@ -353,7 +349,6 @@ export async function finishRun(i: {
   ]
   const res = await db.batch(qs as [typeof qs[number], ...typeof qs])
   const ready = rowsOf(res[res.length - 2]).length > 0
-  invalidateDb()
   return ready
 }
 
@@ -388,7 +383,6 @@ export async function approveRun(clientId: string, runId: string, by: string): P
     throw e
   }
   const ok = rowsOf(res[1]).length > 0
-  if (ok) invalidateDb()
   return ok ? 'ok' : 'not-ready'
 }
 
@@ -397,6 +391,5 @@ export async function revokeRun(clientId: string, runId: string): Promise<boolea
   const res = await db.execute(sql`UPDATE "social_listening_paid_runs" SET "approved" = false, "approved_by" = NULL, "approved_at" = NULL, "updated_at" = now()
     WHERE "id" = ${runId} AND "client_id" = ${clientId} AND "approved" RETURNING "id"`)
   const ok = rowsOf(res).length > 0
-  if (ok) invalidateDb()
   return ok
 }
