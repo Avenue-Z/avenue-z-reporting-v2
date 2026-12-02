@@ -63,31 +63,33 @@ function rankedAssets(assets: ProfoundAsset[], cells: ProfoundNamedRow[]): { nam
 
 type Meta = { text: string; topic: string }
 
-/** Per prompt and model: answers from the runs report, mentions and position from the client's own rows. */
+/**
+ * Per prompt and model: answers from the runs report, mentions and position from the client's own rows. The runs rows of
+ * one prompt and model (several when its text or topic changed in the window) are summed first, then the client's rows
+ * are added once (several when two raw model names map to one model), so a mention is never counted twice.
+ */
 function promptStats(runs: ProfoundNamedRow[], you: ProfoundNamedRow[], meta: Map<string, Meta>): Map<string, Partial<Record<AEOModel, PromptModelStat>>> {
-  const youBy = new Map<string, ProfoundNamedRow>()
-  for (const r of you) {
-    const model = modelOf(r)
-    if (r.dims.prompt_id && model) youBy.set(`${r.dims.prompt_id}\u0000${model}`, r)
-  }
   const out = new Map<string, Partial<Record<AEOModel, PromptModelStat>>>()
   for (const r of runs) {
     const id = r.dims.prompt_id
     const model = modelOf(r)
     if (!id || !model) continue
     if (!meta.has(id)) meta.set(id, { text: r.dims.prompt?.trim() || '(untitled prompt)', topic: topicOf(r) })
-    const y = youBy.get(`${id}\u0000${model}`)
-    const mentions = y?.metrics.mentions_count ?? 0
     const byModel = out.get(id) ?? {}
-    const s = byModel[model]
-    const answers = r.metrics.executions ?? 0
-    // A position counts only when Profound gave a finite average for the mentions.
-    const pos = y?.metrics.average_position
-    const posCount = typeof pos === 'number' && Number.isFinite(pos) ? mentions : 0
-    const posSum = posCount > 0 ? (pos as number) * posCount : 0
-    if (s) { s.answers += answers; s.mentions += mentions; s.posSum += posSum; s.posCount += posCount }
-    else byModel[model] = { mentions, answers, posSum, posCount }
+    const s = (byModel[model] ??= { mentions: 0, answers: 0, posSum: 0, posCount: 0 })
+    s.answers += r.metrics.executions ?? 0
     out.set(id, byModel)
+  }
+  for (const r of you) {
+    const model = modelOf(r)
+    const s = r.dims.prompt_id && model ? out.get(r.dims.prompt_id)?.[model] : undefined
+    if (!s) continue
+    const mentions = r.metrics.mentions_count ?? 0
+    // A position counts only when Profound gave a finite average for the mentions.
+    const pos = r.metrics.average_position
+    const posCount = typeof pos === 'number' && Number.isFinite(pos) ? mentions : 0
+    s.mentions += mentions
+    if (posCount > 0) { s.posSum += (pos as number) * posCount; s.posCount += posCount }
   }
   return out
 }
