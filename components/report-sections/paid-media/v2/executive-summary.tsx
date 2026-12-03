@@ -8,14 +8,14 @@ import { SharedPartsHeader } from '@/components/report-sections/shared/shared-pa
 import { getClientBySlug } from '@/lib/db/queries'
 import { DASH, money } from '@/lib/paid-media/format'
 import { getExecSummary, type ExecSummary } from '@/lib/paid-media/v2/data'
-import type { GoalStatus } from '@/lib/paid-media/v2/goals'
 import { METRIC_DEFINITIONS, type MetricId } from '@/lib/paid-media/v2/metrics'
+import { STATUS_TEXT } from '@/lib/paid-media/v2/tables'
 import { comparisonRanges, type Granularity } from '@/lib/paid-media/v2/ranges'
 import { Definitions } from './definitions'
 import { FreshnessNotices } from './freshness-notices'
 import { GranularityToggle } from './granularity-toggle'
 import { formatMetric, PaidKpi } from './kpi'
-import { drillHref } from './links'
+import { csvHref, drillHref } from './links'
 import { PaidTrendChart } from './trend-chart'
 
 /** The cards of pilot 7.1, in order, before budget pacing. Spend is "Total paid spend": it includes the mirror (D16). */
@@ -25,8 +25,7 @@ const KPI_ORDER: { id: MetricId; title?: string }[] = [
   { id: 'mer' }, { id: 'aov' }, { id: 'new_customers' },
 ]
 
-const STATUS_TEXT: Record<GoalStatus, string> = { on_track: 'On track', watch: 'Watch', off_track: 'Off track', no_goal: 'No goal' }
-const STATUS_CLASS: Record<GoalStatus, string> = {
+const STATUS_CLASS: Record<keyof typeof STATUS_TEXT, string> = {
   on_track: 'bg-brand-green/15 text-brand-green',
   watch: 'bg-brand-yellow/15 text-brand-yellow',
   off_track: 'bg-[#FF4444]/15 text-[#FF4444]',
@@ -144,6 +143,7 @@ export async function ExecutiveSummaryReport({
       <section className="space-y-3" data-export-block="">
         <p className="text-xs font-extrabold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">By Channel</p>
         <DataTable columns={columns} rows={rows} />
+        <a href={csvHref(clientSlug, 'channels', view)} download className="inline-block text-xs text-text-muted underline-offset-2 hover:text-white hover:underline" data-export-hide="">Download CSV</a>
       </section>
 
       {pacing && <PacingBlock pacing={pacing} />}

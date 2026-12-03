@@ -13,7 +13,7 @@ import { Definitions } from './definitions'
 import { FreshnessNotices } from './freshness-notices'
 import { GranularityToggle } from './granularity-toggle'
 import { PaidKpi } from './kpi'
-import { drillHref, type ViewSettings } from './links'
+import { csvHref, drillHref, type ViewSettings } from './links'
 import { PaidTrendChart } from './trend-chart'
 
 type Channel = 'meta' | 'google-ads'
@@ -182,7 +182,7 @@ export async function ChannelTabReport({
             })}
           </nav>
         </div>
-        <BreakdownTable channel={channel} breakdown={t.breakdown} view={view} />
+        <BreakdownTable channel={channel} breakdown={t.breakdown} view={view} csvHref={csvHref(clientSlug, 'breakdown', view, { channel, level, ...(campaignId ? { campaign: campaignId } : {}), ...(adSetId ? { adset: adSetId } : {}) })} />
       </section>
     </div>
   )

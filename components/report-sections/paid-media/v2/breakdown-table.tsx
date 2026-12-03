@@ -6,21 +6,12 @@ import { DataTable } from '@/components/charts/data-table'
 import { DASH, money } from '@/lib/paid-media/format'
 import type { BreakdownRow, ChannelTab } from '@/lib/paid-media/v2/data'
 import { EMPTY_PARTS, metricValue, type Parts } from '@/lib/paid-media/v2/metrics'
+import { breakdownNameLabel, outcomeLabels, unattributedLabel } from '@/lib/paid-media/v2/tables'
 import { formatMetric } from './kpi'
 import { drillHref, type ViewSettings } from './links'
 
-const NOUN = { campaign: 'a campaign', ad_set: 'an ad set', ad: 'an ad' } as const
-
 const orDash = (n: number | null, f: (n: number) => string) => (n === null ? DASH : f(n))
 const count = (n: number) => Math.round(n).toLocaleString('en-US')
-
-/** Header words for the outcome columns. Google's platform-reported purchases are conversions, not purchase-only. */
-function outcomeLabels(channel: ChannelTab['channel'], source: ChannelTab['breakdown']['outcomes']) {
-  if (source === 'triple_whale') return { purchases: 'Purchases', revenue: 'Revenue' }
-  return channel === 'google-ads'
-    ? { purchases: 'Conversions (platform-reported)', revenue: 'Conversion value (platform-reported)' }
-    : { purchases: 'Purchases (platform-reported)', revenue: 'Revenue (platform-reported)' }
-}
 
 function cells(p: Parts) {
   return {
@@ -39,10 +30,13 @@ export function BreakdownTable({
   channel,
   breakdown,
   view,
+  csvHref,
 }: {
   channel: ChannelTab['channel']
   breakdown: ChannelTab['breakdown']
   view: ViewSettings
+  /** The Download CSV link, carrying the page's current params. */
+  csvHref?: string
 }) {
   const { level, outcomes, rows, unattributed } = breakdown
   const labels = outcomeLabels(channel, outcomes)
@@ -51,11 +45,10 @@ export function BreakdownTable({
 
   const body = rows.map((r) => ({ name: nameOf(r), ...cells(r) }))
   if (unattributed) {
-    const label = level === 'market' ? 'Not placed in a country' : `Not matched to ${NOUN[level]}`
-    body.push({ name: <span className="italic text-text-muted">{label}</span>, ...cells({ ...EMPTY_PARTS, ...unattributed }) })
+    body.push({ name: <span className="italic text-text-muted">{unattributedLabel(level)}</span>, ...cells({ ...EMPTY_PARTS, ...unattributed }) })
   }
   const columns = [
-    { key: 'name', label: level === 'market' ? 'Country' : level === 'ad_set' ? 'Ad set' : level === 'ad' ? 'Ad' : 'Campaign' },
+    { key: 'name', label: breakdownNameLabel(level) },
     { key: 'spend', label: 'Spend', align: 'right' as const },
     { key: 'impressions', label: 'Impressions', align: 'right' as const },
     { key: 'clicks', label: 'Clicks', align: 'right' as const },
@@ -65,5 +58,10 @@ export function BreakdownTable({
     { key: 'cpa', label: 'CPA', align: 'right' as const },
     { key: 'roas', label: 'ROAS', align: 'right' as const },
   ]
-  return <DataTable columns={columns} rows={body} />
+  return (
+    <div className="space-y-2">
+      <DataTable columns={columns} rows={body} />
+      {csvHref && <a href={csvHref} download className="inline-block text-xs text-text-muted underline-offset-2 hover:text-white hover:underline" data-export-hide="">Download CSV</a>}
+    </div>
+  )
 }

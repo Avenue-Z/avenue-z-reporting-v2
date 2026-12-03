@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { drillHref, grainHref } from './links'
+import { csvHref, drillHref, grainHref } from './links'
 
 const view = { dateRange: 'last_30_days', compareRange: 'previous_period', grain: 'week' as const }
 
@@ -24,5 +24,14 @@ describe('grainHref', () => {
   test('writes grain and keeps the section and range', () => {
     const p = new URLSearchParams(grainHref('month', { dateRange: 'last_7_days', compareRange: null }).slice(1))
     expect(Object.fromEntries(p)).toEqual({ section: 'paid-media', dateRange: 'last_7_days', grain: 'month' })
+  })
+})
+
+describe('csvHref', () => {
+  test('carries the page params the route reads', () => {
+    const href = csvHref('acme', 'breakdown', { dateRange: 'last_30_days', compareRange: null, grain: 'week' }, { channel: 'meta', level: 'ad_set', campaign: 'c1' })
+    const u = new URL(href, 'https://x.test')
+    expect(u.pathname).toBe('/api/paid-media/csv')
+    expect(Object.fromEntries(u.searchParams)).toEqual({ client: 'acme', table: 'breakdown', dateRange: 'last_30_days', grain: 'week', channel: 'meta', level: 'ad_set', campaign: 'c1' })
   })
 })

@@ -24,3 +24,17 @@ export function grainHref(
   p.set('grain', grain)
   return `?${p.toString()}`
 }
+
+/** The CSV download for one table: the page's own params (channel, level, drill ids) and view settings, as the route reads them. */
+export function csvHref(
+  client: string,
+  table: 'channels' | 'trend' | 'breakdown',
+  view: ViewSettings,
+  extra: { channel?: string; level?: string; campaign?: string; adset?: string } = {},
+): string {
+  const p = new URLSearchParams({ client, table, dateRange: view.dateRange })
+  if (view.compareRange) p.set('compareRange', view.compareRange)
+  p.set('grain', view.grain)
+  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v)
+  return `/api/paid-media/csv?${p.toString()}`
+}
