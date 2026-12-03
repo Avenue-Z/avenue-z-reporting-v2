@@ -6,9 +6,11 @@
 
 **Fix range (after Thomas's review):** `4fc31e1e..9fc7836d` on the same branch: the merge of slice 3 with `origin/dev` (`77c0651c`, PR 534 included), six fix commits (`5c8ec96f` … `182bfe80`) and the merge of slices 2 and 3's round 2 fixes (`9fc7836d`). See §6.
 
+**Round 2 range (after Thomas's second review):** `9fc7836d..96cc88d1`: three merges of slice 3 (`7e91a8a7` brings `origin/dev` at `a4deef68` and the parser move for PR 606; `559358d8` brings slices 2 and 3's round 2 fixes; `0fb4ccbf` brings `origin/dev` at `49e135b8`) and three commits (`e4fab364`, `d9506dec`, `96cc88d1`). See §6, round 2.
+
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (on `dev`; sections 6 "03", 5.2, 5.3, 7, 9 Q3, 10) and `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-5-models.md` (on the feature branch).
 
-**Reviewers:** Paul wrote this record. Thomas reviewed PR #589 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 7–9, and the corrected §1 call count and §5).
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #589 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 7–9, and the corrected §1 call count and §5). He reviewed both again on 3 Dec 2026 at `9fc7836d`; that round adds findings 10–12, the PR 606 interaction, and corrections to the §1 cache line and three §6 lines (two of them the reasons for declining 1 and 2).
 
 **This document changes no code.**
 
@@ -27,7 +29,7 @@
 
 Section **03 · Performance by AI Model** of the v2 AEO Overview ships as part **`llm-breakdown@2`**, mapped to section `03` in `V2_PART_SECTIONS`. It replaces the v1 model table (`llm-breakdown@1`, unchanged) on a client whose layout pins it. It draws **one speedometer per AI model**, each on a true 0–100% scale (Tina, Q3), share of voice included, with three metrics behind a switch: **Visibility**, **Share of voice**, **Used as a source** (named **Citation share** on Profound).
 
-**The part.** `render` returns `ModelsSection` (server) inside `Suspense` + `ReportErrorBoundary` ("performance by AI model"), so a failure blanks this card only. `ModelsSection` calls `getModelsV2(provider, clientSlug, dateRange ?? 'last_30_days', fetchCompareMode(compare))`, a React-`cache`d dispatcher to one cached fetcher per vendor (`cached(…, 'getModelsV2', { version: 'v1', healthCritical: false })`). No `clientSlug` renders nothing. Every v2 fetcher fails closed: no `peecCustomerProjectId` / `profoundCategoryId` (no env fallback) or no Profound assets throws, and the error card shows.
+**The part.** `render` returns `ModelsSection` (server) inside `Suspense` + `ReportErrorBoundary` ("performance by AI model"), so a failure blanks this card only. `ModelsSection` calls `getModelsV2(provider, clientSlug, dateRange ?? 'last_30_days', fetchCompareMode(compare))`, a React-`cache`d dispatcher to one cached fetcher per vendor (`cached(…, 'getModelsV2', { version, healthCritical: false })`). The version was `v1` at `4fc31e1e`; both fetchers went to `v2` in `182bfe80` (§6), and Peec's to `v3` in `96cc88d1` (§6, round 2). No `clientSlug` renders nothing. Every v2 fetcher fails closed: no `peecCustomerProjectId` / `profoundCategoryId` (no env fallback) or no Profound assets throws, and the error card shows.
 
 ### Peec (Renaissance): where each number comes from
 
@@ -245,6 +247,9 @@ Throwaway `tsx` scripts in a scratchpad, run from the feature worktree and calli
 
 | # | Sev | Status | Location | Finding |
 |---|-----|--------|----------|---------|
+| 10 | ● **Major** | CONFIRMED | `lib/peec/models-v2.ts:139` (at `9fc7836d`) | **New in `182bfe80`: an empty period reads as a setup fault.** Peec's "you" was resolved only from brand rows in the current window, and since `182bfe80` the grid says "Client brand not identified for this project." whenever that is null. With a correctly configured client in the roster, an empty report and a report with competitor rows only both give `you: null` and that message; before `182bfe80` it said "No AI model data for this period." Section 02 resolves the client from the roster plus report names, so 02 and 03 disagreed on one page. (Thomas, round 2) |
+| 11 | ○ Small | CONFIRMED | `lib/peec/models-v2.ts:224` (at `9fc7836d`) | `domains.capped` was dropped, so a brand the domains pull never reached counted as 0. Five full pages without Guardian: "Competitor avg" read 0.0, where section 02 shows a dash for the same brand. Whether real ranges reach the cap is not verified. (Thomas, round 2) |
+| 12 | ● | CONFIRMED | `lib/profound/models-v2.test.ts:3`; `lib/profound/report-rows.ts:1` | **Import cycle with PR 606**, the same as slice 2's finding 16 (#587 record). PR 606 makes `client.ts` import the parser from `report-rows.ts`, which imports `./client`. Each is green alone and the merge has no text conflict, but with both in, the `./client` mock here no longer reaches the paging code: 19 `lib/profound` and `profound-ai` tests fail with PR 606 + this PR, 3 of them here. 2 more are `overview-has-prior.test.ts` (slice 2's finding 17), whose fixture carries no `info.query`. (Thomas, round 2) |
 | 1 | ● | PLAUSIBLE | `lib/peec/models-v2.ts:42-43`, `:51` | In a Peec bucket that holds two raw models (Google AI Overview and AI Mode both normalise to `Google`), Share of voice is the unweighted mean of the raw rows, while Visibility pools the counts. A small raw model counts as much as a large one, for the client and for the competitor average. The gauge is also labelled "Google AI Overview" while it includes AI Mode. Not triggered today: Renaissance has three raw models in three buckets. |
 | 2 | ● | PLAUSIBLE (parked) | `lib/peec/models-v2.ts:66-67`, `:73` | A Peec bucket's answer count comes from domain rows only. A raw model with answers but no domain rows adds nothing to the denominator, so a merged bucket's Used as a source is over the other raw model's answers alone and reads high (probe: 40% where 20% is right). Parked in the build rulings. |
 | 3 | ● | PLAUSIBLE (parked) | `lib/profound/models-v2.ts:72-81` | Profound keeps one raw model per bucket, the alphabetically first over all four row sets. If a vendor renames a model between windows and the old name sorts first, the current window's rows are dropped and the model's gauge disappears (probe: Perplexity → Perplexity Pro). The log warns. A genuine second raw model in a bucket is also ignored. Parked in the build rulings; Avenue Z has three raw models in three buckets. |
@@ -329,15 +334,17 @@ Fixes are tracked separately. None are applied here.
 
 | Bucket | Items | Note |
 |---|---|---|
-| **Blocks the ship** | **7** | Live for both clients' current numbers (§4 7). Fixed on #589 in `5c8ec96f` (§6). |
-| Correctness | 3, 8 | 3 was the highest value of the record's own findings: a vendor can trigger it without us changing any configuration (a rename), and it removes a whole gauge. Both fixed on #589 (§6). |
+| **Blocks the ship** | **7, 10, 12** | 7: live for both clients' current numbers (§4 7), fixed on #589 in `5c8ec96f` (§6). 10: a correctly configured client told its setup is wrong, fixed in `e4fab364` (§6, round 2). 12: this PR and PR 606 turn `dev` red together; fixed through slice 2 (`d9574297`), with `overview-has-prior.test.ts` left to whichever lands second. |
+| Correctness | 3, 8, 11 | 11 is fixed in `d9506dec` (§6, round 2). 3 was the highest value of the record's own findings: a vendor can trigger it without us changing any configuration (a rename), and it removes a whole gauge. Both fixed on #589 (§6). |
 | Needs a live call first | 1, 2 | Both turn on what Peec's model × brand rows carry. Declined on #589 (§6, "Still open"); the AI Mode label in 1 stays open. |
 | Decide together | 6, and the AI Mode label in 1 | 6 declined on #589 (§6). The label is for Paul and Tina, against the mockup. |
 | Cleanup | 4, 5, 9 | Fixed on #589 (§6). |
 | Tests | the unrun mutations (§2 a) | Finish the planted-bug pass: P18, P20, P23, the Profound fetcher, the gauge, grid and gauge-metric files, and the request and bulk validators. Still open. |
 | Outside this range | v1's Profound `normalizeModel` merges Google AI Overviews into Gemini | The plan's "follow-up to file, not fix here". v1 only; it leaves with the flip. |
 
-**Blocks the ship:** finding 7. At `4fc31e1e` the gauges show the opposite of the numbers under them for a client just below the competitor average, and both live clients have such values (§4 7). (The earlier conclusion here, "nothing blocks", was wrong; corrected after Thomas's review.) It is fixed in `5c8ec96f`, with 3, 4, 5, 8 and 9 alongside it (§6). PR #589 can merge into `dev` once #587 and #588 are in, Thomas has seen the fixes, and CI is green at `9fc7836d`. The staging check from its test plan then follows on `staging`: section 03 between 02 and 04, three gauges each for Renaissance and Avenue Z, the switch updates the URL and the gauges, Show deltas off removes every change line, and a PDF with `aeoGauge=sov` prints the share of voice gauges.
+**Blocks the ship:** findings 7, 10 and 12 (10 and 12 from Thomas's round 2; §6, round 2, and "PR 606" below). Finding 7: at `4fc31e1e` the gauges show the opposite of the numbers under them for a client just below the competitor average, and both live clients have such values (§4 7). (The earlier conclusion here, "nothing blocks", was wrong; corrected after Thomas's review.) It is fixed in `5c8ec96f`, with 3, 4, 5, 8 and 9 alongside it (§6). PR #589 can merge into `dev` once #587 and #588 are in, Thomas has seen the fixes, and CI is green at `9fc7836d`. The staging check from its test plan then follows on `staging`: section 03 between 02 and 04, three gauges each for Renaissance and Avenue Z, the switch updates the URL and the gauges, Show deltas off removes every change line, and a PDF with `aeoGauge=sov` prints the share of voice gauges. (Written at `9fc7836d`; the head to check is now the round 2 head.)
+
+**PR 606.** Each is green alone, GitHub shows both as mergeable, and the merge has no text conflict, so nothing warns before `dev` goes red. Agreed with Track C: the pure parser lives in `lib/profound/rows.ts`, which imports nothing, byte-identical on both branches; `report-rows.ts` re-exports it. It comes in from slice 2 (`d9574297`, merged here in `7e91a8a7`). `lib/profound/models-v2.ts` imports only from `./report-rows`, so nothing changes in this slice's files. `overview-has-prior.test.ts` is fixed by whichever of PR 606 and this stack lands second.
 
 ---
 
@@ -353,18 +360,41 @@ Fix range `4fc31e1e..9fc7836d` on `feat/aeo-v2-slice5-models`. Merges, not rebas
 | 9 | `2c4e59d7` | `filterActive={selected != null && data.models.length > 0}`, as Thomas suggested. Test: a filter over no data reads "No AI model data for this period." |
 | 3 | `b2350e03` | `oneRawModelPerBucket` runs once per window: the kept name is the sorted first among that window's visibility rows (its citation names only when it has none), applied to both of the window's row sets. The warning names every raw name in the bucket, de-duplicated across windows. Test: `Gemini` only in the prior window and `Google Gemini` only in the current one keeps the gauge, with its prior. |
 | 4 | `52da61aa` | `warnUnmapped` in `lib/peec/models-v2.ts`: one `[peec] unmapped models dropped: <sorted names>` per fetch, over the brand and domain rows of both windows. |
-| 5 | `182bfe80` | `ModelsV2` carries `you` (null when none resolves); the grid takes `clientResolved` and says "Client brand not identified for this project." (section 02's wording) before either other line. Both fetchers' cache `version` goes `v1` → `v2` for the shape change, which also retires entries cached before 3 and 8: one cold fetch per client and range after deploy. |
+| 5 | `182bfe80` | `ModelsV2` carries `you` (null when none resolves); the grid takes `clientResolved` and says "Client brand not identified for this project." (section 02's wording) before either other line. Both fetchers' cache `version` goes `v1` → `v2` for the shape change, which also retires entries cached before 3 and 8: one cold fetch per client and range after deploy. **Needs changing (Thomas, round 2):** for Peec, "you" was null whenever the window had no brand rows, so an empty period for a correctly configured client read "Client brand not identified for this project." That also made the finding 9 line above untrue for Peec (the "not identified" line came first). That is finding 10, fixed in `e4fab364`. |
 | merge | `9fc7836d` | Slices 2 and 3's round 2 fixes (slice 3 head `6b960b5b`), including slice 3's blocker (no prompts when the Profound client is not identified, `4d4b526b`); Thomas's note that #587 and #588's findings travel with this PR. One conflict, `lib/profound/visibility-v2.ts`, resolved to slice 5's exported `rankAssets` helper, which ranks exactly as slice 2's inline code did; slice 2's other changes to that file (the no-data return, the measured-days trend, `you`, cache `v2`) are kept. |
 
 **Verification at `9fc7836d`:** `make check` exits 0 (typecheck, 587 files / 7638 tests, check:rsc, `next build`), run in a real checkout on 2 Dec 2026.
 
 **Still open, not fixed:**
-- **1, declined.** Section 03's per-model share of voice stays the plain row mean, the rule v1's `aggToMetrics` and section 02 use; weighting it alone would make 03 disagree with 02 for the same brand and model. Weighting, if wanted, changes v1, 02 and 03 together in one PR. The AI Mode label stays open (§5).
-- **2, declined.** A raw model with no domain rows has no `total_chat_count` to add; the brand report's `visibility_total` counts brand-mention opportunities, not answers, so adding it would mix units in the denominator.
+- **1, declined.** Section 03's per-model share of voice stays the plain row mean, the rule v1's `aggToMetrics` (`lib/peec/client.ts:302`) uses, so the v2 gauge and the v1 model table it replaces agree for the same brand and model. Weighting, if wanted, changes v1 and 03 together in one PR. **Corrected (Thomas, round 2):** this line also said section 02 uses the same rule and would disagree. It does not hold: section 02 has no per-model share of voice (it calls `/reports/brands` without dimensions and says the model filter is not applied there). The "same rule as v1" half stands, and it is the whole reason. The AI Mode label stays open (§5).
+- **2, declined, pending a live check.** A raw model with no domain rows has no `total_chat_count` to add. Its brand rows carry `visibility_total`, which slice 3 already uses as all answers for a prompt × model (`lib/peec/topics-prompts-v2.ts:37` onward). Whether `visibility_total` on a model row equals `total_chat_count` for the same model and window has not been checked against a live response, so mixing the two in one denominator is unproven, and that is the reason to wait. **Corrected (Thomas, round 2):** this line said `visibility_total` "counts brand-mention opportunities, not answers", which contradicts slice 3's use of it and was not checked. A read-only Peec call comparing the two on one window settles it.
 - **6, declined.** "-3.1 pts" is slice 1's shared `formatDelta` convention used by every delta on the page; the spec's arrow is illustrative, and changing it only on the gauges would make section 03 the odd one out.
 - **Tests:** the unrun planted-bug mutations (§2 a).
 - **Merging (Thomas):** the slice branches still conflict with each other, mostly in `v2/sections.ts`, `sections.test.ts` and `parts/registry.ts`; slices 2 and 3 are now merged into this branch, so whichever other slice lands after it needs a hand merge and a fresh run.
 - **Not verified, by Thomas or here:** a real browser or PDF render of the butt-capped gauge, live Peec and Profound responses after the fixes (8 depends on a real range reaching the cap), and staging.
+
+### Round 2 (Thomas, 3 Dec 2026)
+
+Round 2 range `9fc7836d..96cc88d1`.
+
+| Finding | Commit | Change |
+|---|---|---|
+| merge | `7e91a8a7` | Slice 3 with `origin/dev` at `a4deef68` and the parser move for PR 606 (`d9574297`). Clean. |
+| 12 | `d9574297` (slice 2) | `profoundRows` lives in `lib/profound/rows.ts`, which imports nothing; byte-identical with PR 606. No change in this slice's files. `overview-has-prior.test.ts` is left to whichever of PR 606 and this stack lands second. |
+| 10 | `e4fab364` | `buildPeecModels` resolves the client as section 02's `getPeecVisibilityV2` does: over the roster plus every brand either report (current or comparison) names, brands with a row this window first in visibility-rank order, so the tie-break stays best-ranked. The configured name stays the only authority when set. A resolved client with no rows gets no gauges, and `ModelsSection` reads "No AI model data for this period." (or "No data for the selected models." under a filter with data). A configured name no tracked brand has still reads "not identified". Thomas's two cases (an empty report; competitor rows only) are tests, in `models-v2.test.ts` and, through the section, in `model-gauge-grid.test.tsx`. Profound already resolved over its tracked assets, so it is unchanged. |
+| 11 | `d9506dec` | `windowData` returns `domainsCapped`; `buildPeecModels` takes it for both windows. In a capped window, a roster brand with no domain row read on a model is `null` on that model (section 02's rule, applied per model), and when the current window is capped the Used as a source competitor average is a dash, as for the capped `chat_id` pull (finding 8). A capped comparison window without the client's row gives no prior, not 0.0. Thomas's case (five full pages, no Guardian) is the test: a dash, not 0.0. |
+| cache | `96cc88d1` | Peec's `getModelsV2` cache `version` `v2` → `v3`, since `e4fab364` and `d9506dec` change its fetch logic (the cache policy in `lib/cache.ts`). Profound's stays `v2`. One cold Peec fetch per client and range after deploy. |
+| merge | `559358d8` | Slices 2 and 3's round 2 fixes. Clean. |
+| merge | `0fb4ccbf` | Slices 2 and 3 with `origin/dev` at `49e135b8` (the 30 s timeout for the flaky `lib/technical-audit/store.test.ts` test). Clean. |
+
+No snapshot changed. No v1 code touched.
+
+**Verification at `96cc88d1`:** `make check` exits 0 (typecheck, 594 files / 7782 tests, check:rsc, `next build`), run in a real checkout on 3 Dec 2026. A first run failed one test in `technical-audit/issue-list.test.tsx`, a file this branch does not touch, under machine load; the re-run passed.
+
+**Still open after round 2:**
+- Finding 11's trade-off: when the domains pull is capped, the competitor average is a dash even if every competitor was reached, and a brand with a genuine 0 on a model in a capped window also shows a dash. Section 02 accepts the same.
+- Declined 1 and 2 with corrected reasons (above); 2 waits on a read-only Peec check.
+- Not verified: the PR 606 + this PR combination after the move (Track C is re-running it), live Peec and Profound responses, a real browser or PDF render, and staging.
 
 ---
 
