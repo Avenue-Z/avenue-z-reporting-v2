@@ -7,6 +7,10 @@
 5297635f9187c7be92e7aea3a8ed4db2ea162f2b:docs/superpowers/plans/2026-06-22-renaissance-linkedin-ads.md:linkedin-client-id:69
 5297635f9187c7be92e7aea3a8ed4db2ea162f2b:docs/superpowers/plans/2026-06-22-renaissance-linkedin-ads.md:linkedin-client-id:94
 
+# The generic-api-key rule firing on a quoted issue-map key in the PR #634 review record (prose, not a credential;
+# reworded in the next commit). Found by the PR #635 secret-scan on 2026-12-03.
+9a7cdb1172d90ad28638f407e4af0bd7ac726cbe:docs/qa/sf-issue-map-names-code-review.md:generic-api-key:70
+
 # The generic-api-key rule firing on the Technical Audit issue id `broken-internal-4xx` (an issue-map key, not a
 # credential) in the fallback issue map and its test. Found by the PR #534 secret-scan on 2026-11-25.
 5d416c1e1530781441bff9337a004cadb1ea37da:lib/technical-audit/issue-map-fallback.ts:generic-api-key:13
@@ -23,3 +27,7 @@
 40ec6c8ffa4b24042cd129f00c2bb05bf0877b09:lib/technical-audit/issues.test.ts:generic-api-key:8
 3765a89776d75bd15f7d6e48a5a7b39fe7537858:lib/technical-audit/issues.test.ts:generic-api-key:20
 3765a89776d75bd15f7d6e48a5a7b39fe7537858:lib/technical-audit/issues.test.ts:generic-api-key:21
+
+# The same generic-api-key false positive on `broken-internal-4xx`, on the corrected Screaming Frog row of the
+# fallback issue map. Found by the PR #634 secret-scan on 2026-12-03.
+2609dc39ddfe600caac0d46c5c3e8ffe9e22bb9d:lib/technical-audit/issue-map-fallback.ts:generic-api-key:191
