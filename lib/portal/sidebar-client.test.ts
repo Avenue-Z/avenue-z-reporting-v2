@@ -1,8 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { toPortalSidebarClient } from './sidebar-client'
-import { organicSocialSubsections } from '@/lib/constants'
+import { organicSocialSubsections, PAID_MEDIA_SUBSECTIONS as PM } from '@/lib/constants'
 import type { Client } from '@/lib/db/schema'
-import { PAID_MEDIA_SUBSECTIONS as PM } from '@/lib/constants'
 const PM_TODAY = PM.map(({ id, label }) => ({ id, label }))
 
 // A full row with a planted value in every field that must never reach a browser. Made up.

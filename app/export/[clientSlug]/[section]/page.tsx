@@ -11,6 +11,7 @@ import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
 import { exportPeriodLabel } from '@/lib/export-period'
 import { exportStamp } from '@/lib/export/filename'
 import { safeTimeZone } from '@/lib/export/request'
+import { usesPaidMediaV2 } from '@/lib/paid-media/v2/tabs'
 import { isServerExportSection } from '@/lib/export/sections'
 import { resolveExportView } from '@/lib/export/report-view'
 import { parseModelsParam } from '@/lib/peec/models'
@@ -42,6 +43,8 @@ export default async function ReportExportPage({
   const sp = await searchParams
   const client = await getClientBySlug(clientSlug)
   if (!client || !isServerExportSection(section) || !client.enabledReports.includes(section)) notFound()
+  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4), the same rule as the export route.
+  if (section === 'paid-media' && usesPaidMediaV2(client, 'internal')) notFound()
 
   const dateRange = str(sp.dateRange) ?? 'last_30_days'
   const compareRange = str(sp.compareRange)

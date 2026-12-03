@@ -43,6 +43,11 @@ test('a client without Organic Social is a 404', async () => {
   await expect(open({ dateRange: 'last_30_days' })).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) })
 })
 
+test('a paid-media export for a client with a paid media config is a 404', async () => {
+  getClientBySlug.mockResolvedValue({ ...CLIENT, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: true } })
+  await expect(open({ dateRange: 'last_30_days' }, 'paid-media')).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) })
+})
+
 test('renders the report as the live page does, in export mode, with the ready reporter', async () => {
   const r = await open({ dateRange: 'custom:2026-09-01,2026-09-30', compareRange: 'previous_period', subsection: 'organic-linkedin', tz: 'America/New_York' })
   if ('redirect' in r) throw new Error('unexpected redirect')
