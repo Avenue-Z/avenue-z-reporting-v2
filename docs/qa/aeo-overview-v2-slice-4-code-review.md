@@ -37,13 +37,13 @@ Slice 4 adds one new part, `cited-sources@1`, and nothing else on the page chang
 | Current | `parseDateRange(dateRange ?? 'last_30_days')`, the page's range. |
 | Prior | `deriveCompareRange(range, fetchCompareMode(compare))`, the **selected comparison**. Previous period by default, same period last year for `previous_year`, no call at all for `none`. |
 
-Unlike `competitor-gaps`, the current call takes the page's dates, and the prior call is not fixed to the previous period. A window over 92 days (`MAX_URL_WINDOW_DAYS`, `lib/aeo/cited-urls.ts:54`) shows "Choose a date range of 92 days or less to see cited pages." and makes no vendor call. A malformed or inverted window is treated as too long (`windowTooLong`, `:74`).
+Unlike `competitor-gaps`, the current call takes the page's dates, and the prior call is not fixed to the previous period. A page window over 92 days (`MAX_URL_WINDOW_DAYS`, `lib/aeo/cited-urls.ts:54`) shows "Choose a date range of 92 days or less to see cited pages." and makes no vendor call. The comparison window may be 93 days (`MAX_COMPARE_WINDOW_DAYS`), because a year-ago window can gain 29 February (finding 12, `ddaec16d`). One check, `windowsTooLong(current, prior)`, applies both limits in the part and both fetchers. A malformed or inverted window is treated as too long (`windowTooLong`, `:74`).
 
 **Where every number comes from.**
 
 | Number | Peec | Profound |
 |---|---|---|
-| Rows | `POST /reports/urls`, every page walked (10,000 a page). One row per URL exactly as Peec returns it. | `POST /v2/prompts/answers/stream`, `include: ['citations']`, `analysis_type = visibility`. One row per page key (`profoundPageKey`: no scheme or `www.`, no fragment, no `utm_*`). |
+| Rows | `POST /reports/urls`, every page walked (10,000 a page). One row per URL exactly as Peec returns it. | `POST /v2/prompts/answers/stream`, `include: ['citations']`, `analysis_type = visibility`. One row per page key (`profoundPageKey`: no scheme or `www.`, no fragment, no `utm_*`, query form-encoded). The key is for joining only. The table shows and filters on `profoundPageLabel`, the same page decoded (finding 17). |
 | Answers in the window | `total_chat_count` from `POST /reports/domains` (the same on every row) | Number of answers in the stream |
 | Answers that used the page | `retrieval_count`. Measured equal to distinct chats retrieving that URL, for all 5,014 URLs over 3 days. | Distinct answers that cite the page. A page cited twice in one answer counts once. |
 | Citations | `citation_count` | Every citation of the page across those answers |
@@ -60,6 +60,7 @@ Unlike `competitor-gaps`, the current call takes the page's dates, and the prior
 - A URL missing from a non-empty, **complete** comparison window shows **New**.
 - A comparison window with no answers at all shows **–** ("No comparison data") on every row.
 - **Exception missed at `3f6af0fa` (Thomas, finding 11):** a comparison window marked incomplete (a short Profound stream, a truncated Peec walk) also needs dashes. As reviewed, URLs it lacked showed **New** and matched rows got changes against a partial sample. Fixed in `ddaec16d` (§6): every row shows **–**.
+- The same holds for an incomplete **current** window (Thomas, round 2, finding 19). Fixed in `7bc8df02`: either window incomplete means every row shows **–**.
 - Both Δ columns are hidden when deltas are off or there is no comparison.
 
 **What is cached.**
@@ -155,7 +156,7 @@ Open at `3f6af0fa`; everything found earlier is fixed (§2).
 
 **3. Peec timeout.** Add an `AbortSignal.timeout` to `lib/peec/url-citations.ts` `post`. That file is shared by v1 parts, so it goes in its own PR with the v1 goldens as the guard.
 
-**4.** Rebuild with `URLSearchParams` (`new URLSearchParams(kept).toString()`), which keeps the encoding. **5.** Include the first 200 characters of the event's `data` in the message (it carries no URLs or keys). **6.** No change; note it for Tina, since the same page can appear twice on a Peec client. **7.** Roving `tabIndex` plus ArrowLeft/ArrowRight. **8.** One case: `getPeecCitedUrls` rejects, the card shows "Cited Sources" in the boundary's message, and a sibling part still renders. **9.** Throw on `!complete` for Profound (a short stream is a vendor fault) and keep the note for a Peec walk that hits `maxPages`. **10.** Prefer `OWN`/`COMPETITOR` when classifications conflict.
+**4.** Rebuild with `URLSearchParams` (`new URLSearchParams(kept).toString()`). It does not keep the original encoding; it re-encodes in form style. That separates the two pages, but the encoded string must then be the join key only, never the URL shown (Thomas, round 2, finding 17). **5.** Include the first 200 characters of the event's `data` in the message (it carries no URLs or keys). **6.** No change; note it for Tina, since the same page can appear twice on a Peec client. **7.** Roving `tabIndex` plus ArrowLeft/ArrowRight. **8.** One case: `getPeecCitedUrls` rejects, the card shows "Cited Sources" in the boundary's message, and a sibling part still renders. **9.** Throw on `!complete` for Profound (a short stream is a vendor fault) and keep the note for a Peec walk that hits `maxPages`. **10.** Prefer `OWN`/`COMPETITOR` when classifications conflict.
 
 **11. Incomplete comparison window.** When `!prior.complete`, give every row `prior: { usedPct: null, citationRate: null }`, matched rows included. A change measured against part of a window is not a figure to show a client. A URL missing from that window may still have been used, so calling it New is a claim the data can't support. The "Partial data for this period." note still shows.
 
@@ -195,6 +196,23 @@ Fix range `3f6af0fa..5307e372` on `feat/aeo-v2-slice4-cited-sources`. First `ori
 | 13, 14, 15 | `5307e372` | Covered by table tests: "among the rows shown" when truncated, no citation total when too long, and the Page filter matching a titled row's URL. |
 
 Each of the seven fixes was reverted on its own, and its new test failed every time.
+
+**Round 2 (Thomas, 3 Dec 2026, at `5307e372`).** He reported no blocking findings and confirmed all seven round 1 fixes with his own reproductions. Three small follow-ups:
+
+| # | Sev | Status | Location | Finding | Fix |
+|---|---|---|---|---|---|
+| 17 | ○ | CONFIRMED | `lib/profound/cited-urls.ts:33` | Since `3ab4f016` the form-encoded key was also the URL shown. `?u=https://b.com/p` displayed as `?u=https%3A%2F%2Fb.com%2Fp`, `café` as `caf%C3%A9`, `ids=1,2` as `ids=1%2C2` and `~me` as `%7Eme`, and the Page filter no longer matched the readable text. | `f4342b1c`: `profoundPageKey` (encoded, join only) and `profoundPageLabel` (decoded, shown and filtered on) share one parse. Rows join on the key and show the label. Thomas's four examples are in the test table. |
+| 18 | ○ | CONFIRMED | `lib/profound/cited-urls.ts:223`, `lib/peec/cited-urls.ts` | No fetcher test passed a 93-day comparison window. Planting the old one-window check back into both fetchers passed all 86 cited-sources tests. | `f4342b1c` (Profound) and `60289f95` (Peec): each fetcher has a test that a 92-day range with a 93-day year-ago window is fetched. Each fails with the old check. |
+| 19 | ○ | CONFIRMED | `lib/aeo/cited-urls.ts:135` | Only an incomplete comparison window blanked the changes. A 40-answer partial current window against a complete one still printed 50% against 10%. | `7bc8df02`: either window incomplete gives every row **–**. Tested. |
+
+`origin/dev` was merged in first (`78f15bab`, clean, no rebase). Each round 2 fix was reverted on its own, including Thomas's exact plant in both fetchers, and a test failed every time.
+
+**Verification at `7bc8df02`:**
+- Typecheck is clean and `check:rsc` passes.
+- The focused slice 4 run passes: `lib/aeo`, both fetchers, `components/report-sections/peec-ai`; 79 files / 1,036 tests.
+- The local full run is not a clean result. The machine's load average was 133–167, and the disk was nearly full while three tracks shared it. Under that load, 7 PGlite files timed out in their 10 s setup hooks, and 2 tests timed out: slice 1's `v2/compare.test.ts` flake and one `technical-audit` test. None of them is in this branch's 18 files.
+- I did not run a local `next build` on the full disk.
+- CI on #582 at `7bc8df02` is the clean `make check` (it includes the build).
 
 **Verification at `5307e372`:**
 - `tsc --noEmit` is clean and `check:rsc` passes.
