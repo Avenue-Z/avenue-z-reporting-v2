@@ -366,7 +366,7 @@ describe('overrides', () => {
     expect(await count('tech_audit_issue_overrides', `hidden AND client_id = '${CLIENT}'`)).toBe(17_000)
     await store.setHidden(CLIENT, keys, false, 'hider@x.com')
     expect(await count('tech_audit_issue_overrides', 'hidden')).toBe(0)
-  })
+  }, 30_000) // 17,000 keys through PGlite run past vitest's 5 s default on a loaded CI runner
   test('a note save clears the notes under clearNoteKeys only: hidden kept, no rows created, never its own key', async () => {
     await store.setOverride(CLIENT, 'sf:S', { note: 'sf note', hidden: true }, 'a@x.com')
     await store.setOverride(CLIENT, 'ahrefs:A', { hidden: true }, 'a@x.com')
