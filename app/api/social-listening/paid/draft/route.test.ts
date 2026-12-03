@@ -46,7 +46,7 @@ describe('the draft route (spec 4)', () => {
     expect(r.status).toBe(202)
     expect(await r.json()).toEqual({ runId: 'r1' })
     expect(vi.mocked(startRun).mock.calls[0][0]).toMatchObject({ clientId: 'c1', month: '2026-11', createdBy: 'staff@avenuez.com', tabsRead: ['2026-11'], newThemes: false })
-    expect(vi.mocked(readPaidMonth)).toHaveBeenCalledWith(PAID.sheetId, '2026-11', 'America/New_York')
+    expect(vi.mocked(readPaidMonth)).toHaveBeenCalledWith(PAID.sheetId, '2026-11', 'America/New_York', undefined, 'engagement')
   })
 
   test('403 for a client role or no session', async () => {
@@ -89,7 +89,7 @@ describe('the draft route (spec 4)', () => {
 
   test('422 with no comments or more than 15,000', async () => {
     vi.mocked(readPaidMonth).mockResolvedValueOnce({ comments: [], bad: 0, tabsRead: ['2026-11'], firstAt: null, lastAt: null })
-    expect(await (await post({ clientSlug: 'a-client', range: NOV })).json()).toEqual({ error: 'no-comments', message: 'No ad comments in November 2026.' })
+    expect(await (await post({ clientSlug: 'a-client', range: NOV })).json()).toEqual({ error: 'no-comments', message: 'No comments in November 2026.' })
     vi.mocked(readPaidMonth).mockResolvedValueOnce({ comments: comments(15_001), bad: 0, tabsRead: ['2026-11'], firstAt: 'a', lastAt: 'b' })
     expect((await post({ clientSlug: 'a-client', range: NOV })).status).toBe(422)
     expect(startRun).not.toHaveBeenCalled()

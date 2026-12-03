@@ -20,14 +20,11 @@ export function SlSection({ title, line, children }: { title?: string; line?: st
   )
 }
 
-/** A chart card: title, chart and note line only. `box` is its analysis box, drawn under the card and outside it; the
- *  card and its box are one block in the PDF export, so the box never leaves its chart's page. With no box the markup
- *  is the card alone, as it always was (the kit YTD block passes none). `tooltip` draws the shared "?" hint beside the
- *  title (2026-11-24, Unit B), which the PDF drops; without one the title is exactly as before. */
-export function SlCard({ title, meta, note, box, children, bodyClassName, tooltip }: {
-  title: string; meta?: string | null; note?: string | null; box?: ReactNode; children: ReactNode; bodyClassName?: string; tooltip?: string
-}) {
-  const parts = (
+type CardProps = { title: string; meta?: string | null; note?: string | null; children: ReactNode; bodyClassName?: string; tooltip?: string }
+
+/** A card's inside: its head (title, "?" hint, meta), body and note line. */
+function CardParts({ title, meta, note, children, bodyClassName, tooltip }: CardProps) {
+  return (
     <>
       <div className={s.cardHead}>
         {tooltip ? <h3 className={f.titleTip}>{title}<HoverHint text={tooltip} /></h3> : <h3>{title}</h3>}
@@ -37,11 +34,33 @@ export function SlCard({ title, meta, note, box, children, bodyClassName, toolti
       {note && <p className={s.note}>{note}</p>}
     </>
   )
-  if (!box) return <div className={s.card} data-export-block="">{parts}</div>
+}
+
+/** A chart card: title, chart and note line only. `box` is its analysis box, drawn under the card and outside it; the
+ *  card and its box are one block in the PDF export, so the box never leaves its chart's page. With no box the markup
+ *  is the card alone, as it always was (the kit YTD block passes none). `tooltip` draws the shared "?" hint beside the
+ *  title (2026-11-24, Unit B), which the PDF drops; without one the title is exactly as before. */
+export function SlCard({ box, ...card }: CardProps & { box?: ReactNode }) {
+  if (!box) return <div className={s.card} data-export-block=""><CardParts {...card} /></div>
   return (
     <div className={f.item} data-export-block="">
-      <div className={s.card}>{parts}</div>
+      <div className={s.card}><CardParts {...card} /></div>
       <div className={f.box}>{box}</div>
+    </div>
+  )
+}
+
+/** Two cards joined into one frame, side by side with a divider between them, and one analysis box under both (Industry's
+ *  Share of sentiment and Sentiment breakdown, Thomas 2026-12-02). The pair and its box are one PDF block. On a narrow
+ *  screen the right card sits under the left (frames.module.css .joined). */
+export function SlJoinedCards({ left, right, box }: { left: CardProps; right: CardProps; box?: ReactNode }) {
+  return (
+    <div className={f.item} data-export-block="">
+      <div className={f.joined}>
+        <div className={s.card}><CardParts {...left} /></div>
+        <div className={s.card}><CardParts {...right} /></div>
+      </div>
+      {box && <div className={f.box}>{box}</div>}
     </div>
   )
 }

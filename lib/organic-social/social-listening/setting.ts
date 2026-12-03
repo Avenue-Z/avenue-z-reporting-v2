@@ -20,12 +20,17 @@ export type SocialListeningSetting = {
 
 /** dash_social_config.socialListening.paidSheet, parsed. `definitions` picks the sentiment definitions set; 'senior-care'
  *  (the content owner's prompt, stage 2) is the only one, and another field needs its own set added by a reviewed PR. */
-export type PaidSheetSetting = { sheetId: string; brandName: string; definitions: 'senior-care'; timeZone: string }
+export type PaidSheetSetting = { sheetId: string; brandName: string; definitions: 'senior-care'; timeZone: string; layout: PaidLayout }
+
+/** How the comment sheet is laid out (spec D23): `engagement`, the automation's export (the default); `monthly-list`, a
+ *  hand-kept list, one tab per month with the comments in column A under a COMMENT row. */
+export type PaidLayout = 'engagement' | 'monthly-list'
+const PAID_LAYOUTS = new Set<PaidLayout>(['engagement', 'monthly-list'])
 
 // The same rule as SHEET_ID in lib/organic-social/ytd-sheet.ts, copied: that module imports google-auth-library and this
 // one runs in the browser too.
 const PAID_SHEET_ID = /^[A-Za-z0-9_-]{20,100}$/
-const PAID_KEYS = new Set(['sheetId', 'brandName', 'definitions', 'timeZone'])
+const PAID_KEYS = new Set(['sheetId', 'brandName', 'definitions', 'timeZone', 'layout'])
 const PAID_DEFINITIONS = new Set(['senior-care'])
 const DEFAULT_TIME_ZONE = 'America/New_York'
 
@@ -48,7 +53,12 @@ export function parsePaidSheet(raw: unknown): { ok: true; value: PaidSheetSettin
     if (typeof o.timeZone !== 'string' || !validZone(o.timeZone)) return { ok: false, reason: 'paidSheet.timeZone is not a time zone' }
     timeZone = o.timeZone
   }
-  return { ok: true, value: { sheetId: o.sheetId, brandName, definitions: 'senior-care', timeZone } }
+  let layout: PaidLayout = 'engagement'
+  if ('layout' in o) {
+    if (typeof o.layout !== 'string' || !PAID_LAYOUTS.has(o.layout as PaidLayout)) return { ok: false, reason: 'paidSheet.layout is not a known layout (engagement, monthly-list)' }
+    layout = o.layout as PaidLayout
+  }
+  return { ok: true, value: { sheetId: o.sheetId, brandName, definitions: 'senior-care', timeZone, layout } }
 }
 
 export type SocialListeningSettingParse = { kind: 'off' } | { kind: 'ok'; setting: SocialListeningSetting } | { kind: 'malformed'; reason: string }

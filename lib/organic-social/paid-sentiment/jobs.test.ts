@@ -101,6 +101,11 @@ describe('the example shortlist (spec 7.4)', () => {
     expect(list[0]).toEqual({ theme: 'help', comments: [ok(5), ok(6)] })
     expect(list[1].comments).toHaveLength(40)
   })
+  it('a repeated text is shortlisted once, at its first cid, so it can never be two examples (spec D23)', () => {
+    const t = (cid: number, hash: string): PaidComment => ({ ...c(cid, `A real and readable comment that repeats in the list ${hash}`), textHash: hash })
+    const list = shortlist([{ theme: 'help', comments: [t(9, 'same'), t(3, 'same'), t(5, 'other')] }], 'Acme Care')
+    expect(list[0].comments.map((x) => x.cid)).toEqual([3, 5])
+  })
   it('keepPicks keeps shortlist ids once, at most 5', () => {
     const list = [{ theme: 'help', comments: [c(5, 'a'), c(6, 'b')] }]
     expect(keepPicks(list, { picks: [{ id: 'c5', theme: 'help' }, { id: 'c5', theme: 'help' }, { id: 'c9', theme: 'help' }, { id: 'c6', theme: 'help' }] })).toEqual([5, 6])
