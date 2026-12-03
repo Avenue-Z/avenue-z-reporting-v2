@@ -11,7 +11,7 @@ import { addText, INSIGHTS_LABELS, type CommentaryLabels } from '@/lib/commentar
 import type { CommentaryCapabilities, CommentaryEntry, CommentaryPeriodHistory } from '@/lib/commentary/types'
 import type { CommentaryViewKey } from '@/lib/commentary/views'
 import { analysisHtmlToText, editorName, isKeywordAppendix, isSectionText, longParts, splitAtHeadings } from '@/lib/organic-social/social-listening/analysis-text'
-import { parseRows, rowFromEditor, rowsKindOf, rowsToHtml, rowText, type RowList, type RowsKind } from '@/lib/organic-social/paid-sentiment/rows'
+import { editedRow, editorValue, parseRows, rowsKindOf, rowsToHtml, rowText, type RowList, type RowsKind } from '@/lib/organic-social/paid-sentiment/rows'
 import { SlRichText } from './rich-text'
 import s from '../design/kit.module.css'
 
@@ -63,13 +63,12 @@ function PaidRows({ kind, html, pending, onSave }: { kind: RowsKind; html: strin
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const ListTag = kind === 'themes' ? 'ol' : 'ul'
-  const shown = (row: string) => (kind === 'examples' ? `\u201c${row}\u201d` : row)
   const close = () => { setEdit(null); setError(null) }
   const save = (lists: RowList[]) => onSave(rowsToHtml({ lists, placeholder: null }, kind), close)
-  const begin = (list: number, index: number) => { setDraft(parsed.lists[list].rows[index] ?? ''); setError(null); setEdit({ list, index }) }
+  const begin = (list: number, index: number) => { setDraft(editorValue(parsed.lists[list].rows[index] ?? '', kind)); setError(null); setEdit({ list, index }) }
   const commit = () => {
     if (!edit) return
-    const row = rowFromEditor(draft)
+    const row = editedRow(draft, kind)
     if (!row) { setError('Write something first, or Cancel.'); return }
     save(parsed.lists.map((l, i) => (i !== edit.list ? l
       : { ...l, rows: edit.index < l.rows.length ? l.rows.map((r, j) => (j === edit.index ? row : r)) : [...l.rows, row] })))
@@ -106,7 +105,7 @@ function PaidRows({ kind, html, pending, onSave }: { kind: RowsKind; html: strin
                       {edit?.list === li && edit.index === i ? editor : (
                         <>
                           {/* Sanitized on the server when saved (lib/commentary/sanitize.ts), as every box shows it. */}
-                          <span dangerouslySetInnerHTML={{ __html: shown(row) }} />
+                          <span dangerouslySetInnerHTML={{ __html: row }} />
                           {edit === null && (
                             <span className={s.rowTools}>
                               <button type="button" className={s.tbtn} aria-label={`Edit row ${k}`} disabled={pending} onClick={() => begin(li, i)}>Edit</button>
@@ -261,6 +260,13 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
               <button type="button" className={`${s.tbtn} ${s.ghost}`} disabled={pending} onClick={() => run(() => revokeCommentary(clientSlug, selected.id))}>Revoke</button>
             )}
             {!rowsKind && <button type="button" className={s.tbtn} onClick={() => open(selected)}>Edit</button>}
+            {/* Row cards have no whole-box editor, so its Remove lives here (#618 item 4): the same confirm and action. */}
+            {rowsKind && !carriedFrom && selected.status === 'draft' && (
+              <button type="button" className={`${s.tbtn} ${s.ghost}`} disabled={pending}
+                onClick={() => { if (window.confirm('Remove this draft? It stays recoverable in the approver history log.')) run(() => deleteCommentaryDraft(clientSlug, selected.id)) }}>
+                Remove draft
+              </button>
+            )}
           </>
         )}
       </div>

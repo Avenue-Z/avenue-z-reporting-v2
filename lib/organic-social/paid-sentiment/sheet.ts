@@ -60,7 +60,7 @@ async function read(sheetId: string, month: string, timeZone: string, signal: Ab
     if (!isObj(v) || (v.values !== undefined && !Array.isArray(v.values))) throw new PaidSheetError('malformed')
     const parsed = parseListTab((v.values as unknown[][] | undefined) ?? [], month)
     if ('missing' in parsed) throw new PaidSheetError(`header:${parsed.missing}`)
-    return { comments: parsed.comments, bad: 0, tabsRead: [tab], firstAt: parsed.firstAt, lastAt: parsed.lastAt }
+    return { comments: parsed.comments, bad: parsed.bad, tabsRead: [tab], firstAt: parsed.firstAt, lastAt: parsed.lastAt }
   }
   const wanted = neighbours(month).filter((tab) => titles.has(tab))
   if (wanted.length === 0) throw new PaidSheetError('no-tabs')

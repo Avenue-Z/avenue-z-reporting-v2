@@ -35,6 +35,21 @@ describe('parseListTab (a monthly-list sheet, spec D23)', () => {
     expect('missing' in feb ? null : feb.lastAt).toBe('2028-02-29T12:00:00Z')
   })
 
+  it('a Sheets error value is not a comment: skipped and counted as bad; other ids and cids are unchanged (#618 item 5)', () => {
+    const out = parseListTab([['COMMENT'], ['#ERROR!'], ['Great help'], ['#NAME?'], ['#N/A'], ['#REF!'], ['#VALUE!'], ['#DIV/0!'], ['#NUM!'], ['#NULL!'], ['#SPILL!'], ['#CALC!'], ['Too costly']], '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(out.comments.map((c) => [c.cid, c.text])).toEqual([[1, 'Great help'], [2, 'Too costly']])
+    expect(out.comments.map((c) => c.interactionId)).toEqual([`list-${textHash('Great help')}-1`, `list-${textHash('Too costly')}-1`])
+    expect(out.bad).toBe(10)
+  })
+
+  it('text that only starts with # or mentions an error is still a comment', () => {
+    const out = parseListTab([['COMMENT'], ['#1 service'], ['#ERROR! on your site'], ['#hashtag']], '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(out.comments.map((c) => c.text)).toEqual(['#1 service', '#ERROR! on your site', '#hashtag'])
+    expect(out.bad).toBe(0)
+  })
+
   it('a long comment is cut and hashed like any comment; no COMMENT row names the header', () => {
     const long = 'x'.repeat(MAX_TEXT + 1)
     const out = parseListTab([['COMMENT'], [long]], '2026-11')

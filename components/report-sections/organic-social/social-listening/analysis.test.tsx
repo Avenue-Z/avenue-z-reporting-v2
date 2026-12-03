@@ -6,9 +6,9 @@ import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
 import kit from '../design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 
-const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
+const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), del: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }))
-vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: h.approve, revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
+vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: h.approve, revokeCommentary: vi.fn(), deleteCommentaryDraft: h.del }))
 // The rich editor itself is tested on real Tiptap in rich-text.test.tsx; here a plain stand-in reports what is typed as
 // the HTML, so these tests cover the box: what the editor starts from, what is saved, and the empty check.
 vi.mock('./rich-text', () => ({
@@ -156,6 +156,36 @@ test('rows: an empty row is refused and nothing is saved; Cancel leaves the card
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+})
+
+test('rows: editing one example leaves an example that is itself a quote exactly as stored (#618 item 1)', async () => {
+  render(paidCard('p-examples-pos', '<ul><li>\u201c&quot;Thank you!&quot;\u201d</li><li>\u201cOther\u201d</li></ul>', STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p>Edited</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201c&quot;Thank you!&quot;\u201d</li><li>\u201cEdited\u201d</li></ul>' }))
+})
+
+test('rows: a draft card has Remove draft, which deletes that draft after a confirm (#618 item 4)', async () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove draft' })) })
+  expect(window.confirm).toHaveBeenCalledWith('Remove this draft? It stays recoverable in the approver history log.')
+  expect(h.del).toHaveBeenCalledWith('acme', 'e1')
+})
+
+test('rows: Remove draft does nothing when the confirm is cancelled', async () => {
+  vi.mocked(window.confirm).mockReturnValue(false)
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove draft' })) })
+  expect(h.del).not.toHaveBeenCalled()
+})
+
+test('rows: an approved card has no Remove draft, and a client never sees it', () => {
+  const { unmount } = render(paidCard('p-themes-pos', THEMES, APPROVER, 'approved'))
+  expect(screen.queryByRole('button', { name: 'Remove draft' })).toBeNull()
+  unmount()
+  render(paidCard('p-themes-pos', THEMES, CLIENT, 'approved'))
+  expect(screen.queryByRole('button', { name: 'Remove draft' })).toBeNull()
 })
 
 test('rows: a client and the PDF see the card\'s items with no controls', () => {

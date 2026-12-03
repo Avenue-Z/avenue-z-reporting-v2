@@ -7,7 +7,9 @@
 // render and in the browser alike.
 
 export type RowsKind = 'themes' | 'examples' | 'takeaways'
-export type RowList = { heading: string | null; rows: string[] }
+/** `added`: a fixed takeaways heading the stored card did not have, listed only so staff can add to it; it is written
+ *  only once it has a row (#618 item 2). */
+export type RowList = { heading: string | null; rows: string[]; added?: true }
 export type Rows = { lists: RowList[]; placeholder: string | null }
 
 export const TAKEAWAY_HEADINGS = ['Insights', 'How This Should Inform Strategy'] as const
@@ -65,15 +67,26 @@ function itemRow(inner: string): string {
   return b.length === 1 && b[0].tag === 'p' ? b[0].inner.trim() : inner.trim()
 }
 
-const OPEN = ['“', '"', '&quot;', '&#34;']
-const CLOSE = ['”', '"', '&quot;', '&#34;']
-
-/** One pair of outer quote marks off, if the row has both; a quote inside the text stays. */
+/** The card's own curly quotes off, one pair, if the row has both; straight quotes are left, because a comment can
+ *  itself be a quote (#618 item 1). A quote inside the text stays. */
 export function unquote(row: string): string {
   const r = row.trim()
-  const o = OPEN.find((q) => r.startsWith(q))
-  const c = CLOSE.find((q) => r.endsWith(q))
-  return o && c && r.length >= o.length + c.length ? r.slice(o.length, r.length - c.length) : r
+  return r.length >= 2 && r.startsWith('“') && r.endsWith('”') ? r.slice(1, -1) : r
+}
+
+/** What the row editor opens with: an example without the card's quotes, any other row as stored. */
+export function editorValue(row: string, kind: RowsKind): string {
+  return kind === 'examples' ? unquote(row) : row
+}
+
+/** The row the editor's HTML saves as (rowFromEditor), and for an example the card's curly quotes once: quotes typed
+ *  around it are not doubled. Only the edited row is quoted here; a stored row is never re-quoted (#618 item 1). Empty
+ *  when there is no text. */
+export function editedRow(html: string, kind: RowsKind): string {
+  const row = rowFromEditor(html)
+  if (kind !== 'examples') return row
+  const inner = unquote(row)
+  return textOf(inner) ? `“${inner}”` : ''
 }
 
 export function parseRows(html: string, kind: RowsKind): Rows {
@@ -90,23 +103,27 @@ export function parseRows(html: string, kind: RowsKind): Rows {
     else if (b.tag === 'p' || b.tag === '#text') { if (textOf(b.inner)) current.rows.push(b.inner.trim()) }
     else if (textOf(b.outer)) current.rows.push(b.outer.trim()) // a loose inline element
   }
-  if (kind === 'examples') for (const l of lists) l.rows = l.rows.map(unquote)
   const kept = lists.filter((l, i) => i > 0 || l.rows.length > 0 || (kind !== 'takeaways' && lists.length === 1))
   if (kind === 'takeaways') {
     for (const h of TAKEAWAY_HEADINGS) {
-      if (!kept.some((l) => l.heading !== null && textOf(l.heading).toLowerCase() === h.toLowerCase())) kept.push({ heading: h, rows: [] })
+      if (!kept.some((l) => l.heading !== null && textOf(l.heading).toLowerCase() === h.toLowerCase())) kept.push({ heading: h, rows: [], added: true })
     }
   }
   return { lists: kept, placeholder: null }
 }
 
-/** The box's HTML from its rows: themes numbered, examples in the deck's curly quotes, a heading kept even when its list
- *  is empty, and a themes or examples box with no rows left is its placeholder, never empty. */
+/** The box's HTML from its rows, each row exactly as given (an example carries its own quotes: editedRow), themes
+ *  numbered. A stored heading is kept even when its list is empty; an added heading is written only once it has a row.
+ *  A themes or examples box with no rows left is its placeholder, and a takeaways box with nothing left keeps the two
+ *  fixed headings, so no box is ever saved empty. */
 export function rowsToHtml(r: Rows, kind: RowsKind): string {
   const listTag = kind === 'themes' ? 'ol' : 'ul'
-  const item = (row: string) => `<li>${kind === 'examples' ? `“${unquote(row)}”` : row}</li>`
-  const html = r.lists.map((l) => `${l.heading !== null ? `<h3>${l.heading}</h3>` : ''}${l.rows.length ? `<${listTag}>${l.rows.map(item).join('')}</${listTag}>` : ''}`).join('')
-  return html === '' && kind !== 'takeaways' ? `<p>${PLACEHOLDER[kind]}</p>` : html
+  const html = r.lists
+    .filter((l) => !(l.added && l.rows.length === 0))
+    .map((l) => `${l.heading !== null ? `<h3>${l.heading}</h3>` : ''}${l.rows.length ? `<${listTag}>${l.rows.map((row) => `<li>${row}</li>`).join('')}</${listTag}>` : ''}`)
+    .join('')
+  if (html !== '') return html
+  return kind === 'takeaways' ? TAKEAWAY_HEADINGS.map((h) => `<h3>${h}</h3>`).join('') : `<p>${PLACEHOLDER[kind]}</p>`
 }
 
 /** A row from the editor's HTML: bold, italic and line breaks kept, every other tag dropped (its text stays), paragraphs
