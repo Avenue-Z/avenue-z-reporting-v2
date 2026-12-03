@@ -10,9 +10,11 @@
 
 **Round 3 range (after Thomas's third review):** `96cc88d1..f72a5ab0`: one merge of slice 3 carrying `origin/dev` at `dfd26d81` (`bce73ffc`, reviewed), the fix for finding 13 (`8b165dba`) and one merge of slice 3 carrying `origin/dev` at `9c5f2d2b` (`f72a5ab0`) (§6, round 3).
 
+**Round 4 range (after Thomas's fourth review):** `f72a5ab0..0e0888b3`: one merge of slice 3 carrying slices 2 and 3's round 4 fixes (§6, round 4).
+
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (on `dev`; sections 6 "03", 5.2, 5.3, 7, 9 Q3, 10) and `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-5-models.md` (on the feature branch).
 
-**Reviewers:** Paul wrote this record. Thomas reviewed PR #589 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 7–9, and the corrected §1 call count and §5). He reviewed both again on 3 Dec 2026 at `9fc7836d`; that round adds findings 10–12, the PR 606 interaction, and corrections to the §1 cache line and three §6 lines (two of them the reasons for declining 1 and 2). He reviewed both a third time on 3 Dec 2026 at `bce73ffc`; that round adds finding 13 (§6, round 3).
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #589 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 7–9, and the corrected §1 call count and §5). He reviewed both again on 3 Dec 2026 at `9fc7836d`; that round adds findings 10–12, the PR 606 interaction, and corrections to the §1 cache line and three §6 lines (two of them the reasons for declining 1 and 2). He reviewed both a third time on 3 Dec 2026 at `bce73ffc`; that round adds finding 13 (§6, round 3). He reviewed both a fourth time on 3 Dec 2026 at `f72a5ab0`, verifying finding 13's fix in both cap directions; no new finding here (§6, round 4).
 
 **This document changes no code.**
 
@@ -414,9 +416,21 @@ No snapshot changed. No v1 code touched.
 
 **Still open after round 3:**
 - The trade-off of finding 13's rule: in a capped window every brand's Used as a source is a dash, including brands read in full. A cap has not been seen on a real range.
-- Section 02 has the same partial-presence hole (`lib/peec/visibility-v2.ts:105-128`); filed as finding 19 on the #587 record, for its own PR.
+- Section 02's partial-domain case (`lib/peec/visibility-v2.ts:105-128`) now has a failing local fixture and a review finding on #587 (Thomas, round 4; finding 19 on the #587 record). It is fixed there in `85e80b91` with this record's rule, so the open code change sat on the visibility slice; the gauge result verified here stands.
 - Declined 1 and 2 stand (round 2); 2 waits on a read-only Peec check.
 - Not verified: live Peec and Profound responses, a real browser or PDF render, and staging.
+
+### Round 4 (Thomas, 3 Dec 2026)
+
+Thomas verified finding 13's fix at `f72a5ab0`: a capped current or comparison window skips the distinct-answer request and returns unknown Used as a source values, the uncapped window still supplies its measured value, and a partial match is covered even when the client tracks one root domain. No new finding on this slice.
+
+| Finding | Commit | Change |
+|---|---|---|
+| merge | `0e0888b3` | Slices 2 and 3's round 4 fixes: section 02's capped-window guard (`85e80b91`, #587's finding 19), Peec measurement only from rows with answers (`b0c7f916`) and the Prompt Performance snapshot whitespace (`62746581`), which this branch had inherited. Clean. |
+
+**Verification at `0e0888b3`:** `make check` exits 0 (typecheck, 602 files / 7947 tests, check:rsc, `next build`), run in a real checkout on 3 Dec 2026. `git diff --check` against `dev` is clean.
+
+**Next:** Thomas reviews the combined slice heads on an integration branch off `dev` (built by Track C) before the feature is promoted.
 
 ---
 
