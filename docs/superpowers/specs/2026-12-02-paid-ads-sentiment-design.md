@@ -370,8 +370,8 @@ and the Paid pill reads its own rows with `topic = 'paid'`. This change lands in
 
 A paid row holds the delivered deck's whole-percent `pos`, `neu`, `neg` and `results` as the comment count (nullable). October 2026
 is entered from the delivered deck with the existing guarded `scripts/sl-enter-report.ts` path or a sibling, each write on
-my go. **October's comment count is not on the deck** (its sentence is September's); `results` stays null until someone
-supplies it (O2), and November's comments change shows "no comparison".
+my go. October's comment count: Savannah's own October slide (her screenshot, 2026-12-02) gives it with "from October 1
+through October 31", so `results` is entered from it (O2 resolved, D28).
 
 ### 8.5 Stored labels and tags (D17, D19)
 
@@ -463,7 +463,7 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 | # | Item | Who |
 |---|---|---|
 | O1 | Why the sheet stops on 2026-11-17 | Paul (asked 2026-12-02) |
-| O2 | October's real ad comment count, for November's comments change | Savannah |
+| O2 | RESOLVED 2026-12-02: October's comment count, from Savannah's October slide (D28) | Savannah |
 | O3 | Settled: D20 | |
 | O4 | Savannah on `COMMENTARY_APPROVERS` in dev, staging, production | Me, on my go per environment |
 | O5 | `OPENAI_API_KEY` in Vercel (Preview, Production), same value as local | Me |
@@ -533,15 +533,16 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 Savannah walked through the pill on staging with me on 2026-12-02. Her eight points, and what each became. Points 1 and 7
 need no code: Generate already reads the sheet live (`app/api/social-listening/paid/draft/route.ts:50` calls
 `readPaidMonth`, which is never cached; only the staff coverage line is, for 5 minutes, `sheet.ts:97`), and October's
-figures from her delivered deck (2,002 comments, 18%, 35%, 47%) are entered as a history row (D28).
+figures from her delivered deck are entered as a history row (D28). Every client figure from this round (her sheet's
+layout and counts, October's numbers) is in the private note, never here.
 
 | # | Decision | Source |
 |---|---|---|
-| D23 | **A second sheet layout, `monthly-list`, for her hand-kept comment list.** `paidSheet.layout` is `engagement` (today's automation export, the default, unchanged) or `monthly-list`. A `monthly-list` sheet has one tab per month, named by the month: the tab titled `<Month> <YYYY>` if there is one, else the tab titled `<Month>` (for 2026-11, "November 2026", else "November"). Its comments sit in column A under the first row whose cell is `COMMENT` (any case). Every non-empty row below counts, repeats included; a row reading exactly `Needed Approval Below` (any case) is a heading and is skipped. The sheet has no dates, ids or ad flag, so D5 to D7 do not apply: the cid order is the sheet's order, a comment's id is `list-<text hash>-<n>` (its n-th occurrence of that text, so a repeat is its own comment and moving rows keeps every id), each comment is dated the month's first day at 12:00 UTC (the column is NOT NULL), and the sentence names the month's first and last day. | Probe of her sheet, 2026-12-02 (one tab "November", one column, 2,164 comments, 119 repeated texts); my calls on repeats and tabs, 2026-12-02 |
-| D24 | **Rows in one card.** Themes, comment examples and takeaways show each item as its own row. Staff edit, remove or add one item at a time; saving rebuilds that card's list and saves it like any box edit (an approved box forks a draft). Approval stays one per card. A box whose text is not a list (a person rewrote it as paragraphs) shows each paragraph as a row. | Savannah; my call (rows, not separate entries), 2026-12-02 |
-| D25 | **A Paid card's text uses the card's full width.** The analysis box caps text at 80 characters wide (`kit.module.css:191`); inside a Paid card that cap is off. Brand and Industry boxes keep it. | Savannah |
+| D23 | **A second sheet layout, `monthly-list`, for her hand-kept comment list.** `paidSheet.layout` is `engagement` (today's automation export, the default, unchanged) or `monthly-list`. A `monthly-list` sheet has one tab per month, named by the month: the tab titled `<Month> <YYYY>` if there is one, else the tab titled `<Month>` (for 2026-11, "November 2026", else "November"). Its comments sit in column A under the first row whose cell is `COMMENT` (any case). Only column A is read. Every non-empty cell below counts, repeats included; a cell reading exactly `Needed Approval Below` (any case) is a heading and is skipped; there are no bad rows. The sheet has no dates, ids or ad flag, so D5 to D7 do not apply and the list reader never calls `selectMonth` (which sorts by time, `comments.ts:60`): it numbers cids itself in the sheet's order. A comment's id is `list-<text hash>-<n>` (its n-th occurrence of that text, so a repeat is its own comment and moving rows keeps every id); each comment is dated the month's first day at 12:00 UTC (`comment_at` is NOT NULL). Today finish takes `first_comment_at` and `last_comment_at` from the earliest and latest stored comment (`worker.ts:303-307`); for a run whose comments all carry `list-` ids it stores the month's first and last day instead, so the sentence names the whole month, and an engagement run is unchanged. The staff coverage line shows the count only and no coverage warning (`view.ts:56-64` would always fire). The bare `<Month>` tab is read only when no `<Month> <YYYY>` tab exists, and the coverage line names the tab read, so staff can see which one was used; new tabs should carry the year (asked of Savannah). | Probe of her sheet through the service account, 2026-12-02 (private note); my calls on repeats and tabs, 2026-12-02 |
+| D24 | **Rows in one card.** Themes, comment examples and takeaways show each item as its own row. Staff edit, remove or add one item at a time; saving rebuilds that card's list and saves it like any box edit (an approved box forks a draft). Approval stays one per card. Rows are plain text (the drafts hold none, and the box editor writes only headings and paragraphs, `analysis-text.ts`). Example rows show without their curly quotes and are rebuilt with them, so quotes never double. Takeaways are two lists under fixed headings, Insights and How This Should Inform Strategy, each with its own Add. A box whose text is not a list (a person rewrote it as paragraphs) shows each paragraph as a row, in order. A placeholder box ("No themes this month.") shows that line and an Add; removing the last row saves the placeholder, never an empty box. | Savannah; my call (rows, not separate entries), 2026-12-02 |
+| D25 | **A Paid card's text uses the card's full width.** The analysis box caps text at `max-width: 80ch` (`kit.module.css:217`); inside a Paid card that cap is off, on screen and in the PDF. Brand and Industry boxes keep it. | Savannah |
 | D26 | **"Comments", not "Ad comments"**, on the tile and the staff coverage line. | Savannah |
-| D27 | **No open-date note inside Paid cards.** Staff's preview of a month clients cannot open yet shows one line at the top of the Paid pill instead: "Client preview: clients see <Month> from <day>." It renders only when `previewing` is true, which is staff only and never the PDF (`section.tsx:80-81`; `monthly.tsx:44`). A real client, a client who adds the preview flag to the address, and the PDF never see it. Brand and Industry keep today's per-box note. | Savannah; my call (Paid only), 2026-12-02 |
+| D27 | **No open-date note inside Paid cards.** In staff's preview, Paid cards carry no open-date note; one line at the top of the Paid pill says "Client preview: clients see <Month> from <day>." It renders only when `previewing` is true (staff only, never the PDF, `section.tsx:81-82`; `monthly.tsx:44`) and `clientOpensOn(month, reportingMonths, clock)` is non-null, and `<day>` is that day (`lib/commentary/month.ts:32-37`); a month already open gets no line. A real client, a client who adds the preview flag to the address, and the PDF never see it. Outside preview, staff's own view keeps today's notes on Paid cards ("Clients see this from <day>", `monthly.tsx:126-128`, and the older-draft note, `paid.tsx:50`): only the preview changes. Brand and Industry keep today's per-box note. | Savannah; my call (Paid only), 2026-12-02 |
 | D28 | **October 2026 from the delivered deck**, as a paid history row (`scripts/sl-enter-paid-history.ts`): staging 2026-12-02, production at launch. | Savannah; history rule (presented reports) |
 
 Tests, written before the code:
@@ -551,4 +552,7 @@ Tests, written before the code:
 - Rows: a list body parses into rows (ordered, quoted, two headed lists); paragraphs become rows; editing, removing and adding one row rebuilds only that card's HTML, escaped; staff see per-row controls, a client and the PDF see rows with none.
 - Width: a Paid card's body has no 80-character cap; a Brand box still has it.
 - Labels: the tile reads "Comments"; the coverage line reads "Comments in the sheet".
-- Preview line: shown for staff's preview of an unopened month; never for a client role, a client with the preview flag, or the PDF; no per-card note in Paid cards in any view.
+- Preview line: shown for staff's preview of an unopened month with its open day; none for a month already open; never for a client role, a client with the preview flag, or the PDF; no per-card note in Paid cards in preview; staff's own view keeps its notes.
+- History: November's comments and share changes are computed against the October history row.
+
+Also in the build (review round 1 minors): rename "ad comments" in the 422 message (`draft/route.ts:56`), `messages.ts:20` and the staff hint (`section.tsx:134`) to "comments"; put the layout in the coverage cache key; dedupe the examples shortlist by text hash, so a repeated comment is never shown twice; leave `comment_at` blank in the labels CSV for a list run; a Paid card's full width in the PDF too.
