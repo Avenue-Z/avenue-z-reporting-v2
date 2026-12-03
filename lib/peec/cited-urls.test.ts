@@ -176,6 +176,16 @@ describe('getPeecCitedUrls', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  // Thomas, #582 round 2: a 92-day range whose year-ago window spans 29 Feb 2024 (93 days) must still fetch.
+  it('a 93-day comparison window across a leap day is fetched', async () => {
+    getClientBySlug.mockResolvedValue({ peecCustomerProjectId: 'pid' })
+    const out = await getPeecCitedUrls('c', { startDate: '2025-01-01', endDate: '2025-04-02' }, { startDate: '2024-01-01', endDate: '2024-04-02' })
+    expect(out.tooLong).toBe(false)
+    expect(fetchMock).toHaveBeenCalled()
+    const starts = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string).start_date)
+    expect(starts).toContain('2024-01-01')
+  })
+
   it('no Peec project → empty, no fetch', async () => {
     getClientBySlug.mockResolvedValue({ peecCustomerProjectId: null })
     const out = await getPeecCitedUrls('c', cur, pri)
