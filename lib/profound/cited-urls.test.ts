@@ -8,6 +8,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBy
 
 import {
   profoundPageKey,
+  profoundPageLabel,
   parseAnswerStream,
   parseCategoryRows,
   profoundSource,
@@ -49,6 +50,24 @@ describe('parseAnswerStream', () => {
   })
 })
 
+// Thomas, #582 round 2: the key is form-encoded, so it can't be what the table shows or filters on.
+describe('profoundPageLabel', () => {
+  it.each([
+    ['https://b.com/x?u=https://b.com/p', 'b.com/x?u=https://b.com/p', 'b.com/x?u=https%3A%2F%2Fb.com%2Fp'],
+    ['https://a.com/caf%C3%A9', 'a.com/café', 'a.com/caf%C3%A9'],
+    ['https://a.com/s?q=café', 'a.com/s?q=café', 'a.com/s?q=caf%C3%A9'],
+    ['https://a.com/s?ids=1,2', 'a.com/s?ids=1,2', 'a.com/s?ids=1%2C2'],
+    ['https://a.com/s?u=~me&utm_source=x', 'a.com/s?u=~me', 'a.com/s?u=%7Eme'],
+    ['https://www.a.com/', 'a.com', 'a.com'],
+  ])('%s reads as %s (key %s)', (raw, label, key) => {
+    expect(profoundPageLabel(raw)).toBe(label)
+    expect(profoundPageKey(raw)).toBe(key)
+  })
+  it('keeps a malformed escape as received', () => {
+    expect(profoundPageLabel('https://a.com/100%zz')).toBe('a.com/100%zz')
+  })
+})
+
 describe('mapProfoundWindow', () => {
   const A = 'https://www.a.com/page'
   const B = 'https://b.com/x'
@@ -66,6 +85,11 @@ describe('mapProfoundWindow', () => {
     const row = out.rows.find((r) => r.key === 'a.com/page')!
     expect(row.usedPct).toBeCloseTo(66.7, 1)
     expect(row.citationRate).toBe(1.5)
+  })
+  it('shows the readable URL while joining on the encoded key', () => {
+    const w = mapProfoundWindow({ totalResults: 1, answers: [{ citations: ['https://b.com/x?u=https://b.com/p'] }] }, [])
+    expect(w.rows[0].key).toBe('b.com/x?u=https%3A%2F%2Fb.com%2Fp')
+    expect(w.rows[0].url).toBe('b.com/x?u=https://b.com/p')
   })
   it('category join', () => {
     const cats = [
@@ -226,6 +250,15 @@ describe('getProfoundCitedUrls', () => {
     const out = await getProfoundCitedUrls('c', { startDate: '2026-01-01', endDate: '2026-04-03' }, null)
     expect(out.tooLong).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  // Thomas, #582 round 2: a 92-day range whose year-ago window spans 29 Feb 2024 (93 days) must still fetch.
+  it('a 93-day comparison window across a leap day is fetched', async () => {
+    const out = await getProfoundCitedUrls('c', { startDate: '2025-01-01', endDate: '2025-04-02' }, { startDate: '2024-01-01', endDate: '2024-04-02' })
+    expect(out.tooLong).toBe(false)
+    expect(fetchMock).toHaveBeenCalled()
+    const starts = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body as string).start_date)
+    expect(starts).toContain('2024-01-01')
   })
 
   it('no category id gives an empty result', async () => {

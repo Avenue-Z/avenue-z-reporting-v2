@@ -18,7 +18,10 @@ import {
 const STREAM_URL = 'https://api.tryprofound.com/v2/prompts/answers/stream'
 const STREAM_PATH = '/v2/prompts/answers/stream'
 
-export function profoundPageKey(raw: string): string | null {
+type PageParts = { host: string; path: string; kept: [string, string][] }
+
+/** Scheme, `www.`, fragment and `utm_*` parameters dropped; doubled slashes collapsed. */
+function pageParts(raw: string): PageParts | null {
   let u: URL
   try {
     u = new URL(raw)
@@ -26,12 +29,36 @@ export function profoundPageKey(raw: string): string | null {
     return null
   }
   if (!u.hostname) return null
-  const host = u.hostname.toLowerCase().replace(/^www\./, '')
-  const path = u.pathname.replace(/\/{2,}/g, '/')
-  const kept = [...u.searchParams.entries()].filter(([k]) => !k.toLowerCase().startsWith('utm_'))
-  // Re-encoded, so `q=x%26page%3D2` (one parameter) and `q=x&page=2` (two) stay different pages.
-  const query = kept.length ? '?' + new URLSearchParams(kept).toString() : ''
-  return `${host}${path === '/' && !query ? '' : path}${query}`
+  return {
+    host: u.hostname.toLowerCase().replace(/^www\./, ''),
+    path: u.pathname.replace(/\/{2,}/g, '/'),
+    kept: [...u.searchParams.entries()].filter(([k]) => !k.toLowerCase().startsWith('utm_')),
+  }
+}
+
+const join = (host: string, path: string, query: string) => `${host}${path === '/' && !query ? '' : path}${query}`
+
+/**
+ * The join key. The query is re-encoded (form style), so `q=x%26page%3D2` (one parameter) and `q=x&page=2` (two)
+ * stay different pages. Never shown: see profoundPageLabel.
+ */
+export function profoundPageKey(raw: string): string | null {
+  const p = pageParts(raw)
+  if (!p) return null
+  return join(p.host, p.path, p.kept.length ? '?' + new URLSearchParams(p.kept).toString() : '')
+}
+
+/** The URL as shown and filtered on: the same page, decoded so it reads as written (`café`, `?u=https://b.com/p`). */
+export function profoundPageLabel(raw: string): string | null {
+  const p = pageParts(raw)
+  if (!p) return null
+  let path = p.path
+  try {
+    path = decodeURI(p.path)
+  } catch {
+    // A malformed escape: show the path as received.
+  }
+  return join(p.host, path, p.kept.length ? '?' + p.kept.map(([k, v]) => `${k}=${v}`).join('&') : '')
 }
 
 export type ProfoundStream = { totalResults: number | null; answers: { citations: string[] }[] }
@@ -139,7 +166,7 @@ export function mapProfoundWindow(stream: ProfoundStream, categories: ProfoundCa
       if (!row) {
         row = {
           key,
-          url: key,
+          url: profoundPageLabel(raw) ?? key,
           title: null,
           ...profoundSource(byUrl.get(key) ?? hostCategory(hostOfKey(key)) ?? 'other'),
           pageType: null,
