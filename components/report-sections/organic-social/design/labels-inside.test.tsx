@@ -11,6 +11,21 @@ import { DailyLines, DailyStack, LineChart, PointLines, PosNeuColumns, YtdColumn
 const iso = (from: string, i: number) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10)
 const monthsFrom = (n: number) => Array.from({ length: n }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
 
+/** 1 to `last` in runs of consecutive values whose summed cost stays within `budget`, one test per run. A single synchronous
+ *  test that runs for seconds blocks its worker, and vitest's call to it times out ("Timeout calling onTaskUpdate", CI
+ *  2026-12-03, when one test here ran 20 s). Every value is in exactly one run, so the cases are the same as one big loop. */
+const runs = (last: number, cost: (n: number) => number, budget: number): number[][] => {
+  const out: number[][] = [[]]
+  let sum = 0
+  for (let n = 1; n <= last; n++) {
+    if (out[out.length - 1].length > 0 && sum + cost(n) > budget) { out.push([]); sum = 0 }
+    out[out.length - 1].push(n)
+    sum += cost(n)
+  }
+  return out
+}
+const span = (g: readonly number[]) => (g.length === 1 ? `${g[0]}` : `${g[0]} to ${g[g.length - 1]}`)
+
 type Box = { text: string; left: number; right: number }
 /** Each label's box, from its x, anchor, font size and text. */
 const labelBoxes = (container: HTMLElement): { W: number; boxes: Box[] }[] =>
@@ -63,10 +78,17 @@ describe('every daily chart keeps its labels inside', () => {
   // The peak on the first day, the middle or the last, with a large peak number, over every range up to three months, in
   // a month whose dates are the widest (May) and in November.
   const series = (n: number, peakAt: number) => Array.from({ length: n }, (_, i) => (i === peakAt ? 1_234_567 : 10 + (i % 4)))
-  for (const from of ['2026-05-01', '2026-11-01']) {
-    test(`LineChart, DailyLines and DailyStack from ${from}, 1 to 93 days, peak first, middle and last`, () => {
-      for (let n = 1; n <= 93; n++) {
-        for (const peakAt of new Set([0, Math.floor(n / 2), n - 1])) {
+  const peaks = (n: number) => new Set([0, Math.floor(n / 2), n - 1])
+  // About 1,200 rendered columns per test (each chart also counts 10 for its fixed cost), so no test runs long on CI; the
+  // runs cover 1 to 93 days, each range once.
+  const RANGES = runs(93, (n) => (n + 10) * peaks(n).size, 1_200)
+  test('the runs of ranges cover every range from 1 to 93 days exactly once', () => {
+    expect(RANGES.flat()).toEqual(Array.from({ length: 93 }, (_, i) => i + 1))
+  })
+  for (const from of ['2026-05-01', '2026-11-01']) for (const ns of RANGES) {
+    test(`LineChart, DailyLines and DailyStack from ${from}, ${span(ns)} days, peak first, middle and last`, () => {
+      for (const n of ns) {
+        for (const peakAt of peaks(n)) {
           const vals = series(n, peakAt)
           const days = vals.map((results, i) => ({ day: iso(from, i), results }))
           const rows = vals.map((v, i) => ({ day: iso(from, i), pos: v, neu: 3, neg: 2 }))
@@ -80,7 +102,7 @@ describe('every daily chart keeps its labels inside', () => {
           }
         }
       }
-    }, 120_000)
+    }, 30_000)
   }
 
   test('November: the last date is "Nov 30", whole, on all three charts', () => {

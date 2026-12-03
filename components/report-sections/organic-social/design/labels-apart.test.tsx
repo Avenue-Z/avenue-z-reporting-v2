@@ -2,63 +2,20 @@
 // drop a value (the audit of the November charts on staging, 2026-12-03: a low value's number on the month name, two equal
 // values' numbers on top of each other, the note's line through the numbers, small shares missing from the columns).
 //
-// A label's box is the box Chrome's getBBox gives in the kit font (Nunito Sans), measured on staging: from 1.006 of the
-// font size above the baseline to 0.362 below it, as wide as textWidth says. A note's badge is its circle. Made-up values.
+// The overlap check and the data are in labels-apart.kit.tsx. The peak sweep over 1 to 93 days is in the six
+// labels-apart.peak-*.test.tsx files, so no single file runs long enough for vitest's call to its worker to time out.
 import { describe, expect, test } from 'vitest'
 import { render } from '@testing-library/react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import type { ReactElement } from 'react'
-import { DailyLines, DailyStack, LineChart, PointLines, PosNeuColumns, YtdColumns, textWidth } from './charts'
-
-type Box = { what: string; l: number; r: number; t: number; b: number }
-const ASC = 1.006, DESC = 0.362
-
-const textBox = (t: Element): Box => {
-  const fs = Number(t.getAttribute('font-size')), x = Number(t.getAttribute('x')), y = Number(t.getAttribute('y'))
-  const text = t.textContent ?? '', w = textWidth(text, fs), a = t.getAttribute('text-anchor')
-  const l = a === 'end' ? x - w : a === 'middle' ? x - w / 2 : x
-  return { what: `"${text}"`, l, r: l + w, t: y - ASC * fs, b: y + DESC * fs }
-}
-const labels = (svg: Element) => Array.from(svg.querySelectorAll('text')).filter((t) => !t.closest('[data-note-mark]') && t.textContent !== '').map(textBox)
-const badges = (svg: Element): Box[] => Array.from(svg.querySelectorAll('[data-note-mark] circle')).map((c) => {
-  const cx = Number(c.getAttribute('cx')), cy = Number(c.getAttribute('cy')), r = Number(c.getAttribute('r'))
-  return { what: 'the note badge', l: cx - r, r: cx + r, t: cy - r, b: cy + r }
-})
-const overlap = (a: Box, b: Box) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b
-
-/** Every label and badge inside the chart, no two touching, and no note line through a label. */
-const expectClean = (container: HTMLElement, what: string) => {
-  const svgs = Array.from(container.querySelectorAll('svg[viewBox]'))
-  expect(svgs.length, what).toBeGreaterThan(0)
-  for (const svg of svgs) {
-    const [, , W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number)
-    const texts = labels(svg), boxes = [...texts, ...badges(svg)]
-    for (const b of boxes) expect(b.l >= 0 && b.r <= W && b.t >= 0 && b.b <= H, `${what}: ${b.what} inside the chart`).toBe(true)
-    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-      expect(overlap(boxes[i], boxes[j]), `${what}: ${boxes[i].what} and ${boxes[j].what} touch`).toBe(false)
-    }
-    for (const line of Array.from(svg.querySelectorAll('[data-note-mark] line'))) {
-      const x = Number(line.getAttribute('x1')), y1 = Number(line.getAttribute('y1')), y2 = Number(line.getAttribute('y2'))
-      const lo = Math.min(y1, y2), hi = Math.max(y1, y2)
-      for (const b of texts) expect(b.l < x && x < b.r && lo < b.b && b.t < hi, `${what}: the note line runs through ${b.what}`).toBe(false)
-    }
-  }
-}
-
-const monthsFrom = (n: number) => Array.from({ length: n }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
-// Shares that crowd a month: 0, 1, 5, 99 and 100, equal values, a small middle share, three near-equal shares.
-const TRIPLES: [number, number, number][] = [
-  [100, 0, 0], [0, 100, 0], [0, 0, 100], [99, 1, 0], [1, 99, 0], [0, 1, 99], [5, 90, 5], [37, 26, 37], [30, 35, 35],
-  [33, 34, 33], [81, 14, 5], [74, 5, 21], [1, 1, 98], [95, 0, 5], [50, 50, 0], [5, 5, 90],
-]
-const PAIRS: [number, number][] = [[100, 0], [0, 100], [99, 1], [1, 99], [95, 5], [5, 95], [50, 50], [91, 9], [60, 40]]
-const pick = <T,>(list: T[], i: number, k: number) => list[(i + k) % list.length]
+import { DailyLines, DailyStack, LineChart, PointLines, PosNeuColumns, YtdColumns } from './charts'
+import { ASC, DESC, PAIRS, PEAK_PARTS, TRIPLES, expectClean, monthsFrom, pick } from './labels-apart.kit'
 
 describe('the year to date charts: labels, badge and note line apart, on crowded months', () => {
-  for (const n of [1, 2, 11, 12]) {
-    test(`${n} month${n > 1 ? 's' : ''}, every crowded month in every place, a note on each in turn`, () => {
+  // Four shifts per test (0 to 3, 4 to 7, ...): together every shift 0 to 15, as one loop did.
+  const SHIFTS = Array.from({ length: TRIPLES.length / 4 }, (_, g) => [0, 1, 2, 3].map((j) => 4 * g + j))
+  for (const n of [1, 2, 11, 12]) for (const shifts of SHIFTS) {
+    test(`${n} month${n > 1 ? 's' : ''}, shifts ${shifts[0]} to ${shifts[3]}, every crowded month in every place, a note on each in turn`, () => {
       const months = monthsFrom(n)
-      for (let k = 0; k < TRIPLES.length; k++) {
+      for (const k of shifts) {
         const at = months[k % n]
         const marks = [{ at, n: 1, label: 'x', text: 'x' }]
         const tri = months.map((_, i) => pick(TRIPLES, i, k)), pairs = months.map((_, i) => pick(PAIRS, i, k))
@@ -77,8 +34,11 @@ describe('the year to date charts: labels, badge and note line apart, on crowded
           expectClean(render(<PosNeuColumns marks={m} months={months} posNeu={pairs.map((p) => p[0])} neg={pairs.map((p) => p[1])} />).container, `positive + neutral columns, ${tag}`)
         }
       }
-    }, 60_000)
+    }, 30_000)
   }
+  test('the shift groups cover every shift exactly once', () => {
+    expect(SHIFTS.flat()).toEqual(TRIPLES.map((_, k) => k))
+  })
 })
 
 describe('the daily charts: labels, badge and note line apart', () => {
@@ -100,27 +60,9 @@ describe('the daily charts: labels, badge and note line apart', () => {
 })
 
 describe('the daily charts: the peak label never sits on the scale, every range from 1 to 93 days', () => {
-  // Paul, #633: a peak of 900 on the first day put "900 on Nov 1" on top of the scale's "1.0K". A small peak is the one that
-  // reaches the scale, so 900 and 9,000 as well as 1,234,567. The peak is on each of the first four days, the middle day and
-  // each of the last four (the first days are where it met the scale); every other day is 100. Static markup keeps it fast.
-  const draw = (el: ReactElement) => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(el); return d }
-  const iso = (i: number) => new Date(Date.parse('2026-05-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
-  const peakDays = (n: number) => [...new Set([0, 1, 2, 3, Math.floor(n / 2), n - 4, n - 3, n - 2, n - 1].filter((k) => k >= 0 && k < n))]
-  for (const big of [900, 9_000, 1_234_567]) {
-    test(`peak ${big.toLocaleString('en-US')}`, () => {
-      for (let n = 1; n <= 93; n++) {
-        for (const pk of peakDays(n)) {
-          const vals = Array.from({ length: n }, (_, i) => (i === pk ? big : 100))
-          const days = vals.map((results, i) => ({ day: iso(i), results }))
-          const rows = vals.map((v, i) => ({ day: iso(i), pos: v - 2, neu: 1, neg: 1 }))
-          const tag = `${n} days, peak ${big} on day ${pk + 1}`
-          expectClean(draw(<LineChart days={days} color="#60FDFF" id="t" />), `LineChart, ${tag}`)
-          expectClean(draw(<LineChart days={days} color="#60FDFF" id="t" marks={[{ at: iso(pk), n: 1, label: 'x', text: 'x' }]} />), `LineChart, note on the peak, ${tag}`)
-          expectClean(draw(<DailyStack rows={rows} />), `DailyStack, ${tag}`)
-        }
-      }
-    }, 120_000)
-  }
+  test('the six peak files cover every range from 1 to 93 days exactly once, for each peak size', () => {
+    expect(PEAK_PARTS.flat(1).flat()).toEqual(Array.from({ length: 93 }, (_, i) => i + 1))
+  })
 })
 
 describe('the columns print every value', () => {
