@@ -1,6 +1,6 @@
 # Paid Media Dashboard: ColourPop pilot
 
-Status: draft for review, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
+Status: approved by Paul, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
 
 This is the first phase of the whole Paid Media dashboard, designed in
 [`2026-12-03-paid-media-dashboard-product-design.md`](./2026-12-03-paid-media-dashboard-product-design.md) (the product

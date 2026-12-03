@@ -1,6 +1,6 @@
 # Paid Media Dashboard: product design
 
-Status: draft for review, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
+Status: approved by Paul, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
 
 This is the design for the whole Paid Media dashboard in the product brief: every tab, every source, every client. Its
 first phase is the ColourPop pilot, specified in detail in
@@ -12,7 +12,7 @@ spec is corrected.
 No client figure, account id, API key or deck number is in this repo. Account ids live in each client's Neon `clients`
 row; keys live in Secret Manager.
 
-An architecture diagram follows once this spec is final (section 15).
+The architecture diagram is linked in section 15.
 
 ---
 
@@ -58,7 +58,7 @@ The pilot's D1 to D17 hold for the whole product. The product adds these.
 |---|---|---|
 | P1 | **Built in this app, on the BigQuery path, no Supermetrics** (pilot D1, D2). Platform APIs → Cloud Run connectors in `data-warehouse` → BigQuery `raw` → dbt `staging`/`core`/`marts` → `lib/bq` → report sections. The new pages read our connectors' rows directly, not through `connector_switch_union`, and are not behind the `bqEnabled` env gate (`DATA_BACKEND_*`, `BQ_CLIENTS`), which exists to fall back to Supermetrics; they have no Supermetrics fallback. Both keep onboarding free of code and redeploys. | Paul, 2026-12-02 |
 | P2 | **Outcome sources are per-client settings, two of them.** *Attribution* (revenue and orders per channel, campaign and ad) comes from Triple Whale's Triple Attribution when the client has it, otherwise platform-reported. *Shop totals* (total sales, orders, new and returning customers, for MER and AOV) come from Triple Whale, otherwise Shopify through the public app. Shopify cannot attribute to ads, which is why the two are separate. Every number carries the source it used, on the page and in the definitions drawer. | Paul, 2026-12-03 |
-| P3 | **Purchases only, until a lead-gen client moves over.** Everything built counts purchases and revenue; no result-type setting, no leads column and no lead labels are built now. The lead-gen design is a phase 4 note (section 8): a result type per client with a per-channel override, the same tab structure with cost per lead in place of CPA and no ROAS, and Executive Summary blends computed only over purchase channels. Metric labels and formulas live in one definitions table, so phase 4 changes one place. | My recommendation, 2026-12-03; Paul to confirm (O16) |
+| P3 | **Purchases only, until a lead-gen client moves over.** Everything built counts purchases and revenue; no result-type setting, no leads column and no lead labels are built now. The lead-gen design is a phase 4 note (section 8): a result type per client with a per-channel override, the same tab structure with cost per lead in place of CPA and no ROAS, and Executive Summary blends computed only over purchase channels. Metric labels and formulas live in one definitions table, so phase 4 changes one place. | Paul, 2026-12-03 (O16) |
 | P4 | **One rule for which Paid Media pages a client gets.** A client with a `paid_media_config` gets the new pages; one without keeps today's Paid Media overview and sub-tabs (Renaissance). For a client with the config, a tab shows when `channels` lists it and `hiddenReports` does not hide it. TikTok DTC (ads to the website) and TikTok Shop are separate tabs, as the brief requires. | Product brief; my call on the rule |
 | P5 | **Shared agency access** on every platform that offers it (pilot D17, section 5.3): one Avenue Z home per platform owned by a shared mailbox, clients share into it, connectors read with one credential. Per-client credentials only where a platform has no agency model, stored in Secret Manager and named in the client row. | Paul, 2026-12-03 |
 | P6 | **One public, unlisted Shopify app** for every client store, reviewed once by Shopify (pilot 5.2). | Paul, 2026-12-03 |
@@ -272,7 +272,7 @@ items continue the numbering:
 | O13 | **GMV Max grain.** The Marketing API has a dedicated GMV Max report; reports differ on whether it gives ad or video level and on a 30-day limit for daily queries. Decides the grain of `mart_gmv_max_daily`. | Builder |
 | O14 | **TikTok Shop pilot client.** The brief's TikTok Shop reference report is Eskiin's; confirm the client and its access. | Paul with Dianna |
 | O15 | **Lead source for lead-gen clients:** platform lead conversions or HubSpot (already connected for some clients). | Paul, at phase 4 |
-| O16 | **P3 confirmation:** purchases only now; the lead result type (per client, per-channel override) built in phase 4. | Paul, in review of this spec |
+| O16 | Resolved 2026-12-03: Paul confirmed P3 (purchases only now; the lead result type in phase 4). | — |
 | O17 | **What the history fallback (pilot D15) needs for Snapchat and AppLovin.** `connector_switch_union` accepts only googleads, meta and linkedin today, so it needs extending. AppLovin's Supermetrics table has no account column, only the Supermetrics login, so the stitch is keyed by that login mapped to a client. The existing Snapchat and AppLovin staging models turn NULL into 0, so the stitched path keeps NULLs. AppLovin reports conversions in five windows (0, 1, 2, 3 and 7 days); pick the one ColourPop's reporting uses. Only needed if the APIs stop short of 13 months (pilot O5). | Builder; the window with the paid team |
 | O18 | **TikTok Shop orders in Shopify.** Whether the TikTok Shop client syncs Shop orders into Shopify, and how to tell them apart (sales channel), so shop totals leave them out. | Builder, with the TikTok Shop client |
 | O19 | **Cross-client Blitz view.** The brief's Blitz client filter implies one view across clients. The report routes are per client; a cross-client view is a new internal page. Decide in the Blitz phase. | Paul, at phase 3 |
@@ -280,9 +280,11 @@ items continue the numbering:
 
 ## 15. Architecture diagram
 
-To be drawn once this spec is final. It will show the platform homes (6.1), connectors and Secret Manager, BigQuery
-layers and the marts (8), Neon config (7), the app's report sections (9), the two app-install flows (Shopify, TikTok
-Shop) and the human inputs (goals, Blitz record), with the phase each part lands in.
+Drawn 2026-12-03 from this spec and the pilot spec, as a private claude.ai page (Paul shares it):
+<https://claude.ai/artifact/US1ubKmutLCg1twC7neXMd>. It shows the platform homes (6.1), Secret Manager and the
+connectors, BigQuery `raw`, dbt and the marts (8), the app's cached reads and report sections (9), the readers (staff
+now, clients in phase 5), the app-install flows, staff inputs, and Neon holding configuration only (7), with the phase
+each part lands in. Update it when a decision or open item here changes a box or an arrow (O8, O10, O11, O12, O13, O18).
 
 ## Appendix A. Coverage against the product brief
 
