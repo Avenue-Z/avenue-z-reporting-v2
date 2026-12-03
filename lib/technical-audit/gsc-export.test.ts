@@ -134,6 +134,18 @@ describe('parseGscPageIndexing', () => {
     expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: [['Property', 'Value'], ['Sitemap', '']] })))).toEqual(unscoped)
   })
 
+  it('refuses contradictory Sitemap rows in either order; an identical repeat is accepted (Thomas, #617)', () => {
+    const unscoped = {
+      ok: false,
+      reason: "This Page indexing export doesn't say which pages it covers. Choose All known pages in Search Console and export again.",
+    }
+    const meta = (a: string, b: string): Aoa => [['Property', 'Value'], ['Sitemap', a], ['Sitemap', b]]
+    const map = 'https://example.com/sitemap.xml'
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: meta(map, 'All known pages') })))).toEqual(unscoped)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: meta('All known pages', map) })))).toEqual(unscoped)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: meta('All known pages', 'all known pages') })))).toMatchObject({ ok: true })
+  })
+
   it('reads reasons from both issue sheets and tolerates a missing Non-critical sheet', () => {
     const both = parseGscPageIndexing(workbook(indexingSheets({
       'Non-critical issues': [['Reason', 'Source', 'Validation', 'Pages'], ['Indexed, though blocked by robots.txt', 'Website', 'N/A', 2]],
@@ -210,6 +222,14 @@ describe('parseGscCwv', () => {
     const noSheet = cwvSheets('Mobile')
     delete noSheet.Metadata
     expect(parseGscCwv(workbook(noSheet), 'mobile')).toEqual(noDevice)
+  })
+
+  it('refuses contradictory Device rows in either order; an identical repeat is accepted', () => {
+    const noDevice = { ok: false, reason: "This Core Web Vitals export doesn't say which device it is for. Export it again from Search Console." }
+    const withDevices = (a: string, b: string) => ({ ...cwvSheets('Mobile'), Metadata: [['Property', 'Value'], ['Device', a], ['Device', b]] })
+    expect(parseGscCwv(workbook(withDevices('Mobile', 'Desktop')), 'mobile')).toEqual(noDevice)
+    expect(parseGscCwv(workbook(withDevices('Desktop', 'Mobile')), 'mobile')).toEqual(noDevice)
+    expect(parseGscCwv(workbook(withDevices('Mobile', 'Mobile')), 'mobile')).toMatchObject({ ok: true })
   })
 
   it('refuses two rows for the latest day with different counts; identical rows are accepted', () => {
