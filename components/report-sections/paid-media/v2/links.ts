@@ -13,9 +13,13 @@ export function drillHref(href: string, view: ViewSettings): string {
   return `?${p.toString()}`
 }
 
-/** The granularity toggle's link: the Executive Summary with `grain` written and the rest kept. */
-export function grainHref(grain: Granularity, view: Pick<ViewSettings, 'dateRange' | 'compareRange'>): string {
-  const p = new URLSearchParams({ section: 'paid-media', dateRange: view.dateRange })
+/** The granularity toggle's link: the page with `grain` written and the rest kept. `extra` holds the page's own params (a channel tab's subsection, level and drill ids). */
+export function grainHref(
+  grain: Granularity,
+  view: Pick<ViewSettings, 'dateRange' | 'compareRange'>,
+  extra: Record<string, string> = {},
+): string {
+  const p = new URLSearchParams({ section: 'paid-media', ...extra, dateRange: view.dateRange })
   if (view.compareRange) p.set('compareRange', view.compareRange)
   p.set('grain', grain)
   return `?${p.toString()}`

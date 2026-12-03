@@ -7,11 +7,11 @@ import { KpiCard } from '@/components/charts/kpi-card'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 import { getClientBySlug } from '@/lib/db/queries'
 import { DASH, money } from '@/lib/paid-media/format'
-import { getExecSummary, type ExecSummary, type Freshness } from '@/lib/paid-media/v2/data'
+import { getExecSummary, type ExecSummary } from '@/lib/paid-media/v2/data'
 import type { GoalStatus } from '@/lib/paid-media/v2/goals'
 import { METRIC_DEFINITIONS, type MetricId } from '@/lib/paid-media/v2/metrics'
 import { comparisonRanges, type Granularity } from '@/lib/paid-media/v2/ranges'
-import { DataDelayedNotice } from '../data-delayed-notice'
+import { FreshnessNotices } from './freshness-notices'
 import { GranularityToggle } from './granularity-toggle'
 import { formatMetric, PaidKpi } from './kpi'
 import { drillHref } from './links'
@@ -32,36 +32,8 @@ const STATUS_CLASS: Record<GoalStatus, string> = {
   no_goal: 'bg-white/10 text-text-muted',
 }
 const PACE_TEXT = { on_pace: 'On pace', over: 'Over pace', under: 'Under pace', no_budget: 'No budget set' } as const
-const SOURCE_NAME: Record<Freshness['source'], string> = { platform: 'Platform', triple_whale: 'Triple Whale' }
-
 const orDash = (n: number | null, f: (n: number) => string) => (n === null ? DASH : f(n))
 const monthName = (iso: string) => format(new Date(`${iso.slice(0, 7)}-01T00:00:00`), 'MMMM yyyy')
-
-function FreshnessNotices({ freshness, start, end }: { freshness: Freshness[]; start: string; end: string }) {
-  return (
-    <>
-      {freshness.map((f) => {
-        if (f.through === null) {
-          if (!f.reason) return null
-          return (
-            <p key={f.source} role="note" data-export-block="" className="rounded-lg border border-brand-yellow/30 bg-bg-surface px-4 py-3 text-sm text-brand-yellow">
-              {f.reason}
-            </p>
-          )
-        }
-        if (f.through >= end) return null
-        return (
-          <DataDelayedNotice
-            key={f.source}
-            notice={{ kind: 'clipped', from: null, through: f.through, empty: f.through < start }}
-            channel={SOURCE_NAME[f.source]}
-            source={SOURCE_NAME[f.source]}
-          />
-        )
-      })}
-    </>
-  )
-}
 
 function PacingBlock({ pacing }: { pacing: NonNullable<ExecSummary['pacing']> }) {
   const { budget, spend, expected } = pacing

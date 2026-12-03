@@ -10,13 +10,13 @@ const OPTIONS: { grain: Granularity; label: string }[] = [
 ]
 
 /** Links only: the chosen granularity lives in `?grain=`, so the server re-reads and the view can be shared. */
-export function GranularityToggle({ grain, dateRange, compareRange }: { grain: Granularity; dateRange: string; compareRange: string | null }) {
+export function GranularityToggle({ grain, dateRange, compareRange, extra }: { grain: Granularity; dateRange: string; compareRange: string | null; extra?: Record<string, string> }) {
   return (
     <div className="flex gap-1" data-export-hide="">
       {OPTIONS.map((o) => (
         <Link
           key={o.grain}
-          href={grainHref(o.grain, { dateRange, compareRange })}
+          href={grainHref(o.grain, { dateRange, compareRange }, extra)}
           aria-current={o.grain === grain ? 'true' : undefined}
           className={
             o.grain === grain
