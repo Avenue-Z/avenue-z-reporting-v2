@@ -527,3 +527,28 @@ only to copy a paid row's run link when it forks; every other view's commentary 
 2. Paul's review of the PR into `dev`.
 3. Staging: migration, setting, `OPENAI_API_KEY`, Savannah runs November and checks it against her Glean output.
 4. Production after Savannah and Jasmine approve on staging.
+
+## 16. Savannah's walkthrough feedback (2026-12-02)
+
+Savannah walked through the pill on staging with me on 2026-12-02. Her eight points, and what each became. Points 1 and 7
+need no code: Generate already reads the sheet live (`app/api/social-listening/paid/draft/route.ts:50` calls
+`readPaidMonth`, which is never cached; only the staff coverage line is, for 5 minutes, `sheet.ts:97`), and October's
+figures from her delivered deck (2,002 comments, 18%, 35%, 47%) are entered as a history row (D28).
+
+| # | Decision | Source |
+|---|---|---|
+| D23 | **A second sheet layout, `monthly-list`, for her hand-kept comment list.** `paidSheet.layout` is `engagement` (today's automation export, the default, unchanged) or `monthly-list`. A `monthly-list` sheet has one tab per month, named by the month: the tab titled `<Month> <YYYY>` if there is one, else the tab titled `<Month>` (for 2026-11, "November 2026", else "November"). Its comments sit in column A under the first row whose cell is `COMMENT` (any case). Every non-empty row below counts, repeats included; a row reading exactly `Needed Approval Below` (any case) is a heading and is skipped. The sheet has no dates, ids or ad flag, so D5 to D7 do not apply: the cid order is the sheet's order, a comment's id is `list-<text hash>-<n>` (its n-th occurrence of that text, so a repeat is its own comment and moving rows keeps every id), each comment is dated the month's first day at 12:00 UTC (the column is NOT NULL), and the sentence names the month's first and last day. | Probe of her sheet, 2026-12-02 (one tab "November", one column, 2,164 comments, 119 repeated texts); my calls on repeats and tabs, 2026-12-02 |
+| D24 | **Rows in one card.** Themes, comment examples and takeaways show each item as its own row. Staff edit, remove or add one item at a time; saving rebuilds that card's list and saves it like any box edit (an approved box forks a draft). Approval stays one per card. A box whose text is not a list (a person rewrote it as paragraphs) shows each paragraph as a row. | Savannah; my call (rows, not separate entries), 2026-12-02 |
+| D25 | **A Paid card's text uses the card's full width.** The analysis box caps text at 80 characters wide (`kit.module.css:191`); inside a Paid card that cap is off. Brand and Industry boxes keep it. | Savannah |
+| D26 | **"Comments", not "Ad comments"**, on the tile and the staff coverage line. | Savannah |
+| D27 | **No open-date note inside Paid cards.** Staff's preview of a month clients cannot open yet shows one line at the top of the Paid pill instead: "Client preview: clients see <Month> from <day>." It renders only when `previewing` is true, which is staff only and never the PDF (`section.tsx:80-81`; `monthly.tsx:44`). A real client, a client who adds the preview flag to the address, and the PDF never see it. Brand and Industry keep today's per-box note. | Savannah; my call (Paid only), 2026-12-02 |
+| D28 | **October 2026 from the delivered deck**, as a paid history row (`scripts/sl-enter-paid-history.ts`): staging 2026-12-02, production at launch. | Savannah; history rule (presented reports) |
+
+Tests, written before the code:
+- Setting: `layout` parses (`engagement`, `monthly-list`), defaults to `engagement`, and refuses anything else; an existing setting without it is unchanged.
+- List reader: header row found by `COMMENT` in any row and any case; blank rows and the heading row skipped; repeats counted; ids `list-<hash>-<n>` stable when rows move; tab chosen "<Month> <YYYY>" before "<Month>"; no matching tab is `no-tabs`; no `COMMENT` row is `header:COMMENT`; month bounds as first and last day.
+- Engagement layout: every existing reader test unchanged.
+- Rows: a list body parses into rows (ordered, quoted, two headed lists); paragraphs become rows; editing, removing and adding one row rebuilds only that card's HTML, escaped; staff see per-row controls, a client and the PDF see rows with none.
+- Width: a Paid card's body has no 80-character cap; a Brand box still has it.
+- Labels: the tile reads "Comments"; the coverage line reads "Comments in the sheet".
+- Preview line: shown for staff's preview of an unopened month; never for a client role, a client with the preview flag, or the PDF; no per-card note in Paid cards in any view.
