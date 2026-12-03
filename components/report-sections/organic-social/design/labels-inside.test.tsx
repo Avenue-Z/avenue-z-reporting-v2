@@ -114,3 +114,63 @@ describe('every year to date chart keeps its labels inside', () => {
     expect(hundred.left).toBeGreaterThanOrEqual(0)
   })
 })
+
+// Seen on staging's November charts (2026-12-03), once every label was inside: on Brand's year to date charts a note's
+// numbered dot covered September's "95", its dashed line ran through the numbers under it (lines and columns), and
+// January's "91" touched the "100%" of the scale.
+describe('notes and numbers on the year to date charts', () => {
+  const months = monthsFrom(11)
+  const sepNote = [{ at: '2026-09', n: 1, label: 'Sep', text: 'High volume web activity' }]
+  const posNeu = months.map((_, i) => (i === 8 ? 95 : i === 0 ? 91 : 88))
+  const neg = posNeu.map((v) => 100 - v)
+  const lines = (marks?: typeof sepNote) => render(<PointLines months={months} marks={marks} series={[
+    { name: 'Positive + neutral', vals: posNeu, color: '#60FF80' },
+    { name: 'Negative', vals: neg, color: '#FF4444' },
+  ]} />).container
+  const textAt = (c: HTMLElement, text: string, x: (n: number) => boolean) =>
+    Array.from(c.querySelectorAll('text')).find((t) => t.textContent === text && x(Number(t.getAttribute('x'))))!
+  const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  test('a note\'s dot never covers the number under it', () => {
+    const c = lines(sepNote)
+    const dot = c.querySelector('[data-note-mark] circle')!
+    const dotBottom = Number(dot.getAttribute('cy')) + Number(dot.getAttribute('r'))
+    const label = textAt(c, '95', (x) => Math.abs(x - Number(dot.getAttribute('cx'))) < 1)
+    // The top of an 11px number sits about 0.75 of its size above the baseline.
+    expect(Number(label.getAttribute('y')) - 0.75 * 11).toBeGreaterThanOrEqual(dotBottom + 1)
+  })
+
+  test('a note is painted under the numbers on the lines, and under the columns', () => {
+    const c = lines(sepNote)
+    const mark = c.querySelector('[data-note-mark]')!
+    for (const t of Array.from(c.querySelectorAll('text[font-weight="700"]'))) expect(before(mark, t), t.textContent!).toBe(true)
+    for (const cols of [
+      render(<YtdColumns points={months.map((month) => ({ month, value: { pos: 82, neu: 13, neg: 5 } }))} aria="t" marks={sepNote} />).container,
+      render(<PosNeuColumns months={months} posNeu={posNeu} neg={neg} marks={sepNote} />).container,
+    ]) {
+      const m = cols.querySelector('[data-note-mark]')!
+      expect(before(m, cols.querySelector('rect')!)).toBe(true)
+    }
+    const days = Array.from({ length: 30 }, (_, i) => ({ day: iso('2026-11-01', i), results: i === 16 ? 369 : 20 }))
+    const lc = render(<LineChart days={days} color="#60FDFF" id="t" marks={[{ at: '2026-11-17', n: 1, label: 'Nov 17', text: 'x' }]} />).container
+    const peak = Array.from(lc.querySelectorAll('text')).find((t) => t.textContent === '369 on Nov 17')!
+    expect(before(lc.querySelector('[data-note-mark]')!, peak)).toBe(true)
+  })
+
+  test('no number touches a label of the scale, January included', () => {
+    for (const c of [lines(), lines(sepNote)]) {
+      const box = (t: Element) => {
+        const fs = Number(t.getAttribute('font-size')), w = textWidth(t.textContent!, fs), x = Number(t.getAttribute('x')), y = Number(t.getAttribute('y'))
+        const a = t.getAttribute('text-anchor'), left = a === 'end' ? x - w : a === 'middle' ? x - w / 2 : x
+        return { left, right: left + w, top: y - 0.75 * fs, bottom: y + 0.25 * fs, text: t.textContent }
+      }
+      const texts = Array.from(c.querySelectorAll('text'))
+      const scale = texts.filter((t) => t.getAttribute('text-anchor') === 'end').map(box)
+      const nums = texts.filter((t) => t.getAttribute('font-weight') === '700').map(box)
+      for (const n of nums) for (const s of scale) {
+        const apart = n.left >= s.right + 2 || n.right <= s.left || n.top >= s.bottom || n.bottom <= s.top
+        expect(apart, `"${n.text}" and "${s.text}"`).toBe(true)
+      }
+    }
+  })
+})
