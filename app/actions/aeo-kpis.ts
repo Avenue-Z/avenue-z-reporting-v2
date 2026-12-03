@@ -27,8 +27,10 @@ export async function setAeoKpis(slug: string, kpis: unknown): Promise<Result> {
   // One statement that sets only report_section_config['peec-ai'].kpis, from the row as it is in the database now.
   // Rebuilding the whole config from getClientBySlug (cached for up to 300 s, and not busted by a SQL edit) could write
   // back a stale copy and undo another change, and two saves at once could lose one (PR #583 review).
-  const cfg = sql`coalesce(${clients.reportSectionConfig}, '{}'::jsonb)`
-  const peec = sql`coalesce(${clients.reportSectionConfig} -> 'peec-ai', '{}'::jsonb)`
+  // A config or a 'peec-ai' entry that is SQL NULL, JSON null or anything but an object starts from {}, so the result
+  // is always an object (JSON null || {...} would be an array, and jsonb_set on a JSON null errors; PR #583 review).
+  const cfg = sql`(case when jsonb_typeof(${clients.reportSectionConfig}) = 'object' then ${clients.reportSectionConfig} else '{}'::jsonb end)`
+  const peec = sql`(case when jsonb_typeof(${clients.reportSectionConfig} -> 'peec-ai') = 'object' then ${clients.reportSectionConfig} -> 'peec-ai' else '{}'::jsonb end)`
   const updated = await db
     .update(clients)
     .set({

@@ -113,6 +113,15 @@ describe('setAeoKpis', () => {
     expect(await cfgOf('acme')).toEqual({ 'peec-ai': { kpis: [] } })
   })
 
+  test('a JSON null config, or a JSON null peec-ai entry, becomes an object (PR #583 round 2)', async () => {
+    await pg.exec(`TRUNCATE "clients";`)
+    await pg.query(`INSERT INTO "clients" ("slug", "report_section_config") VALUES ('acme', 'null'::jsonb), ('beta', '{"peec-ai": null, "other": {"hidden": ["a"]}}'::jsonb)`)
+    expect(await setAeoKpis('acme', ['visibility'])).toEqual({ ok: true })
+    expect(await cfgOf('acme')).toEqual({ 'peec-ai': { kpis: ['visibility'] } })
+    expect(await setAeoKpis('beta', ['visibility'])).toEqual({ ok: true })
+    expect(await cfgOf('beta')).toEqual({ 'peec-ai': { kpis: ['visibility'] }, other: { hidden: ['a'] } })
+  })
+
   test('an unknown client writes nothing and does not refresh the cache', async () => {
     expect(await setAeoKpis('nope', ['visibility'])).toEqual({ ok: false, error: 'client not found' })
     expect(h.updateTag).not.toHaveBeenCalled()
