@@ -20,7 +20,7 @@ The approved pilot is for designated New Business staff. It keeps an opportunity
 ### Branding and prospect delivery
 
 - **Match the current reporting site.** Use the existing New Business Tools shell and the reporting app’s current typography, colors, logo treatment, shared controls, and chart conventions. Use AEO Outbound Snapshot as the brief’s reference for interaction quality and polish. [Brand guide](../../../Guides/brand.md) · [Tools layout](../../../app/tools/layout.tsx) · [V2 brief][brief-v2]
-- **Deliver the pilot through a staff-led screenshare.** The v2 brief calls for internal preparation and live prospect walkthroughs. It treats a concise branded export or follow-up report as a separately scoped next step. The v1 brief describes a branded PDF after the meeting. AEO Outbound Snapshot’s share-link flow is a separate product capability and remains follow-up scope for this tool. [V2 brief][brief-v2] · [V1 brief][brief-v1] · [Snapshot share route](../../../app/snapshot/%5Btoken%5D/route.ts)
+- **Deliver the pilot through a staff-led screenshare.** The v2 brief calls for internal preparation and live prospect walkthroughs. It treats a concise branded export or follow-up report as a separately scoped next step. The v1 brief describes a branded PDF after the meeting. See [section 8](#8-follow-up-prospect-share-link) for the proposed share-link flow after the pilot. [V2 brief][brief-v2] · [V1 brief][brief-v1]
 
 ## 2. Workbook inventory and data contract
 
@@ -146,6 +146,31 @@ The [decision log](../../official-feedback/aeo-opportunity-model-tool-decisions-
 | Validation fixtures | The project team supplies approved or explicitly illustrative LTV and CPC for Renaissance and a second worked case with Profound data and expected results. |
 | Benchmark source notes | Use the provenance above and the [Decisions for Approval source notes][tina-decisions]. Describe both rates as research-informed model assumptions. Reopen attribution only if the pilot requires an exact account of how either figure was originally selected or a measured prospect-specific rate. |
 | Stakeholder QA | Bring Tina the working pilot and reconciled examples through the repo’s normal staging QA. [Promotion process](../../../CLAUDE.md) |
+
+## 8. Follow-up prospect share link
+
+The pilot stays screenshare-only and keeps the opportunity in the active session. The share-link follow-up would let staff send a frozen, read-only version of an approved opportunity. Snapshot provides the reference workflow. Staff approve a particular report revision, copy a link that opens without login, and can revoke it later. Snapshot saves the final HTML and serves it from the token route. [Snapshot approval and revoke](../../../app/actions/aeo-outbound.ts) · [Snapshot share route](../../../app/snapshot/%5Btoken%5D/route.ts)
+
+### Proposed staff and prospect flow
+
+1. Staff run the model and open **Preview share report**. Show the exact prospect view with the selected scenario, Low/Base/High comparison, evidence dates and coverage, and modeled value-at-stake caveats. Use the existing reporting site’s branding. Keep raw vendor uploads, prompt-level evidence, internal notes, and staff controls inside the workspace. Include LTV, CPC or other sensitive business inputs only when the approved report view explicitly calls for them.
+2. Staff **Approve and create link** after checking the prospect view. The server validates the approved result, freezes it, and creates an opaque link, for example `/opportunity-model/[token]`. Staff copy it and send it through their normal follow-up channel. Anyone holding an active link can open it without logging in, so it can also be forwarded.
+3. Staff can find and revoke a published link. If inputs or assumptions change, preview and approve a new report. The previous link continues to show its original figures until it is revoked or expires under the selected policy.
+
+### Implementation work for the follow-up
+
+| Area | What it takes |
+| --- | --- |
+| Published report contract | Define the prospect-safe fields and store an immutable, versioned result separate from the working inputs. Preserve the approved scenario, displayed totals, evidence dates, and methodology version so future model updates cannot change a sent result. Server-validate or recompute the result before freezing it. |
+| Persistence and link management | Add a feature-owned Postgres record for each published snapshot and its unique token, publisher, publication time, and revocation state. Store expiry only if the policy includes it. Retain enough staff-only metadata to list and manage links after the workspace session ends. This persistence can be built independently of saved drafts. Handle repeat publication attempts and revocation consistently. [Snapshot storage pattern](../../../lib/aeo-outbound/store.ts) · [Token pattern](../../../lib/aeo-outbound/token.ts) |
+| Staff actions | Guard preview, publish, copy access, and revoke with the Opportunity Model staff permissions. Use the existing clipboard feedback behavior where it fits. Keep the intended recipient label staff-only if the team needs one for link management. [Copy link](../../../components/aeo-outbound/copy-link.tsx) |
+| Prospect route | Serve only the frozen prospect report, with noindex and no-store behavior. Return the same unavailable response for invalid, revoked, or expired links. Use the configured environment origin for generated URLs and verify the deployment separates test and live links. Keep tokens and report content out of application logs. [Share origin](../../../lib/aeo-outbound/share-origin.ts) · [Route inventory](../../../lib/auth/api-routes.test.ts) |
+
+Open tracking can be scoped separately from link delivery. Snapshot has best-effort tracking and filters some automated accesses. The first Opportunity Model link can focus on publish, copy, view, and revoke. Decide the public fields, publish permissions, expiry or revocation policy, and whether tracking is needed when this follow-up is scheduled. [Snapshot open tracking](../../../lib/aeo-outbound/opens.ts)
+
+### Verification for the follow-up
+
+Verify that the authenticated preview and the logged-out prospect view match, and that published figures survive changes to the working inputs and model defaults. Test denied publish and revoke attempts, retries, invalid and revoked links, expired links if supported, clipboard fallback, production and staging origins, response headers, and the prospect response for internal-data exposure. Check the viewer on mobile and confirm the pilot still works without any sharing workflow. Run changed-file lint and `make check` locally on the follow-up PR. Implementation belongs on its own feature branch and PR after the pilot, once authorized.
 
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
 [brief-v1]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.0
