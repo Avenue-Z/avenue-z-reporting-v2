@@ -14,6 +14,7 @@ export default defineConfig({
       'lib/commentary/**/*.test.{ts,tsx}',
       'lib/report-sections/**/*.test.{ts,tsx}',
       'lib/paid-media/**/*.test.{ts,tsx}',
+      'lib/db/schema.paid-media.test.ts',
       'lib/bq/**/*.test.ts',
       'lib/paid-search/base.bq.test.ts',
       'lib/linkedin/base.bq.test.ts',

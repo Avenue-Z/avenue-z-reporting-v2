@@ -459,6 +459,20 @@ Production: not applied. The five tables are absent and `0030` is the only migra
 written go, before the `staging` to `main` promotion that carries the Social Listening code, then switch the tab on per
 client.
 
+## Add clients.paid_media_config and the paid_media_goals table (dev applied 2026-12-03; staging and production pending, apply before the PR that first reads it merges there)
+
+`drizzle/0035_paid_media.sql` adds one nullable column, `clients.paid_media_config` (jsonb), and creates `paid_media_goals`
+(monthly goals and benchmarks for the Paid Media tabs; a foreign key to `clients` with `ON DELETE cascade`, and a unique
+constraint on `(client_id, month, channel, metric, kind)` that is `NULLS NOT DISTINCT`, so a null channel counts as one
+value). Additive: no existing column, row or table changes, no backfill.
+
+The same `clients` 42703 risk as `salesforce_config` above applies: `getClientBySlug` and `getAllClients` select every
+`clients` column, so merging code that reads `paid_media_config` ahead of this migration breaks login and every page.
+Apply it to an environment's database BEFORE the PR that first reads it merges to that environment's branch, with
+`scripts/migrate-http.ts` (`DATABASE_URL_UNPOOLED='<target-direct-url>' npx tsx --env-file=.env.local scripts/migrate-http.ts`;
+it reads the migration hash, not the timestamp, so it is not subject to the timestamp gate described above). The two
+`clients` cache versions are bumped to `v4` so a cached row without the column is not served.
+
 ## Status of every entry (verified 2026-11-20)
 
 A read-only check of each database on 2026-11-20: the tables and columns each entry adds, and the hashes in
