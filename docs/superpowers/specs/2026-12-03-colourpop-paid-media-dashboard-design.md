@@ -101,6 +101,25 @@ offboarding connectors did.
 | TikTok Ads | Dead Supermetrics feed. | Phase 3, when ColourPop restarts TikTok (section 11). The tab shows the empty state until then. | TikTok Marketing API developer app |
 | Shopify | Not needed for the pilot: Triple Whale's shop-level numbers cover total sales and new customers. | None. | — |
 
+### 5.1 How each connector authenticates
+
+Every connector authenticates once, as Avenue Z, and reads each client's account ids from that client's Neon `clients`
+row. Onboarding a client to a platform means sharing the client's account with Avenue Z's identity on that platform;
+no per-client connection flow is built. Tokens and keys live in Secret Manager for the Cloud Run jobs, never in the
+repo or the database; only account ids go in the `clients` row.
+
+| Platform | API and auth | What ColourPop needs |
+|---|---|---|
+| Meta | Marketing API (Graph Insights); Bearer token of a system user in the Avenue Z business portfolio (`META_ACCESS_TOKEN`) | Ad account shared into the Avenue Z portfolio and assigned to the system user with `ads_read` |
+| Google Ads | Google Ads REST API (GAQL `searchStream`); a Google service account plus our developer token (`GOOGLE_ADS_SERVICE_ACCOUNT`, `GOOGLE_ADS_DEVELOPER_TOKEN`) | Account under the Avenue Z manager account, or the service account added as a user |
+| Triple Whale | API v2 (`api.triplewhale.com/api/v2`), `x-api-key` per shop | API key and shop id; a paid plan that includes API access |
+| Snapchat | Marketing API, OAuth2: an app registered in Snap Business Manager, approved once by someone with access to the ad account; we keep the refresh token | App created; one-time approval on ColourPop's ad account |
+| AppLovin (AXON) | Reporting API with a report key as a query parameter (intelligence's Kind Patches pull is a reference, `lib/sources/hourly-paid-media.ts`) | ColourPop's AXON report key |
+| TikTok Ads (phase 3) | TikTok API for Business: a developer app, then advertiser approval through OAuth | Not needed until ColourPop restarts TikTok |
+
+The Snapchat app and the Triple Whale key are the only items with lead time; the rest are account-sharing steps for
+whoever holds admin on each platform.
+
 ## 6. Data model
 
 New dbt marts in `marts`, all with `client_slug`, full history (no retention cap), partitioned by date:
@@ -257,9 +276,82 @@ reason, as the offboarding connectors did.
 | O4 | Does ColourPop already have a `clients` row and portal users in prod? Decides whether 7.5's gate is needed. | Builder |
 | O5 | How far back each new API's history goes (Triple Whale, Snapchat, AppLovin), which decides when YoY appears and whether D15's fallback is needed. | Builder |
 | O6 | Whether Google Ads product-level data is needed for "best creative by product" or "performance by product" on the Google tab. | Paid team |
+| O7 | **Blitz needs a new record of videos before its tab can be built.** The "Affiliate Blitz Master" workbook linked in the brief is a finance workbook: one tab per Blitz with an insertion order, reconciliation, creator roster and a monthly commission ledger. It has no one-row-per-video record and no status dates (sample sent, collected, produced, approved, posted, rejected), which the brief's video-level view and its reconciliation need. Not a pilot blocker; it decides the Blitz phase. | Paul with the Blitz team |
 
 ## 13. Left to the builder
 
 The exact connector request shapes and pagination; dbt model names beyond the four marts; the component split inside
 the channel tab; chart choices within the existing chart set; caching (follow `lib/bq` and `lib/cache.ts`); and the
 migration number for `paid_media_goals` (check `MIGRATIONS-PENDING.md` for order).
+
+## Appendix A. Coverage against the product brief
+
+Key: ✅ in the pilot · ⚠️ in the pilot, with a difference · ⏭ later phase or another client · ➕ not in the brief.
+
+**Tabs**
+
+| Brief | Spec |
+|---|---|
+| Executive Summary, Meta, Snapchat, AXON, Creative Analysis | ✅ |
+| TikTok | ✅ Built; empty until ColourPop restarts TikTok |
+| LinkedIn | ⏭ ColourPop doesn't run it; the connector already exists |
+| TikTok Shop, Blitz Reporting | ⏭ With a client that uses them (O7 for Blitz) |
+| — | ➕ Google Ads (D5) |
+
+**Data sources**
+
+| Brief | Spec |
+|---|---|
+| Meta, Snapchat, AXON, Triple Whale | ✅ |
+| TikTok Ads | ⏭ Phase 3 |
+| LinkedIn, TikTok Shop / GMV Max, Affiliate Blitz sheet | ⏭ With their tabs |
+| Shopify | ⏭ Triple Whale covers shop totals for ColourPop |
+
+**Executive Summary**
+
+| Brief | Spec |
+|---|---|
+| KPI cards incl. MER, new customers, pacing | ✅ 7.1 |
+| Current, previous period, YoY, % change | ⚠️ YoY shows "—" until 13 months of history exist (D8, D15) |
+| Trends; channel table with status; budget pacing | ✅ 7.1 |
+| Key insights: what changed, attention, next action | ⚠️ Rules plus staff notes, no AI (D9) |
+
+**Channel tabs**
+
+| Brief | Spec |
+|---|---|
+| Spend, revenue, orders, CPA, AOV, ROAS/MER, delivery metrics, ATC, checkouts, CVR | ✅ 7.2, where the platform reports them |
+| Reach | ⚠️ Preset ranges only (section 6) |
+| Daily trends vs prior period | ✅ |
+| By campaign, ad set, ad, creative | ✅ with drill-down |
+| By market | ⚠️ Outcomes are platform-reported (D12) |
+| By product | ⚠️ Needs the mapping in O1 |
+| Channel insights and actions | ⚠️ Rules (section 8) |
+| TikTok DTC separate from TikTok Shop | ✅ By design |
+
+**TikTok Shop, Blitz:** ⏭ entirely.
+
+**Creative Analysis**
+
+| Brief | Spec |
+|---|---|
+| Top creatives, sortable table, all listed metrics | ✅ 7.3 |
+| Best creative by product | ⚠️ Waits on O1 |
+| Fatigue and refresh; winners, losers, needs data | ✅ Rules (section 8) |
+| Preview per creative | ✅ Thumbnails, Meta first (phase 2) |
+| Hook score, hold rate | ⚠️ Only where the platform reports video metrics |
+| Qualitative "why it works" | ⚠️ Staff note, not AI (D9) |
+
+**Shared requirements**
+
+| Brief | Spec |
+|---|---|
+| Date range and comparison; daily, weekly, monthly, custom | ✅ New pages only (D13) |
+| Drill-down exec → channel → campaign → ad → creative | ✅ 7.1, 7.2 |
+| Configurable goals and benchmarks | ⚠️ `paid_media_goals`, entered through Drizzle Studio; no settings screen (D11) |
+| Metric definitions and attribution source | ✅ Section 8 drawer |
+| Export | ✅ CSV and PDF (7.4) |
+
+**Reference reports.** The brief's reference reports are other clients' (Kind Patches for the holistic and creative
+reports, Eskiin for TikTok Shop). ColourPop's metric vocabulary in this spec (new-customer ROAS and CPA, the
+spend-to-revenue guardrail) comes from ColourPop's own 2026 lookback deck.
