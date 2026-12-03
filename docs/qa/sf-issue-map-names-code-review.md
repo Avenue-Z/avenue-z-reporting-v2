@@ -3,7 +3,7 @@
 Reviewed: **PR #634** (`fix(technical-audit): use Screaming Frog's export names in the issue map`). Branch
 `fix/sf-issue-map-names` into `dev`, head `ac2713c3`. It closes finding 5 of the Technical Audit snapshot page
 review (`docs/qa/technical-audit-snapshot-page-code-review.md`). That finding was left PLAUSIBLE until "the first
-real Issues Overview export". The scope of this review is exactly the diff `9c5f2d2b..2609dc39`. `9c5f2d2b` is the
+real Issues Overview export". The scope of this review is exactly the diff `9c5f2d2b..ac2713c3`. `9c5f2d2b` is the
 merge-base on `dev`. Two commits, no merges:
 
 - `2609dc39` fix(technical-audit): use Screaming Frog's export names in the issue map
