@@ -15,7 +15,7 @@ Build a guided Avenue Z workspace for New Business to prepare a prospect-specifi
 - **Review results.** Show the observed baseline and coverage, Low/Base/High side by side, and the selected scenario clearly. Show the modeled ramp, final visibility, incremental AI exposure, visits, customers, commercial value, equivalent search value, and prioritized topics where inputs support them. Keep evidence rows and calculation details expandable. Label the result as modeled value at stake under stated assumptions and place that explanation next to the estimates. Use the existing Snapshot as a quality reference and the reporting app's shared controls and charts where they fit.
 - **Explore during a screenshare.** Switching scenarios updates the highlighted KPIs, chart, and relevant details from the same model run. Use a focused results layout with source detail available on demand. Use an authenticated staff route and the standard `requireStaff()` check before reading data. Any additional New Business role gate must apply to the page and its server entry points. [Page access](../../../lib/auth/page-access.ts) · [Protected-page test](../../../lib/auth/protected-pages.test.ts)
 
-The first-release proposal keeps an opportunity in the active session and supports screensharing from the staff UI. Persistence, collaboration, extra permission tiers, PDF, and prospect delivery are scope decisions. The brief calls for an internal experience with prospect-facing screenshares.
+The approved pilot is for designated New Business staff. It keeps an opportunity in the active session and supports internal preparation and prospect-facing screenshares. Saved runs, collaboration, PDF exports, and prospect links are follow-up scope. Confirm the pilot participants and the access rule that grants them entry.
 
 ## 2. Workbook inventory and data contract
 
@@ -34,7 +34,7 @@ Both document tabs and all ten worksheet tabs were reviewed, including nonempty 
 | Topic View | [A4:F7][topics] | Topic prompt counts, mean visibility, base addressable demand, and directional Base opportunity. The workbook topic shortcut serves prioritization and uses a different calculation grain from Summary. |
 | Method & Sources | [A3:B19][method] | Explain coverage, fallback, deduplication, ramp, rates, and caveats. Use the v2 assumption definitions when the workbook notes still describe v1 editable rates. |
 
-Implement parsing against representative vendor exports before committing to upload or paste formats. The proposed minimum is a structured upload or paste path for the agreed columns, with an evidence preview and explicit mapping for unmatched head terms. Treat the supplied Google Sheet as the calculation reference and demo input for planning. A live Google Sheet connection or direct vendor intake requires a separate decision about the workflow.
+The approved intake is individual staff-provided Peec Instant Pitch, Profound, and Ahrefs exports, with an evidence preview and confirmation of prompt-to-topic or proxy mappings. Confirm the accepted file formats, columns, and parsing rules against representative samples. Use the supplied Google Sheet as the calculation reference and demo. Live Google Sheets and vendor connections are follow-up scope.
 
 ## 3. Model inputs and rates
 
@@ -80,14 +80,14 @@ Store these in one versioned configuration with source, rationale, and effective
 
 ## 7. Decisions to close before implementation
 
-The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md) contain the proposed defaults and pending approvals for Tina’s review. Record approved answers there and apply them to the relevant sections of this plan.
+The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md) record the approved intake and pilot scope and the items pending Tina’s review. Record further approvals there and apply them to the relevant sections of this plan.
 
 | Decision | Proposed starting point |
 | --- | --- |
-| Day-one evidence intake | Confirm actual Peec Instant Pitch, Profound and Ahrefs export samples, how staff expect to bring them in, and who owns prompt-to-head-term or proxy mapping. Confirm whether a Google Sheet is required at runtime. |
+| Export details and mapping | Collect representative Peec Instant Pitch, Profound, and Ahrefs exports to confirm accepted formats and fields. Identify who resolves unmatched prompt-to-head-term or proxy mappings. |
 | Model parity and scenarios | Reconcile the 12-month workflow first. Confirm the allowed horizons, missing and zero handling, freshness and market policy, and whether competitor headroom is guidance or a hard limit. Sign off corrected Renaissance inputs and one representative case. |
 | Results presentation | Confirm what leads the screenshare, how Topic View should relate to Summary, and the exact source notes for rates borrowed from other populations or derived as proxies. |
-| Pilot access and follow-through | Confirm first users, sign-off owner, and whether saving or resuming runs is required on day one. Scope collaboration, PDF, and prospect delivery against the first usable screenshare. |
+| Pilot participants and sign-off | Confirm the pilot participants, sign-off owner, and who supplies numeric Renaissance demo inputs and a second worked case with Profound data. |
 
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
 [brief-v1]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.0
