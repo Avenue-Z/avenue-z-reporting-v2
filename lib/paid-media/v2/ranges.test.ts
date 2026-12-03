@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignToFresh, bucketStart, comparisonRanges, parseGranularity } from './ranges'
+import { alignToFresh, isEmptySpan, bucketStart, comparisonRanges, parseGranularity } from './ranges'
 
 const NOV = 'custom:2026-11-01,2026-11-30'
 
@@ -55,5 +55,25 @@ describe('alignToFresh', () => {
     const a = alignToFresh(r, '2026-10-20')
     expect(a.truncated).toBe(true)
     expect(a.current.end < a.current.start).toBe(true)
+  })
+  it('empties every span consistently when current is empty', () => {
+    const a = alignToFresh(r, '2026-10-20')
+    expect(isEmptySpan(a.current)).toBe(true)
+    expect(isEmptySpan(a.previous)).toBe(true)
+    expect(isEmptySpan(a.previousYear)).toBe(true)
+  })
+  it('empties a short custom compare while current stays non-empty', () => {
+    const short = comparisonRanges(NOV, 'custom:2026-09-01,2026-09-05')
+    const a = alignToFresh(short, '2026-11-20')
+    expect(isEmptySpan(a.current)).toBe(false)
+    expect(isEmptySpan(a.previous)).toBe(true)
+    expect(isEmptySpan(a.previousYear)).toBe(false)
+  })
+})
+
+describe('isEmptySpan', () => {
+  it('is false for a one-day span and true for end before start', () => {
+    expect(isEmptySpan({ start: '2026-11-01', end: '2026-11-01' })).toBe(false)
+    expect(isEmptySpan({ start: '2026-11-02', end: '2026-11-01' })).toBe(true)
   })
 })

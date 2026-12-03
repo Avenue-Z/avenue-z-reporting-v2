@@ -4,11 +4,17 @@
 import { deriveCompareRange } from '@/lib/ga4/client'
 import { resolveDateRange } from '@/lib/date-range'
 
-export interface Span { start: string; end: string } // ISO dates, inclusive
+/** ISO dates, inclusive. A span with end before start is EMPTY (see isEmptySpan). */
+export interface Span { start: string; end: string }
 export interface PaidRanges { current: Span; previous: Span; previousYear: Span }
 export type Granularity = 'day' | 'week' | 'month'
 
 const DAY_MS = 86_400_000
+
+/** The one check for an empty span (end before start), as alignToFresh can produce. */
+export function isEmptySpan(s: Span): boolean {
+  return s.end < s.start
+}
 
 function toSpan(r: { startDate: string; endDate: string }): Span {
   return { start: r.startDate, end: r.endDate }
@@ -24,15 +30,16 @@ function daysBetween(fromIso: string, toIso: string): number {
 
 export function comparisonRanges(dateRange: string, compareRange: string | null): PaidRanges {
   const mode = !compareRange || compareRange === 'previous_year' ? 'previous_period' : compareRange
-  const previous = deriveCompareRange(dateRange, mode)
+  const previous =
+    deriveCompareRange(dateRange, mode) ?? deriveCompareRange(dateRange, 'previous_period')
   const previousYear = deriveCompareRange(dateRange, 'previous_year')
-  // Both are non-null: the modes passed are always recognised (a malformed
-  // compareRange is the only way to get null, and it falls back below).
-  const fallback = deriveCompareRange(dateRange, 'previous_period')
+  if (!previous || !previousYear) {
+    throw new Error(`comparisonRanges: cannot derive comparison spans from dateRange "${dateRange}"`)
+  }
   return {
     current: toSpan(resolveDateRange(dateRange)),
-    previous: toSpan(previous ?? fallback!),
-    previousYear: toSpan(previousYear!),
+    previous: toSpan(previous),
+    previousYear: toSpan(previousYear),
   }
 }
 
