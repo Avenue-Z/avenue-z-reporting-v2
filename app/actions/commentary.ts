@@ -11,6 +11,9 @@ import { isCommentaryViewKey } from '@/lib/commentary/views'
 import { sanitizeCommentaryHtml } from '@/lib/commentary/sanitize'
 import { validateCommentaryInput, planCommentaryWrite, authorizeRowForClient, guardNotDeleted, canDeleteDraft } from '@/lib/commentary/mutations'
 import type { CommentaryInput, CommentaryStatus } from '@/lib/commentary/types'
+import { randomUUID } from 'node:crypto'
+import { copyPaidBoxRunLinkQuery } from '@/lib/organic-social/paid-sentiment/store'
+import { SL_PAID_BOX_IDS, slBoxViewKey } from '@/lib/organic-social/social-listening/boxes'
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -96,7 +99,9 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
     // work into a row nothing will ever render again.
     if (affectedNothing(updated)) return { ok: false, error: 'not found' }
   } else {
-    await db.insert(reportCommentary).values({
+    const id = randomUUID()
+    const insert = db.insert(reportCommentary).values({
+      id,
       clientId: client.id,
       viewKey: input.viewKey,
       bodyHtml,
@@ -106,6 +111,14 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
       createdBy: email!,
       updatedBy: email!,
     })
+    // A fork of an approved Paid Ads Sentiment box keeps its run link (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2,
+    // D13), in the same transaction. Only the eight Paid box views run the copy (the seven drafted boxes, and p-data, a
+    // person's box with no run link, whose copy inserts nothing): every other view does the plain insert, so editing
+    // commentary anywhere else never touches social_listening_paid_box_runs and works on a database without migration 0034
+    // (Paul, #575 review).
+    const paidBox = SL_PAID_BOX_IDS.some((b) => slBoxViewKey(b) === input.viewKey)
+    if (input.id && paidBox) await db.batch([insert, copyPaidBoxRunLinkQuery(input.id, id)])
+    else await insert
   }
 
   updateTag('db')

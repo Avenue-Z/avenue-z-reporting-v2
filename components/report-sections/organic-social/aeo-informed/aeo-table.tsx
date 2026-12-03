@@ -139,7 +139,7 @@ export function AeoTable({ kind, rows, total, brands, showChange }: {
                 const href = safeHref(r.url)
                 const label = r.title ?? r.url
                 return (
-                  <tr key={`${r.rank}:${r.url}`} data-testid="aeo-row" className="border-b border-white/[0.04] align-top last:border-0">
+                  <tr key={`${r.rank}:${r.url}`} data-testid="aeo-row" {...(exportMode ? { 'data-export-row': '' } : {})} className="border-b border-white/[0.04] align-top last:border-0">
                     <td className={`${cell} text-text-muted`}>{r.rank}</td>
                     <td className={cn(exportMode ? 'max-w-[220px] [overflow-wrap:anywhere]' : 'max-w-[360px]', cell)}>
                       {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="font-semibold text-white hover:underline">{label}</a> : <span className="font-semibold text-white">{label}</span>}

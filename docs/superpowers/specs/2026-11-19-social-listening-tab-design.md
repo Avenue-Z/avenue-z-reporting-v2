@@ -143,6 +143,11 @@ Two widgets are titled Themes on the brand export (25 three-word themes, 120 two
 cloud uses the two-word list (decision D4): the Themes widget whose theme strings are all two words. Not exactly one such
 widget: refused under V3. The industry export has one Themes widget (two-word), used as is.
 
+The optional Without Brand Owned Channels widget is refused under V3 when it has the same filter line and the same
+counts as Share of Sentiment: its owned-channel exclusion was lost on export (a November 2026 brand file on staging,
+2026-12-02), and the tab would show the totals as "without brand-owned". Either match alone passes: a month with no
+owned posts keeps its own filter line, and an exclusion made some other way changes the counts.
+
 Stored shape (`version: 1`). Counts are integers; every other number is a JavaScript number as exported. Nothing is
 derived at parse time except the media type totals.
 
@@ -309,6 +314,7 @@ never taken from the form alone. Analysis boxes use the existing commentary acti
 | Client without reporting months | Tab not offered |
 | Two staff upload at once | Both rows stored; the newer is current; no lock needed (append-only) |
 | Export from a future Talkwalker layout (a widget renamed) | V3 refuses and names the missing widget |
+| Brand export whose Without Brand Owned Channels widget lost its owned filter (same filter line and counts as Share of Sentiment) | V3 refuses: check that widget's filters in Talkwalker and export again |
 
 ## 12. Phase 2: paid sentiment (accounted for, not built here)
 

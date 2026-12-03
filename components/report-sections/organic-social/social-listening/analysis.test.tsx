@@ -6,9 +6,16 @@ import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
 import kit from '../design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 
-const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
+const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), approve: vi.fn(async () => ({ ok: true })), del: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }))
-vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: h.approve, revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
+vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: h.approve, revokeCommentary: vi.fn(), deleteCommentaryDraft: h.del }))
+// The rich editor itself is tested on real Tiptap in rich-text.test.tsx; here a plain stand-in reports what is typed as
+// the HTML, so these tests cover the box: what the editor starts from, what is saved, and the empty check.
+vi.mock('./rich-text', () => ({
+  SlRichText: ({ label, initialHtml, onChange, tools }: { label: string; initialHtml: string; onChange: (html: string) => void; tools?: readonly string[] }) => (
+    <textarea aria-label={label} defaultValue={initialHtml} onChange={(e) => onChange(e.target.value)} data-tools={tools ? tools.join(',') : 'all'} />
+  ),
+}))
 
 import { SlAnalysis } from './analysis'
 
@@ -26,7 +33,228 @@ const box = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntry
     defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} />
 )
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); vi.spyOn(window, 'confirm').mockReturnValue(true) })
+
+const bare = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntryId: string | null = null) => (
+  <SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={entries} initialId={entries[0]?.id ?? null}
+    clientEntryId={clientEntryId} capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS}
+    defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} bare />
+)
+
+test('bare (a paid sentiment card holds it): a client sees only the text, no label and no frame', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  const { container } = render(bare([approved], CLIENT, approved.id))
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.querySelector(`.${kit.commBody}`)?.textContent).toBe('A headingA made-up note.')
+})
+
+test('bare, for staff: no label and no frame, but who wrote it, its state and Approve stay; rows replace the whole-box Edit (D24)', () => {
+  const { container } = render(bare([ENTRY], APPROVER))
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.firstElementChild?.className).toContain(kit.commBare)
+  expect(screen.getByText('Draft')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
+})
+
+test('bare, read-only with a note (staff preview of a month not open yet): the text only, never the note, no controls (spec D27)', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  render(<SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={[approved]} initialId={approved.id}
+    clientEntryId={null} capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }}
+    entryNotes={{ [approved.id]: 'Approved, clients see this from Dec 14' }} bare />)
+  expect(screen.getByText('A made-up note.')).toBeTruthy()
+  expect(screen.queryByText('Approved, clients see this from Dec 14')).toBeNull()
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+// Rows in one card (spec D24): a Paid themes or examples card shows each item as a row staff can edit, remove or add to;
+// saving rebuilds that card's HTML and saves it like any box edit. Key takeaways has the whole-box editor instead (below).
+const paidCard = (boxId: string, bodyHtml: string, capabilities: typeof STAFF, status: 'draft' | 'approved' = 'draft') => {
+  const entry = { ...ENTRY, viewKey: `organic-social:social-listening:${boxId}` as CommentaryEntry['viewKey'], bodyHtml, status }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId={entry.id}
+      clientEntryId={status === 'approved' ? entry.id : null} capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS}
+      defaultPeriod={{ start: '2026-11-01', end: '2026-11-30' }} bare />
+  )
+}
+const THEMES = '<ol><li>One <strong>bold</strong></li><li>Two</li></ol>'
+
+test('rows: staff see each theme with its own Edit and Remove, and one Add', () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Remove row 2' })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^\+ Add/ })).toHaveLength(1)
+  expect(screen.getByText('bold').tagName).toBe('STRONG')
+})
+
+test('rows: editing one row saves the card with only that row changed, for the entry\'s own month', async () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2' }))
+  const box = screen.getByRole('textbox', { name: 'Row text' }) as HTMLTextAreaElement
+  expect(box.defaultValue).toBe('Two')
+  fireEvent.change(box, { target: { value: '<p>New <em>two</em></p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith({ id: 'e1', clientSlug: 'acme', viewKey: 'organic-social:social-listening:p-themes-pos',
+    bodyHtml: '<ol><li>One <strong>bold</strong></li><li>New <em>two</em></li></ol>', periodStart: '2026-10-01', periodEnd: '2026-10-31' })
+})
+
+test('rows: an approved card is edited the same way (the server keeps the approved text and saves a draft)', async () => {
+  render(paidCard('p-themes-pos', THEMES, APPROVER, 'approved'))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }))
+  await act(async () => {})
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', bodyHtml: '<ol><li>Two</li></ol>' }))
+})
+
+test('rows: removing the last row saves the placeholder', async () => {
+  render(paidCard('p-themes-pos', '<ol><li>Only</li></ol>', STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }))
+  await act(async () => {})
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<p>No themes this month.</p>' }))
+})
+
+test('rows: a placeholder card shows its line and an Add', async () => {
+  render(paidCard('p-examples-neu', '<p>No examples this month.</p>', STAFF))
+  expect(screen.getByText('No examples this month.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '+ Add a row' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p>A new one</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201cA new one\u201d</li></ul>' }))
+})
+
+test('rows: an example shows in its quotes, is edited without them, and is never quoted twice', async () => {
+  render(paidCard('p-examples-pos', '<ul><li>\u201cHi there\u201d</li></ul>', STAFF))
+  expect(screen.getByText('\u201cHi there\u201d')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 1' }))
+  const box = screen.getByRole('textbox', { name: 'Row text' }) as HTMLTextAreaElement
+  expect(box.defaultValue).toBe('Hi there')
+  fireEvent.change(box, { target: { value: '<p>\u201cHi again\u201d</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201cHi again\u201d</li></ul>' }))
+})
+
+// Key takeaways (my call, 2026-12-03, changing D24 for this card only): the same whole-box editor as Brand's Top
+// conversation themes, with every formatting button, Save, Cancel and Remove analysis. Themes and examples keep rows.
+const TAKEAWAYS = '<h3>Insights</h3><ul><li>A <strong>bold</strong> point</li></ul><h3>How This Should Inform Strategy</h3><ul><li>B</li></ul>'
+
+test('takeaways: one Edit, no row controls, and Edit opens the full editor from the stored text', () => {
+  render(paidCard('p-takeaways', TAKEAWAYS, STAFF))
+  expect(screen.queryByRole('button', { name: /^Edit row/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^\+ Add/ })).toBeNull()
+  expect(screen.getByText('bold').tagName).toBe('STRONG')
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  const editor = screen.getByRole('textbox', { name: 'Analysis text' }) as HTMLTextAreaElement
+  expect(editor.dataset.tools).toBe('all')
+  expect(editor.value).toBe(TAKEAWAYS)
+  for (const name of ['Save', 'Cancel', 'Remove analysis']) expect(screen.getByRole('button', { name })).toBeTruthy()
+})
+
+test('takeaways: Save sends the editor\'s HTML to that entry, for its own month; untouched, it is the stored text exactly', async () => {
+  render(paidCard('p-takeaways', TAKEAWAYS, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith({ id: 'e1', clientSlug: 'acme', viewKey: 'organic-social:social-listening:p-takeaways', bodyHtml: TAKEAWAYS, periodStart: '2026-10-01', periodEnd: '2026-10-31' })
+})
+
+test('takeaways: an approved card is edited the same way (the server keeps the approved text and saves a draft)', async () => {
+  render(paidCard('p-takeaways', TAKEAWAYS, APPROVER, 'approved'))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.queryByRole('button', { name: 'Remove analysis' })).toBeNull()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '<h3>Insights</h3><ul><li>New</li></ul>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', bodyHtml: '<h3>Insights</h3><ul><li>New</li></ul>' }))
+})
+
+test('takeaways: Remove analysis deletes the draft after a confirm; the card header has no Remove draft', async () => {
+  render(paidCard('p-takeaways', TAKEAWAYS, STAFF))
+  expect(screen.queryByRole('button', { name: 'Remove draft' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove analysis' })) })
+  expect(window.confirm).toHaveBeenCalledWith('Remove this draft? It stays recoverable in the approver history log.')
+  expect(h.del).toHaveBeenCalledWith('acme', 'e1')
+})
+
+test('takeaways: an empty save is refused', async () => {
+  render(paidCard('p-takeaways', TAKEAWAYS, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '<h3> </h3><ul><li></li></ul>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
+  expect(h.save).not.toHaveBeenCalled()
+})
+
+test('takeaways: a client and the PDF see the stored text with both headings and no controls', () => {
+  const { unmount } = render(paidCard('p-takeaways', TAKEAWAYS, CLIENT, 'approved'))
+  expect(screen.getByRole('heading', { name: 'How This Should Inform Strategy' })).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+  unmount()
+  render(<ExportModeProvider>{paidCard('p-takeaways', TAKEAWAYS, APPROVER, 'approved')}</ExportModeProvider>)
+  expect(screen.getByRole('heading', { name: 'Insights' })).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+test('rows: an empty row is refused and nothing is saved; Cancel leaves the card as it was', () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 1' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p> </p>' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
+  expect(h.save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+})
+
+test('rows: editing one example leaves an example that is itself a quote exactly as stored (#618 item 1)', async () => {
+  render(paidCard('p-examples-pos', '<ul><li>\u201c&quot;Thank you!&quot;\u201d</li><li>\u201cOther\u201d</li></ul>', STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p>Edited</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201c&quot;Thank you!&quot;\u201d</li><li>\u201cEdited\u201d</li></ul>' }))
+})
+
+test('rows: a draft card has Remove draft, which deletes that draft after a confirm (#618 item 4)', async () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove draft' })) })
+  expect(window.confirm).toHaveBeenCalledWith('Remove this draft? It stays recoverable in the approver history log.')
+  expect(h.del).toHaveBeenCalledWith('acme', 'e1')
+})
+
+test('rows: Remove draft does nothing when the confirm is cancelled', async () => {
+  vi.mocked(window.confirm).mockReturnValue(false)
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove draft' })) })
+  expect(h.del).not.toHaveBeenCalled()
+})
+
+test('rows: an approved card has no Remove draft, and a client never sees it', () => {
+  const { unmount } = render(paidCard('p-themes-pos', THEMES, APPROVER, 'approved'))
+  expect(screen.queryByRole('button', { name: 'Remove draft' })).toBeNull()
+  unmount()
+  render(paidCard('p-themes-pos', THEMES, CLIENT, 'approved'))
+  expect(screen.queryByRole('button', { name: 'Remove draft' })).toBeNull()
+})
+
+test('rows: a client and the PDF see the card\'s items with no controls', () => {
+  const { unmount } = render(paidCard('p-themes-pos', THEMES, CLIENT, 'approved'))
+  expect(screen.getByText('Two')).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+  unmount()
+  render(<ExportModeProvider>{paidCard('p-themes-pos', THEMES, APPROVER, 'approved')}</ExportModeProvider>)
+  expect(screen.getByText('Two')).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+test('bare in the PDF: the client entry\'s text only', () => {
+  const approved = { ...ENTRY, status: 'approved' as const }
+  const { container } = render(<ExportModeProvider>{bare([approved], APPROVER, approved.id)}</ExportModeProvider>)
+  expect(screen.queryByText('Analysis')).toBeNull()
+  expect(container.querySelector(`.${kit.comm}`)).toBeNull()
+  expect(container.querySelector(`.${kit.commBody}`)?.textContent).toBe('A headingA made-up note.')
+})
 
 test('empty, for staff: only the dashed "+ Add analysis" button', () => {
   render(box([], STAFF))
@@ -38,10 +266,10 @@ test('empty, for a client: nothing at all', () => {
   expect(container.innerHTML).toBe('')
 })
 
-test('the plain text editor saves the month as commentary HTML, "# " lines as headings', async () => {
+test('the rich editor saves the HTML it writes, for the month', async () => {
   render(box([], STAFF))
   fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
-  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '# Theme\nA made-up line.' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Analysis text' }), { target: { value: '<h3>Theme</h3><p>A made-up line.</p>' } })
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith({
     clientSlug: 'acme', viewKey: 'organic-social:social-listening:b-kpis', bodyHtml: '<h3>Theme</h3><p>A made-up line.</p>',
@@ -58,10 +286,20 @@ test('saving nothing says so and does not call the action', async () => {
   expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
 })
 
+test('saving only spaces says so too, and does not call the action (Paul, #596)', async () => {
+  // Real Tiptap calls three typed spaces not empty (its HTML is "<p>   </p>"); the box must still refuse them.
+  render(box([], STAFF))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '<p>   </p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
+})
+
 test('editing an entry starts from its text and saves to that entry and its period', async () => {
   render(box([ENTRY], STAFF))
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('# A heading\n\nA made-up note.')
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('<h3>A heading</h3><p>A made-up note.</p>')
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', periodStart: '2026-10-01', periodEnd: '2026-10-31' }))
 })
@@ -131,7 +369,7 @@ test("carried, for staff: where it came from, Edit, and no Approve or Revoke", (
 test("carried: Edit drafts this month's own entry, prefilled, never the earlier month's row", async () => {
   render(carried(STAFF))
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('September keywords')
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('<p>September keywords</p>')
   expect(screen.queryByRole('button', { name: 'Remove analysis' })).toBeNull()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
   expect(h.save).toHaveBeenCalledWith({ clientSlug: 'acme', viewKey: 'organic-social:social-listening:b-keywords', bodyHtml: '<p>September keywords</p>', periodStart: '2026-10-01', periodEnd: '2026-10-31' })
@@ -212,4 +450,72 @@ test('lists of similar length stay one column each', () => {
 test('the PDF gets the same two columns', () => {
   const { container } = render(<ExportModeProvider>{keywordBox(listOf('Keywords', 28) + listOf('Source Inclusions', 14), CLIENT)}</ExportModeProvider>)
   expect(appendixBoxes(container).map((b) => b.classList.contains(kit.appendixCols))).toEqual([true, false])
+})
+
+test('the hint says how to format, and on the keyword appendix how to get the two boxes', () => {
+  render(box([], STAFF))
+  fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+  expect(screen.getByText('Use the buttons for bold, a heading and lists.')).toBeTruthy()
+  const { getAllByRole } = render(keywordBox('<h3>Keywords</h3><p>a</p>', STAFF))
+  fireEvent.click(getAllByRole('button', { name: 'Edit' })[0])
+  expect(screen.getByText('Use the buttons for bold, a heading and lists. Make "Keywords" and "Source Inclusions" headings to show them side by side.')).toBeTruthy()
+})
+
+// Savannah's walkthrough (2026-12-02): Top conversation themes and Key takeaways should read as part of the page, not a
+// box. For a client and in the PDF they have no border, fill or "Analysis" label (the section heading names them); staff
+// keep the label and controls in a light dashed outline. Every other analysis box is unchanged.
+const SECTIONS = ['b-conv', 'b-takeaways', 'i-conv', 'i-takeaways'] as const
+const sectionBox = (key: string, capabilities: typeof STAFF) => {
+  const entry: CommentaryEntry = { ...ENTRY, viewKey: `organic-social:social-listening:${key}` as CommentaryEntry['viewKey'], status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-02T00:00:00.000Z' }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId="e1" clientEntryId="e1"
+      capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} />
+  )
+}
+
+test('Top conversation themes and Key takeaways, for a client: page text, no box and no label', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(sectionBox(key, CLIENT))
+    const root = container.firstElementChild!
+    expect(root.className).toContain(kit.commPlain)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeNull()
+    expect(container.textContent).toContain('A made-up note.')
+    unmount()
+  }
+})
+
+test('the same in the PDF', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(<ExportModeProvider>{sectionBox(key, STAFF)}</ExportModeProvider>)
+    expect(container.firstElementChild!.className).toContain(kit.commPlain)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeNull()
+    unmount()
+  }
+})
+
+test('for staff they keep the label and Edit, in a light dashed outline', () => {
+  for (const key of SECTIONS) {
+    const { container, unmount } = render(sectionBox(key, STAFF))
+    expect(container.firstElementChild!.className).toContain(kit.commPlainStaff)
+    expect(container.querySelector(`.${kit.lbl}`)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    unmount()
+  }
+})
+
+test('every other analysis box keeps its box', () => {
+  const { container } = render(box([{ ...ENTRY, status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-02T00:00:00.000Z' }], CLIENT, 'e1'))
+  expect(container.firstElementChild!.className).not.toContain(kit.commPlain)
+  expect(container.querySelector(`.${kit.lbl}`)).toBeTruthy()
+})
+
+test('a staff preview of a month not open yet keeps its note on the page-text sections', () => {
+  const entry: CommentaryEntry = { ...ENTRY, viewKey: 'organic-social:social-listening:b-takeaways', status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-11-02T00:00:00.000Z' }
+  const { container } = render(
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId="e1" clientEntryId={null}
+      capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS} entryNotes={{ e1: 'Clients see this from Dec 14' }} />,
+  )
+  expect(container.firstElementChild!.className).toContain(kit.commPlain)
+  expect(container.textContent).toContain('Clients see this from Dec 14')
+  expect(container.textContent).toContain('A made-up note.')
 })

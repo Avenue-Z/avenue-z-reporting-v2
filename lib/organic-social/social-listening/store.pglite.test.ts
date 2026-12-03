@@ -36,11 +36,11 @@ beforeAll(async () => {
   // Neon's HTTP driver sends and returns bytea as `\x` hex text, which is what the schema's bytea type writes and
   // reads. PGlite's own bytea handling wants a Uint8Array, so oid 17 is set to Neon's text form here.
   pg = new PGlite({ serializers: { 17: (x: unknown) => String(x) }, parsers: { 17: (x: string) => x } })
-  await pg.exec(`CREATE TYPE "commentary_status" AS ENUM ('draft', 'approved'); CREATE TABLE "clients" ("id" uuid PRIMARY KEY, "slug" text NOT NULL DEFAULT 'a-client', "dash_social_config" jsonb, "hidden_reports" text[] NOT NULL DEFAULT '{}', "enabled_reports" text[] NOT NULL DEFAULT '{organic-social}');`)
+  await pg.exec(`CREATE TYPE "commentary_status" AS ENUM ('draft', 'approved'); CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid()); CREATE TABLE "clients" ("id" uuid PRIMARY KEY, "slug" text NOT NULL DEFAULT 'a-client', "dash_social_config" jsonb, "hidden_reports" text[] NOT NULL DEFAULT '{}', "enabled_reports" text[] NOT NULL DEFAULT '{organic-social}');`)
   const dir = join(process.cwd(), 'drizzle')
   // 0030 creates the tables; 0031 adds the delivered report's media counts and top authors to the history rows (2026-11-24);
-  // 0032 adds the month's author and card picks (Unit F).
-  for (const prefix of ['0030_', '0031_', '0032_']) {
+  // 0032 adds the month's author and card picks (Unit F); 0034 the Paid Ads Sentiment tables and the history topic `paid` (0033 is the Technical Audit's, #534).
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }
@@ -210,6 +210,17 @@ describe('trends', () => {
 })
 
 // Unit D (plan 2026-11-24): migration 0031's two nullable columns on the delivered report rows.
+describe('a paid history row (Paid Ads Sentiment, spec 8.4)', () => {
+  test('Brand and Industry read their own rows only, and a paid row never breaks them', async () => {
+    await pg.exec(`INSERT INTO "social_listening_history" ("client_id","month","topic","results","pos","neu","neg","source") VALUES
+      ('${CLIENT}','2026-10-01','brand',100,40,40,20,'delivered-deck 2026-10'),
+      ('${CLIENT}','2026-10-01','industry',200,30,50,20,'delivered-deck 2026-10'),
+      ('${CLIENT}','2026-10-01','paid',null,18,35,47,'delivered-deck 2026-10');`)
+    const d = await store.getSlMonth(CLIENT, ['2026-10'])
+    expect(d.history.map((h) => h.topic).sort()).toEqual(['brand', 'industry'])
+  })
+})
+
 describe('history media and authors', () => {
   const insertHistory = (media: string | null, authors: string | null) => pg.exec(
     `INSERT INTO "social_listening_history" ("client_id","month","topic","results","pos","neu","neg","source","media","authors")
