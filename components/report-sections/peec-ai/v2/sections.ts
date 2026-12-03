@@ -25,7 +25,7 @@ export const OVERVIEW_SECTIONS: Record<OverviewSectionId, { label: string; headl
   },
   '05': {
     label: 'CITED SOURCES',
-    headline: 'Which pages do AI engines cite most?',
+    headline: 'Which URLs do AI engines cite most?',
     description: "The URLs AI answers use as sources: yours, competitors' and third parties'.",
   },
 }
@@ -36,6 +36,7 @@ type SectionMap = Readonly<Record<string, OverviewSectionId>>
 export const V2_PART_SECTIONS: SectionMap = {
   'visibility-chart@2': '02',
   'brand-rankings@2': '02',
+  'cited-sources@1': '05',
 }
 
 const keyOf = (r: ResolvedPart) => `${r.id}@${r.version}`
