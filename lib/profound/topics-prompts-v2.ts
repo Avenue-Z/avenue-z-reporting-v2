@@ -131,6 +131,7 @@ export function buildProfoundTopicsPrompts(input: {
     topicAnswers: sumTopicAnswers(input.runs),
     topicAnswersPrior: sumTopicAnswers(input.runsPrior),
     prompts,
+    missingBrand: 'zero',
   }
 }
 
@@ -169,8 +170,8 @@ async function getProfoundTopicsPromptsV2Impl(clientSlug: string, dateRange: str
 }
 
 export const getProfoundTopicsPromptsV2 = cached('profound', 'getTopicsPromptsV2', getProfoundTopicsPromptsV2Impl, {
-  // v3: the result gained brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
-  version: 'v3',
+  // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
+  version: 'v4',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

@@ -1,14 +1,12 @@
-// The pure Profound report parser. It imports nothing from './client' on purpose: client.ts (the overview fetcher) and
-// report-rows.ts (paging, which calls profoundPost from client.ts) both use it, and a parser that imported client.ts would
-// make the two modules import each other, so tests that mock './client' would stop reaching the paging code (PR 587 / 606
-// review). Keep this file byte-identical on every branch that carries it.
+// The pure parser for Profound report rows. It imports nothing, on purpose: tests that mock `./client` must still
+// reach it, which a parser living next to profoundPost (in report-rows.ts) could not guarantee once client.ts imported it.
 
 export type ProfoundNamedRow = {
   dims: Record<string, string | null>
   metrics: Record<string, number>
 }
 
-export type RawResponse = {
+type RawResponse = {
   info: Record<string, unknown>
   data: { dimensions: (string | null)[]; metrics: number[] }[]
 }

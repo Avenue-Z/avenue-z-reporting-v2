@@ -125,6 +125,7 @@ export function buildPeecTopicsPrompts(input: {
     topicAnswers: sumTopicAnswers(input.rows, topicOf),
     topicAnswersPrior: sumTopicAnswers(input.rowsPrior, topicOf),
     prompts,
+    missingBrand: 'unmeasured',
   }
 }
 
@@ -161,8 +162,8 @@ async function getPeecTopicsPromptsV2Impl(clientSlug: string, dateRange: string,
 }
 
 export const getPeecTopicsPromptsV2 = cached('peec', 'getTopicsPromptsV2', getPeecTopicsPromptsV2Impl, {
-  // v3: the result gained brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
-  version: 'v3',
+  // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
+  version: 'v4',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

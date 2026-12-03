@@ -111,6 +111,9 @@ describe('buildPeecTopicsPrompts', () => {
     const o = buildPeecTopicsPrompts({ prompts, tags, rows, rowsPrior, yourBrand: 'Renaissance', brands: ['Renaissance', 'Guardian', 'Quiet Co'] })
     expect(o.brands).toEqual(['Renaissance', 'Guardian', 'Quiet Co'])
   })
+  it('marks a brand with no row in the window as not measured: Peec returns a row for every brand it measured', () => {
+    expect(out.missingBrand).toBe('unmeasured')
+  })
   it('drops a prompt with no current rows', () => {
     const o = buildPeecTopicsPrompts({ prompts, tags, rows: rows.slice(0, 2), rowsPrior, yourBrand: 'Renaissance' })
     expect(o.prompts.map((p) => p.id)).toEqual(['P1'])

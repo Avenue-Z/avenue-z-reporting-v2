@@ -18,6 +18,8 @@ import { ReportErrorBoundary } from '@/components/report-sections/error-boundary
 import { TopicMatrixSection } from '../v2/topics-section'
 import { topicMatrixV1 } from './topic-matrix'
 import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
+import { buildPeecTopicsPrompts } from '@/lib/peec/topics-prompts-v2'
+import type { ApiBrandRow } from '@/lib/peec/client'
 import type { PeecCtx } from '../ctx'
 
 const VIS: VisibilityV2 = {
@@ -49,6 +51,7 @@ const TOPICS: TopicsPromptsV2 = {
   topicAnswers: [t('Pricing', 'ChatGPT', 10), t('Pricing', 'Gemini', 10), t('Support', 'ChatGPT', 8)],
   topicAnswersPrior: [t('Pricing', 'ChatGPT', 10)],
   prompts: [],
+  missingBrand: 'unmeasured',
 }
 
 const CTX: PeecCtx = { ...FIXTURE_PEEC_CTX, compare: 'previous_period' }
@@ -143,13 +146,58 @@ test('brands in the topic data but not in the brand table follow the ranked ones
   expect([...container.querySelectorAll('thead th')].slice(1).map((h) => h.textContent)).toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC', 'Alpha Co', 'Zeta Co'])
 })
 
-test('Show all brands lists a tracked brand with no cells, at 0.0%', async () => {
+test('Show all brands lists a tracked brand with no cells: a dash on Peec (not measured), 0.0% on Profound', async () => {
   search.qs = 'section=peec-ai&aeoMatrix=all'
   vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, brands: [...TOPICS.brands, 'Quiet Co'] })
-  const { container } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
-  expect([...container.querySelectorAll('thead th')].slice(1).map((h) => h.textContent)).toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC', 'Quiet Co'])
-  const quiet = [...container.querySelectorAll('tbody td[data-brand="Quiet Co"]')].map((td) => td.textContent)
-  expect(quiet).toEqual(['0.0%', '0.0%'])
+  const peec = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  expect([...peec.container.querySelectorAll('thead th')].slice(1).map((h) => h.textContent)).toEqual(['Acme Corp', 'Rival Inc', 'Beta LLC', 'Quiet Co'])
+  const quiet = (root: HTMLElement) => [...root.querySelectorAll('tbody td[data-brand="Quiet Co"]')].map((td) => td.textContent)
+  expect(quiet(peec.container)).toEqual(['–', '–'])
+  peec.unmount()
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, missingBrand: 'zero', brands: [...TOPICS.brands, 'Quiet Co'] })
+  const profound = render(<>{await TopicMatrixSection({ ctx: pick({ ...CTX, provider: 'profound' }) })}</>)
+  expect(quiet(profound.container)).toEqual(['0.0%', '0.0%'])
+})
+
+// Thomas, PR #588 round 2: built with the real Peec builder, the client has rows in the comparison window and none in the
+// selected one. Section 02 still names it the client, so it keeps its column, but it was not measured: a dash, not 0.0%
+// with "-22.0 pts vs previous period". Profound keeps its zero-fill (an asset it did not mention has no row).
+test('a Peec client with no rows in the selected window prints a dash in its column, with no change, in both modes', async () => {
+  const row = (promptId: string, brand: string, count: number, total: number) => ({
+    brand: { id: brand, name: brand }, prompt: { id: promptId }, model: { id: 'chatgpt-scraper' },
+    visibility: count / total, visibility_count: count, visibility_total: total,
+    share_of_voice: 0, sentiment: 0, sentiment_sum: 0, sentiment_count: 0, position: 0, position_sum: 0, position_count: 0,
+  }) as ApiBrandRow
+  const data = buildPeecTopicsPrompts({
+    prompts: [{ id: 'P1', messages: [{ content: 'best acme alternative' }], tags: [{ id: 'pricing' }] }],
+    tags: [{ id: 'pricing', name: 'Pricing' }],
+    rows: [row('P1', 'Rival Inc', 20, 50), row('P1', 'Beta LLC', 5, 50)],
+    rowsPrior: [row('P1', 'Acme Corp', 11, 50), row('P1', 'Rival Inc', 18, 50), row('P1', 'Beta LLC', 4, 50)],
+    yourBrand: 'Acme Corp',
+    brands: ['Acme Corp', 'Rival Inc', 'Beta LLC'],
+  })
+  expect(data.you).toBeNull()
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue(data)
+  vi.mocked(getVisibilityV2).mockResolvedValue({ ...VIS, brands: VIS.brands.filter((b) => b.name !== 'Acme Corp') })
+  const brandsView = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  const acme = [...brandsView.container.querySelectorAll('tbody td[data-brand="Acme Corp"]')]
+  expect(acme.map((td) => [td.textContent, td.getAttribute('title')])).toEqual([['–', null]])
+  expect(brandsView.container.innerHTML).not.toContain('-22.0 pts')
+  expect((brandsView.container.querySelector('tbody td[data-brand="Rival Inc"]') as HTMLElement).textContent).toBe('40.0%')
+  brandsView.unmount()
+
+  search.qs = 'section=peec-ai&aeoMatrix=platforms'
+  const platforms = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  expect([...platforms.container.querySelectorAll('tbody td[data-model]')].map((td) => td.textContent)).toEqual(['–'])
+  platforms.unmount()
+
+  // The same client on Profound reads 0.0%, with its change.
+  search.qs = 'section=peec-ai'
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...data, missingBrand: 'zero' })
+  const profound = render(<>{await TopicMatrixSection({ ctx: pick({ ...CTX, provider: 'profound' }) })}</>)
+  const acmeProfound = profound.container.querySelector('tbody td[data-brand="Acme Corp"]') as HTMLElement
+  expect(acmeProfound.textContent).toBe('0.0%')
+  expect(acmeProfound.getAttribute('title')).toContain('-22.0 pts')
 })
 
 test('the part wraps the async section in an error boundary around Suspense, passing plain ctx fields', () => {

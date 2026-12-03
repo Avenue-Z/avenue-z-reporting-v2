@@ -75,6 +75,9 @@ describe('buildProfoundTopicsPrompts', () => {
     const o = buildProfoundTopicsPrompts({ ...base, assets: [...assets, { name: 'Quiet Co', website: 'quiet.co', alternateDomains: [], isOwned: false }] })
     expect(o.brands).toEqual(['Avenue Z', 'iPullRank', 'Quiet Co'])
   })
+  it('marks an asset with no row as 0, not unmeasured: Profound omits an asset it did not mention', () => {
+    expect(out.missingBrand).toBe('zero')
+  })
   it('gives a prompt with runs but no you row zero mentions', () => {
     const p1 = out.prompts.find((p) => p.id === 'p1')!
     expect(p1.current.ChatGPT).toEqual({ mentions: 0, answers: 58, posSum: 0, posCount: 0 })

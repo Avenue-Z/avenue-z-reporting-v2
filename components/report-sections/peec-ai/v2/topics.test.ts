@@ -28,6 +28,7 @@ const data: TopicsPromptsV2 = {
   topicAnswers: [t('A', 'ChatGPT', 10), t('A', 'Gemini', 10), t('B', 'ChatGPT', 4), t('B', 'Gemini', 4), t('Z', 'ChatGPT', 0)],
   topicAnswersPrior: [t('A', 'ChatGPT', 10), t('A', 'Gemini', 10)],
   prompts: [],
+  missingBrand: 'unmeasured',
 }
 const at = (m: ReturnType<typeof topicMatrix>, topic: string, brand: string) => m.byBrand.get(topic)?.get(brand)
 
@@ -54,7 +55,7 @@ describe('topicMatrix', () => {
   it('divides a brand mentioned on one model by every selected model answer on the topic (the review probe)', () => {
     const probe: TopicsPromptsV2 = {
       you: 'You', brands: [], cells: [c('T', 'Solo', 'ChatGPT', 50, 100)], cellsPrior: [],
-      topicAnswers: [t('T', 'ChatGPT', 100), t('T', 'Gemini', 100)], topicAnswersPrior: [], prompts: [],
+      topicAnswers: [t('T', 'ChatGPT', 100), t('T', 'Gemini', 100)], topicAnswersPrior: [], prompts: [], missingBrand: 'unmeasured',
     }
     expect(at(topicMatrix(probe, null), 'T', 'Solo')?.value).toBe(25)
     expect(at(topicMatrix(probe, ['ChatGPT']), 'T', 'Solo')?.value).toBe(50)
@@ -76,7 +77,7 @@ describe('topicMatrix', () => {
       cellsPrior: [c('A', 'Renaissance', 'ChatGPT', 10, 70), c('B', 'Guardian', 'ChatGPT', 2, 20)],
       topicAnswers: [t('A', 'ChatGPT', 70)],
       topicAnswersPrior: [t('A', 'ChatGPT', 70), t('B', 'ChatGPT', 20)],
-      prompts: [],
+      prompts: [], missingBrand: 'unmeasured',
     }
     const m = topicMatrix(d, null)
     expect(at(m, 'A', 'Newcomer')?.value?.toFixed(1)).toBe('12.9')
@@ -95,16 +96,55 @@ describe('topicMatrix', () => {
     expect(at(m, 'C', 'Renaissance')?.value).toBe(0)
     expect(m.byModel.get('C')?.ChatGPT?.value).toBe(0)
   })
-  it('gives every tracked brand a cell, 0 on a topic with answers, though it has no cells (a third asset with no rows)', () => {
-    const m = topicMatrix({ ...data, brands: [...data.brands, 'Quiet Co'] }, null)
+  it('Profound: gives every tracked brand a cell, 0 on a topic with answers, though it has no cells (a third asset with no rows)', () => {
+    const m = topicMatrix({ ...data, missingBrand: 'zero', brands: [...data.brands, 'Quiet Co'] }, null)
     expect(at(m, 'A', 'Quiet Co')?.value).toBe(0)
     expect(at(m, 'B', 'Quiet Co')?.value).toBe(0)
     // Also when the model filter leaves a tracked brand with no cells.
     expect(at(topicMatrix(data, ['Gemini']), 'B', 'Other')?.value).toBe(0)
   })
-  it('always has a client column, even with no client cells', () => {
-    const m = topicMatrix({ ...data, cells: data.cells.filter((x) => x.brand !== 'Renaissance') }, null)
+  it('always has a client column, even with no client cells (Profound: 0)', () => {
+    const m = topicMatrix({ ...data, missingBrand: 'zero', cells: data.cells.filter((x) => x.brand !== 'Renaissance') }, null)
     expect(at(m, 'A', 'Renaissance')?.value).toBe(0)
+  })
+  // Thomas, PR #588 round 2: the client has rows in the comparison window and none in the selected one. Peec returns a
+  // row for every brand it measured, so no row anywhere in the window means not measured: a dash, never 0.0% and "-22.0 pts".
+  const priorOnly: TopicsPromptsV2 = {
+    you: 'Renaissance',
+    brands: ['Renaissance', 'Guardian', 'Quiet Co'],
+    cells: [c('A', 'Guardian', 'ChatGPT', 30, 50), c('B', 'Guardian', 'Gemini', 0, 20)],
+    cellsPrior: [c('A', 'Renaissance', 'ChatGPT', 11, 50), c('A', 'Guardian', 'ChatGPT', 25, 50)],
+    topicAnswers: [t('A', 'ChatGPT', 50), t('B', 'Gemini', 20)],
+    topicAnswersPrior: [t('A', 'ChatGPT', 50)],
+    prompts: [],
+    missingBrand: 'unmeasured',
+  }
+  it('Peec: a client with no cell anywhere in the selected window is a dash on every topic, with no change (not 0.0%, -22.0 pts)', () => {
+    const m = topicMatrix(priorOnly, null)
+    expect(m.topics).toEqual(['A', 'B'])
+    expect(at(m, 'A', 'Renaissance')).toEqual({ value: null, delta: null })
+    expect(at(m, 'B', 'Renaissance')).toEqual({ value: null, delta: null })
+    // Platforms: the same client per model.
+    expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: null, delta: null })
+    expect(m.byModel.get('B')?.Gemini).toEqual({ value: null, delta: null })
+    // A brand measured in the window keeps its figures: 0 on a topic it was not mentioned on.
+    expect(at(m, 'A', 'Guardian')).toEqual({ value: 60, delta: 10 })
+    expect(at(m, 'B', 'Guardian')?.value).toBe(0)
+  })
+  it('Peec: a roster brand with no row anywhere in the selected window is a dash on every topic', () => {
+    const m = topicMatrix(priorOnly, null)
+    expect(at(m, 'A', 'Quiet Co')).toEqual({ value: null, delta: null })
+    expect(at(m, 'B', 'Quiet Co')).toEqual({ value: null, delta: null })
+    // The column is still there.
+    expect(m.byBrand.get('A')?.has('Quiet Co')).toBe(true)
+  })
+  it('Profound: the same scenarios still read 0.0% (Profound omits an asset it did not mention)', () => {
+    const m = topicMatrix({ ...priorOnly, missingBrand: 'zero' }, null)
+    expect(at(m, 'A', 'Renaissance')).toEqual({ value: 0, delta: -22 })
+    expect(at(m, 'B', 'Renaissance')?.value).toBe(0)
+    expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: 0, delta: -22 })
+    expect(at(m, 'A', 'Quiet Co')?.value).toBe(0)
+    expect(at(m, 'B', 'Quiet Co')?.value).toBe(0)
   })
   it('drops topics with zero answers and sorts by client value desc, then name', () => {
     const m = topicMatrix(data, null)
@@ -153,7 +193,7 @@ describe('topicMatrix', () => {
       cellsPrior: [c('__proto__', 'constructor', 'ChatGPT', 1, 4)],
       topicAnswers: [t('__proto__', 'ChatGPT', 4)],
       topicAnswersPrior: [t('__proto__', 'ChatGPT', 4)],
-      prompts: [],
+      prompts: [], missingBrand: 'unmeasured',
     }
     const m = topicMatrix(d, null)
     expect(m.topics).toEqual(['__proto__'])

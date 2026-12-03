@@ -63,6 +63,7 @@ function diff(value: number | null, prior: number | null): number | null {
 /**
  * The section 04 matrix over the selected models. Every cell divides a brand's mentions by the topic's total answers
  * (`topicAnswers`), never by the answers on the brand's own cells, which a provider omits when the brand had no mention.
+ * A brand with no cell anywhere in the selected window follows `data.missingBrand`: a dash on Peec, 0 on Profound.
  * Rows are every topic with answers, sorted by the client's value (desc), then name. `you` defaults to the data's client.
  */
 export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, you: string | null = data.you): TopicMatrixData {
@@ -81,6 +82,10 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
   // prior. One with cells elsewhere but none on a topic was measured and not mentioned there: its prior is 0.
   const measuredPrior = new Set(data.cellsPrior.map((c) => c.brand))
   const priorOf = (value: number | null, brand: string) => (measuredPrior.has(brand) ? value : null)
+  // The selected window by the provider's rule: on Peec a brand with no cell anywhere in it was not measured (a dash, no
+  // change); on Profound, which omits an asset it did not mention, it reads 0.
+  const measured = new Set(data.cells.map((c) => c.brand))
+  const currentOf = (value: number | null, brand: string) => (data.missingBrand === 'zero' || measured.has(brand) ? value : null)
 
   const byBrand: TopicMatrixData['byBrand'] = new Map()
   const byModel: TopicMatrixData['byModel'] = new Map()
@@ -88,13 +93,13 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
     if (!(sum(answers) > 0)) continue
     const row = new Map<string, MatrixCell>()
     for (const brand of brands) {
-      const value = topicValue(cur, topic, brand)
+      const value = currentOf(topicValue(cur, topic, brand), brand)
       row.set(brand, { value, delta: diff(value, priorOf(topicValue(pri, topic, brand), brand)) })
     }
     byBrand.set(topic, row)
     const perModel: Partial<Record<AEOModel, MatrixCell>> = {}
     for (const model of modelsPresent) {
-      const value = modelValue(cur, topic, you, model)
+      const value = currentOf(modelValue(cur, topic, you, model), you)
       perModel[model] = { value, delta: diff(value, priorOf(modelValue(pri, topic, you, model), you)) }
     }
     byModel.set(topic, perModel)
