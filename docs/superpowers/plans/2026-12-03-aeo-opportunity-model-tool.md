@@ -1,26 +1,108 @@
-# AEO Opportunity Model Tool Planning Brief
+# AEO Opportunity Model Tool Build Plan
 
-The AEO Opportunity Model Tool will be a new staff tool under **Tools → New Business**, alongside AEO Outbound Snapshot. This brief records the integration for [draft PR #626](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/626) and the product decisions that will determine the build.
+**Asana task** AEO Opportunity Model Tool
 
-## Navigation and access
+**GitHub** [Draft PR #626](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/626)
 
-- Add a second entry to the New Business team in `TEAMS`, labeled **AEO Opportunity Model Tool**. The Tools index derives the team count from the registry, so it will show **2 tools**. The team sidebar renders both entries from the same registry. [Registry](../../../lib/constants.ts) · [Tools index](../../../app/tools/page.tsx) · [Team sidebar](../../../components/layout/sidebar.tsx)
-- Use `/tools/new-business/aeo-opportunity-model` as the proposed workspace URL. This static route would sit alongside Snapshot’s existing detail and settings routes. The New Business card currently opens Snapshot at `/tools/new-business`. The team sidebar opens tool links in a new browser tab. [Snapshot workspace](../../../app/tools/new-business/page.tsx) · [Tools layout](../../../app/tools/layout.tsx)
-- Call `requireStaff()` at the top of the workspace page, before loading data. Apply any tool-specific access rules from the brief to the page and to every server action or route that needs them. [Staff page guard](../../../lib/auth/page-access.ts) · [Protected-page test](../../../lib/auth/protected-pages.test.ts)
+Build a guided Avenue Z workspace for New Business to prepare a prospect-specific AEO opportunity estimate and explain it on a screenshare. The first release covers setup, evidence intake, three visibility-lift scenarios, LTV and CPC, and a results view that traces each result to its evidence and assumptions. The [v2 brief][brief-v2] sets the product scope. The [v1 brief][brief-v1] provides the original use cases and review history. The [model workbook][workbook] is the initial calculation reference, with the corrections and validation gates below.
 
-## Details needed for the build plan
+## 1. Staff workspace and user flow
 
-1. **Purpose and first release.** Who uses the tool, at what point in New Business, and what decision should it help them make? What must the first version do for the team to use it on a real opportunity?
-2. **Workflow and inputs.** Walk through one typical use from opening the tool to finishing. What does staff type, select, or upload? Which fields are required, which have defaults, and where does each prefilled value come from? If the tool starts from a prospect, project, or domain, how should it find and identify that record?
-3. **Model rules.** What does the model calculate or recommend? Supply any existing rules, formulas, weights, thresholds, assumptions, units, and date windows. If ranking or estimated lift is involved, specify the baseline and how to handle ties, missing data, and zero values. Mark any rules the team still needs to decide.
-4. **Results and follow-through.** What should staff see first, and what detail or source evidence should they be able to inspect? If the result needs edits, saved runs, exports, or prospect sharing, describe who does each action and where the result goes.
-5. **Access and acceptance.** Who can use the first release, and who signs off on it? Provide one example with known inputs and expected results. An anonymized example is fine. List any cases that must work on day one and anything deliberately deferred.
+- Add **AEO Opportunity Model Tool** after **AEO Outbound Snapshot** in the New Business entry in `TEAMS`. Use the proposed URL `/tools/new-business/aeo-opportunity-model`. The team card will count two tools and continue to open Snapshot at `/tools/new-business`. The new static path uses the existing team sidebar and takes precedence over Snapshot’s dynamic detail route. [Registry](../../../lib/constants.ts) · [Tools layout](../../../app/tools/layout.tsx) · [New Business sidebar](../../../components/layout/sidebar.tsx)
+- **Set up the opportunity.** Capture project name, brand, domain, market or country, evidence date, selected Low/Base/High scenario, and forecast horizon. Default to 12 months and use the workbook's Base-selected demo as the first reconciliation case. Confirm the supported horizons and their calculation rules in section 7.
+- **Add evidence.** Show Peec, Profound, and Ahrefs separately, with row counts, source period or date, market, and mapping status. Preview accepted records and identify missing, stale, unmatched, or rejected evidence before the user presents results.
+- **Enter assumptions.** Provide three visibility-lift fields in percentage points and one LTV and one CPC field per opportunity. Capture the source of each commercial input, whether prospect economics or an industry reference. Show fixed rates with attribution in Methodology.
+- **Review results.** Show the observed baseline and coverage, Low/Base/High side by side, and the selected scenario clearly. Show the modeled ramp, final visibility, incremental AI exposure, visits, customers, commercial value, equivalent search value, and prioritized topics where inputs support them. Keep evidence rows and calculation details expandable. Label the result as modeled value at stake under stated assumptions and place that explanation next to the estimates. Use the existing Snapshot as a quality reference and the reporting app's shared controls and charts where they fit.
+- **Explore during a screenshare.** Switching scenarios updates the highlighted KPIs, chart, and relevant details from the same model run. Use a focused results layout with source detail available on demand. Use an authenticated staff route and the standard `requireStaff()` check before reading data. Any additional New Business role gate must apply to the page and its server entry points. [Page access](../../../lib/auth/page-access.ts) · [Protected-page test](../../../lib/auth/protected-pages.test.ts)
 
-A working example or draft is enough to start. A spreadsheet, sample run, screenshots, a recording, or an existing report can show the workflow and expected result. The questions above can fill in what the example leaves open.
+The first-release proposal keeps an opportunity in the active session and supports screensharing from the staff UI. Persistence, collaboration, extra permission tiers, PDF, and prospect delivery are scope decisions. The brief calls for an internal experience with prospect-facing screenshares.
 
-## Build plan sequence
+## 2. Workbook inventory and data contract
 
-1. Turn the example and requirements into a screen flow, a spec for inputs and outputs, calculation rules, and acceptance criteria.
-2. Add the workspace and navigation on the feature branch. Use the shared Tools layout and the repo’s staff access checks.
-3. Implement the model and only the screens, data connections, persistence, and actions needed for the first release. Identify opportunities to reuse existing reporting helpers once the input and metric definitions are known.
-4. Verify both tools are reachable from New Business, Snapshot’s detail and settings routes still resolve, and each role sees the intended result. Use the worked example to verify the model and add cases for the relevant missing-data and error behavior. Register new Vitest paths or API routes as needed. Run changed-file lint and `make check` locally on the PR head. [Vitest configuration](../../../vitest.config.ts) · [API route inventory](../../../lib/auth/api-routes.test.ts) · [Local checks](../../../Makefile)
+Both document tabs and all ten worksheet tabs were reviewed, including nonempty cells, formulas, notes, comment threads, and the workbook’s two Summary charts. The workbook is preloaded with Renaissance demo evidence. Use prospect-specific evidence for production opportunities.
+
+| Worksheet | Reference range | Behavior to carry into the build |
+| --- | --- | --- |
+| README | [A1:C25][readme] | Guided setup, evidence intake, and review. Preserve the distinction between editable inputs, source evidence, and model output. |
+| Summary | [A4:F29][summary] | Selected scenario and full comparison. Baseline and coverage are shared across cases. The charts cover the visibility ramp and commercial value by scenario. Equivalent search value is a useful alternative when LTV is unavailable and CPC is validated. |
+| Inputs | [A3:E24][inputs] | Project fields in rows 4–10. Low/Base/High lift in B15:D15. Shared rates in B16:B19. One LTV and one CPC in B20:B21. |
+| Peec Snapshot | [A4:I104][peec] | One row per prompt. Prompt ID, topic, prompt text, visibility, and snapshot date feed the first-pass model. Preserve optional branded status, citation rate, competitor visibility, and notes when supplied. The snapshot is an observation at one point in time. |
+| Profound Demand | [A4:E5][profound] | Head term, estimated monthly demand, market or locale, latest complete data period, and notes. Demo has headers and guidance but zero data rows. Require a confirmed mapping from prompt to head term or topic. Treat demand as a directional topic estimate. |
+| Ahrefs Context | [A4:H104][ahrefs] | Fallback rows keyed by prompt ID. Preserve topic, proxy term, monthly volume, mapping status, locale or market, source method, and notes. Distinguish missing volume, a mapped value of zero, and a legacy volume with unknown locale. |
+| Model Data | [A4:T104][model] | Joins, source priority, demand group, allocation weights, and normalized monthly AI demand. The visible `H` column is the manual Profound mapping in the reference. The app needs one normalized demand input for all three scenarios. |
+| Monthly Model | [A4:W17][monthly] | Monthly demand and visibility ramp for each scenario, then exposure, visits, customers, and two separate value measures. Sum flows across the horizon and take final visibility from the last month. |
+| Topic View | [A4:F7][topics] | Topic prompt counts, mean visibility, base addressable demand, and directional Base opportunity. The workbook topic shortcut serves prioritization and uses a different calculation grain from Summary. |
+| Method & Sources | [A3:B19][method] | Explain coverage, fallback, deduplication, ramp, rates, and caveats. Use the v2 assumption definitions when the workbook notes still describe v1 editable rates. |
+
+Implement parsing against representative vendor exports before committing to upload or paste formats. The proposed minimum is a structured upload or paste path for the agreed columns, with an evidence preview and explicit mapping for unmatched head terms. Treat the supplied Google Sheet as the calculation reference and demo input for planning. A live Google Sheet connection or direct vendor intake requires a separate decision about the workflow.
+
+## 3. Model inputs and rates
+
+Represent percentages internally as fractions and label visibility-lift entry in percentage points. For example, a 20-point lift is 0.20 in the workbook and adds 20 points to the baseline. Validate the entered Low/Base/High sequence, the feasible visibility range, unique prompt IDs, numeric nonnegative monthly demand, compatible market and period, and finite nonnegative monetary inputs. Confirm the business rules for zero monetary inputs and competitor headroom before locking validation. Missing monetary inputs make only the dependent value estimate unavailable. Use one documented currency for both monetary inputs. Confirm whether launch requires currencies beyond the workbook's dollar fields.
+
+| Model-managed assumption | Value | Workbook source and interpretation |
+| --- | ---: | --- |
+| Annual AI demand growth | 47.50% | `Inputs!B16`. The cited Gartner number is a spending growth forecast. Its application to prompt demand is a modeling proxy. [Gartner forecast][gartner] |
+| Ahrefs-to-AI demand factor | 20% | `Inputs!B17`. Apply to Ahrefs fallback volume only. The brief attributes the factor to Similarweb's landscape research. Confirm the derivation before presenting it as a measured ratio. [Similarweb landscape][landscape] |
+| AI recommendation visit rate | 6.40% | `Inputs!B18`. Brief cites Profound and Similarweb downstream research. Confirm the calculation and denominator behind the chosen rate. [Profound study][mention] |
+| AI referral traffic conversion rate | 11.4% | `Inputs!B19`. Similarweb reports an ecommerce estimate for visits referred by ChatGPT. Document the population when applying it as a shared model assumption. [Similarweb ecommerce report][ecommerce] |
+
+Store these in one versioned configuration with source, rationale, and effective date. The three scenarios share the four rates, LTV, and CPC. Provide benchmark guidance for the commercial inputs with the references in the brief and workbook. [LTV reference][ltv] · [CPC reference][cpc]
+
+## 4. Calculation contract
+
+1. **Baseline and coverage.** Average valid observed Peec visibility across the prompt set, including observed zeros. Report positive-demand coverage on the workbook basis of prompts with positive raw demand divided by included prompts. Also show mapped-zero, unavailable, unmapped, and stale rows separately. An absent baseline or total lack of usable demand makes the corresponding opportunity result unavailable.
+2. **Map, choose, and allocate demand.** Join Ahrefs by prompt ID and Profound by approved head-term mapping. Use a valid Profound observation first, then a valid Ahrefs observation times 0.20. Count valid zero observations explicitly. Use one demand pool per approved group, with an equal share across the matching prompts. Treat unmatched or unresolved rows as missing. Define the key scope and conflict policy using market, period, source, and duplicate-term cases before freezing the parity fixture. The workbook uses the populated Profound term or Ahrefs term as its key and divides by its prompt count. `SUMIF` on an unmatched populated Profound term can produce a numeric zero and suppress the documented fallback. Require an actual matching observation before selecting Profound.
+3. **Apply the shared monthly demand curve and scenario visibility ramp.** Use month indices 1 through 12 to reconcile the demo. Starting monthly demand is the sum of allocated normalized demand. For month `m`, demand is `startingDemand × (1 + annualGrowth)^(m / 12)` for the 12-month reference. Modeled visibility is `min(1, baseline + lift × m / horizonMonths)`. The sheet uses the configurable horizon as the growth exponent denominator while still supplying twelve rows. If variable horizons ship, keep annual compounding tied to elapsed months and specify the month-count and summary rules before implementation.
+4. **Calculate additive outcomes.** Incremental exposure is `monthlyDemand × max(0, modeledVisibility − baseline)`. Visits equal exposure × recommendation visit rate. Customers equal visits × conversion rate. Commercial value equals customers × entered LTV. Equivalent search value equals visits × entered CPC. Keep full precision in computation and format only at presentation. Keep the two dollar measures separate and trace each to its input.
+5. **Prioritize topics.** Group the mapped prompt rows by topic and expose prompt count, average observed visibility, associated demand and coverage. The workbook applies the Base lift and average ramp fraction to starting Base monthly demand for a directional priority score. It does not apply the Summary’s monthly growth and period sum. Label the chosen topic measure with its period and scenario. Section 7 records the choice between preserving that directional view and calculating topic contributions that sum to the selected scenario total.
+
+## 5. Workbook corrections and reconciliation
+
+- **Shared references.** `Model Data!R5:S104` and Base/High monthly formulas reference blank `Inputs!C16:D21` cells after the assumptions were consolidated into column B. The displayed Base/High zeros are therefore unsuitable as expected results. Share B16:B21 equivalents across scenarios and retain B15:D15 as the three distinct lifts.
+- **Numeric monetary inputs.** `Inputs!B20:B21` contain instructional strings. Low monthly value cells in columns H/I return 26 errors including their totals, and `Summary!E20:F20` relays those errors. Replace the placeholder strings with typed numeric fixtures in a disposable validation copy. Enter helper text beside the app inputs. Leave missing estimates unavailable by dependency.
+- **Coverage and stale methodology.** The demo has 100 Peec prompts, 64 with positive Ahrefs volume, 10 mapped to zero and 26 unmapped. Twelve proxy rows retain legacy volumes with unknown locale. Profound is unpopulated, as are demo competitor-visibility, citation-rate, and branded-status data. The demo exercises the Ahrefs-only path. Use a second case containing real or explicitly synthetic Profound mappings, a mixed-source example, and separate cases with missing and confirmed zero observations. The legacy figures in Method & Sources belong to prior assumptions. Use v2 for the current methodology.
+- **Independent 12-month diagnostic.** Applying the shared rates and the workbook’s equal allocation to the current demo yields 31.1845% baseline, 64% positive-demand coverage, and 1,652 starting monthly demand. The Low exposure, visits, and customer results below reproduce the workbook to display precision. Base/High show the effect of correcting shared-rate references. Dollar results require numeric LTV and CPC. Use a corrected workbook copy and an approved representative prospect to sign off the final test fixtures. [Demo evidence][peec] · [Proxy mappings][ahrefs] · [Monthly formulas][monthly]
+
+| Case | Lift | Final visibility | Incremental exposure | Modeled visits | Modeled customers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 10 pp | 41.1845% | 1,412.71 | 90.41 | 10.31 |
+| Base | 20 pp | 51.1845% | 2,825.42 | 180.83 | 20.61 |
+| High | 30 pp | 61.1845% | 4,238.13 | 271.24 | 30.92 |
+
+## 6. Implementation and verification sequence
+
+1. Obtain representative export samples and accept the field contract and fallback behavior. Agree on forecast horizon, scenario guardrails, topic definition, and the benchmark wording. Build a corrected comparison workbook separately from the source and record accepted expected values for both cases.
+2. Implement a deterministic model in a feature module such as `lib/aeo-opportunity-model/`, with typed input, provenance, normalized evidence, per-scenario monthly results and diagnostics. Keep UI and data parsing outside the arithmetic. Compare existing Peec code with the approved export shape before reusing any adapter. [Existing Peec pull](../../../lib/aeo-outbound/pull.ts)
+3. Add the registry entry, guarded workspace route, and guided inputs and results in the same PR. Scope any required server endpoints to the feature and add each to the repo’s route inventory. Keep source access server-side if the intake choice needs credentials. [Route inventory](../../../lib/auth/api-routes.test.ts)
+4. Test source priority, joins, duplicate allocations, mixed sources, valid zeros, blanks, conflicting volume, missing money fields, decimal versus percentage-point entry, headroom, horizon, monthly reconciliation, and scenario switching. Verify observed data and model results are clearly distinguished. Exercise both tools from New Business, direct paths, Snapshot report and Settings paths, and signed-out, client, and allowed staff sessions.
+5. Confirm Vitest discovers added tests. Run changed-file lint and `make check` locally on the PR head, including type checks, tests, Server Component boundary checks, and production build. Run a staff walkthrough with the approved prospective-user example before the draft moves to review. [Vitest](../../../vitest.config.ts) · [Local checks](../../../Makefile)
+
+## 7. Decisions to close before implementation
+
+| Decision | Proposed starting point |
+| --- | --- |
+| Day-one evidence intake | Confirm actual Peec Instant Pitch, Profound and Ahrefs export samples, how staff expect to bring them in, and who owns prompt-to-head-term or proxy mapping. Confirm whether a Google Sheet is required at runtime. |
+| Model parity and scenarios | Reconcile the 12-month workflow first. Confirm the allowed horizons, missing and zero handling, freshness and market policy, and whether competitor headroom is guidance or a hard limit. Sign off corrected Renaissance inputs and one representative case. |
+| Results presentation | Confirm what leads the screenshare, how Topic View should relate to Summary, and the exact source notes for rates borrowed from other populations or derived as proxies. |
+| Pilot access and follow-through | Confirm first users, sign-off owner, and whether saving or resuming runs is required on day one. Scope collaboration, PDF, and prospect delivery against the first usable screenshare. |
+
+[brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
+[brief-v1]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.0
+[workbook]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit
+[readme]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=692983900&range=A1:C25
+[summary]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=835369201&range=A4:F29
+[inputs]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1837355990&range=A3:E24
+[peec]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=590553394&range=A4:I104
+[profound]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1376000034&range=A4:E5
+[ahrefs]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1755274572&range=A4:H104
+[model]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1750157817&range=A4:T104
+[monthly]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=352664151&range=A4:W17
+[topics]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1987444564&range=A4:F7
+[method]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=489900621&range=A3:B19
+[gartner]: https://www.gartner.com/en/newsroom/press-releases/2026-11-12-gartner-forecasts-artificial-intelligence-infrastructure-spending-to-represent-59-percent-of-total-global-artificial-intelligence-spending-in-2027
+[landscape]: https://www.similarweb.com/corp/the-2026-generative-ai-landscape/
+[mention]: https://www.tryprofound.com/blog/the-ai-mention-effect
+[ecommerce]: https://ir.similarweb.com/news-events/press-releases/detail/132/similarwebs-3rd-annual-global-ecommerce-report-growth-shifts-to-apps-and-ai
+[ltv]: https://firstpagesage.com/reports/average-customer-lifetime-value-ltv-clv-for-a-services-company-fc/
+[cpc]: https://www.wordstream.com/blog/2026-google-ads-benchmarks
