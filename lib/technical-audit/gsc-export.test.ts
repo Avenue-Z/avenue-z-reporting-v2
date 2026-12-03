@@ -106,6 +106,34 @@ describe('parseGscPageIndexing', () => {
     expect(r).toMatchObject({ ok: true, value: { notIndexed: 30, indexed: 40 } })
   })
 
+  it('refuses two rows for the latest day with different counts, whatever their order (Thomas, #617)', () => {
+    const chart = (a: [number, number], b: [number, number]): Aoa =>
+      [['Date', 'Not indexed', 'Indexed'], ['2026-11-25', 1, 2], ['2026-11-26', ...a], ['2026-11-26', ...b]]
+    const conflict = { ok: false, reason: "The export's Chart sheet has a row the page can't read." }
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Chart: chart([12, 34], [56, 78]) })))).toEqual(conflict)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Chart: chart([56, 78], [12, 34]) })))).toEqual(conflict)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Chart: chart([12, 34], [12, 34]) })))).toMatchObject({
+      ok: true, value: { notIndexed: 12, indexed: 34 },
+    })
+  })
+
+  it('accepts a conflicting duplicate of an earlier day: only the published day is checked', () => {
+    const chart: Aoa = [['Date', 'Not indexed', 'Indexed'], ['2026-11-25', 1, 2], ['2026-11-25', 3, 4], ['2026-11-26', 5, 6]]
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Chart: chart })))).toMatchObject({ ok: true, value: { notIndexed: 5, indexed: 6 } })
+  })
+
+  it('refuses an export whose Metadata does not say it covers All known pages (Paul, #617)', () => {
+    const unscoped = {
+      ok: false,
+      reason: "This Page indexing export doesn't say which pages it covers. Choose All known pages in Search Console and export again.",
+    }
+    const noSheet = indexingSheets()
+    delete noSheet.Metadata
+    expect(parseGscPageIndexing(workbook(noSheet))).toEqual(unscoped)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: [['Property', 'Value']] })))).toEqual(unscoped)
+    expect(parseGscPageIndexing(workbook(indexingSheets({ Metadata: [['Property', 'Value'], ['Sitemap', '']] })))).toEqual(unscoped)
+  })
+
   it('reads reasons from both issue sheets and tolerates a missing Non-critical sheet', () => {
     const both = parseGscPageIndexing(workbook(indexingSheets({
       'Non-critical issues': [['Reason', 'Source', 'Validation', 'Pages'], ['Indexed, though blocked by robots.txt', 'Website', 'N/A', 2]],
@@ -176,9 +204,21 @@ describe('parseGscCwv', () => {
     expect(parseGscCwv(indexing, 'mobile')).toEqual({ ok: false, reason: 'This is the Page indexing export; upload it in the Page indexing slot.' })
   })
 
-  it('refuses an export that does not name its device', () => {
-    expect(parseGscCwv(workbook(cwvSheets(null)), 'mobile')).toEqual({
-      ok: false, reason: "This Core Web Vitals export doesn't say which device it is for. Export it again from Search Console.",
+  it('refuses an export that does not name its device, or has no Metadata sheet', () => {
+    const noDevice = { ok: false, reason: "This Core Web Vitals export doesn't say which device it is for. Export it again from Search Console." }
+    expect(parseGscCwv(workbook(cwvSheets(null)), 'mobile')).toEqual(noDevice)
+    const noSheet = cwvSheets('Mobile')
+    delete noSheet.Metadata
+    expect(parseGscCwv(workbook(noSheet), 'mobile')).toEqual(noDevice)
+  })
+
+  it('refuses two rows for the latest day with different counts; identical rows are accepted', () => {
+    const chart = (b: number[]): Aoa => [['Date', 'Poor', 'Need improvement', 'Good'], [46356, 1, 2, 3], [46356, ...b]]
+    expect(parseGscCwv(workbook(cwvSheets('Mobile', { Chart: chart([1, 2, 4]) })), 'mobile')).toEqual({
+      ok: false, reason: "The export's Chart sheet has a row the page can't read.",
+    })
+    expect(parseGscCwv(workbook(cwvSheets('Mobile', { Chart: chart([1, 2, 3]) })), 'mobile')).toMatchObject({
+      ok: true, value: { poor: 1, ni: 2, good: 3 },
     })
   })
 

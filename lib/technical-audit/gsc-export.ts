@@ -45,7 +45,8 @@ const NOT_INDEXING = "This isn't a Search Console Page indexing export."
 const NOT_CWV = "This isn't a Search Console Core Web Vitals export."
 const NO_DEVICE = "This Core Web Vitals export doesn't say which device it is for. Export it again from Search Console."
 const FILTERED = 'This Page indexing export is filtered to a sitemap. Choose All known pages in Search Console and export again.'
-const BAD_CHART = "The export's Chart sheet has a row the page can't read."
+const UNSCOPED = "This Page indexing export doesn't say which pages it covers. Choose All known pages in Search Console and export again."
+const BAD_CHART ="The export's Chart sheet has a row the page can't read."
 const NO_CHART_ROW = "The export's Chart sheet has no day with counts."
 const BAD_ISSUES = "The export's issues table has a row the page can't read."
 const WRONG_SLOT: Record<Report, string> = {
@@ -151,19 +152,32 @@ function isoDate(v: Cell | undefined): string | null {
   return null
 }
 
-/** The latest dated row whose counts are all present. A blank day is skipped; any other unreadable cell refuses. */
+/**
+ * The latest dated row whose counts are all present. A blank day is skipped; any other unreadable cell refuses. Two
+ * rows for the latest day must agree, or the published counts would depend on row order (Thomas, #617); an identical
+ * repeat is accepted, and a conflict on an earlier day is not checked since it is never published.
+ */
 function latestChartRow<K extends string>(sheet: Sheet, cols: Record<K | 'date', number>, counts: K[]): Record<K, number> {
-  let best: { date: string; row: Record<K, number> } | null = null
+  let best: { date: string; cells: number[] } | null = null
+  let bestConflicts = false
   for (const row of sheet.slice(1)) {
     if (row.every((c) => blank(c))) continue
     const date = isoDate(row[cols.date])
-    if (!date) refuse(BAD_CHART)
+    if (!date) return refuse(BAD_CHART)
     const cells = counts.map((k) => row[cols[k]])
     if (cells.every((c) => blank(c))) continue
-    if (!cells.every(isCount)) refuse(BAD_CHART)
-    if (!best || date! > best.date) best = { date: date!, row: Object.fromEntries(counts.map((k, i) => [k, cells[i]])) as Record<K, number> }
+    if (!cells.every(isCount)) return refuse(BAD_CHART)
+    if (!best || date > best.date) {
+      best = { date, cells }
+      bestConflicts = false
+    } else if (date === best.date && cells.some((c, i) => c !== best!.cells[i])) {
+      bestConflicts = true
+    }
   }
-  return best ? best.row : refuse(NO_CHART_ROW)
+  if (!best) return refuse(NO_CHART_ROW)
+  if (bestConflicts) return refuse(BAD_CHART)
+  const { cells } = best
+  return Object.fromEntries(counts.map((k, i) => [k, cells[i]])) as Record<K, number>
 }
 
 /** Data rows of an issues table: name and count, plus severity when asked. Blank rows are skipped. */
@@ -195,8 +209,11 @@ export function parseGscPageIndexing(bytes: Uint8Array): Parsed<GscIndexingResul
     const kind = kindOf(book)
     if (kind === 'cwv_mobile' || kind === 'cwv_desktop') refuse(WRONG_SLOT[kind])
     if (kind !== 'page_indexing') refuse(NOT_INDEXING)
+    // Only Metadata says the counts are property-wide, and every real export carries it (Paul, #617): no Sitemap
+    // row is refused rather than assumed to be All known pages.
     const sitemap = metadata(book.sheets.get('Metadata')).get('sitemap')
-    if (sitemap !== undefined && sitemap.toLowerCase() !== 'all known pages') refuse(FILTERED)
+    if (!sitemap) refuse(UNSCOPED)
+    else if (sitemap.toLowerCase() !== 'all known pages') refuse(FILTERED)
 
     const chart = book.sheets.get('Chart')!
     const { indexed, notIndexed } = latestChartRow(chart, columns(chart, INDEXING_CHART)!, ['indexed', 'notIndexed'])
