@@ -29,6 +29,15 @@ function win(rows: UrlWindowRow[], o: Partial<UrlWindow> = {}): UrlWindow {
 
 describe('joinWindows', () => {
   // Thomas, #582: a 400-answer window against an incomplete 40-answer one showed "New" for the URLs it lacked.
+  // Thomas, #582 round 2: a 40-answer partial current window against a complete one still printed 50% vs 10%.
+  it('an incomplete current window gives dashes on every row too', () => {
+    const current = win([row('a', { answersUsing: 20 }), row('b')], { totalAnswers: 40, complete: false })
+    const prior = win([row('a', { answersUsing: 40 })], { totalAnswers: 400 })
+    const r = joinWindows('peec', current, prior)
+    expect(r.compared).toBe(true)
+    for (const x of r.rows) expect(x.prior).toEqual({ usedPct: null, citationRate: null })
+  })
+
   it('an incomplete comparison window gives dashes on every row, matched or not', () => {
     const current = win([row('a'), row('b'), row('c')], { totalAnswers: 400 })
     const prior = win([row('a', { answersUsing: 4 })], { totalAnswers: 40, complete: false })

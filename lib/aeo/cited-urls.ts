@@ -129,12 +129,12 @@ export function joinWindows(
       pageType: r.pageType,
       citations: r.citations,
       ...metrics(r, current.totalAnswers),
-      // No comparison values when the comparison window has no answers or is incomplete (a short stream, a
-      // truncated walk): a URL it lacks may still have been used, so it can't be called New, and a matched
-      // row's change would be against a partial sample.
+      // No comparison values when either window is incomplete (a short stream, a truncated walk) or the comparison
+      // window has no answers: a change would compare against, or come from, a partial sample, and a URL the
+      // comparison window lacks may still have been used, so it can't be called New.
       prior: !prior
         ? null
-        : prior.totalAnswers === 0 || !prior.complete
+        : prior.totalAnswers === 0 || !prior.complete || !current.complete
           ? { usedPct: null, citationRate: null }
           : p
             ? metrics(p, prior.totalAnswers)
