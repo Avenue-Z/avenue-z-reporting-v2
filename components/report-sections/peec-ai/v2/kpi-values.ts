@@ -25,16 +25,21 @@ function mean(xs: number[]): number | null {
   return xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 }
 
-/** Prior rank: 1 + the number of other brands whose prior visibility (visibility - visibilityDelta) is strictly higher. */
+/** Visibility (0-100) differences smaller than this are a tie. The prior is rebuilt as visibility - visibilityDelta,
+ *  which is not exact in floating point, so two brands level in the prior period can differ in the last bits
+ *  (PR #583 review, round 2). Real visibility steps are far larger: 1 answer in 10,000 is 0.01 points. */
+const RANK_TIE_EPSILON = 1e-6
+
+/** Prior rank: 1 + the number of other brands whose prior visibility (visibility - visibilityDelta) is higher, ties level. */
 export function priorRank(rankings: BrandRanking[], you: BrandRanking): number {
   const prior = (b: BrandRanking) => b.visibility - b.visibilityDelta
   const mine = prior(you)
-  return 1 + rankings.filter((b) => b !== you && prior(b) > mine).length
+  return 1 + rankings.filter((b) => b !== you && prior(b) - mine > RANK_TIE_EPSILON).length
 }
 
-/** Current rank by the same rule as priorRank: 1 + the number of other brands with strictly higher visibility, so a tie does not read as a move. */
+/** Current rank by the same rule as priorRank: 1 + the number of other brands with higher visibility, so a tie does not read as a move. */
 function currentRank(rankings: BrandRanking[], you: BrandRanking): number {
-  return 1 + rankings.filter((b) => b !== you && b.visibility > you.visibility).length
+  return 1 + rankings.filter((b) => b !== you && b.visibility - you.visibility > RANK_TIE_EPSILON).length
 }
 
 /** `noData`: the source answered but has nothing to show for this KPI, so the tile is 'unavailable' (hidden from clients). */
@@ -72,7 +77,9 @@ function aeoBody(id: KpiId, ctx: PeecCtx, you: BrandRanking): Body {
       // sentiment (Peec). A brand with no scored mention has sentiment 0 by construction, which would print as a
       // neutral 50: show no data instead, and no change when either period was unscored.
       if (you.sentimentScored === false) return { value: NO_VALUE, delta: null, footer: 'No sentiment scored in this period', noData: true }
-      const scored = ctx.data.brandRankings.filter((b) => b !== you && !('sentimentScored' in b && b.sentimentScored === false))
+      // Every row flagged as the client is left out (a brand name containing the client's, too), as the data's own
+      // competitorAverages does, not just the one row shown on the tile (PR #583 review, round 2).
+      const scored = ctx.data.brandRankings.filter((b) => !b.isYou && !('sentimentScored' in b && b.sentimentScored === false))
       const compAvg = mean(scored.map((b) => peecSentimentScore(b.sentiment)))
       return {
         value: String(Math.round(peecSentimentScore(you.sentiment))),

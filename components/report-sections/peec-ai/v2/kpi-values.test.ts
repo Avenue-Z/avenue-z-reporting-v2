@@ -173,6 +173,26 @@ describe('computeKpiTile', () => {
     expect(t.footer).toBe('0–100 score · Competitor avg 70')
   })
 
+  it('the sentiment competitor average leaves out every row flagged as the client (PR #583 round 2)', () => {
+    const rows = [
+      brand({ rank: 1, name: 'Acme', visibility: 40, sentiment: 0.2, isYou: true }),
+      brand({ rank: 2, name: 'Acme Labs', visibility: 30, sentiment: 1, isYou: true }),
+      brand({ rank: 3, name: 'Other', visibility: 20, sentiment: 0 }),
+    ]
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.footer).toBe('0–100 score · Competitor avg 50')
+  })
+
+  it('a prior tie rebuilt in floating point stays a tie (PR #583 round 2)', () => {
+    // You at 7/90 with no change; a rival that was also at 7/90 and fell to 3/90. Level before, so you did not move.
+    const you = brand({ rank: 1, name: 'You', visibility: (7 / 90) * 100, visibilityDelta: 0, isYou: true })
+    const rival = brand({ rank: 2, name: 'Rival', visibility: (3 / 90) * 100, visibilityDelta: (3 / 90 - 7 / 90) * 100 })
+    expect(rival.visibility - rival.visibilityDelta).not.toBe(you.visibility)
+    const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [you, rival] } as PeecOverview }))
+    expect(t.value).toBe('#1 of 2')
+    expect(t.delta).toBe(0)
+  })
+
   it('rank value and change use one rule: tied at 30 with the only other brand reads #1 of 2 and up 1 place', () => {
     const other = brand({ rank: 1, name: 'Other', visibility: 30, visibilityDelta: -10 })
     const you = brand({ rank: 2, name: 'You', visibility: 30, visibilityDelta: 0, isYou: true })
