@@ -1,8 +1,7 @@
 import { profoundPost } from './client'
 import { profoundRows, type ProfoundNamedRow } from './rows'
 
-// The parser lives in ./rows (it imports nothing from ./client); re-exported so existing imports keep working.
-export { profoundRows, type ProfoundNamedRow }
+export { profoundRows, type ProfoundNamedRow } from './rows'
 
 const PAGE_LIMIT = 10_000
 

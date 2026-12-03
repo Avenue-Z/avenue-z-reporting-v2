@@ -43,6 +43,7 @@ export async function VisibilityV2Section({
   return (
     <BrandTrendChart
       series={series}
+      clientName={v.you}
       competitorKeysByVisibility={series.filter((s) => !s.isYou).map((s) => s.key)}
       period={period}
       comparePeriod={comparePeriod}
