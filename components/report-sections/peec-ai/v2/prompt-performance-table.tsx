@@ -140,7 +140,7 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
                 group === c.id ? 'border-[#60FDFF] bg-white/[0.06] text-white' : 'border-white/[0.1] text-text-muted hover:text-white',
               )}
             >
-              {c.label} <span className="tabular-nums">{counts[c.id]}</span>
+              {c.label}<span className="tabular-nums">{` ${counts[c.id]}`}</span>
             </button>
           ))}
         </div>
