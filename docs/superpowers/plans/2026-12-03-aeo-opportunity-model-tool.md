@@ -45,9 +45,12 @@ Represent percentages internally as fractions and label visibility-lift entry in
 | Annual AI demand growth | 47.50% | `Inputs!B16`. The cited Gartner number is a spending growth forecast. Its application to prompt demand is a modeling proxy. [Gartner forecast][gartner] |
 | Ahrefs-to-AI demand factor | 20% | `Inputs!B17`. Original Base assumption carried into v2. Similarweb’s AI chatbot-to-search audience ratio is approximately 20% and provides a plausible rationale for the proxy. Apply it to Ahrefs fallback volume only. [Similarweb landscape][landscape] · [Report chart, p. 14][landscape-chart] |
 | AI recommendation visit rate | 6.40% | `Inputs!B18`. Likely matches Profound’s 6.39% observed seven-day ChatGPT visit rate rounded to 6.4%. Use the brief’s fixed value as a modeled visits input. [Profound study, Table 1][mention] |
-| AI referral traffic conversion rate | 11.4% | `Inputs!B19`. Similarweb reports an ecommerce estimate for visits referred by ChatGPT. Document the population when applying it as a shared model assumption. [Similarweb ecommerce report][ecommerce] |
+| AI referral traffic conversion rate | 11.4% | `Inputs!B19`. Similarweb’s public release reports an ecommerce estimate for visits referred by ChatGPT. Document the population when applying it as a shared model assumption. [Similarweb ecommerce release][ecommerce] |
 
-Store these in one versioned configuration with source, rationale, and effective date. The three scenarios share the four rates, LTV, and CPC. Provide benchmark guidance for the commercial inputs with the references in the brief and workbook. [LTV reference][ltv] · [CPC reference][cpc]
+Store these in one versioned configuration with source, rationale, and effective date. The three scenarios share the four rates, LTV, and CPC.
+
+- **LTV input basis.** The brief and workbook use customer lifetime revenue per converted customer for modeled commercial value. First Page Sage publishes a separate **Customer Lifetime Revenue** column alongside its margin-adjusted LTV column. Use the revenue column when that source is an appropriate industry benchmark and record the basis of the entered value. [V2 brief][brief-v2] · [Workbook inputs][inputs] · [First Page Sage benchmark][ltv]
+- **CPC input basis.** WordStream’s industry CPC values are medians in USD from US-based Google and Microsoft search ad campaigns running April 2025 through March 2026. Use a relevant industry value as an optional starting point for the user-entered equivalent search value per visit, and record the source and category. [WordStream benchmark and methodology][cpc]
 
 ### Provenance of the two proxy assumptions
 
