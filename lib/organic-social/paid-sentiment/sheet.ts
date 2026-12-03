@@ -4,7 +4,8 @@
 // comments never go into an error message or a log line: errors carry a status code only.
 import { GoogleAuth } from 'google-auth-library'
 import { cached } from '@/lib/cache'
-import { parsePaidTab, selectMonth } from './comments'
+import type { PaidLayout } from '@/lib/organic-social/social-listening/setting'
+import { listTabFor, parseListTab, parsePaidTab, selectMonth } from './comments'
 import type { PaidComment, PaidRow } from './types'
 
 export class PaidSheetError extends Error {
@@ -41,7 +42,7 @@ async function get(url: string, token: string, signal: AbortSignal): Promise<Res
   }
 }
 
-async function read(sheetId: string, month: string, timeZone: string, signal: AbortSignal) {
+async function read(sheetId: string, month: string, timeZone: string, signal: AbortSignal, layout: PaidLayout): Promise<{ comments: PaidComment[]; bad: number; tabsRead: string[]; firstAt: string | null; lastAt: string | null }> {
   let token: string | null | undefined
   try { token = await getAuth().getAccessToken() } catch (e) { throw e instanceof PaidSheetError ? e : new PaidSheetError('auth') }
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`
@@ -50,6 +51,17 @@ async function read(sheetId: string, month: string, timeZone: string, signal: Ab
   const body = (await t.json().catch(() => null)) as { sheets?: unknown } | null
   if (!isObj(body) || !Array.isArray(body.sheets)) throw new PaidSheetError('malformed')
   const titles = new Set(body.sheets.map((s) => (isObj(s) && isObj(s.properties) ? s.properties.title : undefined)).filter((x): x is string => typeof x === 'string'))
+  if (layout === 'monthly-list') {
+    const tab = listTabFor(titles, month)
+    if (!tab) throw new PaidSheetError('no-tabs')
+    const r = await get(`${base}/values/${encodeURIComponent(`'${tab}'!A1:A`)}?valueRenderOption=UNFORMATTED_VALUE`, String(token), signal)
+    if (!r.ok) throw new PaidSheetError(String(r.status))
+    const v = (await r.json().catch(() => null)) as { values?: unknown } | null
+    if (!isObj(v) || (v.values !== undefined && !Array.isArray(v.values))) throw new PaidSheetError('malformed')
+    const parsed = parseListTab((v.values as unknown[][] | undefined) ?? [], month)
+    if ('missing' in parsed) throw new PaidSheetError(`header:${parsed.missing}`)
+    return { comments: parsed.comments, bad: parsed.bad, tabsRead: [tab], firstAt: parsed.firstAt, lastAt: parsed.lastAt }
+  }
   const wanted = neighbours(month).filter((tab) => titles.has(tab))
   if (wanted.length === 0) throw new PaidSheetError('no-tabs')
   const rows: PaidRow[] = []
@@ -75,23 +87,24 @@ async function read(sheetId: string, month: string, timeZone: string, signal: Ab
 
 /** A month's comments (D5 to D7) from the month tab and its two neighbours, in tab order so the first row of a repeated id
  *  wins. One deadline covers the token, every request and every body. */
-export async function readPaidMonth(sheetId: string, month: string, timeZone: string, deadlineMs = SHEET_DEADLINE_MS): Promise<{ comments: PaidComment[]; bad: number; tabsRead: string[]; firstAt: string | null; lastAt: string | null }> {
+export async function readPaidMonth(sheetId: string, month: string, timeZone: string, deadlineMs = SHEET_DEADLINE_MS, layout: PaidLayout = 'engagement'): Promise<{ comments: PaidComment[]; bad: number; tabsRead: string[]; firstAt: string | null; lastAt: string | null }> {
   const ctrl = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => { ctrl.abort(); reject(new PaidSheetError('timeout')) }, deadlineMs)
   })
   try {
-    return await Promise.race([read(sheetId, month, timeZone, ctrl.signal), deadline])
+    return await Promise.race([read(sheetId, month, timeZone, ctrl.signal, layout), deadline])
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function coverageImpl(sheetId: string, month: string, timeZone: string): Promise<{ count: number; firstAt: string | null; lastAt: string | null }> {
-  const r = await readPaidMonth(sheetId, month, timeZone)
-  return { count: r.comments.length, firstAt: r.firstAt, lastAt: r.lastAt }
+async function coverageImpl(sheetId: string, month: string, timeZone: string, layout: PaidLayout = 'engagement'): Promise<{ count: number; firstAt: string | null; lastAt: string | null; tabs: string[] }> {
+  const r = await readPaidMonth(sheetId, month, timeZone, undefined, layout)
+  return { count: r.comments.length, firstAt: r.firstAt, lastAt: r.lastAt, tabs: r.tabsRead }
 }
 
 /** The staff coverage panel's read (spec 4): counts and times only, cached 5 minutes; a failure replays for 30 s. */
-export const readPaidCoverage = cached('google-sheets', 'paidCoverage', coverageImpl, { version: '1', ttlSeconds: 300, negativeTtlSeconds: 30 })
+// version 2: the layout is an argument (so it is in the key) and the tabs read are returned (spec D23).
+export const readPaidCoverage = cached('google-sheets', 'paidCoverage', coverageImpl, { version: '2', ttlSeconds: 300, negativeTtlSeconds: 30 })
