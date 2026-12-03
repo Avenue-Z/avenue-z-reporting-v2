@@ -2,6 +2,10 @@
 
 Status: draft for review, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
 
+This is the first phase of the whole Paid Media dashboard, designed in
+[`2026-12-03-paid-media-dashboard-product-design.md`](./2026-12-03-paid-media-dashboard-product-design.md) (the product
+spec, decisions P1 to P10). Where the two disagree, the product spec wins.
+
 The paid team builds its weekly and monthly paid media reports by hand: decks with an executive summary, a slide per
 channel, and a separate creative review. This spec replaces that work with Paid Media tabs in this app, built first for
 one client, ColourPop, and shown first to the Avenue Z team only. The full product brief covers nine tabs; this spec
@@ -187,6 +191,10 @@ pilot.
 
 New dbt marts in `marts`, all with `client_slug`, full history (no retention cap), partitioned by date:
 
+The pages read outcomes and shop totals through the source-neutral `mart_paid_outcomes_daily` and `mart_shop_daily`
+(product spec, section 8), built over the Triple Whale marts below, so a client on Shopify or platform outcomes needs no
+page change.
+
 | Mart | Grain | Holds |
 |---|---|---|
 | `mart_paid_channel_daily` | date × channel × account × campaign × ad set × ad × country | Spend, impressions, clicks, link clicks, landing page views, add to cart, checkouts, platform purchases, platform revenue, currency. One schema for every channel; a column a platform lacks is NULL, never 0. |
@@ -327,7 +335,7 @@ reason, as the offboarding connectors did.
 | 0 | Now, alongside the offboarding | Create the shared Avenue Z homes in 5.3 (Triple Whale partner account, Snap organization with its member user and Marketing API app), then send ColourPop the access requests (Triple Whale invite and shop id, Snapchat account sharing, AppLovin key; Meta and Google done 2026-12-03). Add ColourPop's Meta and Google account ids to its `clients` row. Create the public, unlisted Shopify app in the Partner Dashboard and decide its scopes (5.2). No code on the offboarding's critical path. |
 | 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the four marts; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). In parallel, not gating the pilot: the Shopify app's install flow, privacy webhooks and per-store token storage, then submit it for Shopify review (5.2). |
 | 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short; Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. Once Shopify approves the app: move Kind Patches to it and retire its custom app (5.2). |
-| 3 | When ColourPop restarts TikTok, or the next pilot needs it | TikTok connector; goals admin UI; LLM insight drafts via Glean; portal release behind the AI review layer. Then LinkedIn ecommerce, TikTok Shop and Blitz with their own pilot clients. |
+| 3 | Superseded by the product spec's phases (section 13 there) | TikTok Ads arrives with the TikTok Shop phase and fills ColourPop's TikTok tab when it restarts TikTok; then Blitz, LinkedIn and lead-gen, and the portal with the goals screen and LLM insight drafts. |
 
 ## 12. Open items
 
