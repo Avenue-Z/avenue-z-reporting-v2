@@ -12,7 +12,7 @@ Build a guided Avenue Z workspace for New Business to prepare a prospect-specifi
 - **Set up the opportunity.** Capture project name, brand, domain, market or country, evidence date, selected Low/Base/High scenario, and forecast horizon. Default to 12 months and use the workbook's Base-selected demo as the first reconciliation case. Confirm the supported horizons and their calculation rules in section 7.
 - **Add evidence.** Show Peec, Profound, and Ahrefs separately, with row counts, source period or date, market, and mapping status. Preview accepted records and identify missing, stale, unmatched, or rejected evidence before the user presents results.
 - **Enter assumptions.** Provide three visibility-lift fields in percentage points and one LTV and one CPC field per opportunity. Capture the source of each commercial input, whether prospect economics or an industry reference. Show fixed rates with attribution in Methodology.
-- **Review results.** Show the observed baseline and coverage, Low/Base/High side by side, and the selected scenario clearly. Show the modeled ramp, final visibility, incremental AI exposure, visits, customers, commercial value, equivalent search value, and prioritized topics where inputs support them. Keep evidence rows and calculation details expandable. Label the result as modeled value at stake under stated assumptions and place that explanation next to the estimates. Use the existing Snapshot as a quality reference and the reporting app's shared controls and charts where they fit.
+- **Review results.** Lead with modeled commercial value when the LTV input supports it. Use equivalent search value when conversion economics are unavailable and CPC is supported. Show the observed baseline and coverage, Low/Base/High side by side, and the selected scenario clearly. Show the modeled ramp, final visibility, incremental AI exposure, visits, customers, and prioritized topics where inputs support them. Keep evidence rows and calculation details expandable. Label the result as modeled value at stake under stated assumptions and place that explanation next to the estimates. Use the existing Snapshot as a quality reference and the reporting app's shared controls and charts where they fit. [Workbook sales interpretation][sales-interpretation]
 - **Explore during a screenshare.** Switching scenarios updates the highlighted KPIs, chart, and relevant details from the same model run. Use a focused results layout with source detail available on demand. Use an authenticated staff route and the standard `requireStaff()` check before reading data. Any additional New Business role gate must apply to the page and its server entry points. [Page access](../../../lib/auth/page-access.ts) · [Protected-page test](../../../lib/auth/protected-pages.test.ts)
 
 The approved pilot is for designated New Business staff. It keeps an opportunity in the active session and supports internal preparation and prospect-facing screenshares. Saved runs, collaboration, PDF exports, and prospect links are follow-up scope. Confirm the pilot participants and the access rule that grants them entry.
@@ -78,15 +78,23 @@ Store these in one versioned configuration with source, rationale, and effective
 4. Test source priority, joins, duplicate allocations, mixed sources, valid zeros, blanks, conflicting volume, missing money fields, decimal versus percentage-point entry, headroom, horizon, monthly reconciliation, and scenario switching. Verify observed data and model results are clearly distinguished. Exercise both tools from New Business, direct paths, Snapshot report and Settings paths, and signed-out, client, and allowed staff sessions.
 5. Confirm Vitest discovers added tests. Run changed-file lint and `make check` locally on the PR head, including type checks, tests, Server Component boundary checks, and production build. Run a staff walkthrough with the approved prospective-user example before the draft moves to review. [Vitest](../../../vitest.config.ts) · [Local checks](../../../Makefile)
 
-## 7. Decisions to close before implementation
+## 7. Confirmed requirements and open decisions
 
-The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md) record the approved intake and pilot scope and the items pending Tina’s review. Record further approvals there and apply them to the relevant sections of this plan.
+| Confirmed from the brief and workbook | Implication for the build |
+| --- | --- |
+| Visibility lift is the only assumption that varies across scenarios. LTV, CPC, and the four fixed rates are shared. [V2 brief][brief-v2] · [Workbook inputs][inputs] | Build three lift controls in percentage points, two commercial inputs, and a read-only methodology panel for the fixed rates. |
+| Peec provides the observed baseline. Use Profound demand first, Ahrefs as fallback, and allocate shared demand across matched prompts. [V2 brief][brief-v2] · [Workbook methodology][method] | Build one normalized evidence set for all three scenarios. Show missing, stale, and unmapped evidence separately from observed zero. |
+| The workbook leads with modeled commercial value and offers equivalent search value when conversion economics are unavailable. [Workbook sales interpretation][sales-interpretation] | Use that headline order. Keep supported non-monetary outcomes visible when an input needed for a value estimate is missing. |
+| The workbook has a 12-month monthly model and a Base-only directional Topic View. [Monthly model][monthly] · [Topic View][topics] | Use 12 months for the first reconciliation case and Base-only as the topic parity reference. Any additional horizon or change to the topic calculation is a distinct product decision. |
 
-| Decision | Proposed starting point |
+The [decision log](../../official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md) records the approved intake and pilot scope. The [Decisions for Approval Google Doc][tina-decisions] contains the four items pending Tina’s review. Record further approvals in the log and apply them to the relevant sections of this plan.
+
+| Open item | What still needs to be settled |
 | --- | --- |
 | Export details and mapping | Collect representative Peec Instant Pitch, Profound, and Ahrefs exports to confirm accepted formats and fields. Identify who resolves unmatched prompt-to-head-term or proxy mappings. |
-| Model parity and scenarios | Reconcile the 12-month workflow first. Confirm the allowed horizons, missing and zero handling, freshness and market policy, and whether competitor headroom is guidance or a hard limit. Sign off corrected Renaissance inputs and one representative case. |
-| Results presentation | Confirm what leads the screenshare, how Topic View should relate to Summary, and the exact source notes for rates borrowed from other populations or derived as proxies. |
+| Scenario and evidence guardrails | Confirm whether the pilot needs horizons beyond 12 months or currencies beyond USD, whether exceeding competitor visibility warns or blocks, and whether a maximum evidence age or minimum coverage should block presentation. |
+| Methodology wording | Confirm the language staff can use to describe the fixed rates to prospects and document the derivations for 20% and 6.40%. |
+| Topic ranking | Decide whether to preserve the workbook’s Base-only directional view or calculate topic contributions for the selected scenario. |
 | Pilot participants and sign-off | Confirm the pilot participants, sign-off owner, and who supplies numeric Renaissance demo inputs and a second worked case with Profound data. |
 
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
@@ -94,6 +102,7 @@ The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-
 [workbook]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit
 [readme]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=692983900&range=A1:C25
 [summary]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=835369201&range=A4:F29
+[sales-interpretation]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=835369201&range=A25:B29
 [inputs]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1837355990&range=A3:E24
 [peec]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=590553394&range=A4:I104
 [profound]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1376000034&range=A4:E5
@@ -108,3 +117,4 @@ The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-
 [ecommerce]: https://ir.similarweb.com/news-events/press-releases/detail/132/similarwebs-3rd-annual-global-ecommerce-report-growth-shifts-to-apps-and-ai
 [ltv]: https://firstpagesage.com/reports/average-customer-lifetime-value-ltv-clv-for-a-services-company-fc/
 [cpc]: https://www.wordstream.com/blog/2026-google-ads-benchmarks
+[tina-decisions]: https://docs.google.com/document/d/1TEhJCLzfuU5xTqxSLt85SIiwVUQS3Ayl-wJS2_Uga5k/edit
