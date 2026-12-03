@@ -403,7 +403,8 @@ describe('getPeecModelsV2: a capped domains pull (Thomas, PR #589, comment 47871
     })
     const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
     const chat = res.models.find((m) => m.model === 'ChatGPT')!
-    expect(chat.usedAsSource.you).toBeCloseTo(30)
+    // The client's row was read, but a subdomain row of it may not have been (round 3, below): unknown too.
+    expect(chat.usedAsSource.you).toBeNull()
     expect(chat.usedAsSource.competitorAvg).toBeNull()
     // Visibility and share of voice do not read the domains pull, so their averages stand.
     expect(chat.visibility.competitorAvg).toBeCloseTo((30 + 10) / 2)
@@ -426,6 +427,79 @@ describe('getPeecModelsV2: a capped domains pull (Thomas, PR #589, comment 47871
     expect(chat.usedAsSource.youPrior).toBeNull()
     // The current window was read whole, so its average stands (Guardian 10.0; Unum has no domains).
     expect(chat.usedAsSource.competitorAvg).toBeCloseTo(10)
+    warn.mockRestore()
+  }, 30_000)
+})
+
+// Thomas, PR #589 round 3: a brand can be only partly present in a capped domains pull. Its matching rows are every row on
+// one of its tracked domains OR A SUBDOMAIN of one, so no rule over the tracked domains can tell a whole brand from a part
+// of one: Renaissance itself tracks `tenncare.renaissancebenefits.com`, a subdomain of its other domain. A capped window
+// therefore measures no brand's Used as a source, and makes no chat_id call.
+describe('buildPeecModels: a brand partly present in a capped domains pull (Thomas, PR #589, round 3)', () => {
+  const byModel = (o: ReturnType<typeof buildPeecModels>) => Object.fromEntries(o.models.map((m) => [m.model, m]))
+  const twoDomain = [{ ...roster[0], domains: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }, roster[1], roster[2]]
+  // The whole window: both domains, 500 distinct answers of 1,000 (50%).
+  const whole = [drow('renaissancebenefits.com', CH, 400, 1000), drow('tenncare.renaissancebenefits.com', CH, 200, 1000), drow('guardianlife.com', CH, 100, 1000)]
+  const wholeDistinct = new Map([['Renaissance', new Map<AEOModel, number>([['ChatGPT', 500]])]])
+  // What a capped pull read: one of the two domains (300 of 1,000, 30%); the other may sit past the cut.
+  const partial = [drow('renaissancebenefits.com', CH, 300, 1000), drow('guardianlife.com', CH, 100, 1000)]
+
+  it('a capped current window that reached one of two domains gives no value and so no change, not 30% against 50%', () => {
+    const by = byModel(buildPeecModels({
+      roster: twoDomain, brandRows, brandRowsPrior, domainRows: partial, domainRowsPrior: whole,
+      distinctPrior: wholeDistinct, domainsCapped: true, yourBrand: 'Renaissance',
+    }))
+    expect(by.ChatGPT.usedAsSource.you).toBeNull()
+    expect(by.ChatGPT.usedAsSource.youPrior).toBeCloseTo(50)
+    expect(by.ChatGPT.usedAsSource.competitorAvg).toBeNull()
+  })
+
+  it('a capped comparison window that reached one of two domains gives no prior', () => {
+    const by = byModel(buildPeecModels({
+      roster: twoDomain, brandRows, brandRowsPrior, domainRows: whole, domainRowsPrior: partial,
+      distinct: wholeDistinct, domainsCappedPrior: true, yourBrand: 'Renaissance',
+    }))
+    expect(by.ChatGPT.usedAsSource.you).toBeCloseTo(50)
+    expect(by.ChatGPT.usedAsSource.youPrior).toBeNull()
+  })
+
+  it('a brand with one tracked domain is unknown too: a subdomain row of it may sit past the cut', () => {
+    // `roster` tracks renaissancebenefits.com alone; tenncare.renaissancebenefits.com rows match it and may be unread.
+    const by = byModel(buildPeecModels({
+      roster, brandRows, brandRowsPrior, domainRows: partial, domainRowsPrior, domainsCapped: true, yourBrand: 'Renaissance',
+    }))
+    expect(by.ChatGPT.usedAsSource.you).toBeNull()
+    // Read whole, the same rows measure it.
+    const whole1 = byModel(buildPeecModels({ roster, brandRows, brandRowsPrior, domainRows: partial, domainRowsPrior, yourBrand: 'Renaissance' }))
+    expect(whole1.ChatGPT.usedAsSource.you).toBeCloseTo(30)
+  })
+})
+
+describe('getPeecModelsV2: the chat_id decision under a capped domains pull (Thomas, PR #589, round 3)', () => {
+  const post = vi.mocked(peecPost)
+  beforeEach(() => {
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue([{ ...roster[0], domains: ['renaissancebenefits.com', 'tenncare.renaissancebenefits.com'] }, roster[1], roster[2]])
+  })
+
+  it('makes no chat_id call for a capped window, even when every tracked domain was reached', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Five full pages; the first opens with both client domains, so the rows read alone would call it multi-row.
+    const page = (offset: number) => Array.from({ length: 10_000 }, (_, i) =>
+      offset === 0 && i === 0 ? drow('renaissancebenefits.com', CH, 300, 1000)
+        : offset === 0 && i === 1 ? drow('tenncare.renaissancebenefits.com', CH, 200, 1000)
+          : drow(`f${offset + i}.example`, CH, 1, 1000))
+    post.mockImplementation(async (path, b) => {
+      const body = b as { dimensions?: string[]; offset?: number }
+      if (body.dimensions?.includes('chat_id')) return { data: [{ domain: 'renaissancebenefits.com', chat: { id: 'c1' }, model_channel: { id: CH } }] } as never
+      if (path === '/reports/brands') return { data: brandRows } as never
+      return { data: page(body.offset ?? 0) } as never
+    })
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(post.mock.calls.filter(([, b]) => (b as { dimensions?: string[] }).dimensions?.includes('chat_id'))).toHaveLength(0)
+    const chat = res.models.find((m) => m.model === 'ChatGPT')!
+    expect(chat.usedAsSource.you).toBeNull()
+    expect(chat.usedAsSource.youPrior).toBeNull()
     warn.mockRestore()
   }, 30_000)
 })

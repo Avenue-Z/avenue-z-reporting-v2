@@ -8,7 +8,6 @@ import { mean } from '@/lib/aeo/v2/mean'
 import { resolveYou } from '@/lib/aeo/v2/you'
 import type { CompareMode, ModelMetricV2, ModelStatV2, ModelsV2 } from '@/lib/aeo/v2/types'
 import {
-  brandDomainRows,
   distinctAnswersByBrandModel,
   multiRowBrands,
   usedAsSourceByBrand,
@@ -90,8 +89,9 @@ function bucketShareRows(rows: readonly ApiDomainRow[]): Map<AEOModel, DomainSha
 }
 
 /**
- * Used as a source % per brand name for one window, model by model. When the window's domains pull hit its cap, a brand
- * with no row on that model in what was read may sit past the cut: unknown (null), never a fabricated 0, as section 02.
+ * Used as a source % per brand name for one window, model by model. When the window's domains pull hit its cap, every
+ * brand is unknown (an empty map, so null), never a partial figure: a brand's rows are its tracked domains and any
+ * subdomain of one, so some of them may sit past the cut even when every tracked domain was read (Thomas, PR #589).
  */
 function usedByModel(
   roster: readonly PeecRosterBrand[],
@@ -100,6 +100,7 @@ function usedByModel(
   domainsCapped: boolean,
 ): Map<AEOModel, Map<string, number | null>> {
   const out = new Map<AEOModel, Map<string, number | null>>()
+  if (domainsCapped) return out
   for (const [model, rows] of bucketShareRows(domainRows)) {
     const perBrand = new Map<string, number>()
     if (distinct) {
@@ -108,9 +109,7 @@ function usedByModel(
         if (n !== undefined) perBrand.set(brand, n)
       }
     }
-    const used = usedAsSourceByBrand(roster, rows, distinct ? perBrand : undefined)
-    if (domainsCapped) for (const b of roster) if (brandDomainRows(b.domains, rows).length === 0) used.set(b.name, null)
-    out.set(model, used)
+    out.set(model, usedAsSourceByBrand(roster, rows, distinct ? perBrand : undefined))
   }
   return out
 }
@@ -125,7 +124,7 @@ export function buildPeecModels(input: {
   distinctPrior?: DistinctMap
   /** The current window's chat_id pull hit its cap: every multi-domain brand is null, so the competitor mean is unknown. */
   distinctCapped?: boolean
-  /** A window's domains pull hit its cap: a brand with no row read is unknown, and the current window's mean is a dash. */
+  /** A window's domains pull hit its cap: every brand's Used as a source in that window is unknown, so is the mean. */
   domainsCapped?: boolean
   domainsCappedPrior?: boolean
   yourBrand: string
@@ -173,8 +172,8 @@ export function buildPeecModels(input: {
       usedAsSource: metric(
         usedNow?.get(you) ?? null,
         usedPrior.get(model)?.get(you) ?? null,
-        // A capped pull leaves brands unknown (every multi-domain brand for chat_id, any brand past the cut for domains); a
-        // mean without them could put the client far above a field it trails, so the average is a dash instead.
+        // A capped pull leaves brands unknown (every multi-row brand for chat_id, every brand for domains); a mean
+        // without them could put the client far above a field it trails, so the average is a dash instead.
         input.distinctCapped || input.domainsCapped ? [] : competitorRoster.map((n) => usedNow?.get(n) ?? null),
       ),
     })
@@ -221,8 +220,9 @@ async function windowData(
   const brandRows = brandsRes.data ?? []
   if (brandRows.length >= BRAND_LIMIT) console.warn(`[peec] model x brand rows hit ${BRAND_LIMIT} for ${clientSlug}`)
   // A brand with several matching domains on a model needs a per-answer count; one call per window covers every model.
+  // A capped pull measures no brand (usedByModel), and its rows cannot say which brands have several, so it makes none.
   const byBrand = new Map<string, Set<string>>()
-  for (const modelRows of bucketShareRows(rows).values()) {
+  for (const modelRows of domains.capped ? [] : bucketShareRows(rows).values()) {
     for (const m of multiRowBrands(roster, modelRows)) {
       const set = byBrand.get(m.name) ?? new Set<string>()
       m.domains.forEach((d) => set.add(d))
@@ -277,7 +277,7 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
 }
 
 export const getPeecModelsV2 = cached('peec', 'getModelsV2', getPeecModelsV2Impl, {
-  version: 'v3',
+  version: 'v4',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
