@@ -146,6 +146,49 @@ describe('topicMatrix', () => {
     expect(at(m, 'A', 'Quiet Co')?.value).toBe(0)
     expect(at(m, 'B', 'Quiet Co')?.value).toBe(0)
   })
+  // Thomas, PR #588 round 3: measurement follows the model scope. The client was measured on Gemini only in the selected
+  // window and at 20% on ChatGPT in the comparison window; filtered to ChatGPT it has no current cell in scope.
+  const geminiOnly: TopicsPromptsV2 = {
+    you: 'Renaissance',
+    brands: ['Renaissance', 'Guardian'],
+    cells: [c('A', 'Renaissance', 'Gemini', 5, 10), c('A', 'Guardian', 'ChatGPT', 3, 10), c('A', 'Guardian', 'Gemini', 2, 10)],
+    cellsPrior: [c('A', 'Renaissance', 'ChatGPT', 2, 10), c('A', 'Guardian', 'ChatGPT', 1, 10)],
+    topicAnswers: [t('A', 'ChatGPT', 10), t('A', 'Gemini', 10)],
+    topicAnswersPrior: [t('A', 'ChatGPT', 10)],
+    prompts: [],
+    missingBrand: 'unmeasured',
+  }
+  it('Peec, brand view: a brand with cells only on unselected models is a dash with no change (not 0.0%, -20 pts)', () => {
+    const m = topicMatrix(geminiOnly, ['ChatGPT'])
+    expect(at(m, 'A', 'Renaissance')).toEqual({ value: null, delta: null })
+    // A brand measured on the selected model keeps its figures and change.
+    expect(at(m, 'A', 'Guardian')).toEqual({ value: 30, delta: 20 })
+    // Unfiltered, the client is measured (on Gemini) and its ChatGPT prior is in scope.
+    expect(at(topicMatrix(geminiOnly, null), 'A', 'Renaissance')).toEqual({ value: 25, delta: 5 })
+  })
+  it('Peec, Platforms: each model cell is measured on its own model', () => {
+    expect(topicMatrix(geminiOnly, ['ChatGPT']).byModel.get('A')?.ChatGPT).toEqual({ value: null, delta: null })
+    const all = topicMatrix(geminiOnly, null)
+    // No current ChatGPT cell: a dash, though the client has a Gemini cell in the window.
+    expect(all.byModel.get('A')?.ChatGPT).toEqual({ value: null, delta: null })
+    expect(all.byModel.get('A')?.Gemini).toEqual({ value: 50, delta: null })
+  })
+  it('Peec: a prior measured only on an unselected model is no prior, so there is no change', () => {
+    const d: TopicsPromptsV2 = {
+      ...geminiOnly,
+      cells: [c('A', 'Renaissance', 'ChatGPT', 4, 10)],
+      cellsPrior: [c('A', 'Renaissance', 'Gemini', 2, 10)],
+      topicAnswersPrior: [t('A', 'ChatGPT', 10), t('A', 'Gemini', 10)],
+    }
+    const m = topicMatrix(d, ['ChatGPT'])
+    expect(at(m, 'A', 'Renaissance')).toEqual({ value: 40, delta: null })
+    expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: 40, delta: null })
+  })
+  it('Profound: the same filter still zero-fills, with its change', () => {
+    const m = topicMatrix({ ...geminiOnly, missingBrand: 'zero' }, ['ChatGPT'])
+    expect(at(m, 'A', 'Renaissance')).toEqual({ value: 0, delta: -20 })
+    expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: 0, delta: -20 })
+  })
   it('drops topics with zero answers and sorts by client value desc, then name', () => {
     const m = topicMatrix(data, null)
     expect(m.topics).toEqual(['B', 'A'])
@@ -167,10 +210,11 @@ describe('topicMatrix', () => {
     expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: 20, delta: 10 })
   })
   it('Platforms: 0 when the topic x model has answers and the client no cell; null when it has no answers', () => {
+    // The client is measured on Gemini (topic C), so no Gemini cell on B means not mentioned there (round 3: per model).
     const d: TopicsPromptsV2 = {
       ...data,
-      cells: [c('A', 'Renaissance', 'ChatGPT', 2, 10), c('B', 'Guardian', 'Gemini', 1, 4)],
-      topicAnswers: [t('A', 'ChatGPT', 10), t('B', 'Gemini', 4)],
+      cells: [c('A', 'Renaissance', 'ChatGPT', 2, 10), c('B', 'Guardian', 'Gemini', 1, 4), c('C', 'Renaissance', 'Gemini', 1, 5)],
+      topicAnswers: [t('A', 'ChatGPT', 10), t('B', 'Gemini', 4), t('C', 'Gemini', 5)],
     }
     const m = topicMatrix(d, null)
     expect(m.byModel.get('B')?.Gemini).toEqual({ value: 0, delta: null })

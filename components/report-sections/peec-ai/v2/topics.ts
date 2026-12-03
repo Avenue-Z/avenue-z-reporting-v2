@@ -56,6 +56,17 @@ const topicValue = (w: Window, topic: string, brand: string) => share(sum(w.ment
 const modelValue = (w: Window, topic: string, brand: string, model: AEOModel) =>
   share(w.mentions.get(topic)?.get(brand)?.get(model) ?? 0, w.answers.get(topic)?.get(model) ?? 0)
 
+/** Brand -> every model it has a cell on, anywhere in the window (any topic). */
+function measuredModels(cells: TopicCell[]): Map<string, Set<AEOModel>> {
+  const out = new Map<string, Set<AEOModel>>()
+  for (const c of cells) getOrSet(out, c.brand, () => new Set<AEOModel>()).add(c.model)
+  return out
+}
+
+/** Whether the brand has a cell on at least one model in scope (null = every model). */
+const measuredIn = (byBrand: Map<string, Set<AEOModel>>, brand: string, scope: AEOModel[] | null) =>
+  Array.from(byBrand.get(brand) ?? []).some((m) => selected(m, scope))
+
 function diff(value: number | null, prior: number | null): number | null {
   return value != null && prior != null ? value - prior : null
 }
@@ -63,7 +74,8 @@ function diff(value: number | null, prior: number | null): number | null {
 /**
  * The section 04 matrix over the selected models. Every cell divides a brand's mentions by the topic's total answers
  * (`topicAnswers`), never by the answers on the brand's own cells, which a provider omits when the brand had no mention.
- * A brand with no cell anywhere in the selected window follows `data.missingBrand`: a dash on Peec, 0 on Profound.
+ * A brand with no cell in scope (the selected models; a Platforms cell's own model) follows `data.missingBrand`: a dash on
+ * Peec, 0 on Profound. On Peec a change also needs the brand measured in scope in the comparison window.
  * Rows are every topic with answers, sorted by the client's value (desc), then name. `you` defaults to the data's client.
  */
 export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, you: string | null = data.you): TopicMatrixData {
@@ -78,14 +90,19 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
   const brands = new Set<string>([you, ...data.brands])
   for (const c of data.cells) if (selected(c.model, models)) brands.add(c.brand)
 
-  // A brand with no cell anywhere in the comparison window was not measured then (the brand table's dash), so it has no
-  // prior. One with cells elsewhere but none on a topic was measured and not mentioned there: its prior is 0.
-  const measuredPrior = new Set(data.cellsPrior.map((c) => c.brand))
-  const priorOf = (value: number | null, brand: string) => (measuredPrior.has(brand) ? value : null)
-  // The selected window by the provider's rule: on Peec a brand with no cell anywhere in it was not measured (a dash, no
+  // Measurement is per brand and model, judged in a scope: the selected models for the brand view, the cell's own model
+  // for Platforms. One with cells in scope but none on a topic was measured and not mentioned there: 0.
+  const measured = measuredModels(data.cells)
+  const measuredPrior = measuredModels(data.cellsPrior)
+  const peec = data.missingBrand === 'unmeasured'
+  // The comparison window: a brand with no cell in scope (on Profound, on any model, as before) was not measured then
+  // (the brand table's dash), so it has no prior.
+  const priorOf = (value: number | null, brand: string, scope: AEOModel[] | null) =>
+    (measuredIn(measuredPrior, brand, peec ? scope : null) ? value : null)
+  // The selected window by the provider's rule: on Peec a brand with no cell in scope was not measured (a dash, no
   // change); on Profound, which omits an asset it did not mention, it reads 0.
-  const measured = new Set(data.cells.map((c) => c.brand))
-  const currentOf = (value: number | null, brand: string) => (data.missingBrand === 'zero' || measured.has(brand) ? value : null)
+  const currentOf = (value: number | null, brand: string, scope: AEOModel[] | null) =>
+    (!peec || measuredIn(measured, brand, scope) ? value : null)
 
   const byBrand: TopicMatrixData['byBrand'] = new Map()
   const byModel: TopicMatrixData['byModel'] = new Map()
@@ -93,14 +110,14 @@ export function topicMatrix(data: TopicsPromptsV2, models: AEOModel[] | null, yo
     if (!(sum(answers) > 0)) continue
     const row = new Map<string, MatrixCell>()
     for (const brand of brands) {
-      const value = currentOf(topicValue(cur, topic, brand), brand)
-      row.set(brand, { value, delta: diff(value, priorOf(topicValue(pri, topic, brand), brand)) })
+      const value = currentOf(topicValue(cur, topic, brand), brand, models)
+      row.set(brand, { value, delta: diff(value, priorOf(topicValue(pri, topic, brand), brand, models)) })
     }
     byBrand.set(topic, row)
     const perModel: Partial<Record<AEOModel, MatrixCell>> = {}
     for (const model of modelsPresent) {
-      const value = currentOf(modelValue(cur, topic, you, model), you)
-      perModel[model] = { value, delta: diff(value, priorOf(modelValue(pri, topic, you, model), you)) }
+      const value = currentOf(modelValue(cur, topic, you, model), you, [model])
+      perModel[model] = { value, delta: diff(value, priorOf(modelValue(pri, topic, you, model), you, [model])) }
     }
     byModel.set(topic, perModel)
   }
