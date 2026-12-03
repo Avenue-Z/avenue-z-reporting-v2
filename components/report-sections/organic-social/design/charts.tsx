@@ -451,7 +451,9 @@ export function placeLabels(vals: readonly number[], y: (v: number) => number, m
   })
   // Numbers below their dots stack downward. When that stack would run past the month names (two values near 0%), its
   // top number goes above its dot instead, one at a time, so the bottom edge never pushes a number back onto its dot.
-  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(want[r], at + LABEL_GAP); return at <= max }
+  // Each number counts as held at the bottom edge, as spreadLabels holds the last one: one value near 0% wants a spot
+  // just past the edge on its own, and used to send the middle number above its dot, next to the top line's dot (Paul, #614).
+  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(Math.min(want[r], max), at + LABEL_GAP); return at <= max }
   for (let r = want.findIndex((w, k) => w > y(vals[rank[k]])); r !== -1 && r < want.length - 1 && !fits(r); r++) want[r] = y(vals[rank[r]]) - 10
   // Numbers above their dots stack upward from the lowest of them, so equal or close values never push one down onto
   // its dot (two 35s: both above the shared dot). Numbers below their dots stack downward in spreadLabels.

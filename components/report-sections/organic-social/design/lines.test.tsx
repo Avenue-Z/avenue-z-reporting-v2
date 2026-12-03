@@ -120,6 +120,28 @@ describe('placeLabels', () => {
     expect(ys[1]).toBe(BOTTOM)
     expect(ys[2]).toBeCloseTo(y(94) - 10, 9)
   })
+  test('one value near 0% (55, 42, 3): the 42 stays below its own dot, not up by the 55 (Paul, #614)', () => {
+    const vals = [55, 42, 3]
+    const ys = placeLabels(vals, y, BOTTOM)
+    expect(misread(vals, ys)).toBe(false)
+    expect(ys[0]).toBeCloseTo(y(55) - 10, 9)
+    expect(ys[1]).toBeCloseTo(y(42) + 18, 9)
+    expect(ys[2]).toBe(BOTTOM)
+  })
+  test('three lines, every split of 100 in every order: a number is misread only where no choice of sides avoids it (Paul, #614)', () => {
+    // Every way to put each number above (10px) or below (18px) its dot, spread the same way placeLabels spreads them.
+    const avoidable = (vals: number[]) => [0, 1, 2, 3, 4, 5, 6, 7].some((m) => {
+      const ys = spreadLabels(vals.map((v, i) => ((m >> i) & 1 ? y(v) + 18 : y(v) - 10)), 13, 12, BOTTOM)
+      return inOrder(vals, ys) && !misread(vals, ys)
+    })
+    for (let a = 0; a <= 100; a++) for (let b = 0; a + b <= 100; b++) {
+      const c = 100 - a - b
+      for (const vals of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+        const ys = placeLabels(vals, y, BOTTOM)
+        if (misread(vals, ys) && avoidable(vals)) throw new Error(`split ${vals} -> ${ys}`)
+      }
+    }
+  })
   test('every number goes on its side of its dot: above ones never pushed down past it, below ones never up past it', () => {
     for (let a = 0; a <= 100; a++) for (let b = 0; a + b <= 100; b++) {
       const vals = [a, b, 100 - a - b], ys = placeLabels(vals, y, BOTTOM)
