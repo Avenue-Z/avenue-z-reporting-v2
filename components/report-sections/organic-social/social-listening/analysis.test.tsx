@@ -33,7 +33,7 @@ const box = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntry
     defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} />
 )
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => { vi.clearAllMocks(); vi.spyOn(window, 'confirm').mockReturnValue(true) })
 
 const bare = (entries: CommentaryEntry[], capabilities: typeof STAFF, clientEntryId: string | null = null) => (
   <SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={entries} initialId={entries[0]?.id ?? null}
@@ -49,13 +49,14 @@ test('bare (a paid sentiment card holds it): a client sees only the text, no lab
   expect(container.querySelector(`.${kit.commBody}`)?.textContent).toBe('A headingA made-up note.')
 })
 
-test('bare, for staff: no label and no frame, but who wrote it, its state and Edit stay', () => {
+test('bare, for staff: no label and no frame, but who wrote it, its state and Approve stay; rows replace the whole-box Edit (D24)', () => {
   const { container } = render(bare([ENTRY], APPROVER))
   expect(screen.queryByText('Analysis')).toBeNull()
   expect(container.querySelector(`.${kit.comm}`)).toBeNull()
   expect(container.firstElementChild?.className).toContain(kit.commBare)
   expect(screen.getByText('Draft')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
 })
 
@@ -67,6 +68,103 @@ test('bare, read-only with a note (staff preview of a month not open yet): the t
   expect(screen.getByText('A made-up note.')).toBeTruthy()
   expect(screen.queryByText('Approved, clients see this from Dec 14')).toBeNull()
   expect(screen.queryByText('Analysis')).toBeNull()
+  expect(screen.queryAllByRole('button')).toEqual([])
+})
+
+// Rows in one card (spec D24): a Paid themes, examples or takeaways card shows each item as a row staff can edit, remove
+// or add to; saving rebuilds that card's HTML and saves it like any box edit.
+const paidCard = (boxId: string, bodyHtml: string, capabilities: typeof STAFF, status: 'draft' | 'approved' = 'draft') => {
+  const entry = { ...ENTRY, viewKey: `organic-social:social-listening:${boxId}` as CommentaryEntry['viewKey'], bodyHtml, status }
+  return (
+    <SlAnalysis clientSlug="acme" viewKey={entry.viewKey} entries={[entry]} initialId={entry.id}
+      clientEntryId={status === 'approved' ? entry.id : null} capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS}
+      defaultPeriod={{ start: '2026-11-01', end: '2026-11-30' }} bare />
+  )
+}
+const THEMES = '<ol><li>One <strong>bold</strong></li><li>Two</li></ol>'
+
+test('rows: staff see each theme with its own Edit and Remove, and one Add', () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Remove row 2' })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^\+ Add/ })).toHaveLength(1)
+  expect(screen.getByText('bold').tagName).toBe('STRONG')
+})
+
+test('rows: editing one row saves the card with only that row changed, for the entry\'s own month', async () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 2' }))
+  const box = screen.getByRole('textbox', { name: 'Row text' }) as HTMLTextAreaElement
+  expect(box.defaultValue).toBe('Two')
+  fireEvent.change(box, { target: { value: '<p>New <em>two</em></p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith({ id: 'e1', clientSlug: 'acme', viewKey: 'organic-social:social-listening:p-themes-pos',
+    bodyHtml: '<ol><li>One <strong>bold</strong></li><li>New <em>two</em></li></ol>', periodStart: '2026-10-01', periodEnd: '2026-10-31' })
+})
+
+test('rows: an approved card is edited the same way (the server keeps the approved text and saves a draft)', async () => {
+  render(paidCard('p-themes-pos', THEMES, APPROVER, 'approved'))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }))
+  await act(async () => {})
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1', bodyHtml: '<ol><li>Two</li></ol>' }))
+})
+
+test('rows: removing the last row saves the placeholder', async () => {
+  render(paidCard('p-themes-pos', '<ol><li>Only</li></ol>', STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove row 1' }))
+  await act(async () => {})
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<p>No themes this month.</p>' }))
+})
+
+test('rows: a placeholder card shows its line and an Add', async () => {
+  render(paidCard('p-examples-neu', '<p>No examples this month.</p>', STAFF))
+  expect(screen.getByText('No examples this month.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '+ Add a row' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p>A new one</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201cA new one\u201d</li></ul>' }))
+})
+
+test('rows: an example shows in its quotes, is edited without them, and is never quoted twice', async () => {
+  render(paidCard('p-examples-pos', '<ul><li>\u201cHi there\u201d</li></ul>', STAFF))
+  expect(screen.getByText('\u201cHi there\u201d')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 1' }))
+  const box = screen.getByRole('textbox', { name: 'Row text' }) as HTMLTextAreaElement
+  expect(box.defaultValue).toBe('Hi there')
+  fireEvent.change(box, { target: { value: '<p>\u201cHi again\u201d</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ bodyHtml: '<ul><li>\u201cHi again\u201d</li></ul>' }))
+})
+
+test('rows: takeaways have an Add under each heading, and adding goes to that list', async () => {
+  render(paidCard('p-takeaways', '<h3>Insights</h3><ul><li>A</li></ul><h3>How This Should Inform Strategy</h3><ul><li>B</li></ul>', STAFF))
+  expect(screen.getByRole('button', { name: '+ Add to Insights' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '+ Add to How This Should Inform Strategy' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p>C</p>' } })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save' })) })
+  expect(h.save).toHaveBeenCalledWith(expect.objectContaining({
+    bodyHtml: '<h3>Insights</h3><ul><li>A</li></ul><h3>How This Should Inform Strategy</h3><ul><li>B</li><li>C</li></ul>' }))
+})
+
+test('rows: an empty row is refused and nothing is saved; Cancel leaves the card as it was', () => {
+  render(paidCard('p-themes-pos', THEMES, STAFF))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit row 1' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Row text' }), { target: { value: '<p> </p>' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('alert').textContent).toBe('Write something first, or Cancel.')
+  expect(h.save).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Edit row 1' })).toBeTruthy()
+})
+
+test('rows: a client and the PDF see the card\'s items with no controls', () => {
+  const { unmount } = render(paidCard('p-themes-pos', THEMES, CLIENT, 'approved'))
+  expect(screen.getByText('Two')).toBeTruthy()
+  expect(screen.queryAllByRole('button')).toEqual([])
+  unmount()
+  render(<ExportModeProvider>{paidCard('p-themes-pos', THEMES, APPROVER, 'approved')}</ExportModeProvider>)
+  expect(screen.getByText('Two')).toBeTruthy()
   expect(screen.queryAllByRole('button')).toEqual([])
 })
 

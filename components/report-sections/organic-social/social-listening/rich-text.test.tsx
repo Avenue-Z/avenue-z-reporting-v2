@@ -24,6 +24,13 @@ const ready = async (name: string) => {
 }
 
 describe('SlRichText', () => {
+  test('a row editor offers bold and italic only (spec D24)', async () => {
+    render(<SlRichText label="Row text" initialHtml="<p>A made-up row.</p>" onChange={vi.fn()} tools={['Bold', 'Italic']} />)
+    expect(await screen.findByRole('button', { name: 'Bold' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Italic' })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+  })
+
   test('a toolbar with bold, italic, heading, bulleted and numbered lists', async () => {
     render(<SlRichText label="Analysis text" initialHtml="<p>A made-up line.</p>" onChange={vi.fn()} />)
     for (const name of TOOLS) expect(await screen.findByRole('button', { name })).toBeTruthy()
