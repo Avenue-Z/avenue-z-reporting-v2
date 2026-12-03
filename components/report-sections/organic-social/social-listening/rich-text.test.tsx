@@ -51,6 +51,20 @@ describe('SlRichText', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith('<ul><li><p>first point</p></li></ul>'))
   })
 
+  test('Paid key takeaways as the model drafts them come back whole after an edit: both headings, every item, the bold', async () => {
+    // The model's markup (lib/organic-social/paid-sentiment/drafts.ts): two fixed headings, each over a bulleted list.
+    const stored = '<h3>Insights</h3><ul><li>A <strong>bold</strong> point</li><li>Two</li></ul><h3>How This Should Inform Strategy</h3><ul><li>B</li></ul>'
+    const onChange = vi.fn()
+    render(<SlRichText label="Paid key takeaways text" initialHtml={stored} onChange={onChange} />)
+    const b = await ready('Heading')
+    // The cursor starts in "Insights": Heading off, then on again, is an edit that ends where it began.
+    await act(async () => { fireEvent.click(b) })
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(expect.stringMatching(/^<p>Insights<\/p>/)))
+    await act(async () => { fireEvent.click(b) })
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(
+      '<h3>Insights</h3><ul><li><p>A <strong>bold</strong> point</p></li><li><p>Two</p></li></ul><h3>How This Should Inform Strategy</h3><ul><li><p>B</p></li></ul>'))
+  })
+
   test('Heading turns the line into a heading', async () => {
     const onChange = vi.fn()
     render(<SlRichText label="Analysis text" initialHtml="<p>Keywords</p>" onChange={onChange} />)

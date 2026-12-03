@@ -90,6 +90,15 @@ describe('mergeIssues', () => {
     expect(normalizeSeverity('ahrefs', 'x', 'ERROR')).toBe('high')
   })
 
+  it("GSC's curly-quoted noindex reason matches the straight-quoted map and severity entries", () => {
+    // Search Console's export writes ‘noindex’ (U+2018/U+2019); the map and Appendix A.2 use a straight quote.
+    const curly = 'Excluded by ‘noindex’ tag'
+    expect(normalizeSeverity('gsc_indexing', curly, '')).toBe('low')
+    const noindexMap: IssueMap = new Map([["gsc_indexing:Excluded by 'noindex' tag", { key: 'noindex-pages', name: 'Pages set to noindex' }]])
+    const [m] = mergeIssues([{ source: 'gsc_indexing', nativeName: curly, nativeSeverity: '', urlCount: 54 }], noindexMap)
+    expect(m).toMatchObject({ key: 'noindex-pages', needsMapping: false, severity: 'low' })
+  })
+
   it('priority matches the formula', () => {
     expect(mergeIssues(fourxx, map)[0].priority).toBeCloseTo(3 * Math.log10(149) * 1.5, 6)
   })
