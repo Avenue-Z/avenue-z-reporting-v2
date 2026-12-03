@@ -80,6 +80,8 @@ Store these in one versioned configuration with source, rationale, and effective
 
 ## 7. Decisions to close before implementation
 
+The [decisions for approval](../../official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md) contain the proposed defaults and pending approvals for Tina’s review. Record approved answers there and apply them to the relevant sections of this plan.
+
 | Decision | Proposed starting point |
 | --- | --- |
 | Day-one evidence intake | Confirm actual Peec Instant Pitch, Profound and Ahrefs export samples, how staff expect to bring them in, and who owns prompt-to-head-term or proxy mapping. Confirm whether a Google Sheet is required at runtime. |
