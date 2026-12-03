@@ -233,7 +233,9 @@ export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: st
   const pk = values.indexOf(Math.max(...values))
   const anchor = pk > values.length - 4 ? 'end' : pk < 3 ? 'start' : 'middle'
   const peak = `${fmt(values[pk])} on ${dayLabel(days[pk].day)}`
-  const peakX = fitX(x(pk), textWidth(peak, 12), anchor, W)
+  // The peak label stays right of the plot's start, clear of the scale labels (they end at L - 8): with lo at 2 a peak on
+  // the first days slid left onto them (Paul, #633). The note's line uses the same peakX, so it still breaks around it.
+  const peakX = fitX(x(pk), textWidth(peak, 12), anchor, W, L + 2)
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Results per day, peak ${fmt(values[pk])} on ${dayLabel(days[pk].day)}`}>
       <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.35} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
@@ -407,7 +409,8 @@ export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: 
         else small.push({ v, color: SC[KEYS[j]] })
         yb = ytop
       })
-      out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
+      // A month whose shares are all 0 (0 results that month) prints nothing under it, as before the row existed (Paul, #633).
+      if (tr.some((v) => v !== 0)) out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
     }
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === points.length - 1 ? 800 : 400}>{monthShort(p.month)}</text>)
   })
@@ -449,7 +452,8 @@ export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]
         else small.push({ v, color })
         yb = ytop
       })
-      out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
+      // As YtdColumns: both shares 0 prints nothing under the column.
+      if (a !== 0 || b !== 0) out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
     }
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>)
   })
@@ -642,7 +646,8 @@ export function DailyStack({ rows }: { rows: ({ day: string } & Record<K, number
   }
   const pk = tot.indexOf(Math.max(...tot)), px = L + slot * pk + slot / 2
   const peak = `${fmt(tot[pk])} on ${dayLabel(rows[pk].day)}`
-  g.push(<text key="pk" className={s.tFg} x={fitX(px, textWidth(peak, 12), 'end', W)} y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{peak}</text>)
+  // As LineChart's: the peak label stays right of the plot's start, clear of the scale labels (Paul, #633).
+  g.push(<text key="pk" className={s.tFg} x={fitX(px, textWidth(peak, 12), 'end', W, L + 2)}y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{peak}</text>)
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Results per day by sentiment">{g}</svg>
 }
 

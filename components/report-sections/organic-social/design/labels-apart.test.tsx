@@ -6,6 +6,8 @@
 // font size above the baseline to 0.362 below it, as wide as textWidth says. A note's badge is its circle. Made-up values.
 import { describe, expect, test } from 'vitest'
 import { render } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { ReactElement } from 'react'
 import { DailyLines, DailyStack, LineChart, PointLines, PosNeuColumns, YtdColumns, textWidth } from './charts'
 
 type Box = { what: string; l: number; r: number; t: number; b: number }
@@ -97,6 +99,30 @@ describe('the daily charts: labels, badge and note line apart', () => {
   }
 })
 
+describe('the daily charts: the peak label never sits on the scale, every range from 1 to 93 days', () => {
+  // Paul, #633: a peak of 900 on the first day put "900 on Nov 1" on top of the scale's "1.0K". A small peak is the one that
+  // reaches the scale, so 900 and 9,000 as well as 1,234,567. The peak is on each of the first four days, the middle day and
+  // each of the last four (the first days are where it met the scale); every other day is 100. Static markup keeps it fast.
+  const draw = (el: ReactElement) => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(el); return d }
+  const iso = (i: number) => new Date(Date.parse('2026-05-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  const peakDays = (n: number) => [...new Set([0, 1, 2, 3, Math.floor(n / 2), n - 4, n - 3, n - 2, n - 1].filter((k) => k >= 0 && k < n))]
+  for (const big of [900, 9_000, 1_234_567]) {
+    test(`peak ${big.toLocaleString('en-US')}`, () => {
+      for (let n = 1; n <= 93; n++) {
+        for (const pk of peakDays(n)) {
+          const vals = Array.from({ length: n }, (_, i) => (i === pk ? big : 100))
+          const days = vals.map((results, i) => ({ day: iso(i), results }))
+          const rows = vals.map((v, i) => ({ day: iso(i), pos: v - 2, neu: 1, neg: 1 }))
+          const tag = `${n} days, peak ${big} on day ${pk + 1}`
+          expectClean(draw(<LineChart days={days} color="#60FDFF" id="t" />), `LineChart, ${tag}`)
+          expectClean(draw(<LineChart days={days} color="#60FDFF" id="t" marks={[{ at: iso(pk), n: 1, label: 'x', text: 'x' }]} />), `LineChart, note on the peak, ${tag}`)
+          expectClean(draw(<DailyStack rows={rows} />), `DailyStack, ${tag}`)
+        }
+      }
+    }, 120_000)
+  }
+})
+
 describe('the columns print every value', () => {
   /** The numbers printed in each month's slot, sorted. */
   const printed = (container: HTMLElement, n: number) => {
@@ -130,5 +156,17 @@ describe('the columns print every value', () => {
     expect(five.style.fill.toUpperCase()).toBe('#FF4444')
     expect(Number(five.getAttribute('y')) - ASC * 11).toBeGreaterThan(bottom)
     expect(Number(five.getAttribute('y')) + DESC * 11).toBeLessThan(Number(sep.getAttribute('y')) - ASC * 12)
+  })
+  // Paul, #633: a month with 0 results comes in as all-zero shares (ytdSeries, splitPct); it printed "0 0 0" under an empty
+  // slot. A month whose shares are all 0 prints nothing under it, as before #633; its month name stays.
+  const slotTexts = (container: HTMLElement) => Array.from(container.querySelectorAll('svg[viewBox] text'))
+    .filter((t) => !t.closest('[data-note-mark]') && Number(t.getAttribute('x')) < 8 + (960 - 16) / 2).map((t) => t.textContent)
+  test('sentiment columns: a month whose shares are all 0 prints only its month name', () => {
+    const { container } = render(<YtdColumns aria="t" points={[{ month: '2026-01', value: { pos: 0, neu: 0, neg: 0 } }, { month: '2026-02', value: { pos: 81, neu: 14, neg: 5 } }]} />)
+    expect(slotTexts(container)).toEqual(['Jan'])
+  })
+  test('positive + neutral columns: a month whose shares are both 0 prints only its month name', () => {
+    const { container } = render(<PosNeuColumns months={['2026-01', '2026-02']} posNeu={[0, 95]} neg={[0, 5]} />)
+    expect(slotTexts(container)).toEqual(['Jan'])
   })
 })
