@@ -6,6 +6,23 @@
 
 Build a guided Avenue Z workspace for New Business to prepare a prospect-specific AEO opportunity estimate and explain it on a screenshare. The first release covers setup, evidence intake, three visibility-lift scenarios, LTV and CPC, and a results view that traces each result to its evidence and assumptions. The [v2 brief][brief-v2] sets the product scope. The [v1 brief][brief-v1] provides the original use cases and review history. The [model workbook][workbook] is the initial calculation reference, with the corrections and validation gates below.
 
+## Final pilot scope
+
+- Add **AEO Opportunity Model Tool** next to **AEO Outbound Snapshot** under **Tools → New Business**. Use the reporting site’s existing branding, layout, and controls. Designated New Business staff prepare one opportunity in the active session and present it on a staff-led screenshare.
+- Staff supply **Peec Instant Pitch**, **Profound Prompt Volumes**, and **Ahrefs Keywords Explorer** evidence as separate exports. Preview the evidence and confirm the mappings. Peec supplies observed visibility. The model uses Profound demand when it has a match and Ahrefs as the fallback. Show source dates and coverage, including measured zeros, missing values, and unmapped rows. The workbook serves as calculation reference and demo. The pilot requires no vendor API keys or Google Sheets connection.
+- Compare **Low, Base, and High** visibility lift over **12 months**, with shared assumptions and USD inputs for lifetime revenue per customer and paid-search CPC. Show the visibility ramp, incremental exposure, visits, customers, supported value estimates, and Base-only topic priorities with their assumptions and caveats.
+- Saved runs, collaboration, PDF or emailed delivery, live integrations, and a prospect share link are follow-up scope. See [section 8](#8-follow-up-prospect-share-link) for the proposed Snapshot-style share link.
+
+## Build readiness
+
+| When | What needs to be in place |
+| --- | --- |
+| Start the staff workspace and calculation engine | Implementation go-ahead. The brief, workbook, and worked examples already support this work. |
+| Finalize the upload parsers | One representative export each from Peec, Profound, and Ahrefs in the format staff will use, with a usable Profound match, prompt-to-head-term and prompt-to-keyword mappings, and someone responsible for confirming them. Format-preserving redactions are fine. The workbook has Peec and Ahrefs demo rows and an empty Profound demand tab. See [evidence readiness](#evidence-and-validation-readiness). |
+| Verify and sign off the pilot | Reconcile a separate corrected Renaissance workbook copy using agreed numeric LTV and CPC, which may be explicitly illustrative. Approve expected results for a Profound-first case that also exercises Ahrefs fallback, with the [worked synthetic case](#worked-cases-for-the-build) available for approval. Confirm pilot participants and their access rule, run local verification, and take the working pilot through Tina’s normal staging QA. |
+
+No approval question for Tina is currently required before kickoff. Carry the 20% and 6.40% assumptions into the pilot with the research context in [section 3](#provenance-of-the-two-proxy-assumptions).
+
 ## 1. Staff workspace and user flow
 
 - Add **AEO Opportunity Model Tool** after **AEO Outbound Snapshot** in the New Business entry in `TEAMS`. Use the proposed URL `/tools/new-business/aeo-opportunity-model`. The team card will count two tools and continue to open Snapshot at `/tools/new-business`. The new static path uses the existing team sidebar and takes precedence over Snapshot’s dynamic detail route. [Registry](../../../lib/constants.ts) · [Tools layout](../../../app/tools/layout.tsx) · [New Business sidebar](../../../components/layout/sidebar.tsx)
@@ -123,9 +140,9 @@ Use the same precision in the calculations for both cases and round only the dis
 
 ## 6. Implementation and verification sequence
 
-1. Obtain representative export samples and accept the field contract and fallback behavior. Use the pilot defaults below and verify benchmark wording against the available source notes. Build a corrected comparison workbook separately from the source and record accepted expected values for both cases.
-2. Implement a deterministic model in a feature module such as `lib/aeo-opportunity-model/`, with typed input, provenance, normalized evidence, per-scenario monthly results and diagnostics. Keep UI and data parsing outside the arithmetic. Compare existing Peec code with the approved export shape before reusing any adapter. [Existing Peec pull](../../../lib/aeo-outbound/pull.ts)
-3. Add the registry entry, guarded workspace route, and guided inputs and results in the same PR. Scope any required server endpoints to the feature and add each to the repo’s route inventory. Keep source access server-side if the intake choice needs credentials. [Route inventory](../../../lib/auth/api-routes.test.ts)
+1. Once implementation is authorized, start the deterministic model in a feature module such as `lib/aeo-opportunity-model/`, with typed input, provenance, normalized evidence, per-scenario monthly results, and diagnostics. Keep UI and data parsing outside the arithmetic. Add the registry entry, guarded workspace route, and guided inputs and results in the same PR.
+2. Gather representative export samples in parallel. Confirm the field contract and mapping behavior against them before finalizing parsers. Compare existing Peec code with the approved export shape before reusing any adapter. Scope any required server endpoints to the feature and add each to the repo’s route inventory. [Existing Peec pull](../../../lib/aeo-outbound/pull.ts) · [Route inventory](../../../lib/auth/api-routes.test.ts)
+3. Build a corrected comparison workbook separately from the source and record accepted expected values for both worked cases. Use the pilot defaults below and verify benchmark wording against the available source notes.
 4. Test source priority, joins, duplicate allocations, mixed sources, valid zeros, blanks, conflicting volume, missing money fields, decimal versus percentage-point entry, headroom, horizon, monthly reconciliation, and scenario switching. Verify observed data and model results are clearly distinguished. Exercise both tools from New Business, direct paths, Snapshot report and Settings paths, and signed-out, client, and allowed staff sessions.
 5. Confirm Vitest discovers added tests. Run changed-file lint and `make check` locally on the PR head, including type checks, tests, Server Component boundary checks, and production build. Run a staff walkthrough with the approved prospective-user example before the draft moves to review. [Vitest](../../../vitest.config.ts) · [Local checks](../../../Makefile)
 
