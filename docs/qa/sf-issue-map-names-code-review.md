@@ -67,7 +67,7 @@ none exist.
   `mergeIssues` with the fallback map. All five failed on `9c5f2d2b` (two rows each) and pass on `2609dc39`. The
   existing fallback test now asserts the prefixed name (`:22`, `:72`). 282 tests pass across `lib/technical-audit/`
   and the tab components. `tsc --noEmit` and eslint are clean.
-- **Secret scan:** gitleaks' `generic-api-key` rule fired on `key: 'broken-internal-4xx'` at
+- **Secret scan:** gitleaks' `generic-api-key` rule fired on the canonical key broken-internal-4xx at
   `issue-map-fallback.ts:191`. That is an issue-map key, not a credential, and it is the same false positive already
   suppressed for this file on #534. `ac2713c3` suppresses that exact fingerprint (commit, file, rule, line) and
   nothing broader, following the existing `.gitleaksignore` entries.
