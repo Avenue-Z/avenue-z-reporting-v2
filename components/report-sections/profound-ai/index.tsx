@@ -123,7 +123,8 @@ function KpiCard({
 }: {
   title: string
   value: string | number
-  delta?: number
+  /** null: no comparison row, shown as a dash (PR #624 review, round 3); undefined: no change line. */
+  delta?: number | null
   tooltip?: string
   subtitle?: string
   invertDelta?: boolean
@@ -138,10 +139,13 @@ function KpiCard({
         )}
       </div>
       <p className="mt-2 text-3xl font-extrabold tabular-nums text-white">{value}</p>
-      {delta !== undefined && (
+      {delta != null && (
         <p className={cn('mt-1 text-sm font-bold', positive ? 'text-[#60FF80]' : 'text-[#FF4444]')}>
           {(invertDelta ? delta <= 0 : delta >= 0) ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}% vs previous period
         </p>
+      )}
+      {delta === null && (
+        <p className="mt-1 text-sm font-bold text-text-muted" title="No comparison data">– No comparison data</p>
       )}
       {subtitle && (
         <p className="mt-1.5 text-xs text-text-muted">{subtitle}</p>
@@ -153,6 +157,8 @@ function KpiCard({
 export async function ProfoundAIReport({ clientSlug, dateRange }: { clientSlug?: string; dateRange?: string } = {}) {
   const data = await getProfoundOverview(clientSlug, dateRange)
   const youBrand = data.brandRankings.find((b) => b.isYou)
+  // No row in the comparison window: the changes are unknown, not 0 (PR #624 review, round 3).
+  const change = (d: number) => (youBrand?.hasPrior === false ? null : d)
 
   return (
     <div className="space-y-8">
@@ -173,21 +179,21 @@ export async function ProfoundAIReport({ clientSlug, dateRange }: { clientSlug?:
             {
               title: 'Visibility',
               value: `${youBrand.visibility.toFixed(1)}%`,
-              delta: youBrand.visibilityDelta,
+              delta: change(youBrand.visibilityDelta),
               subtitle: `Competitor avg · ${data.competitorAverages.visibility.toFixed(1)}%`,
               tooltip: `% of AI responses mentioning your brand, for the selected date range vs. the previous period. Competitor avg is the mean across all tracked brands for that range.`,
             },
             {
               title: 'Share of Voice',
               value: `${youBrand.sov.toFixed(1)}%`,
-              delta: youBrand.sovDelta,
+              delta: change(youBrand.sovDelta),
               subtitle: `Competitor avg · ${data.competitorAverages.sov.toFixed(1)}%`,
               tooltip: `Your share of all AI brand mentions, for the selected date range vs. the previous period. Competitor avg is the mean across all tracked brands for that range.`,
             },
             {
               title: 'Position',
               value: `#${youBrand.position.toFixed(1)}`,
-              delta: youBrand.positionDelta,
+              delta: change(youBrand.positionDelta),
               subtitle: `Competitor avg · #${data.competitorAverages.position.toFixed(1)}`,
               tooltip: `Avg rank when your brand appears in AI responses (lower is better), for the selected date range vs. the previous period. Competitor avg is the mean across all tracked brands for that range.`,
               invertDelta: true,

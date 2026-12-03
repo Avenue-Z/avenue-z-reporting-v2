@@ -107,6 +107,28 @@ describe('getProfoundOverview brand rankings request (PR #607, finding 2)', () =
   })
 })
 
+describe('a brand with no row in the prior window (PR #624 review, round 3)', () => {
+  // Each window is its own top 2,000 by visibility, so a brand in today's page can sit below the cap in the prior
+  // window. Its changes are then unknown, not 0: hasPrior is false, and every consumer shows a dash.
+  it('is marked hasPrior: false, while a brand present in both windows is hasPrior: true', async () => {
+    answer = (path, b) =>
+      path.endsWith('/visibility') && b.dimensions.join() === 'asset_name' && b.start_date === PRIOR
+        ? profoundAnswer(b, [brand('Rival', 0.35, 0.04, 2.0)])
+        : profoundAnswer(b, fixture(path, b))
+    const o = await getProfoundOverview('c', RANGE)
+    const you = o.brandRankings.find((x) => x.isYou)!
+    const rival = o.brandRankings.find((x) => !x.isYou)!
+    expect(you.hasPrior).toBe(false)
+    expect(rival.hasPrior).toBe(true)
+    expect(rival.visibilityDelta).toBeCloseTo(5)
+  })
+
+  it('every brand present in both windows is hasPrior: true', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.map((x) => x.hasPrior)).toEqual([true, true])
+  })
+})
+
 describe('getProfoundOverview reads Profound columns by name', () => {
   it('brand rankings: visibility, SOV and position for the client and a competitor, with deltas', async () => {
     const o = await getProfoundOverview('c', RANGE)

@@ -16,7 +16,8 @@ function KpiCard({
 }: {
   title: string
   value: string | number
-  delta?: number
+  /** null: no comparison row, shown as a dash (PR #624 review, round 3); undefined: no change line. */
+  delta?: number | null
   tooltip?: string
   subtitle?: string
   invertDelta?: boolean
@@ -33,10 +34,13 @@ function KpiCard({
         )}
       </div>
       <p className="mt-2 text-3xl font-extrabold tabular-nums text-white">{value}</p>
-      {delta !== undefined && (
+      {delta != null && (
         <p className={cn('mt-1 text-sm font-bold', positive ? 'text-[#60FF80]' : 'text-[#FF4444]')}>
           {(invertDelta ? delta <= 0 : delta >= 0) ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}{`% ${suffix}`}
         </p>
+      )}
+      {delta === null && (
+        <p className="mt-1 text-sm font-bold text-text-muted" title="No comparison data">– No comparison data</p>
       )}
       {subtitle && (
         <p className="mt-1.5 text-xs text-text-muted">{subtitle}</p>
@@ -58,8 +62,10 @@ export const kpiCardsV1: PartImpl<PeecCtx> = {
     // One fetch feeds every part, so on a v2 page these follow the selected comparison and the Show deltas switch
     // (PR 532 review, finding 3). The v1 defaults (previous period, deltas on) give exactly the old output.
     const vs = vsClause(compare)
-    const shown = (d: number | undefined) => (showDeltas ? d : undefined)
+    const shown = (d: number | null | undefined) => (showDeltas ? d : undefined)
     if (!you) return null
+    // A client with no row in the comparison window has no change, not a 0 one (PR #624 review, round 3).
+    const youHasNoPrior = 'hasPrior' in you && you.hasPrior === false
     return (
       <div>
         <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted">{resolved.label}</h3>
@@ -68,7 +74,7 @@ export const kpiCardsV1: PartImpl<PeecCtx> = {
             {
               title: 'Visibility',
               value: modelActive ? (visFiltered != null ? `${visFiltered.toFixed(1)}%` : '--') : `${you.visibility.toFixed(1)}%`,
-              delta: shown(modelActive ? undefined : you.visibilityDelta),
+              delta: shown(modelActive ? undefined : youHasNoPrior ? null : you.visibilityDelta),
               subtitle: `Competitor avg · ${data.competitorAverages.visibility.toFixed(1)}%`,
               tooltip: `${DEF.visibility.text} (${label}.) Shown for the selected date range${vs}. Competitor avg is the mean across all tracked brands for that range.`,
             },

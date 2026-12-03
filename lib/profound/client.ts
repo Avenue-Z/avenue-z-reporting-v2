@@ -88,6 +88,14 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. Each window is its own top
+   * 2,000 by visibility, so a brand can be in the current page and below the cap in the prior one (PR #624 review,
+   * round 3). The deltas above are then 0 by construction, not measured, so every consumer that shows a change
+   * shows `–` with "No comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0).
+   * Optional so a cached entry written before this field existed still reads: `undefined` means "has a prior".
+   */
+  hasPrior?: boolean
 }
 
 export type TopDomain = {
@@ -319,6 +327,7 @@ function buildBrandRankings(
         position: pos,
         positionDelta: pos - priorPos,
         isYou: yourBrand ? name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior: prior !== undefined,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
