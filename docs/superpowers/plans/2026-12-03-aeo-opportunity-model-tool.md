@@ -250,7 +250,41 @@ Join each prospect row to the prompt by ID. Keep observed visibility as a fracti
 | Profound | The existing `PROFOUND_AI_ACCESS_TOKEN` returned HTTP `200` from Prompt Volumes for `employee benefits`, US, `phrase_match`, October 2026. The response contained 15 rows with `info.truncated=false`. Three October monthly rows had positive numeric `volume`, one each for ChatGPT, Gemini, and Perplexity. [Prompt Volumes endpoint](https://docs.tryprofound.com/rest-api/prompt-volumes/query-volume-v2) | Reconcile the platform rows to the equivalent Profound UI view before adopting an all-platform figure. |
 | Ahrefs | The key from the local AEO Signal Finder checkout returned HTTP `200` in one U.S. Keywords Explorer Overview request. Both `employee benefits` and `group health insurance` returned matching U.S. rows with usable numeric `volume`. The response reported **50 actual API units**. [Keywords Explorer Overview](https://docs.ahrefs.com/en/api/reference/keywords-explorer/get-overview) | Compare the values with the equivalent Ahrefs dashboard view. Confirm the reporting environment has the intended key and allowance before enabling the integration. |
 
-All three source endpoints returned the fields needed for the model in these small checks. Existing keys were read directly from their local files and used in memory. A matched prospect evidence set and dashboard parity remain the next checks for API intake. The pilot export checklist continues to cover native upload formats.
+All three source endpoints returned the fields needed for the model in these small checks. Existing keys were read directly from their local files and used in memory. See the [matched prospect check](#matched-prospect-api-and-dashboard-check) for the combined model and dashboard comparison. The pilot export checklist continues to cover native upload formats.
+
+### Matched prospect API and dashboard check
+
+**December 3, 2026.** Used one completed U.S. sports nutrition pitch from November 24, 2026. Mapped all 20 Peec prompts to nine demand groups for this diagnostic. The mappings are analyst choices for this test. Use staff-approved mappings for the pilot. The three API pulls succeeded. Profound dashboard parity was verified. The Peec and Ahrefs dashboard comparisons are pending account access.
+
+| Source | Verified on the matched prospect | Dashboard comparison |
+| --- | --- | --- |
+| Peec | The own brand had 20 of 20 prompts with valid observed visibility and 10 measured zeros. All 20 rows matched their numerator divided by observations. The model’s per-prompt mean was **14.3861%**. The pooled visibility across all chats was **85 / 586 = 14.5051%**. The Nov 24 snapshot covered U.S. ChatGPT, Gemini, and Google AI Overview observations. | The vendor dashboard opened to its account sign-in screen. Once an authorized session is available, check the 20 prompt rows under the same date, market, brand, and engine filters and compare pooled visibility if the Overview shows the aggregate. |
+| Profound | Nine U.S. phrase-match requests returned eight usable ChatGPT monthly values and one absent result for the certification term, with no truncation. Used October 2026, the latest month selectable in the account’s monthly dashboard. | **Eight numeric values matched at displayed precision**, and the certification term showed a dash in the dashboard and had no API observations. Compared Bulk Analysis in Phrase match mode with October 2026, United States, and ChatGPT selected. |
+| Ahrefs | One U.S. Keywords Explorer Overview request returned a numeric `volume` for all nine mapped keywords and reported 108 actual API units. The certification proxy `nsf certified supplements` returned 1,100. | The signed-in browser account showed the Free workspace and an upgrade screen for Keywords Explorer. The API key returned the data. Compare the nine U.S. Volume rows once an entitled browser workspace is available. |
+
+**Profound month boundary.** With all other request settings fixed, the October U.S. ChatGPT `protein powder` volume was **286,293** with `start_date=2026-10-01` and **336,993** with `start_date=2026-09-28`. Both requests ended on November 15. The dashboard showed **337k** for October. For monthly reconciliation, include the event week that overlaps the start of the month, retain the returned `frequency: "Month"` row for the selected month, and verify a complete selectable month. Verify this behavior on another month before freezing a date helper. Using the wider request window, the matching rows were:
+
+| Head term | Prompts | Profound API | Profound UI | Ahrefs keyword | Ahrefs API |
+| --- | ---: | ---: | ---: | --- | ---: |
+| amino acid supplements | 1 | 31,317 | 31.3k | amino acid supplements | 6,800 |
+| sports nutrition brands | 6 | 23,491 | 23.5k | sports nutrition brands | 150 |
+| protein powder | 4 | 336,993 | 337k | protein powder | 1,010,000 |
+| workout recovery supplements | 1 | 20,199 | 20.2k | post workout supplements | 1,000 |
+| banned substance tested sports supplements | 2 | Unavailable | — | nsf certified supplements | 1,100 |
+| electrolyte supplements | 1 | 35,043 | 35k | electrolyte supplements | 3,000 |
+| workout supplements | 3 | 58,576 | 58.6k | workout supplements | 2,800 |
+| endurance supplements | 1 | 31,439 | 31.4k | endurance supplements | 600 |
+| muscle building supplements | 1 | 20,278 | 20.3k | muscle building supplements | 3,700 |
+
+**Model diagnostic.** Profound supplied eight shared demand pools covering 18 prompts. The two certification prompts shared `1,100 × 20% = 220` Ahrefs-derived demand, or 110 per prompt. The nine pools totaled **557,556** starting monthly demand after deduplication. This run uses the observed Peec baseline across three engines and the verified ChatGPT-only Profound demand slice. Treat it as a diagnostic case with that scope shown. The illustrative lifts below use the documented 12-month ramp and shared rates. Monetary outputs require agreed lifetime revenue and cost per click.
+
+| Scenario | Visibility lift | Final visibility | Incremental exposure | Modeled visits | Modeled customers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 10 pp | 24.3861% | 476,794.75 | 30,514.86 | 3,478.69 |
+| Base | 20 pp | 34.3861% | 953,589.49 | 61,029.73 | 6,957.39 |
+| High | 30 pp | 44.3861% | 1,430,384.24 | 91,544.59 | 10,436.08 |
+
+Keep any additional dashboard evidence in the project’s existing restricted evidence location. The PR records aggregate diagnostics and generic terms. Raw prompt text, project IDs, and credentials stay within their source environments.
 
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
 [brief-v1]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.0
