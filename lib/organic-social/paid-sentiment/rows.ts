@@ -1,26 +1,23 @@
 // lib/organic-social/paid-sentiment/rows.ts
-// Rows in one card (spec 2026-12-02-paid-ads-sentiment-design.md, D24): a Paid themes, examples or takeaways box read as
-// lists of rows, so staff can edit, remove or add one item, and the box rebuilt from them. A row is the item's own inline
+// Rows in one card (spec 2026-12-02-paid-ads-sentiment-design.md, D24): a Paid themes or examples box read as lists of
+// rows, so staff can edit, remove or add one item, and the box rebuilt from them. A row is the item's own inline
 // HTML, never re-parsed or re-escaped, so a row nobody touched is saved exactly as it was stored. The stored HTML was
 // sanitized on the server (lib/commentary/sanitize.ts: p, br, strong, em, ul, ol, li, h3, a), and the rebuilt box is
 // sanitized again when it is saved, so this only splits and joins markup it already trusts. No DOM: it runs on the server
 // render and in the browser alike.
 
-export type RowsKind = 'themes' | 'examples' | 'takeaways'
-/** `added`: a fixed takeaways heading the stored card did not have, listed only so staff can add to it; it is written
- *  only once it has a row (#618 item 2). */
-export type RowList = { heading: string | null; rows: string[]; added?: true }
+export type RowsKind = 'themes' | 'examples'
+export type RowList = { heading: string | null; rows: string[] }
 export type Rows = { lists: RowList[]; placeholder: string | null }
 
-export const TAKEAWAY_HEADINGS = ['Insights', 'How This Should Inform Strategy'] as const
 const PLACEHOLDER = { themes: 'No themes this month.', examples: 'No examples this month.' } as const
 
-/** The listed Paid cards (drafts.ts builds them); every other box, p-data included, is a normal box. */
+/** The listed Paid cards (drafts.ts builds them); every other box is a normal box with the whole-box editor. Key
+ *  takeaways is one of those since 2026-12-03 (my call): it is edited as Brand's boxes are, headings and all. */
 export function rowsKindOf(viewKey: string): RowsKind | null {
   const id = viewKey.split(':').at(-1) ?? ''
   if (id.startsWith('p-themes-')) return 'themes'
   if (id.startsWith('p-examples-')) return 'examples'
-  if (id === 'p-takeaways') return 'takeaways'
   return null
 }
 
@@ -92,7 +89,7 @@ export function editedRow(html: string, kind: RowsKind): string {
 export function parseRows(html: string, kind: RowsKind): Rows {
   const top = blocks(html)
   const only = top.length === 1 ? top[0] : null
-  if (kind !== 'takeaways' && only?.tag === 'p' && textOf(only.inner) === PLACEHOLDER[kind]) {
+  if (only?.tag === 'p' && textOf(only.inner) === PLACEHOLDER[kind]) {
     return { lists: [{ heading: null, rows: [] }], placeholder: textOf(only.inner) }
   }
   const lists: RowList[] = [{ heading: null, rows: [] }]
@@ -103,27 +100,19 @@ export function parseRows(html: string, kind: RowsKind): Rows {
     else if (b.tag === 'p' || b.tag === '#text') { if (textOf(b.inner)) current.rows.push(b.inner.trim()) }
     else if (textOf(b.outer)) current.rows.push(b.outer.trim()) // a loose inline element
   }
-  const kept = lists.filter((l, i) => i > 0 || l.rows.length > 0 || (kind !== 'takeaways' && lists.length === 1))
-  if (kind === 'takeaways') {
-    for (const h of TAKEAWAY_HEADINGS) {
-      if (!kept.some((l) => l.heading !== null && textOf(l.heading).toLowerCase() === h.toLowerCase())) kept.push({ heading: h, rows: [], added: true })
-    }
-  }
-  return { lists: kept, placeholder: null }
+  return { lists: lists.filter((l, i) => i > 0 || l.rows.length > 0 || lists.length === 1), placeholder: null }
 }
 
 /** The box's HTML from its rows, each row exactly as given (an example carries its own quotes: editedRow), themes
- *  numbered. A stored heading is kept even when its list is empty; an added heading is written only once it has a row.
- *  A themes or examples box with no rows left is its placeholder, and a takeaways box with nothing left keeps the two
- *  fixed headings, so no box is ever saved empty. */
+ *  numbered. A stored heading is kept even when its list is empty. A box with no rows left is its placeholder, so no box
+ *  is ever saved empty. */
 export function rowsToHtml(r: Rows, kind: RowsKind): string {
   const listTag = kind === 'themes' ? 'ol' : 'ul'
   const html = r.lists
-    .filter((l) => !(l.added && l.rows.length === 0))
     .map((l) => `${l.heading !== null ? `<h3>${l.heading}</h3>` : ''}${l.rows.length ? `<${listTag}>${l.rows.map((row) => `<li>${row}</li>`).join('')}</${listTag}>` : ''}`)
     .join('')
   if (html !== '') return html
-  return kind === 'takeaways' ? TAKEAWAY_HEADINGS.map((h) => `<h3>${h}</h3>`).join('') : `<p>${PLACEHOLDER[kind]}</p>`
+  return `<p>${PLACEHOLDER[kind]}</p>`
 }
 
 /** A row from the editor's HTML: bold, italic and line breaks kept, every other tag dropped (its text stays), paragraphs
