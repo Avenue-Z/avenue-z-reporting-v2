@@ -54,3 +54,13 @@ test('a hidden report is not listed at all', () => {
 test('a client with no server-exportable report has no pages', () => {
   expect(exportablePages({ enabledReports: ['ga4', 'request-a-report'] })).toEqual([])
 })
+
+test('export_pages: a client with a paid media config has no paid-media page; no config keeps today\'s', () => {
+  const config = { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: false } as const
+  for (const internalOnly of [true, false]) {
+    const pages = exportablePages({ ...RENAISSANCE_LIKE, paidMediaConfig: { ...config, channels: ['meta'], internalOnly } })
+    expect(pages.some((p) => p.section === 'paid-media')).toBe(false)
+    expect(pages.some((p) => p.section === 'organic-social')).toBe(true)
+  }
+  expect(titles({ ...RENAISSANCE_LIKE, paidMediaConfig: null }).filter((t) => t.startsWith('Paid Media'))).toHaveLength(4)
+})

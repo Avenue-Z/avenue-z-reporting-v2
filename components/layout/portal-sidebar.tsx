@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { signOutAction } from '@/app/actions/auth'
-import { REPORT_NAMES, ALL_REPORT_SLUGS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, SOON_REPORT_SLUGS, PAID_MEDIA_SUBSECTIONS, SHOW_LOCKED_REPORT_TEASERS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
+import { REPORT_NAMES, ALL_REPORT_SLUGS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, SOON_REPORT_SLUGS, SHOW_LOCKED_REPORT_TEASERS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
 import type { PortalSidebarClient } from '@/lib/portal/sidebar-client'
 import { carriesRange, isOrganicSocialView } from '@/lib/organic-social/section-range'
 import { LogOut, Lock, Users } from 'lucide-react'
@@ -241,7 +241,7 @@ export function PortalSidebar({ client, userRole }: PortalSidebarProps) {
                   </Link>
                   {isActive && (
                     <ul className="ml-3 mt-0.5 space-y-px border-l border-white/[0.08] pl-2.5">
-                      {PAID_MEDIA_SUBSECTIONS.map((sub) => {
+                      {client.paidMediaTabs.map((sub) => {
                         const subParams = new URLSearchParams()
                         subParams.set('section', 'paid-media')
                         if (sub.id) subParams.set('subsection', sub.id)

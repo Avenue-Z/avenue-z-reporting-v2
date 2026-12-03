@@ -2,7 +2,9 @@
 // sidebar order (ALL_REPORT_SLUGS), enabled and not hidden, each with the tabs its sidebar shows. A hidden tab is left
 // out: the page and resolveExportView show it as the section's Overview, so it would export the Overview twice.
 // Paid Media's sidebar lists every tab, but the page renders a hidden one as its Overview, so the same rule applies.
-import { AEO_SUBSECTIONS, ALL_REPORT_SLUGS, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, organicSocialSubsections, visibleSubsections } from '@/lib/constants'
+import { AEO_SUBSECTIONS, ALL_REPORT_SLUGS, REPORT_NAMES, organicSocialSubsections, visibleSubsections } from '@/lib/constants'
+import type { PaidMediaConfig } from '@/lib/db/schema'
+import { paidMediaTabs, usesPaidMediaV2 } from '@/lib/paid-media/v2/tabs'
 import type { ExportViewClient } from './report-view'
 import { isServerExportSection, type ServerExportSection } from './sections'
 
@@ -18,18 +20,21 @@ export interface ExportPage {
   label: string
 }
 
-export type ExportPagesClient = ExportViewClient & { enabledReports: readonly string[] }
+export type ExportPagesClient = ExportViewClient & { enabledReports: readonly string[]; paidMediaConfig?: PaidMediaConfig | null }
 
 function tabs(client: ExportPagesClient, section: ServerExportSection): { id: string | null; label: string }[] {
   if (section === 'peec-ai') return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports)
-  if (section === 'paid-media') return visibleSubsections(PAID_MEDIA_SUBSECTIONS, client.hiddenReports)
+  if (section === 'paid-media') return paidMediaTabs({ paidMediaConfig: client.paidMediaConfig ?? null, hiddenReports: client.hiddenReports ?? [] }, 'portal')
   if (section === 'organic-social') return organicSocialSubsections(client)
   return [{ id: null, label: REPORT_NAMES[section] ?? section }]
 }
 
 export function exportablePages(client: ExportPagesClient): ExportPage[] {
+  // PDF export of the new Paid Media tabs is off in phase 1 (pilot 7.4): a client with a config has no Paid Media page.
+  const v2Paid = usesPaidMediaV2({ paidMediaConfig: client.paidMediaConfig ?? null }, 'internal')
   return ALL_REPORT_SLUGS.filter(
-    (slug): slug is ServerExportSection => isServerExportSection(slug) && client.enabledReports.includes(slug) && !client.hiddenReports?.includes(slug),
+    (slug): slug is ServerExportSection =>
+      isServerExportSection(slug) && client.enabledReports.includes(slug) && !client.hiddenReports?.includes(slug) && !(slug === 'paid-media' && v2Paid),
   ).flatMap((section) =>
     tabs(client, section).map((tab) => ({
       key: `${section}:${tab.id ?? ''}`,

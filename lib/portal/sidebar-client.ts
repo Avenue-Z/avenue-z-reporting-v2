@@ -1,6 +1,7 @@
 import type { Client } from '@/lib/db/schema'
 import { parseInfluencerSection } from '@/lib/organic-social/influencer-section'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
+import { paidMediaTabs } from '@/lib/paid-media/v2/tabs'
 import { aeoSettingProblem, hasAeoInformedTab, logMalformedAeoSetting } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab, logMalformedSocialListeningSetting, socialListeningSettingProblem } from '@/lib/organic-social/social-listening/setting'
 
@@ -23,6 +24,8 @@ export type PortalSidebarClient = Pick<Client, 'slug' | 'name' | 'logoUrl' | 'en
    *  setting. Sent only when true, so the record of every client without the tab (Renaissance included) is exactly as before; a record
    *  without it is no tab, because the trimmed dashSocialConfig never carries the setting. */
   socialListeningTab?: boolean
+  /** The Paid Media tabs the portal shows, computed here (paidMediaTabs, 'portal') so the config itself never reaches the browser. */
+  paidMediaTabs: { id: string | null; label: string }[]
 }
 
 /** The one place that decides what of a client record reaches the portal's browser. */
@@ -43,6 +46,7 @@ export function toPortalSidebarClient(client: Client): PortalSidebarClient {
     lockedMonths: hasReportingMonths(client),
     aeoInformedTab: hasAeoInformedTab(client),
     ...(hasSocialListeningTab(client) ? { socialListeningTab: true } : {}),
+    paidMediaTabs: paidMediaTabs(client, 'portal'),
   }
 }
 
