@@ -187,10 +187,12 @@ export const ISSUE_MAP_FALLBACK: IssueMapRow[] = [
   { source: 'gsc_cwv', native: 'INP issue: longer than 500ms', key: 'inp-issue-longer-than-500ms', name: 'INP issue: longer than 500ms' },
   { source: 'gsc_cwv', native: 'LCP issue: longer than 2.5s', key: 'lcp-issue-longer-than-2-5s', name: 'LCP issue: longer than 2.5s' },
   { source: 'gsc_cwv', native: 'LCP issue: longer than 4s', key: 'lcp-issue-longer-than-4s', name: 'LCP issue: longer than 4s' },
-  { source: 'sf', native: 'Internal Client Error (4xx)', key: 'broken-internal-4xx', name: 'Broken internal pages (4xx)' },
-  { source: 'sf', native: 'Redirect Chain', key: 'redirect-chains', name: 'Redirect chains' },
+  // SF names as the Issues Overview export writes them: "<tab>: <filter>".
+  { source: 'sf', native: 'Response Codes: Internal Client Error (4xx)', key: 'broken-internal-4xx', name: 'Broken internal pages (4xx)' },
+  { source: 'sf', native: 'Response Codes: Internal Redirect Chain', key: 'redirect-chains', name: 'Redirect chains' },
+  { source: 'sf', native: 'Response Codes: Internal Redirect Loop', key: 'redirect-loop', name: 'Redirect loop' },
   { source: 'sf', native: 'Directives: Noindex', key: 'noindex-pages', name: 'Pages set to noindex' },
   { source: 'sf', native: 'Page Titles: Missing', key: 'page-title-missing', name: 'Missing page title' },
-  { source: 'sf', native: 'Internal Redirection (3xx)', key: 'redirected-pages', name: 'Pages that redirect' },
-  { source: 'sf', native: 'Internal Server Error (5xx)', key: 'server-errors-5xx', name: 'Server errors (5xx)' },
+  { source: 'sf', native: 'Response Codes: Internal Redirection (3xx)', key: 'redirected-pages', name: 'Pages that redirect' },
+  { source: 'sf', native: 'Response Codes: Internal Server Error (5xx)', key: 'server-errors-5xx', name: 'Server errors (5xx)' },
 ]
