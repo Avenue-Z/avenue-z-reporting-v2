@@ -110,6 +110,26 @@ describe('placeLabels', () => {
     expect(misread(vals, ys)).toBe(false)
     expect(inOrder(vals, ys)).toBe(true)
     expect(ys[0]).toBeCloseTo(y(30) + 18, 9)
+    // Both 35s stay above their shared dot, stacked upward: the second is never pushed down onto the dot.
+    expect(ys[1]).toBeLessThanOrEqual(y(35) - 10 + 1e-9)
+    expect(ys[2]).toBeLessThanOrEqual(y(35) - 10 + 1e-9)
+  })
+  test('two values near 0% (3 and 3 under 94): no room for both below, so the upper 3 goes above its dot', () => {
+    const ys = placeLabels([3, 3, 94], y, BOTTOM)
+    expect(ys[0]).toBeCloseTo(y(3) - 10, 9)
+    expect(ys[1]).toBe(BOTTOM)
+    expect(ys[2]).toBeCloseTo(y(94) - 10, 9)
+  })
+  test('every number goes on its side of its dot: above ones never pushed down past it, below ones never up past it', () => {
+    for (let a = 0; a <= 100; a++) for (let b = 0; a + b <= 100; b++) {
+      const vals = [a, b, 100 - a - b], ys = placeLabels(vals, y, BOTTOM)
+      // Inside the chart's top and bottom margins a number can be held back, so only check numbers clear of them.
+      vals.forEach((v, i) => {
+        if (ys[i] <= 12 || ys[i] >= BOTTOM) return
+        const dot = y(v)
+        if (Math.abs(ys[i] - 4 - dot) < 5) throw new Error(`split ${vals}: ${v} printed on its own dot (${ys[i]} vs ${dot})`)
+      })
+    }
   })
   test('lines far apart keep their numbers just above the higher dot and just below the lower one', () => {
     expect(placeLabels([80, 10], y, BOTTOM)).toEqual([y(80) - 10, y(10) + 18])

@@ -428,7 +428,8 @@ const LABEL_MIN = 12
 /** Where each of one month's numbers goes, as SVG baselines in the input order. The highest value's number sits 10px above
  *  its dot and the lowest value's 18px below its dot. A value between them goes on the side with more room before the
  *  next dot (above when it ties the value above it, below when it ties the one below), and once one number goes below,
- *  every lower one does too. Then the numbers are spread a line of text apart (spreadLabels) in the values' order, so
+ *  every lower one does too. Numbers above their dots stack upward and numbers below stack downward, a line of text
+ *  apart, so a number is never pushed back onto its own dot (two values near 0% put the upper one above its dot), and
  *  they always read top to bottom in the order of the values. Each line used to have a fixed side (Negative always
  *  below), so wherever Negative was the higher line its number landed on the line under it, and that line's number on
  *  Negative (Savannah's walkthrough, 2026-12-02, second pass). */
@@ -448,7 +449,16 @@ export function placeLabels(vals: readonly number[], y: (v: number) => number, m
     }
     return below ? p + 18 : p - 10
   })
-  // In rank order the wanted heights only go down the chart, so spreading keeps that order.
+  // Numbers below their dots stack downward. When that stack would run past the month names (two values near 0%), its
+  // top number goes above its dot instead, one at a time, so the bottom edge never pushes a number back onto its dot.
+  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(want[r], at + LABEL_GAP); return at <= max }
+  for (let r = want.findIndex((w, k) => w > y(vals[rank[k]])); r !== -1 && r < want.length - 1 && !fits(r); r++) want[r] = y(vals[rank[r]]) - 10
+  // Numbers above their dots stack upward from the lowest of them, so equal or close values never push one down onto
+  // its dot (two 35s: both above the shared dot). Numbers below their dots stack downward in spreadLabels.
+  const firstBelow = want.findIndex((w, r) => w > y(vals[rank[r]]))
+  for (let r = (firstBelow === -1 ? want.length : firstBelow) - 2; r >= 0; r--) want[r] = Math.min(want[r], want[r + 1] - LABEL_GAP)
+  // In rank order the wanted heights only go down the chart, so spreading keeps that order; it also keeps every number
+  // between the chart's top and bottom.
   const at = spreadLabels(want, LABEL_GAP, LABEL_MIN, max)
   const out = new Array<number>(vals.length)
   rank.forEach((i, r) => { out[i] = at[r] })
