@@ -17,7 +17,7 @@
 
 | Area | Files |
 |---|---|
-| KPI contract and storage | `lib/report-sections/aeo-kpis.ts` (ids, max 5, strict and tolerant parse), `lib/report-sections/types.ts` (`SectionOverride.kpis`), `lib/report-sections/mutations.ts` (`applyAeoKpis`, `mergePreservingSharedParts`) |
+| KPI contract and storage | `lib/report-sections/aeo-kpis.ts` (ids, max 5, strict and tolerant parse), `lib/report-sections/types.ts` (`SectionOverride.kpis`), `lib/report-sections/mutations.ts` (`mergePreservingSharedParts`; `applyAeoKpis` was removed in `209a2389`, when the save became one `jsonb_set`) |
 | Save path | `app/actions/aeo-kpis.ts` (new, staff-only `setAeoKpis`), `app/actions/report-sections.ts` (`saveReportSectionConfig` refuses `kpis`) |
 | Data | `lib/ga4/ai-kpis.ts` (AI-source filter, totals, lead events), `lib/profound/sentiment-kpi.ts` (Profound v2 sentiment) |
 | Tiles and editor | `components/report-sections/peec-ai/v2/` (`kpi-catalog.ts`, `kpi-values.ts`, `kpi-tile.tsx`, `kpi-editor.tsx`), `parts/kpi-cards.v2.tsx`, `parts/registry.ts`, `parts/export-layout.ts`, `v2/sections.ts` (`'kpi-cards@2': '01'`) |
@@ -55,7 +55,7 @@ Slice 6 adds section 01 of the v2 Overview: a strip of up to five KPI tiles, cho
 |---|---|---|---|
 | AI visibility | client's `visibility` | `visibilityDelta` (pts) | Peec/Profound `brandRankings`, the same rows the brand table shows |
 | AI share of voice | client's `sov` | `sovDelta` (pts) | same |
-| AI visibility rank | `#rank of N` (e.g. `#9 of 29`) | (1 + brands with a higher prior visibility) − (1 + brands with a higher current visibility) (places) | same; ties count as level, so a tie never shows a move |
+| AI visibility rank | `#rank of N` (e.g. `#9 of 29`) | (1 + brands with a higher prior visibility) − (1 + brands with a higher current visibility) (places) | same; ties count as level, within 1e-6 points, so a tie shows no move even though the prior is rebuilt in floating point (since `e45c5eb7`; Thomas, round 2) |
 | Used as a source % | the first `topDomains` row classified Own: `retrieved` (share of answers that retrieved the client's domain) | `retrievedDelta` (pts) | Peec. **Unavailable on Profound**: it has no per-answer retrieval metric, and its `retrieved` field is citation share |
 | Sentiment (Peec) | `round(50 × (1 + raw))`, footer "0–100 score" | `50 × sentimentDelta` (pts) | Peec's raw value is `sentiment_sum / sentiment_count` on −1..1. Peec's own 0–100 score equals `50 × (1 + raw)` for all 29 Renaissance brands (live check, 25 Nov) |
 | Sentiment (Profound) | positive share of classified mentions, % | now − prior (pts) | `/v2/reports/sentiment`, which covers Sentiment-type prompts by construction (`lib/profound/sentiment-kpi.ts`) |
@@ -258,6 +258,21 @@ Thomas's review (2 Dec 2026, at `dbb37f5c`). Fix range `dbb37f5c..f70453b2` on `
 
 **Verification at `f70453b2`:** `make check` in a real checkout with its own `npm ci`: type check, `check:rsc` and `next build` pass; tests: 558 of 566 files pass, and the other 8 (seven PGlite suites whose `beforeAll` hit the 10 s hook limit, and one Organic Social YTD case at 5 s; none is in this PR) timed out while the machine's load average was about 300, and pass when re-run with longer limits (7 files / 106 tests).
 
-**Profound rankings, after #606.** #606 makes every cell the right column, but the brand-rankings request (no `order_by`, 2,000 of 4,427 brands, Profound's default sort by `average_position` desc) still returns the wrong set of brands, so Avenue Z is not in it (#607, finding 2). Until a follow-up changes that request, Avenue Z's Profound visibility, share of voice and rank tiles read "Brand not identified" (its sentiment tile comes from the sentiment report and is unaffected): dimmed for staff, hidden from clients, never a wrong number. Avenue Z's true figures from a filtered read are 19.2% visibility, 2.2% share of voice, position 4.85.
+**Profound rankings, after #606 (superseded below by #624).** #606 makes every cell the right column, but the brand-rankings request (no `order_by`, 2,000 of 4,427 brands, Profound's default sort by `average_position` desc) still returns the wrong set of brands, so Avenue Z is not in it (#607, finding 2). Until a follow-up changes that request, Avenue Z's Profound visibility, share of voice and rank tiles read "Brand not identified" (its sentiment tile comes from the sentiment report and is unaffected): dimmed for staff, hidden from clients, never a wrong number. Avenue Z's true figures from a filtered read are 19.2% visibility, 2.2% share of voice, position 4.85.
 
-**Still open, not blocking this PR:** finding 1 (`hasPrior`): the tiles must show `–` when `hasPrior === false`, which needs slice 2's field (#587), landing first. Tracked here, not pulled in. Merging: #583 conflicts with #587, #589 and #582 (mostly `v2/sections.ts`, `sections.test.ts`, `compare.test.ts`, `parts/registry.ts`); landing order is slice 2 → 3 → 5 → 4 → 6, so #583 is hand-merged last.
+**Still open, not blocking this PR:** finding 1 (`hasPrior`): the tiles must show `–` when `hasPrior === false`, which needs slice 2's field (#587), landing first. Tracked here, not pulled in. Merging: #583 conflicts with #587, #589 and #582 (mostly `v2/sections.ts`, `sections.test.ts`, `compare.test.ts`, `parts/registry.ts`, and `lib/peec/client.ts`, where the merge must keep slice 2's `hasPrior` and this PR's `sentimentScored` / `priorSentimentScored`); landing order is slice 2 → 3 → 5 → 4 → 6, so #583 is hand-merged last.
+
+### Round 2 (Thomas, 3 Dec 2026, at `f70453b2`)
+
+No blocking findings in #583's code; it has to land after #606. Thomas reran his round 1 reproductions (all fixed) and the full suite at default timeouts (566 files / 7,301 tests), so the 8 timeouts above were load.
+
+| Finding | Commit | Change |
+|---|---|---|
+| Competitor average excluded only the tile's own row | `e45c5eb7` | Leaves out every row flagged `isYou` ("Acme Labs" beside "Acme"), as the data's own `competitorAverages` does. |
+| Prior rank rebuilt in floating point (7/90 tie read "up 1 place") | `e45c5eb7` | Prior and current ranks count a brand higher only by more than 1e-6 points. |
+| Save on a JSON `null` config wrote an array or errored (found in PGlite) | `b678464d` | A config or `peec-ai` entry that is not a JSON object starts from `{}`; tests for both. |
+| Record: `applyAeoKpis`, tie wording, conflict list | this record | Lines corrected. |
+| #606 import cycle (fails 13/16/19 slice tests in combination) | `be5b856d` on #606 | Parser moved to `lib/profound/rows.ts`; see #607 §6. |
+| Avenue Z not in its own Profound rankings | PR #624 (`628959be`), record #625 | Rankings ask for `order_by: { visibility_score: 'desc' }`; live, Avenue Z is identified at rank 6 (19.13% visibility). Its new finding 1: the rankings are all mentioned brands, not the 4 tracked ones, so the Profound rank tile would read "#6 of 2000" and the competitor average ~0.4%. A decision for Paul (tracked-asset scoping, slice 2's `assets.ts`). |
+
+Each round 2 fix fails a test with its old behaviour planted. **Verification at `f0dba6eb` (`dev` at `49e135b8`, with `964ed849`, merged in):** `make check` in a real checkout exits 0: typecheck, 572 files / 7,425 tests at default timeouts, `check:rsc`, `next build`.
