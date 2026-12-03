@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TEXT, REQUIRED_HEADERS, listTabFor, parseListTab, parsePaidTab, selectMonth, textHash } from './comments'
+import { MAX_TEXT, REQUIRED_HEADERS, isListComment, isListRun, listTabFor, monthBounds, parseListTab, parsePaidTab, selectMonth, textHash } from './comments'
 import type { PaidRow } from './types'
 
 // Made-up comments only: the repo is public.
@@ -41,6 +41,20 @@ describe('parseListTab (a monthly-list sheet, spec D23)', () => {
     expect('missing' in out ? null : out.comments[0]).toMatchObject({ cut: true, textHash: textHash(long) })
     expect(parseListTab([['November'], ['SECRET comment']], '2026-11')).toEqual({ missing: 'COMMENT' })
     expect(parseListTab([], '2026-11')).toEqual({ missing: 'COMMENT' })
+  })
+})
+
+describe('the list-run rule and month bounds (spec D23)', () => {
+  it('a list run is one whose every comment id starts list-; an empty run is not', () => {
+    expect(isListComment('list-abc-1')).toBe(true)
+    expect(isListComment('i1')).toBe(false)
+    expect(isListRun([{ interactionId: 'list-a-1' }, { interactionId: 'list-b-1' }])).toBe(true)
+    expect(isListRun([{ interactionId: 'list-a-1' }, { interactionId: 'i2' }])).toBe(false)
+    expect(isListRun([])).toBe(false)
+  })
+  it('month bounds are the first and last day at 12:00 UTC', () => {
+    expect(monthBounds('2026-11')).toEqual({ firstAt: '2026-11-01T12:00:00Z', lastAt: '2026-11-30T12:00:00Z' })
+    expect(monthBounds('2028-02')).toEqual({ firstAt: '2028-02-01T12:00:00Z', lastAt: '2028-02-29T12:00:00Z' })
   })
 })
 

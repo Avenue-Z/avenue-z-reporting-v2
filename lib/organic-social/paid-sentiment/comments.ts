@@ -34,6 +34,18 @@ export function parsePaidTab(grid: unknown[][]): { rows: PaidRow[]; bad: number 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const HEADING = /^needed approval below$/i
 
+/** A monthly-list comment's id (spec D23). The one rule for a list run, used by finish and the labels CSV. */
+export const isListComment = (interactionId: string): boolean => interactionId.startsWith('list-')
+/** A run whose every comment came from a monthly-list sheet. An empty run is not one. */
+export const isListRun = (cs: readonly { interactionId: string }[]): boolean => cs.length > 0 && cs.every((c) => isListComment(c.interactionId))
+
+/** The month's first and last day at 12:00 UTC: a list comment's date and a list run's bounds (the columns are timestamps,
+ *  and noon UTC is the same day in every zone the sentence is shown in). */
+export function monthBounds(month: string): { firstAt: string; lastAt: string } {
+  const [y, m] = month.split('-').map(Number)
+  return { firstAt: `${month}-01T12:00:00Z`, lastAt: `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}T12:00:00Z` }
+}
+
 /** A monthly-list sheet's tab for the month (spec D23): "<Month> <YYYY>" if there is one, else "<Month>", else none. */
 export function listTabFor(titles: Set<string>, month: string): string | null {
   const [y, m] = month.split('-').map(Number)
@@ -49,9 +61,7 @@ export function listTabFor(titles: Set<string>, month: string): string | null {
 export function parseListTab(grid: unknown[][], month: string): { comments: PaidComment[]; firstAt: string; lastAt: string } | { missing: 'COMMENT' } {
   const start = grid.findIndex((row) => cell(row, 0).toLowerCase() === 'comment')
   if (start < 0) return { missing: 'COMMENT' }
-  const [y, m] = month.split('-').map(Number)
-  const firstAt = `${month}-01T12:00:00Z`
-  const lastAt = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}T12:00:00Z`
+  const { firstAt, lastAt } = monthBounds(month)
   const seen = new Map<string, number>()
   const comments: PaidComment[] = []
   for (const row of grid.slice(start + 1)) {
