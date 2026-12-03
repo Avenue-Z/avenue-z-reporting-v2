@@ -151,6 +151,7 @@ export async function ChannelTabReport({
         sources={sources}
         page="channel"
         channel={channel}
+        market={level === 'market'}
         platformOutcomes={level === 'market' || t.breakdown.outcomes === 'platform'}
       />
       <SharedPartsHeader viewKey={`paid-media:${channel}`} clientSlug={clientSlug} requestedRange={dateRange} />

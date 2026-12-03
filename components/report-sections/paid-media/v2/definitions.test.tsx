@@ -45,8 +45,20 @@ describe('Definitions', () => {
     rerender(<Definitions metrics={['platform_purchases']} sources={tw} page="channel" channel="meta" />)
     expect(container.textContent).not.toMatch(/not purchase-only/)
   })
-  test('platform-reported line when told outcomes are platform-reported', () => {
+  test('tw + platformOutcomes at ad level: 7-day line and scoped table line, no general line', () => {
     const { container } = render(<Definitions metrics={['revenue']} sources={tw} page="channel" channel="meta" platformOutcomes />)
-    expect(container.textContent).toMatch(/platform-reported/i)
+    expect(container.textContent).toMatch(/7-day/)
+    expect(container.textContent).toContain('In the table below, purchases and revenue are platform-reported (the figure the ad platform itself reports), because Triple Whale cannot attribute at this level.')
+    expect(container.textContent).not.toMatch(/Where a figure is marked platform-reported/)
+  })
+  test('market view uses the by country wording', () => {
+    const { container } = render(<Definitions metrics={['revenue']} sources={tw} page="channel" channel="meta" platformOutcomes market />)
+    expect(container.textContent).toMatch(/7-day/)
+    expect(container.textContent).toContain('cannot attribute by country.')
+    expect(container.textContent).not.toMatch(/Where a figure is marked platform-reported/)
+  })
+  test('tw without platformOutcomes has no platform-reported line', () => {
+    const { container } = render(<Definitions metrics={['revenue']} sources={tw} page="channel" channel="meta" />)
+    expect(container.textContent).not.toMatch(/platform-reported/i)
   })
 })

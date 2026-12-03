@@ -4,7 +4,7 @@ import { METRIC_DEFINITIONS, type MetricId } from '@/lib/paid-media/v2/metrics'
 import type { ExecSummary } from '@/lib/paid-media/v2/data'
 
 export function Definitions({
-  metrics, sources, page, channel, platformOutcomes = false,
+  metrics, sources, page, channel, platformOutcomes = false, market = false,
 }: {
   metrics: MetricId[]
   sources: ExecSummary['sources']
@@ -12,13 +12,16 @@ export function Definitions({
   channel?: 'meta' | 'google-ads'
   /** True when this view shows platform-reported outcomes even under Triple Whale attribution (market view, deeper levels). */
   platformOutcomes?: boolean
+  /** The market (country) view, which words the platform-reported line "by country". */
+  market?: boolean
 }) {
   const triple = sources.attribution === 'triple_whale'
-  const platformReported = !triple || platformOutcomes
   const notes: string[] = []
   if (triple) notes.push('Revenue, purchases and new-customer figures use Triple Whale\'s Triple Attribution with a 7-day window.')
-  if (platformReported) {
+  if (!triple) {
     notes.push('Where a figure is marked platform-reported, it is the ad platform\'s own count of outcomes, not Triple Whale\'s, and the two will not match.')
+  } else if (platformOutcomes) {
+    notes.push(`In the table below, purchases and revenue are platform-reported (the figure the ad platform itself reports), because Triple Whale cannot attribute ${market ? 'by country' : 'at this level'}.`)
   }
   notes.push('Each platform\'s day is its own account\'s time zone; cross-channel daily totals are summed as reported.')
   if (page === 'summary') {
