@@ -24,8 +24,9 @@ const CHARTS = [
   { name: 'DailyStack', perDay: (n: number) => 900 / n, draw: (n: number, from?: string) => render(<DailyStack rows={sentRows(n, from)} />) },
 ] as const
 
-// The widest date the charts can print ("May 31") is 36.9 wide at 11px; 44 leaves a clear gap between two of them.
-const MIN_GAP = 44
+// The widest date the charts can print ("May 31") is 36.9 wide at 11px. 50 between centres leaves a clear gap even after
+// the last date is moved inside the chart (labels-inside.test.tsx).
+const MIN_GAP = 50
 const oldTicks = (n: number) => Array.from({ length: n }, (_, i) => i).filter((i) => i % 7 === 0 || i === n - 1)
 
 describe('dayTicks', () => {
@@ -65,11 +66,13 @@ describe('the date axis on every daily chart', () => {
       expect(axis(c.draw(31, '2026-10-01').container).map((a) => a.text)).toEqual(['Oct 1', 'Oct 8', 'Oct 15', 'Oct 22', 'Oct 29', 'Oct 31'])
     })
 
-    test(`${c.name}: drawn on every range from 1 to 93 days, no two dates are closer than ${MIN_GAP}`, () => {
+    // Drawn, the last date can sit up to 5 inward of its day so it is not cut at the right edge (labels-inside.test.tsx),
+    // so this checks what matters on screen: the widest date is 36.9, and 43 between centres leaves 6 between two dates.
+    test(`${c.name}: drawn on every range from 1 to 93 days, no two dates touch`, () => {
       for (let n = 1; n <= 93; n++) {
         const xs = axis(c.draw(n).container).map((a) => a.x)
         expect(xs.length, `${n} days`).toBeGreaterThan(0)
-        for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1], `${n} days`).toBeGreaterThanOrEqual(MIN_GAP)
+        for (let k = 1; k < xs.length; k++) expect(xs[k] - xs[k - 1], `${n} days`).toBeGreaterThanOrEqual(43)
       }
     }, 60_000)
 
