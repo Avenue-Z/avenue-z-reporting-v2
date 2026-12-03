@@ -30,6 +30,7 @@ const SERIES: ComponentProps<typeof BrandTrendChart>['series'] = [
 const KEYS = ['guardian', 'amwins', 'unum', 'metlife', 'aflac']
 const PROPS: ComponentProps<typeof BrandTrendChart> = {
   series: SERIES,
+  clientName: 'Renaissance',
   competitorKeysByVisibility: KEYS,
   period: { start: '2026-10-25', end: '2026-11-23' },
   comparePeriod: { start: '2026-09-25', end: '2026-10-24' },
@@ -185,7 +186,7 @@ test('the note shows when given', () => {
 // why; competitors on still draws.
 test('no client brand: no Show competitors switch, a muted line above the chart, competitors still drawn', () => {
   const noClient = SERIES.map((s) => ({ ...s, isYou: false }))
-  const { container } = render(<BrandTrendChart {...PROPS} series={noClient} competitorKeysByVisibility={['renaissance', ...KEYS]} />)
+  const { container } = render(<BrandTrendChart {...PROPS} clientName={null} series={noClient} competitorKeysByVisibility={['renaissance', ...KEYS]} />)
   expect(screen.queryByRole('switch', { name: 'Show competitors' })).toBeNull()
   const msg = screen.getByText('Client brand not identified for this project.')
   expect(msg.className).toContain('text-text-muted')
@@ -193,6 +194,24 @@ test('no client brand: no Show competitors switch, a muted line above the chart,
   const plot = container.querySelector('svg')!
   expect(msg.compareDocumentPosition(plot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(polylines(container).map((p) => p.dataset.brand).sort()).toEqual(['amwins', 'guardian', 'renaissance', 'unum'])
+})
+
+// Thomas, PR #587 round 2 (comment 4787154296): the client is resolved (`you`) but has no year-to-date points, so only a
+// competitor line is drawn. That is not "not identified".
+test('a resolved client with no points: no not-identified line, a muted no-data line, competitor line drawn', () => {
+  const series = [{ ...SERIES[0], points: [] }, SERIES[1]]
+  const { container } = render(<BrandTrendChart {...PROPS} series={series} competitorKeysByVisibility={['guardian']} />)
+  expect(screen.queryByText('Client brand not identified for this project.')).toBeNull()
+  const msg = screen.getByText('No year-to-date data for Renaissance yet.')
+  expect(msg.className).toContain('text-text-muted')
+  expect(polylines(container).map((p) => p.dataset.brand)).toEqual(['guardian'])
+})
+
+test('a resolved client with no points and the client absent from series, competitors off: the no-data line, no false message', () => {
+  search = 'section=peec-ai&aeoTrend=off'
+  render(<BrandTrendChart {...PROPS} series={[SERIES[1]]} competitorKeysByVisibility={['guardian']} />)
+  expect(screen.queryByText('Client brand not identified for this project.')).toBeNull()
+  expect(screen.getByText('No year-to-date data for Renaissance yet.')).toBeTruthy()
 })
 
 test('with a client brand there is no not-identified line', () => {
@@ -205,7 +224,7 @@ test('with a client brand there is no not-identified line', () => {
 test('no client brand and aeoTrend=off: the default competitors are drawn', () => {
   search = 'section=peec-ai&aeoTrend=off'
   const noClient = SERIES.map((s) => ({ ...s, isYou: false }))
-  const { container } = render(<BrandTrendChart {...PROPS} series={noClient} competitorKeysByVisibility={['renaissance', ...KEYS]} />)
+  const { container } = render(<BrandTrendChart {...PROPS} clientName={null} series={noClient} competitorKeysByVisibility={['renaissance', ...KEYS]} />)
   expect(polylines(container).map((p) => p.dataset.brand).sort()).toEqual(['amwins', 'guardian', 'renaissance', 'unum'])
   expect(screen.getByRole('checkbox', { name: 'Guardian' })).toBeChecked()
   expect(container.querySelector('[data-band]')).toBeNull()
