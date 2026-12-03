@@ -12,7 +12,7 @@ vi.mock('@/lib/db/queries', () => ({
 }))
 
 import { getProfoundOverview } from './client'
-import { profoundRows } from './report-rows'
+import { profoundRows } from './rows'
 
 const RANGE = 'custom:2026-10-31,2026-11-29'
 const CURRENT = '2026-10-31'

@@ -4,7 +4,7 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import type { AEOModel } from '@/lib/peec/models'
-import { profoundRows, type ProfoundNamedRow } from './report-rows'
+import { profoundRows, type ProfoundNamedRow } from './rows'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
