@@ -30,11 +30,19 @@ function mean(xs: number[]): number | null {
  *  (PR #583 review, round 2). Real visibility steps are far larger: 1 answer in 10,000 is 0.01 points. */
 const RANK_TIE_EPSILON = 1e-6
 
-/** Prior rank: 1 + the number of other brands whose prior visibility (visibility - visibilityDelta) is higher, ties level. */
+/** False only when the provider says this brand or domain has no row in the comparison window. Its deltas are then 0
+ *  by construction (prior = current), not measured. Absent (an older cache entry) reads as measured, as before. */
+const measured = (x: { hasPrior?: boolean }): boolean => x.hasPrior !== false
+
+/** Prior rank: 1 + the number of other brands whose measured prior visibility (visibility - visibilityDelta) is higher,
+ *  ties level. A brand with no prior row is not counted: it had no measured visibility then (on Profound, it was below
+ *  the 2,000-row page that holds the client), so a new entrant above the client reads as the drop it is instead of
+ *  being given a prior equal to its current visibility (PR #583 review, round 4). Only meaningful when the client
+ *  itself was measured; the rank tile shows no change otherwise. */
 export function priorRank(rankings: BrandRanking[], you: BrandRanking): number {
   const prior = (b: BrandRanking) => b.visibility - b.visibilityDelta
   const mine = prior(you)
-  return 1 + rankings.filter((b) => b !== you && prior(b) - mine > RANK_TIE_EPSILON).length
+  return 1 + rankings.filter((b) => b !== you && measured(b) && prior(b) - mine > RANK_TIE_EPSILON).length
 }
 
 /** Current rank by the same rule as priorRank: 1 + the number of other brands with higher visibility, so a tie does not read as a move. */
@@ -54,24 +62,25 @@ function aeoBody(id: KpiId, ctx: PeecCtx, you: BrandRanking): Body {
   switch (id) {
     case 'visibility': {
       const v = ctx.modelActive ? ctx.visFiltered : you.visibility
-      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: you.visibilityDelta, footer: `Competitor avg · ${fmt1(avg.visibility)}%` }
+      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: measured(you) ? you.visibilityDelta : null, footer: `Competitor avg · ${fmt1(avg.visibility)}%` }
     }
     case 'share-of-voice': {
       const v = ctx.modelActive ? mean(ctx.llmFiltered.map((r) => r.sov)) : you.sov
-      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: you.sovDelta, footer: `Competitor avg · ${fmt1(avg.sov)}%` }
+      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: measured(you) ? you.sovDelta : null, footer: `Competitor avg · ${fmt1(avg.sov)}%` }
     }
     case 'visibility-rank':
       return {
         // Value and change use one rule (ties count as level), so a tie can never read as #2 and "up 1 place" at once.
         value: `#${currentRank(ctx.data.brandRankings, you)} of ${ctx.data.brandRankings.length}`,
-        delta: priorRank(ctx.data.brandRankings, you) - currentRank(ctx.data.brandRankings, you),
+        // No prior row for the client: no prior rank to compare with (PR #583 review, round 4).
+        delta: measured(you) ? priorRank(ctx.data.brandRankings, you) - currentRank(ctx.data.brandRankings, you) : null,
         footer: 'Ranked by AI visibility among tracked brands',
       }
     case 'used-as-source': {
       const own = ctx.data.topDomains.find((d) => d.type === 'Own')
       if (!own) return { value: NO_VALUE, delta: null, footer: 'No owned domain cited' }
       const v = ctx.modelActive ? mean(ctx.llmFiltered.map((r) => r.ownDomainRetrieved)) : own.retrieved
-      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: own.retrievedDelta, footer: `Answers that retrieved ${own.domain}` }
+      return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: measured(own) ? own.retrievedDelta : null, footer: `Answers that retrieved ${own.domain}` }
     }
     default: {
       // sentiment (Peec). A brand with no scored mention has sentiment 0 by construction, which would print as a

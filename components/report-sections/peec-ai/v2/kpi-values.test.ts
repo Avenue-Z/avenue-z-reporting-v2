@@ -325,3 +325,60 @@ describe('computeKpiTile', () => {
     expect(t.state).toBe('unavailable')
   })
 })
+
+// PR #583 review, round 4 (Thomas, on the combined slices 2-6 and #624): the providers flag a brand or domain with no
+// row in the comparison window (hasPrior: false), and the tiles must not print a change built from the substituted
+// prior. Each probe runs on both providers.
+describe('a missing comparison row is no change, not a measured one (PR #583 round 4)', () => {
+  const providers = ['peec', 'profound'] as const
+
+  it.each(providers)('%s: the client with no prior row has no visibility, share of voice or rank change', (provider) => {
+    // As the providers build it: deltas 0 (prior = current), so B8 (fell 28 -> 25.5) used to read as passed: "up 1".
+    const rows = rankings().map((b) => (b.isYou ? { ...b, visibilityDelta: 0, sovDelta: 0, hasPrior: false } : { ...b, hasPrior: true }))
+    const c = ctx({ provider, d: { ...data, brandRankings: rows } as PeecOverview })
+    expect(computeKpiTile('visibility', c).delta).toBeNull()
+    expect(computeKpiTile('share-of-voice', c).delta).toBeNull()
+    const rank = computeKpiTile('visibility-rank', c)
+    expect(rank.value).toBe('#9 of 29')
+    expect(rank.delta).toBeNull()
+    expect(rank.state).toBe('ok')
+  })
+
+  it.each(providers)('%s: a new entrant above the client is the one-place drop it is', (provider) => {
+    // The client and every other brand held still; N is new this period (no prior row), now above the client.
+    const a = brand({ rank: 1, name: 'A', visibility: 50, hasPrior: true })
+    const n = brand({ rank: 2, name: 'N', visibility: 45, hasPrior: false })
+    const you = brand({ rank: 3, name: 'You', visibility: 40, isYou: true, hasPrior: true })
+    const b = brand({ rank: 4, name: 'B', visibility: 35, hasPrior: true })
+    const t = computeKpiTile('visibility-rank', ctx({ provider, d: { ...data, brandRankings: [a, n, you, b] } as PeecOverview }))
+    expect(t.value).toBe('#3 of 4')
+    expect(t.delta).toBe(-1)
+    expect(formatDelta(t.delta, t.unit)).toBe('↓ 1 place')
+  })
+
+  it.each(providers)('%s: a new entrant below the client moves nothing', (provider) => {
+    const a = brand({ rank: 1, name: 'A', visibility: 50, hasPrior: true })
+    const you = brand({ rank: 2, name: 'You', visibility: 40, isYou: true, hasPrior: true })
+    const n = brand({ rank: 3, name: 'N', visibility: 10, hasPrior: false })
+    expect(computeKpiTile('visibility-rank', ctx({ provider, d: { ...data, brandRankings: [a, you, n] } as PeecOverview })).delta).toBe(0)
+  })
+
+  it.each(providers)('%s: the owned domain with no prior row has no Used as a source change', (provider) => {
+    const own = { ...data.topDomains[0], retrievedDelta: 0, hasPrior: false }
+    const t = computeKpiTile('used-as-source', ctx({ provider, d: { ...data, topDomains: [own] } as PeecOverview }))
+    if (provider === 'peec') {
+      expect(t.value).toBe('37.0%')
+      expect(t.delta).toBeNull()
+    } else {
+      // Profound has no per-answer retrieval metric: the tile is unavailable either way (spec 7).
+      expect(t.state).toBe('unavailable')
+      expect(t.delta).toBeNull()
+    }
+  })
+
+  it.each(providers)('%s: rows without the flag (a cache entry written before it) keep their changes', (provider) => {
+    const c = ctx({ provider })
+    expect(computeKpiTile('visibility', c).delta).toBeCloseTo(-3.98)
+    expect(computeKpiTile('visibility-rank', c).delta).toBe(-1)
+  })
+})
