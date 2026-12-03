@@ -10,9 +10,11 @@
 
 **Round 3 range (after Thomas's third review):** `b65c838c..f1f30c07`: one merge of slice 2 carrying `origin/dev` at `dfd26d81` (`d41026e1`, reviewed), the fix for finding 14 (`6114e9cf`) and one merge of slice 2 carrying `origin/dev` at `9c5f2d2b` (`f1f30c07`) (§6, round 3).
 
+**Round 4 range (after Thomas's fourth review):** `f1f30c07..f5e4db03`: the fix for finding 15 (`b0c7f916`), the snapshot whitespace (`62746581`) and the merge of slice 2's round 4 fix (`f5e4db03`) (§6, round 4).
+
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (sections 6 "04", 5.3, 7 and 10) and `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-3-topics-prompts.md`.
 
-**Reviewers:** Paul wrote this record. Thomas reviewed PR #588 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 8–10, the corrected §1 matrix columns, default sort and PDF layout, finding 2 ranked blocking, and §5). Every finding fixed in this round is in §6. He reviewed both again on 3 Dec 2026 at `6b960b5b`; that round adds findings 11–13, the PR 606 interaction and corrections to three §6 lines. He reviewed both a third time on 3 Dec 2026 at `d41026e1`; that round adds finding 14 (§6, round 3).
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #588 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 8–10, the corrected §1 matrix columns, default sort and PDF layout, finding 2 ranked blocking, and §5). Every finding fixed in this round is in §6. He reviewed both again on 3 Dec 2026 at `6b960b5b`; that round adds findings 11–13, the PR 606 interaction and corrections to three §6 lines. He reviewed both a third time on 3 Dec 2026 at `d41026e1`; that round adds finding 14 (§6, round 3). He reviewed both a fourth time on 3 Dec 2026 at `f1f30c07`; that round adds finding 15, a remainder of finding 14 recorded on its own, and the snapshot whitespace (§6, round 4).
 
 **This document changes no code.**
 
@@ -185,6 +187,7 @@ The hunt's concerns, carried here:
 | 12 | ○ Small | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:92` (at `6b960b5b`) | Same root. A Peec roster brand with no row anywhere in the selected window reads 0.0% on every topic (reproduced with a third roster brand), while the brand table omits it. The prior side already treats "no cell" as unknown (finding 1). (Thomas, round 2) |
 | 13 | ● | CONFIRMED | `lib/profound/topics-prompts-v2.test.ts:3`; `lib/profound/report-rows.ts:1` | **Import cycle with PR 606**, the same as slice 2's finding 16 (#587 record). PR 606 makes `client.ts` import the parser from `report-rows.ts`, which imports `./client`. Each is green alone and the merge has no text conflict, but with both in, the `./client` mock here no longer reaches the paging code: 16 `lib/profound` and `profound-ai` tests fail with PR 606 + this PR, 3 of them here. The other 2 are `overview-has-prior.test.ts` (slice 2's finding 17), whose fixture carries no `info.query`. (Thomas, round 2) |
 | 14 | ● P2 | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:87` (at `d41026e1`) | **The measurement set ignores the model filter.** Round 2's "measured" was judged over every model in the window. A Peec brand measured on Gemini this period and at 20% on ChatGPT in the comparison period shows **0.0% and a 20-point drop** when filtered to ChatGPT, in the brand view and in the Platforms view, although it has no current ChatGPT cell. (Thomas, round 3) |
+| 15 | ● P2 | CONFIRMED (vendor trigger unverified) | `components/report-sections/peec-ai/v2/topics.ts:62` (at `f1f30c07`) | **A zero-answer row still marks a model measured.** Separate from finding 14's fix: `6114e9cf` scoped measurement to the model, but a 0/0 client row on one topic still marked the client measured on that model for the whole window. Through the Peec builder, a ChatGPT row with zero answers on topic A, ten competitor answers on topic B and a 20% client prior on B gave **0.0% and −20 pts** on B, in the brand view and in Platforms (one set feeds both). Whether Peec emits 0/0 rows at all is not verified. (Thomas, round 4) |
 | 1 | ● | CONFIRMED | `components/report-sections/peec-ai/v2/topics.ts:54`, `:86` | A Peec brand with **no row at all** in the comparison window (a competitor tracked only from this period) reads prior **0**, so its matrix hover shows its whole value as a gain (`+40.0 pts`). The brand table on the same page shows `–` for the same brand (`lib/peec/visibility-v2.ts:52`). Thomas reproduced it (`topics.ts:86`, +12.9 pts in his run). |
 | 2 | ● **Blocker** | CONFIRMED | `lib/profound/topics-prompts-v2.ts:155`, `:78-89`, `:116`; `components/report-sections/peec-ai/v2/topics-section.tsx:90-91` | Profound, client brand not resolved (configured name matches no tracked asset): the matrix shows its empty card, but Prompt Performance lists **every prompt at 0.0% visibility with a 0.0 pts Δ**, figures that look real. Peec in the same case shows the empty card. Thomas reproduced it (`AvenueZ` configured, asset `Avenue Z`: `best seo?` at 0.0%, prior 0, Δ 0) and ranks it blocking: a client would read it as being absent from every prompt. |
 | 3 | ● | PLAUSIBLE | `lib/profound/topics-prompts-v2.ts:71`, `:79-80`, `:88` | Profound adds the client's mentions for a prompt × model to **every** runs row of that prompt × model. If the runs report splits one prompt × model into two rows (the prompt text or topic changed inside the window), mentions are counted twice: visibility 137.9% in the probe, and in Thomas's run. A second raw model name mapping to the same model (e.g. `Gemini` beside `Google Gemini`) overwrites `youBy` instead of summing. Whether Profound returns two such rows is not verified (Thomas). |
@@ -257,7 +260,7 @@ Fixes are tracked separately. None are applied in this document; the fixes on #5
 | Bucket | Items | Note |
 |---|---|---|
 | **Blocks the ship** | **2, 11, 13** | 2: Thomas's call, fixed on #588 in `4d4b526b` (§6). 11: a number that looks measured for a client that was not, fixed in `22071573` (§6, round 2). 13: this PR and PR 606 turn `dev` red together; fixed through slice 2 (`d9574297`), with `overview-has-prior.test.ts` fixed on #587 in `43287638` (round 3), now that PR 606 is in `dev`. |
-| Correctness | **1**, 8, 9, 12, 14 | Fixed on #588 (§6; 12 in round 2). **1 is the highest value:** it happens with no misconfiguration whenever a Peec project adds a competitor, and it contradicts the brand table on the same page. 8 is the normal case for a new client's PDF. 14 is fixed in `6114e9cf` (§6, round 3). |
+| Correctness | **1**, 8, 9, 12, 14 | Fixed on #588 (§6; 12 in round 2). **1 is the highest value:** it happens with no misconfiguration whenever a Peec project adds a competitor, and it contradicts the brand table on the same page. 8 is the normal case for a new client's PDF. 14 is fixed in `6114e9cf` (§6, round 3), 15 in `b0c7f916` (§6, round 4). |
 | Needs a live call first | 3 | Fixed on #588 in `ab779a31` either way (§6). Whether Profound really returns two runs rows for one prompt × model is still not verified. |
 | Decide together | 4, 6 | 4: the matrix side is fixed in `6b960b5b`; which fetch owns "you" for Prompt Performance is still open. 6: map or show dropped Profound models (with the second Profound client). |
 | Cleanup | 5, 7, 10 | 5 and 10 fixed on #588 (§6). 7 is the plan's deferred v1 follow-up; file it. |
@@ -337,6 +340,25 @@ No snapshot changed. No v1 code touched.
 - A decision for Thomas: Profound's comparison window still counts a brand measured on any model, so under a filter a Profound brand whose earlier cells are all on another model gets a prior of 0 and shows a change. Left as is because Profound reads a missing cell as 0 (its zero-fill rule); scoping it is a one-token change in `priorOf`.
 - Not verified live: whether Peec returns a zero row for a brand it measured but never mentioned. If it leaves those rows out, a true 0% would show as a dash.
 - Not verified: a real browser or PDF render, and staging.
+
+### Round 4 (Thomas, 3 Dec 2026)
+
+Round 4 range `f1f30c07..f5e4db03`. `origin/dev` had not moved (`9c5f2d2b`).
+
+| Finding | Commit | Change |
+|---|---|---|
+| 15 | `b0c7f916` | `measuredModels` adds a brand/model only from a cell with `answers > 0`, in both windows. A 0/0 row measures nothing; a row with answers and no mention is still a genuine 0%. Thomas's case is the test, filtered and unfiltered, both views (red before); a second test pins the genuine 0% with its −20 change. A Profound 0/0 prior row now reads as no prior rather than a 0 prior (hides a change, never invents one); Profound's selected window still zero-fills. Post-cache transform, so section 04 stays at cache `v4`. |
+| whitespace | `62746581` | The Prompt Performance chips rendered `{label} <span>{count}</span>`, a separate `" "` text node the golden snapshot printed as four lines of trailing whitespace (`git diff --check`). The space now sits inside the count's own text node, so the chips still read "All 5" (tests and screen readers). Only this slice's own golden, new in this slice, was regenerated: four whitespace-only lines go and the count lines gain the leading space. |
+| merge | `f5e4db03` | Slice 2's round 4 fix (`85e80b91`). Clean. |
+
+No v1 code touched. No golden that exists on `dev` changed.
+
+**Verification at `f5e4db03`:** typecheck, check:rsc and `next build` pass, and 596 files / 7822 tests pass, run in a real checkout on 3 Dec 2026. In the `make check` run, four pglite files this branch does not touch (`tech-audit`, `paid-sentiment` store and worker, `social-listening` boxes) timed out in their 10 s `beforeAll` at a load average of 177; re-run alone they passed (4 files / 44 tests), and check:rsc and the build were then run on their own. `git diff --check` against `dev` is clean.
+
+**Still open after round 4:**
+- Not verified live: whether Peec emits 0/0 rows (finding 15), and whether it returns a zero row for a brand it measured but never mentioned.
+- The Profound prior scope (round 3) stays as it is unless Thomas asks otherwise.
+- Not verified: a real browser or PDF render, and staging. Thomas reviews the combined heads on Track C's integration branch next.
 
 ---
 
