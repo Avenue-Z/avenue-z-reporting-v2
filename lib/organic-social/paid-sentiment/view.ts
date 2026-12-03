@@ -1,6 +1,8 @@
 // lib/organic-social/paid-sentiment/view.ts
 // What the Paid pill shows to whom (spec 2026-12-02-paid-ads-sentiment-design.md, 4, 5, 8.2, D12, D13). Pure.
 import type { SlPill } from '@/lib/organic-social/social-listening/types'
+import type { PaidLayout } from '@/lib/organic-social/social-listening/setting'
+import { monthTitle } from '@/lib/organic-social/reporting-months'
 
 /** Staff see the pill whenever the client has paidSheet; a client, a preview and the PDF only with an approved run. */
 export function paidPillShown(i: { paidOn: boolean; clientView: boolean; approvedRunId: string | null }): boolean {
@@ -53,6 +55,20 @@ export function paidColumns<K extends string>(all: readonly K[], clientView: boo
 }
 
 /** The coverage panel's warning (E2): the newest comment in the sheet is more than 2 days before the month's last day. */
+/** The four tiles' titles (spec D26: "Comments", not "Ad comments"). */
+export const PAID_TILE_TITLES = { comments: 'Comments', positive: 'Positive sentiment', neutral: 'Neutral sentiment', negative: 'Negative sentiment' } as const
+
+const dayOf = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(iso))
+
+/** Staff's coverage line and warning (spec 4, E2, D23). An engagement sheet gives its first and last comment day and warns
+ *  when it stops early; a monthly-list sheet has no dates, so it gives the count and the tab read, and never warns. */
+export function coverageLine(i: { layout: PaidLayout; month: string; count: number; firstAt: string | null; lastAt: string | null; tabs: string[]; timeZone: string }): { line: string; warn: string | null } {
+  const head = `Comments in the sheet for ${monthTitle(i.month)}: ${i.count.toLocaleString('en-US')}`
+  if (i.layout === 'monthly-list') return { line: `${head}${i.tabs[0] ? ` (tab "${i.tabs[0]}")` : ''}.`, warn: null }
+  const span = i.firstAt && i.lastAt ? `, ${dayOf(i.firstAt, i.timeZone)} to ${dayOf(i.lastAt, i.timeZone)}` : ''
+  return { line: `${head}${span}.`, warn: coverageWarning(i.lastAt, i.month, i.timeZone) }
+}
+
 export function coverageWarning(lastAt: string | null, month: string, timeZone: string): string | null {
   if (!lastAt) return null
   const [y, m] = month.split('-').map(Number)

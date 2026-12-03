@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
+import { PAID_TILE_TITLES, coverageLine, coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
 
 describe('paidPillShown (spec 5, D12)', () => {
   it('staff see it whenever paidSheet is set; a client only with an approved run', () => {
@@ -66,6 +66,23 @@ describe('the review fixes (majors 1 to 3)', () => {
     expect(paidColumns(all, true, { pos: true, neu: false, neg: false })).toEqual(['pos'])
     expect(paidColumns(all, true, { pos: false, neu: false, neg: false })).toEqual([])
     expect(paidColumns(all, false, { pos: false, neu: false, neg: false })).toEqual(['pos', 'neu', 'neg'])
+  })
+})
+
+describe('coverageLine and the tile titles (spec D23, D26)', () => {
+  const NY = 'America/New_York'
+  it('an engagement sheet: "Comments in the sheet", its first and last day, and the warning when it stops early', () => {
+    expect(coverageLine({ layout: 'engagement', month: '2026-11', count: 1234, firstAt: '2026-11-01T15:00:00Z', lastAt: '2026-11-30T15:00:00Z', tabs: ['2026-11'], timeZone: NY }))
+      .toEqual({ line: 'Comments in the sheet for November 2026: 1,234, November 1 to November 30.', warn: null })
+    expect(coverageLine({ layout: 'engagement', month: '2026-11', count: 9, firstAt: '2026-11-01T15:00:00Z', lastAt: '2026-11-17T15:00:00Z', tabs: ['2026-11'], timeZone: NY }).warn)
+      .toBe('The sheet has comments only up to November 17. Check the sheet is complete before generating.')
+  })
+  it('a monthly-list sheet: the count and the tab read, no days and never a warning', () => {
+    expect(coverageLine({ layout: 'monthly-list', month: '2026-11', count: 2164, firstAt: '2026-11-01T12:00:00Z', lastAt: '2026-11-30T12:00:00Z', tabs: ['November'], timeZone: NY }))
+      .toEqual({ line: 'Comments in the sheet for November 2026: 2,164 (tab "November").', warn: null })
+  })
+  it('the tiles say Comments, not Ad comments', () => {
+    expect(PAID_TILE_TITLES).toEqual({ comments: 'Comments', positive: 'Positive sentiment', neutral: 'Neutral sentiment', negative: 'Negative sentiment' })
   })
 })
 

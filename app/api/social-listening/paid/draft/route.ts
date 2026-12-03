@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     console.warn(`[paid-sentiment] sheet read failed slug=${client.slug} month=${m.month} status=${status}`)
     return json(sheetFailure(status), 502)
   }
-  if (read.comments.length === 0) return json({ error: 'no-comments', message: `No ad comments in ${monthTitle(m.month)}.` }, 422)
+  if (read.comments.length === 0) return json({ error: 'no-comments', message: `No comments in ${monthTitle(m.month)}.` }, 422)
   if (read.comments.length > MAX_COMMENTS) return json({ error: 'too-many', message: ERROR_TEXT['too-many'] }, 422)
 
   const r = await startRun({ clientId: client.id, month: m.month, createdBy: email, comments: read.comments, tabsRead: read.tabsRead, newThemes: body.newThemes === true })

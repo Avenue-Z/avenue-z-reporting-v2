@@ -203,6 +203,8 @@
 /* The bare analysis box (paid-card.tsx holds it): no frame, the card around it is the frame. */
 .commBare { min-width: 0; }
 .commBare > .commBody:first-child { margin-top: 0; }
+/* A Paid card's text uses the card's full width (spec D25); every other analysis box keeps the 80ch cap. */
+.commBare .commBody { max-width: none; }
 .card .comm { padding: 12px 14px; }
 .inCard { margin-top: 14px; }
 .addAnalysis { align-self: flex-start; border-style: dashed !important; background: none !important; color: var(--muted) !important; }
