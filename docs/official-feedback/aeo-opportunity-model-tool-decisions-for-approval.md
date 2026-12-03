@@ -6,7 +6,7 @@ The [v2 brief](https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU
 
 | Decision | Status | Choice |
 | --- | --- | --- |
-| Evidence intake | Approved Dec 3, 2026 | Individual Peec Instant Pitch, Profound, and Ahrefs exports with an evidence preview and mapping confirmation. The supplied Google Sheet is the calculation reference and demo. |
+| Evidence intake | Updated pilot plan Dec 3, 2026 | Use read-only Peec, Profound, and Ahrefs APIs after the matched prospect dashboard check. Staff preview evidence and confirm mappings. The pilot starts with the verified U.S. market and ChatGPT demand slice. The earlier export checklist remains available for offline reference, and the Google Sheet remains the calculation reference and demo. |
 | Pilot scope | Approved Dec 3, 2026 | Designated New Business staff, in-session preparation, and live screenshares. Saved runs, PDF exports, and prospect links are follow-up scope. |
 | Horizon and topic ranking | Workbook baseline | Use the 12-month model and Base-only directional topic priorities. Revisit if the pilot uncovers a concrete need. |
 | Currency, competitor headroom, and evidence limits | Planning defaults | Use USD. Show the competitor gap where available and flag targets above it. Show evidence date and coverage, keep missing values distinct from measured zeros, and present the outcomes that available inputs support. |
@@ -18,4 +18,4 @@ The source check found a plausible basis for both numbers and left the workbook 
 
 ## Pilot preparation
 
-The project team gathers representative exports, identifies who owns source mappings, and prepares the corrected Renaissance example and a second worked case with populated Profound demand. Tina reviews the working pilot through the normal stakeholder QA stage.
+Once implementation is authorized, verify the existing credentials from the intended server environment and confirm staff access, the first completed pitch, and who owns its mappings. Use the verified Now Sports case for live evidence and a corrected Renaissance example with agreed numeric inputs for workbook parity. Tina reviews the working pilot through the normal stakeholder QA stage. [Build readiness](../superpowers/plans/2026-12-03-aeo-opportunity-model-tool.md#build-readiness)
