@@ -26,6 +26,20 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : fmt(v))
 const pct1 = (a: number, b: number) => (b > 0 ? Math.round((1000 * a) / b) / 10 : 0)
 const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`
+
+// The widest date a daily chart prints at 11px ("May 31") is about 37 wide in the chart's own units; 44 leaves a clear gap.
+const AXIS_GAP = 44
+/** Which days get a date under a daily chart, given the space between two neighbouring days. Every 7th day from the first
+ *  and the last day, as before, except a date that would sit closer than AXIS_GAP to the last one is left out (a 30-day
+ *  month printed "Nov 29Nov 30", Thomas 2026-12-03), and a long range steps by whole weeks until the dates fit. */
+export function dayTicks(n: number, perDay: number): number[] {
+  if (n <= 0) return []
+  const step = 7 * Math.max(1, Math.ceil(AXIS_GAP / (7 * perDay)))
+  const out: number[] = []
+  for (let i = 0; i < n - 1; i += step) if ((n - 1 - i) * perDay >= AXIS_GAP) out.push(i)
+  out.push(n - 1)
+  return out
+}
 const monthShort = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1] ?? key
 
 function niceStep(raw: number): number {
@@ -161,9 +175,9 @@ export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: st
     grid.push(<line key={`g${v}`} className={s.gridLine} x1={L} x2={W - R} y1={y(v)} y2={y(v)} />)
     grid.push(<text key={`t${v}`} className={s.tMuted} x={L - 8} y={y(v) + 4} fontSize={11} textAnchor="end">{short(v)}</text>)
   }
-  days.forEach((d, i) => {
-    if (i % 7 === 0 || i === days.length - 1) grid.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(d.day)}</text>)
-  })
+  for (const i of dayTicks(days.length, (W - L - R) / Math.max(days.length - 1, 1))) {
+    grid.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(days[i].day)}</text>)
+  }
   const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
   const area = `M${x(0)},${y(0)} L${pts.replace(/ /g, ' L')} L${x(values.length - 1)},${y(0)} Z`
   const pk = values.indexOf(Math.max(...values))
@@ -529,8 +543,10 @@ export function DailyStack({ rows }: { rows: ({ day: string } & Record<K, number
       g.push(<rect key={`r${i}${k}`} x={cx - bw / 2} y={y(base + r[k])} width={bw} height={Math.max(y(base) - y(base + r[k]), 0)} style={{ fill: SC[k] }} />)
       base += r[k]
     })
-    if (i % 7 === 0 || i === rows.length - 1) g.push(<text key={`x${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(r.day)}</text>)
   })
+  for (const i of dayTicks(rows.length, slot)) {
+    g.push(<text key={`x${i}`} className={s.tMuted} x={L + slot * i + slot / 2} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(rows[i].day)}</text>)
+  }
   const pk = tot.indexOf(Math.max(...tot)), px = L + slot * pk + slot / 2
   g.push(<text key="pk" className={s.tFg} x={px} y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{fmt(tot[pk])} on {dayLabel(rows[pk].day)}</text>)
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Results per day by sentiment">{g}</svg>
@@ -550,9 +566,9 @@ export function DailyLines({ rows }: { rows: ({ day: string } & Record<K, number
     g.push(<line key={`g${v}`} className={s.gridLine} x1={L} x2={W - R} y1={y(v)} y2={y(v)} />)
     g.push(<text key={`t${v}`} className={s.tMuted} x={L - 8} y={y(v) + 4} fontSize={11} textAnchor="end">{short(v)}</text>)
   }
-  rows.forEach((r, i) => {
-    if (i % 7 === 0 || i === rows.length - 1) g.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(r.day)}</text>)
-  })
+  for (const i of dayTicks(rows.length, (W - L - R) / Math.max(rows.length - 1, 1))) {
+    g.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(rows[i].day)}</text>)
+  }
   KEYS.forEach((k) => g.push(
     <polyline key={k} points={rows.map((r, i) => `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ')} fill="none" stroke={SC[k]} strokeWidth={2.5} strokeLinejoin="round" />,
   ))

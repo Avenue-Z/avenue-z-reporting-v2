@@ -19,9 +19,9 @@ export interface MergedIssue {
   priority: number
 }
 
-/** Case/dash/whitespace-insensitive form used for label and map lookups. */
+/** Case/dash/quote/whitespace-insensitive form used for label and map lookups. GSC writes ‘noindex’ with curly quotes. */
 export function normalizeLabel(s: string): string {
-  return s.replace(/[‐-―]/g, '-').replace(/\s+/g, ' ').trim().toLowerCase()
+  return s.replace(/[‐-―]/g, '-').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
 const GSC_INDEXING_SEVERITY = new Map<string, Severity>([
