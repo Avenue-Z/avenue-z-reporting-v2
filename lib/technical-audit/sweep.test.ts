@@ -2,6 +2,7 @@
 // runSweep against an in-memory fake of the store and the two sources. No Drive, Ahrefs or database is touched.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { runSweep, SWEEP_BUDGET_MS } from './sweep'
+import { fetchAhrefs } from './ahrefs'
 import type { SweepDeps } from './sweep'
 import type { AhrefsResult, Parsed, SfResult, TaSource } from './types'
 
@@ -90,6 +91,45 @@ describe('runSweep', () => {
     const report = await runSweep(h.deps, NOW)
     expect(report.created).toBe(2)
     expect(h.snaps.map((s) => s.snapshotDate)).toEqual(['2026-10-01', '2026-11-01'])
+  })
+
+  describe('an unreadable Ahrefs issues body (real fetchAhrefs)', () => {
+    const projects = { healthscores: [{ status: 'Completed', date: '2026-10-31T10:00:00Z', health_score: 77 }] }
+    const stubAhrefs = (issuesBody: unknown) => {
+      vi.stubEnv('AHREFS_API_KEY', 'test-key')
+      vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+        new Response(JSON.stringify(url.includes('/site-audit/issues') ? issuesBody : projects), { status: 200 })))
+    }
+    afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
+
+    test.each([
+      ['missing', { other: 'shape' }],
+      ['null', { issues: null }],
+      ['an object', { issues: { error: 'vendor detail' } }],
+    ])('issues %s fails the run instead of completing it', async (_label, body) => {
+      stubAhrefs(body)
+      const h = harness({ fetchAhrefs }, { alpha: [RUN] })
+      const report = await runSweep(h.deps, NOW)
+      const reason = 'Ahrefs issues response unreadable'
+      expect(report.completed).toEqual(['alpha 2026-11-01 sf'])
+      expect(h.completed.some((c) => c.source === 'ahrefs')).toBe(false)
+      expect(report.failed).toEqual([{ slug: 'alpha', date: '2026-11-01', source: 'ahrefs', reason }])
+      expect(h.failed).toEqual([{ source: 'ahrefs', status: 'failed', reason }])
+      expect(h.runs.get('c1-2026-11-01:ahrefs')!.status).toBe('failed')
+      expect(warn).toHaveBeenCalledWith(`[tech-audit] alpha 2026-11-01 ahrefs ${reason}`)
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('vendor detail')
+    })
+
+    test('an empty issues array completes with the health score and no issue rows', async () => {
+      stubAhrefs({ issues: [] })
+      const h = harness({ fetchAhrefs }, { alpha: [RUN] })
+      const report = await runSweep(h.deps, NOW)
+      expect(report.failed).toEqual([])
+      const ah = h.completed.find((c) => c.source === 'ahrefs')!.write
+      expect(ah.metrics).toEqual({ ahrefsHealthScore: 77 })
+      expect(ah.issues).toEqual([])
+      expect(h.runs.get('c1-2026-11-01:ahrefs')!.status).toBe('complete')
+    })
   })
 
   test('a 429 on Ahrefs marks only that run failed and other brands still complete', async () => {
