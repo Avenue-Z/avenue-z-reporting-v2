@@ -4,11 +4,11 @@
 
 **Diff range reviewed:** `f8976c1b..b012c53c` on `feat/aeo-v2-slice2-visibility`, reviewed as the net diff `git diff f8976c1b b012c53c` (62 files). `f8976c1b` is the merge base with `dev`, which already holds slice 1 (#532), so the range is slice 2's own commits plus the `origin/dev` merge resolution (`f496686a`, 7 conflicts). It also carries the Track A plan commit `51be2d61` (plans for slices 2, 3 and 5, docs only). The `hasPrior` must-fix (`3613749e`) and the planted-bug test commit (`b012c53c`) are included. No unrelated code.
 
-**Fix range** after Thomas's review: `b012c53c..93a3b34b`, the `origin/dev` merge with PR 534 (`55b0427a`) and five fix commits (§6). §1–§4 describe `b012c53c` unless a line says otherwise.
+**Fix range** after Thomas's review: `b012c53c..93a3b34b`, the `origin/dev` merge with PR 534 (`55b0427a`) and five fix commits (§6). **Round 2 range** after Thomas's second review: `93a3b34b..31867bf8`, two `origin/dev` merges (`af619dbc`, `31867bf8`), the parser move for PR 606 (`d9574297`) and three fix commits (§6, round 2). §1–§4 describe `b012c53c` unless a line says otherwise.
 
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (sections 6 "02", 5.3, 7 and 10), `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-2-visibility.md` (Tasks 1–9).
 
-**Reviewers:** Paul wrote this record. Thomas reviewed PR #587 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 11–14, the qualified §1 YTD trend row, client brand, null rules and trend bands, and §5).
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #587 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 11–14, the qualified §1 YTD trend row, client brand, null rules and trend bands, and §5). He reviewed both again on 3 Dec 2026 at `93a3b34b`; that round adds findings 15–17 and the PR 606 interaction (§5, §6 round 2).
 
 **This document changes no code.**
 
@@ -212,6 +212,9 @@ What the hunt says about the suite:
 | 12 | ● **Major** | CONFIRMED | `lib/profound/visibility-v2.ts:46-64` | An empty Profound window prints every brand at 0.0%. With `current = []` and a prior row present, `buildProfoundBrandRows` returns the client ranked first at 0.0% visibility and 0.0% share of voice against priors of 10 and 2, so the table shows a drop that was never measured; ranks just follow the asset list. 0 for one unmentioned asset is right (M4); 0 for an empty report is not. When Profound returns an empty report is not verified. (Thomas) |
 | 13 | ○ Small | CONFIRMED | `components/report-sections/peec-ai/v2/brand-trend-chart.tsx:106-109`, `v2/trend-shading.ts:11-29` | Both bands claim any bucket they touch. On 2 Dec 2026, `last_30_days`, competitors off, Quarterly: `comparison` and `period` have identical styles (`left: 75%; width: 25%`), so the comparison band cannot be seen although the legend lists both. Weekly was distinct in the same case. (Thomas) |
 | 14 | ● | PLAUSIBLE | `lib/peec/visibility-v2.ts:89-91` | Used as a source reads one 10,000-row `/reports/domains` page and only warns when it is full, so on a long range a brand whose rows sit past the cut prints 0.0%, a number that looks measured. Code confirmed; whether a real window exceeds 10,000 domain rows is unverified. (Thomas, from reading; not run by him) |
+| 15 | ○ Small | CONFIRMED | `components/report-sections/peec-ai/v2/brand-trend-chart.tsx:62` (at `93a3b34b`) | Left over from finding 11. The chart decides "client identified" from `series` (`series.find((s) => s.isYou)`), not from the resolved `you`, so a client that is resolved but has no year-to-date points still gets "Client brand not identified for this project." Rendered: one competitor line and that message. (Thomas, round 2) |
+| 16 | ● | CONFIRMED | `lib/profound/report-rows.ts:1`; PR 606's `lib/profound/client.ts` | **Import cycle with PR 606.** `report-rows.ts` imports `profoundPost` from `./client`, and PR 606 makes `client.ts` import the parser from `report-rows.ts`. Each PR is green alone and the merge has no text conflict, but in the combined tree the tests that mock `./client` no longer reach `report-rows`, so the real call runs and fails on the missing token: 13 failing `lib/profound` and `profound-ai` tests with PR 606 + this PR (16 with #588, 19 with #589). Thomas proved the cause by pointing `client.ts` at a copy of the parser that imports nothing; every one of those failures went away. (Thomas, round 2) |
+| 17 | ● | CONFIRMED | `lib/profound/overview-has-prior.test.ts:36` | The other 2 of those failures. The fixture answers with `info: {}` and columns in request order. With PR 606's by-name reader both tests reject ("response has no info.query"). It cannot be changed here first: this branch's positional reader would then misread a fixture in Profound's alphabetical order. It belongs to whichever of PR 606 and this stack lands second. (Thomas, round 2) |
 | 1 | ● | PLAUSIBLE | `lib/profound/visibility-v2.ts:67-83`, `lib/aeo/bucket.ts:41-53` | The Profound trend has no point for a day without a row, and buckets average only the days present. If Profound omits an asset's zero-mention days (it lists only mentioned brands unfiltered; ruling M4 already reads a missing current row as 0), a weekly or monthly point overstates a low-visibility brand, and the chart disagrees with the table's 0-filled figure. Probe: one 70% day in a week reads **70%** on the chart against **10%** in the table. |
 | 2 | ● | PLAUSIBLE | `lib/peec/roster.ts:10`, `lib/aeo/v2/used-as-source.ts:32-34` | Peec's brand domains are used verbatim. UnitedHealthcare's domain in Peec is `whalewisdom.com` (live, 25 Nov), so its Used as a source % reads **0.0%**, a number that looks measured. Code is right; Peec's config is not. Known since the plan; still open. |
 | 3 | ● | CONFIRMED | `lib/profound/visibility-v2.ts:53-61`; v1 twin `lib/profound/client.ts:353` | Profound reads a missing **current** row as 0 mentions (ruling M4), but a missing **prior** row as "no prior". All three Δs show `–` for a tracked brand that went from 0 mentions to some, which is a real change: a hidden delta, never a wrong one. The same holds for `hasPrior` on the v1 Profound brand rankings, which slice 6 will read. Probe: iPullRank absent from the prior window gives `visibilityPrior: null`. |
@@ -307,8 +310,8 @@ Fixes are tracked separately. None are applied in this document; the fixes from 
 
 | Bucket | Items | Note |
 |---|---|---|
-| **Blocks the ship** | **11, 12** | Thomas's two Majors. Fixed on #587 in `b2e46296` and `bb31f72c` (§6). |
-| Correctness | 1, 13, 14 | Fixed on #587 (§6): 1 in `93a3b34b`, 13 in `6d225a58`, 14 in `490ae8a4`. 1 was the highest-value item of the first pass (it could draw Avenue Z's competitors too high on staging). |
+| **Blocks the ship** | **11, 12, 16, 17** | 11 and 12: Thomas's two round 1 Majors, fixed on #587 in `b2e46296` and `bb31f72c` (§6). 16 and 17: this PR and PR 606 turn `dev` red together. 16 is fixed on #587 (`d9574297`, guarded by `53b430e0`); 17 is left to whichever of the two lands second, by agreement with Track C. |
+| Correctness | 1, 13, 14, 15 | Fixed on #587 (§6): 1 in `93a3b34b`, 13 in `6d225a58`, 14 in `490ae8a4`, 15 in `6a0e7e1e` (round 2). 1 was the highest-value item of the first pass (it could draw Avenue Z's competitors too high on staging). |
 | Needs a live call first | 2 | A Peec config fix, then re-check. |
 | Decide together | 3, 7 | 3 also decides how slice 6 reads `hasPrior` for Profound. |
 | Correctness, later slice | 8 | Slice 6. |
@@ -316,7 +319,9 @@ Fixes are tracked separately. None are applied in this document; the fixes from 
 | Already fixed elsewhere | 5 | Slice 3 branch. |
 | Accepted | 9 | Ruling. |
 
-**Blocks the ship:** findings 11 and 12. Both show a client something false when a window has little or no data: a year-to-date chart that vanishes or loses the client's line with a false "not identified" message, and an empty Profound report printed as measured 0.0% falls. (The earlier conclusion here, "none" block the ship, was wrong; corrected after Thomas's review. Both are now fixed, §6.)
+**Blocks the ship:** findings 11, 12, 16 and 17. 11 and 12 show a client something false when a window has little or no data: a year-to-date chart that vanishes or loses the client's line with a false "not identified" message, and an empty Profound report printed as measured 0.0% falls. (The earlier conclusion here, "none" block the ship, was wrong; corrected after Thomas's review.) Thomas's round 1 cases for 11 and 12 are fixed (§6). The false message could still appear for a client resolved with no year-to-date points; that remainder is finding 15, fixed in round 2. 16 and 17 turn `dev` red when this PR and PR 606 are both in; see "PR 606" below.
+
+**PR 606.** Each is green alone, GitHub shows both as mergeable, and the merge has no text conflict, so nothing warns before `dev` goes red. Agreed with Track C: the pure parser now lives in `lib/profound/rows.ts`, which imports nothing; `report-rows.ts` imports and re-exports it; the file is byte-identical on both branches (blob `521be503`, `report-rows.ts` blob `5557f2e0`). PR 606's `client.ts` imports from `./rows`, so there is no cycle. `overview-has-prior.test.ts` (finding 17) is fixed by whichever lands second, in the change that brings the two together.
 
 ---
 
@@ -343,6 +348,22 @@ Fix range `b012c53c..93a3b34b` on `feat/aeo-v2-slice2-visibility`. `origin/dev` 
 - Flat 0 lines: since `93a3b34b` a tracked Profound asset never mentioned all year draws a flat 0 line and appears in the legend, consistent with the table's 0. Thomas or Paul may prefer to drop assets with no row all year.
 - Merging the other slices: `VisibilityV2.you` is required, so slice 3 and slice 5 fixtures that build a `VisibilityV2` literal need `you` when merged; and since `bb31f72c` an empty Profound report gives `brands: []`, which slice 3's matrix column order reads. The five slice branches also conflict with each other (mostly `v2/sections.ts`, `sections.test.ts`, `parts/registry.ts`), so each one landing after the first needs a hand merge and a fresh run (Thomas).
 - Not verified: live Peec or Profound responses for the fixes (when Profound returns an empty report, whether a real window passes 10,000 domain rows), a real browser or PDF render, and staging.
+
+### Round 2 (Thomas, 3 Dec 2026)
+
+Round 2 range `93a3b34b..31867bf8`. `origin/dev` at `a4deef68` was merged in first (`af619dbc`, clean), and again at `49e135b8` last (`31867bf8`, clean), which brings `964ed849`, the 30 s timeout for the flaky `lib/technical-audit/store.test.ts` test.
+
+| Finding | Commit | Change |
+|---|---|---|
+| merge | `af619dbc` | `origin/dev` at `a4deef68`. No conflicts. |
+| merge | `31867bf8` | `origin/dev` at `49e135b8`. No conflicts. |
+| 16 | `d9574297`, `0260fab2`, `53b430e0` | `profoundRows` and `ProfoundNamedRow` move into `lib/profound/rows.ts`, which imports nothing; `report-rows.ts` imports and re-exports them, so every existing import still works. `0260fab2` replaces both files with Track C's copies from PR 606 (`be5b856d`), so they are byte-identical with #606 (blobs `521be503` and `5557f2e0`; the swap rode in that commit, which is otherwise finding 15's first attempt). `53b430e0` adds `rows.imports.test.ts`, which fails if `rows.ts` ever imports anything (proved RED by adding an import of `./client`). |
+| 17 | none | Left to whichever of PR 606 and this stack lands second, as agreed with Track C. Not changed here: this branch's positional reader would misread a fixture in Profound's order. Track C has the change ready: the fake answers with columns sorted by name and named in `info.query`. |
+| 15 | `0260fab2`, `6a0e7e1e` | `BrandTrendChart` takes `clientName` (the section passes `VisibilityV2.you`). "Client brand not identified for this project." shows only when no client resolves. A resolved client with no points shows "No year-to-date data for <client> yet." and the competitor lines still draw. `0260fab2` committed the test before it passed; `6a0e7e1e` is the fix (a client series with empty points counts as no data). Thomas's case is the test. |
+
+**Verification at `31867bf8`:** `make check` exits 0 (typecheck, 580 files / 7505 tests, check:rsc, `next build`), run in a real checkout on 3 Dec 2026.
+
+**Still open after round 2:** 17 (above). Everything in the round 1 list below stands. Not verified: the PR 606 + this PR combination after the move (Track C is re-running it), live vendor responses, a real browser or PDF render, and staging.
 
 ---
 
