@@ -135,7 +135,11 @@ export function buildPeecModels(input: {
       return { name, isOwn: ownByName.get(name) ?? false, visibility: t > 0 ? c / t : 0 }
     })
     .sort((a, b) => b.visibility - a.visibility)
-  const you = resolveYou(ranked, yourBrand)
+  // The client comes from every tracked brand (the roster, plus any brand either report names), as section 02 resolves it,
+  // never from this window's rows alone: a client with no row this window is still the client, and gets no gauges. Brands
+  // with a row this window come first in rank order, the rest after.
+  const names = new Set([...ranked.map((b) => b.name), ...roster.map((b) => b.name), ...prior.keys()])
+  const you = resolveYou(Array.from(names, (name) => ({ name, isOwn: ownByName.get(name) ?? false })), yourBrand)
   if (you === null) return { you: null, models: [], usedAsSourceBasis: 'answers' }
 
   const used = usedByModel(roster, input.domainRows, input.distinct)

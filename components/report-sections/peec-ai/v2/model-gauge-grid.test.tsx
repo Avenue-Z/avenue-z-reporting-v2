@@ -13,6 +13,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/aeo/v2/models', () => ({ getModelsV2: vi.fn() }))
 
 import { getModelsV2 } from '@/lib/aeo/v2/models'
+import { buildPeecModels } from '@/lib/peec/models-v2'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { ModelGaugeGrid } from './model-gauge-grid'
 import { ModelsSection } from './models-section'
@@ -222,6 +223,27 @@ test('ModelsSection: an unresolved client brand says so, with or without a filte
   render(<>{await ModelsSection({ ctx: { ...CTX, models: ['Gemini'] } })}</>)
   expect(screen.getByText('Client brand not identified for this project.')).toBeTruthy()
   expect(screen.queryByText('No data for the selected models.')).toBeNull()
+})
+
+test('ModelsSection: a configured client with no rows this window reads as no data, not a setup fault (Thomas, PR #589)', async () => {
+  const roster = [
+    { id: 'r', name: 'Renaissance', isOwn: true, domains: ['renaissancebenefits.com'] },
+    { id: 'g', name: 'Guardian', isOwn: false, domains: ['guardianlife.com'] },
+  ]
+  const guardian = {
+    brand: { id: 'g', name: 'Guardian' }, model_channel: { id: 'chatgpt-scraper' }, visibility: 0.3, visibility_count: 300,
+    visibility_total: 1000, share_of_voice: 0.2, sentiment: 0, sentiment_sum: 0, sentiment_count: 0, position: 0, position_sum: 0,
+    position_count: 0,
+  } as Parameters<typeof buildPeecModels>[0]['brandRows'][number]
+  // Thomas's two cases: an empty report, and one with competitor rows only.
+  for (const brandRows of [[], [guardian]]) {
+    const data = buildPeecModels({ roster, brandRows, brandRowsPrior: [], domainRows: [], domainRowsPrior: [], yourBrand: 'Renaissance' })
+    vi.mocked(getModelsV2).mockResolvedValue(data)
+    const r = render(<>{await ModelsSection({ ctx: CTX })}</>)
+    expect(r.getByText('No AI model data for this period.')).toBeTruthy()
+    expect(r.queryByText('Client brand not identified for this project.')).toBeNull()
+    r.unmount()
+  }
 })
 
 test('ModelsSection: no clientSlug renders nothing and fetches nothing, like the sibling sections', async () => {

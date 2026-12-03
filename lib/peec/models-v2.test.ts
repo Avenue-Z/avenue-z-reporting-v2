@@ -336,3 +336,46 @@ describe('getPeecModelsV2: the chat_id call', () => {
     warn.mockRestore()
   }, 20_000)
 })
+
+describe('getPeecModelsV2: a resolved client with no data this window (Thomas, PR #589, comment 4787157074)', () => {
+  const post = vi.mocked(peecPost)
+  beforeEach(() => {
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue(roster)
+  })
+
+  it('an empty report keeps the configured roster client: you is Renaissance and there are no gauges', async () => {
+    post.mockImplementation(async () => ({ data: [] }) as never)
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Renaissance')
+    expect(res.models).toEqual([])
+  })
+
+  it('a report with competitor rows only keeps the configured roster client', async () => {
+    const competitorsOnly = brandRows.filter((r) => r.brand.name !== 'Renaissance')
+    post.mockImplementation(async (path) => ({ data: path === '/reports/brands' ? competitorsOnly : [drow('guardianlife.com', CH, 100, 1000)] }) as never)
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.you).toBe('Renaissance')
+    expect(res.models).toEqual([])
+  })
+
+  it('a configured name no tracked brand has is still not identified', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ peecCustomerProjectId: 'or_test', peecYourBrand: 'Renaisance' } as never)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    post.mockImplementation(async () => ({ data: [] }) as never)
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.you).toBeNull()
+    expect(res.models).toEqual([])
+    warn.mockRestore()
+  })
+
+  it('a client named only by a report (not in the roster) still resolves, as in section 02', () => {
+    const o = buildPeecModels({
+      roster: roster.filter((b) => b.name !== 'Renaissance'), brandRows: [], brandRowsPrior, domainRows: [], domainRowsPrior,
+      yourBrand: 'Renaissance',
+    })
+    expect(o.you).toBe('Renaissance')
+    expect(o.models).toEqual([])
+  })
+})
