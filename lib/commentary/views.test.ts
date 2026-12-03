@@ -150,7 +150,7 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     expect(CHART_BOX_IDS).toHaveLength(26)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
     // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
-    // snapshot page (#534).
-    expect(keys.length - boxKeys.length).toBe(56)
+    // snapshot page (#534); plus the 3 ecommerce Paid Media tabs (paid-media:executive, :meta, :google-ads).
+    expect(keys.length - boxKeys.length).toBe(59)
   })
 })
