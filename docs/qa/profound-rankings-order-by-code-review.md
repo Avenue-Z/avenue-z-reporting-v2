@@ -81,16 +81,45 @@ Fixes are tracked separately. None are applied here.
 **Finding** (`lib/profound/client.ts:474`, finding 2 above, now ●): each window is its own top 2,000 by visibility, so a brand can be in the current page and below the cap in the prior one. `buildBrandRankings` then used the current value as the prior, so all three of its changes read 0, which looks measured. Every v1 surface that shows one passed that 0 on.
 
 **Fix** (on the feature branch, `4a8bfefd..27b245fa`: `29a370cb`, `04f77514`, then `origin/dev` at `9c5f2d2b` merged in, so the PR's diff no longer carries #606):
-- `BrandRanking.hasPrior` is `false` exactly when the prior window has no row for the brand (the same field and rule as slice 2, #587, so the two merge cleanly). An older cache entry without it reads as "has a prior", the previous behavior. v7 has never been on dev, so there is no cache bump.
+- `BrandRanking.hasPrior` is `false` exactly when the prior window has no row for the brand (the same field and rule as slice 2, #587: type and runtime behavior agree, but Git conflicts on the two branches' overlapping `BrandRanking.hasPrior` JSDoc in `lib/profound/client.ts` (`058cf7d3` with `27b245fa`, Thomas's `git merge-tree`, round 4), a comment-only conflict resolved by hand in the integration branch). An older cache entry without it reads as "has a prior", the previous behavior. v7 has never been on dev, so there is no cache bump.
 - Every place that shows one of those changes shows `–` with "No comparison data" instead:
   - the Profound brand rankings table (all three columns);
   - the AEO Overview v1 Visibility card;
   - the Profound report's Visibility, Share of Voice and Position cards.
 
   The synopsis prompt gives the change as `n/a`, not `+0.0pp`. Winners and losers already skipped a brand with no prior row.
-- Not here: slice 6's Profound tiles (#583) also read `visibilityDelta`. They switch to the dash once #587 is in dev, which is already tracked on #583.
+- Not here: slice 6's v2 KPI tiles (#583) read `visibilityDelta` too. Their fix (null changes when the client has no prior, for both providers) is the KPI consumer commit on the integration branch `integration/aeo-overview-v2` (Thomas, round 4 on #583), recorded in #585.
 
 **Verification, executed:**
 - The new data case (prior answer without the client's row) failed before the fix and passes after. A brand present in both windows stays `hasPrior: true` with its measured change.
 - The four render and prompt cases for a missing prior failed with those four files restored from before the fix, and pass with it. Their measured-change and Show-deltas-off controls pass both ways.
 - `make check` in a real checkout exits 0 at `27b245fa`: typecheck, 571 files / 7,470 tests, `check:rsc`, `next build`.
+
+---
+
+## §7 Round 4 (Thomas, 3 Dec 2026): one client, matched exactly
+
+**Finding** (`lib/profound/client.ts:482`, ● correctness, CONFIRMED): the client was every ranking whose name *contains* the configured brand. A visibility-sorted page can bring in a more visible brand whose name only contains the client's. Thomas mocked 2,001 rows:
+- `dev` picks the configured `Brand` at 18%;
+- `27b245fa` also marks `Brand Labs` (60%) as the client, and the KPI card and the synopsis take the first match, `Brand Labs`.
+
+**Fix** (`27b245fa..19d9ddb4`: `c4dcdf6d`, `19d9ddb4`):
+- **Matching:** the client is ONE ranking, the one whose name equals the configured brand after normalizing:
+  - normalization is NFC, trimmed, spaces collapsed, lower case;
+  - if two names normalize alike, the more visible one is the client;
+  - with no exact match the client stays unidentified, shown as "Brand not identified".
+- **What follows:** competitor averages and the period movers read `isYou`, so they follow. The model and prompt requests already filter on the exact name (`operator: 'is'`).
+- **NFC, not NFKC:** `c4dcdf6d` used NFKC. An automated security review pointed out that it folds compatibility characters that Profound's `is` filter does not. `19d9ddb4` narrows it to NFC. `c4dcdf6d` was never pushed, so nothing was cached under it.
+- **Cache:** `v7` → `v8`, because `v7` entries can carry two client rows.
+
+**Verification, executed:**
+- His fixture is now a test. The fake Profound sorts the rankings by visibility and cuts them at the request's 2,000-row limit. It runs three cases:
+  - the client and the similar name both in the page: only `Brand` is the client, and `Brand Labs` counts as a competitor;
+  - only the similar name in the page: no client;
+  - a case and spacing variant beside a duplicate: one client row.
+- All three fail with the substring matcher restored and pass with the fix.
+- `make check` in a real checkout at `19d9ddb4`: typecheck, `check:rsc` and `next build` pass, and 570 of 571 test files pass. The other file is an unrelated PGlite suite whose 10 s `beforeAll` hook timed out at a load average of about 180; it passes on its own (12 tests). An earlier run of this head had a different single load failure (`issue-list.test.tsx`, passes alone, 14 tests).
+
+**Still open (file):**
+- The weekly and YTD trend lines still pick the client's series by substring (`isYou` in `getProfoundOverviewImpl`). Their requests are unchanged by this PR, and `dev` behaves the same.
+- Duplicate normalized names: only the most visible is the client, and the other still counts as a competitor. Not seen live.
