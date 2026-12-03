@@ -56,10 +56,13 @@ const topicValue = (w: Window, topic: string, brand: string) => share(sum(w.ment
 const modelValue = (w: Window, topic: string, brand: string, model: AEOModel) =>
   share(w.mentions.get(topic)?.get(brand)?.get(model) ?? 0, w.answers.get(topic)?.get(model) ?? 0)
 
-/** Brand -> every model it has a cell on, anywhere in the window (any topic). */
+/**
+ * Brand -> every model it has a cell with answers on, anywhere in the window (any topic). A 0/0 row measures nothing, so it
+ * must not make a brand measured on that model for other topics (Thomas, PR #588 round 4); answers with no mention do.
+ */
 function measuredModels(cells: TopicCell[]): Map<string, Set<AEOModel>> {
   const out = new Map<string, Set<AEOModel>>()
-  for (const c of cells) getOrSet(out, c.brand, () => new Set<AEOModel>()).add(c.model)
+  for (const c of cells) if (c.answers > 0) getOrSet(out, c.brand, () => new Set<AEOModel>()).add(c.model)
   return out
 }
 
