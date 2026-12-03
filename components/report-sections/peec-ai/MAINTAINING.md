@@ -87,5 +87,25 @@ That resolves to `overview-synopsis@1 → kpi-cards@2 → <new-part-id>@1 → vi
 llm-breakdown@1 → winners-losers@1 → brand-rankings@1 → domains-row@1 → footer@1`. With
 `"order": ["<new-part-id>"]` it would resolve to `<new-part-id>@1 → overview-synopsis@1 → …`.
 
+**Slice 4 (05 · Cited Sources).** `cited-sources@1` replaces `domains-row`: add `domains-row` to
+`hidden` and `cited-sources` to `extraParts`. An extra id that `order` doesn't list lands after
+every template id, i.e. below the footer, so `order` lists every id down to `cited-sources`. With
+slice 4 alone:
+
+```json
+{
+  "peec-ai": {
+    "hidden": ["competitor-visibility", "competitor-gaps", "domains-row"],
+    "extraParts": [{ "id": "cited-sources", "version": 1 }],
+    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "llm-breakdown",
+              "winners-losers", "brand-rankings", "cited-sources"]
+  }
+}
+```
+
+That resolves to `overview-synopsis@1 → … → brand-rankings@1 → cited-sources@1 → footer@1`.
+Merge it with the other slices' entries (their ids keep their own place in `order`). Slice 4 makes
+no template change, so production stays on `domains-row@1` until the flip (slice 7).
+
 Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or remove only the v2 entries); do not delete the key, which would also drop any pre-existing override. Edit with the SQL editor on the staging branch
 (see the Neon migrate and seed warnings: do not run `db:seed`, it overwrites `enabled_reports`).

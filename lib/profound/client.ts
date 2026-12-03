@@ -4,6 +4,7 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import type { AEOModel } from '@/lib/peec/models'
+import { profoundRows, type ProfoundNamedRow } from './rows'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -196,20 +197,6 @@ function normalizeDomainType(c: string | null | undefined): string {
   }
 }
 
-// Profound returns citation rows ordered alphabetically by dimension name, so a
-// ['hostname','citation_category'] query comes back as [citation_category,
-// hostname]. Identify each field by shape (hostnames contain a dot).
-function splitHostnameCategory(dims: (string | null)[]): { hostname: string | null; category: string | null } {
-  let hostname: string | null = null
-  let category: string | null = null
-  for (const d of dims) {
-    if (d == null) continue
-    if (d.includes('.')) hostname = d
-    else category = d
-  }
-  return { hostname, category }
-}
-
 function categorizePrompt(text: string): string {
   const t = text.toLowerCase()
   if (t.includes('seo') || t.includes('search engine optimization') || t.includes('organic search') || t.includes('keyword rank')) return 'SEO & Search'
@@ -226,32 +213,42 @@ function categorizePrompt(text: string): string {
   return 'Digital Strategy'
 }
 
-// --- Aggregation helpers ---
+// --- Reading report rows ---
 
-// Profound returns multi-dimension rows ordered alphabetically by dimension
-// name, so a ['date','asset_name'] query comes back as [asset_name, date].
-// Identify each field by shape rather than trusting positional order.
-const DATE_DIM_RE = /^\d{4}-\d{2}-\d{2}/
-function splitDateAsset(dims: (string | null)[]): { dateStr: string | null; asset: string } {
-  let dateStr: string | null = null
-  let asset = ''
-  for (const d of dims) {
-    if (d == null) continue
-    if (DATE_DIM_RE.test(d)) dateStr = d
-    else asset = d
-  }
-  return { dateStr, asset }
+type ReportBody = Record<string, unknown> & { dimensions: string[]; metrics: string[] }
+
+/**
+ * Profound returns a report's dimensions AND metrics in alphabetical order, not
+ * the order requested (BRAND_METRICS comes back average_position,
+ * share_of_voice, visibility_score), and names the order it used in
+ * info.query. Every row is read by name through profoundRows, which throws when
+ * info.query is missing or a row does not match it. A response whose info.query
+ * lacks a column this request asked for is refused too, so a renamed column can
+ * never read as 0.
+ */
+function namedRows(res: ProfoundResponse, req: ReportBody): ProfoundNamedRow[] {
+  const rows = profoundRows(res)
+  const query = res.info.query as { dimensions: unknown[]; metrics: unknown[] }
+  const missing = [
+    ...req.dimensions.filter((d) => !query.dimensions.includes(d)),
+    ...req.metrics.filter((m) => !query.metrics.includes(m)),
+  ]
+  if (missing.length) throw new Error(`[profound] response info.query lacks requested column(s): ${missing.join(', ')}`)
+  return rows
 }
 
+// --- Aggregation helpers ---
+
 function groupByWeekFromRows(
-  rows: ProfoundRow[],
+  rows: ProfoundNamedRow[],
   filterFn: (asset: string) => boolean,
 ): WeeklyVisibility[] {
   const weekMap = new Map<string, { visSum: number; count: number }>()
   for (const row of rows) {
-    const { dateStr, asset } = splitDateAsset(row.dimensions)
+    const dateStr = row.dims.date
+    const asset = row.dims.asset_name ?? ''
     if (!dateStr || !filterFn(asset)) continue
-    const vis = (row.metrics[0] ?? 0) * 100
+    const vis = (row.metrics.visibility_score ?? 0) * 100
     const d = new Date(dateStr)
     if (isNaN(d.getTime())) continue
     const day = d.getUTCDay()
@@ -273,13 +270,14 @@ function groupByWeekFromRows(
     })
 }
 
-function groupByDayFromRows(rows: ProfoundRow[], filterFn: (asset: string) => boolean): DailyPoint[] {
+function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) => boolean): DailyPoint[] {
   const dayMap = new Map<string, { sum: number; count: number }>()
   for (const row of rows) {
-    const { dateStr, asset } = splitDateAsset(row.dimensions)
+    const dateStr = row.dims.date
+    const asset = row.dims.asset_name ?? ''
     if (!dateStr || !filterFn(asset)) continue
     const key = dateStr.slice(0, 10)
-    const vis = (row.metrics[0] ?? 0) * 100
+    const vis = (row.metrics.visibility_score ?? 0) * 100
     const e = dayMap.get(key)
     if (e) { e.sum += vis; e.count += 1 }
     else dayMap.set(key, { sum: vis, count: 1 })
@@ -290,26 +288,26 @@ function groupByDayFromRows(rows: ProfoundRow[], filterFn: (asset: string) => bo
 }
 
 function buildBrandRankings(
-  currentRows: ProfoundRow[],
-  priorRows: ProfoundRow[],
+  currentRows: ProfoundNamedRow[],
+  priorRows: ProfoundNamedRow[],
   yourBrand: string,
 ): BrandRanking[] {
-  const priorMap = new Map<string, ProfoundRow>()
+  const priorMap = new Map<string, ProfoundNamedRow>()
   for (const row of priorRows) {
-    const name = row.dimensions[0]
+    const name = row.dims.asset_name
     if (name) priorMap.set(name, row)
   }
   return (currentRows ?? [])
-    .filter((row) => row.dimensions[0])
+    .filter((row) => row.dims.asset_name)
     .map((row) => {
-      const name = row.dimensions[0]!
-      const vis = (row.metrics[0] ?? 0) * 100
-      const sov = (row.metrics[1] ?? 0) * 100
-      const pos = row.metrics[2] ?? 0
+      const name = row.dims.asset_name!
+      const vis = (row.metrics.visibility_score ?? 0) * 100
+      const sov = (row.metrics.share_of_voice ?? 0) * 100
+      const pos = row.metrics.average_position ?? 0
       const prior = priorMap.get(name)
-      const priorVis = prior ? (prior.metrics[0] ?? 0) * 100 : vis
-      const priorSov = prior ? (prior.metrics[1] ?? 0) * 100 : sov
-      const priorPos = prior ? (prior.metrics[2] ?? 0) : pos
+      const priorVis = prior ? (prior.metrics.visibility_score ?? 0) * 100 : vis
+      const priorSov = prior ? (prior.metrics.share_of_voice ?? 0) * 100 : sov
+      const priorPos = prior ? (prior.metrics.average_position ?? 0) : pos
       return {
         name,
         visibility: vis,
@@ -327,26 +325,26 @@ function buildBrandRankings(
     .map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
-function buildTopDomains(currentRows: ProfoundRow[], priorRows: ProfoundRow[]): TopDomain[] {
+function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNamedRow[]): TopDomain[] {
   // Aggregate prior by domain (multiple rows per domain when citation_category dimension is present)
   const priorShareMap = new Map<string, number>()
   const priorCountMap = new Map<string, number>()
   for (const row of priorRows ?? []) {
-    const { hostname: domain } = splitHostnameCategory(row.dimensions)
+    const domain = row.dims.hostname
     if (!domain) continue
-    priorShareMap.set(domain, (priorShareMap.get(domain) ?? 0) + (row.metrics[0] ?? 0) * 100)
-    priorCountMap.set(domain, (priorCountMap.get(domain) ?? 0) + (row.metrics[1] ?? 0))
+    priorShareMap.set(domain, (priorShareMap.get(domain) ?? 0) + (row.metrics.citation_share ?? 0) * 100)
+    priorCountMap.set(domain, (priorCountMap.get(domain) ?? 0) + (row.metrics.count ?? 0))
   }
 
   // Aggregate current by domain, keeping the type from the highest-share row
   type Agg = { citShare: number; count: number; type: string; maxShare: number }
   const aggMap = new Map<string, Agg>()
   for (const row of currentRows ?? []) {
-    const { hostname: domain, category } = splitHostnameCategory(row.dimensions)
+    const domain = row.dims.hostname
     if (!domain) continue
-    const type = normalizeDomainType(category)
-    const citShare = (row.metrics[0] ?? 0) * 100
-    const count = row.metrics[1] ?? 0
+    const type = normalizeDomainType(row.dims.citation_category)
+    const citShare = (row.metrics.citation_share ?? 0) * 100
+    const count = row.metrics.count ?? 0
     const e = aggMap.get(domain)
     if (e) {
       e.citShare += citShare
@@ -444,6 +442,18 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     ? { filters: [{ field: 'asset_name', operator: 'is', value: yourBrand }] }
     : {}
 
+  // Every response is read by column name (namedRows). A response that cannot be named rejects the whole
+  // Overview rather than show numbers read from the wrong columns; the log names the client and the request.
+  const report = (path: string, body: ReportBody) =>
+    profoundPost(path, body).then((res) => {
+      try {
+        return namedRows(res, body)
+      } catch (err) {
+        console.error(`[profound] overview client=${clientSlug ?? '(env)'} ${path} dimensions=${body.dimensions.join(',')} metrics=${body.metrics.join(',')}: ${(err as Error).message}`)
+        throw err
+      }
+    })
+
   const [
     currentBrandsRes,
     priorBrandsRes,
@@ -456,31 +466,31 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
-    profoundPost('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    profoundPost('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    profoundPost('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
-    profoundPost('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
-    profoundPost('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    profoundPost('/v1/reports/citations', { ...base(prior), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    profoundPost('/v1/reports/citations', { ...base(current), metrics: ['citation_share'], dimensions: ['citation_category'] }),
-    profoundPost('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter }),
-    profoundPost('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
+    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
+    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
+    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
+    report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
+    report('/v1/reports/citations', { ...base(prior), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
+    report('/v1/reports/citations', { ...base(current), metrics: ['citation_share'], dimensions: ['citation_category'] }),
+    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter }),
+    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
     // FB-022: YTD trend for the visibility chart.
-    profoundPost('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    report('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
   ])
 
   // --- Brand rankings ---
-  const brandRankings = buildBrandRankings(currentBrandsRes.data, priorBrandsRes.data, yourBrand)
+  const brandRankings = buildBrandRankings(currentBrandsRes, priorBrandsRes, yourBrand)
 
   // --- Weekly visibility ---
   const isYou = (asset: string) =>
     yourBrand ? asset.toLowerCase().includes(yourBrand.toLowerCase()) : false
   // FB-022: weeklyVisibility stays picker-range bound (demand-overview consumer).
   // dailyVisibility/competitorDailyVisibility are ALWAYS YTD for the trend chart.
-  const weeklyVisibility           = groupByWeekFromRows(weeklyRes.data,    isYou)
-  const competitorWeeklyVisibility = groupByWeekFromRows(weeklyRes.data,    (a) => !isYou(a))
-  const dailyVisibility            = groupByDayFromRows(weeklyYTDRes.data,  isYou)
-  const competitorDailyVisibility  = groupByDayFromRows(weeklyYTDRes.data,  (a) => !isYou(a))
+  const weeklyVisibility           = groupByWeekFromRows(weeklyRes,    isYou)
+  const competitorWeeklyVisibility = groupByWeekFromRows(weeklyRes,    (a) => !isYou(a))
+  const dailyVisibility            = groupByDayFromRows(weeklyYTDRes,  isYou)
+  const competitorDailyVisibility  = groupByDayFromRows(weeklyYTDRes,  (a) => !isYou(a))
 
   // --- Competitor averages ---
   const competitors = brandRankings.filter((b) => !b.isYou)
@@ -495,87 +505,85 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // --- Domains ---
   // Deltas compare the selected range against the compare period (previous period by
   // default; same period last year when `compareMode` is 'previous_year').
-  const topDomains = buildTopDomains(domainsRes.data, priorDomainsRes.data)
-  const totalCitations      = (domainsRes.data ?? []).reduce((s, r) => s + (r.metrics[1] ?? 0), 0)
-  const totalCitationsPrior = (priorDomainsRes.data ?? []).reduce((s, r) => s + (r.metrics[1] ?? 0), 0)
+  const topDomains = buildTopDomains(domainsRes, priorDomainsRes)
+  const totalCitations      = domainsRes.reduce((s, r) => s + (r.metrics.count ?? 0), 0)
+  const totalCitationsPrior = priorDomainsRes.reduce((s, r) => s + (r.metrics.count ?? 0), 0)
 
   // Citation Share KPI: sum citations attributed to the client's own domain
   // (normalized host match) for both the current and prior period. Same math
   // as Peec — share of total tracked-domain citations belonging to the client.
   const yourDomainKey = urlJoinKey(yourDomain)
-  const sumOwnCitations = (rows: ProfoundRow[]) => {
+  const sumOwnCitations = (rows: ProfoundNamedRow[]) => {
     if (!yourDomainKey) return 0
-    return (rows ?? []).reduce((sum, r) => {
-      const { hostname } = splitHostnameCategory(r.dimensions)
-      return urlJoinKey(hostname) === yourDomainKey ? sum + (r.metrics[1] ?? 0) : sum
-    }, 0)
+    return rows.reduce((sum, r) =>
+      urlJoinKey(r.dims.hostname) === yourDomainKey ? sum + (r.metrics.count ?? 0) : sum, 0)
   }
-  const yourBrandCitations      = sumOwnCitations(domainsRes.data ?? [])
-  const yourBrandCitationsPrior = sumOwnCitations(priorDomainsRes.data ?? [])
+  const yourBrandCitations      = sumOwnCitations(domainsRes)
+  const yourBrandCitationsPrior = sumOwnCitations(priorDomainsRes)
 
   // --- Domain types (aggregate Profound categories onto shared type labels) ---
-  const totalShare = (domainTypesRes.data ?? []).reduce((s, r) => s + (r.metrics[0] ?? 0), 0) || 1
+  const totalShare = domainTypesRes.reduce((s, r) => s + (r.metrics.citation_share ?? 0), 0) || 1
   const typeShareMap = new Map<string, number>()
-  for (const r of domainTypesRes.data ?? []) {
-    if (!r.dimensions[0]) continue
-    const type = normalizeDomainType(r.dimensions[0])
-    typeShareMap.set(type, (typeShareMap.get(type) ?? 0) + (r.metrics[0] ?? 0))
+  for (const r of domainTypesRes) {
+    if (!r.dims.citation_category) continue
+    const type = normalizeDomainType(r.dims.citation_category)
+    typeShareMap.set(type, (typeShareMap.get(type) ?? 0) + (r.metrics.citation_share ?? 0))
   }
   const domainTypes: DomainType[] = Array.from(typeShareMap.entries())
     .map(([type, share]) => ({ type, percentage: Math.round((share / totalShare) * 100) }))
     .sort((a, b) => b.percentage - a.percentage)
 
   // --- LLM breakdown ---
-  const llmBreakdown: LLMBreakdown[] = (llmRes.data ?? [])
-    .filter((r) => r.dimensions[0])
+  const llmBreakdown: LLMBreakdown[] = llmRes
+    .filter((r) => r.dims.model)
     .map((r) => ({
-      model:             normalizeModel(r.dimensions[0]!),
-      visibility:        (r.metrics[0] ?? 0) * 100,
-      sov:               (r.metrics[1] ?? 0) * 100,
-      position:          r.metrics[2] ?? 0,
+      model:             normalizeModel(r.dims.model!),
+      visibility:        (r.metrics.visibility_score ?? 0) * 100,
+      sov:               (r.metrics.share_of_voice ?? 0) * 100,
+      position:          r.metrics.average_position ?? 0,
       ownDomainRetrieved: 0,
     }))
     .sort((a, b) => b.visibility - a.visibility)
 
   // --- Tracked prompts ---
   const promptTopic = new Map<string, string>()
-  for (const r of promptTopicsRes.data ?? []) {
-    const prompt = r.dimensions[0]
-    const topic = r.dimensions[1]
+  for (const r of promptTopicsRes) {
+    const prompt = r.dims.prompt
+    const topic = r.dims.topic
     if (prompt && topic) promptTopic.set(prompt, topic)
   }
-  const trackedPrompts: TrackedPrompt[] = (promptsRes.data ?? [])
-    .filter((r) => r.dimensions[0])
+  const trackedPrompts: TrackedPrompt[] = promptsRes
+    .filter((r) => r.dims.prompt)
     .map((r) => ({
-      text:        r.dimensions[0]!,
+      text:        r.dims.prompt!,
       sources:     [],
-      visibility:  (r.metrics[0] ?? 0) * 100,
-      sov:         (r.metrics[1] ?? 0) * 100,
-      position:    r.metrics[2] ?? 0,
+      visibility:  (r.metrics.visibility_score ?? 0) * 100,
+      sov:         (r.metrics.share_of_voice ?? 0) * 100,
+      position:    r.metrics.average_position ?? 0,
       positionByModel:      {},
       priorPositionByModel: {},
-      group:       promptTopic.get(r.dimensions[0]!) ?? categorizePrompt(r.dimensions[0]!),
-      topicSource: (promptTopic.has(r.dimensions[0]!) ? 'provider' : 'inferred') as TopicSource,
+      group:       promptTopic.get(r.dims.prompt!) ?? categorizePrompt(r.dims.prompt!),
+      topicSource: (promptTopic.has(r.dims.prompt!) ? 'provider' : 'inferred') as TopicSource,
     }))
     .sort((a, b) => b.visibility - a.visibility)
 
   // --- Period change (selected range vs previous period) ---
-  const brandsCurrent = buildBrandRankings(currentBrandsRes.data, [], yourBrand)
-  const brandsPrior = buildBrandRankings(priorBrandsRes.data, [], yourBrand)
-  const domainShare = (rows: ProfoundRow[]) => {
+  const brandsCurrent = buildBrandRankings(currentBrandsRes, [], yourBrand)
+  const brandsPrior = buildBrandRankings(priorBrandsRes, [], yourBrand)
+  const domainShare = (rows: ProfoundNamedRow[]) => {
     const m = new Map<string, number>()
-    for (const r of rows ?? []) {
-      const { hostname: domain } = splitHostnameCategory(r.dimensions)
+    for (const r of rows) {
+      const domain = r.dims.hostname
       if (!domain) continue
-      m.set(domain, (m.get(domain) ?? 0) + (r.metrics[0] ?? 0) * 100)
+      m.set(domain, (m.get(domain) ?? 0) + (r.metrics.citation_share ?? 0) * 100)
     }
     return Array.from(m.entries()).map(([domain, share]) => ({ domain, share }))
   }
   const periodChange = buildPeriodChange({
     brandsCurrent: brandsCurrent.map((b) => ({ name: b.name, visibility: b.visibility, isYou: !!b.isYou })),
     brandsPrior:   brandsPrior.map((b) => ({ name: b.name, visibility: b.visibility, isYou: !!b.isYou })),
-    domainsCurrent: domainShare(domainsRes.data),
-    domainsPrior:   domainShare(priorDomainsRes.data),
+    domainsCurrent: domainShare(domainsRes),
+    domainsPrior:   domainShare(priorDomainsRes),
     prompts: trackedPrompts.map((p) => ({ text: p.text, visibility: p.visibility })),
   })
 
@@ -614,7 +622,10 @@ export const getProfoundOverview = cached(
     // v5 = FB-022: visibility trend chart now uses a separate YTD fetch
     //      (dailyVisibility/competitorDailyVisibility), while weeklyVisibility
     //      stays picker-range bound for the demand-overview consumer.
-    version: 'v5',
+    // v6 = every report column is read by name from info.query. Profound returns
+    //      columns alphabetically, so v5 entries hold visibility/position read
+    //      from each other's columns; they must not be served.
+    version: 'v6',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

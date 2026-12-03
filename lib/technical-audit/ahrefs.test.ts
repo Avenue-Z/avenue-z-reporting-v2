@@ -61,9 +61,18 @@ describe('parseAhrefsIssues', () => {
       { source: 'ahrefs', nativeName: 'Meta description tag missing or empty (not indexable)', nativeSeverity: 'Warning', urlCount: 96 },
     ])
   })
-  it.each([null, {}, { issues: 'x' }, { issues: [null, 5] }])('returns [] on malformed input %#', (j) => {
-    expect(parseAhrefsIssues(j)).toEqual([])
+  it('reads an empty issues array as no issues', () => {
+    expect(parseAhrefsIssues({ issues: [] })).toEqual([])
   })
+  it('skips unreadable rows inside an issues array', () => {
+    expect(parseAhrefsIssues({ issues: [null, 5] })).toEqual([])
+  })
+  it.each([null, {}, { issues: null }, { issues: {} }, { issues: 'x' }])(
+    'fails closed when issues is not an array %#',
+    (j) => {
+      expect(() => parseAhrefsIssues(j)).toThrow(/^Ahrefs issues response unreadable$/)
+    },
+  )
 })
 
 describe('fetchAhrefs', () => {
@@ -142,6 +151,15 @@ describe('fetchAhrefs', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await assertion
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('throws a body-free error when the issues body has no issues array', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(projectsFixture))
+      .mockResolvedValueOnce(json({ error: 'secret-key-123' }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchAhrefs('9371114', '2026-11-18')).rejects.toThrow(/^Ahrefs issues response unreadable$/)
   })
 
   it('throws Ahrefs 401 without retry', async () => {
