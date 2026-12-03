@@ -46,7 +46,9 @@ const hints = (c: HTMLElement) => [...c.querySelectorAll('[role="tooltip"]')].ma
 test.each(['brand', 'industry'] as const)('%s: every tile and every chart card has its hint, and only one', async (topic) => {
   const c = await page(topic)
   const tiles = c.querySelectorAll('[class*="kpi"]').length
-  const cards = c.querySelectorAll('h3').length
+  // Sentiment breakdown (industry, 2026-12-02) is the right half of Share of sentiment's joined pair: Savannah's one hint
+  // for that metric stays on Share of sentiment, and the breakdown gets no hint of its own rather than invented wording.
+  const cards = [...c.querySelectorAll('h3')].filter((h) => h.textContent !== 'Sentiment breakdown').length
   const overview = topic === 'brand' ? 4 : 0
   expect(hints(c)).toHaveLength(tiles + cards + overview)
   expect(new Set(hints(c)).size).toBe(tiles + cards + overview)

@@ -67,13 +67,17 @@ export function Change({ v, unit, label, invert, neutral, noPrior, zeroDash, one
 /** A tile. `tooltip` draws the shared hover hint beside the title, as KpiCard does (kpi-card.tsx:49); `noChange` drops
  *  the change line, as KpiCard does when there is no delta and no comparison is expected; `noPrior`, `zeroDash` and
  *  `oneDecimal` are passed to `Change`. All absent: the tile is as before. */
-export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal }: {
+export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal, tone }: {
   title: string; value: string; delta: number | null | undefined; unit?: '%' | 'pts'; label: string; sub?: string; invert?: boolean; neutral?: boolean
   tooltip?: string; noPrior?: string; zeroDash?: boolean; noChange?: boolean; oneDecimal?: boolean
+  /** A sentiment dot before the title (the Paid Ads Sentiment tiles). Absent: the tile draws exactly as before. */
+  tone?: 'pos' | 'neu' | 'neg'
 }) {
   return (
     <div className={s.kpi} data-export-block="">
-      {tooltip ? (
+      {tone ? (
+        <div className={s.th}><span className={s.toneDot} data-tone={tone} aria-hidden="true" /><p className={s.t}>{title}</p>{tooltip && <HoverHint text={tooltip} />}</div>
+      ) : tooltip ? (
         <div className={s.th}><p className={s.t}>{title}</p><HoverHint text={tooltip} /></div>
       ) : (
         <p className={s.t}>{title}</p>
@@ -394,8 +398,77 @@ export function CountColumns({ points, aria }: { points: { label: string; value:
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>{out}</svg>
 }
 
-/** Two lines with every point labelled (positive + neutral above, negative below); a month with no data breaks the line. */
-export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string; below?: boolean }[]; marks?: readonly ChartMark[] }) {
+/** Label heights (SVG y of each label's baseline) moved apart so no two are closer than `gap`: sorted by height, each label
+ *  sits at its own height or `gap` below the one above it, whichever is lower. A label past `max` then comes up to `max`,
+ *  and each label above it moves up only as far as it must to stay `gap` clear of the one below, so labels clear of the
+ *  bottom stay on their points (Paul, #594). A stack too tall to fit starts at `min` and runs past `max`. Returned in the
+ *  input order. Where the lines cross, the numbers above and below the points used to land on each other (Savannah's
+ *  walkthrough, 2026-12-02). */
+export function spreadLabels(want: readonly number[], gap: number, min: number, max: number): number[] {
+  const order = want.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y || a.i - b.i)
+  const at: number[] = []
+  order.forEach((o, k) => { at.push(k === 0 ? Math.max(o.y, min) : Math.max(o.y, at[k - 1] + gap)) })
+  if (at.length > 0) {
+    at[at.length - 1] = Math.min(at[at.length - 1], max)
+    for (let k = at.length - 2; k >= 0; k--) at[k] = Math.min(at[k], at[k + 1] - gap)
+  }
+  if (at.length > 0 && at[0] < min) {
+    at[0] = min
+    for (let k = 1; k < at.length; k++) at[k] = Math.max(at[k], at[k - 1] + gap)
+  }
+  const out = new Array<number>(want.length)
+  order.forEach((o, k) => { out[o.i] = at[k] })
+  return out
+}
+
+// A line of 11px text, and the highest baseline that keeps a number inside the chart's top.
+const LABEL_GAP = 13
+const LABEL_MIN = 12
+
+/** Where each of one month's numbers goes, as SVG baselines in the input order. The highest value's number sits 10px above
+ *  its dot and the lowest value's 18px below its dot. A value between them goes on the side with more room before the
+ *  next dot (above when it ties the value above it, below when it ties the one below), and once one number goes below,
+ *  every lower one does too. Numbers above their dots stack upward and numbers below stack downward, a line of text
+ *  apart, so a number is never pushed back onto its own dot (two values near 0% put the upper one above its dot), and
+ *  they always read top to bottom in the order of the values. Each line used to have a fixed side (Negative always
+ *  below), so wherever Negative was the higher line its number landed on the line under it, and that line's number on
+ *  Negative (Savannah's walkthrough, 2026-12-02, second pass). */
+export function placeLabels(vals: readonly number[], y: (v: number) => number, max: number): number[] {
+  // Highest value first; equal values keep their input order.
+  const rank = vals.map((_, i) => i).sort((a, b) => vals[b] - vals[a] || a - b)
+  let below = false
+  const want = rank.map((i, r) => {
+    const p = y(vals[i])
+    if (r > 0 && !below) {
+      if (r === rank.length - 1) below = true
+      else {
+        // Screen distance to the dot above and to the dot below.
+        const up = p - y(vals[rank[r - 1]]), down = y(vals[rank[r + 1]]) - p
+        below = up !== 0 && (down === 0 || down > up)
+      }
+    }
+    return below ? p + 18 : p - 10
+  })
+  // Numbers below their dots stack downward. When that stack would run past the month names (two values near 0%), its
+  // top number goes above its dot instead, one at a time, so the bottom edge never pushes a number back onto its dot.
+  // Each number counts as held at the bottom edge, as spreadLabels holds the last one: one value near 0% wants a spot
+  // just past the edge on its own, and used to send the middle number above its dot, next to the top line's dot (Paul, #614).
+  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(Math.min(want[r], max), at + LABEL_GAP); return at <= max }
+  for (let r = want.findIndex((w, k) => w > y(vals[rank[k]])); r !== -1 && r < want.length - 1 && !fits(r); r++) want[r] = y(vals[rank[r]]) - 10
+  // Numbers above their dots stack upward from the lowest of them, so equal or close values never push one down onto
+  // its dot (two 35s: both above the shared dot). Numbers below their dots stack downward in spreadLabels.
+  const firstBelow = want.findIndex((w, r) => w > y(vals[rank[r]]))
+  for (let r = (firstBelow === -1 ? want.length : firstBelow) - 2; r >= 0; r--) want[r] = Math.min(want[r], want[r + 1] - LABEL_GAP)
+  // In rank order the wanted heights only go down the chart, so spreading keeps that order; it also keeps every number
+  // between the chart's top and bottom.
+  const at = spreadLabels(want, LABEL_GAP, LABEL_MIN, max)
+  const out = new Array<number>(vals.length)
+  rank.forEach((i, r) => { out[i] = at[r] })
+  return out
+}
+
+/** Lines with every point labelled (each month's numbers placed by placeLabels); a month with no data breaks the line. */
+export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string }[]; marks?: readonly ChartMark[] }) {
   const W = 960, H = 240, L = 34, R = 16, T = 22, B = 28
   // A single month sits in the middle rather than on the left axis.
   const x = (i: number) => (months.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (months.length - 1))
@@ -406,17 +479,24 @@ export function PointLines({ months, series, marks }: { months: string[]; series
     g.push(<text key={`t${v}`} className={s.tMuted} x={L - 6} y={y(v) + 4} fontSize={11} textAnchor="end">{v}%</text>)
   }
   months.forEach((m, i) => g.push(<text key={`m${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>))
-  series.forEach(({ name, vals, color, below }) => {
+  series.forEach(({ name, vals, color }) => {
     let run: string[] = []
     const runs: string[][] = []
     vals.forEach((v, i) => { if (v === null) { if (run.length) runs.push(run); run = [] } else run.push(`${x(i)},${y(v)}`) })
     if (run.length) runs.push(run)
     runs.forEach((r, j) => g.push(<polyline key={`${name}l${j}`} points={r.join(' ')} fill="none" stroke={color} strokeWidth={2.5} />))
     vals.forEach((v, i) => {
-      if (v === null) return
-      g.push(<circle key={`${name}c${i}`} cx={x(i)} cy={y(v)} r={4} fill={color} stroke="#272727" strokeWidth={2} />)
-      g.push(<text key={`${name}t${i}`} className={s.tFg} x={x(i)} y={below ? y(v) + 18 : y(v) - 10} fontSize={11} fontWeight={700} textAnchor="middle">{v}</text>)
+      if (v !== null) g.push(<circle key={`${name}c${i}`} cx={x(i)} cy={y(v)} r={4} fill={color} stroke="#272727" strokeWidth={2} />)
     })
+  })
+  // The numbers, after every line and point so none is drawn under a line: per month, placed by placeLabels, kept
+  // between the top and the month names.
+  months.forEach((_, i) => {
+    const here = series.flatMap(({ name, vals, color }) => (vals[i] === null || vals[i] === undefined ? [] : [{ name, color, v: vals[i]! }]))
+    const ys = placeLabels(here.map((l) => l.v), y, H - B + 8)
+    // In the line's own colour: once spread, a number can sit away from its point, and the colour says whose it is. An
+    // outline in the card colour (the points' own ring, #272727) is painted under it, so a number over a line still reads.
+    here.forEach((l, k) => g.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={x(i)} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>))
   })
   const aria = series.map((sr) => `${sr.name}: ${months.map((m, i) => `${monthShort(m)} ${sr.vals[i] ?? 'no data'}${sr.vals[i] === null ? '' : '%'}`).join(', ')}`).join('; ')
   return (
@@ -504,5 +584,3 @@ export function Cloud({ themes, colorFor }: { themes: { theme: string; share: nu
   )
 }
 
-/** The industry cloud's decoration colours, as the mockup's (they mean nothing). */
-export const decoColor = (_t: unknown, i: number) => ['#60FDFF', '#39A0FF', '#A08BFF', '#9EFEFF'][i % 4]
