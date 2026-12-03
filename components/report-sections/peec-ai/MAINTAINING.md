@@ -168,3 +168,12 @@ no template change, so production stays on `domains-row@1` until the flip (slice
 
 Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or remove only the v2 entries); do not delete the key, which would also drop any pre-existing override. Edit with the SQL editor on the staging branch
 (see the Neon migrate and seed warnings: do not run `db:seed`, it overwrites `enabled_reports`).
+
+### Section 01 · Snapshot KPIs
+
+- Turn it on with `versions: { "kpi-cards": 2 }` in the client's `report_section_config['peec-ai']` (staging Neon only until the account lead approves).
+- The KPI choice lives in the same override's `kpis`. Melena sets it with **Edit KPIs** on the staging dashboard; the staff-only action `setAeoKpis` (`app/actions/aeo-kpis.ts`) saves it. Never hand-edit it in SQL: `saveReportSectionConfig` rejects a `kpis` key and preserves the stored one. Absent `kpis` = the default five.
+- Slice 7's flip script must leave `kpis` untouched (it clears only `versions`, `order`, `hidden` and `extraParts` entries).
+- `leads` follow `clients.ga4_config.leadEvents` when at least one lead event has a `sourceEvents` entry (`hasLeadEvents`), else GA4 key events (the choice lives in `summarizeAiKpis`, `lib/ga4/ai-kpis.ts`).
+- Profound: visibility, share of voice and rank come from the visibility report (Visibility-type prompts by construction). Sentiment comes from `/v2/reports/sentiment` (Sentiment-type prompts by construction) through `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is unavailable on Profound (no per-answer retrieval metric).
+- The GA4 KPI and Profound sentiment fetches run only when the layout includes `kpi-cards@2`.

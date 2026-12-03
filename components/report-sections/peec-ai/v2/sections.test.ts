@@ -22,6 +22,7 @@ describe('isV2Layout', () => {
   })
   test('default map holds only registered v2 parts; an unmapped part is not v2', () => {
     expect(V2_PART_SECTIONS).toEqual({
+      'kpi-cards@2': '01',
       'visibility-chart@2': '02',
       'brand-rankings@2': '02',
       'llm-breakdown@2': '03',
@@ -30,6 +31,8 @@ describe('isV2Layout', () => {
       'cited-sources@1': '05',
     })
     expect(isV2Layout([p('a', 2)])).toBe(false)
+    expect(isV2Layout([p('kpi-cards', 1)])).toBe(false)
+    expect(isV2Layout([p('kpi-cards', 2)])).toBe(true)
   })
   test('cited-sources@1 makes a layout v2 with the real map', () => {
     expect(isV2Layout([p('cited-sources', 1)])).toBe(true)

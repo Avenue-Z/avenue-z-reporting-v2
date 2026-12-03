@@ -20,15 +20,16 @@ export const INTERNAL_ONLY_BLOCK_VIEW_KEYS: Record<(typeof INTERNAL_ONLY_BLOCKS)
  *  payload doesn't set one. An explicit sharedParts in `next` wins. Keeps a body-only
  *  edit from dropping a client's commentary (shared-part) opt-in.
  *  clientVisible is always carried from `prev` and never taken from `next`: only
- *  setClientVisible may change it. */
+ *  setClientVisible may change it. kpis is the same: only setAeoKpis may change it. */
 export function mergePreservingSharedParts(
   prev: SectionOverride | undefined,
   next: SectionOverride,
 ): SectionOverride {
   const sharedParts = next.sharedParts ?? prev?.sharedParts
-  const { clientVisible: _ignored, ...rest } = next
+  const { clientVisible: _ignored, kpis: _ignoredKpis, ...rest } = next
   const merged: SectionOverride = sharedParts === undefined ? rest : { ...rest, sharedParts }
-  return prev?.clientVisible === undefined ? merged : { ...merged, clientVisible: prev.clientVisible }
+  const withVisible = prev?.clientVisible === undefined ? merged : { ...merged, clientVisible: prev.clientVisible }
+  return prev?.kpis === undefined ? withVisible : { ...withVisible, kpis: prev.kpis }
 }
 
 export function applyClientVisible(

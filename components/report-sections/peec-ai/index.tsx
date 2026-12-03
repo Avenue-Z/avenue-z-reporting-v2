@@ -1,8 +1,13 @@
 import { getPeecOverview } from '@/lib/peec/client'
 import type { PeecOverview } from '@/lib/peec/client'
 import { getProfoundOverview } from '@/lib/profound/client'
+import { getProfoundSentimentKpi } from '@/lib/profound/sentiment-kpi'
 import type { ProfoundOverview } from '@/lib/profound/client'
 import { ProviderTabs, type AeoProvider } from './provider-tabs'
+import { fetchAiKpiWindow, type Ga4KpiState } from '@/lib/ga4/ai-kpis'
+import { readSavedKpis } from '@/lib/report-sections/aeo-kpis'
+import { KPI_CATALOG, effectiveKpis } from './v2/kpi-catalog'
+import type { KpiInputs } from './ctx'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource, aiSourceModel } from '@/lib/constants'
@@ -27,6 +32,7 @@ import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
+import { kpiStripHidden } from './parts/kpi-cards.v2'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 
 // --- Per-provider section (shared markup; renders via parts registry) ---
@@ -47,6 +53,7 @@ export function ProviderSection({
   audience,
   compare,
   showDeltas,
+  kpi,
 }: {
   data: Overview
   provider: AeoProvider
@@ -59,9 +66,13 @@ export function ProviderSection({
   audience: ReportAudience
   compare: AeoCompare
   showDeltas: boolean
+  kpi?: KpiInputs
 }) {
-  const ctx = buildPeecCtx({ data, provider, models: models ?? null, aiTraffic, clientSlug, dateRange, audience, compare, showDeltas })
-  const resolved = resolveSection(template, override)
+  const ctx = buildPeecCtx({ data, provider, models: models ?? null, aiTraffic, clientSlug, dateRange, audience, compare, showDeltas, kpi })
+  const resolvedAll = resolveSection(template, override)
+  // The layout (v1 or v2) is decided from every part. A client whose Snapshot KPI strip would be empty only loses
+  // section 01 and its nav entry; the page stays v2.
+  const resolved = resolvedAll.filter((r) => !(r.id === 'kpi-cards' && r.version === 2 && kpiStripHidden(ctx)))
 
   const renderPart = (r: (typeof resolved)[number]): ReactNode => {
     const impl = lookup(registry, r.id, r.version)
@@ -69,7 +80,7 @@ export function ProviderSection({
     return impl ? <div key={`${r.id}@${r.version}`} {...(peecWrapsAsBlock(r.id, r.version) ? { 'data-export-block': '' } : {})}>{impl.render(ctx, r)}</div> : null
   }
 
-  if (isV2Layout(resolved, V2_PART_SECTIONS)) {
+  if (isV2Layout(resolvedAll, V2_PART_SECTIONS)) {
     const groups = groupParts(resolved, V2_PART_SECTIONS)
     return (
       <div className="space-y-6">
@@ -113,6 +124,7 @@ export async function PeecAIReport({
   // Template + override first: whether the layout is v2 decides which compare window the fetchers use.
   const { template, override, isV2 } = await resolveAeoOverviewLayout(config)
   const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
+  const resolvedLayout = resolveSection(template, override)
   const peecConfigured = !!config?.peecCustomerProjectId
   const profoundConfigured = !!config?.profoundCategoryId
 
@@ -126,6 +138,30 @@ export async function PeecAIReport({
   const compareDates = deriveCompareRange(mainRange, fetchMode)
   const mainIso = `${mainDates.startDate},${mainDates.endDate}`
   const compareIso = compareDates ? `${compareDates.startDate},${compareDates.endDate}` : null
+
+  // Snapshot KPIs (v2 only). Every input to these gates is known here, so the GA4 and Profound KPI fetches start
+  // now and run alongside the main fetches below; they are settled after it. v1 layouts make no extra request.
+  // With compare 'none' every delta is hidden, so the prior windows are not fetched; with a model filter the
+  // Profound sentiment tile shows "--", so it is not fetched at all.
+  const saved = readSavedKpis(override?.kpis, clientSlug ?? '')
+  const hasKpiStrip = resolvedLayout.some((r) => r.id === 'kpi-cards' && r.version === 2)
+  const wantsGa4Kpi = saved === null || saved.some((id) => KPI_CATALOG[id].source === 'ga4')
+  const kpiPriorIso = compare === 'none' ? null : compareIso
+  const ga4KpiFetch =
+    hasKpiStrip && ga4Configured && clientSlug && wantsGa4Kpi
+      ? Promise.allSettled([
+          fetchAiKpiWindow(clientSlug, mainIso, config?.ga4Config),
+          kpiPriorIso ? fetchAiKpiWindow(clientSlug, kpiPriorIso, config?.ga4Config) : Promise.resolve(null),
+        ])
+      : null
+  const wantsSentiment = effectiveKpis(saved, { ga4Connected: ga4Configured, provider: 'profound' }).includes('sentiment')
+  const sentimentFetch =
+    hasKpiStrip && profoundConfigured && clientSlug && wantsSentiment && !models
+      ? Promise.allSettled([
+          getProfoundSentimentKpi(clientSlug, mainIso),
+          kpiPriorIso ? getProfoundSentimentKpi(clientSlug, kpiPriorIso) : Promise.resolve(null),
+        ])
+      : null
 
   // Only previous_year passes compareMode. Every other case (v1, and v2 on Previous Period or No Comparison) makes the
   // two-argument call on purpose, so its cache key (JSON.stringify(args)) is the one v1 has always used.
@@ -163,6 +199,35 @@ export async function PeecAIReport({
     sessionsPrior:   aiPriorOk ? sumAiSessions(aiPriorRows) : null,
   }
 
+  let ga4Kpi: Ga4KpiState = { status: 'not-configured' }
+  if (ga4KpiFetch && clientSlug) {
+    const [nowRes, priorRes] = await ga4KpiFetch
+    if (nowRes.status === 'fulfilled') {
+      ga4Kpi = { status: 'ok', now: nowRes.value, prior: priorRes.status === 'fulfilled' ? priorRes.value : null }
+    } else {
+      ga4Kpi = { status: 'error' }
+      const name = nowRes.reason instanceof Error ? nowRes.reason.name : 'unknown'
+      console.error(`[aeo-kpis] ga4 failed slug=${clientSlug} window=${mainIso} error=${name}`)
+    }
+    if (priorRes.status === 'rejected') {
+      const name = priorRes.reason instanceof Error ? priorRes.reason.name : 'unknown'
+      console.error(`[aeo-kpis] ga4 failed slug=${clientSlug} window=${kpiPriorIso} error=${name}`)
+    }
+  }
+  // A failed side is null on its own.
+  let profoundSentiment: KpiInputs['profoundSentiment'] = null
+  if (sentimentFetch) {
+    const [nowRes, priorRes] = await sentimentFetch
+    const settle = (r: PromiseSettledResult<number | null>, window: string | null): number | null => {
+      if (r.status === 'fulfilled') return r.value
+      const name = r.reason instanceof Error ? r.reason.name : 'unknown'
+      console.error(`[aeo-kpis] profound sentiment failed slug=${clientSlug} window=${window} error=${name}`)
+      return null
+    }
+    profoundSentiment = { now: settle(nowRes, mainIso), prior: settle(priorRes, kpiPriorIso) }
+  }
+  const kpi: KpiInputs = { saved, ga4Connected: ga4Configured, ga4: ga4Kpi, profoundSentiment }
+
   const availableProviders: AeoProvider[] = []
   if (peecData)     availableProviders.push('peec')
   if (profoundData) availableProviders.push('profound')
@@ -172,8 +237,8 @@ export async function PeecAIReport({
   }
 
   const sections: Partial<Record<AeoProvider, React.ReactNode>> = {}
-  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} />
-  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} />
+  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={kpi} />
+  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={kpi} />
 
   return (
     <>

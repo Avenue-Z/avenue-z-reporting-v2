@@ -1,0 +1,327 @@
+import { describe, it, expect } from 'vitest'
+import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
+import { buildPeecCtx, type KpiInputs, type PeecCtx } from '../ctx'
+import type { BrandRanking, PeecOverview } from '@/lib/peec/client'
+import type { AiKpiWindow } from '@/lib/ga4/ai-kpis'
+import { computeKpiTile, priorRank } from './kpi-values'
+import { formatDelta, deltaTone } from './delta'
+
+const brand = (over: Partial<BrandRanking>): BrandRanking => ({
+  rank: 1, name: 'X', visibility: 0, visibilityDelta: 0, sov: 0, sovDelta: 0,
+  sentiment: 0, sentimentDelta: 0, position: 1, positionDelta: 0, ...over,
+})
+
+function rankings(): BrandRanking[] {
+  const rows: BrandRanking[] = []
+  for (let i = 1; i <= 29; i++) {
+    // Ranks 1-8 sit above Renaissance's 24.9, ranks 10-29 below it, so rank 9 is real.
+    const visibility = i < 9 ? 60 - i : 24 - i * 0.5
+    rows.push(brand({ rank: i, name: `B${i}`, visibility, visibilityDelta: 0 }))
+  }
+  // Rank 8 fell from 28 to 25.5; Renaissance fell from 28.88 to 24.9, so it was 8th before and is 9th now.
+  rows[7] = brand({ rank: 8, name: 'B8', visibility: 25.5, visibilityDelta: -2.5 })
+  rows[8] = brand({ rank: 9, name: 'Renaissance', visibility: 24.9, visibilityDelta: -3.98, sov: 10, sovDelta: 1.2, sentiment: 0.17, sentimentDelta: -0.015, isYou: true })
+  return rows
+}
+
+const data = {
+  ...FIXTURE_PEEC_CTX.data,
+  brandRankings: rankings(),
+  competitorAverages: { visibility: 19.7, sov: 5.5, sentiment: 0.1, position: 4 },
+  topDomains: [
+    { domain: 'renaissancebenefits.com', retrieved: 37.0, retrievedDelta: -10.28, citationRate: 1, citationRateDelta: 0, citationCount: 1, priorCitationCount: 1, type: 'Own' as const },
+  ],
+} as PeecOverview
+
+const win = (total: number, sessions: number, leads: number): AiKpiWindow => ({
+  totalSessions: total,
+  bySource: [
+    { source: 'chatgpt.com', sessions: Math.round(sessions / 2), keyEvents: 50 },
+    { source: 'perplexity.ai', sessions: sessions - Math.round(sessions / 2), keyEvents: 50 },
+  ],
+  leadsBySource: [{ source: 'chatgpt.com', leads }],
+})
+
+const ok: KpiInputs = {
+  saved: null,
+  ga4Connected: true,
+  ga4: { status: 'ok', now: win(28785, 234, 4), prior: win(41618, 104, 1) },
+  profoundSentiment: null,
+}
+
+function ctx(over: { kpi?: Partial<KpiInputs>; models?: ('ChatGPT')[] | null; provider?: 'peec' | 'profound'; d?: PeecOverview } = {}): PeecCtx {
+  return buildPeecCtx({
+    data: over.d ?? data,
+    provider: over.provider ?? 'peec',
+    models: over.models ?? null,
+    aiTraffic: { available: false, sessions: 0, sessionsPrior: null },
+    audience: 'internal',
+    kpi: { ...ok, ...over.kpi },
+  })
+}
+
+// Every KPI's unit and the delta it prints, against the spec (5.3): rates in pts, counts in %, rank in places.
+// A planted unit swap (pts <-> pct), a pct change computed as a difference, or a rank sign flip each fails a row.
+describe('every KPI prints its delta in its own unit', () => {
+  it.each([
+    ['visibility', 'pts', '-4.0 pts'],
+    ['share-of-voice', 'pts', '+1.2 pts'],
+    ['visibility-rank', 'places', '↓ 1 place'],
+    ['used-as-source', 'pts', '-10.3 pts'],
+    ['sentiment', 'pts', '-0.8 pts'],
+    ['ai-sessions', 'pct', '+125.0%'],
+    ['ai-traffic-share', 'pts', '+0.6 pts'],
+    ['ai-leads', 'pct', '+300.0%'],
+    ['ai-cvr', 'pts', '+0.7 pts'],
+  ] as const)('%s: %s, prints %s', (id, unit, text) => {
+    const t = computeKpiTile(id, ctx())
+    expect(t.unit).toBe(unit)
+    expect(formatDelta(t.delta, t.unit)).toBe(text)
+  })
+})
+
+describe('computeKpiTile', () => {
+  it('visibility', () => {
+    const t = computeKpiTile('visibility', ctx())
+    expect(t.value).toBe('24.9%')
+    expect(t.delta).toBeCloseTo(-3.98)
+    expect(t.unit).toBe('pts')
+    expect(t.footer).toBe('Competitor avg · 19.7%')
+    expect(t.badge).toBe('Peec')
+  })
+
+  it('rank', () => {
+    const t = computeKpiTile('visibility-rank', ctx())
+    expect(t.value).toBe('#9 of 29')
+    expect(t.unit).toBe('places')
+    // prior rank 8, current rank 9: prior - current = -1 (moved down one place)
+    expect(t.delta).toBe(-1)
+  })
+
+  it('rank delta through the tile is prior minus current', () => {
+    const a = brand({ rank: 1, name: 'A', visibility: 50, visibilityDelta: 20 })
+    const you = brand({ rank: 2, name: 'You', visibility: 40, visibilityDelta: -15, isYou: true })
+    const b = brand({ rank: 3, name: 'B', visibility: 35, visibilityDelta: 0 })
+    const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [a, you, b] } as PeecOverview }))
+    expect(t.value).toBe('#2 of 3')
+    expect(t.delta).toBe(-1)
+  })
+
+  it('rank delta is 0 on a tie, even when the tied brand sorts ahead', () => {
+    const a = brand({ rank: 1, name: 'A', visibility: 50 })
+    const t = brand({ rank: 2, name: 'T', visibility: 30 })
+    const you = brand({ rank: 3, name: 'You', visibility: 30, isYou: true })
+    const tile = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [a, t, you] } as PeecOverview }))
+    // Value and change share the tie-aware rule: tied for 2nd, no move.
+    expect(tile.value).toBe('#2 of 3')
+    expect(tile.delta).toBe(0)
+  })
+
+  it('rank delta is 0 with many brands tied at 0%', () => {
+    const rows = [brand({ rank: 1, name: 'A', visibility: 40 })]
+    for (let i = 2; i <= 9; i++) rows.push(brand({ rank: i, name: `Z${i}`, visibility: 0 }))
+    rows.push(brand({ rank: 10, name: 'You', visibility: 0, isYou: true }))
+    const tile = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(tile.value).toBe('#2 of 10')
+    expect(tile.delta).toBe(0)
+  })
+
+  it('priorRank counts brands with a strictly higher prior visibility', () => {
+    const a = brand({ name: 'A', visibility: 50, visibilityDelta: 20 })
+    const you = brand({ name: 'You', visibility: 40, visibilityDelta: -15, isYou: true })
+    const b = brand({ name: 'B', visibility: 35, visibilityDelta: 0 })
+    expect(priorRank([a, you, b], you)).toBe(1)
+    // current rank 2, so the tile delta is 1 - 2 = -1: one place down
+    expect(formatDelta(priorRank([a, you, b], you) - 2, 'places')).toBe('↓ 1 place')
+    expect(deltaTone(-1, 'higher', 'places')).toBe('bad')
+  })
+
+  it('used as a source', () => {
+    const t = computeKpiTile('used-as-source', ctx())
+    expect(t.value).toBe('37.0%')
+    expect(t.delta).toBeCloseTo(-10.28)
+    expect(t.footer).toBe('Answers that retrieved renaissancebenefits.com')
+  })
+
+  it('peec sentiment is rescaled to 0-100', () => {
+    const t = computeKpiTile('sentiment', ctx())
+    expect(t.value).toBe('59')
+    expect(t.delta).toBeCloseTo(-0.75)
+    // The fixture's competitors all carry raw sentiment 0 (scored), so their average is 50.
+    expect(t.footer).toBe('0–100 score · Competitor avg 50')
+  })
+
+  it('peec sentiment with nothing scored is no data, not a neutral 50 (PR #583 review)', () => {
+    const rows = rankings().map((b) => (b.isYou ? { ...b, sentiment: 0, sentimentDelta: 0, sentimentScored: false } : b))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.value).toBe('--')
+    expect(t.delta).toBeNull()
+    expect(t.footer).toBe('No sentiment scored in this period')
+    expect(t.state).toBe('unavailable')
+  })
+
+  it('peec sentiment invents no change when only the prior period was unscored', () => {
+    const rows = rankings().map((b) => (b.isYou ? { ...b, sentiment: 0.2, sentimentDelta: 0.2, priorSentimentScored: false } : b))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.value).toBe('60')
+    expect(t.delta).toBeNull()
+  })
+
+  it('peec sentiment competitor average leaves out unscored competitors', () => {
+    const rows = rankings().map((b) => (b.isYou ? b : { ...b, sentiment: 0.4, sentimentScored: b.rank > 3 ? false : true }))
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.footer).toBe('0–100 score · Competitor avg 70')
+  })
+
+  it('the sentiment competitor average leaves out every row flagged as the client (PR #583 round 2)', () => {
+    const rows = [
+      brand({ rank: 1, name: 'Acme', visibility: 40, sentiment: 0.2, isYou: true }),
+      brand({ rank: 2, name: 'Acme Labs', visibility: 30, sentiment: 1, isYou: true }),
+      brand({ rank: 3, name: 'Other', visibility: 20, sentiment: 0 }),
+    ]
+    const t = computeKpiTile('sentiment', ctx({ d: { ...data, brandRankings: rows } as PeecOverview }))
+    expect(t.footer).toBe('0–100 score · Competitor avg 50')
+  })
+
+  it('a prior tie rebuilt in floating point stays a tie (PR #583 round 2)', () => {
+    // You at 7/90 with no change; a rival that was also at 7/90 and fell to 3/90. Level before, so you did not move.
+    const you = brand({ rank: 1, name: 'You', visibility: (7 / 90) * 100, visibilityDelta: 0, isYou: true })
+    const rival = brand({ rank: 2, name: 'Rival', visibility: (3 / 90) * 100, visibilityDelta: (3 / 90 - 7 / 90) * 100 })
+    expect(rival.visibility - rival.visibilityDelta).not.toBe(you.visibility)
+    const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [you, rival] } as PeecOverview }))
+    expect(t.value).toBe('#1 of 2')
+    expect(t.delta).toBe(0)
+  })
+
+  it('rank value and change use one rule: tied at 30 with the only other brand reads #1 of 2 and up 1 place', () => {
+    const other = brand({ rank: 1, name: 'Other', visibility: 30, visibilityDelta: -10 })
+    const you = brand({ rank: 2, name: 'You', visibility: 30, visibilityDelta: 0, isYou: true })
+    const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [other, you] } as PeecOverview }))
+    expect(t.value).toBe('#1 of 2')
+    expect(formatDelta(t.delta, t.unit)).toBe('↑ 1 place')
+  })
+
+  it('with a model filter and no identified brand, rank and sentiment stay unavailable (PR #583 review)', () => {
+    const d = { ...data, brandRankings: data.brandRankings.map((b) => ({ ...b, isYou: false })) } as PeecOverview
+    for (const id of ['visibility-rank', 'sentiment', 'visibility'] as const) {
+      const t = computeKpiTile(id, ctx({ d, models: ['ChatGPT'] }))
+      expect(t.state).toBe('unavailable')
+      expect(t.footer).toBe('Brand not identified')
+    }
+  })
+
+  it('used as a source with no owned domain', () => {
+    const t = computeKpiTile('used-as-source', ctx({ d: { ...data, topDomains: [] } as PeecOverview }))
+    expect(t.value).toBe('--')
+    expect(t.footer).toBe('No owned domain cited')
+  })
+
+  it('leads footer names key events when there is no lead-event split', () => {
+    const w = (t: number, s: number): AiKpiWindow => ({ ...win(t, s, 0), leadsBySource: null })
+    const l = computeKpiTile('ai-leads', ctx({ kpi: { ga4: { status: 'ok', now: w(1000, 80), prior: w(900, 70) } } }))
+    expect(l.footer).toBe('GA4 key events from AI sessions')
+  })
+
+  it('ga4 tiles', () => {
+    const c = ctx()
+    const s = computeKpiTile('ai-sessions', c)
+    expect(s.value).toBe('234')
+    expect(s.delta).toBeCloseTo(125.0)
+    expect(s.badge).toBe('GA4')
+    const sh = computeKpiTile('ai-traffic-share', c)
+    expect(sh.value).toBe('0.8%')
+    expect(sh.delta).toBeCloseTo(0.56, 1)
+    const l = computeKpiTile('ai-leads', c)
+    expect(l.value).toBe('4')
+    expect(l.delta).toBe(300)
+    expect(l.footer).toBe('GA4 lead events from AI sessions')
+    const cv = computeKpiTile('ai-cvr', c)
+    expect(cv.value).toBe('1.7%')
+    expect(cv.delta).toBeCloseTo(0.75, 1)
+  })
+
+  it('prior zero gives no delta', () => {
+    const c = ctx({ kpi: { ga4: { status: 'ok', now: win(28785, 234, 4), prior: win(41618, 0, 0) } } })
+    expect(computeKpiTile('ai-sessions', c).delta).toBeNull()
+    expect(computeKpiTile('ai-leads', c).delta).toBeNull()
+    expect(computeKpiTile('ai-cvr', c).delta).toBeNull()
+  })
+
+  it('ga4 error', () => {
+    const c = ctx({ kpi: { ga4: { status: 'error' } } })
+    const t = computeKpiTile('ai-sessions', c)
+    expect(t.value).toBe('--')
+    expect(t.footer).toBe('GA4 data unavailable')
+    expect(t.state).toBe('unavailable')
+    expect(computeKpiTile('visibility', c).value).toBe('24.9%')
+  })
+
+  it('not connected', () => {
+    const t = computeKpiTile('ai-leads', ctx({ kpi: { ga4Connected: false, ga4: { status: 'not-configured' } } }))
+    expect(t.state).toBe('not-connected')
+    expect(t.footer).toBe('Source not connected')
+    expect(t.value).toBe('--')
+    expect(t.delta).toBeNull()
+  })
+
+  it('model filter', () => {
+    const c = ctx({ models: ['ChatGPT'] })
+    for (const id of ['visibility', 'share-of-voice', 'used-as-source', 'ai-sessions', 'ai-leads'] as const) {
+      expect(computeKpiTile(id, c).delta).toBeNull()
+    }
+    const r = computeKpiTile('visibility-rank', c)
+    expect(r.value).toBe('--')
+    expect(r.footer).toBe('Not available with a model filter')
+    expect(computeKpiTile('ai-sessions', c).value).toBe('117')
+  })
+
+  it('profound used-as-source is unavailable', () => {
+    const t = computeKpiTile('used-as-source', ctx({ provider: 'profound' }))
+    expect(t.state).toBe('unavailable')
+    expect(t.footer).toBe('Not available from Profound')
+    expect(t.badge).toBe('Profound')
+  })
+
+  it('profound sentiment', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', kpi: { profoundSentiment: { now: 72.4, prior: 70 } } }))
+    expect(t.value).toBe('72%')
+    expect(t.delta).toBeCloseTo(2.4)
+    expect(computeKpiTile('sentiment', ctx({ provider: 'profound' })).value).toBe('--')
+  })
+
+  it('profound sentiment from the v2 report: value, delta in pts, footer, badge', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', kpi: { profoundSentiment: { now: 62.4, prior: 60.1 } } }))
+    expect(t.value).toBe('62%')
+    expect(t.delta).toBeCloseTo(2.3)
+    expect(t.footer).toBe('Share of positive mentions')
+    expect(t.badge).toBe('Profound')
+  })
+
+  it('profound sentiment with no current value shows -- and no delta', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', kpi: { profoundSentiment: { now: null, prior: 60 } } }))
+    expect(t.value).toBe('--')
+    expect(t.delta).toBeNull()
+    expect(t.footer).toBe('Profound data unavailable')
+    expect(t.state).toBe('unavailable')
+  })
+
+  it('a KPI that cannot be split by model stays visible under a model filter, even on Profound', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', models: ['ChatGPT'] }))
+    expect(t.footer).toBe('Not available with a model filter')
+    expect(t.state).toBe('ok')
+  })
+
+  it('profound sentiment with no prior has no delta', () => {
+    const t = computeKpiTile('sentiment', ctx({ provider: 'profound', kpi: { profoundSentiment: { now: 62.4, prior: null } } }))
+    expect(t.value).toBe('62%')
+    expect(t.delta).toBeNull()
+  })
+
+  it('no identified brand', () => {
+    const d = { ...data, brandRankings: data.brandRankings.map((b) => ({ ...b, isYou: false })) } as PeecOverview
+    const t = computeKpiTile('visibility', ctx({ d }))
+    expect(t.value).toBe('--')
+    expect(t.footer).toBe('Brand not identified')
+    expect(t.state).toBe('unavailable')
+  })
+})

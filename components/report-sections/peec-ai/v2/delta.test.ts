@@ -10,9 +10,9 @@ test.each([
 ])('formatDelta(%j, %s) = %s', (v, unit, want) => expect(formatDelta(v as number, unit as DeltaUnit)).toBe(want))
 test('formatDelta isNew wins over value', () => expect(formatDelta(3, 'places', { isNew: true })).toBe('New'))
 test('deltaTone', () => {
-  expect(deltaTone(1, 'higher')).toBe('good'); expect(deltaTone(-1, 'higher')).toBe('bad')
-  expect(deltaTone(1, 'lower')).toBe('bad'); expect(deltaTone(0, 'higher')).toBe('neutral')
-  expect(deltaTone(null, 'higher')).toBe('neutral')
+  expect(deltaTone(1, 'higher', 'pts')).toBe('good'); expect(deltaTone(-1, 'higher', 'pts')).toBe('bad')
+  expect(deltaTone(1, 'lower', 'pts')).toBe('bad'); expect(deltaTone(0, 'higher', 'pts')).toBe('neutral')
+  expect(deltaTone(null, 'higher', 'pts')).toBe('neutral')
 })
 test('pctChange', () => {
   expect(pctChange(221, 103)).toBeCloseTo(114.56, 1)
@@ -20,7 +20,6 @@ test('pctChange', () => {
 })
 test('deltaTone with unit uses the displayed rounding', () => {
   expect(deltaTone(0.04, 'higher', 'pts')).toBe('neutral')
-  expect(deltaTone(0.04, 'higher')).toBe('good')
   expect(deltaTone(0.4, 'higher', 'places')).toBe('neutral')
   expect(deltaTone(-0.4, 'higher', 'places')).toBe('neutral')
   expect(deltaTone(0.6, 'higher', 'places')).toBe('good')

@@ -1,23 +1,31 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
 import { overviewCompare } from './compare'
-import { deriveCompareRange } from '@/lib/ga4/client'
+import { deriveCompareRange, parseDateRange } from '@/lib/ga4/client'
+import { AI_SOURCE_FILTER } from '@/lib/ga4/ai-kpis'
+import type { KpiInputs } from '../ctx'
 
 const getPeecOverview = vi.fn()
 const getProfoundOverview = vi.fn()
 const ga4Query = vi.fn()
+const getProfoundSentimentKpi = vi.fn()
+
+// Per-slug client rows, so a case that times out and keeps running can never read another case's config.
+const clients: Record<string, { section?: Record<string, unknown>; profoundCategoryId?: string | null }> = {}
 
 vi.mock('@/lib/db/queries', () => ({
-  getClientBySlug: vi.fn(async () => ({
+  getClientBySlug: vi.fn(async (slug: string) => ({
     peecCustomerProjectId: 'p',
-    profoundCategoryId: 'pc',
+    profoundCategoryId: clients[slug]?.profoundCategoryId === undefined ? 'pc' : clients[slug].profoundCategoryId,
     ga4PropertyId: 'g',
-    reportSectionConfig: {},
+    ga4Config: null,
+    reportSectionConfig: { 'peec-ai': clients[slug]?.section ?? {} },
   })),
   getSectionTemplate: vi.fn(async () => null),
 }))
 vi.mock('@/lib/peec/client', () => ({ getPeecOverview: (...a: unknown[]) => getPeecOverview(...a) }))
 vi.mock('@/lib/profound/client', () => ({ getProfoundOverview: (...a: unknown[]) => getProfoundOverview(...a) }))
+vi.mock('@/lib/profound/sentiment-kpi', () => ({ getProfoundSentimentKpi: (...a: unknown[]) => getProfoundSentimentKpi(...a) }))
 vi.mock('@/lib/ga4/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ga4/client')>()
   return { ...actual, ga4Query: (...a: unknown[]) => ga4Query(...a) }
@@ -30,6 +38,8 @@ type Report = typeof import('../index').PeecAIReport
 // a case that times out and keeps running can never land its calls in the next case's assertions.
 let v1: Report
 let v2: Report
+/** A v2 map that contains the KPI strip; the client pins it with versions: { 'kpi-cards': 2 }. */
+let v2Kpi: Report
 beforeAll(async () => {
   vi.resetModules()
   v1 = (await import('../index')).PeecAIReport
@@ -39,17 +49,31 @@ beforeAll(async () => {
     return { ...actual, V2_PART_SECTIONS: { 'footer@1': '05' } }
   })
   v2 = (await import('../index')).PeecAIReport
+  vi.resetModules()
+  vi.doMock('./sections', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./sections')>()
+    return { ...actual, V2_PART_SECTIONS: { 'footer@1': '05', 'kpi-cards@2': '01' } }
+  })
+  v2Kpi = (await import('../index')).PeecAIReport
   vi.doUnmock('./sections')
-}, 60_000)
+}, 90_000)
 
 const iso = (r: { startDate: string; endDate: string } | null) => `${r!.startDate},${r!.endDate}`
 const callsFor = (fn: ReturnType<typeof vi.fn>, slug: string) => fn.mock.calls.filter((c) => c[0] === slug)
-const ga4For = (slug: string) => ga4Query.mock.calls.map((c) => c[0] as { clientSlug: string; dateRange: string }).filter((a) => a.clientSlug === slug)
+type Ga4Args = { clientSlug: string; dateRange: string; dimensionFilter?: unknown }
+const ga4For = (slug: string) => ga4Query.mock.calls.map((c) => c[0] as Ga4Args).filter((a) => a.clientSlug === slug)
+// Structural match: the report is imported after vi.resetModules, so its AI_SOURCE_FILTER is a different object.
+const KPI_FILTER = JSON.stringify(AI_SOURCE_FILTER)
+const kpiGa4For = (slug: string) => ga4For(slug).filter((a) => JSON.stringify(a.dimensionFilter) === KPI_FILTER)
+const MAIN = iso(parseDateRange('last_30_days'))
+const PRIOR = iso(deriveCompareRange('last_30_days', 'previous_period'))
+const STRIP = { versions: { 'kpi-cards': 2 } }
 
 beforeEach(() => {
   getPeecOverview.mockReset().mockResolvedValue(FIXTURE_PEEC_CTX.data)
   getProfoundOverview.mockReset().mockResolvedValue(null)
   ga4Query.mockReset().mockResolvedValue({ rows: [] })
+  getProfoundSentimentKpi.mockReset().mockResolvedValue(70)
 })
 
 describe('PeecAIReport compare wiring', () => {
@@ -71,6 +95,107 @@ describe('PeecAIReport compare wiring', () => {
     await v2({ audience: 'internal', clientSlug: 'v2-none', dateRange: 'last_30_days', compareRange: 'none' })
     expect(callsFor(getPeecOverview, 'v2-none')).toEqual([['v2-none', 'last_30_days']])
     expect(callsFor(getProfoundOverview, 'v2-none')).toEqual([['v2-none', 'last_30_days']])
+  })
+})
+
+describe('PeecAIReport KPI requests', () => {
+  it('v1 makes no KPI requests', async () => {
+    // A v1 layout pins no v2 part (pinning kpi-cards@2 is what makes a layout v2).
+    clients['kpi-v1'] = { section: { kpis: ['ai-sessions'] } }
+    await v1({ audience: 'internal', clientSlug: 'kpi-v1', dateRange: 'last_30_days' })
+    expect(ga4For('kpi-v1')).toHaveLength(2)
+    expect(kpiGa4For('kpi-v1')).toHaveLength(0)
+  })
+
+  it('v2 with GA4 KPIs fetches both windows through the AI source filter', async () => {
+    clients['kpi-both'] = { section: STRIP }
+    await v2Kpi({ audience: 'internal', clientSlug: 'kpi-both', dateRange: 'last_30_days' })
+    expect(kpiGa4For('kpi-both').map((a) => a.dateRange).sort()).toEqual([MAIN, PRIOR].sort())
+  })
+
+  it('a v2 layout without kpi-cards@2 makes no KPI requests', async () => {
+    clients['kpi-nostrip'] = { section: {} }
+    await v2({ audience: 'internal', clientSlug: 'kpi-nostrip', dateRange: 'last_30_days' })
+    expect(ga4For('kpi-nostrip')).toHaveLength(2)
+  })
+
+  it('compare none fetches no KPI prior window', async () => {
+    clients['kpi-none'] = { section: STRIP }
+    await v2Kpi({ audience: 'internal', clientSlug: 'kpi-none', dateRange: 'last_30_days', compareRange: 'none' })
+    expect(kpiGa4For('kpi-none').map((a) => a.dateRange)).toEqual([MAIN])
+  })
+
+  it('v2 with no GA4 KPI saved makes no KPI requests', async () => {
+    clients['kpi-aeo-only'] = { section: { ...STRIP, kpis: ['visibility'] } }
+    await v2Kpi({ audience: 'internal', clientSlug: 'kpi-aeo-only', dateRange: 'last_30_days' })
+    expect(ga4For('kpi-aeo-only')).toHaveLength(2)
+  })
+})
+
+describe('PeecAIReport Profound sentiment KPI', () => {
+  type El = { props: { children?: unknown; sections?: Record<string, El>; kpi?: KpiInputs } }
+  const kpiOf = (out: unknown): KpiInputs => {
+    const children = (out as El).props.children as (El | false | undefined)[]
+    const tabs = children.find((c): c is El => !!c && !!c.props.sections)!
+    return tabs.props.sections!.peec.props.kpi!
+  }
+
+  it('v1 makes no sentiment KPI calls', async () => {
+    clients['s-v1'] = { section: { kpis: ['sentiment'] } }
+    const out = await v1({ audience: 'internal', clientSlug: 's-v1', dateRange: 'last_30_days' })
+    expect(callsFor(getProfoundSentimentKpi, 's-v1')).toHaveLength(0)
+    expect(kpiOf(out).profoundSentiment).toBeNull()
+  })
+
+  it('v2 with the default selection (no sentiment) makes no sentiment KPI calls', async () => {
+    clients['s-default'] = { section: STRIP }
+    await v2Kpi({ audience: 'internal', clientSlug: 's-default', dateRange: 'last_30_days' })
+    expect(callsFor(getProfoundSentimentKpi, 's-default')).toHaveLength(0)
+  })
+
+  it('v2 with a saved selection without sentiment makes no sentiment KPI calls', async () => {
+    clients['s-without'] = { section: { ...STRIP, kpis: ['visibility', 'ai-sessions'] } }
+    await v2Kpi({ audience: 'internal', clientSlug: 's-without', dateRange: 'last_30_days' })
+    expect(callsFor(getProfoundSentimentKpi, 's-without')).toHaveLength(0)
+  })
+
+  it('v2 with sentiment saved but Profound not configured makes no calls', async () => {
+    clients['s-noprofound'] = { section: { ...STRIP, kpis: ['sentiment'] }, profoundCategoryId: null }
+    await v2Kpi({ audience: 'internal', clientSlug: 's-noprofound', dateRange: 'last_30_days' })
+    expect(callsFor(getProfoundSentimentKpi, 's-noprofound')).toHaveLength(0)
+  })
+
+  it('v2 with sentiment saved fetches both windows', async () => {
+    clients['s-both'] = { section: { ...STRIP, kpis: ['sentiment'] } }
+    getProfoundSentimentKpi.mockImplementation(async (_slug: string, w: string) => (w === MAIN ? 62.4 : 60.1))
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 's-both', dateRange: 'last_30_days' })
+    expect(callsFor(getProfoundSentimentKpi, 's-both')).toEqual([['s-both', MAIN], ['s-both', PRIOR]])
+    expect(kpiOf(out).profoundSentiment).toEqual({ now: 62.4, prior: 60.1 })
+  })
+
+  it('compare none fetches only the current sentiment window', async () => {
+    clients['s-none'] = { section: { ...STRIP, kpis: ['sentiment'] } }
+    await v2Kpi({ audience: 'internal', clientSlug: 's-none', dateRange: 'last_30_days', compareRange: 'none' })
+    expect(callsFor(getProfoundSentimentKpi, 's-none')).toEqual([['s-none', MAIN]])
+  })
+
+  it('a model filter makes no sentiment calls', async () => {
+    clients['s-model'] = { section: { ...STRIP, kpis: ['sentiment'] } }
+    await v2Kpi({ audience: 'internal', clientSlug: 's-model', dateRange: 'last_30_days', models: ['ChatGPT'] })
+    expect(callsFor(getProfoundSentimentKpi, 's-model')).toHaveLength(0)
+  })
+
+  it('a rejected side becomes null and is logged', async () => {
+    clients['s-reject'] = { section: { ...STRIP, kpis: ['sentiment'] } }
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getProfoundSentimentKpi.mockImplementation(async (_slug: string, w: string) => {
+      if (w === MAIN) throw new TypeError('boom')
+      return 60.1
+    })
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 's-reject', dateRange: 'last_30_days' })
+    expect(kpiOf(out).profoundSentiment).toEqual({ now: null, prior: 60.1 })
+    expect(err).toHaveBeenCalledWith(`[aeo-kpis] profound sentiment failed slug=s-reject window=${MAIN} error=TypeError`)
+    err.mockRestore()
   })
 })
 

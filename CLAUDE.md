@@ -558,7 +558,8 @@ merging, not a license to merge on your own.
 INTERNAL_ADMIN    → Full access: all clients, auth hub, all reports
 INTERNAL_ANALYST  → All clients + all reports; read-only on the Reports product & admin actions.
                     Exception: MAY edit configurable dashboards (all internal staff can —
-                    see canEditDashboard in lib/dashboard/permissions.ts).
+                    see canEditDashboard in lib/dashboard/permissions.ts), and MAY save a
+                    client's AEO Overview KPIs (setAeoKpis, app/actions/aeo-kpis.ts).
 CLIENT_ADMIN      → Full access to own client: auth hub + all enabled reports
 CLIENT_VIEWER     → Read-only: own client's enabled reports only
 ```
