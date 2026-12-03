@@ -25,7 +25,7 @@ export const OVERVIEW_SECTIONS: Record<OverviewSectionId, { label: string; headl
   },
   '05': {
     label: 'CITED SOURCES',
-    headline: 'Which pages do AI engines cite most?',
+    headline: 'Which URLs do AI engines cite most?',
     description: "The URLs AI answers use as sources: yours, competitors' and third parties'.",
   },
 }
@@ -39,6 +39,7 @@ export const V2_PART_SECTIONS: SectionMap = {
   'llm-breakdown@2': '03',
   'topic-matrix@1': '04',
   'prompt-performance@1': '04',
+  'cited-sources@1': '05',
 }
 
 const keyOf = (r: ResolvedPart) => `${r.id}@${r.version}`
