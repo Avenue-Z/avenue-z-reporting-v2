@@ -11,6 +11,7 @@ import { getExecSummary, type ExecSummary } from '@/lib/paid-media/v2/data'
 import type { GoalStatus } from '@/lib/paid-media/v2/goals'
 import { METRIC_DEFINITIONS, type MetricId } from '@/lib/paid-media/v2/metrics'
 import { comparisonRanges, type Granularity } from '@/lib/paid-media/v2/ranges'
+import { Definitions } from './definitions'
 import { FreshnessNotices } from './freshness-notices'
 import { GranularityToggle } from './granularity-toggle'
 import { formatMetric, PaidKpi } from './kpi'
@@ -112,6 +113,7 @@ export async function ExecutiveSummaryReport({
   return (
     <div className="space-y-8">
       <FreshnessNotices freshness={s.freshness} start={ranges.current.start} end={ranges.current.end} />
+      <Definitions metrics={KPI_ORDER.map((k) => k.id)} sources={s.sources} page="summary" />
       <SharedPartsHeader viewKey="paid-media:executive" clientSlug={clientSlug} requestedRange={dateRange} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-export-block="">

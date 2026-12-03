@@ -9,6 +9,7 @@ import { getChannelTab, type ChannelTab, type Compared } from '@/lib/paid-media/
 import { METRIC_DEFINITIONS, metricValue, type MetricId } from '@/lib/paid-media/v2/metrics'
 import { comparisonRanges, type Granularity } from '@/lib/paid-media/v2/ranges'
 import { BreakdownTable } from './breakdown-table'
+import { Definitions } from './definitions'
 import { FreshnessNotices } from './freshness-notices'
 import { GranularityToggle } from './granularity-toggle'
 import { PaidKpi } from './kpi'
@@ -97,6 +98,10 @@ export async function ChannelTabReport({
   const view: ViewSettings = { dateRange, compareRange, grain }
   const reach = channel === 'meta' ? await readReach(client.metaConfig?.metaAdAccountId, dateRange, ranges.current.start, ranges.current.end) : null
   const lacks = LACKS[channel]
+  const sources = {
+    attribution: client.paidMediaConfig?.attributionSource ?? 'triple_whale',
+    shopTotals: client.paidMediaConfig?.shopTotalsSource ?? 'triple_whale',
+  } as const
 
   const cards = CARD_ORDER.flatMap((id) => {
     if (lacks.has(id)) return []
@@ -141,6 +146,13 @@ export async function ChannelTabReport({
   return (
     <div className="space-y-8">
       {notices}
+      <Definitions
+        metrics={CARD_ORDER.filter((id) => !lacks.has(id))}
+        sources={sources}
+        page="channel"
+        channel={channel}
+        platformOutcomes={level === 'market' || t.breakdown.outcomes === 'platform'}
+      />
       <SharedPartsHeader viewKey={`paid-media:${channel}`} clientSlug={clientSlug} requestedRange={dateRange} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-export-block="">{cards}</div>
