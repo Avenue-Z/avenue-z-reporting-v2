@@ -47,7 +47,7 @@ export async function POST(req: Request) {
 
   let read: Awaited<ReturnType<typeof readPaidMonth>>
   try {
-    read = await readPaidMonth(paid.sheetId, m.month, paid.timeZone)
+    read = await readPaidMonth(paid.sheetId, m.month, paid.timeZone, undefined, paid.layout)
   } catch (e) {
     const status = e instanceof PaidSheetError ? e.status : 'unknown'
     console.warn(`[paid-sentiment] sheet read failed slug=${client.slug} month=${m.month} status=${status}`)

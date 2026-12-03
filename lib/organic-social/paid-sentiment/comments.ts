@@ -31,6 +31,40 @@ export function parsePaidTab(grid: unknown[][]): { rows: PaidRow[]; bad: number 
   return { rows, bad }
 }
 
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const HEADING = /^needed approval below$/i
+
+/** A monthly-list sheet's tab for the month (spec D23): "<Month> <YYYY>" if there is one, else "<Month>", else none. */
+export function listTabFor(titles: Set<string>, month: string): string | null {
+  const [y, m] = month.split('-').map(Number)
+  const name = MONTH_NAMES[m - 1]
+  if (titles.has(`${name} ${y}`)) return `${name} ${y}`
+  return titles.has(name) ? name : null
+}
+
+/** A monthly-list tab's comments (spec D23): column A under the first COMMENT row (any case); every non-empty cell counts,
+ *  repeats included, except the "Needed Approval Below" heading. No dates, ids or ad flag, so D5 to D7 do not apply and
+ *  `selectMonth` is never used: cids follow the sheet, an id is `list-<hash>-<n>` (the n-th time that text appears), and
+ *  every comment and the month's bounds sit at 12:00 UTC on the month's first and last day. */
+export function parseListTab(grid: unknown[][], month: string): { comments: PaidComment[]; firstAt: string; lastAt: string } | { missing: 'COMMENT' } {
+  const start = grid.findIndex((row) => cell(row, 0).toLowerCase() === 'comment')
+  if (start < 0) return { missing: 'COMMENT' }
+  const [y, m] = month.split('-').map(Number)
+  const firstAt = `${month}-01T12:00:00Z`
+  const lastAt = `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}T12:00:00Z`
+  const seen = new Map<string, number>()
+  const comments: PaidComment[] = []
+  for (const row of grid.slice(start + 1)) {
+    const text = cell(row, 0)
+    if (!text || HEADING.test(text)) continue
+    const hash = textHash(text)
+    const n = (seen.get(hash) ?? 0) + 1
+    seen.set(hash, n)
+    comments.push({ cid: comments.length + 1, interactionId: `list-${hash}-${n}`, commentAt: firstAt, text, textHash: hash, cut: text.length > MAX_TEXT })
+  }
+  return { comments, firstAt, lastAt }
+}
+
 /** SHA-256 hex of the trimmed, NFC-normalised text: the same words always give the same hash (D17). */
 export function textHash(text: string): string {
   return createHash('sha256').update(text.trim().normalize('NFC'), 'utf8').digest('hex')

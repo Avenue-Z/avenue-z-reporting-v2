@@ -46,7 +46,7 @@ describe('the draft route (spec 4)', () => {
     expect(r.status).toBe(202)
     expect(await r.json()).toEqual({ runId: 'r1' })
     expect(vi.mocked(startRun).mock.calls[0][0]).toMatchObject({ clientId: 'c1', month: '2026-11', createdBy: 'staff@avenuez.com', tabsRead: ['2026-11'], newThemes: false })
-    expect(vi.mocked(readPaidMonth)).toHaveBeenCalledWith(PAID.sheetId, '2026-11', 'America/New_York')
+    expect(vi.mocked(readPaidMonth)).toHaveBeenCalledWith(PAID.sheetId, '2026-11', 'America/New_York', undefined, 'engagement')
   })
 
   test('403 for a client role or no session', async () => {

@@ -82,10 +82,44 @@ describe('readPaidMonth', () => {
   })
 })
 
+describe('readPaidMonth, monthly-list layout (spec D23)', () => {
+  function listFetch(tabs: Record<string, unknown[][]>) {
+    return vi.fn(async (url: string) => {
+      urls.push(url)
+      if (url.includes('fields=sheets.properties(title)')) return new Response(JSON.stringify({ sheets: Object.keys(tabs).map((title) => ({ properties: { title } })) }), { status: 200 })
+      const tab = decodeURIComponent(url.split('/values/')[1].split('?')[0]).replace(/^'|'!A1:A$/g, '')
+      if (!(tab in tabs)) return new Response('nope', { status: 400 })
+      return new Response(JSON.stringify({ values: tabs[tab] }), { status: 200 })
+    })
+  }
+
+  it('reads column A of the month tab only, "<Month> <YYYY>" before "<Month>"', async () => {
+    vi.stubGlobal('fetch', listFetch({ 'November': [['COMMENT'], ['old']], 'November 2026': [['COMMENT'], ['a'], ['b']], 'October': [['COMMENT'], ['o']] }))
+    const { readPaidMonth } = await import('./sheet')
+    const out = await readPaidMonth(SHEET, '2026-11', 'America/New_York', undefined, 'monthly-list')
+    expect(out.tabsRead).toEqual(['November 2026'])
+    expect(out.comments.map((c) => c.text)).toEqual(['a', 'b'])
+    expect([out.firstAt, out.lastAt, out.bad]).toEqual(['2026-11-01T12:00:00Z', '2026-11-30T12:00:00Z', 0])
+    const valueUrls = urls.filter((u) => u.includes('/values/'))
+    expect(valueUrls).toHaveLength(1)
+    expect(valueUrls.every((u) => decodeURIComponent(u).includes("'November 2026'!A1:A?"))).toBe(true)
+  })
+
+  it('no month tab is no-tabs; no COMMENT row is header:COMMENT, never a value', async () => {
+    vi.stubGlobal('fetch', listFetch({ 'FAQ': [['x']] }))
+    const { readPaidMonth, PaidSheetError } = await import('./sheet')
+    await expect(readPaidMonth(SHEET, '2026-11', 'America/New_York', undefined, 'monthly-list')).rejects.toEqual(new PaidSheetError('no-tabs'))
+    vi.stubGlobal('fetch', listFetch({ 'November': [['SECRET text']] }))
+    const err: unknown = await readPaidMonth(SHEET, '2026-11', 'America/New_York', undefined, 'monthly-list').catch((e: unknown) => e)
+    expect((err as { status: string }).status).toBe('header:COMMENT')
+    expect(String((err as Error).message)).not.toMatch(/SECRET/)
+  })
+})
+
 describe('readPaidCoverage', () => {
-  it('gives the count and the first and last comment only', async () => {
+  it('gives the count, the first and last comment and the tabs read only', async () => {
     vi.stubGlobal('fetch', sheetFetch({ '2026-11': [HEAD, ['a', '2026-11-05T12:00:00Z', 'Yes', 'i1'], ['b', '2026-11-17T12:00:00Z', 'Yes', 'i2']] }))
     const { readPaidCoverage } = await import('./sheet')
-    expect(await readPaidCoverage(SHEET, '2026-11', 'America/New_York')).toEqual({ count: 2, firstAt: '2026-11-05T12:00:00Z', lastAt: '2026-11-17T12:00:00Z' })
+    expect(await readPaidCoverage(SHEET, '2026-11', 'America/New_York')).toEqual({ count: 2, firstAt: '2026-11-05T12:00:00Z', lastAt: '2026-11-17T12:00:00Z', tabs: ['2026-11'] })
   })
 })
