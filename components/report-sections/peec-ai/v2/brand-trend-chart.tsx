@@ -34,8 +34,8 @@ function summaryLine(clientName: string | null, competitors: number, g: BucketGr
  * Section 02's year-to-date visibility trend, one line per brand. The competitor selection lives in the URL
  * (`aeoTrend`, ./trend-selection.ts) so the PDF export draws the same lines; the granularity is local, weekly by default.
  * Competitors off draws the client's line alone with the selected period shaded, and its comparison period in a lighter
- * tone when deltas show. With no client brand identified there is no client line, so the switch is hidden, a muted line
- * says so, and `aeoTrend=off` reads as the default: the competitor lines always draw.
+ * tone when deltas show. With no client line (no brand identified, or a resolved brand with no year-to-date points) the
+ * switch is hidden, a muted line says which, and `aeoTrend=off` reads as the default: the competitor lines always draw.
  */
 export function BrandTrendChart({
   series,
@@ -62,16 +62,17 @@ export function BrandTrendChart({
   const [granularity, setGranularity] = useState<BucketGranularity>('weekly')
   const [hovered, setHovered] = useState<number | null>(null)
 
-  const client = series.find((s) => s.isYou) ?? null
-  const clientNoData = clientName !== null && (client?.points.length ?? 0) === 0
-  const parsed = parseTrendParam(searchParams.get(TREND_PARAM), competitorKeysByVisibility)
-  // Without a client line, competitors off would draw nothing and the switch is hidden: read `off` as the default instead.
-  const selection = clientName !== null || parsed.competitors ? parsed : defaultTrendSelection(competitorKeysByVisibility)
-
   const bucketed = useMemo(
     () => series.map((s) => ({ s, buckets: bucketDaily(s.points, granularity) })),
     [series, granularity],
   )
+  // The client's line, when it has a point to plot (unreadable dates bucket to nothing at every granularity). The switch, the
+  // `off` fallback, the legend entry and the export summary follow this; the status copy follows `clientName`.
+  const client = bucketed.find((b) => b.s.isYou && b.buckets.length > 0)?.s ?? null
+  const clientNoData = clientName !== null && client === null
+  const parsed = parseTrendParam(searchParams.get(TREND_PARAM), competitorKeysByVisibility)
+  // Without a client line, competitors off would draw nothing and the switch is hidden: read `off` as the default instead.
+  const selection = client !== null || parsed.competitors ? parsed : defaultTrendSelection(competitorKeysByVisibility)
   // One x axis for every brand, drawn or not, so ticking a box never shifts it.
   const { keys, labels } = useMemo(() => {
     const byKey = new Map<string, string>()
@@ -243,8 +244,8 @@ export function BrandTrendChart({
       </div>
 
       <div className="mt-4 flex flex-col gap-3">
-        {/* Without a client brand, competitors off would draw nothing: no switch then. */}
-        {!exporting && clientName !== null && (
+        {/* Without a client line, competitors off would draw nothing: no switch then. */}
+        {!exporting && client !== null && (
           <div className="flex items-center gap-2">
             <button
               type="button"
