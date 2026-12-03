@@ -54,7 +54,7 @@ function Body({ html, columns }: { html: string; columns: boolean }) {
 
 const ROW_TOOLS = ['Bold', 'Italic'] as const
 
-/** Rows in one card (spec D24), staff only: each item of a Paid themes, examples or takeaways card with its own Edit and
+/** Rows in one card (spec D24), staff only: each item of a Paid themes or examples card with its own Edit and
  *  Remove, and an Add under each list. A change rebuilds the card's HTML from its rows (rows.ts), so rows nobody touched
  *  are saved exactly as stored, and the card is saved like any box edit. */
 function PaidRows({ kind, html, pending, onSave }: { kind: RowsKind; html: string; pending: boolean; onSave: (bodyHtml: string, after: () => void) => void }) {
@@ -142,7 +142,8 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   const [historyOpen, setHistoryOpen] = useState(false)
   const [pending, start] = useTransition()
   const selected = entries.find((e) => e.id === initialId) ?? null
-  // A Paid themes, examples or takeaways card: staff work on it row by row (spec D24); everyone else sees it as stored.
+  // A Paid themes or examples card: staff work on it row by row (spec D24); everyone else sees it as stored. Paid key
+  // takeaways has the whole-box editor, as Brand's boxes do (my call, 2026-12-03).
   const rowsKind = bare ? rowsKindOf(viewKey) : null
 
   // The PDF prints what the client sees, whoever exports.

@@ -214,6 +214,36 @@ test('a resolved client with no points and the client absent from series, compet
   expect(screen.getByText('No year-to-date data for Renaissance yet.')).toBeTruthy()
 })
 
+// Thomas, PR #587 round 3: a resolved client with no plottable points and a saved aeoTrend=off drew zero lines. The switch and
+// the `off` fallback follow whether the client has a line to draw; the status copy still follows clientName.
+test('a resolved client with no points and aeoTrend=off: the default competitors are drawn, no switch, the no-data line', () => {
+  search = 'section=peec-ai&aeoTrend=off'
+  const series = [{ ...SERIES[0], points: [] }, ...SERIES.slice(1)]
+  const { container } = render(<BrandTrendChart {...PROPS} series={series} />)
+  expect(polylines(container).map((p) => p.dataset.brand).sort()).toEqual(['amwins', 'guardian', 'metlife', 'unum'])
+  expect(screen.queryByRole('switch', { name: 'Show competitors' })).toBeNull()
+  expect(screen.getByRole('checkbox', { name: 'Guardian' })).toBeChecked()
+  // No client line is drawn, so no client entry in the legend and no shading.
+  expect(screen.queryByRole('checkbox', { name: 'Renaissance' })).toBeNull()
+  expect(container.querySelector('[data-band]')).toBeNull()
+  expect(screen.getByText('No year-to-date data for Renaissance yet.')).toBeTruthy()
+  expect(screen.queryByText('Client brand not identified for this project.')).toBeNull()
+})
+
+test('a resolved client whose only points have unreadable dates counts as no line: competitors drawn under aeoTrend=off', () => {
+  search = 'section=peec-ai&aeoTrend=off'
+  const series = [{ ...SERIES[0], points: [{ date: 'not-a-date', visibility: 30 }] }, SERIES[1]]
+  const { container } = render(<BrandTrendChart {...PROPS} series={series} competitorKeysByVisibility={['guardian']} />)
+  expect(polylines(container).map((p) => p.dataset.brand)).toEqual(['guardian'])
+  expect(screen.getByText('No year-to-date data for Renaissance yet.')).toBeTruthy()
+})
+
+test('export mode, a resolved client with no points: the summary names only what is drawn', () => {
+  const series = [{ ...SERIES[0], points: [] }, SERIES[1]]
+  render(<ExportModeProvider><BrandTrendChart {...PROPS} series={series} competitorKeysByVisibility={['guardian']} /></ExportModeProvider>)
+  expect(screen.getByText('1 competitor · weekly')).toBeTruthy()
+})
+
 test('with a client brand there is no not-identified line', () => {
   render(<BrandTrendChart {...PROPS} />)
   expect(screen.queryByText('Client brand not identified for this project.')).toBeNull()

@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/**
+ * Thomas, PR #583 review: Profound returns a report's dimensions AND metrics in alphabetical order, not the order
+ * requested, and says which order it used in info.query. These tests answer every request the way Profound does
+ * (columns sorted by name, info.query set) and check the v1 Overview reads each number by name. Only `fetch` is
+ * faked (plus the cache wrapper and the client lookup), so the real getProfoundOverview runs.
+ */
+vi.mock('@/lib/cache', () => ({ cached: (_v: string, _n: string, fn: unknown) => fn }))
+vi.mock('@/lib/db/queries', () => ({
+  getClientBySlug: vi.fn(async () => ({ profoundCategoryId: 'cat_test', peecYourBrand: 'Brand', domain: 'brand.example' })),
+}))
+
+import { getProfoundOverview } from './client'
+import { profoundRows } from './rows'
+
+const RANGE = 'custom:2026-10-31,2026-11-29'
+const CURRENT = '2026-10-31'
+const PRIOR = '2026-10-01'
+const YTD = '2026-01-01'
+
+type Named = { dims: Record<string, string>; metrics: Record<string, number> }
+type Body = { start_date: string; dimensions: string[]; metrics: string[]; filters?: unknown }
+
+// Brand metrics, true values: Brand is the client (visibility 18%, SOV 2%, position 3.5), Rival a competitor.
+const brand = (name: string, vis: number, sov: number, pos: number): Named =>
+  ({ dims: { asset_name: name }, metrics: { visibility_score: vis, share_of_voice: sov, average_position: pos } })
+const day = (asset: string, date: string, vis: number): Named =>
+  ({ dims: { asset_name: asset, date }, metrics: { visibility_score: vis } })
+const domain = (category: string, hostname: string, share: number, count: number): Named =>
+  ({ dims: { citation_category: category, hostname }, metrics: { citation_share: share, count } })
+
+function fixture(path: string, b: Body): Named[] {
+  const key = `${path.split('/').pop()}|${b.dimensions.join(',')}|${b.start_date}${b.filters ? '|brand' : ''}`
+  switch (key) {
+    case `visibility|asset_name|${CURRENT}`: return [brand('Brand', 0.18, 0.02, 3.5), brand('Rival', 0.40, 0.05, 2.1)]
+    case `visibility|asset_name|${PRIOR}`:   return [brand('Brand', 0.10, 0.01, 4.0), brand('Rival', 0.35, 0.04, 2.0)]
+    case `visibility|date,asset_name|${CURRENT}`:
+      return [day('Brand', '2026-11-02', 0.2), day('Rival', '2026-11-02', 0.5)]
+    case `visibility|date,asset_name|${YTD}`:
+      return [day('Brand', '2026-11-02', 0.2), day('Brand', '2026-11-03', 0.3), day('Rival', '2026-11-02', 0.5)]
+    case `visibility|model|${CURRENT}|brand`:
+      return [
+        { dims: { model: 'ChatGPT' }, metrics: { visibility_score: 0.25, share_of_voice: 0.03, average_position: 3.0 } },
+        { dims: { model: 'Perplexity' }, metrics: { visibility_score: 0.10, share_of_voice: 0.01, average_position: 5.0 } },
+      ]
+    case `visibility|prompt|${CURRENT}|brand`:
+      return [
+        { dims: { prompt: 'best aeo agency' }, metrics: { visibility_score: 0.30, share_of_voice: 0.04, average_position: 2.0 } },
+        { dims: { prompt: 'seo tips' }, metrics: { visibility_score: 0.05, share_of_voice: 0.01, average_position: 6.0 } },
+      ]
+    case `visibility|prompt,topic|${CURRENT}`:
+      return [{ dims: { prompt: 'best aeo agency', topic: 'Agencies' }, metrics: { visibility_score: 0.30 } }]
+    case `citations|hostname,citation_category|${CURRENT}`:
+      return [
+        domain('owned', 'brand.example', 0.1, 10),
+        domain('earned_media', 'news.example', 0.3, 30),
+        domain('competition', 'rival.example', 0.2, 20),
+      ]
+    case `citations|hostname,citation_category|${PRIOR}`:
+      return [domain('owned', 'brand.example', 0.05, 4), domain('earned_media', 'news.example', 0.25, 20)]
+    case `citations|citation_category|${CURRENT}`:
+      return [
+        { dims: { citation_category: 'earned_media' }, metrics: { citation_share: 0.6 } },
+        { dims: { citation_category: 'owned' }, metrics: { citation_share: 0.4 } },
+      ]
+    default: throw new Error(`no fixture for ${key}`)
+  }
+}
+
+/** Answer as Profound does: columns in alphabetical order, the order used in info.query. */
+function profoundAnswer(b: Body, rows: Named[]) {
+  const dims = [...b.dimensions].sort()
+  const metrics = [...b.metrics].sort()
+  return {
+    info: { query: { dimensions: dims, metrics } },
+    data: rows.map((r) => ({ dimensions: dims.map((d) => r.dims[d] ?? null), metrics: metrics.map((m) => r.metrics[m]) })),
+  }
+}
+
+let answer: (path: string, b: Body) => unknown
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+  vi.stubEnv('PROFOUND_AI_ACCESS_TOKEN', 'test-key')
+  answer = (path, b) => profoundAnswer(b, fixture(path, b))
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
+    const b = JSON.parse(init?.body ?? '{}') as Body
+    return new Response(JSON.stringify(answer(new URL(url).pathname, b)), { status: 200 })
+  }))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+})
+
+describe('getProfoundOverview reads Profound columns by name', () => {
+  it('brand rankings: visibility, SOV and position for the client and a competitor, with deltas', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    const [rival, you] = o.brandRankings
+    expect(rival).toMatchObject({ rank: 1, name: 'Rival', isYou: false })
+    expect(rival.visibility).toBeCloseTo(40)
+    expect(rival.sov).toBeCloseTo(5)
+    expect(rival.position).toBeCloseTo(2.1)
+    expect(rival.visibilityDelta).toBeCloseTo(5)
+    expect(rival.positionDelta).toBeCloseTo(0.1)
+    expect(you).toMatchObject({ rank: 2, name: 'Brand', isYou: true })
+    expect(you.visibility).toBeCloseTo(18)
+    expect(you.sov).toBeCloseTo(2)
+    expect(you.position).toBeCloseTo(3.5)
+    expect(you.visibilityDelta).toBeCloseTo(8)
+    expect(you.sovDelta).toBeCloseTo(1)
+    expect(you.positionDelta).toBeCloseTo(-0.5)
+    expect(o.competitorAverages.visibility).toBeCloseTo(40)
+    expect(o.competitorAverages.sov).toBeCloseTo(5)
+    expect(o.competitorAverages.position).toBeCloseTo(2.1)
+  })
+
+  it('per-model breakdown', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.llmBreakdown.map((m) => m.model)).toEqual(['ChatGPT', 'Perplexity'])
+    expect(o.llmBreakdown[0].visibility).toBeCloseTo(25)
+    expect(o.llmBreakdown[0].sov).toBeCloseTo(3)
+    expect(o.llmBreakdown[0].position).toBeCloseTo(3)
+    expect(o.llmBreakdown[1].visibility).toBeCloseTo(10)
+    expect(o.llmBreakdown[1].position).toBeCloseTo(5)
+  })
+
+  it('trend points (date x asset_name, returned as asset_name, date)', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.dailyVisibility.map((p) => p.date)).toEqual(['2026-11-02', '2026-11-03'])
+    expect(o.dailyVisibility[0].visibility).toBeCloseTo(20)
+    expect(o.dailyVisibility[1].visibility).toBeCloseTo(30)
+    expect(o.competitorDailyVisibility).toHaveLength(1)
+    expect(o.competitorDailyVisibility[0].visibility).toBeCloseTo(50)
+    expect(o.weeklyVisibility).toHaveLength(1)
+    expect(o.weeklyVisibility[0].weekStart).toBe('2026-11-02')
+    expect(o.weeklyVisibility[0].visibility).toBeCloseTo(20)
+  })
+
+  it('domain rows (hostname x citation_category, returned as citation_category, hostname)', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.topDomains.map((d) => [d.domain, d.type, d.citationCount, d.priorCitationCount])).toEqual([
+      ['news.example', 'Editorial', 30, 20],
+      ['rival.example', 'Competitor', 20, 0],
+      ['brand.example', 'Own', 10, 4],
+    ])
+    expect(o.topDomains[0].retrieved).toBeCloseTo(30)
+    expect(o.topDomains[0].retrievedDelta).toBeCloseTo(5)
+    expect(o.totalCitations).toBe(60)
+    expect(o.totalCitationsPrior).toBe(24)
+    expect(o.yourBrandCitations).toBe(10)
+    expect(o.yourBrandCitationsPrior).toBe(4)
+    expect(o.domainTypes).toEqual([{ type: 'Editorial', percentage: 60 }, { type: 'Own', percentage: 40 }])
+  })
+
+  it('tracked prompts, with the provider topic where Profound has one', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    const [a, b] = o.trackedPrompts
+    expect(a).toMatchObject({ text: 'best aeo agency', group: 'Agencies', topicSource: 'provider' })
+    expect(a.visibility).toBeCloseTo(30)
+    expect(a.sov).toBeCloseTo(4)
+    expect(a.position).toBeCloseTo(2)
+    expect(b).toMatchObject({ text: 'seo tips', group: 'SEO & Search', topicSource: 'inferred' })
+    expect(b.visibility).toBeCloseTo(5)
+    expect(b.position).toBeCloseTo(6)
+  })
+})
+
+describe('a response whose columns cannot be named fails loudly', () => {
+  it('profoundRows throws without info.query, and on a row whose length differs from it', () => {
+    expect(() => profoundRows({ info: {}, data: [] })).toThrow(/info\.query/)
+    expect(() => profoundRows({
+      info: { query: { dimensions: ['asset_name'], metrics: ['average_position', 'visibility_score'] } },
+      data: [{ dimensions: ['Brand'], metrics: [3.5] }],
+    })).toThrow(/info\.query/)
+  })
+
+  it('the Overview rejects, and logs the client and the request, when a response has no info.query', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = (path, b) => {
+      const res = profoundAnswer(b, fixture(path, b))
+      return path.endsWith('/visibility') && b.dimensions.join() === 'asset_name' ? { info: {}, data: res.data } : res
+    }
+    await expect(getProfoundOverview('c', RANGE)).rejects.toThrow(/info\.query/)
+    expect(err.mock.calls.some((c) => String(c[0]).includes('[profound]') && String(c[0]).includes('client=c')
+      && String(c[0]).includes('/v1/reports/visibility') && String(c[0]).includes('dimensions=asset_name')
+      && String(c[0]).includes('metrics=visibility_score,share_of_voice,average_position'))).toBe(true)
+  })
+
+  it('an empty answer that carries info.query gives empty tables, not a rejection', async () => {
+    // Live, 2 Dec 2026: a brand-filtered request matching no asset returns data [] WITH info.query. The model and
+    // prompt requests are filtered to the client's brand, so a brand name Profound does not know lands here.
+    answer = (path, b) => (b.filters ? profoundAnswer(b, []) : profoundAnswer(b, fixture(path, b)))
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.llmBreakdown).toEqual([])
+    expect(o.trackedPrompts).toEqual([])
+    expect(o.brandRankings).toHaveLength(2)
+  })
+
+  it('the Overview rejects when info.query does not carry a column it asked for', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = (path, b) => {
+      const res = profoundAnswer(b, fixture(path, b))
+      if (!(path.endsWith('/visibility') && b.dimensions.join() === 'model')) return res
+      // Profound names share_of_voice something else: the column must not silently read as 0.
+      const metrics = res.info.query.metrics.map((m) => (m === 'share_of_voice' ? 'sov' : m))
+      return { ...res, info: { query: { ...res.info.query, metrics } } }
+    }
+    await expect(getProfoundOverview('c', RANGE)).rejects.toThrow(/share_of_voice/)
+  })
+})
