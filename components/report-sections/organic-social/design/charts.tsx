@@ -161,9 +161,32 @@ const SENT_KEY = KEYS.map((k) => ({ name: NAME[k], color: SC[k] }))
  *  label and text. Built by lib/organic-social/social-listening/notes.ts. */
 export type ChartMark = { at: string; n: number; label: string; text: string }
 
+/** A label's box in the chart's units, as Chrome's getBBox gives it in the kit font (measured on staging, 2026-12-03): from
+ *  1.006 of the font size above the baseline to 0.362 below it, as wide as textWidth says. */
+type LabelBox = { l: number; r: number; t: number; b: number }
+function labelBox(text: string, x: number, y: number, fontSize: number, anchor: 'start' | 'middle' | 'end'): LabelBox {
+  const w = textWidth(text, fontSize), l = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x
+  return { l, r: l + w, t: y - 1.006 * fontSize, b: y + 0.362 * fontSize }
+}
+
+/** The dashed line from y0 to y1 at x, in pieces that stop 2 short of every label it would cross. */
+function lineAround(x: number, y0: number, y1: number, avoid: readonly LabelBox[]): [number, number][] {
+  const cuts = avoid.filter((b) => b.l - 2 < x && x < b.r + 2).map((b) => [b.t - 2, b.b + 2] as const).sort((a, b) => a[0] - b[0])
+  const out: [number, number][] = []
+  let from = y0
+  for (const [t, b] of cuts) {
+    if (t > from) out.push([from, Math.min(t, y1)])
+    from = Math.max(from, b)
+    if (from >= y1) break
+  }
+  if (from < y1) out.push([from, y1])
+  return out.filter(([a, b]) => b - a > 0.5)
+}
+
 /** The marks drawn on one graph: for each note on a key the graph draws, a numbered dot at `top` over a dashed line down to
- *  `bottom`, the note as its hover text (an SVG title). With no mark it renders nothing, so the graph is unchanged. */
-function NoteMarks({ marks, xOf, top, bottom }: { marks: readonly ChartMark[]; xOf: (at: string) => number | null; top: number; bottom: number }) {
+ *  `bottom`, the note as its hover text (an SVG title). The line breaks around any label in `avoid`, so it never strikes
+ *  through a number. With no mark it renders nothing, so the graph is unchanged. */
+function NoteMarks({ marks, xOf, top, bottom, avoid = [] }: { marks: readonly ChartMark[]; xOf: (at: string) => number | null; top: number; bottom: number; avoid?: readonly LabelBox[] }) {
   if (marks.length === 0) return null
   return (
     <>
@@ -173,7 +196,7 @@ function NoteMarks({ marks, xOf, top, bottom }: { marks: readonly ChartMark[]; x
         return (
           <g key={`note-${m.at}`} data-note-mark="">
             <title>{`${m.n}. ${m.label}: ${m.text}`}</title>
-            <line className={f.noteLine} x1={x} x2={x} y1={top + 9} y2={bottom} />
+            {lineAround(x, top + 9, bottom, avoid).map(([a, b]) => <line key={a} className={f.noteLine} x1={x} x2={x} y1={a} y2={b} />)}
             <circle className={f.noteDot} cx={x} cy={top} r={9} />
             <text className={f.noteNum} x={x} y={top + 4} fontSize={11} textAnchor="middle">{m.n}</text>
           </g>
@@ -187,7 +210,9 @@ function NoteMarks({ marks, xOf, top, bottom }: { marks: readonly ChartMark[]; x
 const drawnMarks = (marks: readonly ChartMark[] | undefined, keys: readonly string[]) => (marks ?? []).filter((m) => keys.includes(m.at))
 
 export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: string; id: string; marks?: readonly ChartMark[] }) {
-  const W = 960, H = 240, L = 48, R = 16, T = 24, B = 30
+  // A noted graph starts its plot lower, so the top of the scale stays clear of a note's dot on the first days.
+  const shown = drawnMarks(marks, days.map((d) => d.day))
+  const W = 960, H = 240, L = 48, R = 16, T = shown.length > 0 ? 30 : 24, B = 30
   const values = days.map((d) => d.results)
   if (values.length === 0) return null
   const max = Math.max(...values, 1)
@@ -208,15 +233,16 @@ export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: st
   const pk = values.indexOf(Math.max(...values))
   const anchor = pk > values.length - 4 ? 'end' : pk < 3 ? 'start' : 'middle'
   const peak = `${fmt(values[pk])} on ${dayLabel(days[pk].day)}`
+  const peakX = fitX(x(pk), textWidth(peak, 12), anchor, W)
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Results per day, peak ${fmt(values[pk])} on ${dayLabel(days[pk].day)}`}>
       <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.35} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
       {grid}
       <path d={area} fill={`url(#${id})`} />
       <polyline points={pts} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" />
-      <NoteMarks marks={drawnMarks(marks, days.map((d) => d.day))} xOf={(at) => x(days.findIndex((d) => d.day === at))} top={11} bottom={H - B} />
+      <NoteMarks marks={shown} xOf={(at) => x(days.findIndex((d) => d.day === at))} top={11} bottom={H - B} avoid={[labelBox(peak, peakX, y(values[pk]) - 12, 12, anchor)]} />
       <circle cx={x(pk)} cy={y(values[pk])} r={5} fill={color} stroke="#272727" strokeWidth={2} />
-      <text className={s.tFg} x={fitX(x(pk), textWidth(peak, 12), anchor, W)} y={y(values[pk]) - 12} fontSize={12} fontWeight={800} textAnchor={anchor}>{peak}</text>
+      <text className={s.tFg} x={peakX} y={y(values[pk]) - 12} fontSize={12} fontWeight={800} textAnchor={anchor}>{peak}</text>
     </svg>
   )
 }
@@ -342,12 +368,27 @@ export function MediaShare({ rows }: { rows: SlMediaRow[] }) {
   )
 }
 
+/** The year to date columns' rule for a share too small for its segment (under 16 tall, 0 included): it is printed on a row
+ *  under its column, in its sentiment's colour, in the column's order from the bottom, so no value disappears (the audit of
+ *  the November charts, 2026-12-03: negative 8, 7 and 5 printed nothing). The row sits between the columns and the month
+ *  names; a column whose shares all fit leaves it empty. */
+function smallShares(key: string, cx: number, y: number, items: readonly { v: number; color: string }[]): ReactNode[] {
+  const GAP = 6, ws = items.map((it) => textWidth(String(it.v), 11))
+  let at = cx - (ws.reduce((a, b) => a + b, 0) + GAP * Math.max(items.length - 1, 0)) / 2
+  return items.map((it, k) => {
+    const x = at
+    at += ws[k] + GAP
+    return <text key={`${key}s${k}`} className={s.tFg} style={{ fill: it.color }} x={x} y={y} fontSize={11} fontWeight={700} textAnchor="start">{it.v}</text>
+  })
+}
+
 /** Year to date: one 100% column per month, each share printed inside when there is room; the last month in bold. A month
  *  with no data has no column. */
 export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: string; marks?: readonly ChartMark[] }) {
   const shown = drawnMarks(marks, points.map((p) => p.month))
   // A noted graph leaves room above the columns for the marks' dots; without one the geometry is the mockup's.
-  const W = 960, H = 250, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 28
+  // B leaves a row under the columns for the shares too small to print inside them (smallShares); the columns keep their height.
+  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 46
   const n = Math.max(points.length, 1)
   const slot = (W - L - R) / n, bw = Math.min(64, slot * 0.62)
   const out: ReactNode[] = []
@@ -356,22 +397,25 @@ export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: 
     if (p.value) {
       const tr = [p.value.pos, p.value.neu, p.value.neg]
       const tot = tr[0] + tr[1] + tr[2] || 1
+      const small: { v: number; color: string }[] = []
       let yb = H - B
       tr.forEach((v, j) => {
         const h = ((H - B - T) * v) / tot
         const ytop = yb - h
         out.push(<rect key={`r${i}${j}`} x={cx - bw / 2} y={ytop} width={bw} height={Math.max(h - 1, 0)} rx={3} style={{ fill: SC[KEYS[j]] }} />)
         if (h >= 16) out.push(<text key={`v${i}${j}`} className={s.tSeg} x={cx} y={ytop + h / 2 + 4} fontSize={11} textAnchor="middle">{v}</text>)
+        else small.push({ v, color: SC[KEYS[j]] })
         yb = ytop
       })
+      out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
     }
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === points.length - 1 ? 800 : 400}>{monthShort(p.month)}</text>)
   })
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>
-        {/* Under the columns, so its dashed line never runs through a column's numbers; its dot sits above them. */}
-        <NoteMarks marks={shown} xOf={(at) => L + slot * points.findIndex((p) => p.month === at) + slot / 2} top={11} bottom={H - B} />
+        {/* Its dot sits above the columns and its line stops at their top, so it never runs through a number. */}
+        <NoteMarks marks={shown} xOf={(at) => L + slot * points.findIndex((p) => p.month === at) + slot / 2} top={11} bottom={T} />
         {out}
       </svg>
       <Key items={SENT_KEY} />
@@ -385,7 +429,8 @@ export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: 
  *  101. A month with no data has no column. */
 export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]; posNeu: (number | null)[]; neg: (number | null)[]; marks?: readonly ChartMark[] }) {
   const shown = drawnMarks(marks, months)
-  const W = 960, H = 250, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 28
+  // As YtdColumns: a row under the columns for the shares too small to print inside them.
+  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 46
   const n = Math.max(months.length, 1)
   const slot = (W - L - R) / n, bw = Math.min(64, slot * 0.62)
   const out: ReactNode[] = []
@@ -394,14 +439,17 @@ export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]
     const a = posNeu[i], b = neg[i]
     if (a !== null && a !== undefined && b !== null && b !== undefined) {
       const tot = a + b || 1
+      const small: { v: number; color: string }[] = []
       let yb = H - B
       ;([[a, SC.pos], [b, SC.neg]] as const).forEach(([v, color], j) => {
         const h = ((H - B - T) * v) / tot
         const ytop = yb - h
         out.push(<rect key={`r${i}${j}`} x={cx - bw / 2} y={ytop} width={bw} height={Math.max(h - 1, 0)} rx={3} style={{ fill: color }} />)
         if (h >= 16) out.push(<text key={`v${i}${j}`} className={s.tSeg} x={cx} y={ytop + h / 2 + 4} fontSize={11} textAnchor="middle">{v}</text>)
+        else small.push({ v, color })
         yb = ytop
       })
+      out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
     }
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>)
   })
@@ -412,8 +460,8 @@ export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>
-        {/* Under the columns, as on YtdColumns. */}
-        <NoteMarks marks={shown} xOf={(at) => L + slot * months.indexOf(at) + slot / 2} top={11} bottom={H - B} />
+        {/* As on YtdColumns: the line stops at the top of the columns. */}
+        <NoteMarks marks={shown} xOf={(at) => L + slot * months.indexOf(at) + slot / 2} top={11} bottom={T} />
         {out}
       </svg>
       <Key items={[{ name: 'Positive + neutral', color: SC.pos }, { name: 'Negative', color: SC.neg }]} />
@@ -477,7 +525,7 @@ const LABEL_MIN = 12
  *  they always read top to bottom in the order of the values. Each line used to have a fixed side (Negative always
  *  below), so wherever Negative was the higher line its number landed on the line under it, and that line's number on
  *  Negative (Savannah's walkthrough, 2026-12-02, second pass). */
-export function placeLabels(vals: readonly number[], y: (v: number) => number, max: number, min = LABEL_MIN): number[] {
+export function placeLabels(vals: readonly number[], y: (v: number) => number, max: number, min = LABEL_MIN, gap = LABEL_GAP): number[] {
   // Highest value first; equal values keep their input order.
   const rank = vals.map((_, i) => i).sort((a, b) => vals[b] - vals[a] || a - b)
   let below = false
@@ -497,15 +545,15 @@ export function placeLabels(vals: readonly number[], y: (v: number) => number, m
   // top number goes above its dot instead, one at a time, so the bottom edge never pushes a number back onto its dot.
   // Each number counts as held at the bottom edge, as spreadLabels holds the last one: one value near 0% wants a spot
   // just past the edge on its own, and used to send the middle number above its dot, next to the top line's dot (Paul, #614).
-  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(Math.min(want[r], max), at + LABEL_GAP); return at <= max }
+  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(Math.min(want[r], max), at + gap); return at <= max }
   for (let r = want.findIndex((w, k) => w > y(vals[rank[k]])); r !== -1 && r < want.length - 1 && !fits(r); r++) want[r] = y(vals[rank[r]]) - 10
   // Numbers above their dots stack upward from the lowest of them, so equal or close values never push one down onto
   // its dot (two 35s: both above the shared dot). Numbers below their dots stack downward in spreadLabels.
   const firstBelow = want.findIndex((w, r) => w > y(vals[rank[r]]))
-  for (let r = (firstBelow === -1 ? want.length : firstBelow) - 2; r >= 0; r--) want[r] = Math.min(want[r], want[r + 1] - LABEL_GAP)
+  for (let r = (firstBelow === -1 ? want.length : firstBelow) - 2; r >= 0; r--) want[r] = Math.min(want[r], want[r + 1] - gap)
   // In rank order the wanted heights only go down the chart, so spreading keeps that order; it also keeps every number
   // between the chart's top and bottom.
-  const at = spreadLabels(want, LABEL_GAP, min, max)
+  const at = spreadLabels(want, gap, min, max)
   const out = new Array<number>(vals.length)
   rank.forEach((i, r) => { out[i] = at[r] })
   return out
@@ -515,8 +563,12 @@ export function placeLabels(vals: readonly number[], y: (v: number) => number, m
 export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string }[]; marks?: readonly ChartMark[] }) {
   // L leaves room for "100%" (30 wide at 11px) to the left of the plot; at 34 it ran 2 past the chart's left edge.
   // A noted graph starts its plot lower, so a number above 100% or near it stays under the note's dot (top 11, radius 9).
+  // B leaves room under 0% for a number below its dot and still above the month names (the audit of 2026-12-03: a 5 sat
+  // on "Sep"); the plot keeps its height, so 0% is where it was.
   const shown = drawnMarks(marks, months)
-  const W = 960, H = 240, L = 40, R = 16, T = shown.length > 0 ? 40 : 22, B = 28
+  const W = 960, H = 256, L = 40, R = 16, T = shown.length > 0 ? 40 : 22, B = 44
+  // Two numbers' boxes (15 tall at 11px) never touch: 16 between baselines, not 13 (equal values, 2026-12-03).
+  const GAP = 16, LOW = H - 25
   // A single month sits in the middle rather than on the left axis.
   const x = (i: number) => (months.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (months.length - 1))
   const y = (v: number) => T + (H - T - B) * (1 - v / 100)
@@ -539,18 +591,23 @@ export function PointLines({ months, series, marks }: { months: string[]; series
   // The numbers, after every line, point and note so none is drawn under a line: per month, placed by placeLabels, kept
   // between the top (below a note's dot on a noted month) and the month names, and clear of the scale's labels on the left.
   const nums: ReactNode[] = []
+  const boxes: LabelBox[] = []
   months.forEach((m, i) => {
     const here = series.flatMap(({ name, vals, color }) => (vals[i] === null || vals[i] === undefined ? [] : [{ name, color, v: vals[i]! }]))
-    const ys = placeLabels(here.map((l) => l.v), y, H - B + 8, shown.some((k) => k.at === m) ? 31 : undefined)
+    const ys = placeLabels(here.map((l) => l.v), y, LOW, shown.some((k) => k.at === m) ? 32 : undefined, GAP)
     // In the line's own colour: once spread, a number can sit away from its point, and the colour says whose it is. An
     // outline in the card colour (the points' own ring, #272727) is painted under it, so a number over a line still reads.
-    here.forEach((l, k) => nums.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={fitX(x(i), textWidth(String(l.v), 11), 'middle', W, L - 3)} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>))
+    here.forEach((l, k) => {
+      const lx = fitX(x(i), textWidth(String(l.v), 11), 'middle', W, L - 3)
+      boxes.push(labelBox(String(l.v), lx, ys[k], 11, 'middle'))
+      nums.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={lx} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>)
+    })
   })
   const aria = series.map((sr) => `${sr.name}: ${months.map((m, i) => `${monthShort(m)} ${sr.vals[i] ?? 'no data'}${sr.vals[i] === null ? '' : '%'}`).join(', ')}`).join('; ')
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={aria}>{g}
-        <NoteMarks marks={shown} xOf={(at) => x(months.indexOf(at))} top={11} bottom={H - B} />
+        <NoteMarks marks={shown} xOf={(at) => x(months.indexOf(at))} top={11} bottom={H - B} avoid={boxes} />
         {nums}
       </svg>
       <Key items={series.map((sr) => ({ name: sr.name, color: sr.color }))} />
