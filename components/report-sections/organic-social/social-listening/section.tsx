@@ -131,7 +131,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         {!exporting && (
           <div className={s.topics}>
             <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
-            <span className={s.hint}>Paid ad comments: {setting.paid.brandName}</span>
+            <span className={s.hint}>Paid comments: {setting.paid.brandName}</span>
             <span className={s.spacer} />
             {toggle}
           </div>

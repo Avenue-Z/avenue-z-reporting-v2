@@ -79,24 +79,71 @@ describe('rows', () => {
     expect(cls(rows[0].row, 'pair')).toBe(true)
   })
 
-  test('industry: nothing is paired; share of sentiment has a full row of its own once its neighbour is removed', async () => {
+  test('brand: both donuts keep the approved markup inside their cards, and there is no joined pair', async () => {
+    const root = await page()
+    for (const title of ['Share of sentiment', 'Without brand-owned channels']) {
+      const body = cardTitled(root, title)!.querySelector('ul')!.parentElement!
+      expect(body.className.replace(/_([A-Za-z][\w-]*)_[0-9a-f]{6}/g, '$1')).toBe('cardBody donutWrap')
+    }
+    expect(Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'joined'))).toEqual([])
+  })
+})
+
+describe('industry sentiment pair (Thomas, 2026-12-02)', () => {
+  const pair = async () => {
     const root = await page({ topic: 'industry' })
-    expect(pairedRows(root)).toEqual([])
-    const item = cardTitled(root, 'Share of sentiment')!.parentElement!
-    expect(item.parentElement!.tagName).toBe('SECTION')
+    const joined = Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'joined'))
+    expect(joined).toHaveLength(1)
+    return { root, joined: joined[0] }
+  }
+
+  test('Share of sentiment and Sentiment breakdown sit side by side in one joined row, in that order', async () => {
+    const { joined } = await pair()
+    expect(Array.from(joined.children).map((c) => titleOf(c.querySelector('h3')!))).toEqual(['Share of sentiment', 'Sentiment breakdown'])
+    expect(Array.from(joined.children).every((c) => cls(c, 'card'))).toBe(true)
   })
 
-  test('the donuts keep the approved markup inside their cards; only industry\'s solo donut is laid out wide', async () => {
-    const want = { brand: 'cardBody donutWrap', industry: 'cardBody donutWrap donutWide' }
-    for (const topic of ['brand', 'industry'] as const) {
-      const body = cardTitled(await page({ topic }), 'Share of sentiment')!.querySelector('ul')!.parentElement!
-      expect(body.className.replace(/_([A-Za-z][\w-]*)_[0-9a-f]{6}/g, '$1')).toBe(want[topic])
+  test('the left box holds the donut alone; the right box holds the three rows alone', async () => {
+    const { joined } = await pair()
+    const [left, right] = Array.from(joined.children)
+    const lb = left.querySelector('svg')!.parentElement!
+    expect(cls(lb, 'donutFill')).toBe(true)
+    expect(left.querySelector('ul')).toBeNull()
+    const rb = right.querySelector('ul')!.parentElement!
+    expect(cls(rb, 'breakdown')).toBe(true)
+    expect(right.querySelector('svg')).toBeNull()
+    expect(Array.from(right.querySelectorAll('li')).map((li) => li.textContent!.split(' (')[0])).toEqual(['Positive', 'Neutral', 'Negative'])
+  })
+
+  test('the right box keeps every number: count, share and the change for each sentiment', async () => {
+    const { joined } = await pair()
+    for (const li of Array.from(joined.children[1].querySelectorAll('li'))) {
+      expect(li.textContent).toMatch(/\(\d[\d,]*\)/)
+      expect(li.textContent).toMatch(/\d+(\.\d)?%/)
+      expect(li.querySelector('[class*="chg"], [class="chg"]') ?? Array.from(li.children).find((c) => cls(c, 'chg'))).toBeTruthy()
     }
   })
 
-  test('brand\'s paired donuts are never laid out wide', async () => {
-    const root = await page()
-    expect(Array.from(root.querySelectorAll('div[class]')).filter((d) => cls(d, 'donutWide'))).toEqual([])
+  test('one analysis box (i-sent) under both boxes, outside them, and the pair and its box are one PDF block', async () => {
+    const { root, joined } = await pair()
+    const item = joined.parentElement!
+    expect(item.hasAttribute('data-export-block')).toBe(true)
+    expect(joined.querySelector('[data-box]')).toBeNull()
+    expect(joined.nextElementSibling?.querySelector('[data-box="i-sent"]')).not.toBeNull()
+    expect(root.querySelectorAll('[data-box="i-sent"]')).toHaveLength(1)
+    for (const c of Array.from(joined.children)) expect(c.hasAttribute('data-export-block')).toBe(false)
+  })
+
+  test('the tooltip stays on Share of sentiment; the breakdown title has none', async () => {
+    const { joined } = await pair()
+    expect(joined.children[0].querySelector('h3 [role="tooltip"]')).not.toBeNull()
+    expect(joined.children[1].querySelector('h3 [role="tooltip"]')).toBeNull()
+  })
+
+  test('the pair stays on a row of its own in the Sentiment section: nothing else is paired', async () => {
+    const { root, joined } = await pair()
+    expect(pairedRows(root)).toEqual([])
+    expect(joined.parentElement!.parentElement!.tagName).toBe('SECTION')
   })
 })
 
@@ -105,10 +152,12 @@ describe.each(['brand', 'industry'] as const)('%s topic layout', (topic) => {
     const root = await page({ topic })
     for (const card of cards(root)) {
       expect(card.querySelector('[data-box]')).toBeNull()
-      const cell = card.nextElementSibling
+      // A card in the joined sentiment pair shares the one box under the pair (industry, 2026-12-02).
+      const row = cls(card.parentElement!, 'joined') ? card.parentElement! : card
+      const cell = row.nextElementSibling
       expect(cell?.querySelector('[data-box]')).not.toBeNull()
       expect(card.hasAttribute('data-export-block')).toBe(false)
-      expect(card.parentElement!.hasAttribute('data-export-block')).toBe(true)
+      expect(row.parentElement!.hasAttribute('data-export-block')).toBe(true)
     }
   })
 
