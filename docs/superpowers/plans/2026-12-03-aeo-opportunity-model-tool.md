@@ -77,6 +77,42 @@ Use both as research-informed model assumptions for the pilot. The report figure
 | Base | 20 pp | 51.1845% | 2,825.42 | 180.83 | 20.61 |
 | High | 30 pp | 61.1845% | 4,238.13 | 271.24 | 30.92 |
 
+### Evidence and validation readiness
+
+The current brief, workbook, and worked examples are enough to begin the workspace and calculation engine when implementation is authorized. Finalizing upload parsers requires files in the actual formats staff will provide. Pilot acceptance also requires an agreed representative prospect case and expected results.
+
+| Input | Available for planning | Needed for the build |
+| --- | --- | --- |
+| Peec Instant Pitch | 100 populated September 2026 Renaissance prompt snapshots from the demo workbook, including prompt IDs, topics, text, visibility, and date. [Peec demo tab][peec] | One unedited source export, or a redacted copy that preserves the original headers, column types, date formats, and structure. Include competitor visibility and related optional fields if the pilot export provides them. |
+| Profound Prompt Volumes | The workbook documents head term, estimated monthly demand, locale, and data period. The tab has zero populated demand records. [Profound demo tab][profound] | One populated export for the latest complete period and its prompt-to-head-term mapping. The example needs at least one usable Profound match. |
+| Ahrefs | 100 demo mapping rows, including 64 with positive volume, 10 measured zeros, and 26 unmapped prompts. The sheet records that it used Keywords Explorer Overview and Matching Terms alongside older inputs. [Ahrefs demo tab][ahrefs] | A representative unedited Keyword Explorer volume export in the staff workflow, plus how each keyword is matched to the Peec prompt ID. Confirm whether staff will use one Ahrefs export format or both. |
+
+The [Asana task][asana-task] links the brief and workbook. The three raw vendor exports and the referenced `Sample AEO Forecast - v1.xlsx` turned up in neither the project Drive folders nor targeted checks of Drive, Slack, mail attachments, and the repo. `renaissancebenefits_com_summary.xlsx` and the repo’s Ahrefs fixtures contain site-audit data. The parser for this tool needs monthly keyword volumes. [Project folder][project-drive] · [Site-audit fixtures](../../../lib/technical-audit/__fixtures__)
+
+### Worked cases for the build
+
+- **Renaissance workbook diagnostic.** The real demo inputs above verify the 12-month Ahrefs-fallback math through visits and customers once the shared-rate references are corrected. Its Profound tab is empty and its LTV and CPC fields are instructional text. With illustrative inputs of **$1,000 LTV** and **$4 CPC**, the independently calculated commercial value is **$10,307.13 / $20,614.26 / $30,921.40** for Low/Base/High. The equivalent search value is **$361.65 / $723.31 / $1,084.96**. These values are proposed regression expectations from the documented formulas. The source workbook remains a diagnostic until a corrected copy reconciles and the project team agrees on the fixture inputs.
+- **Synthetic mixed-source case.** Use the six invented rows below to exercise Profound priority, equal allocation, Ahrefs fallback, a measured zero, and missing data. Use one consistent market and period, a 12-month horizon, lifts of 10 / 20 / 30 percentage points, and the same illustrative LTV and CPC. This case establishes expected calculation results. Actual vendor exports will establish the parser contract.
+
+| Prompt | Observed visibility | Profound evidence | Ahrefs evidence | Expected monthly AI demand |
+| --- | ---: | --- | --- | ---: |
+| P1 | 10% | Shared head term A, 1,000 demand | 600 volume | 500 |
+| P2 | 20% | Shared head term A, 1,000 demand | 700 volume | 500 |
+| P3 | 30% | Entered head term has no matching observation | Shared proxy B, 500 volume | 50 |
+| P4 | 0% | Matched head term Z, measured zero | 900 volume | 0 |
+| P5 | 40% | Missing | Missing | Unavailable |
+| P6 | 20% | Missing | Shared proxy B, 500 volume | 50 |
+
+The synthetic case should start at **20% observed visibility** and **1,100 monthly AI demand**, with **four of six prompts** covered by positive demand, one measured zero, and one missing. The matched zero stays zero even with Ahrefs available. The unmatched Profound term on P3 uses the Ahrefs fallback. Both rows mapped to proxy B share the converted volume.
+
+| Case | Final visibility | Incremental exposure | Modeled visits | Modeled customers | Commercial value | Equivalent search value |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 30% | 940.67 | 60.20 | 6.86 | $6,863.10 | $240.81 |
+| Base | 40% | 1,881.33 | 120.41 | 13.73 | $13,726.20 | $481.62 |
+| High | 50% | 2,822.00 | 180.61 | 20.59 | $20,589.31 | $722.43 |
+
+Use the same precision in the calculations for both cases and round only the displayed results. For the pilot, agree on the Renaissance monetary inputs and approve a representative Profound-first case with expected outputs. The synthetic case is ready for the arithmetic check and can serve as the representative case if the project team approves it. The populated Profound export remains necessary to validate the upload format.
+
 ## 6. Implementation and verification sequence
 
 1. Obtain representative export samples and accept the field contract and fallback behavior. Use the pilot defaults below and verify benchmark wording against the available source notes. Build a corrected comparison workbook separately from the source and record accepted expected values for both cases.
@@ -106,6 +142,8 @@ The [decision log](../../official-feedback/aeo-opportunity-model-tool-decisions-
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
 [brief-v1]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.0
 [workbook]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit
+[asana-task]: https://app.asana.com/1/1206889221989604/project/1214248716977220/task/1220906609288979
+[project-drive]: https://drive.google.com/drive/folders/1i2sfW8hnHXwP7DNvlYKgez0mI1d-UtOs
 [readme]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=692983900&range=A1:C25
 [summary]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=835369201&range=A4:F29
 [sales-interpretation]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=835369201&range=A25:B29
