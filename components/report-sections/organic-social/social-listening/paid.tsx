@@ -5,17 +5,16 @@
 // CSV and, for approvers, approve and revoke.
 import type { ReactNode } from 'react'
 import type { CommentaryEntry } from '@/lib/commentary/types'
-import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
+import { clientMonthEntry, clientOpensOn, upcomingClientEntry } from '@/lib/commentary/month'
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import { requestClock } from '@/lib/organic-social/locked-range'
-import { monthTitle } from '@/lib/organic-social/reporting-months'
 import { SL_PAID_BOX_IDS, slBoxLabels, slBoxViewKey, type SlPaidBoxId } from '@/lib/organic-social/social-listening/boxes'
 import type { PaidSheetSetting } from '@/lib/organic-social/social-listening/setting'
 import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
 import { paidSentence, paidTiles, type PaidPrevious } from '@/lib/organic-social/paid-sentiment/numbers'
 import { PaidSheetError, readPaidCoverage } from '@/lib/organic-social/paid-sentiment/sheet'
 import { boxRunLinks, previousFor, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
-import { coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
+import { PAID_TILE_TITLES, coverageLine, olderDraftNotes, paidPreviewLine, paidBoxAllowed, paidClientBoxShown, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
 import { passResultFor } from '@/lib/organic-social/paid-sentiment/worker'
 import { Kpi } from '../design/charts'
 import { SlSection, StaffNote } from '../design/frames'
@@ -28,7 +27,6 @@ import s from '../design/kit.module.css'
 import p from './paid.module.css'
 
 const SENT = [['pos', 'Positive'], ['neu', 'Neutral'], ['neg', 'Negative']] as const
-const day = (iso: string, timeZone: string) => new Intl.DateTimeFormat('en-US', { timeZone, month: 'long', day: 'numeric' }).format(new Date(iso))
 
 export async function PaidPage({ client, paid, clientSlug, range, month, role, email, clientView, previewing, canEdit, canApprove, runs, entries, clientMonths }: {
   client: { id: string; dashSocialConfig?: unknown } & Record<string, unknown>
@@ -51,6 +49,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   const boxes: Partial<Record<SlPaidBoxId, ReactNode>> = {}
   const reportingMonthsCfg = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
   const clock = requestClock()
+  const previewLine = paidPreviewLine({ previewing, month, openDay: previewing ? clientOpensOn(month, reportingMonthsCfg, clock) : null })
   for (const id of SL_PAID_BOX_IDS) {
     // Fails closed (D13): without the run links a client sees no model-drafted box, only the person's p-data.
     if (!paidBoxAllowed({ clientView, linksRead, id })) continue
@@ -70,15 +69,15 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   if (!clientView) {
     let c: Awaited<ReturnType<typeof readPaidCoverage>> | null = null
     try {
-      c = await readPaidCoverage(paid.sheetId, month, paid.timeZone)
+      c = await readPaidCoverage(paid.sheetId, month, paid.timeZone, paid.layout)
     } catch (e) {
       console.warn(`[paid-sentiment] coverage read failed slug=${clientSlug} month=${month} status=${e instanceof PaidSheetError ? e.status : 'unknown'}`)
     }
-    const warn = c ? coverageWarning(c.lastAt, month, paid.timeZone) : null
-    const coverage: ReactNode = c ? (
+    const cov = c ? coverageLine({ layout: paid.layout, month, count: c.count, firstAt: c.firstAt, lastAt: c.lastAt, tabs: c.tabs, timeZone: paid.timeZone }) : null
+    const coverage: ReactNode = cov ? (
       <>
-        <p className={p.small}>Ad comments in the sheet for {monthTitle(month)}: {fmt(c.count)}{c.firstAt && c.lastAt ? `, ${day(c.firstAt, paid.timeZone)} to ${day(c.lastAt, paid.timeZone)}` : ''}.</p>
-        {warn && <p className={p.warn}>{warn}</p>}
+        <p className={p.small}>{cov.line}</p>
+        {cov.warn && <p className={p.warn}>{cov.warn}</p>}
       </>
     ) : <p className={p.warn}>Couldn&apos;t read the comment sheet just now.</p>
     const m = uploadMonth(client, range, requestClock())
@@ -118,14 +117,15 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   return (
     <div className={s.view}>
       {staff}
+      {previewLine && <p className={p.previewLine}>{previewLine}</p>}
       {!clientView && !shown.approved && <StaffNote>This draft isn&apos;t approved yet. Clients see Paid Ads Sentiment only once the numbers are approved.</StaffNote>}
       <p className={s.source}>How audiences respond to {paid.brandName}&apos;s paid social ads, from the comments on active ad campaigns: the overall sentiment, the recurring themes, and the comments behind them.</p>
       <SlSection title="Overview">
         <div className={`${s.grid} ${s.g4}`}>
-          <Kpi title="Ad comments" value={fmt(tiles.comments.value)} delta={tiles.comments.change} label={label} />
-          <Kpi title="Positive sentiment" value={`${tiles.positive.value}%`} delta={tiles.positive.change} label={label} tone="pos" />
-          <Kpi title="Neutral sentiment" value={`${tiles.neutral.value}%`} delta={tiles.neutral.change} label={label} tone="neu" />
-          <Kpi title="Negative sentiment" value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} invert tone="neg" />
+          <Kpi title={PAID_TILE_TITLES.comments} value={fmt(tiles.comments.value)} delta={tiles.comments.change} label={label} />
+          <Kpi title={PAID_TILE_TITLES.positive} value={`${tiles.positive.value}%`} delta={tiles.positive.change} label={label} tone="pos" />
+          <Kpi title={PAID_TILE_TITLES.neutral} value={`${tiles.neutral.value}%`} delta={tiles.neutral.change} label={label} tone="neu" />
+          <Kpi title={PAID_TILE_TITLES.negative} value={`${tiles.negative.value}%`} delta={tiles.negative.change} label={label} invert tone="neg" />
         </div>
         {sentence && <p className={p.small}>{sentence}</p>}
         {boxes['p-data']}

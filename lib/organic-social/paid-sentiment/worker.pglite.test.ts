@@ -122,6 +122,24 @@ describe('a whole run', () => {
   })
 })
 
+describe('the stored first and last comment (spec D23)', () => {
+  const firstLast = async (id: string) => (await pg.query<{ f: string; l: string }>(`SELECT to_char("first_comment_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') f, to_char("last_comment_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') l FROM "social_listening_paid_runs" WHERE "id" = '${id}'`)).rows[0]
+
+  test('an engagement run stores its first and last comment by cid, as before (cids follow time in a real read)', async () => {
+    const id = await start(30)
+    expect((await drive(id)).status).toBe('ready')
+    expect(await firstLast(id)).toEqual({ f: '2026-11-01T15:00:00Z', l: '2026-11-02T15:00:00Z' })
+  })
+
+  test('a monthly-list run stores the month first and last day at 12:00 UTC, so the sentence names the whole month', async () => {
+    const cs = comments(30).map((c) => ({ ...c, interactionId: `list-${c.textHash}-1`, commentAt: '2026-11-01T12:00:00Z' }))
+    const r = await worker.startRun({ clientId: CLIENT, month: '2026-11', createdBy: 'staff@avenuez.com', comments: cs, tabsRead: ['November'], newThemes: false })
+    if (!('runId' in r)) throw new Error('conflict')
+    expect((await drive(r.runId)).status).toBe('ready')
+    expect(await firstLast(r.runId)).toEqual({ f: '2026-11-01T12:00:00Z', l: '2026-11-30T12:00:00Z' })
+  })
+})
+
 describe('a month with no themes', () => {
   test('zero themes is valid: no tag or example calls, and the run still finishes ready (review 10)', async () => {
     h.noThemes = true
