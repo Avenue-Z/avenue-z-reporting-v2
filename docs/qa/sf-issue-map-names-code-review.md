@@ -1,15 +1,16 @@
 # Screaming Frog issue-map names (PR #634) — Code Review
 
 Reviewed: **PR #634** (`fix(technical-audit): use Screaming Frog's export names in the issue map`). Branch
-`fix/sf-issue-map-names` into `dev`, head `2609dc39`. It closes finding 5 of the Technical Audit snapshot page
+`fix/sf-issue-map-names` into `dev`, head `ac2713c3`. It closes finding 5 of the Technical Audit snapshot page
 review (`docs/qa/technical-audit-snapshot-page-code-review.md`). That finding was left PLAUSIBLE until "the first
 real Issues Overview export". The scope of this review is exactly the diff `9c5f2d2b..2609dc39`. `9c5f2d2b` is the
-merge-base on `dev`. One commit, no merges:
+merge-base on `dev`. Two commits, no merges:
 
 - `2609dc39` fix(technical-audit): use Screaming Frog's export names in the issue map
   (`lib/technical-audit/issue-map-fallback.ts`, `issue-map.test.ts`)
+- `ac2713c3` chore(gitleaks): suppress issue-id false positive in the corrected SF map row (`.gitleaksignore`)
 
-2 files, +38 / −6, no unrelated code.
+3 files, +42 / −6, no unrelated code.
 
 This document is the review record: the comprehension gate in `CLAUDE.md` §"Branch Flow & Promotion Pipeline",
 Stage 1. **No code is changed here.**
@@ -66,6 +67,10 @@ none exist.
   `mergeIssues` with the fallback map. All five failed on `9c5f2d2b` (two rows each) and pass on `2609dc39`. The
   existing fallback test now asserts the prefixed name (`:22`, `:72`). 282 tests pass across `lib/technical-audit/`
   and the tab components. `tsc --noEmit` and eslint are clean.
+- **Secret scan:** gitleaks' `generic-api-key` rule fired on `key: 'broken-internal-4xx'` at
+  `issue-map-fallback.ts:191`. That is an issue-map key, not a credential, and it is the same false positive already
+  suppressed for this file on #534. `ac2713c3` suppresses that exact fingerprint (commit, file, rule, line) and
+  nothing broader, following the existing `.gitleaksignore` entries.
 
 ## 3. Findings
 
