@@ -901,8 +901,8 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 
 - [x] **RESOLVED: the comment sheet stopped on 2026-11-17** (O1). On 2026-12-02 it held ad comments from November 1 through
   November 30 (the coverage line on dev). The coverage panel still warns whenever a month's comments end early.
-- [ ] **October's real ad comment count** (O2) is not on the October deck (its sentence is September's), so November's comments
-  change shows "no comparison" until someone supplies it for `scripts/sl-enter-paid-history.ts`.
+- [x] **RESOLVED (O2): October's comment count.** Savannah's October slide gives it for October 1 to 31 (2026-12-02). October
+  is entered as a paid history row from her deck (spec D28): staging done 2026-12-02, production at launch.
 - [x] **RESOLVED (O8): OpenAI billing.** The account runs on my $100 a month of API credit, refreshed every month (2026-12-02).
   A full month's run cost about $0.40 to $0.70 on dev. A call past the month's credit fails `openai-billing` and the run fails
   with that code.

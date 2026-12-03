@@ -1,10 +1,86 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TEXT, REQUIRED_HEADERS, parsePaidTab, selectMonth, textHash } from './comments'
+import { MAX_TEXT, REQUIRED_HEADERS, isListComment, isListRun, listTabFor, monthBounds, parseListTab, parsePaidTab, selectMonth, textHash } from './comments'
 import type { PaidRow } from './types'
 
 // Made-up comments only: the repo is public.
 const HEAD = ['Priority', 'What they said', 'x', 'comment_at', 'is_ad_comment', 'interaction_id']
 const row = (text: unknown, at: unknown, ad: unknown, id: unknown) => [1, text, 'y', at, ad, id]
+
+describe('parseListTab (a monthly-list sheet, spec D23)', () => {
+  // Made-up comments only. Column A only: a title row, the COMMENT header, a heading row, comments, blanks and a repeat.
+  const grid = [['November'], ['Comment'], ['Needed Approval Below'], ['Great help'], [''], ['Too costly'], ['  '], ['great help'], ['Great help'], ['needed approval below']]
+
+  it('reads column A under the COMMENT row (any case), skipping blanks and the heading, counting repeats, in sheet order', () => {
+    const out = parseListTab(grid, '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(out.comments.map((c) => [c.cid, c.text])).toEqual([[1, 'Great help'], [2, 'Too costly'], [3, 'great help'], [4, 'Great help']])
+  })
+
+  it('ids are list-<hash>-<n>: a repeat is its own comment, and moving rows keeps every id', () => {
+    const out = parseListTab(grid, '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    const h = textHash('Great help')
+    expect(out.comments.map((c) => c.interactionId)).toEqual([`list-${h}-1`, `list-${textHash('Too costly')}-1`, `list-${textHash('great help')}-1`, `list-${h}-2`])
+    const moved = parseListTab([['COMMENT'], ['Too costly'], ['Great help'], ['great help'], ['Great help']], '2026-11')
+    if ('missing' in moved) throw new Error('missing')
+    expect(new Set(moved.comments.map((c) => c.interactionId))).toEqual(new Set(out.comments.map((c) => c.interactionId)))
+  })
+
+  it('dates every comment, and the month, on its first and last day at 12:00 UTC', () => {
+    const out = parseListTab(grid, '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(new Set(out.comments.map((c) => c.commentAt))).toEqual(new Set(['2026-11-01T12:00:00Z']))
+    expect([out.firstAt, out.lastAt]).toEqual(['2026-11-01T12:00:00Z', '2026-11-30T12:00:00Z'])
+    const feb = parseListTab([['COMMENT'], ['x']], '2028-02')
+    expect('missing' in feb ? null : feb.lastAt).toBe('2028-02-29T12:00:00Z')
+  })
+
+  it('a Sheets error value is not a comment: skipped and counted as bad; other ids and cids are unchanged (#618 item 5)', () => {
+    const out = parseListTab([['COMMENT'], ['#ERROR!'], ['Great help'], ['#NAME?'], ['#N/A'], ['#REF!'], ['#VALUE!'], ['#DIV/0!'], ['#NUM!'], ['#NULL!'], ['#SPILL!'], ['#CALC!'], ['Too costly']], '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(out.comments.map((c) => [c.cid, c.text])).toEqual([[1, 'Great help'], [2, 'Too costly']])
+    expect(out.comments.map((c) => c.interactionId)).toEqual([`list-${textHash('Great help')}-1`, `list-${textHash('Too costly')}-1`])
+    expect(out.bad).toBe(10)
+  })
+
+  it('text that only starts with # or mentions an error is still a comment', () => {
+    const out = parseListTab([['COMMENT'], ['#1 service'], ['#ERROR! on your site'], ['#hashtag']], '2026-11')
+    if ('missing' in out) throw new Error('missing')
+    expect(out.comments.map((c) => c.text)).toEqual(['#1 service', '#ERROR! on your site', '#hashtag'])
+    expect(out.bad).toBe(0)
+  })
+
+  it('a long comment is cut and hashed like any comment; no COMMENT row names the header', () => {
+    const long = 'x'.repeat(MAX_TEXT + 1)
+    const out = parseListTab([['COMMENT'], [long]], '2026-11')
+    expect('missing' in out ? null : out.comments[0]).toMatchObject({ cut: true, textHash: textHash(long) })
+    expect(parseListTab([['November'], ['SECRET comment']], '2026-11')).toEqual({ missing: 'COMMENT' })
+    expect(parseListTab([], '2026-11')).toEqual({ missing: 'COMMENT' })
+  })
+})
+
+describe('the list-run rule and month bounds (spec D23)', () => {
+  it('a list run is one whose every comment id starts list-; an empty run is not', () => {
+    expect(isListComment('list-abc-1')).toBe(true)
+    expect(isListComment('i1')).toBe(false)
+    expect(isListRun([{ interactionId: 'list-a-1' }, { interactionId: 'list-b-1' }])).toBe(true)
+    expect(isListRun([{ interactionId: 'list-a-1' }, { interactionId: 'i2' }])).toBe(false)
+    expect(isListRun([])).toBe(false)
+  })
+  it('month bounds are the first and last day at 12:00 UTC', () => {
+    expect(monthBounds('2026-11')).toEqual({ firstAt: '2026-11-01T12:00:00Z', lastAt: '2026-11-30T12:00:00Z' })
+    expect(monthBounds('2028-02')).toEqual({ firstAt: '2028-02-01T12:00:00Z', lastAt: '2028-02-29T12:00:00Z' })
+  })
+})
+
+describe('listTabFor (spec D23)', () => {
+  it('prefers "<Month> <YYYY>", else "<Month>", else none', () => {
+    expect(listTabFor(new Set(['November', 'November 2026', 'December']), '2026-11')).toBe('November 2026')
+    expect(listTabFor(new Set(['November', 'FAQ']), '2026-11')).toBe('November')
+    expect(listTabFor(new Set(['November 2025']), '2026-11')).toBeNull()
+    expect(listTabFor(new Set(['FAQ']), '2026-11')).toBeNull()
+  })
+})
 
 describe('parsePaidTab', () => {
   it('finds the four columns by header name, in any order', () => {

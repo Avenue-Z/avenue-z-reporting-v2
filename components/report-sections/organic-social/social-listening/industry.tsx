@@ -5,9 +5,9 @@
 import { AnalysisOnly, ConversationThemes, SourceLine, Toggled, fmt, notesFor, short, vsLabel, type TopicPageProps } from './brand'
 import { SlNotesPanel } from './notes-panel'
 import { slCardTooltip, slTileTooltip } from '@/lib/organic-social/social-listening/tooltips'
-import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart, decoColor } from '../design/charts'
+import { Cloud, DailyLines, DailyStack, Donut, HBars, Key, Kpi, Legend, LineChart } from '../design/charts'
 import { SlCard, SlJoinedCards, SlSection } from '../design/frames'
-import { SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
+import { CLOUD_PLAIN_COLOR, SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
 import s from '../design/kit.module.css'
 
 export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, notes }: TopicPageProps) {
@@ -70,7 +70,9 @@ export function IndustryPage({ view, boxes, upload, topicName, cols, exporting, 
             </SlCard>
           ) : (
             <SlCard title="Keyword themes" box={boxes['i-themes']} tooltip={slCardTooltip('i-themes')}>
-              <Cloud themes={r.themes} colorFor={decoColor} />
+              {/* Every theme in the kit's text colour: the export's colours here are handed out by rank, not by theme, so
+                  they mean nothing and change with every upload (Savannah's walkthrough, 2026-12-02, second pass). */}
+              <Cloud themes={r.themes} colorFor={() => CLOUD_PLAIN_COLOR} />
             </SlCard>
           ))}
           <ConversationThemes show={view.show.conv} box={boxes['i-conv']} />

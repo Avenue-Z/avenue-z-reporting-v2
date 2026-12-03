@@ -120,6 +120,8 @@ export function shortlist(byTheme: { theme: string; comments: PaidComment[] }[],
     comments: [...comments]
       .filter((c) => !c.cut && c.text.length >= EXAMPLE_MIN && c.text.length <= EXAMPLE_MAX && !startsWithTaggedName(c.text, brand))
       .sort((a, b) => a.cid - b.cid)
+      // A repeated text is shortlisted once, at its first cid, so it can never be two examples (spec D23).
+      .filter((c, i, all) => all.findIndex((o) => o.textHash === c.textHash) === i)
       .slice(0, SHORTLIST_PER_THEME),
   }))
 }
