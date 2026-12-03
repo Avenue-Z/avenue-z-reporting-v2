@@ -48,7 +48,7 @@ test reflect what a user would wait for.
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
 | 1 | ○ | CONFIRMED | `issue-list.test.tsx:35` | The other Hide-based test (Unhide, `:35`) asserts button counts right after the action call. It has not been seen to flake and doesn't click a second button, so it was left as is. |
-| 2 | ○ | PLAUSIBLE | CI runner | The same legacy-checks job also failed on a vitest worker RPC timeout (`Timeout calling "onTaskUpdate"`) on `dev` before and after these merges, with all 572 test files passing. Runner load, not a test. Out of scope. |
+| 2 | ○ | CONFIRMED | `labels-apart.test.tsx` (from #633) | The same legacy-checks job also failed on a vitest worker RPC timeout (`Timeout calling "onTaskUpdate"`) with all 572 test files passing. Cause: three Social Listening label tests from #633, each a ~20 s synchronous loop that blocked its worker. Fixed by #638. Out of scope here. |
 
 Sev legend: **●** correctness, **○** cleanup/convention. No ● findings.
 
@@ -57,11 +57,13 @@ Sev legend: **●** correctness, **○** cleanup/convention. No ● findings.
 **#1 — Unhide test.** It reads state after the action is called but never clicks a disabled button, so the race
 above cannot bite it. Suggested: leave it unless it flakes.
 
-**#2 — Worker timeout.** This is vitest's worker-to-main RPC timing out under load, not a test assertion. Suggested:
-if it keeps failing the job, raise vitest's `teardownTimeout`/pool settings or retry the job, in its own change.
+**#2 — Worker timeout.** Not a test assertion. Vitest's call to a worker timed out because three tests in
+`labels-apart.test.tsx` (merged in #633 on 3 Dec) each ran one synchronous loop for about 20 s on CI. It started with
+#633's merge (`7852d79e`) and failed 17 of 45 CI runs that day. Thomas split those loops in #638. Suggested: none
+here. #640 and this PR take #638 by updating from `dev`.
 
 ## 5. Follow-ups
 
-- **Cleanup (optional, separate PR):** finding 2, only if the worker timeout keeps failing CI.
+- None. Finding 2 is fixed by #638.
 
 **Verdict:** no blockers. #640 can merge to `dev` once this record is approved.
