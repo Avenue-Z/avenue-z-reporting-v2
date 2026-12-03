@@ -73,11 +73,11 @@ describe('delivery reads', () => {
 })
 
 describe('null keys', () => {
-  test('a delivery row with key null has no key and no name', async () => {
-    vi.mocked(bqRows).mockResolvedValue([{ key: null, name: 'x', channel: 'google-ads', spend: 1 }])
+  test('a delivery row with key null has no key but keeps its name', async () => {
+    vi.mocked(bqRows).mockResolvedValue([{ key: null, name: '(campaign level)', channel: 'google-ads', spend: 1 }])
     const [row] = await readDeliveryBreakdown(['111'], 'google-ads', span, 'ad', {})
     expect(row.key).toBeUndefined()
-    expect(row.name).toBeUndefined()
+    expect(row.name).toBe('(campaign level)')
     expect('key' in row).toBe(false)
   })
   test('an outcome row with key null has no key', async () => {

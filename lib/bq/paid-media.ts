@@ -96,11 +96,10 @@ function deliveryRow(r: Row): DeliveryRow {
     currency: str(r.currency),
   }
   if (r.event_date !== undefined) out.date = String(r.event_date)
-  // A SQL NULL key (PMax remainder rows, Triple Whale rows without an ad set or ad) leaves key and name absent.
-  if (r.key !== null && r.key !== undefined) {
-    out.key = String(r.key)
-    if (r.name !== null && r.name !== undefined) out.name = String(r.name)
-  }
+  // A SQL NULL key (PMax remainder rows, Triple Whale rows without an ad set or ad) leaves key absent; name is
+  // independent, so the PMax remainder keeps its '(campaign level)' label.
+  if (r.key !== null && r.key !== undefined) out.key = String(r.key)
+  if (r.name !== null && r.name !== undefined) out.name = String(r.name)
   return out
 }
 
