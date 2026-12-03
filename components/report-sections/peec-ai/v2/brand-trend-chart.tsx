@@ -63,7 +63,7 @@ export function BrandTrendChart({
   const [hovered, setHovered] = useState<number | null>(null)
 
   const client = series.find((s) => s.isYou) ?? null
-  const clientNoData = clientName !== null && !client
+  const clientNoData = clientName !== null && (client?.points.length ?? 0) === 0
   const parsed = parseTrendParam(searchParams.get(TREND_PARAM), competitorKeysByVisibility)
   // Without a client line, competitors off would draw nothing and the switch is hidden: read `off` as the default instead.
   const selection = clientName !== null || parsed.competitors ? parsed : defaultTrendSelection(competitorKeysByVisibility)
@@ -175,7 +175,7 @@ export function BrandTrendChart({
       </div>
 
       {clientName === null && <p className="mb-3 text-xs text-text-muted">Client brand not identified for this project.</p>}
-      {clientNoData && <p className="mb-3 text-xs text-text-muted">No year-to-date data for {clientName} yet.</p>}
+      {clientNoData && <p className="mb-3 text-xs text-text-muted">{`No year-to-date data for ${clientName} yet.`}</p>}
 
       <div className="flex gap-2">
         <div className="flex h-40 w-9 shrink-0 flex-col justify-between text-right">
