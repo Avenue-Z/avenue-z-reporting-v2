@@ -107,6 +107,48 @@ describe('getProfoundOverview brand rankings request (PR #607, finding 2)', () =
   })
 })
 
+describe('the client is one exact match on the configured name (PR #624 review, round 4)', () => {
+  // Thomas's capped-page fixture: Profound answers the rankings sorted by visibility and cut at the 2,000-row limit.
+  // The page can then hold a higher-visibility brand whose name only contains the client's ("Brand Labs" for "Brand").
+  type Paged = Body & { order_by?: Record<string, string>; pagination?: { limit: number } }
+  const capped = (rows: Named[]) => (path: string, b: Paged) => {
+    if (!(path.endsWith('/visibility') && b.dimensions.join() === 'asset_name')) return profoundAnswer(b, fixture(path, b))
+    const page = [...rows]
+      .sort((x, y) => y.metrics.visibility_score - x.metrics.visibility_score)
+      .slice(0, b.pagination?.limit)
+    return profoundAnswer(b, page)
+  }
+  const filler = (n: number, vis: number) => Array.from({ length: n }, (_, i) => brand(`Other ${i}`, vis, 0.001, 5))
+
+  it('2,001 rows, the client and a similar name both in the page: only the configured brand is the client', async () => {
+    answer = capped([brand('Brand Labs', 0.60, 0.06, 1.5), brand('Rival', 0.40, 0.05, 2.1), brand('Brand', 0.18, 0.02, 3.5), ...filler(1998, 0.01)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings).toHaveLength(2000)
+    const yours = o.brandRankings.filter((b) => b.isYou)
+    expect(yours.map((b) => b.name)).toEqual(['Brand'])
+    expect(yours[0].visibility).toBeCloseTo(18)
+    expect(o.brandRankings.find((b) => b.name === 'Brand Labs')?.isYou).toBe(false)
+    // Competitor averages count Brand Labs as a competitor, and never the client.
+    const competitors = o.brandRankings.filter((b) => b.name !== 'Brand')
+    expect(o.competitorAverages.visibility).toBeCloseTo(competitors.reduce((s, b) => s + b.visibility, 0) / competitors.length)
+  })
+
+  it('2,001 rows, only the similar name makes the cutoff: the client stays unidentified', async () => {
+    answer = capped([brand('Brand Labs', 0.60, 0.06, 1.5), brand('Rival', 0.40, 0.05, 2.1), ...filler(1998, 0.01), brand('Brand', 0.001, 0.0001, 9)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings).toHaveLength(2000)
+    expect(o.brandRankings.some((b) => b.name === 'Brand')).toBe(false)
+    expect(o.brandRankings.filter((b) => b.isYou)).toEqual([])
+    expect(o.periodChange.visibilityMover).not.toBeNull()
+  })
+
+  it('matching ignores case and surrounding spaces, and marks one row (the most visible) when two match', async () => {
+    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('brand', 0.10, 0.01, 4), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou).map((b) => b.name)).toEqual(['  BRAND '])
+  })
+})
+
 describe('a brand with no row in the prior window (PR #624 review, round 3)', () => {
   // Each window is its own top 2,000 by visibility, so a brand in today's page can sit below the cap in the prior
   // window. Its changes are then unknown, not 0: hasPrior is false, and every consumer shows a dash.

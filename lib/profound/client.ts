@@ -295,6 +295,22 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
     .map(([date, { sum, count }]) => ({ date, visibility: sum / count }))
 }
 
+/** Case, width and spacing do not distinguish two brand names; anything else does. */
+const brandKey = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * The client is the ONE ranking whose name is the configured brand (normalized), the most visible if two normalize
+ * alike. Never a substring match: the visibility-sorted page can hold a more visible brand whose name only contains
+ * the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs and the synopsis the
+ * wrong one (PR #624 review, round 4). No exact match leaves the client unidentified. The model and prompt requests
+ * already filter on the exact name (`operator: 'is'`).
+ */
+function markClient<T extends { name: string; isYou?: boolean }>(sorted: T[], yourBrand: string): T[] {
+  const key = yourBrand ? brandKey(yourBrand) : ''
+  const at = key ? sorted.findIndex((b) => brandKey(b.name) === key) : -1
+  return sorted.map((b, i) => ({ ...b, isYou: i === at }))
+}
+
 function buildBrandRankings(
   currentRows: ProfoundNamedRow[],
   priorRows: ProfoundNamedRow[],
@@ -305,7 +321,7 @@ function buildBrandRankings(
     const name = row.dims.asset_name
     if (name) priorMap.set(name, row)
   }
-  return (currentRows ?? [])
+  const rankings = (currentRows ?? [])
     .filter((row) => row.dims.asset_name)
     .map((row) => {
       const name = row.dims.asset_name!
@@ -326,12 +342,11 @@ function buildBrandRankings(
         sentimentDelta: 0,
         position: pos,
         positionDelta: pos - priorPos,
-        isYou: yourBrand ? name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
         hasPrior: prior !== undefined,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
-    .map((b, i) => ({ ...b, rank: i + 1 }))
+  return markClient(rankings, yourBrand).map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
 function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNamedRow[]): TopDomain[] {
@@ -640,7 +655,9 @@ export const getProfoundOverview = cached(
     //      from each other's columns; they must not be served.
     // v7 = the brand rankings ask for the highest visibility first. v6 entries
     //      hold the 2,000 worst-positioned brands, without the client.
-    version: 'v7',
+    // v8 = the client is one exact match on the configured name (round 4 on #624).
+    //      v7 entries can mark a similar, more visible name ("Brand Labs") as the client.
+    version: 'v8',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )
