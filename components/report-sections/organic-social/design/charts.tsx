@@ -425,9 +425,48 @@ export function spreadLabels(want: readonly number[], gap: number, min: number, 
 const LABEL_GAP = 13
 const LABEL_MIN = 12
 
-/** Two lines with every point labelled (positive + neutral above, negative below); a month with no data breaks the line.
- *  Each month's numbers are spread apart (spreadLabels) so crossing lines never print one number on another. */
-export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string; below?: boolean }[]; marks?: readonly ChartMark[] }) {
+/** Where each of one month's numbers goes, as SVG baselines in the input order. The highest value's number sits 10px above
+ *  its dot and the lowest value's 18px below its dot. A value between them goes on the side with more room before the
+ *  next dot (above when it ties the value above it, below when it ties the one below), and once one number goes below,
+ *  every lower one does too. Numbers above their dots stack upward and numbers below stack downward, a line of text
+ *  apart, so a number is never pushed back onto its own dot (two values near 0% put the upper one above its dot), and
+ *  they always read top to bottom in the order of the values. Each line used to have a fixed side (Negative always
+ *  below), so wherever Negative was the higher line its number landed on the line under it, and that line's number on
+ *  Negative (Savannah's walkthrough, 2026-12-02, second pass). */
+export function placeLabels(vals: readonly number[], y: (v: number) => number, max: number): number[] {
+  // Highest value first; equal values keep their input order.
+  const rank = vals.map((_, i) => i).sort((a, b) => vals[b] - vals[a] || a - b)
+  let below = false
+  const want = rank.map((i, r) => {
+    const p = y(vals[i])
+    if (r > 0 && !below) {
+      if (r === rank.length - 1) below = true
+      else {
+        // Screen distance to the dot above and to the dot below.
+        const up = p - y(vals[rank[r - 1]]), down = y(vals[rank[r + 1]]) - p
+        below = up !== 0 && (down === 0 || down > up)
+      }
+    }
+    return below ? p + 18 : p - 10
+  })
+  // Numbers below their dots stack downward. When that stack would run past the month names (two values near 0%), its
+  // top number goes above its dot instead, one at a time, so the bottom edge never pushes a number back onto its dot.
+  const fits = (from: number) => { let at = -Infinity; for (let r = from; r < want.length; r++) at = Math.max(want[r], at + LABEL_GAP); return at <= max }
+  for (let r = want.findIndex((w, k) => w > y(vals[rank[k]])); r !== -1 && r < want.length - 1 && !fits(r); r++) want[r] = y(vals[rank[r]]) - 10
+  // Numbers above their dots stack upward from the lowest of them, so equal or close values never push one down onto
+  // its dot (two 35s: both above the shared dot). Numbers below their dots stack downward in spreadLabels.
+  const firstBelow = want.findIndex((w, r) => w > y(vals[rank[r]]))
+  for (let r = (firstBelow === -1 ? want.length : firstBelow) - 2; r >= 0; r--) want[r] = Math.min(want[r], want[r + 1] - LABEL_GAP)
+  // In rank order the wanted heights only go down the chart, so spreading keeps that order; it also keeps every number
+  // between the chart's top and bottom.
+  const at = spreadLabels(want, LABEL_GAP, LABEL_MIN, max)
+  const out = new Array<number>(vals.length)
+  rank.forEach((i, r) => { out[i] = at[r] })
+  return out
+}
+
+/** Lines with every point labelled (each month's numbers placed by placeLabels); a month with no data breaks the line. */
+export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string }[]; marks?: readonly ChartMark[] }) {
   const W = 960, H = 240, L = 34, R = 16, T = 22, B = 28
   // A single month sits in the middle rather than on the left axis.
   const x = (i: number) => (months.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (months.length - 1))
@@ -448,11 +487,11 @@ export function PointLines({ months, series, marks }: { months: string[]; series
       if (v !== null) g.push(<circle key={`${name}c${i}`} cx={x(i)} cy={y(v)} r={4} fill={color} stroke="#272727" strokeWidth={2} />)
     })
   })
-  // The numbers, after every line and point so none is drawn under a line: per month, 10px above the point (18px below
-  // for a `below` series), then spread a line of text apart, kept between the top and the month names.
+  // The numbers, after every line and point so none is drawn under a line: per month, placed by placeLabels, kept
+  // between the top and the month names.
   months.forEach((_, i) => {
-    const here = series.flatMap(({ name, vals, color, below }) => (vals[i] === null || vals[i] === undefined ? [] : [{ name, color, v: vals[i]!, want: below ? y(vals[i]!) + 18 : y(vals[i]!) - 10 }]))
-    const ys = spreadLabels(here.map((l) => l.want), LABEL_GAP, LABEL_MIN, H - B + 8)
+    const here = series.flatMap(({ name, vals, color }) => (vals[i] === null || vals[i] === undefined ? [] : [{ name, color, v: vals[i]! }]))
+    const ys = placeLabels(here.map((l) => l.v), y, H - B + 8)
     // In the line's own colour: once spread, a number can sit away from its point, and the colour says whose it is. An
     // outline in the card colour (the points' own ring, #272727) is painted under it, so a number over a line still reads.
     here.forEach((l, k) => g.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={x(i)} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>))
