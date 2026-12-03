@@ -47,7 +47,7 @@ test reflect what a user would wait for.
 
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
-| 1 | ○ | CONFIRMED | `issue-list.test.tsx:47`, `:62` | The other Hide-based test (Unhide, `:35`) asserts button counts right after the action call. It has not been seen to flake and doesn't click a second button, so it was left as is. |
+| 1 | ○ | CONFIRMED | `issue-list.test.tsx:35` | The other Hide-based test (Unhide, `:35`) asserts button counts right after the action call. It has not been seen to flake and doesn't click a second button, so it was left as is. |
 | 2 | ○ | PLAUSIBLE | CI runner | The same legacy-checks job also failed on a vitest worker RPC timeout (`Timeout calling "onTaskUpdate"`) on `dev` before and after these merges, with all 572 test files passing. Runner load, not a test. Out of scope. |
 
 Sev legend: **●** correctness, **○** cleanup/convention. No ● findings.
