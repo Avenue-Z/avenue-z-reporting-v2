@@ -46,40 +46,8 @@ export function brandThemeColor(color: string): string {
   return tone ? SENTIMENT_COLORS[tone] : color
 }
 
-/** The kit's card colour (`--surface` in design/kit.module.css, the `.card` background): what the keyword cloud is drawn on. */
-export const CARD_SURFACE = '#272727'
-
-const HEX = /^#[0-9a-f]{6}$/i
-/** What a colour that is not `#RRGGBB` is drawn in: a light grey, readable on the dark card. */
-export const UNREADABLE_FALLBACK = '#E8E8E8'
-const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-const luminance = (hex: string) => {
-  const [r, g, b] = rgbOf(hex).map((v) => {
-    const c = v / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/** The WCAG contrast ratio of two `#RRGGBB` colours, 1 to 21. */
-export function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
-  return (x + 0.05) / (y + 0.05)
-}
-
-/** A colour as it can be read on `bg`: kept exactly when it already reaches `min` (4.5:1, the normal text contrast),
- *  else mixed toward white in 2% steps, which keeps its hue, until it does. The industry keyword cloud draws each theme
- *  in the export's own colour this way (Savannah's walkthrough, 2026-12-02): Talkwalker's palette is made for white, and
- *  14 of November's 25 industry colours were under 4.5:1 on the dark card. The colour comes from the uploaded file, so
- *  anything that is not `#RRGGBB` is never used as given. */
-export function readableOn(color: string, bg: string, min = 4.5): string {
-  if (!HEX.test(color)) return UNREADABLE_FALLBACK
-  if (contrast(color, bg) >= min) return color
-  const rgb = rgbOf(color)
-  for (let step = 1; step <= 50; step++) {
-    const t = step / 50
-    const mixed = `#${rgb.map((v) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase()}`
-    if (contrast(mixed, bg) >= min) return mixed
-  }
-  return '#FFFFFF'
-}
+/** The industry keyword cloud's colour when the export's colours are not sentiment colours: the kit's text colour
+ *  (`--fg` in design/kit.module.css), the same for every theme. Those colours are Talkwalker's palette handed out by
+ *  rank (the #1 theme is always #F7D794, #2 #F3A683, and so on; the last seven are random each export), so they mean
+ *  nothing about the theme and change with every upload (Savannah's walkthrough, 2026-12-02, second pass). */
+export const CLOUD_PLAIN_COLOR = '#FFFFFF'
