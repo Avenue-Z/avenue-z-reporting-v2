@@ -50,7 +50,8 @@ describe('Profound brand rankings table', () => {
   })
 
   it('a row without the field (a cache entry written before it) keeps its change', () => {
-    const { hasPrior: _, ...old } = MEASURED
+    const old: BrandRanking = { ...MEASURED }
+    delete old.hasPrior
     const c = draw(<BrandRankingsTable rankings={[old]} />)
     expect(noComparison(c)).toHaveLength(0)
     expect(c.textContent).toContain('+8.0')
