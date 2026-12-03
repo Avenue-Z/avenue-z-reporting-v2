@@ -88,7 +88,7 @@ Fixes are tracked separately. None are applied here.
   - the Profound report's Visibility, Share of Voice and Position cards.
 
   The synopsis prompt gives the change as `n/a`, not `+0.0pp`. Winners and losers already skipped a brand with no prior row.
-- Not here: slice 6's v2 KPI tiles (#583) read `visibilityDelta` too. Their fix (null changes when the client has no prior, for both providers) is the KPI consumer commit on the integration branch `integration/aeo-overview-v2` (Thomas, round 4 on #583), recorded in #585.
+- Not here: slice 6's v2 KPI tiles (#583) read `visibilityDelta` too. Their fix (null changes when the client has no prior, for both providers) is the KPI consumer commit on the integration branch the integration branch (`feat/aeo-v2-integration`, PR #642) (Thomas, round 4 on #583), recorded in #585.
 
 **Verification, executed:**
 - The new data case (prior answer without the client's row) failed before the fix and passes after. A brand present in both windows stays `hasPrior: true` with its measured change.
