@@ -63,3 +63,12 @@ export type TopicsPromptsV2 = {
    *  measured, so none is `'unmeasured'` (a dash). Profound omits an asset it did not mention, so none is `'zero'` (0%). */
   missingBrand: 'unmeasured' | 'zero'
 }
+
+/** One gauge's figures, in percent: the client, the client in the comparison window (null without one) and the competitor mean. */
+export type ModelMetricV2 = { you: number | null; youPrior: number | null; competitorAvg: number | null }
+/** Section 03: one AI model's three gauges. */
+export type ModelStatV2 = { model: AEOModel; visibility: ModelMetricV2; sov: ModelMetricV2; usedAsSource: ModelMetricV2 }
+/** `models` follows AEO_MODELS order. Peec lists the models where the client has answers in the current window; Profound
+ *  lists every model with a row for any tracked asset (the client reads 0 on a model where it has none). `you` is the
+ *  client brand the figures are for, null when none resolved (then `models` is empty). */
+export type ModelsV2 = { you: string | null; models: ModelStatV2[]; usedAsSourceBasis: UsedAsSourceBasis }

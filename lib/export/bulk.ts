@@ -28,10 +28,12 @@ export interface BulkRanges {
   /** The AEO Informed Social tab's range and min, set only when the export starts from that tab. */
   aeo?: AeoRange
   aeoMin?: number
-  /** The AEO Overview's Show deltas switch (off), trend selection and topic matrix mode, set only when the export starts from that page. */
+  /** The AEO Overview's Show deltas switch (off), trend selection, topic matrix mode and gauge metric, set only when the export starts from
+   *  that page. */
   deltas?: 'off'
   aeoTrend?: string
   aeoMatrix?: 'platforms' | 'all'
+  aeoGauge?: 'sov' | 'source'
   /** The Technical Audit tab's snapshot, set only when the export starts from that tab. */
   snapshot?: string
   /** The Social Listening tab's charts set to columns (slcols), set only when the export starts from that tab with a chart on its columns. */
@@ -58,10 +60,11 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     // Only the AEO Informed Social page takes the range and min the export was started with; every other body is as it was.
     ...(page.subsection === AEO_TAB_ID && r.aeo ? { aeo: r.aeo } : {}),
     ...(page.subsection === AEO_TAB_ID && r.aeoMin ? { aeoMin: r.aeoMin } : {}),
-    // Only the AEO Overview takes its Show deltas switch, trend selection and matrix mode; every other body is as it was.
+    // Only the AEO Overview takes its Show deltas switch, trend selection, matrix mode and gauge metric; every other body is as it was.
     ...(aeoOverview && r.deltas ? { deltas: r.deltas } : {}),
     ...(aeoOverview && r.aeoTrend ? { aeoTrend: r.aeoTrend } : {}),
     ...(aeoOverview && r.aeoMatrix ? { aeoMatrix: r.aeoMatrix } : {}),
+    ...(aeoOverview && r.aeoGauge ? { aeoGauge: r.aeoGauge } : {}),
     // Only the Technical Audit page takes the snapshot it was started from.
     ...(page.subsection === TECH_AUDIT_TAB_ID && r.snapshot ? { snapshot: r.snapshot } : {}),
     // Only the Social Listening page takes the charts set to columns the export was started with.
