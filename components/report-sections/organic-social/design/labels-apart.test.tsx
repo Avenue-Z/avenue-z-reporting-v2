@@ -54,11 +54,28 @@ const TRIPLES: [number, number, number][] = [
 const PAIRS: [number, number][] = [[100, 0], [0, 100], [99, 1], [1, 99], [95, 5], [5, 95], [50, 50], [91, 9], [60, 40]]
 const pick = <T,>(list: T[], i: number, k: number) => list[(i + k) % list.length]
 
+/** 1 to `last` in runs of consecutive values whose summed cost stays within `budget`, one test per run. A single synchronous
+ *  test that runs for seconds blocks its worker, and vitest's call to it times out ("Timeout calling onTaskUpdate", CI
+ *  2026-12-03, when one test here ran 20 s). Every value is in exactly one run, so the cases are the same as one big loop. */
+const runs = (last: number, cost: (n: number) => number, budget: number): number[][] => {
+  const out: number[][] = [[]]
+  let sum = 0
+  for (let n = 1; n <= last; n++) {
+    if (out[out.length - 1].length > 0 && sum + cost(n) > budget) { out.push([]); sum = 0 }
+    out[out.length - 1].push(n)
+    sum += cost(n)
+  }
+  return out
+}
+const span = (g: readonly number[]) => (g.length === 1 ? `${g[0]}` : `${g[0]} to ${g[g.length - 1]}`)
+
 describe('the year to date charts: labels, badge and note line apart, on crowded months', () => {
-  for (const n of [1, 2, 11, 12]) {
-    test(`${n} month${n > 1 ? 's' : ''}, every crowded month in every place, a note on each in turn`, () => {
+  // Four shifts per test (0 to 3, 4 to 7, ...): together every shift 0 to 15, as one loop did.
+  const SHIFTS = Array.from({ length: TRIPLES.length / 4 }, (_, g) => [0, 1, 2, 3].map((j) => 4 * g + j))
+  for (const n of [1, 2, 11, 12]) for (const shifts of SHIFTS) {
+    test(`${n} month${n > 1 ? 's' : ''}, shifts ${shifts[0]} to ${shifts[3]}, every crowded month in every place, a note on each in turn`, () => {
       const months = monthsFrom(n)
-      for (let k = 0; k < TRIPLES.length; k++) {
+      for (const k of shifts) {
         const at = months[k % n]
         const marks = [{ at, n: 1, label: 'x', text: 'x' }]
         const tri = months.map((_, i) => pick(TRIPLES, i, k)), pairs = months.map((_, i) => pick(PAIRS, i, k))
@@ -77,8 +94,11 @@ describe('the year to date charts: labels, badge and note line apart, on crowded
           expectClean(render(<PosNeuColumns marks={m} months={months} posNeu={pairs.map((p) => p[0])} neg={pairs.map((p) => p[1])} />).container, `positive + neutral columns, ${tag}`)
         }
       }
-    }, 60_000)
+    }, 30_000)
   }
+  test('the shift groups cover every shift exactly once', () => {
+    expect(SHIFTS.flat()).toEqual(TRIPLES.map((_, k) => k))
+  })
 })
 
 describe('the daily charts: labels, badge and note line apart', () => {
@@ -106,9 +126,15 @@ describe('the daily charts: the peak label never sits on the scale, every range 
   const draw = (el: ReactElement) => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(el); return d }
   const iso = (i: number) => new Date(Date.parse('2026-05-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
   const peakDays = (n: number) => [...new Set([0, 1, 2, 3, Math.floor(n / 2), n - 4, n - 3, n - 2, n - 1].filter((k) => k >= 0 && k < n))]
-  for (const big of [900, 9_000, 1_234_567]) {
-    test(`peak ${big.toLocaleString('en-US')}`, () => {
-      for (let n = 1; n <= 93; n++) {
+  // About 1,200 rendered columns per test (each chart also counts 10 for its fixed cost), so no test runs long on CI; the
+  // runs cover 1 to 93 days, each range once.
+  const RANGES = runs(93, (n) => (n + 10) * peakDays(n).length, 1_200)
+  test('the runs of ranges cover every range from 1 to 93 days exactly once', () => {
+    expect(RANGES.flat()).toEqual(Array.from({ length: 93 }, (_, i) => i + 1))
+  })
+  for (const big of [900, 9_000, 1_234_567]) for (const ns of RANGES) {
+    test(`peak ${big.toLocaleString('en-US')}, ${span(ns)} days`, () => {
+      for (const n of ns) {
         for (const pk of peakDays(n)) {
           const vals = Array.from({ length: n }, (_, i) => (i === pk ? big : 100))
           const days = vals.map((results, i) => ({ day: iso(i), results }))
@@ -119,7 +145,7 @@ describe('the daily charts: the peak label never sits on the scale, every range 
           expectClean(draw(<DailyStack rows={rows} />), `DailyStack, ${tag}`)
         }
       }
-    }, 120_000)
+    }, 30_000)
   }
 })
 
