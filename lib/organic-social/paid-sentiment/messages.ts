@@ -17,7 +17,7 @@ export const ERROR_TEXT: Record<PaidErrorCode | 'no-comments' | 'too-many' | 'ru
   'too-many-steps': 'Too many comments for one run.',
   stalled: 'The draft stopped. Try again.',
   db: 'The draft failed. Try again.',
-  'no-comments': 'No ad comments in this month.',
+  'no-comments': 'No comments in this month.',
   'too-many': 'Too many comments for one run.',
   running: 'A draft is already running.',
   'not-configured': "Drafting isn't set up.",
