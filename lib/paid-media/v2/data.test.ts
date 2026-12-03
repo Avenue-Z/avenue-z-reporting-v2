@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Client, PaidMediaConfig, PaidMediaGoal } from '@/lib/db/schema'
 import type { DeliveryRow, GeoRow, OutcomeRow, ShopRow, SpendMirrorRow } from '@/lib/bq/paid-media'
 import type { PaidRanges } from './ranges'
@@ -22,10 +22,7 @@ vi.mock('@/lib/cache', () => ({ cached: (_v: string, _f: string, impl: unknown) 
 vi.mock('@/lib/db/client', () => ({
   db: { select: () => ({ from: () => ({ where: () => Promise.resolve(h.goals) }) }) },
 }))
-vi.mock('@/lib/bq/freshness', () => ({
-  martFreshThrough: vi.fn(async (table: string) => h.fresh[table] ?? null),
-  assertCovers: vi.fn(),
-}))
+vi.mock('@/lib/bq/freshness', () => ({ martFreshThrough: vi.fn(), assertCovers: vi.fn() }))
 vi.mock('@/lib/bq/paid-media', () => ({
   readDeliveryDaily: vi.fn(),
   readOutcomesDaily: vi.fn(),
@@ -47,6 +44,7 @@ import {
   readShopDaily,
   readSpendMirrorDaily,
 } from '@/lib/bq/paid-media'
+import { martFreshThrough } from '@/lib/bq/freshness'
 import { channelLabel, getChannelTab, getExecSummary, paidAccounts, TW_JOIN_LEVEL } from './data'
 
 const CUR = '2026-11-01'
@@ -129,6 +127,7 @@ beforeEach(() => {
   vi.mocked(readOutcomesBreakdown).mockImplementation(async () => h.outcomeBreakdown)
   vi.mocked(readGeo).mockImplementation(async () => h.geo)
   vi.mocked(readFirstDate).mockImplementation(async (table) => h.first[table] ?? null)
+  vi.mocked(martFreshThrough).mockImplementation(async (table: string) => h.fresh[table] ?? null)
   h.fresh = { mart_paid_channel_daily: '2026-12-02', mart_shop_daily: '2026-12-02' }
   h.first = {}
   h.delivery = {}
@@ -314,32 +313,61 @@ describe('getExecSummary', () => {
     ])
   })
 
-  test('blended ratios use the span both sources are fresh through; single-source figures keep their own', async () => {
+  test('blended ratios use the span both sources are fresh through; sums keep each source\'s own span', async () => {
     // Triple Whale is fresh through day 8, the platforms through day 10.
     h.fresh = { mart_paid_channel_daily: '2026-11-10', mart_shop_daily: '2026-11-08' }
     h.delivery[CUR] = days(CUR, 10).map((date) => dr('meta', 10, { date }))
     h.outcomes[CUR] = days(CUR, 8).map((date) => out('meta', 30, 1, { date }))
+    h.mirror[CUR] = days(CUR, 8).map((date) => ({ date, channel: 'other:rokt', spend: 5 }))
     // The previous period shortens by the same days: platforms through Oct 11, Triple Whale and blended through Oct 9.
     h.delivery[PREV] = days(PREV, 10).map((date) => dr('meta', 10, { date }))
     h.outcomes[PREV] = days(PREV, 8).map((date) => out('meta', 30, 1, { date }))
-    h.shop[CUR] = days(CUR, 8).map((date) => shopRow(date, 100, 1, 1))
+    h.shop[CUR] = days(CUR, 8).map((date) => shopRow(date, 120, 1, 1))
     const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
-    expect(s.kpis.roas?.current).toEqual({ value: 3 }) // 240 ÷ 80 (days 1-8), not 240 ÷ 100
-    expect(s.kpis.cpa?.current).toEqual({ value: 10 })
-    expect(s.kpis.mer?.current).toEqual({ value: 10 }) // 800 ÷ 80
+    expect(s.kpis.roas?.current).toEqual({ value: 2 }) // 240 ÷ (80 + 40), days 1-8; not 240 ÷ 140
+    expect(s.kpis.cpa?.current).toEqual({ value: 15 })
+    expect(s.kpis.mer?.current).toEqual({ value: 8 }) // 960 ÷ 120
     expect(s.kpis.roas?.previous).toEqual({ value: 3 })
-    expect(s.kpis.spend?.current).toEqual({ value: 80 }) // total spend includes the mirror source, so it is blended
     expect(s.kpis.revenue?.current).toEqual({ value: 240 })
+    // Total spend is a sum: Meta over the platform span (100) plus the mirror over Triple Whale's (40).
+    expect(s.kpis.spend?.current).toEqual({ value: 140 })
+    expect(s.channels.reduce((a, c) => a + (c.spend ?? 0), 0)).toBe(140)
+    expect(s.channels.reduce((a, c) => a + (c.shareOfSpend ?? 0), 0)).toBeCloseTo(1, 10)
     const meta = s.channels.find((c) => c.channel === 'meta')
     expect(meta).toMatchObject({ spend: 100, revenue: 240, roas: 3, cpa: 10, aov: 30 })
-    expect(s.trend.find((t) => t.bucket === '2026-11-09')).toMatchObject({ spend: null, roas: null, cpa: null })
-    expect(s.trend.find((t) => t.bucket === '2026-11-08')).toMatchObject({ spend: 10, roas: 3, cpa: 10 })
+    expect(meta?.shareOfSpend).toBeCloseTo(100 / 140, 10)
+    expect(s.trend.find((t) => t.bucket === '2026-11-09')).toMatchObject({ spend: 10, roas: null, cpa: null })
+    expect(s.trend.find((t) => t.bucket === '2026-11-08')).toMatchObject({ spend: 15, revenue: 30, roas: 2, cpa: 15 })
 
+    h.breakdown = [dr('meta', 80, { key: 'c1', name: 'C1' })]
+    h.outcomeBreakdown = [out('meta', 240, 8, { key: 'c1' })]
     const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
     expect(t.kpis.spend?.current).toEqual({ value: 100 })
     expect(t.kpis.revenue?.current).toEqual({ value: 240 })
     expect(t.kpis.roas?.current).toEqual({ value: 3 })
     expect(t.kpis.cpa?.previous).toEqual({ value: 10 })
+    // Breakdown rows that join Triple Whale outcomes read both sides over the joint span.
+    const joint = { start: CUR, end: '2026-11-08' }
+    expect(readDeliveryBreakdown).toHaveBeenCalledWith(['111'], 'meta', joint, 'campaign', {})
+    expect(readOutcomesBreakdown).toHaveBeenCalledWith('triple_whale', expect.anything(), 'meta', joint, 'campaign', {})
+  })
+
+  test('channel tab: trend points past the joint date keep spend but show no Triple Whale outcomes', async () => {
+    // Here the platforms lag: they are fresh through day 8, Triple Whale through day 10.
+    h.fresh = { mart_paid_channel_daily: '2026-11-08', mart_shop_daily: '2026-11-10' }
+    h.delivery[CUR] = days(CUR, 8).map((date) => dr('meta', 10, { date }))
+    h.outcomes[CUR] = days(CUR, 10).map((date) => out('meta', 30, 1, { date }))
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(t.trend.find((p) => p.bucket === '2026-11-08')?.current).toMatchObject({ spend: 10, revenue: 30, purchases: 1 })
+    expect(t.trend.find((p) => p.bucket === '2026-11-09')?.current).toMatchObject({ spend: null, revenue: null, purchases: null })
+    expect(t.trend.find((p) => p.bucket === '2026-11-10')?.previous).toMatchObject({ revenue: null })
+    expect(readDeliveryBreakdown).toHaveBeenCalledWith(['111'], 'meta', { start: CUR, end: '2026-11-08' }, 'campaign', {})
+
+    // Platform-attributed outcomes are one source: nothing is cut.
+    const platform = makeClient({ paidMediaConfig: { ...CONFIG, attributionSource: 'platform' } })
+    h.outcomes[CUR] = days(CUR, 8).map((date) => out('meta', 30, 1, { date }))
+    const p = await getChannelTab(platform, 'meta', RANGES, 'week', { level: 'campaign' })
+    expect(p.trend.find((b) => b.bucket === '2026-11-02')?.current).toMatchObject({ revenue: 210 })
   })
 
   test('a source fresh only before the range starts leaves its spans empty and unread', async () => {
@@ -427,6 +455,93 @@ describe('getExecSummary', () => {
     expect(s.kpis.roas?.current.value).toBeNull()
     expect(s.kpis.cpa?.current.value).toBeNull()
     expect(s.channels[0].shareOfSpend).toBeNull()
+  })
+})
+
+describe('a Triple Whale read that fails', () => {
+  const UNAVAILABLE = { value: null, reason: 'Triple Whale data is not available yet' }
+  const TW_DOWN = { source: 'triple_whale', through: null, reason: 'Triple Whale data is not available yet' }
+  const missing = () => new Error('Not found: Table mart_shop_daily')
+  let warn: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    seedHappyPath()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => warn.mockRestore())
+
+  /** The warning names the client and the call, never an account or shop id. */
+  function expectWarned(call: string) {
+    const lines = warn.mock.calls.map((c) => String(c[0]))
+    expect(lines.some((l) => l.includes('client=test-client') && l.includes(call))).toBe(true)
+    for (const l of lines) for (const id of ['shop1', '111', '222']) expect(l).not.toContain(id)
+  }
+
+  test('shop freshness rejects: platform figures render, every Triple Whale figure says why', async () => {
+    vi.mocked(martFreshThrough).mockImplementation(async (table: string) => {
+      if (table === 'mart_shop_daily') throw missing()
+      return '2026-12-02'
+    })
+    h.delivery[MTD] = [dr('meta', 300)]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.kpis.spend?.current).toEqual({ value: 350 }) // connector spend only
+    for (const id of ['revenue', 'purchases', 'roas', 'cpa', 'mer', 'aov', 'new_customers'] as const) {
+      expect(s.kpis[id]).toEqual({ current: UNAVAILABLE, previous: UNAVAILABLE, previousYear: UNAVAILABLE })
+    }
+    expect(s.channels.map((c) => [c.channel, c.spend])).toEqual([['meta', 150], ['google-ads', 200]])
+    expect(s.pacing?.spend).toBe(300)
+    expect(s.freshness).toEqual([{ source: 'platform', through: '2026-12-02' }, TW_DOWN])
+    expect(readOutcomesDaily).not.toHaveBeenCalled()
+    expectWarned('martFreshThrough(mart_shop_daily)')
+
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(t.kpis.spend?.current).toEqual({ value: 150 })
+    expect(t.kpis.revenue?.current).toEqual(UNAVAILABLE)
+    expect(t.freshness).toEqual([{ source: 'platform', through: '2026-12-02' }, TW_DOWN])
+  })
+
+  test('readShopDaily rejects: MER, AOV and new customers say why; the rest render', async () => {
+    vi.mocked(readShopDaily).mockRejectedValue(missing())
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    for (const id of ['mer', 'aov', 'new_customers'] as const) expect(s.kpis[id]?.current).toEqual(UNAVAILABLE)
+    expect(s.kpis.spend?.current).toEqual({ value: 425 })
+    expect(s.kpis.revenue?.current).toEqual({ value: 1100 })
+    expect(s.pacing?.spendShareOfRevenue).toBeNull()
+    expect(s.freshness[1]).toEqual(TW_DOWN)
+    expectWarned('readShopDaily')
+  })
+
+  test('readSpendMirrorDaily rejects: total spend and pacing are connector spend only; blended ratios say why', async () => {
+    vi.mocked(readSpendMirrorDaily).mockRejectedValue(missing())
+    h.delivery[MTD] = [dr('meta', 300)]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.kpis.spend?.current).toEqual({ value: 350 })
+    for (const id of ['roas', 'cpa', 'nc_roas', 'nc_cpa', 'mer'] as const) expect(s.kpis[id]?.current).toEqual(UNAVAILABLE)
+    expect(s.kpis.revenue?.current.value).not.toBeNull()
+    expect(s.channels.map((c) => c.channel)).toEqual(['meta', 'google-ads'])
+    expect(s.pacing?.spend).toBe(300)
+    expect(s.freshness[1]).toEqual(TW_DOWN)
+    expectWarned('readSpendMirrorDaily')
+  })
+
+  test('the Triple Whale outcome read rejects: outcomes and their ratios say why; spend and delivery render', async () => {
+    vi.mocked(readOutcomesDaily).mockRejectedValue(missing())
+    vi.mocked(readOutcomesBreakdown).mockRejectedValue(missing())
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    for (const id of ['revenue', 'purchases', 'roas', 'cpa', 'nc_roas', 'nc_cpa'] as const) expect(s.kpis[id]?.current).toEqual(UNAVAILABLE)
+    expect(s.kpis.spend?.current).toEqual({ value: 425 })
+    expect(s.kpis.mer?.current.value).toBeCloseTo(2000 / 425, 10)
+    expect(s.freshness[1]).toEqual(TW_DOWN)
+    expectWarned('readOutcomesDaily(triple_whale)')
+
+    h.delivery[CUR] = [dr('meta', 150, { impressions: 1000 })]
+    h.breakdown = [dr('meta', 150, { key: 'c1', name: 'C1' })]
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(t.kpis.spend?.current).toEqual({ value: 150 })
+    expect(t.kpis.impressions?.current).toEqual({ value: 1000 })
+    expect(t.kpis.revenue?.current).toEqual(UNAVAILABLE)
+    expect(t.kpis.roas?.current).toEqual(UNAVAILABLE)
+    expect(t.breakdown.rows).toMatchObject([{ key: 'c1', spend: 150, revenue: null }])
+    expectWarned('readOutcomesBreakdown(triple_whale)')
   })
 })
 

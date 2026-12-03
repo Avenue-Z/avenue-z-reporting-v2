@@ -27,7 +27,8 @@ import { PAID_MEDIA_V2_TABS } from './tabs'
 
 export interface Sourced<T> { value: T | null; reason?: string }
 export interface Compared { current: Sourced<number>; previous: Sourced<number>; previousYear: Sourced<number> }
-export interface Freshness { source: 'platform' | 'triple_whale'; through: string | null }
+/** `reason` is set when the source could not be read at all (`through` is then null). */
+export interface Freshness { source: 'platform' | 'triple_whale'; through: string | null; reason?: string }
 export interface ExecSummary {
   kpis: Partial<Record<MetricId, Compared>>
   trend: { bucket: string; spend: number | null; revenue: number | null; purchases: number | null; roas: number | null; cpa: number | null }[]
@@ -66,6 +67,7 @@ const REASON = {
   mixed: 'Mixed currencies',
   noPlatformData: 'No platform data for this range',
   notYet: 'No data for this range yet',
+  twUnavailable: 'Triple Whale data is not available yet',
   history: (date: string) => `History starts ${date}`,
 }
 
@@ -115,6 +117,30 @@ function earlier(a: string | null, b: string | null): string | null {
   if (a === null) return b
   if (b === null) return a
   return a < b ? a : b
+}
+
+type TwResult<T> = { ok: true; value: T } | { ok: false }
+
+/**
+ * Runs one Triple Whale read. A failure (its marts can land later than the platforms', or not exist yet) becomes
+ * `{ ok: false }` with a warning naming the client and the call, so the platform figures still render.
+ */
+function twReader(slug: string) {
+  const state = { failed: false }
+  const read = async <T>(call: string, fn: () => Promise<T>): Promise<TwResult<T>> => {
+    try {
+      return { ok: true, value: await fn() }
+    } catch {
+      state.failed = true
+      console.warn(`[paid-media] Triple Whale read failed: client=${slug} call=${call}`)
+      return { ok: false }
+    }
+  }
+  return { read, state }
+}
+
+function twFreshness(fresh: string | null, failed: boolean): Freshness {
+  return failed ? { source: 'triple_whale', through: null, reason: REASON.twUnavailable } : { source: 'triple_whale', through: fresh }
 }
 
 /** Daily rows on or before `end`. */
@@ -238,15 +264,19 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const twOutcomes = cfg.attributionSource === 'triple_whale'
   const twShop = cfg.shopTotalsSource === 'triple_whale'
 
-  const [platformFresh, twFresh, platformFirst, twFirst] = await Promise.all([
+  const tw = twReader(client.slug)
+  const [platformFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
     martFreshThrough('mart_paid_channel_daily'),
-    shopId ? martFreshThrough('mart_shop_daily') : Promise.resolve(null),
+    shopId ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
-    shopId ? readFirstDate('mart_shop_daily', [shopId]) : Promise.resolve(null),
+    shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
   ])
+  const twDown = twFreshRead?.ok === false || twFirstRead?.ok === false
+  const twFresh = twFreshRead?.ok ? twFreshRead.value : null
+  const twFirst = twFirstRead?.ok ? twFirstRead.value : null
   const pSpans = alignToFresh(ranges, platformFresh)
   const tSpans = alignToFresh(ranges, twFresh)
-  // A figure combining platform and Triple Whale numbers covers only the days both are fresh through.
+  // A ratio of platform and Triple Whale numbers covers only the days both are fresh through.
   const jSpans = alignToFresh(ranges, shopId ? earlier(platformFresh, twFresh) : platformFresh)
 
   // Pacing is the month the platforms are fresh through, never later than yesterday (pilot 7.1).
@@ -258,7 +288,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   const loadSpan = async (key: SpanKey): Promise<ExecSpan> => {
     const pBlock = spanBlock(pSpans[key], platformFirst, key)
-    const tBlock = shopId ? spanBlock(tSpans[key], twFirst, key) : REASON.noShop
+    const tBlock = !shopId ? REASON.noShop : twDown ? REASON.twUnavailable : spanBlock(tSpans[key], twFirst, key)
     const oBlock = twOutcomes ? tBlock : pBlock
     const sBlock = twShop ? tBlock : REASON.shopify
     // No shop means no mirror spend to add, not a missing number; a shop the span can't read does block the total.
@@ -266,38 +296,44 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
     const [delivery, outcomes, mirror, shop] = await Promise.all([
       pBlock ? null : readDeliveryDaily(accounts, pSpans[key]),
       oBlock ? null
-        : twOutcomes ? readOutcomesDaily('triple_whale', { shopId, accounts }, tSpans[key])
-          : readOutcomesDaily('platform', { shopId: null, accounts }, pSpans[key]),
-      mBlock || !shopId ? null : readSpendMirrorDaily(shopId, tSpans[key]),
-      sBlock || !shopId ? null : readShopDaily('triple_whale', shopId, tSpans[key]),
+        : twOutcomes ? tw.read('readOutcomesDaily(triple_whale)', () => readOutcomesDaily('triple_whale', { shopId, accounts }, tSpans[key]))
+          : readOutcomesDaily('platform', { shopId: null, accounts }, pSpans[key]).then((value) => ({ ok: true as const, value })),
+      mBlock || !shopId ? null : tw.read('readSpendMirrorDaily', () => readSpendMirrorDaily(shopId, tSpans[key])),
+      sBlock || !shopId ? null : tw.read('readShopDaily', () => readShopDaily('triple_whale', shopId, tSpans[key])),
     ])
+    const rows = <T>(r: TwResult<T[]> | null): T[] | null => (r?.ok ? r.value : null)
+    const failed = (r: TwResult<unknown> | null, block: string | undefined) => (r?.ok === false ? REASON.twUnavailable : block)
+    const o = rows(outcomes)
+    const m = rows(mirror)
+    const sh = rows(shop)
     const noOutcomes = twOutcomes ? REASON.noTwData : REASON.noPlatformData
     return {
       delivery: (delivery ?? []).filter((r) => isConnector(r.channel)),
-      outcomes: outcomes ?? [],
-      mirror: (mirror ?? []).filter((r) => !isConnector(r.channel)),
-      shop: shop ?? [],
+      outcomes: o ?? [],
+      mirror: (m ?? []).filter((r) => !isConnector(r.channel)),
+      shop: sh ?? [],
       state: {
         platform: { blocked: pBlock, noRows: delivery?.length === 0 ? REASON.noPlatformData : undefined },
-        outcomes: { blocked: oBlock, noRows: outcomes?.length === 0 ? noOutcomes : undefined },
-        mirror: { blocked: mBlock },
-        shop: { blocked: sBlock, noRows: shop?.length === 0 ? REASON.noTwData : undefined },
+        outcomes: { blocked: failed(outcomes, oBlock), noRows: o?.length === 0 ? noOutcomes : undefined },
+        mirror: { blocked: failed(mirror, mBlock) },
+        shop: { blocked: failed(shop, sBlock), noRows: sh?.length === 0 ? REASON.noTwData : undefined },
       },
     }
   }
 
   const loadPacing = async () => {
+    // While Triple Whale can't be read, pacing spend is connector spend only.
     const [delivery, mirror, shop] = await Promise.all([
       readDeliveryDaily(accounts, mtd),
-      shopId ? readSpendMirrorDaily(shopId, mtd) : Promise.resolve([]),
-      shopId && twShop ? readShopDaily('triple_whale', shopId, mtd) : Promise.resolve(null),
+      shopId && !twDown ? tw.read('readSpendMirrorDaily(pacing)', () => readSpendMirrorDaily(shopId, mtd)) : null,
+      shopId && twShop && !twDown ? tw.read('readShopDaily(pacing)', () => readShopDaily('triple_whale', shopId, mtd)) : null,
     ])
     return {
       spend: sumNullable([
         ...delivery.filter((r) => isConnector(r.channel)).map((r) => r.spend),
-        ...mirror.filter((r) => !isConnector(r.channel)).map((r) => r.spend),
+        ...(mirror?.ok ? mirror.value : []).filter((r) => !isConnector(r.channel)).map((r) => r.spend),
       ]),
-      revenue: shop ? sumNullable(shop.map((r) => r.totalSales)) : null,
+      revenue: shop?.ok ? sumNullable(shop.value.map((r) => r.totalSales)) : null,
     }
   }
 
@@ -343,8 +379,12 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
         return sourced([shop], () => metricValue(id, EMPTY_PARTS, { newCustomers: own.newCustomers }))
       case 'mer':
         return sourced([shop, platform, mirror], () => metricValue(id, joint.blended, { shopSales: joint.shopSales, totalSpend: joint.blended.spend }, 'summary'), mixed)
-      case 'spend': // platform plus mirror spend: the joint span (it is the platform span when there is no shop)
-        return sourced([platform, mirror], () => metricValue(id, joint.blended), mixed)
+      case 'spend': {
+        // A sum, not a ratio: connector spend over the platform span plus mirror spend over Triple Whale's. A mirror
+        // that can't be read leaves connector spend only (its freshness entry says why).
+        const spendMirror = mirror.blocked === REASON.twUnavailable ? {} : mirror
+        return sourced([platform, spendMirror], () => metricValue(id, own.blended), mixed)
+      }
       default:
         return sourced([platform, mirror, outcomes], () => metricValue(id, joint.blended, {}, 'summary'), mixed)
     }
@@ -354,17 +394,22 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   const curPaid = paidChannels(cur.s)
   const dayBucket = (date: string | undefined) => (date ? bucketStart(date, grain) : undefined)
-  // Spend, ROAS and CPA points combine sources, so they come from the joint span; revenue and purchases from their own.
-  const deliveryBy = groupBy(curJ.s.delivery, (r) => dayBucket(r.date))
-  const mirrorBy = groupBy(curJ.s.mirror, (r) => dayBucket(r.date))
-  const paidOutcomes = (s: ExecSpan) => s.outcomes.filter((r) => curPaid.has(r.channel))
-  const outcomesBy = groupBy(paidOutcomes(cur.s), (r) => dayBucket(r.date))
-  const jointOutcomesBy = groupBy(paidOutcomes(curJ.s), (r) => dayBucket(r.date))
+  // Spend, revenue and purchases points are sums over each source's own span; ROAS and CPA points are ratios across
+  // sources, so they come from the joint span.
+  const spendBy = (s: ExecSpan) => groupBy([...s.delivery, ...s.mirror], (r) => dayBucket(r.date))
+  const paidOutcomesBy = (s: ExecSpan) => groupBy(s.outcomes.filter((r) => curPaid.has(r.channel)), (r) => dayBucket(r.date))
+  const ownSpend = spendBy(cur.s)
+  const jointSpend = spendBy(curJ.s)
+  const ownOutcomes = paidOutcomesBy(cur.s)
+  const jointOutcomes = paidOutcomesBy(curJ.s)
   const trendBuckets = buckets(ranges.current.start, trendEnd(ranges, shopId ? [pSpans, tSpans] : [pSpans]), grain)
   const trend: ExecSummary['trend'] = trendBuckets.map((bucket) => {
-    const spend = sumNullable([...(deliveryBy.get(bucket) ?? []), ...(mirrorBy.get(bucket) ?? [])].map((r) => r.spend))
-    const o = sumParts((outcomesBy.get(bucket) ?? []).map(outcomeParts))
-    const p = { ...joinParts(EMPTY_PARTS, sumParts((jointOutcomesBy.get(bucket) ?? []).map(outcomeParts))), spend }
+    const spend = sumNullable((ownSpend.get(bucket) ?? []).map((r) => r.spend))
+    const o = sumParts((ownOutcomes.get(bucket) ?? []).map(outcomeParts))
+    const p = {
+      ...joinParts(EMPTY_PARTS, sumParts((jointOutcomes.get(bucket) ?? []).map(outcomeParts))),
+      spend: sumNullable((jointSpend.get(bucket) ?? []).map((r) => r.spend)),
+    }
     return {
       bucket,
       spend: cur.mixed ? null : spend,
@@ -422,7 +467,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
     pacing: accounts.length || shopId ? pacing(paceMonth, through, budget, mtdTotals.spend, mtdTotals.revenue, merGoal) : null,
     freshness: [
       { source: 'platform', through: platformFresh },
-      ...(shopId ? [{ source: 'triple_whale' as const, through: twFresh }] : []),
+      ...(shopId ? [twFreshness(twFresh, tw.state.failed)] : []),
     ],
     sources: { attribution: cfg.attributionSource, shopTotals: cfg.shopTotalsSource },
   }
@@ -476,12 +521,16 @@ export async function getChannelTab(
   if (view.campaignId) drill.campaignId = view.campaignId
   if (view.adSetId) drill.adSetId = view.adSetId
 
-  const [platformFresh, twFresh, platformFirst, twFirst] = await Promise.all([
+  const tw = twReader(client.slug)
+  const [platformFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
     martFreshThrough('mart_paid_channel_daily'),
-    readsTw ? martFreshThrough('mart_shop_daily') : Promise.resolve(null),
+    readsTw ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
-    readsTw && shopId ? readFirstDate('mart_shop_daily', [shopId]) : Promise.resolve(null),
+    readsTw && shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
   ])
+  const twDown = twFreshRead?.ok === false || twFirstRead?.ok === false
+  const twFresh = twFreshRead?.ok ? twFreshRead.value : null
+  const twFirst = twFirstRead?.ok ? twFirstRead.value : null
   const pSpans = alignToFresh(ranges, platformFresh)
   const tSpans = alignToFresh(ranges, twFresh)
   const oSpans = twOutcomes ? tSpans : pSpans
@@ -492,16 +541,23 @@ export async function getChannelTab(
 
   const blocks = (key: SpanKey) => {
     const platform = spanBlock(pSpans[key], platformFirst, key)
-    const outcomes = !twOutcomes ? platform : shopId ? spanBlock(tSpans[key], twFirst, key) : REASON.noShop
+    const outcomes = !twOutcomes ? platform
+      : !shopId ? REASON.noShop
+        : twDown ? REASON.twUnavailable
+          : spanBlock(tSpans[key], twFirst, key)
     return { platform, outcomes }
   }
 
   const loadSpan = async (key: SpanKey): Promise<ChannelSpan> => {
     const b = blocks(key)
-    const [delivery, outcomes] = await Promise.all([
+    const [delivery, outcomesRead] = await Promise.all([
       b.platform ? null : readDeliveryDaily(accounts, pSpans[key]),
-      b.outcomes ? null : readOutcomesDaily(outcomeSource, keys, oSpans[key]),
+      b.outcomes ? null
+        : twOutcomes ? tw.read('readOutcomesDaily(triple_whale)', () => readOutcomesDaily(outcomeSource, keys, oSpans[key]))
+          : readOutcomesDaily(outcomeSource, keys, oSpans[key]).then((value) => ({ ok: true as const, value })),
     ])
+    const outcomes = outcomesRead?.ok ? outcomesRead.value : null
+    if (outcomesRead?.ok === false) b.outcomes = REASON.twUnavailable
     const d = (delivery ?? []).filter((r) => r.channel === channel)
     const o = (outcomes ?? []).filter((r) => r.channel === channel)
     const noOutcomes = twOutcomes ? REASON.noTwData : REASON.noPlatformData
@@ -524,13 +580,15 @@ export async function getChannelTab(
   const loadBreakdown = async (): Promise<{ delivery: DeliveryRow[]; outcomes: OutcomeRow[] | null; geo: GeoRow[] }> => {
     if (current.platform) return { delivery: [], outcomes: null, geo: [] }
     if (level === 'market') return { delivery: [], outcomes: null, geo: await readGeo(accounts, channel, pSpans.current) }
+    // Rows joining Triple Whale outcomes read both sides over the joint span, so their ratios agree with the tiles.
+    const span = tableOutcomes === 'triple_whale' ? jSpans.current : pSpans.current
     const [delivery, outcomes] = await Promise.all([
-      readDeliveryBreakdown(accounts, channel, pSpans.current, level, drill),
+      readDeliveryBreakdown(accounts, channel, span, level, drill),
       tableOutcomes === 'triple_whale' && !current.outcomes
-        ? readOutcomesBreakdown('triple_whale', keys, channel, tSpans.current, level, drill)
-        : Promise.resolve(null),
+        ? tw.read('readOutcomesBreakdown(triple_whale)', () => readOutcomesBreakdown('triple_whale', keys, channel, span, level, drill))
+        : null,
     ])
-    return { delivery, outcomes, geo: [] }
+    return { delivery, outcomes: outcomes?.ok ? outcomes.value : null, geo: [] }
   }
 
   const [[cur, prev, yoy], table] = await Promise.all([Promise.all(SPANS.map(loadSpan)), loadBreakdown()])
@@ -557,8 +615,18 @@ export async function getChannelTab(
   }
   const curAt = bucketed(cur, 0)
   const prevAt = bucketed(prev, offset)
-  const trend = buckets(ranges.current.start, trendEnd(ranges, readsTw ? [pSpans, tSpans] : [pSpans]), grain)
-    .map((bucket) => ({ bucket, current: curAt(bucket), previous: prevAt(bucket) }))
+  const lastDay = trendEnd(ranges, readsTw ? [pSpans, tSpans] : [pSpans])
+  const trendBuckets = buckets(ranges.current.start, lastDay, grain)
+  // With Triple Whale outcomes, a bucket holding any day past the joint fresh-through date keeps its spend but shows
+  // no outcomes, so no ratio read from it divides spend and outcomes over different days.
+  const pastJoint = (i: number) =>
+    twOutcomes && (i + 1 < trendBuckets.length ? addDays(trendBuckets[i + 1], -1) : lastDay) > jSpans.current.end
+  const noOutcomes = (p: Parts): Parts => joinParts(p, EMPTY_PARTS)
+  const trend = trendBuckets.map((bucket, i) => {
+    const current = curAt(bucket)
+    const previous = prevAt(bucket)
+    return pastJoint(i) ? { bucket, current: noOutcomes(current), previous: noOutcomes(previous) } : { bucket, current, previous }
+  })
 
   const tabSpend = cur.parts.spend
   let rows: BreakdownRow[]
@@ -599,7 +667,7 @@ export async function getChannelTab(
     breakdown: { level, outcomes: tableOutcomes, rows, unattributed },
     freshness: [
       { source: 'platform', through: platformFresh },
-      ...(readsTw ? [{ source: 'triple_whale' as const, through: twFresh }] : []),
+      ...(readsTw ? [twFreshness(twFresh, tw.state.failed)] : []),
     ],
   }
 }
