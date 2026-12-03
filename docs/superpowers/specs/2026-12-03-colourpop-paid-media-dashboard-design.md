@@ -64,7 +64,7 @@ figures quoted while planning are in private notes outside it.
 | D11 | **Goals live in Neon,** in a new `paid_media_goals` table (section 6), entered by hand in the pilot. | My call: goals are config, like the rest of the client row |
 | D12 | **Where Triple Whale has no outcome at the grain shown, show platform-reported outcomes, labelled.** This covers the market (country) breakdown, which Triple Whale does not split by, and any channel Triple Whale does not attribute (AppLovin is the likely one). The column header and the definitions drawer say "platform-reported" for those cells. This is different from 10.1: there, Triple Whale's main numbers are missing altogether, and the build stops. | My call (builder check): "—" would leave the market view and maybe a whole tab without outcomes |
 | D13 | **The comparison and granularity changes apply only to the new pages.** The existing `compareRange` URL parameter keeps its meaning for every other section and for PDF export. The new pages work out the previous-year range themselves from `dateRange` and show it beside whatever `compareRange` gives. | My call (builder check): about a dozen sections and PDF export read `compareRange`, and section 9 promises they stay unchanged |
-| D14 | **One currency.** The pilot assumes ColourPop's ad accounts and Triple Whale shop all report in the same currency. Phase 1 checks this first. If they don't, the build stops and the conversion rule comes back to Paul. | My call (builder check) |
+| D14 | **One currency.** The pilot assumes ColourPop's ad accounts and Triple Whale shop all report in the same currency. Phase 1 checks this first. If they don't, the build stops and the conversion rule comes back to Paul. Checked 2026-12-03: Meta and Google Ads are both USD; Triple Whale is still to check. Their time zones differ (Meta Los Angeles, Google Ads Chicago), so each platform's "day" is its own account's day; cross-channel daily totals are summed as reported, and the definitions drawer says so. | My call (builder check) |
 | D15 | **History: API backfill first; frozen Supermetrics history only as a fallback for Snapchat and AppLovin.** Every new connector backfills as far as its API allows. Where Snapchat's or AppLovin's API stops short of 13 months, the gap before the connector's first day is filled from the Supermetrics rows already landed in `raw` (`SCM_*`, `AXON_APPLOVIN_TABLE`), stitched per (source, account) at a switch date like the offboarding's `connector_switch` (`dbt` var block or seed). Those rows are history only: nothing new comes from Supermetrics, and each stitched source gets an overlap parity check before it is shown. Meta and Google use their own API backfill and no Supermetrics history (the Supermetrics Meta raw mixes two attribution settings, `docs/notes/2026-10-27-hub-settings-meta.md` in `data-warehouse`). | Paul, 2026-12-03 |
 | D16 | **Total paid spend includes channels the pilot doesn't pull.** On the Executive Summary only, blended spend, MER, blended ROAS and blended CPA add Triple Whale's spend mirror for every channel without its own connector (Rokt and any others), so the blended totals match ColourPop's decks. That spend is labelled "via Triple Whale" in the channel table and the definitions drawer. Channel tabs and pilot-channel rows keep platform spend (D7). | Paul, 2026-12-03 |
 
@@ -111,7 +111,7 @@ repo or the database; only account ids go in the `clients` row.
 | Platform | API and auth | What ColourPop needs |
 |---|---|---|
 | Meta | Marketing API (Graph Insights); Bearer token of a system user in the Avenue Z business portfolio (`META_ACCESS_TOKEN`) | Ad account shared into the Avenue Z portfolio and assigned to the system user with `ads_read` |
-| Google Ads | Google Ads REST API (GAQL `searchStream`); a Google service account plus our developer token (`GOOGLE_ADS_SERVICE_ACCOUNT`, `GOOGLE_ADS_DEVELOPER_TOKEN`) | Account under the Avenue Z manager account, or the service account added as a user |
+| Google Ads | Google Ads REST API (GAQL `searchStream`); a Google service account plus our developer token (`GOOGLE_ADS_SERVICE_ACCOUNT`, `GOOGLE_ADS_DEVELOPER_TOKEN`) | The service account added as a Read only user on ColourPop's account (done 2026-12-03; see below) |
 | Triple Whale | API v2 (`api.triplewhale.com/api/v2`), `x-api-key` per shop | API key and shop id; a paid plan that includes API access |
 | Snapchat | Marketing API, OAuth2: an app registered in Snap Business Manager, approved once by someone with access to the ad account; we keep the refresh token | App created; one-time approval on ColourPop's ad account |
 | AppLovin (AXON) | Reporting API with a report key as a query parameter (intelligence's Kind Patches pull is a reference, `lib/sources/hourly-paid-media.ts`) | ColourPop's AXON report key |
@@ -119,6 +119,37 @@ repo or the database; only account ids go in the `clients` row.
 
 The Snapchat app and the Triple Whale key are the only items with lead time; the rest are account-sharing steps for
 whoever holds admin on each platform.
+
+**Checked 2026-12-03:** the Meta connector's token (`reporting-connector`) and the Google Ads connector's service account
+(`googleads-connector@…`) both read ColourPop's account. The Google Ads connector sends no manager-account
+(`login-customer-id`) header, so its service account must be a user on each client account directly, as it is on
+Renaissance's and now ColourPop's. Granting it once on the Avenue Z manager account and sending that header would remove
+the per-client grant: a small connector change, worth doing before the second Google Ads client after ColourPop.
+
+**Shared logins.** Snapchat, TikTok and Triple Whale grant access to a user. The user that authorizes our app or holds
+our key should be a shared Avenue Z account (as `google@avenuez.com` is for Google), not a person's, so one person
+leaving does not stop every client's data at once.
+
+### 5.2 One public Shopify app (started in phase 0, alongside the pilot)
+
+Today the dashboard uses one Shopify app per client: custom distribution, which installs on a single store, with its id,
+secret and token in per-client env vars (`SHOPIFY_KIND_PATCHES_CLIENT_ID`, `_CLIENT_SECRET`,
+`SHOPIFY_ADMIN_TOKEN_KIND_PATCHES`; routes `app/api/shopify/install` and `callback`). That does not scale: every client
+needs a new app and a redeploy.
+
+The replacement is one app with **public distribution, unlisted**: reviewed by Shopify once, not listed in the App
+Store, installed by each store owner from a link we send. Shopify's review takes days to weeks, so it starts now and
+runs alongside the pilot; ColourPop does not need it (its shop numbers come from Triple Whale), so it never blocks the
+pilot.
+
+- **One client id and secret** for every client. The OAuth install returns an offline token per store, stored per client
+  (encrypted in Neon or in Secret Manager), never as a per-client env var. The warehouse's Shopify connector reads it.
+- **Review requirements** (Shopify's rules for public apps): the three mandatory privacy webhooks (`customers/data_request`,
+  `customers/redact`, `shop/redact`); a privacy policy URL and a basic listing; a protected customer data request if any
+  scope reads customer details, so the app asks for the fewest scopes the reports need (aggregate sales, orders, new
+  and returning customers); and an install flow a reviewer can run on a test store.
+- **Migration:** existing clients (Kind Patches) install the new app, and their old custom app is removed once the new
+  token is proven.
 
 ## 6. Data model
 
@@ -261,9 +292,9 @@ reason, as the offboarding connectors did.
 
 | Phase | When | What |
 |---|---|---|
-| 0 | Now, alongside the offboarding | Send the access requests in section 5 (Snapchat app, AppLovin key, Triple Whale key, Google manager-account check, Meta account to the system user). Add ColourPop's Meta and Google account ids to its `clients` row. No code on the offboarding's critical path. |
-| 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the four marts; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). |
-| 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short; Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. |
+| 0 | Now, alongside the offboarding | Send the access requests in section 5 (Snapchat app, AppLovin key, Triple Whale key, Google manager-account check, Meta account to the system user). Add ColourPop's Meta and Google account ids to its `clients` row. Create the public, unlisted Shopify app in the Partner Dashboard and decide its scopes (5.2). No code on the offboarding's critical path. |
+| 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the four marts; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). In parallel, not gating the pilot: the Shopify app's install flow, privacy webhooks and per-store token storage, then submit it for Shopify review (5.2). |
+| 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short; Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. Once Shopify approves the app: move Kind Patches to it and retire its custom app (5.2). |
 | 3 | When ColourPop restarts TikTok, or the next pilot needs it | TikTok connector; goals admin UI; LLM insight drafts via Glean; portal release behind the AI review layer. Then LinkedIn ecommerce, TikTok Shop and Blitz with their own pilot clients. |
 
 ## 12. Open items
