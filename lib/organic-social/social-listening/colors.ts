@@ -45,3 +45,9 @@ export function brandThemeColor(color: string): string {
   const tone = themeTone(color)
   return tone ? SENTIMENT_COLORS[tone] : color
 }
+
+/** The industry keyword cloud's colour when the export's colours are not sentiment colours: the kit's text colour
+ *  (`--fg` in design/kit.module.css), the same for every theme. Those colours are Talkwalker's palette handed out by
+ *  rank (the #1 theme is always #F7D794, #2 #F3A683, and so on; the last seven are random each export), so they mean
+ *  nothing about the theme and change with every upload (Savannah's walkthrough, 2026-12-02, second pass). */
+export const CLOUD_PLAIN_COLOR = '#FFFFFF'

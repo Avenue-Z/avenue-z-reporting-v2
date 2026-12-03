@@ -14,12 +14,56 @@ export type SocialListeningSetting = {
   industryTopic: string | null
   /** The percent Talkwalker samples the industry topic at (1 to 100), shown as "<n>% sample"; null for no label. */
   industrySample: number | null
+  /** The Paid Ads Sentiment pill's comment sheet, or null: no Paid pill (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 3.1). */
+  paid: PaidSheetSetting | null
+}
+
+/** dash_social_config.socialListening.paidSheet, parsed. `definitions` picks the sentiment definitions set; 'senior-care'
+ *  (the content owner's prompt, stage 2) is the only one, and another field needs its own set added by a reviewed PR. */
+export type PaidSheetSetting = { sheetId: string; brandName: string; definitions: 'senior-care'; timeZone: string; layout: PaidLayout }
+
+/** How the comment sheet is laid out (spec D23): `engagement`, the automation's export (the default); `monthly-list`, a
+ *  hand-kept list, one tab per month with the comments in column A under a COMMENT row. */
+export type PaidLayout = 'engagement' | 'monthly-list'
+const PAID_LAYOUTS = new Set<PaidLayout>(['engagement', 'monthly-list'])
+
+// The same rule as SHEET_ID in lib/organic-social/ytd-sheet.ts, copied: that module imports google-auth-library and this
+// one runs in the browser too.
+const PAID_SHEET_ID = /^[A-Za-z0-9_-]{20,100}$/
+const PAID_KEYS = new Set(['sheetId', 'brandName', 'definitions', 'timeZone', 'layout'])
+const PAID_DEFINITIONS = new Set(['senior-care'])
+const DEFAULT_TIME_ZONE = 'America/New_York'
+
+function validZone(zone: string): boolean {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return true } catch { return false }
+}
+
+/** The paidSheet object, or why not. A reason names the key, never the value. */
+export function parsePaidSheet(raw: unknown): { ok: true; value: PaidSheetSetting } | { ok: false; reason: string } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, reason: 'paidSheet is not an object' }
+  const o = raw as Record<string, unknown>
+  const unknown = Object.keys(o).filter((k) => !PAID_KEYS.has(k))
+  if (unknown.length) return { ok: false, reason: `paidSheet has an unknown key (allowed: ${[...PAID_KEYS].join(', ')})` }
+  if (typeof o.sheetId !== 'string' || !PAID_SHEET_ID.test(o.sheetId)) return { ok: false, reason: 'paidSheet.sheetId is not a sheet id' }
+  const brandName = typeof o.brandName === 'string' ? o.brandName.trim() : ''
+  if (!brandName) return { ok: false, reason: 'paidSheet.brandName is not a non-empty string' }
+  if (typeof o.definitions !== 'string' || !PAID_DEFINITIONS.has(o.definitions)) return { ok: false, reason: 'paidSheet.definitions is not a known set (senior-care)' }
+  let timeZone = DEFAULT_TIME_ZONE
+  if ('timeZone' in o) {
+    if (typeof o.timeZone !== 'string' || !validZone(o.timeZone)) return { ok: false, reason: 'paidSheet.timeZone is not a time zone' }
+    timeZone = o.timeZone
+  }
+  let layout: PaidLayout = 'engagement'
+  if ('layout' in o) {
+    if (typeof o.layout !== 'string' || !PAID_LAYOUTS.has(o.layout as PaidLayout)) return { ok: false, reason: 'paidSheet.layout is not a known layout (engagement, monthly-list)' }
+    layout = o.layout as PaidLayout
+  }
+  return { ok: true, value: { sheetId: o.sheetId, brandName, definitions: 'senior-care', timeZone, layout } }
 }
 
 export type SocialListeningSettingParse = { kind: 'off' } | { kind: 'ok'; setting: SocialListeningSetting } | { kind: 'malformed'; reason: string }
 
-// paidSheet is reserved for Phase 2 (paid sentiment, spec section 12) and stays unknown until that build adds it.
-const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample'])
+const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample', 'paidSheet'])
 const topic = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 
 /**
@@ -48,7 +92,13 @@ export function parseSocialListeningSetting(raw: unknown): SocialListeningSettin
     if (industryTopic === null) return { kind: 'malformed', reason: 'industrySample is set without industryTopic' }
     industrySample = n
   }
-  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample } }
+  let paid: PaidSheetSetting | null = null
+  if ('paidSheet' in o) {
+    const p = parsePaidSheet(o.paidSheet)
+    if (!p.ok) return { kind: 'malformed', reason: p.reason }
+    paid = p.value
+  }
+  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample, paid } }
 }
 
 /** What the tab rule reads. A full client row fits, and so does a trimmed record that carries only the server-computed boolean. */

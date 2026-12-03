@@ -6,6 +6,9 @@
 /** Which Talkwalker topic an export or a section belongs to. */
 export type SlTopic = 'brand' | 'industry'
 
+/** The open pill: a Talkwalker topic, or the Paid Ads Sentiment pill (spec 2026-12-02-paid-ads-sentiment-design.md, 12). */
+export type SlPill = SlTopic | 'paid'
+
 /** A month key, `YYYY-MM`. */
 export type SlMonth = string
 
