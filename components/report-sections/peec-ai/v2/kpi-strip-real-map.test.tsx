@@ -4,7 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
 import { PEEC_TEMPLATE } from '../template'
 
-// No mock of V2_PART_SECTIONS: the real map, where kpi-cards@2 is the only entry.
+// No mock of V2_PART_SECTIONS: the real map (kpi-cards@2 and cited-sources@1).
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/dashboard/renaissance/reports',

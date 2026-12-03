@@ -24,6 +24,7 @@ export default defineConfig({
       'lib/peec/scatter-window.test.ts',
       'lib/peec/overview-compare.test.ts',
       'lib/peec/url-citations.test.ts',
+      'lib/peec/cited-urls.test.ts',
       'lib/peec/owned-hosts.test.ts',
       'lib/peec/coverage-projection.test.ts',
       'lib/peec/prompt-gaps.test.ts',
@@ -99,6 +100,7 @@ export default defineConfig({
       'e2e/export/pair.test.ts',
       'components/layout/sticky-report-header.test.tsx',
       'components/report-sections/**/*.test.{ts,tsx}',
+      'lib/aeo/cited-urls.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
       // The Paid Ads Sentiment OpenAI client (spec 2026-12-02-paid-ads-sentiment-design.md, 7.6).
       'lib/openai/**/*.test.ts',
