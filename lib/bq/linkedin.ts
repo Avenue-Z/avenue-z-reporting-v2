@@ -6,7 +6,6 @@ import { toSmRows } from './googleads'
 
 const CAMPAIGN = 'mart_linkedin_campaign_performance'
 const CREATIVE = 'mart_linkedin_creative_performance'
-export const LI_FRESHNESS_TABLE = CAMPAIGN
 
 /** Declared GAPs (parity spec): never served from the marts. */
 export const LI_LIVE_ONLY: ReadonlySet<string> = new Set(['approximateUniqueImpressions', 'memberRegion'])
@@ -75,16 +74,21 @@ async function readOneImpl(accountId: string, q: LiQuery, startDate: string, end
   const rows = await bqRows(buildLiSql(q, maxRows ?? undefined), { account: accountId, start: startDate, end: endDate })
   return toSmRows(rows, q.fields.map(outKey))
 }
+// Not health-critical: linkedinQuery catches a failed read and serves it live, so the page is not down (the
+// bq_fallback log still records it). Google Ads and Meta have no fallback, so theirs stay critical.
 const readOne = cached('bigquery', 'readLinkedInMarts', readOneImpl, {
   ttlSeconds: 3600,
   version: 'v1',
+  healthCritical: false,
   extractTags: ([accountId, , startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
 })
 
 /** Rows keyed exactly as linkedinQuery's Supermetrics rows. Throws BqUnavailable when the marts cannot answer exactly. */
 export async function readLinkedInMarts(accountId: string, fields: string[], startDate: string, endDate: string, maxRows?: number): Promise<Record<string, string>[]> {
   const plan = planLiQueries(fields)
-  await assertCovers(LI_FRESHNESS_TABLE, endDate)
+  // Each mart the read touches, for this account: the connector writes the campaign and creative tables separately.
+  // Not health-critical: linkedinQuery serves a miss live, so the page is not down.
+  await Promise.all(plan.map((q) => assertCovers(q.table, accountId, endDate, { healthCritical: false })))
   const results = await Promise.all(plan.map((q) => readOne(accountId, q, startDate, endDate, maxRows ?? null)))
   if (results.length === 1) return results[0]
   return [Object.assign({}, ...results.map((r) => r[0] ?? {}))]

@@ -5,9 +5,12 @@ import { assertCovers } from './freshness'
 import { ISO_DATE, toSmRows } from './googleads'
 
 const CREATIVE = 'mart_fbads_creative_performance'
-/** Serves the totals, creative rows and daily trend. metaWindow also checks the geo mart: another connector job. */
+/** Serves the totals, creative rows and daily trend. The geo mart is another connector job. */
 export const META_FRESHNESS_TABLE = CREATIVE
 export const META_GEO_TABLE = 'mart_fbads_geo_performance'
+/** Every mart the Meta page reads; the Paid Media Overview reads the creative mart only (META_OVERVIEW_TABLES). */
+export const META_PAGE_TABLES: readonly string[] = [CREATIVE, META_GEO_TABLE]
+export const META_OVERVIEW_TABLES: readonly string[] = [CREATIVE]
 const REACH = 'mart_fbads_reach_by_range'
 const AD_REACH = 'mart_fbads_ad_reach_by_range'
 
@@ -144,6 +147,6 @@ export async function readMetaMarts(accountId: string, fields: string[], startDa
   if (startDate < from) {
     throw new BqUnavailable('unsupported', `range starts ${startDate}, before Meta account ${account}'s history floor ${from}`)
   }
-  await assertCovers(table, endDate)
+  await assertCovers(table, account, endDate)
   return readCached(account, fields, startDate, endDate, maxRows ?? null)
 }
