@@ -1,5 +1,6 @@
 import { test, expect } from 'vitest'
 import { parseAeoCompare, fetchCompareMode, parseShowDeltas, compareSuffix } from './compare'
+import { deriveCompareRange } from '@/lib/ga4/client'
 
 test.each([
   [undefined, 'previous_period'], [null, 'previous_period'], ['', 'previous_period'],
@@ -22,8 +23,7 @@ test('compareSuffix', () => {
   expect(compareSuffix('none')).toBe('')
 })
 
-test('Content Impact treats compareRange none like a missing param', async () => {
-  const { deriveCompareRange } = await import('@/lib/ga4/client')
+test('Content Impact treats compareRange none like a missing param', () => {
   // No compare window is derived for 'none', exactly as for a missing param.
   expect(deriveCompareRange('last_30_days', 'none')).toBeNull()
   expect(deriveCompareRange('last_30_days', undefined)).toBeNull()
