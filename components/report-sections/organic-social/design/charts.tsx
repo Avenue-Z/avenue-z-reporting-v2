@@ -647,7 +647,7 @@ export function DailyStack({ rows }: { rows: ({ day: string } & Record<K, number
   const pk = tot.indexOf(Math.max(...tot)), px = L + slot * pk + slot / 2
   const peak = `${fmt(tot[pk])} on ${dayLabel(rows[pk].day)}`
   // As LineChart's: the peak label stays right of the plot's start, clear of the scale labels (Paul, #633).
-  g.push(<text key="pk" className={s.tFg} x={fitX(px, textWidth(peak, 12), 'end', W, L + 2)}y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{peak}</text>)
+  g.push(<text key="pk" className={s.tFg} x={fitX(px, textWidth(peak, 12), 'end', W, L + 2)} y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{peak}</text>)
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Results per day by sentiment">{g}</svg>
 }
 
