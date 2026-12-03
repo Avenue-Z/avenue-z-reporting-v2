@@ -1,0 +1,265 @@
+# Paid Media Dashboard: ColourPop pilot
+
+Status: draft for review, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-media-spec` (base `dev`).
+
+The paid team builds its weekly and monthly paid media reports by hand: decks with an executive summary, a slide per
+channel, and a separate creative review. This spec replaces that work with Paid Media tabs in this app, built first for
+one client, ColourPop, and shown first to the Avenue Z team only. The full product brief covers nine tabs; this spec
+builds the ones ColourPop uses and sets the shape the others will follow.
+
+No client figure, account id, API key or deck number is in this repo. Account ids live in the Neon `clients` row;
+figures quoted while planning are in private notes outside it.
+
+## 1. Why
+
+- **Replace manual reporting.** One place that shows what changed, why, what drove it and what to do next, instead of a
+  deck rebuilt by hand each week.
+- **Comparable channels.** Every channel tab has the same structure, so a CPA on Snapchat can be read against a CPA on
+  Meta without translation.
+- **No Supermetrics.** The licence ends 2027-01-20. Every number here comes from Avenue Z's own connectors through
+  BigQuery, the path the Supermetrics offboarding already set up
+  (`dashboard-supermetrics-offboard/docs/2026-10-26-supermetrics-offboarding-roadmap.md`, outside this repo).
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals (pilot):**
+- ColourPop's paid team can run its weekly review from the app instead of a deck: Executive Summary, Meta, Google Ads,
+  Snapchat, AppLovin, TikTok and Creative Analysis.
+- Revenue, purchases and new-customer numbers match what ColourPop already sees in its decks: Triple Whale, Triple
+  Attribution.
+- Each number says where it comes from (platform-reported or Triple Whale) and what window it uses.
+- Previous-period and year-over-year comparisons on every KPI, where history allows.
+- Adding the next client is a config row plus any connectors that client needs, not new page code.
+
+**Non-goals (pilot):**
+- LinkedIn, TikTok Shop and Blitz tabs. ColourPop runs none of them. They are the next pilots' work (a TikTok Shop
+  client such as Eskiin, a Blitz client), and the data model below leaves room for them.
+- Rokt Ads. ColourPop runs it, but it is small and outside the product brief.
+- Client portal access. The pilot is internal only (D4). The portal comes in a later phase, with the AI review layer.
+- LLM-written insights. Insights in the pilot are computed by rules in code plus staff commentary (D9).
+- An admin UI for goals. Goals are entered through Drizzle Studio in the pilot.
+
+**Anti-goals (a failure even if it works):**
+- A headline ROAS that silently differs from the Triple Whale number ColourPop is used to.
+- A blank tile or a stale number with no notice.
+- Any call to Supermetrics, or any new vendor API call at page load. (Reading Supermetrics rows already landed in
+  `raw` as frozen history is allowed, under D15.)
+- A ColourPop-only shortcut that has to be rewritten for the second client.
+- Holding up the Supermetrics offboarding. Its Dec 18 gate comes first (section 11).
+
+## 3. Decisions
+
+| # | Decision | Source |
+|---|---|---|
+| D1 | **Build in this app** (`avenue-z-reporting-v2`), not in `avenue-z-intelligence`. This app has the multi-client shell, roles, the Paid Media report with Meta and Paid Search sub-tabs, the BigQuery read path (`lib/bq/`), PDF export and staff commentary. Intelligence keeps about 30 days of history (no YoY), is wired per client in code, and is a separate product. Its metric maths (`lib/analytics/query.ts`, `metrics.ts`) and CSV export (`lib/server/export.ts`) are worth copying as reference. | Paul, 2026-12-02 |
+| D2 | **No Supermetrics.** Platform APIs → Cloud Run connectors in `data-warehouse` → BigQuery `raw` → dbt `staging`/`core`/`marts` → this app's `lib/bq`. The same pattern as the Google Ads, Meta and LinkedIn connectors built for the offboarding. | Paul, 2026-12-02 |
+| D3 | **Pilot client: ColourPop.** | Paul, 2026-12-02 |
+| D4 | **Internal first.** The new tabs are for the Avenue Z team at `/dashboard/colourpop/...`. ColourPop gets no portal users for this in the pilot. If ColourPop already has portal users, the new sub-tabs are hidden from the portal (section 7.5). | Paul, 2026-12-03 |
+| D5 | **Tabs:** Executive Summary, Meta, Google Ads, Snapchat, AppLovin, TikTok, Creative Analysis. Google Ads is not in the product brief but is ColourPop's top source of new customers, and its connector already exists. TikTok is built but mostly empty: ColourPop paused TikTok in H2 2026 and plans to restart it in 2027. | ColourPop 2026 lookback deck; Paul, 2026-12-02 |
+| D6 | **Outcome numbers come from Triple Whale; delivery numbers come from the platforms.** Revenue, purchases, new-customer revenue and purchases, ROAS and CPA use Triple Whale's Triple Attribution, which is what ColourPop's own reporting uses ("TW ROAS", "TW NC ROAS"). Spend, impressions, clicks, CTR, CPC, CPM, landing page views, add to cart, checkouts and video metrics come from each platform's own connector. Platform-reported purchases and revenue are kept and shown as a labelled secondary figure. | ColourPop decks; Paul, 2026-12-02 |
+| D7 | **Spend comes from the platforms, not Triple Whale.** Platform spend is the billed number. Triple Whale's spend mirror is used for the parity check in 10.2 and, on the Executive Summary, for channels the pilot doesn't pull (D16). | My call: one source per number, and the platform is the system of record for spend |
+| D8 | **Comparisons:** every KPI card shows the previous period and the same period a year earlier, side by side. Where a source has less than 13 months of history, the YoY figure shows "—" with a tooltip saying why. | Product brief |
+| D9 | **Insights in the pilot are rules plus people.** Code computes "what changed" (largest movers), "needs attention" (goal misses, fatigue flags) and a fixed recommended action per rule (section 8). Staff add free-text notes in the existing commentary box (`lib/commentary/`). No LLM in the pilot. When LLM drafts come later they go through Glean (the repo rule, `docs/official-feedback/handoff.md:105`) and, before any client sees them, the AI review layer. | My call: internal pilot, and rules are checkable before an LLM is |
+| D10 | **The Paid Media report gets an ecommerce variant.** The existing Paid Media overview is lead-gen oriented (spend and clicks across Paid Search, Meta, LinkedIn). For a client marked ecommerce, the overview becomes the Executive Summary in section 7.1. The sub-tabs grow to the channel list in D5 plus Creative Analysis. | My call, see Approaches |
+| D11 | **Goals live in Neon,** in a new `paid_media_goals` table (section 6), entered by hand in the pilot. | My call: goals are config, like the rest of the client row |
+| D12 | **Where Triple Whale has no outcome at the grain shown, show platform-reported outcomes, labelled.** This covers the market (country) breakdown, which Triple Whale does not split by, and any channel Triple Whale does not attribute (AppLovin is the likely one). The column header and the definitions drawer say "platform-reported" for those cells. This is different from 10.1: there, Triple Whale's main numbers are missing altogether, and the build stops. | My call (builder check): "—" would leave the market view and maybe a whole tab without outcomes |
+| D13 | **The comparison and granularity changes apply only to the new pages.** The existing `compareRange` URL parameter keeps its meaning for every other section and for PDF export. The new pages work out the previous-year range themselves from `dateRange` and show it beside whatever `compareRange` gives. | My call (builder check): about a dozen sections and PDF export read `compareRange`, and section 9 promises they stay unchanged |
+| D14 | **One currency.** The pilot assumes ColourPop's ad accounts and Triple Whale shop all report in the same currency. Phase 1 checks this first. If they don't, the build stops and the conversion rule comes back to Paul. | My call (builder check) |
+| D15 | **History: API backfill first; frozen Supermetrics history only as a fallback for Snapchat and AppLovin.** Every new connector backfills as far as its API allows. Where Snapchat's or AppLovin's API stops short of 13 months, the gap before the connector's first day is filled from the Supermetrics rows already landed in `raw` (`SCM_*`, `AXON_APPLOVIN_TABLE`), stitched per (source, account) at a switch date like the offboarding's `connector_switch` (`dbt` var block or seed). Those rows are history only: nothing new comes from Supermetrics, and each stitched source gets an overlap parity check before it is shown. Meta and Google use their own API backfill and no Supermetrics history (the Supermetrics Meta raw mixes two attribution settings, `docs/notes/2026-10-27-hub-settings-meta.md` in `data-warehouse`). | Paul, 2026-12-03 |
+| D16 | **Total paid spend includes channels the pilot doesn't pull.** On the Executive Summary only, blended spend, MER, blended ROAS and blended CPA add Triple Whale's spend mirror for every channel without its own connector (Rokt and any others), so the blended totals match ColourPop's decks. That spend is labelled "via Triple Whale" in the channel table and the definitions drawer. Channel tabs and pilot-channel rows keep platform spend (D7). | Paul, 2026-12-03 |
+
+## 4. Approaches
+
+**A. Extend the Paid Media report (chosen).** Add the ecommerce Executive Summary, the new channel sub-tabs and
+Creative Analysis to the existing `paid-media` report. One shared channel-tab component reads one cross-channel mart, so
+every channel looks the same and a new channel is a mart row plus a sub-tab name. This reuses the routing
+(`app/dashboard/[clientSlug]/reports/page.tsx`, `PAID_MEDIA_SUBSECTION_NAMES`), the date and compare picker, the KPI
+cards, the data tables, the data-delayed notice and PDF export.
+
+**B. Build it on the configurable dashboard.** Flexible, but it has no tabs, bar and line blocks take one dimension,
+its main data adapter is the Supermetrics one the offboarding removes, and it has open bugs (the compare series joins by
+position, not date; `CLAUDE.md`, "Known Follow-ups"). The brief asks for a fixed, comparable structure, which is what
+report sections give.
+
+**C. Build it in `avenue-z-intelligence` or a new app.** Rejected in D1.
+
+Paul chose the app (D1); the choice of A over B is mine, for the reasons above.
+
+## 5. Data sources and connector work
+
+All connectors live in `data-warehouse`, follow the `connectors/_shared` pattern (writer, retry, freshness, accounts
+from the Neon `clients` table), and each gets a data contract (`contract.yaml`) and freshness monitoring, as the
+offboarding connectors did.
+
+| Source | Today | Pilot work | Access needed |
+|---|---|---|---|
+| Meta | Our connector is live (`connectors/meta`): campaign, ad, ad daily, conversion (by action type), geo, age/gender, video, reach by range. Ad-level rows keep link clicks, landing page views and post engagement only. | Add ColourPop's ad account to its `meta_config`. At ad level, add purchases, purchase value, add to cart and initiate checkout counts. Add a creative pull (`/adcreatives`: creative id, format, thumbnail URL, video id). Make sure the video table has 3-second views, ThruPlays and p25–p100 at ad level for hook and hold rate. | ColourPop's ad account assigned to the system user, `ads_read` |
+| Google Ads | Our connector is live (`connectors/googleads`). | Add ColourPop's customer id to `paid_search_config`. Confirm Shopping and PMax campaigns land in the campaign mart; add product-level (`shopping_performance_view`) only if section 7 needs it (left to the builder). | Confirm ColourPop's account sits under the Avenue Z manager account |
+| Triple Whale | This app queries it at page load (`lib/triplewhale/`), reading platform-reported values (`channel_reported_conversion_value`) because the pixel revenue columns came back empty for some shops. | New connector: daily pull of Triple Attribution revenue, orders, new-customer revenue and orders by channel, campaign, ad set and ad, plus shop-level total sales, orders, new customers and sessions. **First task: check the pixel columns are populated for ColourPop's shop** (10.1). Reference: intelligence's Kind Patches Triple Whale pull, which reads new-customer orders (`lib/sources/kind-fetch.ts`, `tw-*.ts`). | ColourPop Triple Whale API key and shop id; confirm the paid plan includes API access |
+| Snapchat | Supermetrics Hub transfer into `raw.SCM_*` (staging to `mart_snapchat_campaign_performance`), frozen from Jan 20. | New connector: Snapchat Marketing API stats at campaign, ad squad and ad level, daily: spend, impressions, swipes, video views, conversions (purchases, add to cart, checkouts) and their value, plus creative media URLs. | Snapchat Marketing API app (OAuth) with access to ColourPop's ad account |
+| AppLovin (AXON) | Supermetrics history in `raw.AXON_APPLOVIN_TABLE` (to `mart_applovin_performance`); the Supermetrics AppLovin licence has lapsed, so nothing new lands. | New connector: AXON reporting API, daily by campaign, ad and creative: spend, impressions, clicks, installs/purchases and value as the API exposes them. | ColourPop's AXON report key |
+| TikTok Ads | Dead Supermetrics feed. | Phase 3, when ColourPop restarts TikTok (section 11). The tab shows the empty state until then. | TikTok Marketing API developer app |
+| Shopify | Not needed for the pilot: Triple Whale's shop-level numbers cover total sales and new customers. | None. | — |
+
+## 6. Data model
+
+New dbt marts in `marts`, all with `client_slug`, full history (no retention cap), partitioned by date:
+
+| Mart | Grain | Holds |
+|---|---|---|
+| `mart_paid_channel_daily` | date × channel × account × campaign × ad set × ad × country | Spend, impressions, clicks, link clicks, landing page views, add to cart, checkouts, platform purchases, platform revenue, currency. One schema for every channel; a column a platform lacks is NULL, never 0. |
+| `mart_tw_attribution_daily` | date × channel × campaign × ad set × ad | Triple Attribution revenue, purchases, new-customer revenue, new-customer purchases, plus the attribution model and window as columns. |
+| `mart_tw_shop_daily` | date | Total sales, orders, new customers, returning customers, sessions. Used for MER, AOV and blended numbers. |
+| `mart_tw_spend_daily` | date × channel | Triple Whale's spend mirror per channel. Used for the parity check (10.2) and for D16's channels without a connector. |
+| `mart_paid_creative` | creative (ad) | Channel, ad id, creative id, ad name, format (image, video, carousel), thumbnail URL, first-spend date, plus daily video metrics in a companion daily table: 3-second views, ThruPlays, p25–p100 completions. |
+
+The existing `mart_fbads_reach_by_range` / `mart_fbads_ad_reach_by_range` keep serving Meta reach and frequency. Reach is
+shown only for the preset ranges they hold; custom ranges show "—", as Meta and LinkedIn already do.
+
+**Joins.** Triple Whale rows join platform rows on (date, channel, campaign id, ad set id, ad id). The builder checks
+the ids Triple Whale reports match the platform ids for each channel; any channel where they don't is joined at
+campaign level only, and the creative table shows platform-reported outcomes for it, labelled.
+
+**Market and product.** Market is the platform's country breakdown. Product is not something ad platforms report: in
+the pilot it comes from a campaign naming convention or a small mapping table (`paid_media_product_map`: client,
+channel, campaign or ad set id, product). Which one is decided with the paid team (section 12).
+
+**Goals** (Neon, new table `paid_media_goals`): client slug, month, channel (NULL means all channels), metric (spend
+budget, ROAS, CPA, new-customer CPA, MER), target, and direction (higher or lower is better). Benchmarks use the same
+table with a `kind` column (`goal` or `benchmark`).
+
+## 7. Pages
+
+All pages share the report shell: client header, date range, compare, and the "Data as of" line from mart freshness.
+The new pages add a granularity toggle (day, week, month) for trend charts and show the previous period and previous
+year together (D8). Both changes stay inside the new pages; the shell itself is unchanged (D13).
+
+### 7.1 Executive Summary (Paid Media overview, ecommerce variant)
+
+- **KPI cards:** total paid spend (D16), revenue (Triple Whale), purchases, CPA, new-customer CPA, ROAS, new-customer ROAS,
+  MER (shop total sales ÷ total paid spend), AOV, new customers, and budget pacing. Each card shows the current value,
+  previous period and previous year, each with % change.
+- **Trends:** spend, revenue, purchases, ROAS and CPA over time, at the chosen granularity.
+- **Channel table:** one row per channel: spend, revenue, purchases, CPA, AOV, ROAS, share of spend, and a status
+  (on track, watch, off track against that channel's goals; "no goal" when none is set). A row links to the channel tab.
+- **Budget pacing:** month-to-date spend against the month's budget, a linear pace line, and the projected month-end.
+  Spend as a share of revenue sits beside it, against the MER guardrail in `paid_media_goals`.
+- **Insights:** the rules output (section 8) and the staff commentary box.
+
+### 7.2 Channel tab (one component; Meta, Google Ads, Snapchat, AppLovin, TikTok)
+
+- **KPI cards:** spend, revenue, purchases, CPA, AOV, ROAS, impressions, reach (where available), CPM, clicks, CTR, CPC,
+  landing page views, add to cart, checkouts, conversion rate. A card for a metric the channel lacks is not shown.
+- **Daily trend** against the compare period.
+- **Breakdown table** with a level switch: campaign → ad set → ad → creative, plus market and product. Each row drills
+  into the next level, carried in the URL (`?section=paid-media&subsection=meta&campaign=…`), so a drill-down can be
+  linked and the back button works.
+- **Insights** for that channel (section 8).
+- **Empty state:** a channel with no spend in the range shows "No <channel> spend in this range", not an error.
+
+### 7.3 Creative Analysis
+
+- **Cross-channel table**, sortable: preview thumbnail, channel, ad name, format, creative age (days since first
+  spend), spend since launch, impressions, CPM, CTR, CPC, landing page views, add to cart, cost per add to cart,
+  purchases, CPA, revenue, ROAS, conversion rate, hook rate and hold rate where the channel has video metrics.
+- **Best creative by product** (once the product mapping exists).
+- **Groups:** winners, losers and needs more data (section 8).
+- **Fatigue and refresh flags** (section 8).
+- **Why it works:** a staff note per creative in the pilot (commentary keyed by ad id); the LLM draft comes later (D9).
+
+### 7.4 Export
+
+Every table gets a CSV download (server-side, with the formula-injection guard from intelligence's `lib/server/export.ts`
+as reference). PDF export uses the existing `lib/export/`.
+
+### 7.5 Internal-only gate
+
+The new sub-tabs render only under `/dashboard`. If ColourPop has portal users, the portal's Paid Media report keeps
+its current sub-tabs; the new ones are added to a code-level internal-only list until the portal phase.
+
+## 8. Metric definitions and rules
+
+A definitions drawer on every page lists each metric with its formula and source.
+
+| Metric | Definition | Source |
+|---|---|---|
+| Spend | Sum of platform spend | Platform |
+| Revenue | Triple Attribution revenue | Triple Whale |
+| Purchases | Triple Attribution orders | Triple Whale |
+| ROAS | Revenue ÷ spend | Both |
+| CPA | Spend ÷ purchases | Both |
+| New-customer CPA / ROAS | Spend ÷ new-customer purchases; new-customer revenue ÷ spend | Both |
+| MER | Shop total sales ÷ total paid spend (all channels) | Triple Whale shop + platforms |
+| AOV | Revenue ÷ purchases | Triple Whale |
+| CVR | Purchases ÷ landing page views (channel tabs); orders ÷ sessions (Executive Summary) | Both |
+| CTR, CPC, CPM | Clicks ÷ impressions; spend ÷ clicks; spend ÷ impressions × 1000 | Platform |
+| Hook rate | 3-second video views ÷ impressions | Platform (video) |
+| Hold rate | ThruPlays (or the platform's 15-second equivalent) ÷ 3-second views | Platform (video) |
+| Creative age | Days since the ad's first day with spend | Platform |
+
+Ratios are computed from summed parts over the range, never averaged from daily ratios.
+
+**Rules (pilot defaults; thresholds live in code constants for the pilot and move to `paid_media_goals` benchmarks
+later):**
+- **What changed:** the three largest movers in spend, ROAS and CPA by channel and by campaign, against the compare
+  period, ignoring rows under a minimum spend.
+- **Needs attention:** any goal off track; spend pacing more than 10% over or under the linear pace.
+- **Winner / loser / needs data** (creatives): needs data when spend is under 3× the target CPA or purchases are under
+  5; otherwise winner when CPA is at or under target, loser when CPA is more than 30% over.
+- **Fatigue:** an ad with at least 14 days of spend whose last-7-day CTR is more than 30% below its first-7-day CTR, or
+  whose Meta frequency is over 3 in the last 7 days.
+- **Recommended action:** a fixed line per rule (for example, fatigue → "Refresh or rotate this creative"; off-track CPA
+  → "Review bids and audiences on this channel"). The paid team edits the wording before build.
+
+## 9. Not changed
+
+The existing Paid Media overview and sub-tabs for lead-gen clients (Renaissance), the Supermetrics offboarding work,
+the configurable dashboard, and the portal.
+
+## 10. Failure handling
+
+### 10.1 Triple Whale pixel columns
+
+If the Triple Attribution revenue and order columns are empty for ColourPop's shop, the build stops at that point and
+the choice comes back to Paul: fix it with Triple Whale, or show platform-reported outcomes, clearly labelled. Never
+switch silently.
+
+### 10.2 Parity before trust
+
+Before a tab is used for a review, compare a closed week against the numbers the paid team reported for that week
+(platform UI for spend and delivery; Triple Whale's own dashboard for outcomes). Differences go in a parity note with a
+reason, as the offboarding connectors did.
+
+### 10.3 Stale or missing data
+
+- A mart older than its expected freshness shows the existing data-delayed notice ("showing through {date}"), per
+  source, not per page.
+- A source with no rows for the range shows the channel empty state.
+- A failed BigQuery read shows the section error boundary; the rest of the page renders.
+- Every new raw table is added to the warehouse freshness checks, with alerts on job failure and token expiry.
+
+## 11. Phases
+
+| Phase | When | What |
+|---|---|---|
+| 0 | Now, alongside the offboarding | Send the access requests in section 5 (Snapchat app, AppLovin key, Triple Whale key, Google manager-account check, Meta account to the system user). Add ColourPop's Meta and Google account ids to its `clients` row. No code on the offboarding's critical path. |
+| 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the four marts; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). |
+| 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short; Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. |
+| 3 | When ColourPop restarts TikTok, or the next pilot needs it | TikTok connector; goals admin UI; LLM insight drafts via Glean; portal release behind the AI review layer. Then LinkedIn ecommerce, TikTok Shop and Blitz with their own pilot clients. |
+
+## 12. Open items
+
+| # | Item | Who |
+|---|---|---|
+| O1 | Product mapping: campaign naming convention or a mapping table? | Paul with the ColourPop paid team |
+| O2 | The insight rule thresholds and recommended-action wording in section 8. | ColourPop paid team |
+| O3 | Which Triple Whale attribution window ColourPop's decks use (the existing code uses 7 days). | Paid team, then the builder checks the pull matches |
+| O4 | Does ColourPop already have a `clients` row and portal users in prod? Decides whether 7.5's gate is needed. | Builder |
+| O5 | How far back each new API's history goes (Triple Whale, Snapchat, AppLovin), which decides when YoY appears and whether D15's fallback is needed. | Builder |
+| O6 | Whether Google Ads product-level data is needed for "best creative by product" or "performance by product" on the Google tab. | Paid team |
+
+## 13. Left to the builder
+
+The exact connector request shapes and pagination; dbt model names beyond the four marts; the component split inside
+the channel tab; chart choices within the existing chart set; caching (follow `lib/bq` and `lib/cache.ts`); and the
+migration number for `paid_media_goals` (check `MIGRATIONS-PENDING.md` for order).
