@@ -29,6 +29,8 @@ export interface ExportRequest {
   slSort?: 'reach' | 'engagement'
   /** AEO Overview: the page's Show deltas switch is off (`deltas=off`). Absent means deltas show. */
   deltas?: 'off'
+  /** AEO Overview: the trend chart's `?aeoTrend=` (competitor keys, or `off`). The export page's chart reads it back from the URL. */
+  aeoTrend?: string
   /** The requester's IANA timezone, for the stamp and the filename date. */
   tz: string
 }
@@ -37,6 +39,14 @@ const SLUG = /^[a-z0-9-]{1,64}$/
 const RANGE = /^[A-Za-z0-9_:,-]{1,64}$/
 const MODELS = /^[A-Za-z,]{1,128}$/
 const AEO_RANGES: readonly AeoRange[] = ['month', 'ytd', 'all']
+/** `off`, or one to seven brand keys (components/report-sections/peec-ai/v2/brand-colors.ts `brandKey`), comma-separated. */
+const AEO_TREND = /^(off|[a-z0-9-]{1,48}(,[a-z0-9-]{1,48}){0,6})$/
+
+/** The page's `aeoTrend` if the export would accept it, else null: a hand-edited value prints the default chart rather
+ *  than failing the export. */
+export function exportableAeoTrend(raw: unknown): string | null {
+  return typeof raw === 'string' && AEO_TREND.test(raw) ? raw : null
+}
 const SNAPSHOT = /^\d{4}-\d{2}-\d{2}$/
 
 /** `tz` if it is an IANA timezone this runtime knows, else UTC. */
@@ -65,6 +75,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
   if (b.slCols != null && !isSlColsValue(b.slCols)) return null
   if (b.slSort != null && !isSlSortValue(b.slSort)) return null
   if (b.deltas != null && b.deltas !== 'off') return null
+  if (b.aeoTrend != null && exportableAeoTrend(b.aeoTrend) === null) return null
   return {
     clientSlug: b.clientSlug,
     section,
@@ -78,6 +89,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
     ...(b.slCols != null ? { slCols: b.slCols as string } : {}),
     ...(b.slSort != null ? { slSort: b.slSort as 'reach' | 'engagement' } : {}),
     ...(b.deltas === 'off' ? { deltas: 'off' as const } : {}),
+    ...(b.aeoTrend != null ? { aeoTrend: b.aeoTrend as string } : {}),
     tz: safeTimeZone(b.tz),
   }
 }
@@ -95,6 +107,7 @@ export function exportPagePath(r: ExportRequest): string {
   if (r.slCols) sp.set('slcols', r.slCols)
   if (r.slSort) sp.set('slsort', r.slSort)
   if (r.deltas) sp.set('deltas', r.deltas)
+  if (r.aeoTrend) sp.set('aeoTrend', r.aeoTrend)
   sp.set('tz', r.tz)
   return `/export/${r.clientSlug}/${r.section}?${sp.toString()}`
 }

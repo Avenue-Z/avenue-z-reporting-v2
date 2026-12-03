@@ -54,6 +54,19 @@ export async function profoundPost(
   return res.json()
 }
 
+export async function profoundGet(path: string): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'X-API-Key': getKey() },
+    next: { revalidate: 3600 },
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    console.error(`[profound] ${res.status} ${path}:`, text)
+    throw new Error(`Profound API error ${res.status}: ${path}`)
+  }
+  return res.json()
+}
+
 export async function getCategoryId(): Promise<string> {
   const envId = process.env.PROFOUND_CATEGORY_ID
   if (envId) return envId
@@ -88,6 +101,14 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type TopDomain = {
@@ -99,6 +120,14 @@ export type TopDomain = {
   citationCount: number   // raw citation count (mirrors Peec TopDomain.citationCount for cross-provider use)
   priorCitationCount: number  // FB-058: prior-period citation count (from priorCountMap), for §H.1 Citation Share delta; mirrors Peec TopDomain.priorCitationCount
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -319,6 +348,7 @@ function buildBrandRankings(
         position: pos,
         positionDelta: pos - priorPos,
         isYou: yourBrand ? name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior: prior !== undefined,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
@@ -365,6 +395,7 @@ function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNam
       citationCount: count,
       priorCitationCount: priorCountMap.get(domain) ?? 0,
       type,
+      hasPrior: priorShareMap.has(domain),
     }))
     .sort((a, b) => b.retrieved - a.retrieved)
 }

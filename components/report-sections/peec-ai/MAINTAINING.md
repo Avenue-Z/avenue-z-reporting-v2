@@ -59,7 +59,7 @@ a client **only** through that client's `report_section_config['peec-ai']`:
   one that has to move**. `order: ["<new-part-id>"]` alone puts the new part above the synopsis.
 
 Apply it to **staging Neon only** until the account lead approves. The production flip is slice 7
-(spec section 4). Slice 1 adds no parts yet, so there is nothing to pin: the compare/deltas
+(spec section 4). Slice 1 added no parts: the compare/deltas
 plumbing is live for every client but only honored on the v2 layout (v1 pages, cache keys and export bodies are unchanged, and the picker only writes `compareRange` when the user changes Compare to).
 
 Staging override shape. `competitor-visibility` and `competitor-gaps` are the removals every v2
@@ -86,6 +86,34 @@ above it too:
 That resolves to `overview-synopsis@1 → kpi-cards@2 → <new-part-id>@1 → visibility-chart@1 →
 llm-breakdown@1 → winners-losers@1 → brand-rankings@1 → domains-row@1 → footer@1`. With
 `"order": ["<new-part-id>"]` it would resolve to `<new-part-id>@1 → overview-synopsis@1 → …`.
+
+**Slice 2 (02 Visibility vs Competitors)** adds `visibility-chart@2` and `brand-rankings@2`, and moves the brand table
+directly under the trend chart. **Read the client's current staging override first and add only these entries**: slices
+4 and 6 edit the same JSON in parallel, so never paste over it. `brand-rankings` is the last id that moves, so `order` lists
+every id down to it:
+
+```json
+{
+  "peec-ai": {
+    "hidden": ["competitor-visibility", "competitor-gaps"],
+    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
+    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings"]
+  }
+}
+```
+
+That resolves to `overview-synopsis@1 → kpi-cards@1 → visibility-chart@2 → brand-rankings@2 → llm-breakdown@1 →
+winners-losers@1 → domains-row@1 → footer@1`.
+
+**Two "Citation share" numbers on a Profound client (Avenue Z) until slice 6.** Until slice 6 replaces `kpi-cards@1`, a
+Profound client on the v2 layout sees two different figures with similar names, and they are not expected to agree:
+
+- the v1 **Citation Share** KPI tile (`kpi-cards@1`): the client's share of citation counts across **all** prompts,
+  matching the client's `clients.domain` exactly;
+- the brand table's **Citation share %** (`brand-rankings@2`): the share of citations from **Visibility** prompts that point
+  at any of the brand's Profound asset domains (website and alternate domains, subdomains included).
+
+Say so to anyone QAing the staging page.
 
 **Slice 4 (05 · Cited Sources).** `cited-sources@1` replaces `domains-row`: add `domains-row` to
 `hidden` and `cited-sources` to `extraParts`. An extra id that `order` doesn't list lands after

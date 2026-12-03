@@ -122,6 +122,24 @@ test('only the AEO Informed Social page takes aeo and aeoMin; every other body i
   expect('aeo' in fromElsewhere || 'aeoMin' in fromElsewhere).toBe(false)
 })
 
+// AEO Overview v2 (final review C1): the Overview exports through the bulk picker, so its Show deltas switch and trend selection
+// must reach its own request; every other page's body is unchanged.
+test('only the AEO Overview page takes deltas and aeoTrend', () => {
+  const fromOverview = { ...RANGES, fromSection: 'peec-ai', deltas: 'off' as const, aeoTrend: 'guardian,amwins' }
+  expect(bulkRequest(page('peec-ai'), fromOverview)).toEqual({
+    ...BODY, section: 'peec-ai', subsection: null, deltas: 'off', aeoTrend: 'guardian,amwins',
+  })
+  for (const p of [page('peec-ai', 'pr-influence'), page('peec-ai', 'content-impact'), page('paid-media', 'meta'), page('organic-social'), page('executive-overview')]) {
+    const body = bulkRequest(p, fromOverview)
+    expect('deltas' in body || 'aeoTrend' in body, p.key).toBe(false)
+  }
+})
+
+test('the AEO Overview page without deltas or aeoTrend in the ranges carries neither key', () => {
+  const body = bulkRequest(page('peec-ai'), { ...RANGES, fromSection: 'peec-ai' })
+  expect('deltas' in body || 'aeoTrend' in body).toBe(false)
+})
+
 // The Technical Audit snapshot the export started from goes to that page only; every other body is as it was.
 test('the Technical Audit page takes the snapshot the export started from, and only it', () => {
   const r = { ...RANGES, snapshot: '2026-10-01' }
