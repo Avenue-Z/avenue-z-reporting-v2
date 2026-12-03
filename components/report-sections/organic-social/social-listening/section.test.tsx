@@ -491,6 +491,19 @@ describe('keyword themes cards', () => {
     expect(container.textContent).not.toContain('Size = share of results')
     expect(container.textContent).not.toContain('Mostly positive')
   })
+  // Savannah's walkthrough (2026-12-02, second pass): the industry export's colours are Talkwalker's palette handed out
+  // by rank (the #1 theme always #F7D794, #2 #F3A683, and so on; the last seven random each export), so a theme's colour
+  // meant nothing and changed with every upload. Every theme is now drawn in the kit's text colour; size shows share.
+  test('an export in one-off colours draws every theme in the plain text colour, whatever its own colour', async () => {
+    const industry = parsed('industry')
+    const given = ['#F7D794', '#1B1464', 'red']
+    const oneOff = { ...industry, themes: industry.themes.map((t, i) => ({ ...t, color: given[i % 3] })) }
+    h.getSlMonth.mockResolvedValue(monthData([up(parsed('brand')), up(oneOff)]))
+    const { container } = await show({ topic: 'industry', role: 'CLIENT_VIEWER', email: null })
+    const words = Array.from(container.querySelectorAll('[aria-label="Keyword themes"] span')) as HTMLElement[]
+    expect(words.length).toBe(oneOff.themes.length)
+    for (const w of words) expect(w.style.color).toBe('rgb(255, 255, 255)')
+  })
   test("an export in brand's sentiment colours draws by sentiment with the key, and no gray line", async () => {
     const industry = parsed('industry')
     const tones = ['#1FCE6E', '#F2C100', '#E74C3C']

@@ -1,23 +1,20 @@
 import { describe, expect, test } from 'vitest'
-import { analysisHtmlToText, analysisTextToHtml, editorName, isKeywordAppendix, longParts, splitAtHeadings } from './analysis-text'
+import { analysisHtmlToText, editorName, isKeywordAppendix, isSectionText, longParts, splitAtHeadings } from './analysis-text'
 
-describe('analysis text', () => {
-  test('lines become paragraphs, "# " lines headings, as the mockup reads them', () => {
-    expect(analysisTextToHtml('# A made-up theme\nA made-up line.\n\nAnother one.')).toBe('<h3>A made-up theme</h3><p>A made-up line.</p><p>Another one.</p>')
-  })
-  test('text is escaped, never markup', () => {
-    expect(analysisTextToHtml('<script>x</script> & "q"')).toBe('<p>&lt;script&gt;x&lt;/script&gt; &amp; &quot;q&quot;</p>')
-  })
-  test('empty or blank text is empty', () => {
-    expect(analysisTextToHtml('  \n \r\n')).toBe('')
-  })
-  test('round trip: HTML back to the same text', () => {
-    const text = '# Heading\n\nFirst line.\n\nSecond & last <b>.'
-    expect(analysisHtmlToText(analysisTextToHtml(text))).toBe(text)
+// The editor now writes HTML (rich-text.tsx); analysisHtmlToText still reads any saved HTML back as plain text for the
+// history list and the empty check.
+describe('analysisHtmlToText', () => {
+  test('headings, paragraphs and list items read back as lines', () => {
+    expect(analysisHtmlToText('<h3>Heading</h3><p>First line.</p><p>Second &amp; last &lt;b&gt;.</p>')).toBe('# Heading\n\nFirst line.\n\nSecond & last <b>.')
   })
   test('HTML from the rich editor still reads back: lists as lines, other tags dropped', () => {
     expect(analysisHtmlToText('<p>One <strong>bold</strong></p><ul><li>a</li><li>b</li></ul>')).toBe('One bold\n\na\n\nb')
+    expect(analysisHtmlToText('<ul><li><p>Tiptap item</p></li></ul>')).toBe('Tiptap item')
     expect(analysisHtmlToText('plain')).toBe('plain')
+  })
+  test('empty HTML is empty text, which the box treats as nothing written', () => {
+    expect(analysisHtmlToText('')).toBe('')
+    expect(analysisHtmlToText('<p></p>')).toBe('')
   })
 })
 
@@ -82,5 +79,12 @@ describe('longParts', () => {
     expect(longParts([part(1), part(0)])).toEqual([false, false])
     expect(longParts([part(9), part(0)])).toEqual([false, false])
     expect(longParts([part(10), part(0)])).toEqual([true, false])
+  })
+})
+
+describe('isSectionText', () => {
+  test('Top conversation themes and Key takeaways, brand and industry, and nothing else', () => {
+    for (const k of ['b-conv', 'b-takeaways', 'i-conv', 'i-takeaways']) expect(isSectionText(`organic-social:social-listening:${k}`)).toBe(true)
+    for (const k of ['b-kpis', 'b-keywords', 'b-themes', 'i-kpis', 'b-conversation', 'x-conv']) expect(isSectionText(`organic-social:social-listening:${k}`)).toBe(false)
   })
 })

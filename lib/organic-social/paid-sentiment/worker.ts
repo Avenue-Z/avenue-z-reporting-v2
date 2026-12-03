@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { CheckFailed, OpenAiError, chatJson, type ChatUsage } from '@/lib/openai/chat'
 import { parseSocialListeningSetting } from '@/lib/organic-social/social-listening/setting'
 import { slBoxViewKey } from '@/lib/organic-social/social-listening/boxes'
+import { isListRun, monthBounds } from './comments'
 import { buildDrafts } from './drafts'
 import {
   SPREAD_MAX, TAG_BATCH, checkLabels, numbersIn, checkTags, checkTakeaways, checkThemes, examplesRequest, keepPicks, labelRequest, proposeRequest, shortlist,
@@ -304,7 +305,8 @@ async function finish(step: ClaimedStep, brand: string): Promise<void> {
   await finishRun({
     runId: step.runId, stepId: step.id, leaseToken: step.leaseToken, clientId: step.clientId, createdBy: run.createdBy,
     counts: { n: cs.length, pos: by.positive.length, neu: by.neutral.length, neg: by.negative.length },
-    firstAt: ordered[0]?.commentAt ?? null, lastAt: ordered.at(-1)?.commentAt ?? null,
+    // A monthly-list run has no comment times, so it stores the whole month (spec D23); an engagement run is unchanged.
+    ...(isListRun(ordered) ? monthBounds(month) : { firstAt: ordered[0]?.commentAt ?? null, lastAt: ordered.at(-1)?.commentAt ?? null }),
     themes, themeLists: lists, usage: sumUsage(steps.map((s) => s.usage)),
     comments: cs.map((c) => ({ cid: c.cid, sentiment: labels.get(key(c))!.sentiment, ambiguous: labels.get(key(c))!.ambiguous, theme: themeOf.get(c.cid) ?? null })),
     drafts: drafts.map((d) => ({ viewKey: slBoxViewKey(d.boxId), bodyHtml: d.bodyHtml, periodStart: `${month}-01`, periodEnd })),
