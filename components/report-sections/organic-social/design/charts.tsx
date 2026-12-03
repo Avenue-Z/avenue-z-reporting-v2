@@ -27,8 +27,32 @@ const short = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ?
 const pct1 = (a: number, b: number) => (b > 0 ? Math.round((1000 * a) / b) / 10 : 0)
 const dayLabel = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`
 
-// The widest date a daily chart prints at 11px ("May 31") is about 37 wide in the chart's own units; 44 leaves a clear gap.
-const AXIS_GAP = 44
+// How wide a chart label is, in the chart's own units. The glyph widths of the kit font (Nunito Sans, on screen and in the
+// PDF), in ems, measured in Chrome on staging (2026-12-03) at weight 800: heavier is wider, so this is the widest case for
+// every label the charts print at 400, 700 or 800. A character not in the table counts as wider than any in it.
+const ADV: Record<string, number> = {
+  '0': 0.6, '1': 0.6, '2': 0.6, '3': 0.6, '4': 0.6, '5': 0.6, '6': 0.6, '7': 0.6, '8': 0.6, '9': 0.6,
+  ' ': 0.278, '%': 0.954, '+': 0.6, ',': 0.26, '-': 0.44, '.': 0.26,
+  A: 0.753, B: 0.695, D: 0.774, F: 0.57, J: 0.373, K: 0.687, M: 0.876, N: 0.753, O: 0.796, S: 0.641,
+  a: 0.557, b: 0.61, c: 0.478, e: 0.549, g: 0.615, k: 0.558, l: 0.333, n: 0.595, o: 0.589, p: 0.61, r: 0.412, t: 0.404,
+  u: 0.59, v: 0.534, y: 0.533,
+}
+const ADV_OTHER = 0.9
+export function textWidth(text: string, fontSize: number): number {
+  let em = 0
+  for (const ch of text) em += ADV[ch] ?? ADV_OTHER
+  return em * fontSize
+}
+/** A label's x, moved sideways the least it takes so its box sits inside 0..W with `pad` to spare. A label that already
+ *  fits keeps its x, so only a label that would be cut moves (Thomas, 2026-12-03: the last date read "Nov 3"). */
+export function fitX(x: number, width: number, anchor: 'start' | 'middle' | 'end', W: number, pad = 2): number {
+  const off = anchor === 'end' ? width : anchor === 'middle' ? width / 2 : 0
+  return Math.min(Math.max(x - off, pad), W - pad - width) + off
+}
+
+// The widest date a daily chart prints at 11px ("May 31") is about 37 wide in the chart's own units. 50 between two dates'
+// centres leaves a clear gap even after fitX moves the last date up to 5 inward from the right edge.
+const AXIS_GAP = 50
 /** Which days get a date under a daily chart, given the space between two neighbouring days. Every 7th day from the first
  *  and the last day, as before, except a date that would sit closer than AXIS_GAP to the last one is left out (a 30-day
  *  month printed "Nov 29Nov 30", Thomas 2026-12-03), and a long range steps by whole weeks until the dates fit. */
@@ -176,12 +200,14 @@ export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: st
     grid.push(<text key={`t${v}`} className={s.tMuted} x={L - 8} y={y(v) + 4} fontSize={11} textAnchor="end">{short(v)}</text>)
   }
   for (const i of dayTicks(days.length, (W - L - R) / Math.max(days.length - 1, 1))) {
-    grid.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(days[i].day)}</text>)
+    const label = dayLabel(days[i].day)
+    grid.push(<text key={`x${i}`} className={s.tMuted} x={fitX(x(i), textWidth(label, 11), 'middle', W)} y={H - 8} fontSize={11} textAnchor="middle">{label}</text>)
   }
   const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
   const area = `M${x(0)},${y(0)} L${pts.replace(/ /g, ' L')} L${x(values.length - 1)},${y(0)} Z`
   const pk = values.indexOf(Math.max(...values))
   const anchor = pk > values.length - 4 ? 'end' : pk < 3 ? 'start' : 'middle'
+  const peak = `${fmt(values[pk])} on ${dayLabel(days[pk].day)}`
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Results per day, peak ${fmt(values[pk])} on ${dayLabel(days[pk].day)}`}>
       <defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.35} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
@@ -189,7 +215,7 @@ export function LineChart({ days, color, id, marks }: { days: SlDay[]; color: st
       <path d={area} fill={`url(#${id})`} />
       <polyline points={pts} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" />
       <circle cx={x(pk)} cy={y(values[pk])} r={5} fill={color} stroke="#272727" strokeWidth={2} />
-      <text className={s.tFg} x={x(pk)} y={y(values[pk]) - 12} fontSize={12} fontWeight={800} textAnchor={anchor}>{fmt(values[pk])} on {dayLabel(days[pk].day)}</text>
+      <text className={s.tFg} x={fitX(x(pk), textWidth(peak, 12), anchor, W)} y={y(values[pk]) - 12} fontSize={12} fontWeight={800} textAnchor={anchor}>{peak}</text>
       <NoteMarks marks={drawnMarks(marks, days.map((d) => d.day))} xOf={(at) => x(days.findIndex((d) => d.day === at))} top={11} bottom={H - B} />
     </svg>
   )
@@ -483,7 +509,8 @@ export function placeLabels(vals: readonly number[], y: (v: number) => number, m
 
 /** Lines with every point labelled (each month's numbers placed by placeLabels); a month with no data breaks the line. */
 export function PointLines({ months, series, marks }: { months: string[]; series: { name: string; vals: (number | null)[]; color: string }[]; marks?: readonly ChartMark[] }) {
-  const W = 960, H = 240, L = 34, R = 16, T = 22, B = 28
+  // L leaves room for "100%" (30 wide at 11px) to the left of the plot; at 34 it ran 2 past the chart's left edge.
+  const W = 960, H = 240, L = 40, R = 16, T = 22, B = 28
   // A single month sits in the middle rather than on the left axis.
   const x = (i: number) => (months.length === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (months.length - 1))
   const y = (v: number) => T + (H - T - B) * (1 - v / 100)
@@ -492,7 +519,7 @@ export function PointLines({ months, series, marks }: { months: string[]; series
     g.push(<line key={`g${v}`} className={s.gridLine} x1={L} x2={W - R} y1={y(v)} y2={y(v)} />)
     g.push(<text key={`t${v}`} className={s.tMuted} x={L - 6} y={y(v) + 4} fontSize={11} textAnchor="end">{v}%</text>)
   }
-  months.forEach((m, i) => g.push(<text key={`m${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>))
+  months.forEach((m, i) => g.push(<text key={`m${i}`} className={s.tMuted} x={fitX(x(i), textWidth(monthShort(m), 11), 'middle', W)} y={H - 8} fontSize={11} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>))
   series.forEach(({ name, vals, color }) => {
     let run: string[] = []
     const runs: string[][] = []
@@ -510,7 +537,7 @@ export function PointLines({ months, series, marks }: { months: string[]; series
     const ys = placeLabels(here.map((l) => l.v), y, H - B + 8)
     // In the line's own colour: once spread, a number can sit away from its point, and the colour says whose it is. An
     // outline in the card colour (the points' own ring, #272727) is painted under it, so a number over a line still reads.
-    here.forEach((l, k) => g.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={x(i)} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>))
+    here.forEach((l, k) => g.push(<text key={`${l.name}t${i}`} className={s.tFg} style={{ fill: l.color }} stroke="#272727" strokeWidth={3} paintOrder="stroke" x={fitX(x(i), textWidth(String(l.v), 11), 'middle', W)} y={ys[k]} fontSize={11} fontWeight={700} textAnchor="middle">{l.v}</text>))
   })
   const aria = series.map((sr) => `${sr.name}: ${months.map((m, i) => `${monthShort(m)} ${sr.vals[i] ?? 'no data'}${sr.vals[i] === null ? '' : '%'}`).join(', ')}`).join('; ')
   return (
@@ -545,10 +572,12 @@ export function DailyStack({ rows }: { rows: ({ day: string } & Record<K, number
     })
   })
   for (const i of dayTicks(rows.length, slot)) {
-    g.push(<text key={`x${i}`} className={s.tMuted} x={L + slot * i + slot / 2} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(rows[i].day)}</text>)
+    const label = dayLabel(rows[i].day)
+    g.push(<text key={`x${i}`} className={s.tMuted} x={fitX(L + slot * i + slot / 2, textWidth(label, 11), 'middle', W)} y={H - 8} fontSize={11} textAnchor="middle">{label}</text>)
   }
   const pk = tot.indexOf(Math.max(...tot)), px = L + slot * pk + slot / 2
-  g.push(<text key="pk" className={s.tFg} x={px} y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{fmt(tot[pk])} on {dayLabel(rows[pk].day)}</text>)
+  const peak = `${fmt(tot[pk])} on ${dayLabel(rows[pk].day)}`
+  g.push(<text key="pk" className={s.tFg} x={fitX(px, textWidth(peak, 12), 'end', W)} y={y(tot[pk]) - 8} fontSize={12} fontWeight={800} textAnchor="end">{peak}</text>)
   return <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Results per day by sentiment">{g}</svg>
 }
 
@@ -567,7 +596,8 @@ export function DailyLines({ rows }: { rows: ({ day: string } & Record<K, number
     g.push(<text key={`t${v}`} className={s.tMuted} x={L - 8} y={y(v) + 4} fontSize={11} textAnchor="end">{short(v)}</text>)
   }
   for (const i of dayTicks(rows.length, (W - L - R) / Math.max(rows.length - 1, 1))) {
-    g.push(<text key={`x${i}`} className={s.tMuted} x={x(i)} y={H - 8} fontSize={11} textAnchor="middle">{dayLabel(rows[i].day)}</text>)
+    const label = dayLabel(rows[i].day)
+    g.push(<text key={`x${i}`} className={s.tMuted} x={fitX(x(i), textWidth(label, 11), 'middle', W)} y={H - 8} fontSize={11} textAnchor="middle">{label}</text>)
   }
   KEYS.forEach((k) => g.push(
     <polyline key={k} points={rows.map((r, i) => `${x(i).toFixed(1)},${y(r[k]).toFixed(1)}`).join(' ')} fill="none" stroke={SC[k]} strokeWidth={2.5} strokeLinejoin="round" />,
