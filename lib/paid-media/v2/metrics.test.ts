@@ -75,6 +75,8 @@ describe('metricValue', () => {
     expect(metricValue('new_customers', EMPTY_PARTS, { newCustomers: 7 })).toBe(7)
     expect(metricValue('new_customers', EMPTY_PARTS)).toBeNull()
     expect(metricValue('reach', EMPTY_PARTS, { reach: 1200 })).toBe(1200)
+    expect(metricValue('frequency', EMPTY_PARTS, { frequency: 2.5 })).toBe(2.5)
+    expect(metricValue('frequency', EMPTY_PARTS)).toBeNull()
   })
   it('returns raw sums for plain parts', () => {
     expect(metricValue('spend', parts({ spend: 12 }))).toBe(12)
@@ -86,7 +88,7 @@ describe('metricValue', () => {
 describe('METRIC_DEFINITIONS', () => {
   it('has a complete definition for every metric id', () => {
     const ids = Object.keys(METRIC_DEFINITIONS) as MetricId[]
-    expect(ids).toHaveLength(22)
+    expect(ids).toHaveLength(23)
     for (const id of ids) {
       const d = METRIC_DEFINITIONS[id]
       expect(d.id).toBe(id)

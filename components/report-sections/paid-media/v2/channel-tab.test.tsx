@@ -10,7 +10,13 @@ vi.mock('@/lib/bq/meta', () => ({ readMetaMarts: vi.fn() }))
 vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({
   SharedPartsHeader: ({ viewKey }: { viewKey: string }) => <div data-testid="commentary" data-view={viewKey} />,
 }))
-vi.mock('./trend-chart', () => ({ PaidTrendChart: () => <div data-testid="trend" /> }))
+const trendProps = vi.hoisted(() => ({ points: [] as unknown[] }))
+vi.mock('./trend-chart', () => ({
+  PaidTrendChart: ({ points }: { points: unknown[] }) => {
+    trendProps.points = points
+    return <div data-testid="trend" />
+  },
+}))
 
 import { ChannelTabReport } from './channel-tab'
 import { getChannelTab } from '@/lib/paid-media/v2/data'
@@ -178,5 +184,25 @@ describe('ChannelTabReport', () => {
     expect(screen.getByText('Triple Whale could not be read')).toBeInTheDocument()
     expect(screen.getAllByRole('note').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByTestId('commentary')).toHaveAttribute('data-view', 'paid-media:meta')
+  })
+
+  test('the trend gets the previous period per bucket, ratios from its own parts, nulls kept as null', async () => {
+    ;(readMetaMarts as Mock).mockResolvedValue([{}])
+    await show(tab({ trend: [{
+      bucket: '2026-11-01',
+      current: { ...EMPTY_PARTS, spend: 10, revenue: 30 },
+      previous: { ...EMPTY_PARTS, spend: 8, revenue: 16, purchases: null },
+    }] }))
+    expect(trendProps.points).toEqual([{
+      bucket: '2026-11-01', spend: 10, revenue: 30, purchases: null, roas: 3, cpa: null,
+      previous: { spend: 8, revenue: 16, purchases: null, roas: 2, cpa: null },
+    }])
+  })
+
+  test('Meta frequency is a card through the definitions table', async () => {
+    ;(readMetaMarts as Mock).mockResolvedValue([{ reach: '5000', Frequency: '2.5' }])
+    await show(tab())
+    const card = screen.getByText('Frequency', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+    expect(within(card).getByText('2.50x', { selector: 'p.text-3xl' })).toBeInTheDocument()
   })
 })

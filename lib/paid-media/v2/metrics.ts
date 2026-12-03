@@ -59,7 +59,7 @@ export function ratio(num: number | null, den: number | null, scale = 1): number
 export type MetricId =
   | 'spend' | 'revenue' | 'purchases' | 'roas' | 'cpa' | 'nc_cpa' | 'nc_roas' | 'mer' | 'aov'
   | 'new_customers' | 'impressions' | 'reach' | 'cpm' | 'clicks' | 'ctr' | 'cpc' | 'landing_page_views'
-  | 'add_to_cart' | 'checkouts' | 'cvr' | 'platform_purchases' | 'platform_revenue'
+  | 'add_to_cart' | 'checkouts' | 'cvr' | 'platform_purchases' | 'platform_revenue' | 'frequency'
 
 export interface MetricExtra {
   shopSales?: number | null
@@ -68,6 +68,7 @@ export interface MetricExtra {
   sessions?: number | null
   orders?: number | null
   reach?: number | null
+  frequency?: number | null
 }
 
 export function metricValue(
@@ -89,6 +90,7 @@ export function metricValue(
     case 'new_customers': return extra.newCustomers ?? null
     case 'impressions': return p.impressions
     case 'reach': return extra.reach ?? null
+    case 'frequency': return extra.frequency ?? null
     case 'cpm': return ratio(p.spend, p.impressions, 1000)
     case 'clicks': return p.clicks
     case 'ctr': return ratio(p.clicks, p.impressions)
@@ -127,6 +129,7 @@ export const METRIC_DEFINITIONS: Record<MetricId, MetricDef> = {
   new_customers: { id: 'new_customers', label: 'New customers', formula: 'Triple Attribution new-customer orders', source: 'Triple Whale', format: 'number', lowerIsBetter: false },
   impressions: { id: 'impressions', label: 'Impressions', formula: 'Sum of platform impressions', source: 'Platform', format: 'number', lowerIsBetter: false },
   reach: { id: 'reach', label: 'Reach', formula: 'Meta reach for the selected preset range; not additive', source: 'Platform', format: 'number', lowerIsBetter: false },
+  frequency: { id: 'frequency', label: 'Frequency', formula: 'Impressions ÷ reach (Meta, preset ranges only)', source: 'Platform', format: 'ratio', lowerIsBetter: false },
   cpm: { id: 'cpm', label: 'CPM', formula: 'Spend ÷ impressions × 1000', source: 'Platform', format: 'money', lowerIsBetter: true },
   clicks: { id: 'clicks', label: 'Clicks', formula: 'Sum of platform clicks', source: 'Platform', format: 'number', lowerIsBetter: false },
   ctr: { id: 'ctr', label: 'CTR', formula: 'Clicks ÷ impressions', source: 'Platform', format: 'percent', lowerIsBetter: false },

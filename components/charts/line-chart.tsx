@@ -50,7 +50,7 @@ type CalloutLayout = { spots: Spot[]; plot: { x: number; y: number; width: numbe
 interface LineChartProps {
   data: Record<string, string | number>[]
   xKey: string
-  yKeys: { key: string; color?: string; label?: string }[]
+  yKeys: { key: string; color?: string; label?: string; /** Draw this line dashed (a secondary series, e.g. a previous period). */ dashed?: boolean }[]
   marks?: ChartMark[]
   /** The team's approved notes, keyed by x value, shown under the value in the hover box. Optional
    *  everywhere: a chart given no notes renders exactly the Tooltip it rendered before this prop. */
@@ -450,6 +450,7 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
             name={series.label ?? series.key}
             stroke={series.color ?? CHART_COLORS.primary}
             strokeWidth={2}
+            {...(series.dashed ? { strokeDasharray: '5 4' } : {})}
             dot={false}
             {...(exportMode ? { isAnimationActive: false } : {})}
           />

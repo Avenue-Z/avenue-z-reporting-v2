@@ -1,12 +1,10 @@
 // Paid Media channel tab (pilot 7.2): KPI cards, trend, and a breakdown with a level switch (campaign, ad set, ad,
 // market). Meta and Google Ads share it. All numbers come from getChannelTab; a missing number is a dash with a reason.
 import Link from 'next/link'
-import { KpiCard } from '@/components/charts/kpi-card'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 import { readMetaMarts } from '@/lib/bq/meta'
 import type { Level } from '@/lib/bq/paid-media'
 import { getClientBySlug } from '@/lib/db/queries'
-import { DASH } from '@/lib/paid-media/format'
 import { getChannelTab, type ChannelTab, type Compared } from '@/lib/paid-media/v2/data'
 import { METRIC_DEFINITIONS, metricValue, type MetricId } from '@/lib/paid-media/v2/metrics'
 import { comparisonRanges, type Granularity } from '@/lib/paid-media/v2/ranges'
@@ -22,16 +20,15 @@ type Channel = 'meta' | 'google-ads'
 const CHANNEL_NAME: Record<Channel, string> = { meta: 'Meta', 'google-ads': 'Google Ads' }
 const NO_REACH = 'Reach and frequency are shown for the preset date ranges only.'
 
-/** Pilot 7.2's card order. 'frequency' is Meta's, read with reach; it is not a metric of the loader. */
-type CardId = MetricId | 'frequency'
-const CARD_ORDER: CardId[] = [
+/** Pilot 7.2's card order. Frequency is Meta's, read with reach rather than from the loader. */
+const CARD_ORDER: MetricId[] = [
   'spend', 'revenue', 'purchases', 'cpa', 'aov', 'roas', 'impressions', 'reach', 'frequency', 'cpm', 'clicks', 'ctr', 'cpc',
   'landing_page_views', 'add_to_cart', 'checkouts', 'cvr', 'platform_purchases', 'platform_revenue',
 ]
 /** Hidden by channel whatever the loader returns: Google reports no landing page views, add to cart or checkouts. */
-const LACKS: Record<Channel, ReadonlySet<CardId>> = {
+const LACKS: Record<Channel, ReadonlySet<MetricId>> = {
   meta: new Set(),
-  'google-ads': new Set<CardId>(['landing_page_views', 'add_to_cart', 'checkouts', 'cvr', 'reach', 'frequency']),
+  'google-ads': new Set<MetricId>(['landing_page_views', 'add_to_cart', 'checkouts', 'cvr', 'reach', 'frequency']),
 }
 /** Google's platform-reported purchases are conversions (warehouse ruling). */
 const SECONDARY_TITLE: Record<Channel, Partial<Record<MetricId, string>>> = {
@@ -112,14 +109,12 @@ export async function ChannelTabReport({
       return [<PaidKpi key={id} def={METRIC_DEFINITIONS.reach} value={compared} />]
     }
     if (id === 'frequency') {
-      return [
-        <KpiCard
-          key={id}
-          title="Frequency"
-          value={reach?.frequency != null ? reach.frequency.toFixed(2) : DASH}
-          tooltip={reach?.frequency != null ? 'Average times a person saw the ads, for the selected preset range' : (reach?.reason ?? NO_REACH)}
-        />,
-      ]
+      const compared: Compared = {
+        current: reach?.frequency != null ? { value: reach.frequency } : { value: null, reason: reach?.reason ?? NO_REACH },
+        previous: { value: null, reason: 'Frequency is not additive across ranges' },
+        previousYear: { value: null, reason: 'Frequency is not additive across ranges' },
+      }
+      return [<PaidKpi key={id} def={METRIC_DEFINITIONS.frequency} value={compared} />]
     }
     const value = t.kpis[id]
     if (!value) return []
@@ -133,6 +128,13 @@ export async function ChannelTabReport({
     purchases: b.current.purchases,
     roas: metricValue('roas', b.current),
     cpa: metricValue('cpa', b.current),
+    previous: {
+      spend: b.previous.spend,
+      revenue: b.previous.revenue,
+      purchases: b.previous.purchases,
+      roas: metricValue('roas', b.previous),
+      cpa: metricValue('cpa', b.previous),
+    },
   }))
   const here = pageParams(channel, level, campaignId, adSetId)
 
