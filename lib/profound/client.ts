@@ -295,8 +295,9 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
     .map(([date, { sum, count }]) => ({ date, visibility: sum / count }))
 }
 
-/** Case, width and spacing do not distinguish two brand names; anything else does. */
-const brandKey = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+/** Case and spacing do not distinguish two brand names; anything else does. NFC only (canonical forms), not NFKC,
+ *  so the match stays as close as possible to the exact `is` filter the model and prompt requests send. */
+const brandKey = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /**
  * The client is the ONE ranking whose name is the configured brand (normalized), the most visible if two normalize
