@@ -276,3 +276,18 @@ No blocking findings in #583's code; it has to land after #606. Thomas reran his
 | Avenue Z not in its own Profound rankings | PR #624 (`628959be`), record #625 | Rankings ask for `order_by: { visibility_score: 'desc' }`; live, Avenue Z is identified at rank 6 (19.13% visibility). Its new finding 1: the rankings are all mentioned brands, not the 4 tracked ones, so the Profound rank tile would read "#6 of 2000" and the competitor average ~0.4%. A decision for Paul (tracked-asset scoping, slice 2's `assets.ts`). |
 
 Each round 2 fix fails a test with its old behaviour planted. **Verification at `f0dba6eb` (`dev` at `49e135b8`, with `964ed849`, merged in):** `make check` in a real checkout exits 0: typecheck, 572 files / 7,425 tests at default timeouts, `check:rsc`, `next build`.
+
+### Rollout follow-up (3 Dec 2026, Thomas round 3 on #583)
+
+**Open until the integration lands.** With #624 and the slice stack combined, Profound supplies `hasPrior: false` for a brand with no comparison row, but the v2 KPI strip at `75f27743` still prints:
+- a flat Visibility or Share of voice change (0, computed from the substituted prior);
+- a rank move inferred from it.
+
+Thomas reproduced all three on both providers. `priorRank` also rebuilds an unmeasured competitor's prior from its current visibility, which can hide a real one-place drop.
+
+The fix is the KPI consumer commit on `integration/aeo-overview-v2`, not on #583 alone, because the flags come from #587 and #624. It:
+- gives null changes for visibility, share of voice and rank when the client has no prior row;
+- respects the domain's `hasPrior` for Used as a source;
+- shows rank movement only when every brand's prior is measured.
+
+The historic Avenue Z ranking probe above still stands.
