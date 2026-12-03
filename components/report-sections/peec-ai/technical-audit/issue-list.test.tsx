@@ -146,6 +146,9 @@ describe('IssueList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
     await screen.findByRole('alert')
+    // The error renders inside the save transition; Cancel stays disabled until it settles, and a click on a
+    // disabled button does nothing. Under CI load the alert can appear first, so wait for Cancel to be enabled.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('alert')).toBeNull()
   })

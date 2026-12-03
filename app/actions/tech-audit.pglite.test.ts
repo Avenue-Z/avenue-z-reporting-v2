@@ -210,3 +210,45 @@ describe('round 1 sequences (Thomas findings 1-3) through the new action signatu
     expect((await teamRow('2026-11-01', 'k2')).hidden).toBe(true)
   })
 })
+
+describe('GSC uploads end to end: the real exports through the real parser, store and view', () => {
+  const fixture = (name: string) => readFileSync(join(process.cwd(), 'lib', 'technical-audit', '__fixtures__', name))
+  const upload = (snapshotId: string, slot: string, name: string) => {
+    const f = new FormData()
+    for (const [k, v] of Object.entries({ clientSlug: 'a-client', snapshotId, slot })) f.set(k, v)
+    f.set('file', new File([fixture(name)], 'renaissancebenefits.com-core-web-vitals-2026-12-02.xlsx'))
+    return actions.uploadGscExport(f)
+  }
+
+  test('the three Renaissance exports fill their slots; the noindex reason maps through the built-in issue map', async () => {
+    const { ISSUE_MAP_FALLBACK } = await import('@/lib/technical-audit/issue-map-fallback')
+    h.issueMap = new Map(ISSUE_MAP_FALLBACK.map((r) => [`${r.source}:${r.native}`, { key: r.key, name: r.name }]))
+    const id = await snapshot('2026-12-01', [])
+    expect(await upload(id, 'gsc_indexing', 'gsc-page-indexing.xlsx')).toEqual({ ok: true })
+    expect(await upload(id, 'gsc_cwv_mobile', 'gsc-cwv-mobile.xlsx')).toEqual({ ok: true })
+    expect(await upload(id, 'gsc_cwv_desktop', 'gsc-cwv-desktop.xlsx')).toEqual({ ok: true })
+
+    const v = (await view.loadTechAuditView('a-client', '2026-12-01', 'team', NOW))!
+    expect(v.selected.gscExportDate).toBe('2026-12-02')
+    expect(v.metrics).toMatchObject({
+      gscIndexed: 1089, gscNotIndexed: 965,
+      cwvMobilePoor: 0, cwvMobileNi: 0, cwvMobileGood: 191,
+      cwvDesktopPoor: 0, cwvDesktopNi: 9, cwvDesktopGood: 182,
+    })
+    expect(v.runs.filter((r) => r.source.startsWith('gsc_')).every((r) => r.status === 'complete')).toBe(true)
+    expect(v.issues.find((i) => i.key === 'noindex-pages')).toMatchObject({ severity: 'low', urls: 54, needsMapping: false })
+    expect(v.issues.find((i) => i.key === 'cls-issue-more-than-0-1')).toMatchObject({ severity: 'medium', urls: 9, needsMapping: false })
+    expect(v.issues.filter((i) => i.sources.includes('gsc_indexing'))).toHaveLength(13)
+    expect(v.issues.filter((i) => i.needsMapping)).toEqual([])
+  })
+
+  test('the mobile export in the desktop slot is refused by name and writes nothing', async () => {
+    const id = await snapshot('2026-12-01', [])
+    expect(await upload(id, 'gsc_cwv_desktop', 'gsc-cwv-mobile.xlsx')).toEqual({
+      ok: false, error: 'This is the Core Web Vitals mobile export; upload it in the mobile slot.',
+    })
+    const v = (await view.loadTechAuditView('a-client', '2026-12-01', 'team', NOW))!
+    expect(v.selected.gscExportDate).toBeNull()
+    expect(v.runs.find((r) => r.source === 'gsc_cwv_desktop')?.status).not.toBe('complete')
+  })
+})
