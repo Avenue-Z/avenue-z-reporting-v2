@@ -1,5 +1,6 @@
-import { pgTable, uuid, text, jsonb, timestamp, pgEnum, index, integer, unique, boolean, date, check, bigint, uniqueIndex, doublePrecision, customType, type AnyPgColumn } from 'drizzle-orm/pg-core'
+import { pgTable, uuid, text, jsonb, timestamp, pgEnum, index, integer, unique, boolean, date, check, bigint, uniqueIndex, doublePrecision, customType, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { SnapshotPayload } from '@/lib/organic-social/content-types'
+import { TA_SOURCES } from '@/lib/technical-audit/types'
 import type { SlExport, SlHistoryAuthor, SlHistoryMedia, SlTrend } from '@/lib/organic-social/social-listening/types'
 import { relations, sql } from 'drizzle-orm'
 import type { DashboardConfig } from '@/lib/dashboard/types'
@@ -223,6 +224,8 @@ export const clients = pgTable('clients', {
   hubspotTokenEnvVar: text('hubspot_token_env_var'),
   sfCsvFileId: text('sf_csv_file_id'),
   sfPrevCsvFileId: text('sf_prev_csv_file_id'),
+  sfDriveFolderId: text('sf_drive_folder_id'),
+  ahrefsProjectId: text('ahrefs_project_id'),
   sitebulbSheetId: text('sitebulb_sheet_id'),
   peecCustomerProjectId: text('peec_customer_project_id'),
   prProofSheetId: text('pr_proof_sheet_id'),
@@ -674,7 +677,8 @@ export const socialListeningHistory = pgTable('social_listening_history', {
   authors: jsonb('authors').$type<SlHistoryAuthor[]>(),
 }, (table) => ({
   clientMonthTopicUnique: unique('social_listening_history_client_month_topic_key').on(table.clientId, table.month, table.topic),
-  topicKnown: check('social_listening_history_topic', sql`${table.topic} IN ('brand', 'industry')`),
+  // 'paid' since 0034: a delivered deck's Paid Ads Sentiment split. Brand and Industry read their own topics only (store.ts getSlMonth).
+  topicKnown: check('social_listening_history_topic', sql`${table.topic} IN ('brand', 'industry', 'paid')`),
   monthFirst: check('social_listening_history_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))
 
@@ -778,9 +782,242 @@ export const socialListeningPicks = pgTable('social_listening_picks', {
   monthFirst: check('social_listening_picks_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))
 
+// --- Paid Ads Sentiment (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.1, 8.2, 8.5, 8.6) ---
+
+/** One "Generate draft" for a client and month. `running` until its finish step sets `ready`, or `failed` with a code. At
+ *  most one running and at most one approved run per client and month (partial unique indexes: the HTTP driver holds no
+ *  row lock). The tile columns and first and last comment time are filled by the finish step; comment text lives in
+ *  social_listening_paid_comments, so a page read of a run stays small. */
+export const socialListeningPaidRuns = pgTable('social_listening_paid_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),
+  status: text('status').notNull(),               // 'running' | 'ready' | 'failed'
+  approved: boolean('approved').notNull().default(false),
+  approvedBy: text('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  model: text('model').notNull(),                 // PAID_MODEL, the constant
+  promptVersion: integer('prompt_version').notNull(),
+  sheetReadAt: timestamp('sheet_read_at', { withTimezone: true }).notNull(),
+  tabsRead: text('tabs_read').array().notNull(),
+  n: integer('n'),
+  pos: integer('pos'),
+  neu: integer('neu'),
+  neg: integer('neg'),
+  firstCommentAt: timestamp('first_comment_at', { withTimezone: true }),
+  lastCommentAt: timestamp('last_comment_at', { withTimezone: true }),
+  themeLists: jsonb('theme_lists'),               // per sentiment: { themes: [{ key, title }], hash }
+  themes: jsonb('themes'),                        // per sentiment: the top 5 with counts
+  usage: jsonb('usage'),                          // summed tokens and cost
+  previous: jsonb('previous'),                    // last month's figures the takeaways were written against (phase 5)
+  error: text('error'),                           // a code, never a message from the model or the sheet
+}, (table) => ({
+  oneRunning: uniqueIndex('sl_paid_runs_one_running').on(table.clientId, table.month).where(sql`status = 'running'`),
+  oneApproved: uniqueIndex('sl_paid_runs_one_approved').on(table.clientId, table.month).where(sql`approved`),
+  clientMonthIdx: index('sl_paid_runs_client_month_idx').on(table.clientId, table.month),
+  statusKnown: check('sl_paid_runs_status', sql`${table.status} IN ('running', 'ready', 'failed')`),
+  counts: check('sl_paid_runs_counts', sql`${table.n} IS NULL OR ${table.pos} + ${table.neu} + ${table.neg} = ${table.n}`),
+  monthFirst: check('sl_paid_runs_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
+}))
+
+/** One piece of a run's work (spec 7.1, 7.2): claimed by a worker with a lease, recorded once with a checked output. */
+export const socialListeningPaidSteps = pgTable('social_listening_paid_steps', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+  phase: integer('phase').notNull(),              // 1 label, 2 propose, 3 tag, 4 examples, 5 takeaways, 6 finish
+  seq: integer('seq').notNull(),
+  kind: text('kind').notNull(),
+  sentiment: text('sentiment'),                   // propose, tag and examples steps
+  size: integer('size').notNull(),                // comments this step covers, for the status bar
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  notBefore: timestamp('not_before', { withTimezone: true }).notNull().defaultNow(),
+  leaseToken: uuid('lease_token'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  requestHash: text('request_hash'),
+  input: jsonb('input').notNull(),
+  output: jsonb('output'),
+  modelServed: text('model_served'),
+  usage: jsonb('usage'),
+  error: text('error'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  runPhaseSeq: unique('sl_paid_steps_run_phase_seq').on(table.runId, table.phase, table.seq),
+  claimIdx: index('sl_paid_steps_claim').on(table.status, table.notBefore),
+  runIdx: index('sl_paid_steps_run_idx').on(table.runId),
+  statusKnown: check('sl_paid_steps_status', sql`${table.status} IN ('pending', 'running', 'done', 'failed')`),
+  kindKnown: check('sl_paid_steps_kind', sql`${table.kind} IN ('label', 'propose', 'tag', 'examples', 'takeaways', 'finish')`),
+}))
+
+/** A run's comments, written once by its draft route in a fixed order (`cid`); the sheet is never read again during a run. */
+export const socialListeningPaidComments = pgTable('social_listening_paid_comments', {
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+  cid: integer('cid').notNull(),
+  interactionId: text('interaction_id').notNull(),
+  commentAt: timestamp('comment_at', { withTimezone: true }).notNull(),
+  text: text('text').notNull(),
+  textHash: text('text_hash').notNull(),
+  cut: boolean('cut').notNull(),
+  sentiment: text('sentiment'),
+  ambiguous: boolean('ambiguous'),
+  theme: text('theme'),
+}, (table) => ({
+  pk: primaryKey({ name: 'sl_paid_comments_pk', columns: [table.runId, table.cid] }),
+}))
+
+/** A comment's label, stored once per text, model and prompt version (D17), and reused by every later run. */
+export const socialListeningPaidLabels = pgTable('social_listening_paid_labels', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  interactionId: text('interaction_id').notNull(),
+  textHash: text('text_hash').notNull(),
+  model: text('model').notNull(),
+  promptVersion: integer('prompt_version').notNull(),
+  sentiment: text('sentiment').notNull(),
+  ambiguous: boolean('ambiguous').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  key: uniqueIndex('sl_paid_labels_key').on(table.clientId, table.interactionId, table.textHash, table.model, table.promptVersion),
+  sentimentKnown: check('sl_paid_labels_sentiment', sql`${table.sentiment} IN ('positive', 'neutral', 'negative')`),
+}))
+
+/** A comment's theme tag, stored once per text, model, prompt version, sentiment and that sentiment's theme list (D19). */
+export const socialListeningPaidTags = pgTable('social_listening_paid_tags', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  interactionId: text('interaction_id').notNull(),
+  textHash: text('text_hash').notNull(),
+  model: text('model').notNull(),
+  promptVersion: integer('prompt_version').notNull(),
+  sentiment: text('sentiment').notNull(),
+  themeListHash: text('theme_list_hash').notNull(),
+  theme: text('theme'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  key: uniqueIndex('sl_paid_tags_key').on(table.clientId, table.interactionId, table.textHash, table.model, table.promptVersion, table.sentiment, table.themeListHash),
+}))
+
+/** Which run drafted a commentary row (D13): a client sees a model-drafted box only from the month's approved run. */
+export const socialListeningPaidBoxRuns = pgTable('social_listening_paid_box_runs', {
+  commentaryId: uuid('commentary_id').primaryKey().references(() => reportCommentary.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').notNull().references(() => socialListeningPaidRuns.id, { onDelete: 'cascade' }),
+})
+
+export type SocialListeningPaidRunRow = typeof socialListeningPaidRuns.$inferSelect
+export type SocialListeningPaidStepRow = typeof socialListeningPaidSteps.$inferSelect
+
 export type SocialListeningUploadRow = typeof socialListeningUploads.$inferSelect
 export type SocialListeningHistoryRow = typeof socialListeningHistory.$inferSelect
 export type SocialListeningPostRow = typeof socialListeningPosts.$inferSelect
 export type SocialListeningPostImageRow = typeof socialListeningPostImages.$inferSelect
 export type SocialListeningTrendsRow = typeof socialListeningTrends.$inferSelect
 export type SocialListeningPickRow = typeof socialListeningPicks.$inferSelect
+
+// --- Technical Audit snapshots ---
+
+/** One monthly snapshot per client, keyed by the Screaming Frog run date. Publish is a staff action. */
+export const techAuditSnapshots = pgTable('tech_audit_snapshots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  snapshotDate: date('snapshot_date').notNull(),
+  sfRunFolderId: text('sf_run_folder_id'),
+  sfCrawlDate: date('sf_crawl_date'),
+  ahrefsCrawlDate: date('ahrefs_crawl_date'),
+  gscExportDate: date('gsc_export_date'),
+  ahrefsHealthScore: integer('ahrefs_health_score'),
+  crawlSettingsChanged: boolean('crawl_settings_changed').notNull().default(false),
+  status: text('status').notNull().default('draft'),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  publishedBy: text('published_by'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  clientDateUnique: unique('tech_audit_snapshots_client_date_key').on(table.clientId, table.snapshotDate),
+  statusKnown: check('tech_audit_snapshots_status', sql`${table.status} IN ('draft', 'published')`),
+}))
+
+/** One row per (snapshot, source). `raw` is the source file kept so parsers can re-derive; page reads never select it.
+ *  `started_at` is null until a sweep claims the row. */
+export const techAuditSourceRuns = pgTable('tech_audit_source_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  snapshotId: uuid('snapshot_id').notNull().references(() => techAuditSnapshots.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  status: text('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  uploadedBy: text('uploaded_by'),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  raw: bytea('raw'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  snapshotSourceUnique: unique('tech_audit_source_runs_snapshot_source_key').on(table.snapshotId, table.source),
+  sourceKnown: check('tech_audit_source_runs_source', sql`${table.source} IN (${sql.raw(TA_SOURCES.map((s) => `'${s}'`).join(', '))})`),
+  statusKnown: check('tech_audit_source_runs_status', sql`${table.status} IN ('pending', 'complete', 'failed', 'missing')`),
+  rawSize: check('tech_audit_source_runs_raw_size', sql`${table.raw} IS NULL OR octet_length(${table.raw}) <= 2097152`),
+}))
+
+/** Headline numbers per snapshot, nullable per source (a missing source leaves its columns null). */
+export const techAuditMetrics = pgTable('tech_audit_metrics', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  snapshotId: uuid('snapshot_id').notNull().references(() => techAuditSnapshots.id, { onDelete: 'cascade' }),
+  sfIssueTypesIssue: integer('sf_issue_types_issue'),
+  sfIssueTypesWarning: integer('sf_issue_types_warning'),
+  sfIssueTypesOpportunity: integer('sf_issue_types_opportunity'),
+  sfUrlsIssue: integer('sf_urls_issue'),
+  sfUrlsWarning: integer('sf_urls_warning'),
+  sfUrlsOpportunity: integer('sf_urls_opportunity'),
+  ahrefsHealthScore: integer('ahrefs_health_score'),
+  gscIndexed: integer('gsc_indexed'),
+  gscNotIndexed: integer('gsc_not_indexed'),
+  cwvMobilePoor: integer('cwv_mobile_poor'),
+  cwvMobileNi: integer('cwv_mobile_ni'),
+  cwvMobileGood: integer('cwv_mobile_good'),
+  cwvDesktopPoor: integer('cwv_desktop_poor'),
+  cwvDesktopNi: integer('cwv_desktop_ni'),
+  cwvDesktopGood: integer('cwv_desktop_good'),
+}, (table) => ({
+  snapshotUnique: unique('tech_audit_metrics_snapshot_key').on(table.snapshotId),
+}))
+
+/** Per-source issues as each tool names them; the canonical merge happens at read time. */
+export const techAuditSourceIssues = pgTable('tech_audit_source_issues', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  snapshotId: uuid('snapshot_id').notNull().references(() => techAuditSnapshots.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  nativeIssueName: text('native_issue_name').notNull(),
+  nativeSeverity: text('native_severity').notNull(),
+  urlCount: integer('url_count').notNull(),
+  device: text('device'),
+}, (table) => ({
+  snapshotIdx: index('tech_audit_source_issues_snapshot_idx').on(table.snapshotId),
+  sourceKnown: check('tech_audit_source_issues_source', sql`${table.source} IN ('ahrefs', 'sf', 'gsc_indexing', 'gsc_cwv')`),
+  deviceKnown: check('tech_audit_source_issues_device', sql`${table.device} IS NULL OR ${table.device} IN ('mobile', 'desktop')`),
+}))
+
+/** Strategist judgment per brand: hide an issue row or annotate it. Note is plain text, rendered as text. */
+export const techAuditIssueOverrides = pgTable('tech_audit_issue_overrides', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  issueKey: text('issue_key').notNull(),
+  hidden: boolean('hidden').notNull().default(false),
+  note: text('note'),
+  // Who wrote the note and when; hiding a row must not re-attribute it, so these are not updated_by/updated_at.
+  noteBy: text('note_by'),
+  noteAt: timestamp('note_at', { withTimezone: true }),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  clientIssueUnique: unique('tech_audit_issue_overrides_client_issue_key').on(table.clientId, table.issueKey),
+  noteLength: check('tech_audit_issue_overrides_note_len', sql`${table.note} IS NULL OR char_length(${table.note}) <= 280`),
+}))
+
+export type TechAuditSnapshotRow = typeof techAuditSnapshots.$inferSelect
+export type TechAuditSourceRunRow = typeof techAuditSourceRuns.$inferSelect
+export type TechAuditMetricsRow = typeof techAuditMetrics.$inferSelect
+export type TechAuditSourceIssueRow = typeof techAuditSourceIssues.$inferSelect
+export type TechAuditIssueOverrideRow = typeof techAuditIssueOverrides.$inferSelect

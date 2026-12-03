@@ -99,7 +99,7 @@ export function SentimentLines({ points, marks }: { points: YtdPoint[]; marks?: 
     <PointLines marks={marks} months={points.map((p) => p.month)} series={[
       { name: 'Positive', vals: points.map((p) => p.value?.pos ?? null), color: SENTIMENT_COLORS.pos },
       { name: 'Neutral', vals: points.map((p) => p.value?.neu ?? null), color: SENTIMENT_COLORS.neu },
-      { name: 'Negative', vals: points.map((p) => p.value?.neg ?? null), color: SENTIMENT_COLORS.neg, below: true },
+      { name: 'Negative', vals: points.map((p) => p.value?.neg ?? null), color: SENTIMENT_COLORS.neg },
     ]} />
   )
 }
@@ -207,7 +207,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
               <Toggled id="b-posneu" cols={cols} exporting={exporting}
                 line={<PointLines months={posNeuPoints.map((p) => p.month)} series={[
                   { name: 'Positive + neutral', vals: posNeuPoints.map((p) => p.value), color: SENTIMENT_COLORS.pos },
-                  { name: 'Negative', vals: ytd.map((p) => p.value?.neg ?? null), color: SENTIMENT_COLORS.neg, below: true },
+                  { name: 'Negative', vals: ytd.map((p) => p.value?.neg ?? null), color: SENTIMENT_COLORS.neg },
                 ]} marks={n.posneu.marks} />}
                 columns={<PosNeuColumns months={posNeuPoints.map((p) => p.month)} posNeu={posNeuPoints.map((p) => p.value)}
                   neg={ytd.map((p) => p.value?.neg ?? null)} marks={n.posneu.marks} />} />
