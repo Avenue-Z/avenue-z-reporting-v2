@@ -84,9 +84,18 @@ describe('paidSheet (Paid Ads Sentiment, spec 3.1)', () => {
   it('a valid paidSheet gives paid with the New York zone by default, trimmed', () => {
     const r = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, brandName: '  Acme Care ' } })
     expect(r).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null,
-      paid: { sheetId: SHEET, brandName: 'Acme Care', definitions: 'senior-care', timeZone: 'America/New_York' } } })
+      paid: { sheetId: SHEET, brandName: 'Acme Care', definitions: 'senior-care', timeZone: 'America/New_York', layout: 'engagement' } } })
     const z = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, timeZone: 'America/Chicago' } })
     expect(z.kind === 'ok' && z.setting.paid?.timeZone).toBe('America/Chicago')
+  })
+
+  it('layout is engagement by default, or monthly-list (spec D23)', () => {
+    const d = parseSocialListeningSetting({ ...valid, paidSheet: paidOk })
+    expect(d.kind === 'ok' && d.setting.paid?.layout).toBe('engagement')
+    const l = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, layout: 'monthly-list' } })
+    expect(l.kind === 'ok' && l.setting.paid?.layout).toBe('monthly-list')
+    const e = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, layout: 'engagement' } })
+    expect(e.kind === 'ok' && e.setting.paid?.layout).toBe('engagement')
   })
 
   it('a bad paidSheet makes the whole setting malformed, naming the key and never the value', () => {
@@ -98,6 +107,8 @@ describe('paidSheet (Paid Ads Sentiment, spec 3.1)', () => {
       [{ ...paidOk, definitions: 'SECRET-retail' }, 'paidSheet.definitions'],
       [{ sheetId: SHEET, brandName: 'Acme Care' }, 'paidSheet.definitions'],
       [{ ...paidOk, timeZone: 'SECRET/NotAZone' }, 'paidSheet.timeZone'],
+      [{ ...paidOk, layout: 'SECRET-layout' }, 'paidSheet.layout'],
+      [{ ...paidOk, layout: 3 }, 'paidSheet.layout'],
       [{ ...paidOk, sheet: 'SECRET' }, 'paidSheet'],
       [['SECRET'], 'paidSheet'],
       [null, 'paidSheet'],

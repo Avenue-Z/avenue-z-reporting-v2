@@ -21,7 +21,8 @@ export const trimTrailing = (html: string) => html.replace(/(?:<p>(?:<br\s*\/?>)
 
 /** `onChange` gets the editor's HTML. Whether that is empty is the caller's call: Tiptap's isEmpty calls a line of spaces
  *  not empty, so it is not passed on (Paul, #596). */
-export function SlRichText({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string) => void }) {
+/** `tools` names the buttons to offer (all by default); a Paid row offers Bold and Italic only (spec D24). */
+export function SlRichText({ label, initialHtml, onChange, tools }: { label: string; initialHtml: string; onChange: (html: string) => void; tools?: readonly string[] }) {
   const editor = useEditor({
     // Tiptap v3 StarterKit bundles Link; this box has no links.
     // trailingNode off: StarterKit v3 adds an empty paragraph after a list, which would print as a gap.
@@ -36,7 +37,7 @@ export function SlRichText({ label, initialHtml, onChange }: { label: string; in
   return (
     <div className={s.richEdit}>
       <div className={s.richBar} role="toolbar" aria-label={`${label} formatting`}>
-        {TOOLS.map((t) => (
+        {TOOLS.filter((t) => !tools || tools.includes(t.name)).map((t) => (
           <button key={t.name} type="button" aria-label={t.name} aria-pressed={editor ? t.active(editor) : false} className={editor && t.active(editor) ? `${s.tbtn} ${s.richOn}` : s.tbtn}
             disabled={!editor} onMouseDown={(e) => e.preventDefault()} onClick={() => editor && t.run(editor)}>{t.label}</button>
         ))}
