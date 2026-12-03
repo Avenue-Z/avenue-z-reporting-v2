@@ -203,6 +203,13 @@
 /* The bare analysis box (paid-card.tsx holds it): no frame, the card around it is the frame. */
 .commBare { min-width: 0; }
 .commBare > .commBody:first-child { margin-top: 0; }
+/* A Paid card's text uses the card's full width (spec D25); every other analysis box keeps the 80ch cap. */
+.commBare .commBody { max-width: none; }
+/* Rows in one card (Paid, spec D24), staff only: each item's own Edit and Remove after its text, an Add under each list. */
+.rowTools { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
+.rowTools .tbtn { padding: 2px 8px; font-size: 11px; }
+.rowAdd { display: block; margin: 10px 0 0; }
+.rowEdit { margin: 4px 0; }
 .card .comm { padding: 12px 14px; }
 .inCard { margin-top: 14px; }
 .addAnalysis { align-self: flex-start; border-style: dashed !important; background: none !important; color: var(--muted) !important; }

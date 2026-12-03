@@ -1,5 +1,7 @@
 /* The Paid Ads Sentiment pill's own layout (spec 2026-12-02-paid-ads-sentiment-design.md, D15, D21). Colours follow the
    design kit's dark theme. */
+/* Staff's preview line (spec D27): one line at the top of the pill, never shown to a client or in the PDF. */
+.previewLine { margin: 0 0 16px; font-size: 13px; color: #8A8A8A; }
 .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
 .small { font-size: 13px; opacity: 0.75; margin: 4px 0 0; }
