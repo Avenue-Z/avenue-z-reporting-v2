@@ -59,4 +59,7 @@ export type TopicsPromptsV2 = {
   topicAnswers: TopicAnswers[]
   topicAnswersPrior: TopicAnswers[]
   prompts: PromptV2[]
+  /** What a tracked brand with no cell anywhere in the selected window means. Peec returns a row for every brand it
+   *  measured, so none is `'unmeasured'` (a dash). Profound omits an asset it did not mention, so none is `'zero'` (0%). */
+  missingBrand: 'unmeasured' | 'zero'
 }
