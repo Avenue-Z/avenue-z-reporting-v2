@@ -10,6 +10,7 @@ vi.mock('./client', async (orig) => ({ ...(await orig<typeof import('./client')>
 import { buildPeecModels, getPeecModelsV2 } from './models-v2'
 import { peecPost, type ApiBrandRow, type ApiDomainRow } from './client'
 import { getPeecRoster } from './roster'
+import { parseDateRange } from '@/lib/ga4/client'
 import type { AEOModel } from './models'
 
 const CH = 'chatgpt-scraper'
@@ -378,4 +379,53 @@ describe('getPeecModelsV2: a resolved client with no data this window (Thomas, P
     expect(o.you).toBe('Renaissance')
     expect(o.models).toEqual([])
   })
+})
+
+describe('getPeecModelsV2: a capped domains pull (Thomas, PR #589, comment 4787157094)', () => {
+  const post = vi.mocked(peecPost)
+  type Body = { start_date: string; dimensions?: string[]; offset?: number }
+  beforeEach(() => {
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue(roster)
+  })
+  // Five full pages of 10,000 domain rows, none of them Guardian's: the pull stops at its cap, so Guardian may sit past it.
+  // `withClient` puts the client's own row (300 of 1,000 ChatGPT answers) first on the first page.
+  const fivePages = (withClient: boolean) => (offset: number) =>
+    Array.from({ length: 10_000 }, (_, i) =>
+      withClient && offset === 0 && i === 0 ? drow('renaissancebenefits.com', CH, 300, 1000) : drow(`f${offset + i}.example`, CH, 1, 1000))
+
+  it('a brand the pull never reached is unknown, so the Used as a source competitor average is a dash, not 0.0', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const page = fivePages(true)
+    post.mockImplementation(async (path, b) => {
+      if (path === '/reports/brands') return { data: brandRows } as never
+      return { data: page((b as Body).offset ?? 0) } as never
+    })
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    const chat = res.models.find((m) => m.model === 'ChatGPT')!
+    expect(chat.usedAsSource.you).toBeCloseTo(30)
+    expect(chat.usedAsSource.competitorAvg).toBeNull()
+    // Visibility and share of voice do not read the domains pull, so their averages stand.
+    expect(chat.visibility.competitorAvg).toBeCloseTo((30 + 10) / 2)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[peec] domains rows hit 50000 for renaissance'))
+    warn.mockRestore()
+  }, 30_000)
+
+  it('a capped comparison window without the client row gives no prior, not a 0.0 prior', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const priorPage = fivePages(false)
+    post.mockImplementation(async (path, b) => {
+      const body = b as Body
+      const isPrior = body.start_date !== parseDateRange('last_30_days').startDate
+      if (path === '/reports/brands') return { data: isPrior ? brandRowsPrior : brandRows } as never
+      return { data: isPrior ? priorPage(body.offset ?? 0) : domainRows } as never
+    })
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    const chat = res.models.find((m) => m.model === 'ChatGPT')!
+    expect(chat.usedAsSource.you).toBeCloseTo(30)
+    expect(chat.usedAsSource.youPrior).toBeNull()
+    // The current window was read whole, so its average stands (Guardian 10.0; Unum has no domains).
+    expect(chat.usedAsSource.competitorAvg).toBeCloseTo(10)
+    warn.mockRestore()
+  }, 30_000)
 })

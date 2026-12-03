@@ -8,6 +8,7 @@ import { mean } from '@/lib/aeo/v2/mean'
 import { resolveYou } from '@/lib/aeo/v2/you'
 import type { CompareMode, ModelMetricV2, ModelStatV2, ModelsV2 } from '@/lib/aeo/v2/types'
 import {
+  brandDomainRows,
   distinctAnswersByBrandModel,
   multiRowBrands,
   usedAsSourceByBrand,
@@ -88,11 +89,15 @@ function bucketShareRows(rows: readonly ApiDomainRow[]): Map<AEOModel, DomainSha
   return out
 }
 
-/** Used as a source % per brand name for one window, model by model. */
+/**
+ * Used as a source % per brand name for one window, model by model. When the window's domains pull hit its cap, a brand
+ * with no row on that model in what was read may sit past the cut: unknown (null), never a fabricated 0, as section 02.
+ */
 function usedByModel(
   roster: readonly PeecRosterBrand[],
   domainRows: readonly ApiDomainRow[],
   distinct: DistinctMap | undefined,
+  domainsCapped: boolean,
 ): Map<AEOModel, Map<string, number | null>> {
   const out = new Map<AEOModel, Map<string, number | null>>()
   for (const [model, rows] of bucketShareRows(domainRows)) {
@@ -103,7 +108,9 @@ function usedByModel(
         if (n !== undefined) perBrand.set(brand, n)
       }
     }
-    out.set(model, usedAsSourceByBrand(roster, rows, distinct ? perBrand : undefined))
+    const used = usedAsSourceByBrand(roster, rows, distinct ? perBrand : undefined)
+    if (domainsCapped) for (const b of roster) if (brandDomainRows(b.domains, rows).length === 0) used.set(b.name, null)
+    out.set(model, used)
   }
   return out
 }
@@ -118,6 +125,9 @@ export function buildPeecModels(input: {
   distinctPrior?: DistinctMap
   /** The current window's chat_id pull hit its cap: every multi-domain brand is null, so the competitor mean is unknown. */
   distinctCapped?: boolean
+  /** A window's domains pull hit its cap: a brand with no row read is unknown, and the current window's mean is a dash. */
+  domainsCapped?: boolean
+  domainsCappedPrior?: boolean
   yourBrand: string
 }): ModelsV2 {
   const { roster, yourBrand } = input
@@ -142,8 +152,8 @@ export function buildPeecModels(input: {
   const you = resolveYou(Array.from(names, (name) => ({ name, isOwn: ownByName.get(name) ?? false })), yourBrand)
   if (you === null) return { you: null, models: [], usedAsSourceBasis: 'answers' }
 
-  const used = usedByModel(roster, input.domainRows, input.distinct)
-  const usedPrior = usedByModel(roster, input.domainRowsPrior, input.distinctPrior)
+  const used = usedByModel(roster, input.domainRows, input.distinct, input.domainsCapped ?? false)
+  const usedPrior = usedByModel(roster, input.domainRowsPrior, input.distinctPrior, input.domainsCappedPrior ?? false)
   const competitors = ranked.map((b) => b.name).filter((n) => n !== you)
   // The mean covers every tracked competitor with a value; Used as a source also reaches roster brands with no brand row.
   const competitorRoster = roster.map((b) => b.name).filter((n) => n !== you)
@@ -163,9 +173,9 @@ export function buildPeecModels(input: {
       usedAsSource: metric(
         usedNow?.get(you) ?? null,
         usedPrior.get(model)?.get(you) ?? null,
-        // A capped pull leaves every multi-domain brand null; a mean without them could put the client far above a
-        // field it trails, so the average is a dash instead.
-        input.distinctCapped ? [] : competitorRoster.map((n) => usedNow?.get(n) ?? null),
+        // A capped pull leaves brands unknown (every multi-domain brand for chat_id, any brand past the cut for domains); a
+        // mean without them could put the client far above a field it trails, so the average is a dash instead.
+        input.distinctCapped || input.domainsCapped ? [] : competitorRoster.map((n) => usedNow?.get(n) ?? null),
       ),
     })
   }
@@ -196,7 +206,13 @@ async function windowData(
   window: { start_date: string; end_date: string },
   pid: string,
   clientSlug: string,
-): Promise<{ brandRows: ApiBrandRow[]; domainRows: ApiDomainRow[]; distinct: DistinctMap | undefined; distinctCapped: boolean }> {
+): Promise<{
+  brandRows: ApiBrandRow[]
+  domainRows: ApiDomainRow[]
+  domainsCapped: boolean
+  distinct: DistinctMap | undefined
+  distinctCapped: boolean
+}> {
   const [brandsRes, domains] = await Promise.all([
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...window, dimensions: MODEL_DIMS, limit: BRAND_LIMIT }, pid),
     pagedDomains({ ...window, dimensions: MODEL_DIMS }, pid, 'domains', clientSlug),
@@ -225,7 +241,7 @@ async function windowData(
     if (chat.capped) distinctCapped = true
     else distinct = distinctAnswersByBrandModel(multi, chat.rows)
   }
-  return { brandRows, domainRows: rows, distinct, distinctCapped }
+  return { brandRows, domainRows: rows, domainsCapped: domains.capped, distinct, distinctCapped }
 }
 
 async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<ModelsV2> {
@@ -254,6 +270,8 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
     distinct: now.distinct,
     distinctPrior: before.distinct,
     distinctCapped: now.distinctCapped,
+    domainsCapped: now.domainsCapped,
+    domainsCappedPrior: before.domainsCapped,
     yourBrand,
   })
 }
