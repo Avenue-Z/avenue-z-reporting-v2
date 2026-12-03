@@ -4,11 +4,11 @@
 
 **Diff range reviewed:** `f8976c1b..b012c53c` on `feat/aeo-v2-slice2-visibility`, reviewed as the net diff `git diff f8976c1b b012c53c` (62 files). `f8976c1b` is the merge base with `dev`, which already holds slice 1 (#532), so the range is slice 2's own commits plus the `origin/dev` merge resolution (`f496686a`, 7 conflicts). It also carries the Track A plan commit `51be2d61` (plans for slices 2, 3 and 5, docs only). The `hasPrior` must-fix (`3613749e`) and the planted-bug test commit (`b012c53c`) are included. No unrelated code.
 
-**Fix range** after Thomas's review: `b012c53c..93a3b34b`, the `origin/dev` merge with PR 534 (`55b0427a`) and five fix commits (§6). **Round 2 range** after Thomas's second review: `93a3b34b..31867bf8`, two `origin/dev` merges (`af619dbc`, `31867bf8`), the parser move for PR 606 (`d9574297`) and three fix commits (§6, round 2). **Round 3 range** after Thomas's third review: `31867bf8..058cf7d3`, two `origin/dev` merges (`71fadb48`, reviewed; `058cf7d3`) and two fix commits (§6, round 3). §1–§4 describe `b012c53c` unless a line says otherwise.
+**Fix range** after Thomas's review: `b012c53c..93a3b34b`, the `origin/dev` merge with PR 534 (`55b0427a`) and five fix commits (§6). **Round 2 range** after Thomas's second review: `93a3b34b..31867bf8`, two `origin/dev` merges (`af619dbc`, `31867bf8`), the parser move for PR 606 (`d9574297`) and three fix commits (§6, round 2). **Round 3 range** after Thomas's third review: `31867bf8..058cf7d3`, two `origin/dev` merges (`71fadb48`, reviewed; `058cf7d3`) and two fix commits (§6, round 3). §1–§4 describe `b012c53c` unless a line says otherwise. **Round 4 range** after Thomas's fourth review: `058cf7d3..85e80b91`, one fix commit (§6, round 4).
 
 **Design and plan:** `docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md` (sections 6 "02", 5.3, 7 and 10), `docs/superpowers/plans/2026-11-25-aeo-overview-v2-slice-2-visibility.md` (Tasks 1–9).
 
-**Reviewers:** Paul wrote this record. Thomas reviewed PR #587 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 11–14, the qualified §1 YTD trend row, client brand, null rules and trend bands, and §5). He reviewed both again on 3 Dec 2026 at `93a3b34b`; that round adds findings 15–17 and the PR 606 interaction (§5, §6 round 2). He reviewed both a third time on 3 Dec 2026 at `71fadb48`; that round adds finding 18 and asks for 17 on this branch now that PR 606 is in `dev` (§6, round 3). Finding 19 was found while fixing #589's round 3 finding.
+**Reviewers:** Paul wrote this record. Thomas reviewed PR #587 and this record on GitHub on 2 Dec 2026, after it was first committed; his corrections are folded in below (findings 11–14, the qualified §1 YTD trend row, client brand, null rules and trend bands, and §5). He reviewed both again on 3 Dec 2026 at `93a3b34b`; that round adds findings 15–17 and the PR 606 interaction (§5, §6 round 2). He reviewed both a third time on 3 Dec 2026 at `71fadb48`; that round adds finding 18 and asks for 17 on this branch now that PR 606 is in `dev` (§6, round 3). Finding 19 was found while fixing #589's round 3 finding. He reviewed both a fourth time on 3 Dec 2026 at `058cf7d3`; that round confirms finding 19 on the fetch path and it is fixed (§6, round 4).
 
 **This document changes no code.**
 
@@ -216,7 +216,7 @@ What the hunt says about the suite:
 | 16 | ● | CONFIRMED | `lib/profound/report-rows.ts:1`; PR 606's `lib/profound/client.ts` | **Import cycle with PR 606.** `report-rows.ts` imports `profoundPost` from `./client`, and PR 606 makes `client.ts` import the parser from `report-rows.ts`. Each PR is green alone and the merge has no text conflict, but in the combined tree the tests that mock `./client` no longer reach `report-rows`, so the real call runs and fails on the missing token: 13 failing `lib/profound` and `profound-ai` tests with PR 606 + this PR (16 with #588, 19 with #589). Thomas proved the cause by pointing `client.ts` at a copy of the parser that imports nothing; every one of those failures went away. (Thomas, round 2) |
 | 17 | ● | CONFIRMED | `lib/profound/overview-has-prior.test.ts:36` | The other 2 of those failures. The fixture answers with `info: {}` and columns in request order. With PR 606's by-name reader both tests reject ("response has no info.query"). It cannot be changed here first: this branch's positional reader would then misread a fixture in Profound's alphabetical order. It belongs to whichever of PR 606 and this stack lands second. (Thomas, round 2) |
 | 18 | ● P2 | CONFIRMED | `components/report-sections/peec-ai/v2/brand-trend-chart.tsx:69` (at `71fadb48`) | **A saved filter can hide the only plotted data.** Round 2 made the competitor switch and the `aeoTrend=off` fallback follow `clientName`. With a resolved client, no client year-to-date points, competitor points and a saved `aeoTrend=off`, the chart draws zero lines. Reproduced with the chart test fixtures. (Thomas, round 3) |
-| 19 | ● | PLAUSIBLE | `lib/peec/visibility-v2.ts:105-128` | **A capped domains pull can still count a brand partly.** Round 2 dashes a brand the capped pull never reached, but a brand with some rows read and others past the cut (a second tracked domain, or a subdomain of one) gets a partial Used as a source figure that looks measured. Section 03 has the same hole, fixed there in round 3 (#589 record, finding 13). Whether real ranges reach the cap is not verified. (Found fixing #589, round 3) |
+| 19 | ● | CONFIRMED | `lib/peec/visibility-v2.ts:105-128` (at `058cf7d3`) | **A capped domains pull can still count a brand partly.** Round 2 dashes a brand the capped pull never reached, but a brand with some rows read and others past the cut (a second tracked domain, or a subdomain of one) gets a partial Used as a source figure that looks measured. Section 03 had the same hole, fixed there in round 3 (#589 record, finding 13). **Confirmed on the fetch path** (Thomas, round 4, local vendor fixtures): a five-page (capped) selected window read the client's root domain at 30% while a matching subdomain sat past the cut; against a complete 50% prior the table published 30% and a −20-point change. A matching row read only proves the brand was reached. **Fixed in `85e80b91`** (round 4). How often a real range reaches the cap is not verified. (Found fixing #589, round 3; confirmed by Thomas, round 4) |
 | 1 | ● | PLAUSIBLE | `lib/profound/visibility-v2.ts:67-83`, `lib/aeo/bucket.ts:41-53` | The Profound trend has no point for a day without a row, and buckets average only the days present. If Profound omits an asset's zero-mention days (it lists only mentioned brands unfiltered; ruling M4 already reads a missing current row as 0), a weekly or monthly point overstates a low-visibility brand, and the chart disagrees with the table's 0-filled figure. Probe: one 70% day in a week reads **70%** on the chart against **10%** in the table. |
 | 2 | ● | PLAUSIBLE | `lib/peec/roster.ts:10`, `lib/aeo/v2/used-as-source.ts:32-34` | Peec's brand domains are used verbatim. UnitedHealthcare's domain in Peec is `whalewisdom.com` (live, 25 Nov), so its Used as a source % reads **0.0%**, a number that looks measured. Code is right; Peec's config is not. Known since the plan; still open. |
 | 3 | ● | CONFIRMED | `lib/profound/visibility-v2.ts:53-61`; v1 twin `lib/profound/client.ts:353` | Profound reads a missing **current** row as 0 mentions (ruling M4), but a missing **prior** row as "no prior". All three Δs show `–` for a tracked brand that went from 0 mentions to some, which is a real change: a hidden delta, never a wrong one. The same holds for `hasPrior` on the v1 Profound brand rankings, which slice 6 will read. Probe: iPullRank absent from the prior window gives `visibilityPrior: null`. |
@@ -317,7 +317,7 @@ Fixes are tracked separately. None are applied in this document; the fixes from 
 | Needs a live call first | 2 | A Peec config fix, then re-check. |
 | Decide together | 3, 7 | 3 also decides how slice 6 reads `hasPrior` for Profound. |
 | Correctness, later slice | 8 | Slice 6. |
-| Correctness, own PR | 19 | Section 02's twin of #589's finding 13; the same rule (a capped window measures no brand) would apply. |
+| Correctness | 19 | Section 02's twin of #589's finding 13, fixed on #587 in `85e80b91` (§6, round 4) with the same rule: a capped window measures no brand. |
 | Cleanup | 4, 6, 10 | 4 rides with any Peec v2 change. 6 before a client with non-Latin or very long brand names. 10 after a staging timing. |
 | Already fixed elsewhere | 5 | Slice 3 branch. |
 | Accepted | 9 | Ruling. |
@@ -383,6 +383,22 @@ No snapshot changed. No v1 code touched.
 **Verification at `058cf7d3`:** `make check` exits 0 (typecheck, 588 files / 7659 tests, check:rsc, `next build`), run in a real checkout on 3 Dec 2026. With PR 606 now in the tree, this is also the combination check.
 
 **Still open after round 3:** 19 (above). Not verified: live vendor responses, a real browser or PDF render, and staging.
+
+### Round 4 (Thomas, 3 Dec 2026)
+
+Round 4 range `058cf7d3..85e80b91`. `origin/dev` had not moved (`9c5f2d2b`).
+
+| Finding | Commit | Change |
+|---|---|---|
+| 19 | `85e80b91` | A window whose domains pull hits its cap now returns no Used as a source for any brand (null, so no change), before shares are derived or any `chat_id` rows are requested: #589's rule (`8b165dba`). Peec's `getVisibilityV2` cache `v2` → `v3`. Thomas's case is the test (`visibility-v2.test.ts`: capped selected window, root domain at 30% on page one, a matching subdomain past the cut, complete prior at 50% → `null` with the prior kept, no `chat_id` call); red before the fix. The round 1 cap test now expects `null` for a brand that was reached in a capped window too (it expected its partial 12). |
+
+No snapshot changed. No v1 code touched.
+
+**Verification at `85e80b91`:** `make check` exits 0 (typecheck, 588 files / 7660 tests, check:rsc, `next build`), run in a real checkout on 3 Dec 2026.
+
+**Trade-off:** in a capped window every brand's Used as a source is a dash, including brands read in full, as in section 03. No real range has been seen to reach the cap.
+
+**Next:** Thomas reviews the combined slice heads on an integration branch off `dev` (built by Track C) rather than this PR alone.
 
 ---
 
