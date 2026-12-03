@@ -437,6 +437,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   })
 
   const BRAND_METRICS = ['visibility_score', 'share_of_voice', 'average_position']
+  // The brand rankings ask for the highest visibility first. Without an order_by Profound sorts by average_position
+  // desc (its info.query says so), so the 2,000-row page held the worst-positioned of ~4,400 mentioned brands and
+  // left the client out of its own rankings (PR #607, finding 2; live 2 Dec 2026: Avenue Z 6th with this order).
+  const RANKINGS_ORDER = { visibility_score: 'desc' }
   const DOMAIN_METRICS = ['citation_share', 'count']
   const brandFilter = yourBrand
     ? { filters: [{ field: 'asset_name', operator: 'is', value: yourBrand }] }
@@ -466,8 +470,8 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
+    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
+    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
     report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
     report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
     report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
@@ -625,7 +629,9 @@ export const getProfoundOverview = cached(
     // v6 = every report column is read by name from info.query. Profound returns
     //      columns alphabetically, so v5 entries hold visibility/position read
     //      from each other's columns; they must not be served.
-    version: 'v6',
+    // v7 = the brand rankings ask for the highest visibility first. v6 entries
+    //      hold the 2,000 worst-positioned brands, without the client.
+    version: 'v7',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

@@ -96,6 +96,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('getProfoundOverview brand rankings request (PR #607, finding 2)', () => {
+  it('asks for the highest visibility first in both windows, and sends no order_by elsewhere', async () => {
+    await getProfoundOverview('c', RANGE)
+    const bodies = vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body) as Body & { order_by?: unknown })
+    const rankings = bodies.filter((b) => b.dimensions.join(',') === 'asset_name')
+    expect(rankings.map((b) => b.start_date).sort()).toEqual([PRIOR, CURRENT])
+    for (const b of rankings) expect(b.order_by).toEqual({ visibility_score: 'desc' })
+    for (const b of bodies.filter((x) => x.dimensions.join(',') !== 'asset_name')) expect(b.order_by).toBeUndefined()
+  })
+})
+
 describe('getProfoundOverview reads Profound columns by name', () => {
   it('brand rankings: visibility, SOV and position for the client and a competitor, with deltas', async () => {
     const o = await getProfoundOverview('c', RANGE)
