@@ -96,9 +96,10 @@ function deliveryRow(r: Row): DeliveryRow {
     currency: str(r.currency),
   }
   if (r.event_date !== undefined) out.date = String(r.event_date)
-  if (r.key !== undefined) {
+  // A SQL NULL key (PMax remainder rows, Triple Whale rows without an ad set or ad) leaves key and name absent.
+  if (r.key !== null && r.key !== undefined) {
     out.key = String(r.key)
-    out.name = r.name === null || r.name === undefined ? undefined : String(r.name)
+    if (r.name !== null && r.name !== undefined) out.name = String(r.name)
   }
   return out
 }
@@ -112,7 +113,7 @@ function outcomeRow(r: Row): OutcomeRow {
     ncPurchases: num(r.new_customer_purchases),
   }
   if (r.event_date !== undefined) out.date = String(r.event_date)
-  if (r.key !== undefined) out.key = String(r.key)
+  if (r.key !== null && r.key !== undefined) out.key = String(r.key)
   return out
 }
 
