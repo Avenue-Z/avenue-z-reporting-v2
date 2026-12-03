@@ -36,6 +36,50 @@ describe('the joined frame (frames.module.css)', () => {
   })
 })
 
+// The PDF (staging, 2026-12-03): Chromium printed the export page with the narrow-screen rule matching, so Industry's donut
+// and breakdown stacked. The export page keeps the two side by side. Its rules outrank the narrow-screen ones by
+// specificity, so the order the rules load in does not matter.
+/** Classes and pseudo-classes, and elements, in a selector; `:global(x)` counts as x, as the compiled CSS module has it. */
+const specificity = (selector: string): [number, number] => {
+  const s = selector.replace(/:global\(([^)]*)\)/g, '$1')
+  return [(s.match(/[.:][A-Za-z-]/g) ?? []).length, (s.match(/(^|[\s>+~])[a-z]/g) ?? []).length]
+}
+const outranks = (a: string, b: string) => {
+  const [x, y] = [specificity(a), specificity(b)]
+  return x[0] > y[0] || (x[0] === y[0] && x[1] > y[1])
+}
+
+describe('the joined frame in the PDF (frames.module.css)', () => {
+  const E = ':global(.export-theme) .joined'
+  test('the two cards stay side by side, in two equal columns', () => {
+    expect(rule(frames, E)).toEqual({ 'grid-template-columns': 'repeat(2, minmax(0, 1fr))' })
+  })
+  test('the left card: its own rounded left corners and bottom line, no inner corners, no line on the right', () => {
+    expect(rule(frames, `${E} > :first-child`)).toEqual({ 'border-radius': 'var(--r-lg) 0 0 var(--r-lg)', 'border-right': 'none', 'border-bottom': '1px solid var(--border-soft)' })
+  })
+  test('the right card: its own rounded right corners and top line, no inner corners, the divider on its left', () => {
+    expect(rule(frames, `${E} > :last-child`)).toEqual({ 'border-radius': '0 var(--r-lg) var(--r-lg) 0', 'border-left': '1px solid var(--border)', 'border-top': '1px solid var(--border-soft)' })
+  })
+  test('each PDF rule outranks the narrow-screen rule it overrides', () => {
+    for (const sel of ['.joined', '.joined > :first-child', '.joined > :last-child']) {
+      rule(frames, sel, 'max-width: 900px')
+      expect(outranks(sel.replace('.joined', E), sel), sel).toBe(true)
+    }
+  })
+  test('the PDF rules sit outside the @media block, so they apply at any print width', () => {
+    expect(frames.match(/@media/g)).toHaveLength(1)
+    const inside = /@media \(max-width: 900px\) \{((?:[^{}]*\{[^{}]*\})*)\s*\}/.exec(frames)![1]
+    expect(inside).toContain('.joined')
+    expect(inside).not.toContain('export-theme')
+  })
+  test('the specificity count is right on known selectors', () => {
+    expect(specificity('.joined')).toEqual([1, 0])
+    expect(specificity('.joined > :first-child')).toEqual([2, 0])
+    expect(specificity(':global(.export-theme) .joined > :last-child')).toEqual([3, 0])
+    expect(specificity('.card h3')).toEqual([1, 1])
+  })
+})
+
 describe('inside the pair (kit.module.css)', () => {
   test('the donut sits centred in its box, drawn exactly as every other donut on the tab (Thomas, 2026-12-02)', () => {
     expect(rule(kit, '.donutFill')).toMatchObject({ display: 'flex', 'align-items': 'center', 'justify-content': 'center', flex: '1' })
