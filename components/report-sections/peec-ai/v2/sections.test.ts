@@ -20,6 +20,19 @@ describe('isV2Layout', () => {
     expect(V2_PART_SECTIONS['visibility-chart@2']).toBe('02')
     expect(V2_PART_SECTIONS['brand-rankings@2']).toBe('02')
   })
+  test('default map holds only registered v2 parts; an unmapped part is not v2', () => {
+    expect(V2_PART_SECTIONS).toEqual({
+      'visibility-chart@2': '02',
+      'brand-rankings@2': '02',
+      'topic-matrix@1': '04',
+      'prompt-performance@1': '04',
+      'cited-sources@1': '05',
+    })
+    expect(isV2Layout([p('a', 2)])).toBe(false)
+  })
+  test('cited-sources@1 makes a layout v2 with the real map', () => {
+    expect(isV2Layout([p('cited-sources', 1)])).toBe(true)
+  })
 })
 
 describe('groupParts', () => {
