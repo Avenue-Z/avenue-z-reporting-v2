@@ -1,24 +1,12 @@
 // lib/organic-social/social-listening/analysis-text.ts
-// The analysis box's plain text, as the approved mockup takes it (docs/social-listening/mock.template.html, richText): a
-// blank line between paragraphs, a line starting "# " is a heading. Stored as commentary HTML (p and h3, which the
-// commentary sanitizer keeps), and turned back into the same text to edit. Pure.
+// Helpers for the analysis box's saved HTML. The box is written in a rich editor (social-listening/rich-text.tsx, since
+// Savannah's walkthrough 2026-12-02) and stored as commentary HTML, which the commentary sanitizer limits to p, br,
+// strong, em, ul, ol, li, h3 and a. Pure.
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const unesc = (s: string) =>
   s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 
-/** Text to HTML: each non-blank line is a paragraph, or a heading when it starts with "# ". Empty text is "". */
-export function analysisTextToHtml(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => (l.startsWith('# ') ? `<h3>${esc(l.slice(2).trim())}</h3>` : `<p>${esc(l)}</p>`))
-    .join('')
-}
-
-/** HTML back to the editor's text: headings get "# ", blocks are separated by a blank line, list items become lines,
+/** Saved HTML as plain text (the history list and the empty check): headings get "# ", blocks are separated by a blank line, list items become lines,
  *  any other tag is dropped. */
 export function analysisHtmlToText(html: string): string {
   const blocks: string[] = []
@@ -46,6 +34,12 @@ export function splitAtHeadings(html: string): string[] {
   const parts = html.split(/(?=<h3[\s>])/i).filter(Boolean)
   if (parts.length >= 2 && !/^<h3[\s>]/i.test(parts[0])) return [parts[0] + parts[1], ...parts.slice(2)]
   return parts
+}
+
+/** Top conversation themes and Key takeaways, brand and industry, by their view key: they read as page text rather than a
+ *  box (Savannah's walkthrough, 2026-12-02). A plain string check, for the same reason as isKeywordAppendix. */
+export function isSectionText(viewKey: string): boolean {
+  return /:(b|i)-(conv|takeaways)$/.test(viewKey)
 }
 
 /** The two keyword appendix boxes, by their view key. A plain string on purpose: the analysis box is a client component
