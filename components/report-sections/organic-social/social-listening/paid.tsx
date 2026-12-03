@@ -5,7 +5,7 @@
 // CSV and, for approvers, approve and revoke.
 import type { ReactNode } from 'react'
 import type { CommentaryEntry } from '@/lib/commentary/types'
-import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
+import { clientMonthEntry, clientOpensOn, upcomingClientEntry } from '@/lib/commentary/month'
 import { monthlyCommentary } from '@/components/report-sections/commentary/monthly'
 import { requestClock } from '@/lib/organic-social/locked-range'
 import { SL_PAID_BOX_IDS, slBoxLabels, slBoxViewKey, type SlPaidBoxId } from '@/lib/organic-social/social-listening/boxes'
@@ -14,7 +14,7 @@ import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
 import { paidSentence, paidTiles, type PaidPrevious } from '@/lib/organic-social/paid-sentiment/numbers'
 import { PaidSheetError, readPaidCoverage } from '@/lib/organic-social/paid-sentiment/sheet'
 import { boxRunLinks, previousFor, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
-import { PAID_TILE_TITLES, coverageLine, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
+import { PAID_TILE_TITLES, coverageLine, olderDraftNotes, paidPreviewLine, paidBoxAllowed, paidClientBoxShown, paidColumns, visiblePaidEntries } from '@/lib/organic-social/paid-sentiment/view'
 import { passResultFor } from '@/lib/organic-social/paid-sentiment/worker'
 import { Kpi } from '../design/charts'
 import { SlSection, StaffNote } from '../design/frames'
@@ -49,6 +49,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   const boxes: Partial<Record<SlPaidBoxId, ReactNode>> = {}
   const reportingMonthsCfg = (client.dashSocialConfig as { reportingMonths?: unknown } | null | undefined)?.reportingMonths
   const clock = requestClock()
+  const previewLine = paidPreviewLine({ previewing, month, openDay: previewing ? clientOpensOn(month, reportingMonthsCfg, clock) : null })
   for (const id of SL_PAID_BOX_IDS) {
     // Fails closed (D13): without the run links a client sees no model-drafted box, only the person's p-data.
     if (!paidBoxAllowed({ clientView, linksRead, id })) continue
@@ -116,6 +117,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
   return (
     <div className={s.view}>
       {staff}
+      {previewLine && <p className={p.previewLine}>{previewLine}</p>}
       {!clientView && !shown.approved && <StaffNote>This draft isn&apos;t approved yet. Clients see Paid Ads Sentiment only once the numbers are approved.</StaffNote>}
       <p className={s.source}>How audiences respond to {paid.brandName}&apos;s paid social ads, from the comments on active ad campaigns: the overall sentiment, the recurring themes, and the comments behind them.</p>
       <SlSection title="Overview">

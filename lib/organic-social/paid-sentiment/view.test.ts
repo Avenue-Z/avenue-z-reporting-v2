@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PAID_TILE_TITLES, coverageLine, coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
+import { PAID_TILE_TITLES, coverageLine, paidPreviewLine, coverageWarning, olderDraftNotes, paidBoxAllowed, paidClientBoxShown, paidColumns, paidPillShown, pickPill, visiblePaidEntries } from './view'
 
 describe('paidPillShown (spec 5, D12)', () => {
   it('staff see it whenever paidSheet is set; a client only with an approved run', () => {
@@ -83,6 +83,18 @@ describe('coverageLine and the tile titles (spec D23, D26)', () => {
   })
   it('the tiles say Comments, not Ad comments', () => {
     expect(PAID_TILE_TITLES).toEqual({ comments: 'Comments', positive: 'Positive sentiment', neutral: 'Neutral sentiment', negative: 'Negative sentiment' })
+  })
+})
+
+describe('paidPreviewLine (spec D27): staff preview only, never a client or the PDF', () => {
+  it('staff preview of a month that opens later: one line naming the month and its day', () => {
+    expect(paidPreviewLine({ previewing: true, month: '2026-11', openDay: '2026-12-14' })).toBe('Client preview: clients see November 2026 from Dec 14.')
+  })
+  it('no line when not previewing (a real client, a client who adds the preview flag, the PDF: section.tsx gives none of them previewing)', () => {
+    expect(paidPreviewLine({ previewing: false, month: '2026-11', openDay: '2026-12-14' })).toBeNull()
+  })
+  it('no line for a month already open', () => {
+    expect(paidPreviewLine({ previewing: true, month: '2026-10', openDay: null })).toBeNull()
   })
 })
 

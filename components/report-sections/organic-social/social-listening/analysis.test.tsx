@@ -59,13 +59,13 @@ test('bare, for staff: no label and no frame, but who wrote it, its state and Ed
   expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
 })
 
-test('bare, read-only with a note (staff preview of a month not open yet): the text and the note, no controls', () => {
+test('bare, read-only with a note (staff preview of a month not open yet): the text only, never the note, no controls (spec D27)', () => {
   const approved = { ...ENTRY, status: 'approved' as const }
   render(<SlAnalysis clientSlug="acme" viewKey="organic-social:social-listening:p-themes-pos" entries={[approved]} initialId={approved.id}
     clientEntryId={null} capabilities={CLIENT} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }}
     entryNotes={{ [approved.id]: 'Approved, clients see this from Dec 14' }} bare />)
   expect(screen.getByText('A made-up note.')).toBeTruthy()
-  expect(screen.getByText('Approved, clients see this from Dec 14')).toBeTruthy()
+  expect(screen.queryByText('Approved, clients see this from Dec 14')).toBeNull()
   expect(screen.queryByText('Analysis')).toBeNull()
   expect(screen.queryAllByRole('button')).toEqual([])
 })

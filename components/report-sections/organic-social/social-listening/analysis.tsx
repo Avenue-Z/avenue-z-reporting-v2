@@ -134,11 +134,10 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   }
 
   if (bare && !staff) {
-    // Only the team is ever given notes (monthly.tsx): here, staff's preview of a month clients can't open yet.
-    const note = entryNotes?.[selected.id]
+    // Read-only: a client, the PDF or staff's preview. A Paid card never shows the open-date note here; staff's preview gets one
+    // line at the top of the pill instead (spec D27, paidPreviewLine), and a client is never given a note at all.
     return (
       <div className={s.commBare}>
-        {note && <div className={s.commHead}><span className={s.by}>{note}</span></div>}
         <Body html={selected.bodyHtml} columns={false} />
       </div>
     )
