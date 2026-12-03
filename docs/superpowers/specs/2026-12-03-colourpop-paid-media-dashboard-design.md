@@ -67,6 +67,7 @@ figures quoted while planning are in private notes outside it.
 | D14 | **One currency.** The pilot assumes ColourPop's ad accounts and Triple Whale shop all report in the same currency. Phase 1 checks this first. If they don't, the build stops and the conversion rule comes back to Paul. Checked 2026-12-03: Meta and Google Ads are both USD; Triple Whale is still to check. Their time zones differ (Meta Los Angeles, Google Ads Chicago), so each platform's "day" is its own account's day; cross-channel daily totals are summed as reported, and the definitions drawer says so. | My call (builder check) |
 | D15 | **History: API backfill first; frozen Supermetrics history only as a fallback for Snapchat and AppLovin.** Every new connector backfills as far as its API allows. Where Snapchat's or AppLovin's API stops short of 13 months, the gap before the connector's first day is filled from the Supermetrics rows already landed in `raw` (`SCM_*`, `AXON_APPLOVIN_TABLE`), stitched per (source, account) at a switch date like the offboarding's `connector_switch` (`dbt` var block or seed). Those rows are history only: nothing new comes from Supermetrics, and each stitched source gets an overlap parity check before it is shown. Meta and Google use their own API backfill and no Supermetrics history (the Supermetrics Meta raw mixes two attribution settings, `docs/notes/2026-10-27-hub-settings-meta.md` in `data-warehouse`). | Paul, 2026-12-03 |
 | D16 | **Total paid spend includes channels the pilot doesn't pull.** On the Executive Summary only, blended spend, MER, blended ROAS and blended CPA add Triple Whale's spend mirror for every channel without its own connector (Rokt and any others), so the blended totals match ColourPop's decks. That spend is labelled "via Triple Whale" in the channel table and the definitions drawer. Channel tabs and pilot-channel rows keep platform spend (D7). | Paul, 2026-12-03 |
+| D17 | **Agency-level access on every platform that offers it.** Each platform gets one Avenue Z home (business portfolio, manager account, Triple Whale partner account, Snap organization, TikTok Business Center), owned by a shared mailbox, that clients share their accounts into; connectors read with one Avenue Z credential per platform. Per-client keys only where the platform has no agency model (AppLovin), and never a person's own login (5.3). | Paul, 2026-12-03 |
 
 ## 4. Approaches
 
@@ -93,11 +94,11 @@ offboarding connectors did.
 
 | Source | Today | Pilot work | Access needed |
 |---|---|---|---|
-| Meta | Our connector is live (`connectors/meta`): campaign, ad, ad daily, conversion (by action type), geo, age/gender, video, reach by range. Ad-level rows keep link clicks, landing page views and post engagement only. | Add ColourPop's ad account to its `meta_config`. At ad level, add purchases, purchase value, add to cart and initiate checkout counts. Add a creative pull (`/adcreatives`: creative id, format, thumbnail URL, video id). Make sure the video table has 3-second views, ThruPlays and p25–p100 at ad level for hook and hold rate. | ColourPop's ad account assigned to the system user, `ads_read` |
-| Google Ads | Our connector is live (`connectors/googleads`). | Add ColourPop's customer id to `paid_search_config`. Confirm Shopping and PMax campaigns land in the campaign mart; add product-level (`shopping_performance_view`) only if section 7 needs it (left to the builder). | Confirm ColourPop's account sits under the Avenue Z manager account |
-| Triple Whale | This app queries it at page load (`lib/triplewhale/`), reading platform-reported values (`channel_reported_conversion_value`) because the pixel revenue columns came back empty for some shops. | New connector: daily pull of Triple Attribution revenue, orders, new-customer revenue and orders by channel, campaign, ad set and ad, plus shop-level total sales, orders, new customers and sessions. **First task: check the pixel columns are populated for ColourPop's shop** (10.1). Reference: intelligence's Kind Patches Triple Whale pull, which reads new-customer orders (`lib/sources/kind-fetch.ts`, `tw-*.ts`). | ColourPop Triple Whale API key and shop id; confirm the paid plan includes API access |
-| Snapchat | Supermetrics Hub transfer into `raw.SCM_*` (staging to `mart_snapchat_campaign_performance`), frozen from Jan 20. | New connector: Snapchat Marketing API stats at campaign, ad squad and ad level, daily: spend, impressions, swipes, video views, conversions (purchases, add to cart, checkouts) and their value, plus creative media URLs. | Snapchat Marketing API app (OAuth) with access to ColourPop's ad account |
-| AppLovin (AXON) | Supermetrics history in `raw.AXON_APPLOVIN_TABLE` (to `mart_applovin_performance`); the Supermetrics AppLovin licence has lapsed, so nothing new lands. | New connector: AXON reporting API, daily by campaign, ad and creative: spend, impressions, clicks, installs/purchases and value as the API exposes them. | ColourPop's AXON report key |
+| Meta | Our connector is live (`connectors/meta`): campaign, ad, ad daily, conversion (by action type), geo, age/gender, video, reach by range. Ad-level rows keep link clicks, landing page views and post engagement only. | Add ColourPop's ad account to its `meta_config`. At ad level, add purchases, purchase value, add to cart and initiate checkout counts. Add a creative pull (`/adcreatives`: creative id, format, thumbnail URL, video id). Make sure the video table has 3-second views, ThruPlays and p25–p100 at ad level for hook and hold rate. | ColourPop's ad account assigned to the system user, `ads_read` (done 2026-12-03) |
+| Google Ads | Our connector is live (`connectors/googleads`). | Add ColourPop's customer id to `paid_search_config`. Confirm Shopping and PMax campaigns land in the campaign mart; add product-level (`shopping_performance_view`) only if section 7 needs it (left to the builder). | The connector's service account as a Read only user on ColourPop's account (done 2026-12-03) |
+| Triple Whale | This app queries it at page load (`lib/triplewhale/`), reading platform-reported values (`channel_reported_conversion_value`) because the pixel revenue columns came back empty for some shops. | New connector: daily pull of Triple Attribution revenue, orders, new-customer revenue and orders by channel, campaign, ad set and ad, plus shop-level total sales, orders, new customers and sessions. **First task: check the pixel columns are populated for ColourPop's shop** (10.1). Reference: intelligence's Kind Patches Triple Whale pull, which reads new-customer orders (`lib/sources/kind-fetch.ts`, `tw-*.ts`). | ColourPop invites Avenue Z's Triple Whale partner account (User access, expenses not blocked) and confirms its shop id (5.3) |
+| Snapchat | Supermetrics Hub transfer into `raw.SCM_*` (staging to `mart_snapchat_campaign_performance`), frozen from Jan 20. | New connector: Snapchat Marketing API stats at campaign, ad squad and ad level, daily: spend, impressions, swipes, video views, conversions (purchases, add to cart, checkouts) and their value, plus creative media URLs. | ColourPop shares its ad account with Avenue Z's Snap organization; our app is authorized once (5.3) |
+| AppLovin (AXON) | Supermetrics history in `raw.AXON_APPLOVIN_TABLE` (to `mart_applovin_performance`); the Supermetrics AppLovin licence has lapsed, so nothing new lands. | New connector: AXON reporting API, daily by campaign, ad and creative: spend, impressions, clicks, installs/purchases and value as the API exposes them. | ColourPop's AXON report key, sent to Paul directly (5.3) |
 | TikTok Ads | Dead Supermetrics feed. | Phase 3, when ColourPop restarts TikTok (section 11). The tab shows the empty state until then. | TikTok Marketing API developer app |
 | Shopify | Not needed for the pilot: Triple Whale's shop-level numbers cover total sales and new customers. | None. | — |
 
@@ -112,13 +113,14 @@ repo or the database; only account ids go in the `clients` row.
 |---|---|---|
 | Meta | Marketing API (Graph Insights); Bearer token of a system user in the Avenue Z business portfolio (`META_ACCESS_TOKEN`) | Ad account shared into the Avenue Z portfolio and assigned to the system user with `ads_read` |
 | Google Ads | Google Ads REST API (GAQL `searchStream`); a Google service account plus our developer token (`GOOGLE_ADS_SERVICE_ACCOUNT`, `GOOGLE_ADS_DEVELOPER_TOKEN`) | The service account added as a Read only user on ColourPop's account (done 2026-12-03; see below) |
-| Triple Whale | API v2 (`api.triplewhale.com/api/v2`), `x-api-key` per shop | API key and shop id; a paid plan that includes API access |
-| Snapchat | Marketing API, OAuth2: an app registered in Snap Business Manager, approved once by someone with access to the ad account; we keep the refresh token | App created; one-time approval on ColourPop's ad account |
-| AppLovin (AXON) | Reporting API with a report key as a query parameter (intelligence's Kind Patches pull is a reference, `lib/sources/hourly-paid-media.ts`) | ColourPop's AXON report key |
+| Triple Whale | API v2 (`api.triplewhale.com/api/v2`), `x-api-key`, shop chosen by `shopId` in the request | Invite Avenue Z's partner account; confirm the shop id (5.3, O8) |
+| Snapchat | Marketing API, OAuth2: an app registered in Avenue Z's Snap Business Manager, authorized once by our shared Snap user; we keep the refresh token | Share the ad account with Avenue Z's Snap organization (5.3, O9) |
+| AppLovin (AXON) | Reporting API with a report key as a query parameter (intelligence's Kind Patches pull is a reference, `lib/sources/hourly-paid-media.ts`) | ColourPop's AXON report key (5.3, O10) |
 | TikTok Ads (phase 3) | TikTok API for Business: a developer app, then advertiser approval through OAuth | Not needed until ColourPop restarts TikTok |
 
-The Snapchat app and the Triple Whale key are the only items with lead time; the rest are account-sharing steps for
-whoever holds admin on each platform.
+Triple Whale and Snapchat have the most lead time: our own partner account and Snap organization have to exist before
+ColourPop can share anything with them (5.3). The rest are account-sharing steps for whoever holds admin on each
+platform.
 
 **Checked 2026-12-03:** the Meta connector's token (`reporting-connector`) and the Google Ads connector's service account
 (`googleads-connector@…`) both read ColourPop's account. The Google Ads connector sends no manager-account
@@ -128,7 +130,37 @@ the per-client grant: a small connector change, worth doing before the second Go
 
 **Shared logins.** Snapchat, TikTok and Triple Whale grant access to a user. The user that authorizes our app or holds
 our key should be a shared Avenue Z account (as `google@avenuez.com` is for Google), not a person's, so one person
-leaving does not stop every client's data at once.
+leaving does not stop every client's data at once. Section 5.3 sets this out per platform.
+
+### 5.3 Shared access across platforms (the Business Manager pattern)
+
+Meta's model is the target everywhere: Avenue Z has one agency home on the platform, each client shares its account into
+that home once, and our connector reads every shared account with one Avenue Z credential. Nothing is tied to a
+person's login, staff come and go inside our home without the client, and a client revokes us in one place.
+
+Most platforms have an equivalent. Where one does not, the fallback is a per-client key held in Secret Manager, never a
+person's login.
+
+| Platform | Avenue Z's home on the platform | What a client does, once | What our connector uses | One credential for every client? |
+|---|---|---|---|---|
+| Meta | Avenue Z business portfolio, system user `reporting-connector` | Shares its ad account into our portfolio; we assign it to the system user with `ads_read` | The system user's token | Yes. Live; ColourPop added 2026-12-03 |
+| Google Ads | Avenue Z manager account (MCC) and the connector's service account | Today: adds the service account as a Read only user on its account. Target: links its account under our manager account | The service account (impersonated) | Per-client grant today. One grant on the manager account once the connector sends `login-customer-id` (5.1) |
+| Triple Whale | Avenue Z partner account on the Triple Whale Partner Platform (free, unlimited users and businesses, per Triple Whale) | Invites our partner account from its business settings with User access, and leaves "block expenses" off (D16 needs the spend it tracks for channels we don't pull) | An API key, with the shop picked by `shopId` | To verify (O8). A user-level key reads a shop the user can see (proven on Kind Patches); whether a partner-account key reads every connected shop is not documented |
+| Snapchat | Avenue Z organization in Snap Business Manager, with a shared member user and our Marketing API app | Shares its ad account with our organization (Business Details → Ad Accounts → Account Sharing) | One OAuth refresh token for the shared user; accounts shared in are listed by `/v1/me/source_organizations?shared_entity_type=ad_account` | Likely, since Snap tokens follow the user's permissions and pick up newly shared accounts without a new token. To verify on the first shared account (O9) |
+| TikTok Ads (phase 3) | Avenue Z Business Center, with our developer app | Adds our Business Center as a partner and assigns its ad account to it | One advertiser authorization from a Business Center admin | Expected; check when TikTok is built |
+| AppLovin (AXON) | None found. The report key belongs to one AppLovin account | Sends its report key | That client's key, stored per client in Secret Manager under a name kept in its `clients` row | No, as far as the docs go. Ask AppLovin whether an agency key exists (O10) |
+| Shopify (not in the pilot) | The public, unlisted app (5.2). Shopify's collaborator access is for staff signing in to a store, not for API data | Installs the app from our link | A per-store offline token from the install | One app; a token per store, stored by the install flow |
+| LinkedIn (not in the pilot) | The existing connector's setup, unchanged | — | — | — |
+
+**Shared identities to create first (phase 0).** Each home above is owned by a shared Avenue Z mailbox, not a person,
+with at least two staff as admins so it never has a single owner: the Triple Whale partner account, the Snap organization
+and its member user, and later the TikTok Business Center. Their logins and the connector credentials live in the
+team's password manager and Secret Manager; none are in this repo.
+
+**What this changes for onboarding.** A new client's access request becomes a fixed list Dianna can send: share the Meta
+ad account to the Avenue Z portfolio, add the Google Ads service account (or link under our manager account), invite the
+Triple Whale partner account, share the Snapchat ad account with our organization, send the AppLovin report key. No
+per-client app, and no code change, only the account ids in the client's `clients` row.
 
 ### 5.2 One public Shopify app (started in phase 0, alongside the pilot)
 
@@ -292,7 +324,7 @@ reason, as the offboarding connectors did.
 
 | Phase | When | What |
 |---|---|---|
-| 0 | Now, alongside the offboarding | Send the access requests in section 5 (Snapchat app, AppLovin key, Triple Whale key, Google manager-account check, Meta account to the system user). Add ColourPop's Meta and Google account ids to its `clients` row. Create the public, unlisted Shopify app in the Partner Dashboard and decide its scopes (5.2). No code on the offboarding's critical path. |
+| 0 | Now, alongside the offboarding | Create the shared Avenue Z homes in 5.3 (Triple Whale partner account, Snap organization with its member user and Marketing API app), then send ColourPop the access requests (Triple Whale invite and shop id, Snapchat account sharing, AppLovin key; Meta and Google done 2026-12-03). Add ColourPop's Meta and Google account ids to its `clients` row. Create the public, unlisted Shopify app in the Partner Dashboard and decide its scopes (5.2). No code on the offboarding's critical path. |
 | 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the four marts; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). In parallel, not gating the pilot: the Shopify app's install flow, privacy webhooks and per-store token storage, then submit it for Shopify review (5.2). |
 | 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short; Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. Once Shopify approves the app: move Kind Patches to it and retire its custom app (5.2). |
 | 3 | When ColourPop restarts TikTok, or the next pilot needs it | TikTok connector; goals admin UI; LLM insight drafts via Glean; portal release behind the AI review layer. Then LinkedIn ecommerce, TikTok Shop and Blitz with their own pilot clients. |
@@ -308,6 +340,9 @@ reason, as the offboarding connectors did.
 | O5 | How far back each new API's history goes (Triple Whale, Snapchat, AppLovin), which decides when YoY appears and whether D15's fallback is needed. | Builder |
 | O6 | Whether Google Ads product-level data is needed for "best creative by product" or "performance by product" on the Google tab. | Paid team |
 | O7 | **Blitz needs a new record of videos before its tab can be built.** The "Affiliate Blitz Master" workbook linked in the brief is a finance workbook: one tab per Blitz with an insertion order, reconciliation, creator roster and a monthly commission ledger. It has no one-row-per-video record and no status dates (sample sent, collected, produced, approved, posted, rejected), which the brief's video-level view and its reconciliation need. Not a pilot blocker; it decides the Blitz phase. | Paul with the Blitz team |
+| O8 | Triple Whale: does a key made in the partner account read every shop connected to it, or does each shop need its own key? Decides one secret or one per client. Also confirm ColourPop's shop id: the key we hold today returned "Access Denied" for the ids tried on 2026-12-03. | Builder, once ColourPop has invited the partner account |
+| O9 | Snapchat: does the shared user's token read ad accounts shared into our organization from ColourPop's? Check with `/v1/me/source_organizations` on the first shared account. | Builder |
+| O10 | AppLovin: does an agency or multi-account report key exist, or is it one key per client account? | Paul with the AppLovin account team |
 
 ## 13. Left to the builder
 
