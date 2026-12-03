@@ -7,7 +7,6 @@ import { resolveYou } from '@/lib/aeo/v2/you'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import {
-  brandDomainRows,
   distinctAnswersByBrand,
   multiRowBrands,
   usedAsSourceByBrand,
@@ -89,8 +88,9 @@ async function usedForWindow(
   pid: string,
   clientSlug: string,
 ): Promise<Map<string, number | null>> {
-  // Paged like the chat_id pull below, so a brand past the first 10,000 domains still gets its value. At the cap, a brand with
-  // no row in what was read may sit past it: unknown (null), never a fabricated 0.
+  // Paged like the chat_id pull below, so a brand past the first 10,000 domains still gets its value. At the cap no brand is
+  // measured (an empty map, so null), never a fabricated 0 or a partial figure: a brand's rows are its tracked domains and any
+  // subdomain of one, so a matching row read only proves the brand was reached (Thomas, PR #587 round 4; #589's rule).
   const data: ApiDomainRow[] = []
   let domainsCapped = false
   for (let offset = 0; ; offset += DOMAIN_LIMIT) {
@@ -100,7 +100,10 @@ async function usedForWindow(
     if (batch.length < DOMAIN_LIMIT) break
     if (data.length >= DOMAIN_MAX_ROWS) { domainsCapped = true; break }
   }
-  if (domainsCapped) console.warn(`[peec] domains report hit ${DOMAIN_MAX_ROWS} rows for ${clientSlug}; brands past the cut have no Used as a source`)
+  if (domainsCapped) {
+    console.warn(`[peec] domains report hit ${DOMAIN_MAX_ROWS} rows for ${clientSlug}; no brand has a Used as a source for this window`)
+    return new Map()
+  }
   const rows = toShareRows(data)
   const multi = multiRowBrands(roster, rows)
   let distinct: Map<string, number> | undefined
@@ -124,9 +127,7 @@ async function usedForWindow(
     if (capped) console.warn(`[peec] chat_id rows hit ${CHAT_MAX_ROWS} for ${clientSlug}; distinct answers unavailable`)
     else distinct = distinctAnswersByBrand(multi, chatRows)
   }
-  const used = usedAsSourceByBrand(roster, rows, distinct)
-  if (domainsCapped) for (const b of roster) if (brandDomainRows(b.domains, rows).length === 0) used.set(b.name, null)
-  return used
+  return usedAsSourceByBrand(roster, rows, distinct)
 }
 
 async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<VisibilityV2> {
@@ -173,7 +174,7 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
 }
 
 export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisibilityV2Impl, {
-  version: 'v2',
+  version: 'v3',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
