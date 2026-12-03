@@ -109,9 +109,16 @@ function columns<K extends string>(sheet: Sheet | undefined, want: Record<K, str
 }
 
 /** Property → value from the Metadata sheet, keys lower-cased. */
-function metadata(sheet: Sheet | undefined): Map<string, string> {
-  const out = new Map<string, string>()
-  for (const row of (sheet ?? []).slice(1)) if (text(row[0])) out.set(text(row[0]).toLowerCase(), text(row[1]))
+/** Metadata as key → value. A key repeated with a different value (ignoring case) maps to null: the scope is unclear. */
+function metadata(sheet: Sheet | undefined): Map<string, string | null> {
+  const out = new Map<string, string | null>()
+  for (const row of (sheet ?? []).slice(1)) {
+    const key = text(row[0]).toLowerCase()
+    if (!key) continue
+    const value = text(row[1])
+    const seen = out.get(key)
+    out.set(key, seen === undefined || seen?.toLowerCase() === value.toLowerCase() ? value : null)
+  }
   return out
 }
 
@@ -210,7 +217,7 @@ export function parseGscPageIndexing(bytes: Uint8Array): Parsed<GscIndexingResul
     if (kind === 'cwv_mobile' || kind === 'cwv_desktop') refuse(WRONG_SLOT[kind])
     if (kind !== 'page_indexing') refuse(NOT_INDEXING)
     // Only Metadata says the counts are property-wide, and every real export carries it (Paul, #617): no Sitemap
-    // row is refused rather than assumed to be All known pages.
+    // row, or Sitemap rows that disagree, is refused rather than assumed to be All known pages.
     const sitemap = metadata(book.sheets.get('Metadata')).get('sitemap')
     if (!sitemap) refuse(UNSCOPED)
     else if (sitemap.toLowerCase() !== 'all known pages') refuse(FILTERED)
