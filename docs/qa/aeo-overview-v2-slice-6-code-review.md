@@ -285,7 +285,7 @@ Each round 2 fix fails a test with its old behaviour planted. **Verification at 
 
 Thomas reproduced all three on both providers. `priorRank` also rebuilds an unmeasured competitor's prior from its current visibility, which can hide a real one-place drop.
 
-The fix is the KPI consumer commit on `integration/aeo-overview-v2`, not on #583 alone, because the flags come from #587 and #624. It:
+The fix is the KPI consumer commit on the integration branch (`feat/aeo-v2-integration`, PR #642), not on #583 alone, because the flags come from #587 and #624. It:
 - gives null changes for visibility, share of voice and rank when the client has no prior row;
 - respects the domain's `hasPrior` for Used as a source;
 - rebuilds the prior rank from measured priors only: a competitor with no prior row is not counted above the client, so a new entrant above it reads as the drop it is, and no rank move is shown without the client's own prior.
@@ -294,7 +294,7 @@ The historic Avenue Z ranking probe above still stands.
 
 ### Round 4 (Thomas, 3 Dec 2026): the KPI consumer, fixed on the integration branch
 
-**Commit:** `c16f8e01` on `integration/aeo-overview-v2` (PR #639). It is there, not on #583, because the `hasPrior` flags come from #587 and #624.
+**Commit:** `c16f8e01` on `feat/aeo-v2-integration` (PR #642; first opened as #639, closed because the branch-prefix guard rejects `integration/`). It is there, not on #583, because the `hasPrior` flags come from #587 and #624.
 
 | Probe (both providers) | Before | After |
 |---|---|---|
