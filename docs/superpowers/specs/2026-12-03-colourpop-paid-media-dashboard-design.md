@@ -4,7 +4,7 @@ Status: draft for review, 2026-12-03. Owner: Paul. Branch `docs/colourpop-paid-m
 
 This is the first phase of the whole Paid Media dashboard, designed in
 [`2026-12-03-paid-media-dashboard-product-design.md`](./2026-12-03-paid-media-dashboard-product-design.md) (the product
-spec, decisions P1 to P10). Where the two disagree, the product spec wins.
+spec, decisions P1 to P12). Where the two disagree, the product spec wins.
 
 The paid team builds its weekly and monthly paid media reports by hand: decks with an executive summary, a slide per
 channel, and a separate creative review. This spec replaces that work with Paid Media tabs in this app, built first for
