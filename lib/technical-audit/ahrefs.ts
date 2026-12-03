@@ -38,9 +38,11 @@ export function parseAhrefsProjects(json: unknown, snapshotDate: string): Parsed
 /** Appended to an Ahrefs issue name for its non-indexable URLs, which Ahrefs reports as a separate row. */
 export const NOT_INDEXABLE_SUFFIX = ' (not indexable)'
 
+/** An empty `issues` array is a crawl with no issues. A missing or non-array `issues` (a shape change, or an error
+ *  object served with 200) throws, so the sweep records a failed run instead of completing Ahrefs with no issues. */
 export function parseAhrefsIssues(json: unknown): SourceIssue[] {
   const rows = isRecord(json) ? json.issues : undefined
-  if (!Array.isArray(rows)) return []
+  if (!Array.isArray(rows)) throw new Error('Ahrefs issues response unreadable')
   const out: SourceIssue[] = []
   for (const row of rows) {
     if (!isRecord(row)) continue
