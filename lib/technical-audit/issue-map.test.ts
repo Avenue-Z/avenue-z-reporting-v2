@@ -5,6 +5,7 @@ vi.mock('./google', () => ({ googleToken: vi.fn(async () => 'tok') }))
 
 import { loadIssueMap, parseIssueMapCsv } from './issue-map'
 import { ISSUE_MAP_FALLBACK } from './issue-map-fallback'
+import { mergeIssues, type IssueMap } from './issues'
 import { googleToken } from './google'
 
 const HEADER = ['source', 'native_issue_name', 'canonical_issue_key', 'canonical_issue_name', 'reviewed']
@@ -18,7 +19,7 @@ describe('loadIssueMap', () => {
     const map = await loadIssueMap()
     expect(map.get('ahrefs:4XX page')?.key).toBe('broken-internal-4xx')
     expect(map.get('gsc_indexing:Not found (404)')?.key).toBe('broken-internal-4xx')
-    expect(map.get('sf:Internal Client Error (4xx)')?.key).toBe('broken-internal-4xx')
+    expect(map.get('sf:Response Codes: Internal Client Error (4xx)')?.key).toBe('broken-internal-4xx')
   })
 
   it('falls back when the Sheet returns a non-OK status or the id is unset', async () => {
@@ -68,9 +69,38 @@ describe('ISSUE_MAP_FALLBACK', () => {
     const keys = ISSUE_MAP_FALLBACK.map((r) => `${r.source}:${r.native}`)
     expect(new Set(keys).size).toBe(keys.length)
     expect(keys.length).toBeGreaterThanOrEqual(183 + 6)
-    expect(keys).toEqual(expect.arrayContaining(['ahrefs:302 redirect', 'gsc_indexing:Soft 404', 'sf:Internal Client Error (4xx)', 'ahrefs:4XX page']))
+    expect(keys).toEqual(expect.arrayContaining(['ahrefs:302 redirect', 'gsc_indexing:Soft 404', 'sf:Response Codes: Internal Client Error (4xx)', 'ahrefs:4XX page']))
     expect(ISSUE_MAP_FALLBACK.filter((r) => /^(ahrefs|sf|gsc_indexing|gsc_cwv):/.test(r.key))).toEqual([])
     expect(keys.filter((k) => / \((not indexable|desktop|mobile)\)$/i.test(k))).toEqual([])
+  })
+})
+
+describe('ISSUE_MAP_FALLBACK Screaming Frog rows', () => {
+  // Names exactly as Screaming Frog 24.3 writes them in issues_overview_report.csv (Renaissance, 2026-12-03).
+  const fallback: IssueMap = new Map(ISSUE_MAP_FALLBACK.map((r) => [`${r.source}:${r.native}`, { key: r.key, name: r.name }]))
+  const pairs: [string, string, string][] = [
+    ['Response Codes: Internal Client Error (4xx)', '4XX page', 'broken-internal-4xx'],
+    ['Response Codes: Internal Redirection (3xx)', '3XX redirect', 'redirected-pages'],
+    ['Response Codes: Internal Redirect Chain', 'Redirect chain', 'redirect-chains'],
+    ['Response Codes: Internal Redirect Loop', 'Redirect loop', 'redirect-loop'],
+  ]
+
+  it.each(pairs)('merges SF "%s" with Ahrefs "%s" into one mapped row', (sf, ahrefs, key) => {
+    const merged = mergeIssues([
+      { source: 'sf', nativeName: sf, nativeSeverity: 'High', urlCount: 5 },
+      { source: 'ahrefs', nativeName: ahrefs, nativeSeverity: 'Error', urlCount: 7 },
+    ], fallback)
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ key, needsMapping: false, sources: ['ahrefs', 'sf'], urls: 7 })
+  })
+
+  it('maps the SF 5xx export name to the GSC server-error row', () => {
+    const merged = mergeIssues([
+      { source: 'sf', nativeName: 'Response Codes: Internal Server Error (5xx)', nativeSeverity: 'High', urlCount: 2 },
+      { source: 'gsc_indexing', nativeName: 'Server error (5xx)', nativeSeverity: '', urlCount: 3 },
+    ], fallback)
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ key: 'server-errors-5xx', needsMapping: false })
   })
 })
 
