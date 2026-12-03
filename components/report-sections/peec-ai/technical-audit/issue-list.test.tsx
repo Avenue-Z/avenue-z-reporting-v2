@@ -45,6 +45,9 @@ describe('IssueList', () => {
     render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('foo')]} viewer="team" />)
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
     await waitFor(() => expect(setIssueHidden).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'foo', hidden: true }))
+    // Hide's save transition keeps the row's buttons disabled until it settles, and a click on a disabled button
+    // does nothing. waitFor above returns once the action is called, which can be before that, so wait here.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
@@ -57,6 +60,9 @@ describe('IssueList', () => {
     render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('ahrefs:Foo', { name: 'Display name of Foo' })]} viewer="team" />)
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
     await waitFor(() => expect(setIssueHidden).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'ahrefs:Foo', hidden: true }))
+    // Hide's save transition keeps the row's buttons disabled until it settles, and a click on a disabled button
+    // does nothing. waitFor above returns once the action is called, which can be before that, so wait here.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add note' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }))
