@@ -105,6 +105,23 @@ every id down to it:
 That resolves to `overview-synopsis@1 → kpi-cards@1 → visibility-chart@2 → brand-rankings@2 → llm-breakdown@1 →
 winners-losers@1 → domains-row@1 → footer@1`.
 
+**Slice 3 (04 Topics & Prompts)** adds `topic-matrix@1` and `prompt-performance@1` (new ids, so `extraParts`) and replaces
+`winners-losers`. Add only these entries to the current staging override: both ids in `extraParts`, `"winners-losers"` in
+`hidden`, and the two new ids in `order` right after `llm-breakdown` (new ids not in `order` would land after the footer):
+
+```json
+{
+  "peec-ai": {
+    "hidden": ["competitor-visibility", "competitor-gaps", "winners-losers"],
+    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
+    "extraParts": [{ "id": "topic-matrix", "version": 1 }, { "id": "prompt-performance", "version": 1 }],
+    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings", "llm-breakdown", "topic-matrix", "prompt-performance"]
+  }
+}
+```
+
+That resolves to `… → brand-rankings@2 → llm-breakdown@1 → topic-matrix@1 → prompt-performance@1 → domains-row@1 → footer@1`.
+
 **Two "Citation share" numbers on a Profound client (Avenue Z) until slice 6.** Until slice 6 replaces `kpi-cards@1`, a
 Profound client on the v2 layout sees two different figures with similar names, and they are not expected to agree:
 

@@ -1,5 +1,6 @@
 // Provider-neutral shapes for the AEO Overview v2 sections. Slices 3 and 5 add theirs here.
 import type { DailyPoint } from '@/lib/aeo/types'
+import type { AEOModel } from '@/lib/peec/models'
 
 export type AeoV2Provider = 'peec' | 'profound'
 export type CompareMode = 'previous_period' | 'previous_year'
@@ -31,4 +32,34 @@ export type VisibilityV2 = {
   /** The client brand, resolved from the roster and the configured name, never from the selected window's rows (a client with
    *  no row this window is still the client); null when none is identified. `BrandRowV2.isYou` and `BrandTrend.isYou` follow it. */
   you: string | null
+}
+
+/** Answers that mentioned a brand, out of all answers: the unit every Topics & Prompts figure is built from. */
+export type VisCount = { mentions: number; answers: number }
+/** One (topic, brand, model) cell of the section 04 matrix. */
+export type TopicCell = VisCount & { topic: string; brand: string; model: AEOModel }
+/** The client brand's figures for one prompt on one model; position is posSum / posCount (average rank when mentioned). */
+export type PromptModelStat = VisCount & { posSum: number; posCount: number }
+export type PromptV2 = {
+  id: string
+  text: string
+  topic: string
+  current: Partial<Record<AEOModel, PromptModelStat>>
+  /** null when the prompt had no answers in the comparison window. */
+  prior: Partial<Record<AEOModel, PromptModelStat>> | null
+}
+/** All answers on one topic and model, whether or not a brand was mentioned: the denominator of every matrix cell. */
+export type TopicAnswers = { topic: string; model: AEOModel; answers: number }
+export type TopicsPromptsV2 = {
+  you: string | null
+  /** Every tracked brand (Peec roster, Profound assets), whether or not it has a cell: each gets a matrix column. */
+  brands: string[]
+  cells: TopicCell[]
+  cellsPrior: TopicCell[]
+  topicAnswers: TopicAnswers[]
+  topicAnswersPrior: TopicAnswers[]
+  prompts: PromptV2[]
+  /** What a tracked brand with no cell anywhere in the selected window means. Peec returns a row for every brand it
+   *  measured, so none is `'unmeasured'` (a dash). Profound omits an asset it did not mention, so none is `'zero'` (0%). */
+  missingBrand: 'unmeasured' | 'zero'
 }

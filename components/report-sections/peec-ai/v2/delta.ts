@@ -16,7 +16,7 @@ function signedOneDecimal(value: number): string {
 }
 
 /** Rounds the way `formatDelta` displays: one decimal for pts/pct, whole numbers for places. */
-function roundForUnit(value: number, unit: DeltaUnit): number {
+export function roundForUnit(value: number, unit: DeltaUnit): number {
   return unit === 'places' ? roundHalfAway(value) : roundHalfAway(value * 10) / 10
 }
 

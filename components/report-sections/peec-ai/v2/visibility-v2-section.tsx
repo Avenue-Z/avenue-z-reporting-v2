@@ -33,7 +33,7 @@ export async function VisibilityV2Section({
   const series: TrendSeries[] = ordered.map((t) => ({
     key: brandKey(t.name),
     name: t.name,
-    color: colors[t.name] ?? FALLBACK_COLOR,
+    color: colors.get(t.name) ?? FALLBACK_COLOR,
     isYou: t.name === v.you,
     points: t.points.map((p) => ({ ...p, visibility: round2(p.visibility) })),
   }))
