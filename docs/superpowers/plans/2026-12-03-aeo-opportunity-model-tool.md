@@ -43,11 +43,18 @@ Represent percentages internally as fractions and label visibility-lift entry in
 | Model-managed assumption | Value | Workbook source and interpretation |
 | --- | ---: | --- |
 | Annual AI demand growth | 47.50% | `Inputs!B16`. The cited Gartner number is a spending growth forecast. Its application to prompt demand is a modeling proxy. [Gartner forecast][gartner] |
-| Ahrefs-to-AI demand factor | 20% | `Inputs!B17`. Apply to Ahrefs fallback volume only. The brief attributes the factor to Similarweb's landscape research. Confirm the derivation before presenting it as a measured ratio. [Similarweb landscape][landscape] |
-| AI recommendation visit rate | 6.40% | `Inputs!B18`. Brief cites Profound and Similarweb downstream research. Confirm the calculation and denominator behind the chosen rate. [Profound study][mention] |
+| Ahrefs-to-AI demand factor | 20% | `Inputs!B17`. Original Base assumption carried into v2. Similarweb’s AI chatbot-to-search audience ratio is approximately 20% and provides a plausible rationale for the proxy. Apply it to Ahrefs fallback volume only. [Similarweb landscape][landscape] · [Report chart, p. 14][landscape-chart] |
+| AI recommendation visit rate | 6.40% | `Inputs!B18`. Likely matches Profound’s 6.39% observed seven-day ChatGPT visit rate rounded to 6.4%. Use the brief’s fixed value as a modeled visits input. [Profound study, Table 1][mention] |
 | AI referral traffic conversion rate | 11.4% | `Inputs!B19`. Similarweb reports an ecommerce estimate for visits referred by ChatGPT. Document the population when applying it as a shared model assumption. [Similarweb ecommerce report][ecommerce] |
 
 Store these in one versioned configuration with source, rationale, and effective date. The three scenarios share the four rates, LTV, and CPC. Provide benchmark guidance for the commercial inputs with the references in the brief and workbook. [LTV reference][ltv] · [CPC reference][cpc]
+
+### Provenance of the two proxy assumptions
+
+- **20% Ahrefs factor.** Drive’s earliest available workbook revision on October 22, 2026 (revision 1), contains illustrative 10% / 20% / 30% fallback factors and identifies 20% as Base. October 30 (revision 14) retains that range. November 25 (revision 142) keeps 20% as the shared rate and adds the Similarweb citation. Similarweb’s July report gives 655 million average monthly AI chatbot web visitors on p. 6 and 3.3 billion for the Search category on p. 14, worldwide desktop and mobile web, June 2025–May 2026. Dividing 655 million by 3.3 billion gives about 19.8%, which rounds to 20%. The same ratio using the chart’s rounded labels is 19.7%. This is a comparison of category audiences, so applying it to Ahrefs monthly keyword search volume is a separate model assumption. The workbook history does not show that the author used this division. [Workbook][workbook] · [Similarweb landscape][landscape] · [Report chart, p. 14][landscape-chart]
+- **6.40% visit rate.** The October workbook uses 44.7% as its Base and attributes it to the Renaissance sample. The November 25 revision replaces it with the shared 6.40% input and cites Profound and Similarweb. Profound’s Table 1 reports a 6.39% observed brand-site visit rate within seven days of a ChatGPT-introduced mention in its US panel, January–June 2026. That rounds to 6.4% at one decimal. Profound reports a 4.33% forecast baseline and a +2.07 percentage-point lift. The model uses the rounded observed rate as a proxy, so explain the distinction between observed visits and lift. Similarweb’s separate study provides context on downstream visits and gives brand-specific rates. The workbook does not document a weighted blend or other calculation combining the studies. [Workbook inputs][inputs] · [Profound study, Table 1][mention] · [Similarweb downstream research][downstream]
+
+Use both as research-informed model assumptions for the pilot. The report figures and workbook values are verifiable. Their connection to the workbook’s original selection is inferred from the citations, the numerical matches, and revision history. No pre-pilot clarification is needed for that wording.
 
 ## 4. Calculation contract
 
@@ -93,7 +100,7 @@ The [decision log](../../official-feedback/aeo-opportunity-model-tool-decisions-
 | --- | --- |
 | Export details and mapping | The project team gathers representative Peec Instant Pitch, Profound, and Ahrefs exports and identifies the mapping owner. |
 | Validation fixtures | The project team supplies approved or explicitly illustrative LTV and CPC for Renaissance and a second worked case with Profound data and expected results. |
-| Benchmark source notes | Check the source material already referenced by the brief. If the derivations behind the 20% Ahrefs factor and 6.40% modeled visit rate are still missing and needed to support a prospect-facing claim, use the [Decisions for Approval Google Doc][tina-decisions] to ask for the exact sources or calculations. Keep the rates labeled as model assumptions. |
+| Benchmark source notes | Use the provenance above and the [Decisions for Approval source notes][tina-decisions]. Describe both rates as research-informed model assumptions. Reopen attribution only if the pilot requires an exact account of how either figure was originally selected or a measured prospect-specific rate. |
 | Stakeholder QA | Bring Tina the working pilot and reconciled examples through the repo’s normal staging QA. [Promotion process](../../../CLAUDE.md) |
 
 [brief-v2]: https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU2aqv8V4aUy0jdU/edit?tab=t.r8ksrnwi6a49
@@ -111,8 +118,10 @@ The [decision log](../../official-feedback/aeo-opportunity-model-tool-decisions-
 [topics]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1987444564&range=A4:F7
 [method]: https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=489900621&range=A3:B19
 [gartner]: https://www.gartner.com/en/newsroom/press-releases/2026-11-12-gartner-forecasts-artificial-intelligence-infrastructure-spending-to-represent-59-percent-of-total-global-artificial-intelligence-spending-in-2027
-[landscape]: https://www.similarweb.com/corp/the-2026-generative-ai-landscape/
+[landscape]: https://www.similarweb.com/corp/reports/2026-generative-ai-landscape/
+[landscape-chart]: https://brandplatform.by/wp-content/uploads/2026/09/similarweb_genai-landscape_ai-search_2026.pdf#page=14
 [mention]: https://www.tryprofound.com/blog/the-ai-mention-effect
+[downstream]: https://aisearch.similarweb.com/blog/after-ai-recommends-your-brand/
 [ecommerce]: https://ir.similarweb.com/news-events/press-releases/detail/132/similarwebs-3rd-annual-global-ecommerce-report-growth-shifts-to-apps-and-ai
 [ltv]: https://firstpagesage.com/reports/average-customer-lifetime-value-ltv-clv-for-a-services-company-fc/
 [cpc]: https://www.wordstream.com/blog/2026-google-ads-benchmarks

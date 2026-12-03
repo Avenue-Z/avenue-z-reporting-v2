@@ -10,11 +10,11 @@ The [v2 brief](https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU
 | Pilot scope | Approved Dec 3, 2026 | Designated New Business staff, in-session preparation, and live screenshares. Saved runs, PDF exports, and prospect links are follow-up scope. |
 | Horizon and topic ranking | Workbook baseline | Use the 12-month model and Base-only directional topic priorities. Revisit if the pilot uncovers a concrete need. |
 | Currency, competitor headroom, and evidence limits | Planning defaults | Use USD. Show the competitor gap where available and flag targets above it. Show evidence date and coverage, keep missing values distinct from measured zeros, and present the outcomes that available inputs support. |
-| Prospect-facing benchmark source notes | Conditional · pending | Ask Tina for the derivations behind the 20% and 6.40% assumptions only if the project team cannot locate them in the existing sources and needs them for prospect-facing claims. |
+| Prospect-facing benchmark source notes | Research matches documented | Keep 20% and 6.40% as fixed pilot assumptions. Similarweb’s audience comparison and Profound’s observed visit rate provide plausible numerical matches. Neither establishes a general or prospect-specific rate for the model. |
 
-## Conditional question for Tina
+## Benchmark source notes
 
-The brief sets the Ahrefs-to-AI demand factor at **20%** and the AI recommendation visit rate at **6.40%**. The recommendation is to retain both as central model assumptions and describe them that way when presenting results. The [Decisions for Approval Google Doc](https://docs.google.com/document/d/1TEhJCLzfuU5xTqxSLt85SIiwVUQS3Ayl-wJS2_Uga5k/edit) asks for the exact source passage or calculation if that detail is needed. [Workbook assumptions](https://docs.google.com/spreadsheets/d/1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w/edit#gid=1837355990&range=A15:E21)
+The source check found a plausible basis for both numbers and left the workbook values unchanged. The [build plan](../superpowers/plans/2026-12-03-aeo-opportunity-model-tool.md#provenance-of-the-two-proxy-assumptions) records the revision history, source figures, and limits. The [Google Doc](https://docs.google.com/document/d/1TEhJCLzfuU5xTqxSLt85SIiwVUQS3Ayl-wJS2_Uga5k/edit) contains the source notes for later reference. Routine stakeholder QA is the next point for Tina’s input. Revisit sooner only if a pilot use case requires stronger benchmark evidence.
 
 ## Pilot preparation
 
