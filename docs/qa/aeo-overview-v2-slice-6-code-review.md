@@ -288,6 +288,6 @@ Thomas reproduced all three on both providers. `priorRank` also rebuilds an unme
 The fix is the KPI consumer commit on `integration/aeo-overview-v2`, not on #583 alone, because the flags come from #587 and #624. It:
 - gives null changes for visibility, share of voice and rank when the client has no prior row;
 - respects the domain's `hasPrior` for Used as a source;
-- shows rank movement only when every brand's prior is measured.
+- rebuilds the prior rank from measured priors only: a competitor with no prior row is not counted above the client, so a new entrant above it reads as the drop it is, and no rank move is shown without the client's own prior.
 
 The historic Avenue Z ranking probe above still stands.
