@@ -202,7 +202,7 @@ describe('getPeecVisibilityV2', () => {
     expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBe(0)
   })
 
-  it('stops domains paging after 5 pages, warns, and leaves a brand it never reached unknown rather than 0', async () => {
+  it('stops domains paging after 5 pages, warns, and leaves every brand unknown rather than 0 or a partial figure', async () => {
     setup(['renaissance.com'])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     post.mockImplementation(async (path, body) => {
@@ -215,8 +215,38 @@ describe('getPeecVisibilityV2', () => {
     const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
     expect(domainCalls()).toHaveLength(10) // 5 pages per window
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('[peec] domains report hit 50000 rows for renaissance'))
-    expect(res.brands.find((b) => b.name === 'Guardian')?.usedAsSource).toBeCloseTo(12)
+    // Guardian was reached, but a reached row only proves the brand was reached, not read whole (round 4).
+    expect(res.brands.find((b) => b.name === 'Guardian')?.usedAsSource).toBeNull()
     expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBeNull()
+    warn.mockRestore()
+  })
+
+  // Thomas, PR #587 round 4: a capped window read the client's root domain at 30% while a matching subdomain sat past the cut;
+  // against a complete 50% prior that published 30% and a -20 point change. A capped window now measures no brand.
+  it('measures no brand in a capped domains window, makes no chat_id call there, and keeps the complete window', async () => {
+    setup(['renaissance.com', 'tenncare.renaissance.com'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let currentStart: string | undefined
+    post.mockImplementation(async (path, body) => {
+      if (path !== '/reports/domains') return { data: current } as never
+      const b = body as { start_date: string; offset?: number; dimensions?: string[] }
+      if (b.dimensions?.[0] === 'chat_id') return { data: [] } as never
+      currentStart ??= b.start_date
+      const offset = b.offset ?? 0
+      if (b.start_date !== currentStart) {
+        // The comparison window is complete: the root domain alone, at 50%.
+        return { data: [{ domain: 'renaissance.com', retrieved_chat_count: 50, total_chat_count: 100 }] } as never
+      }
+      // The selected window fills five pages; the root domain is on page one, the subdomain would be past the cut.
+      const page = filler(offset, 10_000)
+      if (offset === 0) page[0] = { domain: 'renaissance.com', retrieved_chat_count: 30, total_chat_count: 100 }
+      return { data: page } as never
+    })
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    const client = res.brands.find((b) => b.name === 'Renaissance')!
+    expect(client.usedAsSource).toBeNull()
+    expect(client.usedAsSourcePrior).toBeCloseTo(50)
+    expect(chatCalls()).toHaveLength(0)
     warn.mockRestore()
   })
 

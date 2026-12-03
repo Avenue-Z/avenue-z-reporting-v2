@@ -23,11 +23,10 @@ exports[`prompt-performance@1 golden 1`] = `
       type="button"
     >
       All
-       
       <span
         class="tabular-nums"
       >
-        3
+         3
       </span>
     </button>
     <button
@@ -36,11 +35,10 @@ exports[`prompt-performance@1 golden 1`] = `
       type="button"
     >
       Gained
-       
       <span
         class="tabular-nums"
       >
-        1
+         1
       </span>
     </button>
     <button
@@ -49,11 +47,10 @@ exports[`prompt-performance@1 golden 1`] = `
       type="button"
     >
       Lost
-       
       <span
         class="tabular-nums"
       >
-        1
+         1
       </span>
     </button>
     <button
@@ -62,11 +59,10 @@ exports[`prompt-performance@1 golden 1`] = `
       type="button"
     >
       No change
-       
       <span
         class="tabular-nums"
       >
-        0
+         0
       </span>
     </button>
   </div>

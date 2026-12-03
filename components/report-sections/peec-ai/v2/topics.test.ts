@@ -184,6 +184,30 @@ describe('topicMatrix', () => {
     expect(at(m, 'A', 'Renaissance')).toEqual({ value: 40, delta: null })
     expect(m.byModel.get('A')?.ChatGPT).toEqual({ value: 40, delta: null })
   })
+  // Thomas, PR #588 round 4: a 0/0 client row on topic A must not mark ChatGPT measured for topic B, where the client had
+  // no current answers but a 20% prior. A row with answers and no mention is a genuine 0%.
+  const zeroAnswers = (a: number): TopicsPromptsV2 => ({
+    you: 'Renaissance',
+    brands: ['Renaissance', 'Guardian'],
+    cells: [c('A', 'Renaissance', 'ChatGPT', 0, a), c('B', 'Guardian', 'ChatGPT', 4, 10)],
+    cellsPrior: [c('B', 'Renaissance', 'ChatGPT', 2, 10), c('B', 'Guardian', 'ChatGPT', 3, 10)],
+    topicAnswers: [t('A', 'ChatGPT', a), t('B', 'ChatGPT', 10)],
+    topicAnswersPrior: [t('B', 'ChatGPT', 10)],
+    prompts: [],
+    missingBrand: 'unmeasured',
+  })
+  it('Peec: a zero-answer row does not mark the brand measured on that model, in either view', () => {
+    for (const scope of [['ChatGPT'] as TopicCell['model'][], null]) {
+      const m = topicMatrix(zeroAnswers(0), scope)
+      expect(at(m, 'B', 'Renaissance')).toEqual({ value: null, delta: null })
+      expect(m.byModel.get('B')?.ChatGPT).toEqual({ value: null, delta: null })
+    }
+  })
+  it('Peec: a row with answers and no mention still marks the brand measured (a genuine 0%)', () => {
+    const m = topicMatrix(zeroAnswers(10), ['ChatGPT'])
+    expect(at(m, 'B', 'Renaissance')).toEqual({ value: 0, delta: -20 })
+    expect(m.byModel.get('B')?.ChatGPT).toEqual({ value: 0, delta: -20 })
+  })
   it('Profound: the same filter still zero-fills, with its change', () => {
     const m = topicMatrix({ ...geminiOnly, missingBrand: 'zero' }, ['ChatGPT'])
     expect(at(m, 'A', 'Renaissance')).toEqual({ value: 0, delta: -20 })
