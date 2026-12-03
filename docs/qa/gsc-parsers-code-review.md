@@ -242,3 +242,21 @@ Tracked separately so this stays a pure review record:
 
 **Verdict: no blockers.** PR #617 may merge to `dev` once this record is merged. #1 should be decided before Tina's
 staging QA, since the header date is the first thing a client reads about GSC freshness.
+
+---
+
+## 6. Resolution on #617
+
+**Thomas's review (3 Dec 2026, at `c193118d`): changes requested.** He reviewed #617 against this record, ran the
+committed Renaissance fixtures and upload tests (expected totals pass), and raised one blocking item and one
+follow-up. Both are fixed in `258e0178`.
+
+| # | Sev | Status | Location | Finding | Fix |
+|---|---|---|---|---|---|
+| 10 | ● | CONFIRMED | `lib/technical-audit/gsc-export.ts:164` | Two Chart rows for the same latest day with different counts: the strict `>` kept whichever came first, so row order decided the published KPI (Thomas: 34 / 12 then 78 / 56 for Nov 26 published 34 / 12). | `258e0178`: `latestChartRow` refuses a conflicting latest day with the fixed Chart error; an identical repeat is accepted; a conflict on an earlier day is not checked (never published). Shared by the Page indexing and CWV charts. Tests: conflict in both orders refused, identical accepted, both layouts, earlier-day conflict accepted. |
+| 11 | ○ | CONFIRMED | `lib/technical-audit/gsc-export.ts:199` | A Page indexing workbook with no Metadata parsed as All known pages, so property-wide counts were assumed, not established. | `258e0178` (Paul's ruling: every real export carries the row): no Metadata sheet, no Sitemap row or an empty one is refused with a new fixed reason ("doesn't say which pages it covers"). The CWV path already refused a missing Metadata sheet (no device); now pinned too. |
+
+Finding #6 above (a regex-only Chart date accepts `2026-13-45`) is unchanged by `258e0178` and stays in Cleanup.
+
+**Verdict after `258e0178`:** no blockers in this record. #617 needs Thomas's re-review of `c193118d..258e0178`
+and green CI before it merges; this record should merge first.
