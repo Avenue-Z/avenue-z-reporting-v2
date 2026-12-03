@@ -77,11 +77,11 @@ const makeClient = (over: Record<string, unknown> = {}): Client => ({
 }) as unknown as Client
 
 const dr = (channel: string, spend: number | null, over: Partial<DeliveryRow> = {}): DeliveryRow => ({
-  channel, spend, impressions: null, clicks: null, linkClicks: null, landingPageViews: null, addToCart: null,
+  date: CUR, channel, spend, impressions: null, clicks: null, linkClicks: null, landingPageViews: null, addToCart: null,
   checkouts: null, platformPurchases: null, platformRevenue: null, currency: 'USD', ...over,
 })
 const out = (channel: string, revenue: number | null, purchases: number | null, over: Partial<OutcomeRow> = {}): OutcomeRow => ({
-  channel, revenue, purchases, ncRevenue: null, ncPurchases: null, ...over,
+  date: CUR, channel, revenue, purchases, ncRevenue: null, ncPurchases: null, ...over,
 })
 const shopRow = (date: string, totalSales: number, orders: number, newCustomers: number, currency = 'USD'): ShopRow => ({
   date, totalSales, orders, newCustomers, returningCustomers: null, sessions: null, currency,
@@ -90,6 +90,10 @@ const goal = (over: Partial<PaidMediaGoal>): PaidMediaGoal => ({
   id: 'g', clientId: 'c1', month: '2026-11-01', channel: null, metric: 'roas', kind: 'goal',
   target: 3, direction: 'higher', ...over,
 })
+
+/** Daily fixtures default to the first day of the current span. */
+const days = (from: string, n: number): string[] =>
+  Array.from({ length: n }, (_, i) => new Date(Date.parse(`${from}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10))
 
 /** The same mocked month in every span, so the happy-path figures hold for all three. */
 function seedHappyPath() {
@@ -308,6 +312,34 @@ describe('getExecSummary', () => {
       { source: 'platform', through: '2026-11-30' },
       { source: 'triple_whale', through: '2026-11-20' },
     ])
+  })
+
+  test('blended ratios use the span both sources are fresh through; single-source figures keep their own', async () => {
+    // Triple Whale is fresh through day 8, the platforms through day 10.
+    h.fresh = { mart_paid_channel_daily: '2026-11-10', mart_shop_daily: '2026-11-08' }
+    h.delivery[CUR] = days(CUR, 10).map((date) => dr('meta', 10, { date }))
+    h.outcomes[CUR] = days(CUR, 8).map((date) => out('meta', 30, 1, { date }))
+    // The previous period shortens by the same days: platforms through Oct 11, Triple Whale and blended through Oct 9.
+    h.delivery[PREV] = days(PREV, 10).map((date) => dr('meta', 10, { date }))
+    h.outcomes[PREV] = days(PREV, 8).map((date) => out('meta', 30, 1, { date }))
+    h.shop[CUR] = days(CUR, 8).map((date) => shopRow(date, 100, 1, 1))
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.kpis.roas?.current).toEqual({ value: 3 }) // 240 ÷ 80 (days 1-8), not 240 ÷ 100
+    expect(s.kpis.cpa?.current).toEqual({ value: 10 })
+    expect(s.kpis.mer?.current).toEqual({ value: 10 }) // 800 ÷ 80
+    expect(s.kpis.roas?.previous).toEqual({ value: 3 })
+    expect(s.kpis.spend?.current).toEqual({ value: 80 }) // total spend includes the mirror source, so it is blended
+    expect(s.kpis.revenue?.current).toEqual({ value: 240 })
+    const meta = s.channels.find((c) => c.channel === 'meta')
+    expect(meta).toMatchObject({ spend: 100, revenue: 240, roas: 3, cpa: 10, aov: 30 })
+    expect(s.trend.find((t) => t.bucket === '2026-11-09')).toMatchObject({ spend: null, roas: null, cpa: null })
+    expect(s.trend.find((t) => t.bucket === '2026-11-08')).toMatchObject({ spend: 10, roas: 3, cpa: 10 })
+
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(t.kpis.spend?.current).toEqual({ value: 100 })
+    expect(t.kpis.revenue?.current).toEqual({ value: 240 })
+    expect(t.kpis.roas?.current).toEqual({ value: 3 })
+    expect(t.kpis.cpa?.previous).toEqual({ value: 10 })
   })
 
   test('a source fresh only before the range starts leaves its spans empty and unread', async () => {

@@ -123,7 +123,7 @@ export const METRIC_DEFINITIONS: Record<MetricId, MetricDef> = {
   nc_cpa: { id: 'nc_cpa', label: 'New-customer CPA', formula: 'Spend ÷ new-customer purchases', source: 'Both', format: 'money', lowerIsBetter: true },
   nc_roas: { id: 'nc_roas', label: 'New-customer ROAS', formula: 'New-customer revenue ÷ spend', source: 'Both', format: 'ratio', lowerIsBetter: false },
   mer: { id: 'mer', label: 'MER', formula: 'Shop total sales ÷ total paid spend (all channels)', source: 'Triple Whale shop + platforms', format: 'ratio', lowerIsBetter: false },
-  aov: { id: 'aov', label: 'AOV', formula: 'Revenue ÷ purchases', source: 'Triple Whale', format: 'money', lowerIsBetter: false },
+  aov: { id: 'aov', label: 'AOV', formula: 'Executive Summary: shop total sales ÷ orders. Channel tabs: revenue ÷ purchases', source: 'Triple Whale', format: 'money', lowerIsBetter: false },
   new_customers: { id: 'new_customers', label: 'New customers', formula: 'Triple Attribution new-customer orders', source: 'Triple Whale', format: 'number', lowerIsBetter: false },
   impressions: { id: 'impressions', label: 'Impressions', formula: 'Sum of platform impressions', source: 'Platform', format: 'number', lowerIsBetter: false },
   reach: { id: 'reach', label: 'Reach', formula: 'Meta reach for the selected preset range; not additive', source: 'Platform', format: 'number', lowerIsBetter: false },

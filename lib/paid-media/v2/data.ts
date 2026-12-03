@@ -110,6 +110,18 @@ function daysBetween(from: string, to: string): number {
 }
 const monthOf = (iso: string): string => `${iso.slice(0, 7)}-01`
 
+/** The earlier of two fresh-through dates; a source with none does not hold the other back. */
+function earlier(a: string | null, b: string | null): string | null {
+  if (a === null) return b
+  if (b === null) return a
+  return a < b ? a : b
+}
+
+/** Daily rows on or before `end`. */
+function upTo<T extends { date?: string }>(rows: T[], end: string): T[] {
+  return rows.filter((r) => r.date !== undefined && r.date <= end)
+}
+
 /** Null only when every value is null. */
 function sumNullable(values: (number | null)[]): number | null {
   let sum: number | null = null
@@ -234,6 +246,8 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   ])
   const pSpans = alignToFresh(ranges, platformFresh)
   const tSpans = alignToFresh(ranges, twFresh)
+  // A figure combining platform and Triple Whale numbers covers only the days both are fresh through.
+  const jSpans = alignToFresh(ranges, shopId ? earlier(platformFresh, twFresh) : platformFresh)
 
   // Pacing is the month the platforms are fresh through, never later than yesterday (pilot 7.1).
   const yesterday = addDays(today, -1)
@@ -295,6 +309,9 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   /** Paid channels in a span: the connectors plus every channel the mirror shows spend for. */
   const paidChannels = (s: ExecSpan) => new Set<string>([...connectors, ...s.mirror.map((r) => r.channel)])
+  /** A span's rows cut to `end` (the joint span), or as read (each source's own span). */
+  const cutSpan = (s: ExecSpan, end: string): ExecSpan =>
+    ({ ...s, delivery: upTo(s.delivery, end), outcomes: upTo(s.outcomes, end), mirror: upTo(s.mirror, end), shop: upTo(s.shop, end) })
   const summarize = (s: ExecSpan) => {
     const paid = paidChannels(s)
     const platformSpend = sumNullable(s.delivery.map((r) => r.spend))
@@ -308,40 +325,46 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
       mixed: new Set([...s.delivery.map((r) => r.currency), ...s.shop.map((r) => r.currency)].filter((c) => c !== null)).size > 1,
     }
   }
+  type Summary = ReturnType<typeof summarize>
   const [cur, prev, yoy] = spans.map(summarize)
+  const [curJ, prevJ, yoyJ] = spans.map((s, i) => summarize(cutSpan(s, jSpans[SPANS[i]].end)))
 
-  const kpiFor = (id: MetricId, t: ReturnType<typeof summarize>): Sourced<number> => {
-    const { platform, outcomes, mirror, shop } = t.s.state
-    const mixed = CURRENCY_MIXING.has(id) && t.mixed
+  /** `own`: each source over its own span; `joint`: over the span every source is fresh through. */
+  const kpiFor = (id: MetricId, own: Summary, joint: Summary): Sourced<number> => {
+    const { platform, outcomes, mirror, shop } = own.s.state
+    const mixed = CURRENCY_MIXING.has(id) && own.mixed
     switch (id) {
       case 'revenue':
       case 'purchases':
-        return sourced([outcomes], () => metricValue(id, t.blended))
+        return sourced([outcomes], () => metricValue(id, own.blended))
       case 'aov': // shop AOV, shop total sales ÷ orders (product spec P2: shop totals feed MER and AOV)
-        return sourced([shop], () => metricValue(id, { ...EMPTY_PARTS, revenue: t.shopSales, purchases: t.orders }))
+        return sourced([shop], () => metricValue(id, { ...EMPTY_PARTS, revenue: own.shopSales, purchases: own.orders }))
       case 'new_customers':
-        return sourced([shop], () => metricValue(id, EMPTY_PARTS, { newCustomers: t.newCustomers }))
+        return sourced([shop], () => metricValue(id, EMPTY_PARTS, { newCustomers: own.newCustomers }))
       case 'mer':
-        return sourced([shop, platform, mirror], () => metricValue(id, t.blended, { shopSales: t.shopSales, totalSpend: t.blended.spend }, 'summary'), mixed)
-      case 'spend':
-        return sourced([platform, mirror], () => metricValue(id, t.blended), mixed)
+        return sourced([shop, platform, mirror], () => metricValue(id, joint.blended, { shopSales: joint.shopSales, totalSpend: joint.blended.spend }, 'summary'), mixed)
+      case 'spend': // platform plus mirror spend: the joint span (it is the platform span when there is no shop)
+        return sourced([platform, mirror], () => metricValue(id, joint.blended), mixed)
       default:
-        return sourced([platform, mirror, outcomes], () => metricValue(id, t.blended, {}, 'summary'), mixed)
+        return sourced([platform, mirror, outcomes], () => metricValue(id, joint.blended, {}, 'summary'), mixed)
     }
   }
   const kpis: ExecSummary['kpis'] = {}
-  for (const id of EXEC_KPIS) kpis[id] = { current: kpiFor(id, cur), previous: kpiFor(id, prev), previousYear: kpiFor(id, yoy) }
+  for (const id of EXEC_KPIS) kpis[id] = { current: kpiFor(id, cur, curJ), previous: kpiFor(id, prev, prevJ), previousYear: kpiFor(id, yoy, yoyJ) }
 
   const curPaid = paidChannels(cur.s)
   const dayBucket = (date: string | undefined) => (date ? bucketStart(date, grain) : undefined)
-  const deliveryBy = groupBy(cur.s.delivery, (r) => dayBucket(r.date))
-  const mirrorBy = groupBy(cur.s.mirror, (r) => dayBucket(r.date))
-  const outcomesBy = groupBy(cur.s.outcomes.filter((r) => curPaid.has(r.channel)), (r) => dayBucket(r.date))
+  // Spend, ROAS and CPA points combine sources, so they come from the joint span; revenue and purchases from their own.
+  const deliveryBy = groupBy(curJ.s.delivery, (r) => dayBucket(r.date))
+  const mirrorBy = groupBy(curJ.s.mirror, (r) => dayBucket(r.date))
+  const paidOutcomes = (s: ExecSpan) => s.outcomes.filter((r) => curPaid.has(r.channel))
+  const outcomesBy = groupBy(paidOutcomes(cur.s), (r) => dayBucket(r.date))
+  const jointOutcomesBy = groupBy(paidOutcomes(curJ.s), (r) => dayBucket(r.date))
   const trendBuckets = buckets(ranges.current.start, trendEnd(ranges, shopId ? [pSpans, tSpans] : [pSpans]), grain)
   const trend: ExecSummary['trend'] = trendBuckets.map((bucket) => {
     const spend = sumNullable([...(deliveryBy.get(bucket) ?? []), ...(mirrorBy.get(bucket) ?? [])].map((r) => r.spend))
     const o = sumParts((outcomesBy.get(bucket) ?? []).map(outcomeParts))
-    const p = { ...joinParts(EMPTY_PARTS, o), spend }
+    const p = { ...joinParts(EMPTY_PARTS, sumParts((jointOutcomesBy.get(bucket) ?? []).map(outcomeParts))), spend }
     return {
       bucket,
       spend: cur.mixed ? null : spend,
@@ -354,9 +377,15 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   const tabChannels = new Set<string>(PAID_MEDIA_V2_TABS.flatMap((t) => (t.channel ? [t.channel] : [])))
   const outcomesByChannel = groupBy(cur.s.outcomes, (r) => r.channel)
+  // Under Triple Whale attribution a row's ratios mix sources, so they use the joint span; spend, revenue and
+  // purchases stay on their own source's span.
+  const ratioSpan = twOutcomes ? curJ.s : cur.s
+  const ratioOutcomes = groupBy(ratioSpan.outcomes, (r) => r.channel)
+  const ratioSpend = (channel: string) =>
+    sumNullable([...ratioSpan.delivery, ...ratioSpan.mirror].filter((r) => r.channel === channel).map((r) => r.spend))
   const channelRow = (channel: string, via: 'platform' | 'triple_whale', spend: number | null): ExecSummary['channels'][number] => {
     const o = sumParts((outcomesByChannel.get(channel) ?? []).map(outcomeParts))
-    const p = { ...joinParts(EMPTY_PARTS, o), spend }
+    const p = { ...joinParts(EMPTY_PARTS, sumParts((ratioOutcomes.get(channel) ?? []).map(outcomeParts))), spend: ratioSpend(channel) }
     const roas = metricValue('roas', p)
     const cpa = metricValue('cpa', p)
     return {
@@ -412,6 +441,8 @@ interface ChannelSpan {
   delivery: DeliveryRow[]
   outcomes: OutcomeRow[]
   parts: Parts
+  /** The same rows cut to the joint span, for metrics that combine sources. */
+  jointParts: Parts
   state: { platform: SourceState; outcomes: SourceState }
 }
 
@@ -454,6 +485,8 @@ export async function getChannelTab(
   const pSpans = alignToFresh(ranges, platformFresh)
   const tSpans = alignToFresh(ranges, twFresh)
   const oSpans = twOutcomes ? tSpans : pSpans
+  // CPA, ROAS and CVR combine platform and Triple Whale numbers: they cover only the days both are fresh through.
+  const jSpans = alignToFresh(ranges, readsTw ? earlier(platformFresh, twFresh) : platformFresh)
   const outcomeSource = twOutcomes ? 'triple_whale' as const : 'platform' as const
   const keys = { shopId: twOutcomes ? shopId : null, accounts }
 
@@ -476,6 +509,7 @@ export async function getChannelTab(
       delivery: d,
       outcomes: o,
       parts: joinParts(sumParts(d.map(deliveryParts)), sumParts(o.map(outcomeParts))),
+      jointParts: joinParts(sumParts(upTo(d, jSpans[key].end).map(deliveryParts)), sumParts(upTo(o, jSpans[key].end).map(outcomeParts))),
       state: {
         platform: { blocked: b.platform, noRows: delivery && d.length === 0 ? REASON.noPlatformData : undefined },
         outcomes: { blocked: b.outcomes, noRows: outcomes && o.length === 0 ? noOutcomes : undefined },
@@ -503,8 +537,8 @@ export async function getChannelTab(
 
   const kpiFor = (id: MetricId, s: ChannelSpan): Sourced<number> => {
     const { platform, outcomes } = s.state
-    const deps = OUTCOME_ONLY.has(id) ? [outcomes] : BOTH_SOURCES.has(id) ? [platform, outcomes] : [platform]
-    return sourced(deps, () => metricValue(id, s.parts))
+    if (BOTH_SOURCES.has(id)) return sourced([platform, outcomes], () => metricValue(id, s.jointParts))
+    return sourced(OUTCOME_ONLY.has(id) ? [outcomes] : [platform], () => metricValue(id, s.parts))
   }
   const kpis: ChannelTab['kpis'] = {}
   for (const id of CHANNEL_KPIS) {
