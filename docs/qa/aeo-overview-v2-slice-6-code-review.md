@@ -291,3 +291,19 @@ The fix is the KPI consumer commit on `integration/aeo-overview-v2`, not on #583
 - rebuilds the prior rank from measured priors only: a competitor with no prior row is not counted above the client, so a new entrant above it reads as the drop it is, and no rank move is shown without the client's own prior.
 
 The historic Avenue Z ranking probe above still stands.
+
+### Round 4 (Thomas, 3 Dec 2026): the KPI consumer, fixed on the integration branch
+
+**Commit:** `c16f8e01` on `integration/aeo-overview-v2` (PR #639). It is there, not on #583, because the `hasPrior` flags come from #587 and #624.
+
+| Probe (both providers) | Before | After |
+|---|---|---|
+| Client with no prior row | Visibility and Share of voice change 0; rank "up 1 place" (inferred) | No change (`–`, "No comparison data") on all three |
+| New entrant above the client, everything else still | rank change 0 (the entrant's prior was its current visibility) | `↓ 1 place` |
+| Owned domain with no prior row | Used as a source change 0 (Peec) | No change; on Profound the tile is unavailable either way |
+
+- **The prior rank rule:** it counts only brands with a measured prior (`hasPrior !== false`). On Profound, a missing prior row means the brand was below the page that holds the client. A row without the flag (an older cache entry) reads as measured.
+- **Tests:** the probes are tests in `kpi-values.test.ts`, each on Peec and Profound, with a "new entrant below" control and a "no flag" control. The five probe cases fail before the commit.
+- **Not changed:** a brand that was above the client before and is absent now is in neither rank. The rank is "of N" current brands.
+
+**Verification at `c16f8e01`:** `make check` in a real checkout passes typecheck, `check:rsc` and `next build`. Tests: 602 of 613 files passed in the full run. The other 11 timed out at a load average of 140 to 220; none is touched by the branch, and all pass on re-run (413 tests).
