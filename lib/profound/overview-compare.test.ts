@@ -23,9 +23,11 @@ beforeEach(() => {
   vi.stubEnv('PROFOUND_AI_ACCESS_TOKEN', 'test-key')
   windows = []
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: { body?: string }) => {
-    const body = init?.body ? JSON.parse(init.body) as { start_date?: string; end_date?: string } : {}
+    const body = init?.body ? JSON.parse(init.body) as { start_date?: string; end_date?: string; dimensions?: string[]; metrics?: string[] } : {}
     if (body.start_date) windows.push(`${body.start_date}..${body.end_date}`)
-    return new Response(JSON.stringify({ info: {}, data: [] }), { status: 200 })
+    // Profound always names its columns in info.query (alphabetically); the Overview refuses a response without it.
+    const query = { dimensions: [...(body.dimensions ?? [])].sort(), metrics: [...(body.metrics ?? [])].sort() }
+    return new Response(JSON.stringify({ info: { query }, data: [] }), { status: 200 })
   }))
 })
 afterEach(() => {
