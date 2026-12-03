@@ -469,11 +469,11 @@ describe('a Triple Whale read that fails', () => {
   })
   afterEach(() => warn.mockRestore())
 
-  /** The warning names the client and the call, never an account or shop id. */
+  const warned = () => warn.mock.calls.map((c) => String(c[0]))
+  /** The warning names the client and the exact call, never an account or shop id. */
   function expectWarned(call: string) {
-    const lines = warn.mock.calls.map((c) => String(c[0]))
-    expect(lines.some((l) => l.includes('client=test-client') && l.includes(call))).toBe(true)
-    for (const l of lines) for (const id of ['shop1', '111', '222']) expect(l).not.toContain(id)
+    expect(warned()).toContain(`[paid-media] Triple Whale read failed: client=test-client call=${call}`)
+    for (const l of warned()) for (const id of ['shop1', '111', '222']) expect(l).not.toContain(id)
   }
 
   test('shop freshness rejects: platform figures render, every Triple Whale figure says why', async () => {
@@ -497,6 +497,50 @@ describe('a Triple Whale read that fails', () => {
     expect(t.kpis.spend?.current).toEqual({ value: 150 })
     expect(t.kpis.revenue?.current).toEqual(UNAVAILABLE)
     expect(t.freshness).toEqual([{ source: 'platform', through: '2026-12-02' }, TW_DOWN])
+  })
+
+  test('the shop first date rejects: platform figures render, every Triple Whale figure says why', async () => {
+    vi.mocked(readFirstDate).mockImplementation(async (table) => {
+      if (table === 'mart_shop_daily') throw missing()
+      return null
+    })
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.kpis.spend?.current).toEqual({ value: 350 })
+    for (const id of ['revenue', 'roas', 'mer', 'aov'] as const) expect(s.kpis[id]?.previous).toEqual(UNAVAILABLE)
+    expect(s.freshness[1]).toEqual(TW_DOWN)
+    expectWarned('readFirstDate(mart_shop_daily)')
+
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(t.kpis.spend?.current).toEqual({ value: 150 })
+    expect(t.kpis.revenue?.current).toEqual(UNAVAILABLE)
+  })
+
+  test('only the pacing mirror read rejects: pacing falls back to connector spend; the span figures are unaffected', async () => {
+    vi.mocked(readSpendMirrorDaily).mockImplementation(async (_shop, span) => {
+      if (span.start === MTD) throw missing()
+      return h.mirror[span.start] ?? []
+    })
+    h.delivery[MTD] = [dr('meta', 300)]
+    h.mirror[MTD] = [{ date: MTD, channel: 'other:rokt', spend: 50 }]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.pacing?.spend).toBe(300)
+    expect(s.kpis.spend?.current).toEqual({ value: 425 })
+    expect(s.kpis.roas?.current.value).toBeCloseTo(1100 / 425, 10)
+    expectWarned('readSpendMirrorDaily(pacing)')
+    expect(warned().some((l) => l.endsWith('call=readSpendMirrorDaily'))).toBe(false)
+  })
+
+  test('only the pacing shop read rejects: pacing has no revenue share; the span figures are unaffected', async () => {
+    vi.mocked(readShopDaily).mockImplementation(async (_src, _shop, span) => {
+      if (span.start === MTD) throw missing()
+      return h.shop[span.start] ?? []
+    })
+    h.delivery[MTD] = [dr('meta', 300)]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.pacing).toMatchObject({ spend: 300, spendShareOfRevenue: null })
+    expect(s.kpis.mer?.current.value).toBeCloseTo(2000 / 425, 10)
+    expectWarned('readShopDaily(pacing)')
+    expect(warned().some((l) => l.endsWith('call=readShopDaily'))).toBe(false)
   })
 
   test('readShopDaily rejects: MER, AOV and new customers say why; the rest render', async () => {
@@ -655,6 +699,17 @@ describe('getChannelTab', () => {
     } finally {
       TW_JOIN_LEVEL.meta = saved
     }
+  })
+
+  test('Triple Whale fresh only before the range: breakdown rows still list platform spend', async () => {
+    h.fresh = { mart_paid_channel_daily: '2026-12-02', mart_shop_daily: '2026-10-31' }
+    h.delivery[CUR] = [dr('meta', 100)]
+    h.breakdown = [dr('meta', 100, { key: 'c1', name: 'C1' })]
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(readDeliveryBreakdown).toHaveBeenCalledWith(['111'], 'meta', RANGES.current, 'campaign', {})
+    expect(readOutcomesBreakdown).not.toHaveBeenCalled()
+    expect(t.breakdown.rows).toMatchObject([{ key: 'c1', spend: 100, revenue: null, purchases: null }])
+    expect(t.kpis.revenue?.current).toEqual({ value: null, reason: 'No data for this range yet' })
   })
 
   test('market view: geo rows with platform-reported outcomes; unattributed is the spend no country holds', async () => {

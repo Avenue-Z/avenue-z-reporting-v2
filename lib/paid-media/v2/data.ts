@@ -581,12 +581,12 @@ export async function getChannelTab(
     if (current.platform) return { delivery: [], outcomes: null, geo: [] }
     if (level === 'market') return { delivery: [], outcomes: null, geo: await readGeo(accounts, channel, pSpans.current) }
     // Rows joining Triple Whale outcomes read both sides over the joint span, so their ratios agree with the tiles.
-    const span = tableOutcomes === 'triple_whale' ? jSpans.current : pSpans.current
+    // Without Triple Whale outcomes for the range, the rows are platform spend over the platform span.
+    const joins = tableOutcomes === 'triple_whale' && !current.outcomes && !isEmptySpan(jSpans.current)
+    const span = joins ? jSpans.current : pSpans.current
     const [delivery, outcomes] = await Promise.all([
       readDeliveryBreakdown(accounts, channel, span, level, drill),
-      tableOutcomes === 'triple_whale' && !current.outcomes
-        ? tw.read('readOutcomesBreakdown(triple_whale)', () => readOutcomesBreakdown('triple_whale', keys, channel, span, level, drill))
-        : null,
+      joins ? tw.read('readOutcomesBreakdown(triple_whale)', () => readOutcomesBreakdown('triple_whale', keys, channel, span, level, drill)) : null,
     ])
     return { delivery, outcomes: outcomes?.ok ? outcomes.value : null, geo: [] }
   }
