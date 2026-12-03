@@ -46,7 +46,7 @@
 | # | Sev | Status | Location | Finding |
 |---|-----|--------|----------|---------|
 | 1 | ● | CONFIRMED | `lib/profound/client.ts` (rankings), live | The rankings are the top 2,000 of **every** brand Profound saw mentioned, not the category's tracked brands (Avenue Z tracks 4: Avenue Z, First Page Sage, iPullRank, OMNISCIENT). So a rank reads "#6 of 2000" (spec 6: rank "among tracked brands", e.g. "#9 of 29" on Peec), and `competitorAverages` is averaged over 1,999 brands: visibility 0.4% live, against the tracked competitors' 23.8% to 42.0%. This is visible on slice 6's Profound rank tile and on the v1 Overview's competitor averages. |
-| 2 | ○ | CONFIRMED | `lib/profound/client.ts` (prior window) | The prior window is also the top 2,000 by visibility, so a brand in today's top 2,000 that was below it before has no prior row. Its delta reads 0 on v1 (and `hasPrior: false` once slice 2 lands), which is the honest reading. |
+| 2 | ● | CONFIRMED | `lib/profound/client.ts:474` (prior window) | The prior window is also the top 2,000 by visibility, so a brand in today's top 2,000 that was below it before has no prior row. `buildBrandRankings` then uses the current value as the prior, so its changes read 0: a measured-looking flat result for an unknown change. **Re-ranked ○ → ● and fixed in round 3 (§6)**; this row first called the 0 "the honest reading", which Thomas rightly rejected. |
 | 3 | ○ | CONFIRMED | `lib/profound/client.ts` (trend requests) | The weekly and YTD trend requests keep their 2,000-row cap and default order (#607, finding 3), so a trend line can still start late. Out of scope here. |
 
 ---
@@ -57,7 +57,7 @@
 - *Mechanism:* the request has no asset filter, and Profound's visibility report covers every brand mentioned in the category's answers.
 - *Fix:* scope the rankings to the category's tracked assets (`GET /v1/org/categories/{id}/assets`; slice 2 (#587) adds `lib/profound/assets.ts` for this). Either filter the request to those names or filter the 2,000 rows, and compute rank and competitor averages over them. **Decide with Paul**: it changes the v1 Overview's table and averages for every Profound client, and slice 6's Profound rank tile. Until then this PR still fixes the worst of it (the client is in its rankings, with its true numbers).
 
-**2. Prior window ordering.** No action; noted so a reviewer doesn't read a 0 change on a new entrant as a bug.
+**2. Prior window ordering.** Fixed on the branch in round 3: see §6.
 
 **3. Trend cap.** Track with #607 finding 3.
 
@@ -72,4 +72,25 @@ Fixes are tracked separately. None are applied here.
 | Blocks the ship | none | This PR is itself the fix for #607 finding 2; it lands after #606. |
 | Decide together (Paul) | 1 | Highest value: tracked-brand scoping decides what "rank" and "competitor average" mean on Profound. |
 | Track elsewhere | 3 | With #607 finding 3. |
-| No action | 2 | |
+| Fixed in round 3 | 2 | §6: on the branch, not a follow-up. |
+
+---
+
+## §6 Round 3 (Thomas, 3 Dec 2026): a capped prior window is not a flat result
+
+**Finding** (`lib/profound/client.ts:474`, finding 2 above, now ●): each window is its own top 2,000 by visibility, so a brand can be in the current page and below the cap in the prior one. `buildBrandRankings` then used the current value as the prior, so all three of its changes read 0, which looks measured. Every v1 surface that shows one passed that 0 on.
+
+**Fix** (on the feature branch, `4a8bfefd..27b245fa`: `29a370cb`, `04f77514`, then `origin/dev` at `9c5f2d2b` merged in, so the PR's diff no longer carries #606):
+- `BrandRanking.hasPrior` is `false` exactly when the prior window has no row for the brand (the same field and rule as slice 2, #587, so the two merge cleanly). An older cache entry without it reads as "has a prior", the previous behavior. v7 has never been on dev, so there is no cache bump.
+- Every place that shows one of those changes shows `–` with "No comparison data" instead:
+  - the Profound brand rankings table (all three columns);
+  - the AEO Overview v1 Visibility card;
+  - the Profound report's Visibility, Share of Voice and Position cards.
+
+  The synopsis prompt gives the change as `n/a`, not `+0.0pp`. Winners and losers already skipped a brand with no prior row.
+- Not here: slice 6's Profound tiles (#583) also read `visibilityDelta`. They switch to the dash once #587 is in dev, which is already tracked on #583.
+
+**Verification, executed:**
+- The new data case (prior answer without the client's row) failed before the fix and passes after. A brand present in both windows stays `hasPrior: true` with its measured change.
+- The four render and prompt cases for a missing prior failed with those four files restored from before the fix, and pass with it. Their measured-change and Show-deltas-off controls pass both ways.
+- `make check` in a real checkout exits 0 at `27b245fa`: typecheck, 571 files / 7,470 tests, `check:rsc`, `next build`.
