@@ -325,5 +325,7 @@ The historic Avenue Z ranking probe above still stands.
 - **Failure:** if the fetch fails, the tile is unavailable ("Tracked brands unavailable"), which hides it from clients, and the failure is logged.
 
 **Verification, executed:**
-- Thomas's two fixtures are tests, on both providers, alongside a prior-only brand below the client, the unavailable states and the report wiring. All 18 new or changed cases fail with the previous code restored, and pass with the fix.
+- Thomas's two fixtures are tests, on both providers, alongside a prior-only brand below the client, the unavailable states and the report wiring. All pass with the fix.
+- **With the previous source restored** (`kpi-values.ts`, `index.tsx` and `lib/peec/visibility-v2.ts` from `d08eb564`, under the new tests), 19 cases fail. The two "a model filter keeps the tile blank without tracked results" cases (Peec and Profound) pass on the old code too: they are controls, since that tile was already blank under a model filter.
+- **Correction** (Thomas, round 6 review, 4 Dec): an earlier version of this record said "All 18 new or changed cases fail", and the `0d80931c` commit message says "All fail before this commit". Both overstate it, because of the two controls. The 18 came from a run where `buildPeecPriorOnly` was stubbed to return `[]`, which let its "is empty" case pass. The commit message is left as it is, and this record is the correction.
 - `make check` in a real checkout at `0d80931c` passes: typecheck, 613 files / 8,108 tests, `check:rsc` and `next build`.
