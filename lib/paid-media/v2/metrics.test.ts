@@ -97,6 +97,12 @@ describe('METRIC_DEFINITIONS', () => {
       expect(d.source).not.toBe('')
     }
   })
+  it('new customers is the shop\'s own count from Triple Whale\'s shop totals, not an attributed figure', () => {
+    // The loader reads mart_shop_daily.new_customers (data.ts, the new_customers KPI); the definition must say so.
+    expect(METRIC_DEFINITIONS.new_customers.formula).not.toMatch(/Triple Attribution/)
+    expect(METRIC_DEFINITIONS.new_customers.formula).toMatch(/store data/)
+    expect(METRIC_DEFINITIONS.new_customers.source).toBe('Triple Whale shop totals')
+  })
   it('lower is better only for cost metrics', () => {
     const lower = (Object.values(METRIC_DEFINITIONS)).filter((d) => d.lowerIsBetter).map((d) => d.id).sort()
     expect(lower).toEqual(['cpa', 'cpc', 'cpm', 'nc_cpa'])

@@ -29,6 +29,11 @@ describe('Definitions', () => {
     expect(container.textContent).not.toMatch(/7-day/)
     expect(container.textContent).toMatch(/platform-reported/i)
   })
+  test('the Triple Attribution note names the new-customer revenue and purchases, not the shop\'s new customers', () => {
+    const { container } = render(<Definitions metrics={['new_customers']} sources={tw} page="summary" />)
+    expect(container.textContent).toMatch(/new-customer revenue and purchases use Triple Whale's Triple Attribution/)
+    expect(container.textContent).not.toMatch(/new-customer figures/)
+  })
   test("says each platform's day is its own account's time zone", () => {
     const { container } = render(<Definitions metrics={['spend']} sources={tw} page="channel" channel="meta" />)
     expect(container.textContent).toMatch(/own account's time zone/)

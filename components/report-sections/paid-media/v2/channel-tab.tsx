@@ -2,6 +2,7 @@
 // market). Meta and Google Ads share it. All numbers come from getChannelTab; a missing number is a dash with a reason.
 import Link from 'next/link'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
+import { BqUnavailable } from '@/lib/bq/errors'
 import { readMetaMarts } from '@/lib/bq/meta'
 import type { Level } from '@/lib/bq/paid-media'
 import { getClientBySlug } from '@/lib/db/queries'
@@ -54,16 +55,27 @@ function pageParams(channel: Channel, level: Level | 'market', campaignId?: stri
 
 const isPreset = (dateRange: string) => !dateRange.startsWith('custom:') && !dateRange.includes(',')
 
-/** Meta reach and frequency: the marts hold them for the preset windows only. Null with a reason otherwise. */
-async function readReach(accountId: string | undefined, dateRange: string, start: string, end: string) {
+/** A mart value as a number; empty, null or unparseable is null, never 0 (Number('') is 0). */
+function martNumber(v: unknown): number | null {
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Meta reach and frequency: the marts hold them for the preset windows only. Null with a reason otherwise. An account
+ * the marts do not serve yet ('unsupported') has a steady reason; any other failure is logged and said to be passing.
+ */
+async function readReach(clientSlug: string, accountId: string | undefined, dateRange: string, start: string, end: string) {
   const none = { reach: null as number | null, frequency: null as number | null, reason: NO_REACH }
   if (!accountId || !isPreset(dateRange)) return none
   try {
     const [row] = await readMetaMarts(accountId, ['reach', 'Frequency'], start, end)
-    const reach = row && 'reach' in row ? Number(row.reach) : NaN
-    const frequency = row && 'Frequency' in row ? Number(row.Frequency) : NaN
-    return Number.isFinite(reach) ? { reach, frequency: Number.isFinite(frequency) ? frequency : null, reason: NO_REACH } : none
-  } catch {
+    const reach = martNumber(row?.reach)
+    return reach !== null ? { reach, frequency: martNumber(row?.Frequency), reason: NO_REACH } : none
+  } catch (e) {
+    if (e instanceof BqUnavailable && e.reason === 'unsupported') return { ...none, reason: 'Reach is not available for this account yet' }
+    console.warn(`[paid-media] Meta reach read failed: client=${clientSlug} reason=${e instanceof BqUnavailable ? e.reason : 'error'}`)
     return { ...none, reason: 'Reach could not be read right now' }
   }
 }
@@ -96,7 +108,7 @@ export async function ChannelTabReport({
   }
 
   const view: ViewSettings = { dateRange, compareRange, grain }
-  const reach = channel === 'meta' ? await readReach(client.metaConfig?.metaAdAccountId, dateRange, ranges.current.start, ranges.current.end) : null
+  const reach = channel === 'meta' ? await readReach(client.slug, client.metaConfig?.metaAdAccountId, dateRange, ranges.current.start, ranges.current.end) : null
   const lacks = LACKS[channel]
   const sources = {
     attribution: client.paidMediaConfig?.attributionSource ?? 'triple_whale',

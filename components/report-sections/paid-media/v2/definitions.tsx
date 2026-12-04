@@ -17,7 +17,7 @@ export function Definitions({
 }) {
   const triple = sources.attribution === 'triple_whale'
   const notes: string[] = []
-  if (triple) notes.push('Revenue, purchases and new-customer figures use Triple Whale\'s Triple Attribution with a 7-day window.')
+  if (triple) notes.push('Revenue, purchases, and new-customer revenue and purchases use Triple Whale\'s Triple Attribution with a 7-day window.')
   if (!triple) {
     notes.push('Where a figure is marked platform-reported, it is the ad platform\'s own count of outcomes, not Triple Whale\'s, and the two will not match.')
   } else if (platformOutcomes) {

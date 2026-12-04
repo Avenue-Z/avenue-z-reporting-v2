@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import type { Mock } from 'vitest'
 
 vi.mock('@/lib/db/queries', () => ({
@@ -21,6 +21,7 @@ vi.mock('./trend-chart', () => ({
 import { ChannelTabReport } from './channel-tab'
 import { getChannelTab } from '@/lib/paid-media/v2/data'
 import { readMetaMarts } from '@/lib/bq/meta'
+import { BqUnavailable } from '@/lib/bq/errors'
 import { EMPTY_PARTS } from '@/lib/paid-media/v2/metrics'
 import type { ChannelTab } from '@/lib/paid-media/v2/data'
 
@@ -99,6 +100,38 @@ describe('ChannelTabReport', () => {
     await show(tab())
     const card = screen.getByText('Reach', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
     expect(within(card).getByText('—', { selector: 'p.text-3xl' })).toBeInTheDocument()
+  })
+
+  test('an empty or null reach is a dash, never a reach of 0', async () => {
+    for (const r of [{ reach: '', Frequency: '' }, { reach: null, Frequency: null }]) {
+      cleanup()
+      ;(readMetaMarts as Mock).mockResolvedValue([r])
+      await show(tab())
+      for (const title of ['Reach', 'Frequency']) {
+        const card = screen.getByText(title, { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+        expect(within(card).getByText('—', { selector: 'p.text-3xl' })).toBeInTheDocument()
+      }
+    }
+  })
+
+  test('an account the reach marts do not serve has a steady reason, and nothing is logged', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    ;(readMetaMarts as Mock).mockRejectedValue(new BqUnavailable('unsupported', 'Meta account has no verified mart history'))
+    await show(tab())
+    const card = screen.getByText('Reach', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+    expect(within(card).getByRole('tooltip')).toHaveTextContent('Reach is not available for this account yet')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  test('any other reach failure says it could not be read now, and is logged with the client', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    ;(readMetaMarts as Mock).mockRejectedValue(new BqUnavailable('stale', 'mart holds data through 2026-11-01'))
+    await show(tab())
+    const card = screen.getByText('Reach', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+    expect(within(card).getByRole('tooltip')).toHaveTextContent('Reach could not be read right now')
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[paid-media\] Meta reach read failed: client=acme reason=stale/))
+    warn.mockRestore()
   })
 
   test('an empty tab says so, with no table and no cards', async () => {
