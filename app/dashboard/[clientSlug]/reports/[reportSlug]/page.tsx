@@ -126,7 +126,7 @@ export default async function ReportPage({
         {reportSlug !== 'executive-overview' && (
           <Suspense fallback={null}>
             {reportSlug === 'organic-social' && hasReportingMonths(client)
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} {...(organicEntry.view === 'social-listening' ? { socialListening: true } : {})} />
               : <ReportDateRange value={dateRange} compareValue={compareRange} />}
           </Suspense>
         )}

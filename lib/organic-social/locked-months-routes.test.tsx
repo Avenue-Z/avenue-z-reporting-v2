@@ -220,3 +220,34 @@ describe('clientMonths: 1, through the real routes (Jasmine 2026-09-29: clients 
     })
   }
 })
+
+describe('socialListening.firstMonth, through the real routes (the Social Listening tab starts in November 2026)', () => {
+  const STARTS = {
+    ...OPTED, hiddenReports: [],
+    dashSocialConfig: { brandId: 1, channels: ['instagram'], reportingMonths: { firstMonth: '2026-08', clientMonths: 2 }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } },
+  }
+  const OCT_R = 'custom:2026-10-01,2026-10-31'
+  const NOV_R = 'custom:2026-11-01,2026-11-30'
+  const ROUTES = [['portal', PortalSpa as Route, '/portal/c/reports'], ['dashboard', DashboardSpa as Route, '/dashboard/c/reports']] as const
+  beforeEach(() => { vi.setSystemTime(new Date('2026-12-04T15:00:00Z')); getClientBySlug.mockResolvedValue(STARTS) })
+  for (const [name, Route, base] of ROUTES) {
+    test(`${name}: staff asking for October on the tab are redirected to November, not logged`, async () => {
+      as('INTERNAL_ADMIN')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      expect(await redirectOf(spa(Route, { section: 'organic-social', subsection: 'organic-social-listening', dateRange: OCT_R })))
+        .toBe(`${base}?section=organic-social&subsection=organic-social-listening&dateRange=custom%3A2026-11-01%2C2026-11-30`)
+      expect(warn).not.toHaveBeenCalled()
+    })
+    test(`${name}: the tab's picker is told it is the Social Listening tab; Instagram keeps October and its picker is unchanged`, async () => {
+      as('INTERNAL_ADMIN')
+      const sl = await runRoute(spa(Route, { section: 'organic-social', subsection: 'organic-social-listening', dateRange: NOV_R }))
+      if (!('element' in sl)) throw new Error(`unexpected redirect ${sl.redirect}`)
+      expect(sectionOf(sl.element)).toMatchObject({ dateRange: NOV_R })
+      expect(pickerOf(sl.element)).toMatchObject({ socialListening: true })
+      const ig = await runRoute(spa(Route, { section: 'organic-social', subsection: 'instagram', dateRange: OCT_R }))
+      if (!('element' in ig)) throw new Error(`unexpected redirect ${ig.redirect}`)
+      expect(sectionOf(ig.element)).toMatchObject({ dateRange: OCT_R })
+      expect(pickerOf(ig.element)).not.toHaveProperty('socialListening')
+    })
+  }
+})

@@ -65,4 +65,9 @@ describe('uploadMonth', () => {
     expect(uploadMonth(c, OCT, at('2026-11-13T04:59:59Z'))).toMatchObject({ beforeOpen: true })
     expect(uploadMonth(c, OCT, at('2026-11-13T05:00:00Z'))).toMatchObject({ beforeOpen: false })
   })
+  test('when the tab starts later (socialListening.firstMonth), the upload lands on the month the tab serves', () => {
+    const starts = { id: 'c1', slug: 'a-client', dashSocialConfig: { reportingMonths: { firstMonth: '2026-08' }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } } }
+    expect(uploadMonth(starts, OCT, at('2026-12-04T15:00:00Z'))).toEqual({ ok: true, month: '2026-11', beforeOpen: true })
+    expect(uploadMonth(client(), OCT, at('2026-12-04T15:00:00Z'))).toEqual({ ok: true, month: '2026-10', beforeOpen: false })
+  })
 })
