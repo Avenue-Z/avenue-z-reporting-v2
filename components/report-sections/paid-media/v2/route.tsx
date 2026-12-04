@@ -35,7 +35,7 @@ export function paidRouteKey(paid: PaidRoute | undefined): string {
   return paid?.v2 ? `:v2:${paid.grain}:${paid.level}:${paid.campaignId ?? ''}:${paid.adSetId ?? ''}` : ''
 }
 
-/** Meta and Google Ads are channel tabs; every other subsection, old v1 ids included, is the Executive Summary. */
+/** Rendered inside the page's existing ReportErrorBoundary and Suspense (SectionSkeleton). Meta and Google Ads are channel tabs; every other subsection, old v1 ids included, is the Executive Summary. */
 export function PaidMediaV2Section({ clientSlug, dateRange, compareRange, subsection, paid }: {
   clientSlug: string
   dateRange: string
@@ -59,15 +59,16 @@ const LEGACY_PAID_SLUGS: Record<string, string | undefined> = {
 /**
  * The deep-link routes (/reports/[reportSlug]) carry no subsection, so for a client on the new pages a paid report slug
  * becomes the SPA route's paid-media section (the matching channel tab where there is one). Null for every other
- * client and every other slug, which render exactly as before.
+ * client and every other slug, which render exactly as before. 'not-found' when the client has no paid-media section.
  */
 export function paidV2DeepLink(
   client: { paidMediaConfig: PaidMediaConfig | null; enabledReports: readonly string[] },
   audience: PaidAudience,
   reportSlug: string,
-): { subsection?: string } | null {
-  if (!(reportSlug in LEGACY_PAID_SLUGS) || !usesPaidMediaV2(client, audience)) return null
-  if (!client.enabledReports.includes('paid-media')) return null
+): { subsection?: string } | 'not-found' | null {
+  if (!Object.hasOwn(LEGACY_PAID_SLUGS, reportSlug) || !usesPaidMediaV2(client, audience)) return null
+  // No paid-media section to land on: a v2 client must never reach the old component, so the deep link is a 404.
+  if (!client.enabledReports.includes('paid-media')) return 'not-found'
   const subsection = LEGACY_PAID_SLUGS[reportSlug]
   return subsection ? { subsection } : {}
 }

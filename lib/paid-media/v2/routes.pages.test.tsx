@@ -86,6 +86,34 @@ describe('dashboard, a client with paid_media_config', () => {
   })
 })
 
+describe('deep links for a v2 client', () => {
+  const deep = (Route: (p: never) => Promise<unknown>, reportSlug: string, sp: Record<string, string> = {}) =>
+    runRoute(Route({ params: Promise.resolve({ clientSlug: 'c', reportSlug }), searchParams: Promise.resolve(sp) } as never))
+
+  test('portal with internalOnly false redirects to the portal SPA route', async () => {
+    getClientBySlug.mockResolvedValue({ ...base, paidMediaConfig: config(false) })
+    expect(await deep(PortalDeep, 'meta-ads', { dateRange: 'last_month' })).toEqual({ redirect: '/portal/c/reports?section=paid-media&subsection=meta&dateRange=last_month' })
+  })
+
+  test('google-ads maps to the google-ads tab and linkedin-ads to no subsection', async () => {
+    getClientBySlug.mockResolvedValue({ ...base, enabledReports: ['paid-media', 'google-ads', 'linkedin-ads'], paidMediaConfig: config(true) })
+    expect(await deep(DashboardDeep, 'google-ads')).toEqual({ redirect: '/dashboard/c/reports?section=paid-media&subsection=google-ads' })
+    expect(await deep(DashboardDeep, 'linkedin-ads')).toEqual({ redirect: '/dashboard/c/reports?section=paid-media' })
+  })
+
+  test('without a paid-media section the deep link is a 404, never the old component', async () => {
+    getClientBySlug.mockResolvedValue({ ...base, enabledReports: ['meta-ads'], paidMediaConfig: config(true) })
+    await expect(deep(DashboardDeep, 'meta-ads')).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404')
+    getClientBySlug.mockResolvedValue({ ...base, enabledReports: ['meta-ads'], paidMediaConfig: config(false) })
+    await expect(deep(PortalDeep, 'meta-ads')).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404')
+  })
+
+  test('a client without config keeps the old component when only meta-ads is enabled', async () => {
+    getClientBySlug.mockResolvedValue({ ...base, enabledReports: ['meta-ads'], paidMediaConfig: null })
+    expect('redirect' in (await deep(DashboardDeep, 'meta-ads'))).toBe(false)
+  })
+})
+
 describe('a client without paid_media_config (unchanged)', () => {
   beforeEach(() => getClientBySlug.mockResolvedValue({ ...base, paidMediaConfig: null }))
 

@@ -109,6 +109,7 @@ export default async function ReportPage({
   // A client on the new Paid Media pages never sees the old paid components here: this route has no way to carry a
   // subsection, so it hands over to the SPA route with the same ranges.
   const paidTarget = paidV2DeepLink(client, 'internal', reportSlug)
+  if (paidTarget === 'not-found') notFound()
   if (paidTarget) {
     const sp = new URLSearchParams({ section: 'paid-media' })
     if (paidTarget.subsection) sp.set('subsection', paidTarget.subsection)
