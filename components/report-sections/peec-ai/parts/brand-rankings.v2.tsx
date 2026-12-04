@@ -13,7 +13,7 @@ export const brandRankingsV2: PartImpl<PeecCtx> = {
   defaultLabel: 'Brand Rankings',
   render: (ctx) => (
     <ReportErrorBoundary sectionName="the brand table">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
+      <Suspense fallback={<div data-export-pending="" className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
         <BrandTableV2Section
           ctx={{
             provider: ctx.provider,
