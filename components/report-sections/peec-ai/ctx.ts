@@ -13,8 +13,30 @@ import type { PeecOverview, TrackedPrompt } from '@/lib/peec/client'
 import type { ProfoundOverview } from '@/lib/profound/client'
 import type { AIReferralKPI } from './index'
 import type { AeoCompare } from './v2/compare'
+import type { KpiId } from '@/lib/report-sections/aeo-kpis'
+import type { Ga4KpiState } from '@/lib/ga4/ai-kpis'
+import type { VisibilityV2 } from '@/lib/aeo/v2/types'
 
 type Overview = PeecOverview | ProfoundOverview
+
+/** AEO Overview v2 Snapshot KPIs: what the tiles need beyond the Peec/Profound overview. v1 parts ignore it. */
+export type KpiInputs = {
+  saved: KpiId[] | null
+  ga4Connected: boolean
+  ga4: Ga4KpiState
+  profoundSentiment: { now: number | null; prior: number | null } | null
+  /** This provider's tracked-brand results, the ones section 02 shows, for the rank KPI (PR #642 review, round 5). Null when
+   *  not fetched: no rank tile, or a model filter (the tile is blank then). */
+  tracked: { status: 'ok'; data: VisibilityV2 } | { status: 'error' } | null
+}
+
+export const DEFAULT_KPI_INPUTS: KpiInputs = {
+  saved: null,
+  ga4Connected: false,
+  ga4: { status: 'not-configured' },
+  profoundSentiment: null,
+  tracked: null,
+}
 
 /** Who the report is rendered for: the Avenue Z dashboard ('internal') or the client portal and PDF export ('client'). */
 export type ReportAudience = 'internal' | 'client'
@@ -35,6 +57,8 @@ export type PeecCtx = {
   compare: AeoCompare
   /** AEO Overview v2: the Show deltas switch; off hides every part's changes, v1 parts' included. Always on for a v1 layout. */
   showDeltas: boolean
+  /** AEO Overview v2: Snapshot KPI inputs. v1 parts ignore it. */
+  kpi: KpiInputs
   you: Overview['brandRankings'][number] | undefined
   modelActive: boolean
   llmFiltered: Overview['llmBreakdown']
@@ -64,6 +88,7 @@ export function buildPeecCtx(args: {
   audience: ReportAudience
   compare?: AeoCompare
   showDeltas?: boolean
+  kpi?: KpiInputs
 }): PeecCtx {
   const { data, provider, models, aiTraffic } = args
 
@@ -114,6 +139,7 @@ export function buildPeecCtx(args: {
     audience: args.audience,
     compare: args.compare ?? 'previous_period',
     showDeltas: args.showDeltas ?? true,
+    kpi: args.kpi ?? DEFAULT_KPI_INPUTS,
     you,
     modelActive,
     llmFiltered,

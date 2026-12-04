@@ -23,6 +23,9 @@ function buildContext(args: {
 }): string {
   const { data, provider, dateRange, aiSessions } = args
   const you = data.brandRankings.find(b => b.isYou)
+  // No row in the comparison window: the change is unknown, so the prompt says n/a rather than +0.0pp (PR #624
+  // review, round 3).
+  const youHasNoPrior = !!you && 'hasPrior' in you && you.hasPrior === false
   const top5Brands = data.brandRankings.slice(0, 5)
   const top5Domains = data.topDomains.slice(0, 5)
   const citationSharePct = data.totalCitations > 0
@@ -37,7 +40,7 @@ Period: ${dateRange}
 Data source: ${provider === 'peec' ? 'Peec AI' : 'Profound'}
 
 Your brand snapshot:
-- Visibility: ${you ? you.visibility.toFixed(1) + '%' : 'n/a'} (vs prior period: ${you ? (you.visibilityDelta >= 0 ? '+' : '') + you.visibilityDelta.toFixed(1) + 'pp' : 'n/a'})
+- Visibility: ${you ? you.visibility.toFixed(1) + '%' : 'n/a'} (vs prior period: ${you && !youHasNoPrior ? (you.visibilityDelta >= 0 ? '+' : '') + you.visibilityDelta.toFixed(1) + 'pp' : 'n/a'})
 - Share of Voice: ${you ? you.sov.toFixed(1) + '%' : 'n/a'}
 - Average Position: ${you ? '#' + you.position.toFixed(1) : 'n/a'}
 - Citation Share: ${citationSharePct}% (vs prior: ${citationShareDeltaPct}pp)

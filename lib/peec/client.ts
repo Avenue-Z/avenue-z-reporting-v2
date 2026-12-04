@@ -22,7 +22,7 @@ function getKey(): string {
 }
 
 // projectId: when provided, overrides PEEC_AI_PROJECT_ID env var (multi-client support)
-async function peecPost<T>(
+export async function peecPost<T>(
   path: string,
   body: Record<string, unknown> = {},
   projectId?: string
@@ -49,7 +49,7 @@ async function peecPost<T>(
   return res.json()
 }
 
-async function peecGet<T>(
+export async function peecGet<T>(
   path: string,
   params: Record<string, string> = {},
   projectId?: string
@@ -68,7 +68,7 @@ async function peecGet<T>(
 
 // --- Raw API response types ---
 
-type ApiBrandRow = {
+export type ApiBrandRow = {
   brand: { id: string; name: string }
   date?: string
   prompt_id?: number | string
@@ -88,8 +88,9 @@ type ApiBrandRow = {
   mention_count: number
 }
 
-type ApiDomainRow = {
+export type ApiDomainRow = {
   domain: string
+  chat?: { id: string }
   classification: string
   model_channel?: { id: string }
   model?: { id: string }
@@ -130,6 +131,19 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
+  /** False when none of the brand's mentions in the period was sentiment-scored: `sentiment` is then 0 by
+   *  construction (sentSum / sentCount with no count), not a neutral score. Absent on older cached values. */
+  sentimentScored?: boolean
+  /** The same for the comparison period (false when the brand has no prior rows at all). */
+  priorSentimentScored?: boolean
 }
 
 export type TopDomain = {
@@ -141,6 +155,14 @@ export type TopDomain = {
   citationCount: number  // Peec citation_count (raw integer), used for share-of-period math
   priorCitationCount: number  // FB-058: prior-period citation_count, for §H.1 Citation Share delta
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -251,7 +273,7 @@ type BrandAgg = {
   posCount: number
 }
 
-function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
+export function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
   const map = new Map<string, BrandAgg>()
   for (const row of rows) {
     const key = row.brand.id
@@ -282,7 +304,7 @@ function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
   return map
 }
 
-function aggToMetrics(agg: BrandAgg) {
+export function aggToMetrics(agg: BrandAgg) {
   return {
     visibility: agg.visTotal > 0 ? (agg.visCount / agg.visTotal) * 100 : 0,
     sov: agg.sovRows > 0 ? (agg.sovSum / agg.sovRows) * 100 : 0,
@@ -341,14 +363,16 @@ function groupByDay(rows: ApiBrandRow[]): DailyPoint[] {
 
 // --- Paginated fetch for the selected date range ---
 
-async function fetchAllRows(
+export async function fetchAllRows(
   body: Record<string, unknown>,
-  projectId?: string
+  projectId?: string,
+  maxRows = 10_000,
+  pageSize = 500
 ): Promise<ApiBrandRow[]> {
-  const limit = 500
+  const limit = pageSize
   const allRows: ApiBrandRow[] = []
   let offset = 0
-  while (offset < 10000) {
+  while (offset < maxRows) {
     const page = await peecPost<{ data: ApiBrandRow[] }>(
       '/reports/brands',
       { ...body, limit, offset },
@@ -360,6 +384,51 @@ async function fetchAllRows(
     offset += limit
   }
   return allRows
+}
+
+export function normalizeSource(id: string): AEOModel | null {
+  const s = id.toLowerCase()
+  if (s.includes('openai') || s.includes('chatgpt')) return 'ChatGPT'
+  if (s.includes('perplexity')) return 'Perplexity'
+  if (s.includes('gemini')) return 'Gemini'
+  if (s.includes('claude')) return 'Claude'
+  if (s.includes('copilot')) return 'Copilot'
+  if (s.includes('google')) return 'Google'
+  return null
+}
+
+export function categorizePrompt(text: string): string {
+  const t = text.toLowerCase()
+  if (t.includes('seo') || t.includes('search engine optimization') || t.includes('organic search') || t.includes('keyword rank')) return 'SEO & Search'
+  if (t.includes('pr ') || t.includes('public relations') || t.includes('media relations') || t.includes('press release') || t.includes('earned media') || t.includes('crisis comm')) return 'PR & Communications'
+  if (t.includes('content') || t.includes('blog') || t.includes('copywriting') || t.includes('editorial')) return 'Content Marketing'
+  if (t.includes('social media') || t.includes('instagram') || t.includes('tiktok') || t.includes('linkedin') || t.includes('facebook') || t.includes('twitter') || t.includes('x.com')) return 'Social Media'
+  if (t.includes('paid') || t.includes('ppc') || t.includes('google ads') || t.includes('meta ads') || t.includes('advertising') || t.includes('sem ') || t.includes('display ad')) return 'Paid Media'
+  if (t.includes('email') || t.includes('newsletter') || t.includes('drip') || t.includes('klaviyo') || t.includes('mailchimp')) return 'Email Marketing'
+  if (t.includes('influencer') || t.includes('creator') || t.includes('ugc') || t.includes('ambassador')) return 'Influencer & Creator'
+  if (t.includes('brand') || t.includes('reputation') || t.includes('awareness') || t.includes('identity')) return 'Brand & Reputation'
+  if (t.includes('data') || t.includes('analytics') || t.includes('reporting') || t.includes('measurement') || t.includes('attribution')) return 'Analytics & Reporting'
+  if (t.includes('ai ') || t.includes('artificial intelligence') || t.includes('machine learning') || t.includes('automation') || t.includes('aeo') || t.includes('answer engine') || t.includes('llm') || t.includes('chatgpt') || t.includes('generative')) return 'AI & Automation'
+  if (t.includes('agency') || t.includes('firm') || t.includes(' hire') || t.includes('best ') || t.includes('top ') || t.includes('leading ')) return 'Agency Selection'
+  return 'Digital Strategy'
+}
+
+
+const FACET_TAGS = new Set(['commercial', 'informational', 'transactional', 'branded', 'non-branded'])
+
+/**
+ * A prompt's topic: its first *subject* tag (intent and branded facets excluded), else keyword inference.
+ * The one place the topic rule lives, so the v2 Topics matrix and v1's prompt groups cannot drift apart.
+ */
+export function peecPromptTopic(
+  tags: { id: string }[] | undefined,
+  text: string,
+  tagNameById: ReadonlyMap<string, string>,
+): { group: string; topicSource: TopicSource } {
+  const subjectTag = (tags ?? [])
+    .map((t) => tagNameById.get(t.id))
+    .find((name): name is string => !!name && !FACET_TAGS.has(name.toLowerCase()))
+  return { group: subjectTag ?? categorizePrompt(text), topicSource: subjectTag ? 'provider' : 'inferred' }
 }
 
 // --- Main export ---
@@ -471,7 +540,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const brandRankings: BrandRanking[] = Array.from(currentAgg.entries())
     .map(([id, agg]) => {
       const curr = aggToMetrics(agg)
-      const prev = priorAgg.has(id) ? aggToMetrics(priorAgg.get(id)!) : curr
+      const hasPrior = priorAgg.has(id)
+      const prev = hasPrior ? aggToMetrics(priorAgg.get(id)!) : curr
       return {
         name: agg.name,
         visibility: curr.visibility,
@@ -483,6 +553,9 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
         position: curr.position,
         positionDelta: curr.position - prev.position,
         isYou: yourBrand ? agg.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior,
+        sentimentScored: agg.sentCount > 0,
+        priorSentimentScored: (priorAgg.get(id)?.sentCount ?? 0) > 0,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
@@ -504,6 +577,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
           citationCount: d.citation_count ?? 0,
           priorCitationCount: prior?.citation_count ?? 0,
           type: normalizeClassification(d.classification),
+          hasPrior: prior !== undefined,
         }
       })
   }
@@ -539,33 +613,6 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     .sort((a, b) => b.percentage - a.percentage)
 
   // --- Tracked prompts ---
-  function categorizePrompt(text: string): string {
-    const t = text.toLowerCase()
-    if (t.includes('seo') || t.includes('search engine optimization') || t.includes('organic search') || t.includes('keyword rank')) return 'SEO & Search'
-    if (t.includes('pr ') || t.includes('public relations') || t.includes('media relations') || t.includes('press release') || t.includes('earned media') || t.includes('crisis comm')) return 'PR & Communications'
-    if (t.includes('content') || t.includes('blog') || t.includes('copywriting') || t.includes('editorial')) return 'Content Marketing'
-    if (t.includes('social media') || t.includes('instagram') || t.includes('tiktok') || t.includes('linkedin') || t.includes('facebook') || t.includes('twitter') || t.includes('x.com')) return 'Social Media'
-    if (t.includes('paid') || t.includes('ppc') || t.includes('google ads') || t.includes('meta ads') || t.includes('advertising') || t.includes('sem ') || t.includes('display ad')) return 'Paid Media'
-    if (t.includes('email') || t.includes('newsletter') || t.includes('drip') || t.includes('klaviyo') || t.includes('mailchimp')) return 'Email Marketing'
-    if (t.includes('influencer') || t.includes('creator') || t.includes('ugc') || t.includes('ambassador')) return 'Influencer & Creator'
-    if (t.includes('brand') || t.includes('reputation') || t.includes('awareness') || t.includes('identity')) return 'Brand & Reputation'
-    if (t.includes('data') || t.includes('analytics') || t.includes('reporting') || t.includes('measurement') || t.includes('attribution')) return 'Analytics & Reporting'
-    if (t.includes('ai ') || t.includes('artificial intelligence') || t.includes('machine learning') || t.includes('automation') || t.includes('aeo') || t.includes('answer engine') || t.includes('llm') || t.includes('chatgpt') || t.includes('generative')) return 'AI & Automation'
-    if (t.includes('agency') || t.includes('firm') || t.includes(' hire') || t.includes('best ') || t.includes('top ') || t.includes('leading ')) return 'Agency Selection'
-    return 'Digital Strategy'
-  }
-
-  function normalizeSource(id: string): string | null {
-    const s = id.toLowerCase()
-    if (s.includes('openai') || s.includes('chatgpt')) return 'ChatGPT'
-    if (s.includes('perplexity')) return 'Perplexity'
-    if (s.includes('gemini')) return 'Gemini'
-    if (s.includes('claude')) return 'Claude'
-    if (s.includes('copilot')) return 'Copilot'
-    if (s.includes('google')) return 'Google'
-    return null
-  }
-
   // FB-023: Build per-prompt-per-model position maps for the CURRENT period.
   // promptBrandsRes is now dimensioned by ['prompt_id', 'model_channel_id', 'model_id'],
   // so each row is one (prompt × model) cell. We aggregate metric averages within
@@ -672,15 +719,12 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // intent and branded/non-branded facets; fall back to keyword inference when a
   // prompt carries no subject tag. Built from the real tracked prompts (one row
   // per prompt) rather than per-query-text rows.
-  const FACET_TAGS = new Set(['commercial', 'informational', 'transactional', 'branded', 'non-branded'])
   const tagNameById = new Map((tagsRes.data ?? []).map((t) => [t.id, t.name]))
 
   const trackedPrompts: TrackedPrompt[] = (promptsRes.data ?? []).map((p) => {
     const uuid = p.id
     const text = (p.messages ?? []).map((m) => m.content).filter(Boolean).join(' ').trim() || '(untitled prompt)'
-    const subjectTag = (p.tags ?? [])
-      .map((t) => tagNameById.get(t.id))
-      .find((name): name is string => !!name && !FACET_TAGS.has(name.toLowerCase()))
+    const { group, topicSource } = peecPromptTopic(p.tags, text, tagNameById)
     const m = promptMetricsById.get(uuid)
     return {
       id: uuid,
@@ -691,8 +735,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
       position: m?.position ?? 0,
       positionByModel:      positionByUuidByModel.get(uuid)      ?? {},
       priorPositionByModel: priorPositionByUuidByModel.get(uuid) ?? {},
-      group: subjectTag ?? categorizePrompt(text),
-      topicSource: subjectTag ? 'provider' : 'inferred',
+      group,
+      topicSource,
     }
   })
 
