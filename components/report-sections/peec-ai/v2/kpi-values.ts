@@ -2,6 +2,7 @@ import type { KpiId } from '@/lib/report-sections/aeo-kpis'
 import { summarizeAiKpis } from '@/lib/ga4/ai-kpis'
 import type { BrandRanking } from '@/lib/peec/client'
 import type { VisibilityV2 } from '@/lib/aeo/v2/types'
+import { byVisibility } from '@/lib/aeo/v2/rank'
 import type { PeecCtx } from '../ctx'
 import type { DeltaUnit } from './delta'
 import { pctChange } from './delta'
@@ -26,11 +27,6 @@ function mean(xs: number[]): number | null {
   return xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 }
 
-/** Visibility (0-100) differences smaller than this are a tie. Visibility is a floating-point ratio, so two brands level
- *  in a period can differ in the last bits (PR #583 review, round 2). Real visibility steps are far larger: 1 answer in
- *  10,000 is 0.01 points. */
-const RANK_TIE_EPSILON = 1e-6
-
 /** False only when the provider says this brand or domain has no row in the comparison window. Its deltas are then 0
  *  by construction (prior = current), not measured. Absent (an older cache entry) reads as measured, as before. */
 const measured = (x: { hasPrior?: boolean }): boolean => x.hasPrior !== false
@@ -38,33 +34,29 @@ const measured = (x: { hasPrior?: boolean }): boolean => x.hasPrior !== false
 /** `noData`: the source answered but has nothing to show for this KPI, so the tile is 'unavailable' (hidden from clients). */
 type Body = { value: string; delta: number | null; footer: string; noData?: boolean }
 
-/** 1 + the number of visibilities above `mine` by more than the tie tolerance: ties count as level. */
-const rankAmong = (others: number[], mine: number): number => 1 + others.filter((v) => v - mine > RANK_TIE_EPSILON).length
-
 /**
  * The rank tile, from the tracked-brand results section 02 shows (PR #642 review, round 5), not the overview's rankings,
- * which on Profound include brands that were only mentioned. Value and change use one rule (ties count as level), so a tie
- * can never read as #2 and "up 1 place" at once.
+ * which on Profound include brands that were only mentioned.
  *
- * The prior rank counts every tracked brand with a measured prior visibility, including a brand with no row this window
- * (`priorOnly` on Peec; on Profound every tracked asset is a row, at 0 when absent). A brand with no prior row is not
- * counted, so a new entrant above the client reads as the one-place drop it is (round 4). No prior for the client: no
- * change. Null when the client has no row in the results.
+ * Its value is the client's row number in section 02's table (`rank`), so the two always agree (#651): one order,
+ * byVisibility, with ties going to the name. The prior rank is the client's position when the same order is applied to
+ * the prior visibilities of every tracked brand that has one, including a brand with no row this window (`priorOnly` on
+ * Peec; on Profound every tracked asset is a row, at 0 when absent). A brand with no prior row is not counted, so a new
+ * entrant above the client reads as the one-place drop it is (round 4). No prior for the client: no change. Null when
+ * the client has no row in the results.
  */
 export function trackedRank(v: VisibilityV2): Body | null {
   const you = v.brands.find((b) => b.isYou)
   if (!you) return null
-  const others = v.brands.filter((b) => b !== you)
-  const rank = rankAmong(others.map((b) => b.visibility), you.visibility)
   let delta: number | null = null
   if (you.visibilityPrior !== null) {
-    const priors = [
-      ...others.flatMap((b) => (b.visibilityPrior === null ? [] : [b.visibilityPrior])),
-      ...(v.priorOnly ?? []).map((b) => b.visibilityPrior),
-    ]
-    delta = rankAmong(priors, you.visibilityPrior) - rank
+    const prior = [
+      ...v.brands.flatMap((b) => (b.visibilityPrior === null ? [] : [{ name: b.name, visibility: b.visibilityPrior }])),
+      ...(v.priorOnly ?? []).map((b) => ({ name: b.name, visibility: b.visibilityPrior })),
+    ].sort(byVisibility)
+    delta = prior.findIndex((b) => b.name === you.name) + 1 - you.rank
   }
-  return { value: `#${rank} of ${v.brands.length}`, delta, footer: 'Ranked by AI visibility among tracked brands' }
+  return { value: `#${you.rank} of ${v.brands.length}`, delta, footer: 'Ranked by AI visibility among tracked brands' }
 }
 
 const pct = (n: number, d: number): number | null => (d > 0 ? (100 * n) / d : null)
@@ -167,7 +159,8 @@ export function computeKpiTile(id: KpiId, ctx: PeecCtx): KpiTileModel {
     }
   } else if (id === 'visibility-rank' && !ctx.modelActive) {
     // Under a model filter the tile is blank (below), so the tracked results are not fetched for it.
-    const t = ctx.kpi.tracked
+    // A pending fetch is the part's to wait for (kpi-cards.v2, RankKpiTile); here it reads as not loaded.
+    const t = ctx.kpi.tracked instanceof Promise ? null : ctx.kpi.tracked
     const r = t?.status === 'ok' ? trackedRank(t.data) : null
     if (r) {
       body = r

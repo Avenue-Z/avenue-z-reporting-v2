@@ -3,6 +3,7 @@ import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { matchClientName } from '@/lib/aeo/client-match'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
 
@@ -316,27 +317,16 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
     .map(([date, { sum, count }]) => ({ date, visibility: sum / count }))
 }
 
-/** Case and spacing do not distinguish two brand names; anything else does. NFC only (canonical forms), not NFKC,
- *  so the match stays as close as possible to the exact `is` filter the model and prompt requests send. */
-const brandKey = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
-
 /**
  * The client is ONE ranking, never a substring match: the visibility-sorted page can hold a more visible brand whose
  * name only contains the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs
- * and the synopsis the wrong one (PR #624 review, round 4).
- * 1. The row spelled exactly as configured, if there is one. The model and prompt requests filter on that exact
- *    spelling (`operator: 'is'`), so the ranking names the same row they report (round 5: "Brand" 18% beside a
- *    more visible "  BRAND " 60% must be "Brand").
- * 2. Otherwise a case or spacing variant, only when exactly one row normalizes to the configured name.
- * 3. Otherwise nobody: the client is unidentified rather than guessed.
+ * and the synopsis the wrong one (PR #624 review, round 4). The rule is matchClientName, shared with Peec (#653): the
+ * row spelled exactly as configured (round 5: "Brand" 18% beside a more visible "  BRAND " 60% must be "Brand"), else
+ * the one case or spacing variant, else nobody. The model and prompt requests filter on the matched row's own name (#654).
  */
 function markClient<T extends { name: string; isYou?: boolean }>(sorted: T[], yourBrand: string): T[] {
-  let at = yourBrand ? sorted.findIndex((b) => b.name === yourBrand) : -1
-  if (at === -1 && yourBrand) {
-    const key = brandKey(yourBrand)
-    const alike = sorted.flatMap((b, i) => (key !== '' && brandKey(b.name) === key ? [i] : []))
-    if (alike.length === 1) at = alike[0]
-  }
+  const you = matchClientName(sorted.map((b) => b.name), yourBrand)
+  const at = you === null ? -1 : sorted.findIndex((b) => b.name === you)
   return sorted.map((b, i) => ({ ...b, isYou: i === at }))
 }
 
@@ -496,9 +486,6 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // left the client out of its own rankings (PR #607, finding 2; live 2 Dec 2026: Avenue Z 6th with this order).
   const RANKINGS_ORDER = { visibility_score: 'desc' }
   const DOMAIN_METRICS = ['citation_share', 'count']
-  const brandFilter = yourBrand
-    ? { filters: [{ field: 'asset_name', operator: 'is', value: yourBrand }] }
-    : {}
 
   // Every response is read by column name (namedRows). A response that cannot be named rejects the whole
   // Overview rather than show numbers read from the wrong columns; the log names the client and the request.
@@ -512,26 +499,34 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
       }
     })
 
+  // The client's model and prompt reports filter on one asset name. They are sent with the configured spelling, in
+  // parallel with the rankings; when the ranking that matched is spelled differently (a case or spacing variant), they
+  // are sent again with that row's own name, so the tables describe the row the rankings marked (#654). That holds
+  // whether Profound's `is` filter ignores case or not.
+  const brandFilter = (name: string) => (name ? { filters: [{ field: 'asset_name', operator: 'is', value: name }] } : {})
+  const modelReport = (name: string) => report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter(name) })
+  const promptReport = (name: string) => report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter(name) })
+
   const [
     currentBrandsRes,
     priorBrandsRes,
     weeklyRes,
-    llmRes,
+    llmResConfigured,
     domainsRes,
     priorDomainsRes,
     domainTypesRes,
-    promptsRes,
+    promptsResConfigured,
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
     report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
     report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
     report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
+    modelReport(yourBrand),
     report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
     report('/v1/reports/citations', { ...base(prior), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
     report('/v1/reports/citations', { ...base(current), metrics: ['citation_share'], dimensions: ['citation_category'] }),
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter }),
+    promptReport(yourBrand),
     report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
     // FB-022: YTD trend for the visibility chart.
     report('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
@@ -539,6 +534,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
 
   // --- Brand rankings ---
   const brandRankings = buildBrandRankings(currentBrandsRes, priorBrandsRes, yourBrand)
+  const matched = brandRankings.find((b) => b.isYou)?.name
+  const [llmRes, promptsRes] = matched !== undefined && matched !== yourBrand
+    ? await Promise.all([modelReport(matched), promptReport(matched)])
+    : [llmResConfigured, promptsResConfigured]
 
   // --- Weekly visibility ---
   const isYou = (asset: string) =>
@@ -689,7 +688,9 @@ export const getProfoundOverview = cached(
     //      v7 entries can mark a similar, more visible name ("Brand Labs") as the client.
     // v9 = the literal configured spelling wins over a variant that normalizes alike, and two such variants
     //      without it leave the client unidentified (round 5). v8 entries can mark the variant.
-    version: 'v9',
+    // v10 = the model and prompt reports filter on the matched ranking's own spelling (#654), and the client rule is
+    //       shared with Peec (#653). v9 entries for a case or spacing variant hold reports filtered on the configured spelling.
+    version: 'v10',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

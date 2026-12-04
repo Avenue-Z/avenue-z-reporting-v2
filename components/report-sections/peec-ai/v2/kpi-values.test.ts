@@ -5,6 +5,7 @@ import type { BrandRanking, PeecOverview } from '@/lib/peec/client'
 import type { AiKpiWindow } from '@/lib/ga4/ai-kpis'
 import type { VisibilityV2 } from '@/lib/aeo/v2/types'
 import { computeKpiTile, trackedRank } from './kpi-values'
+import { byVisibility } from '@/lib/aeo/v2/rank'
 import { formatDelta, deltaTone } from './delta'
 
 const brand = (over: Partial<BrandRanking>): BrandRanking => ({
@@ -55,7 +56,8 @@ const ok: KpiInputs = {
 function trackedOf(rows: BrandRanking[], priorOnly?: VisibilityV2['priorOnly']): VisibilityV2 {
   return {
     roster: rows.map((b) => b.name),
-    brands: [...rows].sort((a, b) => b.visibility - a.visibility).map((b, i) => ({
+    // Numbered as the builders number section 02's table: byVisibility, ties to the name (#651).
+    brands: [...rows].sort(byVisibility).map((b, i) => ({
       name: b.name, isYou: !!b.isYou, rank: i + 1, visibility: b.visibility,
       visibilityPrior: b.hasPrior === false ? null : b.visibility - b.visibilityDelta,
       sov: b.sov, sovPrior: b.hasPrior === false ? null : b.sov - b.sovDelta, usedAsSource: null, usedAsSourcePrior: null,
@@ -127,13 +129,13 @@ describe('computeKpiTile', () => {
     expect(t.delta).toBe(-1)
   })
 
-  it('rank delta is 0 on a tie, even when the tied brand sorts ahead', () => {
+  it('a tie reads as section 02 numbers it, and a steady tie is no move (#651)', () => {
     const a = brand({ rank: 1, name: 'A', visibility: 50 })
     const t = brand({ rank: 2, name: 'T', visibility: 30 })
     const you = brand({ rank: 3, name: 'You', visibility: 30, isYou: true })
     const tile = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [a, t, you] } as PeecOverview }))
-    // Value and change share the tie-aware rule: tied for 2nd, no move.
-    expect(tile.value).toBe('#2 of 3')
+    // Tied with T at 30: the tie goes to the name, so the table shows You 3rd, and so does the tile. No move.
+    expect(tile.value).toBe('#3 of 3')
     expect(tile.delta).toBe(0)
   })
 
@@ -204,9 +206,10 @@ describe('computeKpiTile', () => {
     expect(t.footer).toBe('0–100 score · Competitor avg 50')
   })
 
-  it('a prior tie rebuilt in floating point stays a tie (PR #583 round 2)', () => {
-    // You at 7/90 with no change; a rival that was also at 7/90 and fell to 3/90. Level before, so you did not move.
-    const you = brand({ rank: 1, name: 'You', visibility: (7 / 90) * 100, visibilityDelta: 0, isYou: true })
+  it('a prior tie rebuilt in floating point goes to the name, not to the last bits (PR #583 round 2, #651)', () => {
+    // Alpha at 7/90 with no change; a rival that was also at 7/90 and fell to 3/90. Level before, so the name decides
+    // (Alpha first): Alpha was 1st and is 1st, no move, whichever way the rebuilt prior's last bits fall.
+    const you = brand({ rank: 1, name: 'Alpha', visibility: (7 / 90) * 100, visibilityDelta: 0, isYou: true })
     const rival = brand({ rank: 2, name: 'Rival', visibility: (3 / 90) * 100, visibilityDelta: (3 / 90 - 7 / 90) * 100 })
     expect(rival.visibility - rival.visibilityDelta).not.toBe(you.visibility)
     const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [you, rival] } as PeecOverview }))
@@ -214,12 +217,12 @@ describe('computeKpiTile', () => {
     expect(t.delta).toBe(0)
   })
 
-  it('rank value and change use one rule: tied at 30 with the only other brand reads #1 of 2 and up 1 place', () => {
+  it('tied at 30 with the only other brand, which was ahead before: #2 of 2 as in the table, and no move (#651)', () => {
     const other = brand({ rank: 1, name: 'Other', visibility: 30, visibilityDelta: -10 })
     const you = brand({ rank: 2, name: 'You', visibility: 30, visibilityDelta: 0, isYou: true })
     const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [other, you] } as PeecOverview }))
-    expect(t.value).toBe('#1 of 2')
-    expect(formatDelta(t.delta, t.unit)).toBe('↑ 1 place')
+    expect(t.value).toBe('#2 of 2')
+    expect(formatDelta(t.delta, t.unit)).toBe('0 places')
   })
 
   it('with a model filter and no identified brand, rank and sentiment stay unavailable (PR #583 review)', () => {

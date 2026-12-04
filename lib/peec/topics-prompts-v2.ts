@@ -163,7 +163,8 @@ async function getPeecTopicsPromptsV2Impl(clientSlug: string, dateRange: string,
 
 export const getPeecTopicsPromptsV2 = cached('peec', 'getTopicsPromptsV2', getPeecTopicsPromptsV2Impl, {
   // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
-  version: 'v4',
+  // v5: the client by the shared exact-first rule (#653).
+  version: 'v5',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

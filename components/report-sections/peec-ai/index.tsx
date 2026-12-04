@@ -7,7 +7,7 @@ import { ProviderTabs, type AeoProvider } from './provider-tabs'
 import { fetchAiKpiWindow, type Ga4KpiState } from '@/lib/ga4/ai-kpis'
 import { readSavedKpis } from '@/lib/report-sections/aeo-kpis'
 import { KPI_CATALOG, effectiveKpis } from './v2/kpi-catalog'
-import type { KpiInputs } from './ctx'
+import type { KpiInputs, TrackedState } from './ctx'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource, aiSourceModel } from '@/lib/constants'
@@ -166,19 +166,22 @@ export async function PeecAIReport({
 
   // The rank tile reads the tracked-brand results section 02 shows (PR #642 review, round 5), with section 02's exact
   // arguments, so the two share one request (getVisibilityV2 is per-render cached). Not fetched under a model filter, where
-  // the tile is blank. Settled at once, like the other KPI fetches, so a failure is never an unhandled rejection.
-  const trackedFetch = async (provider: AeoProvider, configured: boolean): Promise<KpiInputs['tracked']> => {
+  // the tile is blank. Never awaited here (#652): the pending fetch goes to the tile, which waits behind its own Suspense
+  // boundary, so a slow tracked-brand pull holds only that tile. Settled, so a failure is never an unhandled rejection.
+  const trackedFetch = (provider: AeoProvider, configured: boolean): Promise<TrackedState> | null => {
     const wanted = effectiveKpis(saved, { ga4Connected: ga4Configured, provider }).includes('visibility-rank')
     if (!(hasKpiStrip && configured && clientSlug && wanted && !models)) return null
-    try {
-      return { status: 'ok', data: await getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)) }
-    } catch (e) {
-      const name = e instanceof Error ? e.name : 'unknown'
-      console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
-      return { status: 'error' }
-    }
+    return getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)).then(
+      (data): TrackedState => ({ status: 'ok', data }),
+      (e: unknown): TrackedState => {
+        const name = e instanceof Error ? e.name : 'unknown'
+        console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
+        return { status: 'error' }
+      },
+    )
   }
-  const trackedFetches = Promise.all([trackedFetch('peec', peecConfigured), trackedFetch('profound', profoundConfigured)])
+  const peecTracked = trackedFetch('peec', peecConfigured)
+  const profoundTracked = trackedFetch('profound', profoundConfigured)
 
   // Only previous_year passes compareMode. Every other case (v1, and v2 on Previous Period or No Comparison) makes the
   // two-argument call on purpose, so its cache key (JSON.stringify(args)) is the one v1 has always used.
@@ -243,7 +246,6 @@ export async function PeecAIReport({
     }
     profoundSentiment = { now: settle(nowRes, mainIso), prior: settle(priorRes, kpiPriorIso) }
   }
-  const [peecTracked, profoundTracked] = await trackedFetches
   const kpi: KpiInputs = { saved, ga4Connected: ga4Configured, ga4: ga4Kpi, profoundSentiment, tracked: null }
 
   const availableProviders: AeoProvider[] = []

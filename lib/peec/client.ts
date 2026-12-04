@@ -6,6 +6,7 @@ import { citationTotalsByModel } from './by-model'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { matchClientName } from '@/lib/aeo/client-match'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -22,13 +23,17 @@ function getKey(): string {
 }
 
 // projectId: when provided, overrides PEEC_AI_PROJECT_ID env var (multi-client support)
+// signal: aborts the request, and refuses to start one once aborted (a caller's deadline, #652)
 export async function peecPost<T>(
   path: string,
   body: Record<string, unknown> = {},
-  projectId?: string
+  projectId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted()
   const pid = projectId ?? process.env.PEEC_AI_PROJECT_ID
   const res = await fetch(`${BASE_URL}${path}`, {
+    signal,
     method: 'POST',
     headers: {
       'X-API-Key': getKey(),
@@ -52,13 +57,16 @@ export async function peecPost<T>(
 export async function peecGet<T>(
   path: string,
   params: Record<string, string> = {},
-  projectId?: string
+  projectId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted()
   const pid = projectId ?? process.env.PEEC_AI_PROJECT_ID
   const url = new URL(`${BASE_URL}${path}`)
   if (pid) url.searchParams.set('project_id', pid)
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
   const res = await fetch(url.toString(), {
+    signal,
     headers: { 'X-API-Key': getKey() },
     cache: 'no-store',
   })
@@ -367,7 +375,8 @@ export async function fetchAllRows(
   body: Record<string, unknown>,
   projectId?: string,
   maxRows = 10_000,
-  pageSize = 500
+  pageSize = 500,
+  signal?: AbortSignal,
 ): Promise<ApiBrandRow[]> {
   const limit = pageSize
   const allRows: ApiBrandRow[] = []
@@ -376,7 +385,8 @@ export async function fetchAllRows(
     const page = await peecPost<{ data: ApiBrandRow[] }>(
       '/reports/brands',
       { ...body, limit, offset },
-      projectId
+      projectId,
+      signal,
     )
     const rows = page.data ?? []
     allRows.push(...rows)
@@ -533,6 +543,17 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   ])
 
 
+  // --- The client ---
+  // One name, by the rule every Peec and Profound tile uses (matchClientName, #653): the brand spelled exactly as
+  // configured, else the one case or spacing variant, else nobody. Never a substring: "Renaissance Benefits" is not
+  // "Renaissance". Every client figure below (rankings, prompts, trend, per-model, period change, competitor averages)
+  // compares a row's brand name with it.
+  const youName = matchClientName(
+    [currentBrandsRes.data, priorBrandsRes.data, trendRowsYTD].flatMap((rows) => (rows ?? []).map((r) => r.brand.name)),
+    yourBrand,
+  )
+  const isYouName = (name: string): boolean => youName !== null && name === youName
+
   // --- Brand rankings ---
   const currentAgg = aggregateBrandRows(currentBrandsRes.data ?? [])
   const priorAgg = aggregateBrandRows(priorBrandsRes.data ?? [])
@@ -552,7 +573,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
         sentimentDelta: curr.sentiment - prev.sentiment,
         position: curr.position,
         positionDelta: curr.position - prev.position,
-        isYou: yourBrand ? agg.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        isYou: isYouName(agg.name),
         hasPrior,
         sentimentScored: agg.sentCount > 0,
         priorSentimentScored: (priorAgg.get(id)?.sentCount ?? 0) > 0,
@@ -623,7 +644,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   type PromptModelAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const promptModelAggs = new Map<string, Map<AEOModel, PromptModelAgg>>()
   for (const row of promptBrandsRes.data ?? []) {
-    if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+    if (yourBrand && !isYouName(row.brand.name)) continue
     const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
     if (!uuid) continue
     const rawModelId = row.model?.id ?? row.model_channel?.id ?? ''
@@ -677,7 +698,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   {
     const priorAggs = new Map<string, Map<AEOModel, { posSum: number; posCount: number }>>()
     for (const row of promptBrandsPriorRes.data ?? []) {
-      if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+      if (yourBrand && !isYouName(row.brand.name)) continue
       const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
       if (!uuid) continue
       const rawModelId = row.model?.id ?? row.model_channel?.id ?? ''
@@ -744,10 +765,10 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // weeklyVisibility/competitorWeeklyVisibility: picker-range bound (demand-overview reads these).
   // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022).
   const filterYou  = (rows: ApiBrandRow[]) => rows.filter((r) =>
-    yourBrand ? r.brand.name.toLowerCase().includes(yourBrand.toLowerCase()) : true
+    yourBrand ? isYouName(r.brand.name) : true
   )
   const filterComp = (rows: ApiBrandRow[]) => rows.filter((r) =>
-    yourBrand ? !r.brand.name.toLowerCase().includes(yourBrand.toLowerCase()) : false
+    yourBrand ? !isYouName(r.brand.name) : false
   )
   const weeklyVisibility           = groupByWeek(filterYou(trendRows))
   const competitorWeeklyVisibility = groupByWeek(filterComp(trendRows))
@@ -758,7 +779,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   type LLMAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const llmAggMap = new Map<string, LLMAgg>()
   for (const row of llmBrandsRes.data ?? []) {
-    if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+    if (yourBrand && !isYouName(row.brand.name)) continue
     const rawId = row.model?.id ?? row.model_channel?.id ?? ''
     const model = normalizeSource(rawId)
     if (!model) continue
@@ -837,11 +858,11 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // --- Period change (selected range vs previous period) ---
   const brandsCurrentPts = Array.from(aggregateBrandRows(currentBrandsRes.data ?? []).entries()).map(([, a]) => ({
     name: a.name, visibility: aggToMetrics(a).visibility,
-    isYou: yourBrand ? a.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+    isYou: isYouName(a.name),
   }))
   const brandsPriorPts = Array.from(aggregateBrandRows(priorBrandsRes.data ?? []).entries()).map(([, a]) => ({
     name: a.name, visibility: aggToMetrics(a).visibility,
-    isYou: yourBrand ? a.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+    isYou: isYouName(a.name),
   }))
   const periodChange = buildPeriodChange({
     brandsCurrent: brandsCurrentPts,
@@ -853,7 +874,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
 
   // --- Competitor averages (current period, all non-you brands) ---
   const competitorAggs = Array.from(currentAgg.entries())
-    .filter(([, agg]) => !yourBrand || !agg.name.toLowerCase().includes(yourBrand.toLowerCase()))
+    .filter(([, agg]) => !yourBrand || !isYouName(agg.name))
     .map(([, agg]) => aggToMetrics(agg))
   const compCount = competitorAggs.length || 1
   const competitorAverages: CompetitorAverages = {
@@ -925,7 +946,9 @@ export const getPeecOverview = cached(
     //       tell an all-brands average apart from the client's own visibility.
     //       v10 entries lack the field and would read as resolved.
     // v12: TrackedPrompt carries its Peec id (R-10, prompt gaps join coverage on it)
-    version: 'v12',
+    // v13: the client is one name by the shared exact-first rule, never a substring (#653). v12 entries can count a
+    //      brand that only contains the configured name as the client.
+    version: 'v13',
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },

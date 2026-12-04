@@ -203,7 +203,8 @@ describe('PeecAIReport Profound sentiment KPI', () => {
 })
 
 // PR #642 review, round 5: the rank tile reads each provider's tracked-brand results, the ones section 02 shows, fetched
-// with section 02's exact arguments so the two share one request.
+// with section 02's exact arguments so the two share one request. Since #652 the report passes the pending fetch and never
+// awaits it; the tile waits behind its own Suspense boundary (kpi-cards-v2.test.tsx).
 describe('PeecAIReport rank KPI tracked brands', () => {
   type El = { props: { children?: unknown; sections?: Record<string, El>; kpi?: KpiInputs } }
   const kpiOf = (out: unknown, provider: 'peec' | 'profound'): KpiInputs => {
@@ -223,8 +224,20 @@ describe('PeecAIReport rank KPI tracked brands', () => {
       ['peec', 'r-both', 'last_30_days', 'previous_period'],
       ['profound', 'r-both', 'last_30_days', 'previous_period'],
     ])
-    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
-    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+    expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(await kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+  })
+
+  it('the report returns while the tracked-brand fetch is still pending, and hands the tile that fetch (#652)', async () => {
+    clients['r-hang'] = { section: RANK }
+    const answers: ((v: unknown) => void)[] = []
+    getVisibilityV2.mockImplementation(() => new Promise((r) => { answers.push(r) }))
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-hang', dateRange: 'last_30_days' })
+    const pending = [kpiOf(out, 'peec').tracked, kpiOf(out, 'profound').tracked]
+    for (const p of pending) expect(p).toBeInstanceOf(Promise)
+    expect(answers).toHaveLength(2)
+    for (const a of answers) a({ tracked: 'late' })
+    for (const p of pending) expect(await p).toEqual({ status: 'ok', data: { tracked: 'late' } })
   })
 
   it('follows the compare window, and compare none uses previous_period as section 02 does', async () => {
@@ -258,8 +271,8 @@ describe('PeecAIReport rank KPI tracked brands', () => {
       return { tracked: provider }
     })
     const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-reject', dateRange: 'last_30_days' })
-    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'error' })
-    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(await kpiOf(out, 'profound').tracked).toEqual({ status: 'error' })
+    expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
     expect(err).toHaveBeenCalledWith('[aeo-kpis] profound tracked brands failed slug=r-reject range=last_30_days error=TypeError')
     err.mockRestore()
   })

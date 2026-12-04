@@ -1,12 +1,14 @@
 'use client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
 import { PEEC_TEMPLATE } from '../template'
 import type { PeecCtx } from '../ctx'
 import type { KpiId } from '@/lib/report-sections/aeo-kpis'
 import type { AiKpiWindow } from '@/lib/ga4/ai-kpis'
+import type { VisibilityV2 } from '@/lib/aeo/v2/types'
+import type { TrackedState } from '../ctx'
 
 const MAP = vi.hoisted(() => ({}) as Record<string, string>)
 
@@ -160,6 +162,75 @@ describe('kpi-cards@2', () => {
     const sessionsTile = [...container.querySelectorAll('[data-export-block]')].find((el) => el.textContent?.includes('AI search sessions'))!
     expect(sessionsTile.textContent).toContain('GA4 data unavailable')
     expect(sessionsTile.textContent).not.toContain('vs previous period')
+  })
+
+  // #652 (Thomas, review of #642): the report hands the rank tile its pending tracked-brand fetch; the tile waits behind its
+  // own Suspense boundary, so the other tiles (and the rest of the report) never wait on section 02's pull.
+  describe('rank tile behind its own Suspense boundary (#652)', () => {
+    const row = (name: string, rank: number, visibility: number, isYou = false) => ({
+      name, isYou, rank, visibility, visibilityPrior: null, sov: 0, sovPrior: null, usedAsSource: null, usedAsSourcePrior: null,
+    })
+    const tracked: VisibilityV2 = {
+      roster: ['Renaissance', 'Other'],
+      brands: [row('Renaissance', 1, 30, true), row('Other', 2, 10)],
+      trend: [],
+      usedAsSourceBasis: 'answers',
+      you: 'Renaissance',
+    }
+    const deferred = () => {
+      let settle: (v: TrackedState) => void = () => {}
+      const pending = new Promise<TrackedState>((r) => { settle = r })
+      return { pending, settle }
+    }
+    const withPending = (audience: 'internal' | 'client', pending: Promise<TrackedState>): PeecCtx => {
+      const base = ctxWith({ audience, saved: ['visibility', 'visibility-rank'] })
+      return { ...base, kpi: { ...base.kpi, tracked: pending } }
+    }
+    const skeleton = (c: HTMLElement) => c.querySelector('[data-kpi-pending="visibility-rank"]')
+    // A suspending render must sit in an awaited act, or React never retries it when the fetch lands.
+    const renderAsync = async (ctx: PeecCtx) => {
+      let out!: ReturnType<typeof renderPart>
+      await act(async () => { out = renderPart(ctx) })
+      return out
+    }
+
+    it('shows the other tiles and a placeholder at once, then the rank when the fetch lands', async () => {
+      const { pending, settle } = deferred()
+      const { container } = await renderAsync(withPending('internal', pending))
+      expect(container.textContent).toContain('AI visibility')
+      expect(skeleton(container)).not.toBeNull()
+      expect(container.textContent).not.toContain('#1 of 2')
+      await act(async () => settle({ status: 'ok', data: tracked }))
+      expect(await screen.findByText('#1 of 2')).toBeTruthy()
+      expect(skeleton(container)).toBeNull()
+    })
+
+    it('a failed fetch is the normal unavailable tile for staff, and nothing for a client', async () => {
+      const staff = deferred()
+      const s = await renderAsync(withPending('internal', staff.pending))
+      await act(async () => staff.settle({ status: 'error' }))
+      expect(await screen.findByText('Tracked brands unavailable')).toBeTruthy()
+      s.unmount()
+      const client = deferred()
+      const ctx = withPending('client', client.pending)
+      // Not known to fail yet, so the strip is not hidden while the fetch is pending.
+      expect(kpiStripHidden(ctx)).toBe(false)
+      const c = await renderAsync(ctx)
+      expect(skeleton(c.container)).not.toBeNull()
+      await act(async () => client.settle({ status: 'error' }))
+      expect(skeleton(c.container)).toBeNull()
+      expect(c.container.textContent).not.toContain('Tracked brands unavailable')
+      expect(c.container.textContent).not.toContain('AI visibility rank')
+      expect(c.container.textContent).toContain('AI visibility')
+    })
+
+    it('a model filter never waits: the tile is blank at once', () => {
+      const { pending } = deferred()
+      const ctx: PeecCtx = { ...withPending('internal', pending), models: ['ChatGPT'], modelActive: true }
+      const { container } = renderPart(ctx)
+      expect(skeleton(container)).toBeNull()
+      expect(container.textContent).toContain('Not available with a model filter')
+    })
   })
 
   it('staff empty state', () => {
