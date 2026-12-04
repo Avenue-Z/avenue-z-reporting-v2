@@ -9,6 +9,7 @@ const getPeecOverview = vi.fn()
 const getProfoundOverview = vi.fn()
 const ga4Query = vi.fn()
 const getProfoundSentimentKpi = vi.fn()
+const getVisibilityV2 = vi.fn()
 
 // Per-slug client rows, so a case that times out and keeps running can never read another case's config.
 const clients: Record<string, { section?: Record<string, unknown>; profoundCategoryId?: string | null }> = {}
@@ -26,6 +27,7 @@ vi.mock('@/lib/db/queries', () => ({
 vi.mock('@/lib/peec/client', () => ({ getPeecOverview: (...a: unknown[]) => getPeecOverview(...a) }))
 vi.mock('@/lib/profound/client', () => ({ getProfoundOverview: (...a: unknown[]) => getProfoundOverview(...a) }))
 vi.mock('@/lib/profound/sentiment-kpi', () => ({ getProfoundSentimentKpi: (...a: unknown[]) => getProfoundSentimentKpi(...a) }))
+vi.mock('@/lib/aeo/v2/visibility', () => ({ getVisibilityV2: (...a: unknown[]) => getVisibilityV2(...a) }))
 vi.mock('@/lib/ga4/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/ga4/client')>()
   return { ...actual, ga4Query: (...a: unknown[]) => ga4Query(...a) }
@@ -74,6 +76,7 @@ beforeEach(() => {
   getProfoundOverview.mockReset().mockResolvedValue(null)
   ga4Query.mockReset().mockResolvedValue({ rows: [] })
   getProfoundSentimentKpi.mockReset().mockResolvedValue(70)
+  getVisibilityV2.mockReset().mockImplementation(async (provider: string) => ({ tracked: provider }))
 })
 
 describe('PeecAIReport compare wiring', () => {
@@ -195,6 +198,69 @@ describe('PeecAIReport Profound sentiment KPI', () => {
     const out = await v2Kpi({ audience: 'internal', clientSlug: 's-reject', dateRange: 'last_30_days' })
     expect(kpiOf(out).profoundSentiment).toEqual({ now: null, prior: 60.1 })
     expect(err).toHaveBeenCalledWith(`[aeo-kpis] profound sentiment failed slug=s-reject window=${MAIN} error=TypeError`)
+    err.mockRestore()
+  })
+})
+
+// PR #642 review, round 5: the rank tile reads each provider's tracked-brand results, the ones section 02 shows, fetched
+// with section 02's exact arguments so the two share one request.
+describe('PeecAIReport rank KPI tracked brands', () => {
+  type El = { props: { children?: unknown; sections?: Record<string, El>; kpi?: KpiInputs } }
+  const kpiOf = (out: unknown, provider: 'peec' | 'profound'): KpiInputs => {
+    const children = (out as El).props.children as (El | false | undefined)[]
+    const tabs = children.find((c): c is El => !!c && !!c.props.sections)!
+    return tabs.props.sections![provider].props.kpi!
+  }
+  const RANK = { ...STRIP, kpis: ['visibility', 'visibility-rank'] }
+  const trackedCalls = (slug: string) => getVisibilityV2.mock.calls.filter((c) => c[1] === slug)
+
+  beforeEach(() => getProfoundOverview.mockResolvedValue(FIXTURE_PEEC_CTX.data))
+
+  it('with rank saved, each provider gets its own tracked results, fetched as section 02 fetches them', async () => {
+    clients['r-both'] = { section: RANK }
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-both', dateRange: 'last_30_days' })
+    expect(trackedCalls('r-both')).toEqual([
+      ['peec', 'r-both', 'last_30_days', 'previous_period'],
+      ['profound', 'r-both', 'last_30_days', 'previous_period'],
+    ])
+    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+  })
+
+  it('follows the compare window, and compare none uses previous_period as section 02 does', async () => {
+    clients['r-yoy'] = { section: RANK }
+    await v2Kpi({ audience: 'internal', clientSlug: 'r-yoy', dateRange: 'last_30_days', compareRange: 'previous_year' })
+    expect(trackedCalls('r-yoy').map((c) => c[3])).toEqual(['previous_year', 'previous_year'])
+    clients['r-none'] = { section: RANK }
+    await v2Kpi({ audience: 'internal', clientSlug: 'r-none', dateRange: 'last_30_days', compareRange: 'none' })
+    expect(trackedCalls('r-none').map((c) => c[3])).toEqual(['previous_period', 'previous_period'])
+  })
+
+  it('makes no call without the rank tile, under a model filter, on v1, or for a provider not configured', async () => {
+    clients['r-default'] = { section: STRIP }
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-default', dateRange: 'last_30_days' })
+    expect(kpiOf(out, 'peec').tracked).toBeNull()
+    clients['r-model'] = { section: RANK }
+    await v2Kpi({ audience: 'internal', clientSlug: 'r-model', dateRange: 'last_30_days', models: ['ChatGPT'] })
+    clients['r-v1'] = { section: { kpis: ['visibility-rank'] } }
+    await v1({ audience: 'internal', clientSlug: 'r-v1', dateRange: 'last_30_days' })
+    for (const slug of ['r-default', 'r-model', 'r-v1']) expect(trackedCalls(slug)).toHaveLength(0)
+    clients['r-noprofound'] = { section: RANK, profoundCategoryId: null }
+    await v2Kpi({ audience: 'internal', clientSlug: 'r-noprofound', dateRange: 'last_30_days' })
+    expect(trackedCalls('r-noprofound').map((c) => c[0])).toEqual(['peec'])
+  })
+
+  it('a failed fetch is an error state for that provider only, and is logged', async () => {
+    clients['r-reject'] = { section: RANK }
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getVisibilityV2.mockImplementation(async (provider: string) => {
+      if (provider === 'profound') throw new TypeError('boom')
+      return { tracked: provider }
+    })
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-reject', dateRange: 'last_30_days' })
+    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'error' })
+    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(err).toHaveBeenCalledWith('[aeo-kpis] profound tracked brands failed slug=r-reject range=last_30_days error=TypeError')
     err.mockRestore()
   })
 })

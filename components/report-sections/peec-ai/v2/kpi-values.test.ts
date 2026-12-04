@@ -3,7 +3,8 @@ import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
 import { buildPeecCtx, type KpiInputs, type PeecCtx } from '../ctx'
 import type { BrandRanking, PeecOverview } from '@/lib/peec/client'
 import type { AiKpiWindow } from '@/lib/ga4/ai-kpis'
-import { computeKpiTile, priorRank } from './kpi-values'
+import type { VisibilityV2 } from '@/lib/aeo/v2/types'
+import { computeKpiTile, trackedRank } from './kpi-values'
 import { formatDelta, deltaTone } from './delta'
 
 const brand = (over: Partial<BrandRanking>): BrandRanking => ({
@@ -47,16 +48,35 @@ const ok: KpiInputs = {
   ga4Connected: true,
   ga4: { status: 'ok', now: win(28785, 234, 4), prior: win(41618, 104, 1) },
   profoundSentiment: null,
+  tracked: null,
+}
+
+/** The tracked-brand results (section 02's rows) for the same brands: a brand flagged with no prior row has a null prior. */
+function trackedOf(rows: BrandRanking[], priorOnly?: VisibilityV2['priorOnly']): VisibilityV2 {
+  return {
+    roster: rows.map((b) => b.name),
+    brands: [...rows].sort((a, b) => b.visibility - a.visibility).map((b, i) => ({
+      name: b.name, isYou: !!b.isYou, rank: i + 1, visibility: b.visibility,
+      visibilityPrior: b.hasPrior === false ? null : b.visibility - b.visibilityDelta,
+      sov: b.sov, sovPrior: b.hasPrior === false ? null : b.sov - b.sovDelta, usedAsSource: null, usedAsSourcePrior: null,
+    })),
+    trend: [],
+    usedAsSourceBasis: 'answers',
+    you: rows.find((b) => b.isYou)?.name ?? null,
+    ...(priorOnly ? { priorOnly } : {}),
+  }
 }
 
 function ctx(over: { kpi?: Partial<KpiInputs>; models?: ('ChatGPT')[] | null; provider?: 'peec' | 'profound'; d?: PeecOverview } = {}): PeecCtx {
+  const d = over.d ?? data
   return buildPeecCtx({
-    data: over.d ?? data,
+    data: d,
     provider: over.provider ?? 'peec',
     models: over.models ?? null,
     aiTraffic: { available: false, sessions: 0, sessionsPrior: null },
     audience: 'internal',
-    kpi: { ...ok, ...over.kpi },
+    // By default the tracked results hold the same brands as the overview, so the rank cases below read as before.
+    kpi: { ...ok, tracked: { status: 'ok', data: trackedOf(d.brandRankings) }, ...over.kpi },
   })
 }
 
@@ -126,13 +146,14 @@ describe('computeKpiTile', () => {
     expect(tile.delta).toBe(0)
   })
 
-  it('priorRank counts brands with a strictly higher prior visibility', () => {
+  it('the prior rank counts brands with a strictly higher prior visibility', () => {
     const a = brand({ name: 'A', visibility: 50, visibilityDelta: 20 })
     const you = brand({ name: 'You', visibility: 40, visibilityDelta: -15, isYou: true })
     const b = brand({ name: 'B', visibility: 35, visibilityDelta: 0 })
-    expect(priorRank([a, you, b], you)).toBe(1)
-    // current rank 2, so the tile delta is 1 - 2 = -1: one place down
-    expect(formatDelta(priorRank([a, you, b], you) - 2, 'places')).toBe('↓ 1 place')
+    // prior: You 55, A 30, B 35, so 1st; now 2nd: prior - current = -1, one place down
+    const r = trackedRank(trackedOf([a, you, b]))!
+    expect(r.value).toBe('#2 of 3')
+    expect(formatDelta(r.delta, 'places')).toBe('↓ 1 place')
     expect(deltaTone(-1, 'higher', 'places')).toBe('bad')
   })
 
@@ -380,5 +401,79 @@ describe('a missing comparison row is no change, not a measured one (PR #583 rou
     const c = ctx({ provider })
     expect(computeKpiTile('visibility', c).delta).toBeCloseTo(-3.98)
     expect(computeKpiTile('visibility-rank', c).delta).toBe(-1)
+  })
+})
+
+// PR #642 review, round 5 (Thomas): the rank tile says "among tracked brands", so it reads the tracked-brand results section
+// 02 shows, not the overview's rankings (on Profound those include brands that were only mentioned), and its prior rank
+// counts a tracked brand that had a prior row and has none now. Each probe runs on both providers.
+describe('the rank tile reads the tracked brands (PR #642 round 5)', () => {
+  const providers = ['peec', 'profound'] as const
+  const tracked = (v: VisibilityV2): Partial<KpiInputs> => ({ tracked: { status: 'ok', data: v } })
+
+  it.each(providers)('%s: a more visible brand that was only mentioned does not push the client down', (provider) => {
+    // The overview ranks a mentioned-only brand above the client: #2 of 3 there.
+    const overview = [
+      brand({ rank: 1, name: 'Mentioned', visibility: 50, hasPrior: true }),
+      brand({ rank: 2, name: 'You', visibility: 40, isYou: true, hasPrior: true }),
+      brand({ rank: 3, name: 'B', visibility: 30, hasPrior: true }),
+    ]
+    // Section 02's tracked table has the client first of 3.
+    const rows = trackedOf([
+      brand({ name: 'You', visibility: 40, isYou: true }),
+      brand({ name: 'B', visibility: 30 }),
+      brand({ name: 'C', visibility: 10 }),
+    ])
+    const t = computeKpiTile('visibility-rank', ctx({ provider, d: { ...data, brandRankings: overview } as PeecOverview, kpi: tracked(rows) }))
+    expect(t.value).toBe('#1 of 3')
+    expect(t.delta).toBe(0)
+    expect(t.footer).toBe('Ranked by AI visibility among tracked brands')
+  })
+
+  it.each(providers)('%s: a tracked rival with a prior row and none now counts in the prior rank', (provider) => {
+    // The client held at 20%; a rival was at 40% in the prior report and is absent now. The client moved from 2nd to 1st.
+    const overview = [brand({ rank: 1, name: 'You', visibility: 20, isYou: true, hasPrior: true })]
+    const you = brand({ name: 'You', visibility: 20, isYou: true })
+    // Profound lists every tracked asset, at 0 when it has no row; Peec lists this window's rows, with the rival in priorOnly.
+    const rows = provider === 'profound'
+      ? trackedOf([you, brand({ name: 'Rival', visibility: 0, visibilityDelta: -40 })])
+      : trackedOf([you], [{ name: 'Rival', visibilityPrior: 40 }])
+    const t = computeKpiTile('visibility-rank', ctx({ provider, d: { ...data, brandRankings: overview } as PeecOverview, kpi: tracked(rows) }))
+    expect(t.value).toBe(provider === 'profound' ? '#1 of 2' : '#1 of 1')
+    expect(t.delta).toBe(1)
+    expect(formatDelta(t.delta, t.unit)).toBe('↑ 1 place')
+  })
+
+  it.each(providers)('%s: a prior-only brand below the client moves nothing', (provider) => {
+    const t = computeKpiTile('visibility-rank', ctx({
+      provider,
+      kpi: tracked(trackedOf([brand({ name: 'You', visibility: 20, isYou: true })], [{ name: 'Gone', visibilityPrior: 5 }])),
+    }))
+    expect(t.delta).toBe(0)
+  })
+
+  it.each(providers)('%s: tracked results that failed or were not fetched leave the tile unavailable, not the overview rank', (provider) => {
+    for (const kpi of [{ tracked: { status: 'error' } }, { tracked: null }] as Partial<KpiInputs>[]) {
+      const t = computeKpiTile('visibility-rank', ctx({ provider, kpi }))
+      expect(t.state).toBe('unavailable')
+      expect(t.value).toBe('--')
+      expect(t.footer).toBe('Tracked brands unavailable')
+    }
+  })
+
+  it.each(providers)('%s: a client with no row in the tracked results is unavailable', (provider) => {
+    const named = trackedOf([brand({ name: 'B', visibility: 30 })])
+    const missing = computeKpiTile('visibility-rank', ctx({ provider, kpi: tracked({ ...named, you: 'You' }) }))
+    expect(missing.state).toBe('unavailable')
+    expect(missing.footer).toBe("Not in this period's tracked brands")
+    const unnamed = computeKpiTile('visibility-rank', ctx({ provider, kpi: tracked(named) }))
+    expect(unnamed.footer).toBe('Brand not identified')
+  })
+
+  it.each(providers)('%s: a model filter keeps the tile blank without tracked results', (provider) => {
+    const t = computeKpiTile('visibility-rank', ctx({ provider, models: ['ChatGPT'], kpi: { tracked: null } }))
+    expect(t.value).toBe('--')
+    expect(t.footer).toBe('Not available with a model filter')
+    expect(t.state).toBe('ok')
   })
 })

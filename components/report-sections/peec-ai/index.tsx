@@ -27,7 +27,8 @@ import { PEEC_TEMPLATE } from './template'
 import { peecWrapsAsBlock } from './parts/export-layout'
 import type { SectionOverride } from '@/lib/report-sections/types'
 import { V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent } from './v2/sections'
-import { overviewCompare, type AeoCompare } from './v2/compare'
+import { overviewCompare, fetchCompareMode, type AeoCompare } from './v2/compare'
+import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
@@ -163,6 +164,22 @@ export async function PeecAIReport({
         ])
       : null
 
+  // The rank tile reads the tracked-brand results section 02 shows (PR #642 review, round 5), with section 02's exact
+  // arguments, so the two share one request (getVisibilityV2 is per-render cached). Not fetched under a model filter, where
+  // the tile is blank. Settled at once, like the other KPI fetches, so a failure is never an unhandled rejection.
+  const trackedFetch = async (provider: AeoProvider, configured: boolean): Promise<KpiInputs['tracked']> => {
+    const wanted = effectiveKpis(saved, { ga4Connected: ga4Configured, provider }).includes('visibility-rank')
+    if (!(hasKpiStrip && configured && clientSlug && wanted && !models)) return null
+    try {
+      return { status: 'ok', data: await getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)) }
+    } catch (e) {
+      const name = e instanceof Error ? e.name : 'unknown'
+      console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
+      return { status: 'error' }
+    }
+  }
+  const trackedFetches = Promise.all([trackedFetch('peec', peecConfigured), trackedFetch('profound', profoundConfigured)])
+
   // Only previous_year passes compareMode. Every other case (v1, and v2 on Previous Period or No Comparison) makes the
   // two-argument call on purpose, so its cache key (JSON.stringify(args)) is the one v1 has always used.
   const [peecRes, profoundRes, aiNowRes, aiPriorRes] = await Promise.allSettled([
@@ -226,7 +243,8 @@ export async function PeecAIReport({
     }
     profoundSentiment = { now: settle(nowRes, mainIso), prior: settle(priorRes, kpiPriorIso) }
   }
-  const kpi: KpiInputs = { saved, ga4Connected: ga4Configured, ga4: ga4Kpi, profoundSentiment }
+  const [peecTracked, profoundTracked] = await trackedFetches
+  const kpi: KpiInputs = { saved, ga4Connected: ga4Configured, ga4: ga4Kpi, profoundSentiment, tracked: null }
 
   const availableProviders: AeoProvider[] = []
   if (peecData)     availableProviders.push('peec')
@@ -237,8 +255,8 @@ export async function PeecAIReport({
   }
 
   const sections: Partial<Record<AeoProvider, React.ReactNode>> = {}
-  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={kpi} />
-  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={kpi} />
+  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: peecTracked }} />
+  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: profoundTracked }} />
 
   return (
     <>

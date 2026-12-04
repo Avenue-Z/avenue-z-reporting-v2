@@ -16,7 +16,7 @@ test('kpi-cards@2 golden', () => {
   const ctx = {
     ...FIXTURE_PEEC_CTX,
     audience: 'client' as const,
-    kpi: { saved: null, ga4Connected: true, ga4: { status: 'ok' as const, now: win(1000, 80, 8), prior: win(900, 70, 6) }, profoundSentiment: null },
+    kpi: { saved: null, ga4Connected: true, ga4: { status: 'ok' as const, now: win(1000, 80, 8), prior: win(900, 70, 6) }, profoundSentiment: null, tracked: null },
   }
   const resolved = { id: 'kpi-cards', version: 2, label: impl.defaultLabel }
   const { container } = render(<TooltipProvider>{impl.render(ctx, resolved)}</TooltipProvider>)

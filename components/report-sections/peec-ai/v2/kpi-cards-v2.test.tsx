@@ -50,6 +50,7 @@ function ctxWith(over: { saved?: KpiId[] | null; audience?: 'internal' | 'client
       ga4Connected,
       ga4: ga4Connected ? { status: 'ok', now: win(1000, 80, 8), prior: win(900, 70, 6) } : { status: 'not-configured' },
       profoundSentiment: null,
+      tracked: null,
     },
   }
 }

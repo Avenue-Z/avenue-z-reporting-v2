@@ -12,9 +12,10 @@ vi.mock('./client', async (orig) => ({
   fetchAllRows: vi.fn(),
 }))
 
-import { buildPeecBrandRows, getPeecVisibilityV2 } from './visibility-v2'
+import { buildPeecBrandRows, buildPeecPriorOnly, getPeecVisibilityV2 } from './visibility-v2'
 import { peecPost, peecGet, fetchAllRows, type ApiBrandRow } from './client'
 import { getPeecRoster } from './roster'
+import { parseDateRange } from '@/lib/ga4/client'
 
 function row(id: string, name: string, count: number, total: number, sov = 0, date?: string): ApiBrandRow {
   return {
@@ -62,6 +63,18 @@ describe('buildPeecBrandRows', () => {
   })
 })
 
+// PR #642 review, round 5: a tracked brand with a prior row and none this window is not in the table, but the rank KPI
+// counts it in the client's prior rank.
+describe('buildPeecPriorOnly', () => {
+  it('lists the brands with a prior row and no current row, with their prior visibility', () => {
+    const gone = [...prior, row('x', 'Gone', 400, 1000, 0.3)]
+    expect(buildPeecPriorOnly(current, gone)).toEqual([{ name: 'Gone', visibilityPrior: 40 }])
+  })
+  it('is empty when every prior brand has a current row', () => {
+    expect(buildPeecPriorOnly(current, prior)).toEqual([])
+  })
+})
+
 describe('getPeecVisibilityV2', () => {
   const peecGetMock = vi.mocked(peecGet)
   const post = vi.mocked(peecPost)
@@ -94,6 +107,19 @@ describe('getPeecVisibilityV2', () => {
     expect(res.roster).toEqual(['Renaissance', 'Guardian'])
     expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBeCloseTo(10)
     expect(res.trend.find((t) => t.name === 'Renaissance')?.points).toEqual([{ date: '2026-01-01', visibility: 25 }])
+    expect(res.priorOnly).toEqual([])
+  })
+
+  it('carries a brand with a prior row and none this window in priorOnly, not in brands', async () => {
+    setup(['renaissance.com'])
+    post.mockImplementation(async (path, body) => {
+      if (path === '/reports/domains') return { data: [] } as never
+      const isPrior = (body as { start_date: string }).start_date !== parseDateRange('last_30_days').startDate
+      return { data: isPrior ? [...prior, row('x', 'Gone', 400, 1000, 0.3)] : current } as never
+    })
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.brands.map((b) => b.name)).not.toContain('Gone')
+    expect(res.priorOnly).toEqual([{ name: 'Gone', visibilityPrior: 40 }])
   })
 
   it('makes exactly one chat_id call per window when a brand has several rows', async () => {

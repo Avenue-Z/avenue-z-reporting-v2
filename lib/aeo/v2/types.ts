@@ -26,6 +26,10 @@ export type VisibilityV2 = {
   roster: string[]
   /** Sorted by visibility desc, rank 1..n. */
   brands: BrandRowV2[]
+  /** Tracked brands with a row in the comparison window and none in the selected one, with that prior visibility. They are
+   *  not in `brands` (section 02 lists the selected window's rows), but the rank KPI counts them in the client's prior rank
+   *  (PR #642 review, round 5). Profound lists every tracked asset in `brands`, so it never sets this. Absent means none. */
+  priorOnly?: { name: string; visibilityPrior: number }[]
   /** Every brand with at least one point. */
   trend: BrandTrend[]
   usedAsSourceBasis: UsedAsSourceBasis

@@ -35,7 +35,7 @@ describe('hidden KPI strip with the real section map', () => {
           audience="client"
           compare="previous_period"
           showDeltas
-          kpi={{ saved: ['ai-leads', 'ai-cvr'], ga4Connected: false, ga4: { status: 'not-configured' }, profoundSentiment: null }}
+          kpi={{ saved: ['ai-leads', 'ai-cvr'], ga4Connected: false, ga4: { status: 'not-configured' }, profoundSentiment: null, tracked: null }}
         />
       </TooltipProvider>,
     )

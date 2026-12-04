@@ -59,6 +59,14 @@ export function buildPeecBrandRows(
     .map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
+/** Brands with a comparison-window row and no selected-window row: their prior visibility, for the rank KPI's prior rank. */
+export function buildPeecPriorOnly(current: ApiBrandRow[], prior: ApiBrandRow[]): { name: string; visibilityPrior: number }[] {
+  const currentIds = new Set(aggregateBrandRows(current).keys())
+  return Array.from(aggregateBrandRows(prior).entries())
+    .filter(([id]) => !currentIds.has(id))
+    .map(([, agg]) => ({ name: agg.name, visibilityPrior: aggToMetrics(agg).visibility }))
+}
+
 function buildTrend(rows: ApiBrandRow[], you: string | null): BrandTrend[] {
   const byBrand = new Map<string, Map<string, { c: number; t: number }>>()
   for (const r of rows) {
@@ -167,6 +175,7 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
   return {
     roster: roster.map((b) => b.name),
     brands: buildPeecBrandRows(currentRes.data ?? [], priorRes.data ?? [], used, usedPrior, you),
+    priorOnly: buildPeecPriorOnly(currentRes.data ?? [], priorRes.data ?? []),
     trend: buildTrend(ytdRows, you),
     usedAsSourceBasis: 'answers',
     you,
@@ -174,7 +183,8 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
 }
 
 export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisibilityV2Impl, {
-  version: 'v3',
+  // v4: priorOnly (brands with a comparison row and none this window), for the rank KPI's prior rank (PR #642 round 5).
+  version: 'v4',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

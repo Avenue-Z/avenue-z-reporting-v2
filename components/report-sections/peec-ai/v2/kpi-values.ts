@@ -1,6 +1,7 @@
 import type { KpiId } from '@/lib/report-sections/aeo-kpis'
 import { summarizeAiKpis } from '@/lib/ga4/ai-kpis'
 import type { BrandRanking } from '@/lib/peec/client'
+import type { VisibilityV2 } from '@/lib/aeo/v2/types'
 import type { PeecCtx } from '../ctx'
 import type { DeltaUnit } from './delta'
 import { pctChange } from './delta'
@@ -25,33 +26,46 @@ function mean(xs: number[]): number | null {
   return xs.length > 0 ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 }
 
-/** Visibility (0-100) differences smaller than this are a tie. The prior is rebuilt as visibility - visibilityDelta,
- *  which is not exact in floating point, so two brands level in the prior period can differ in the last bits
- *  (PR #583 review, round 2). Real visibility steps are far larger: 1 answer in 10,000 is 0.01 points. */
+/** Visibility (0-100) differences smaller than this are a tie. Visibility is a floating-point ratio, so two brands level
+ *  in a period can differ in the last bits (PR #583 review, round 2). Real visibility steps are far larger: 1 answer in
+ *  10,000 is 0.01 points. */
 const RANK_TIE_EPSILON = 1e-6
 
 /** False only when the provider says this brand or domain has no row in the comparison window. Its deltas are then 0
  *  by construction (prior = current), not measured. Absent (an older cache entry) reads as measured, as before. */
 const measured = (x: { hasPrior?: boolean }): boolean => x.hasPrior !== false
 
-/** Prior rank: 1 + the number of other brands whose measured prior visibility (visibility - visibilityDelta) is higher,
- *  ties level. A brand with no prior row is not counted: it had no measured visibility then (on Profound, it was below
- *  the 2,000-row page that holds the client), so a new entrant above the client reads as the drop it is instead of
- *  being given a prior equal to its current visibility (PR #583 review, round 4). Only meaningful when the client
- *  itself was measured; the rank tile shows no change otherwise. */
-export function priorRank(rankings: BrandRanking[], you: BrandRanking): number {
-  const prior = (b: BrandRanking) => b.visibility - b.visibilityDelta
-  const mine = prior(you)
-  return 1 + rankings.filter((b) => b !== you && measured(b) && prior(b) - mine > RANK_TIE_EPSILON).length
-}
-
-/** Current rank by the same rule as priorRank: 1 + the number of other brands with higher visibility, so a tie does not read as a move. */
-function currentRank(rankings: BrandRanking[], you: BrandRanking): number {
-  return 1 + rankings.filter((b) => b !== you && b.visibility - you.visibility > RANK_TIE_EPSILON).length
-}
-
 /** `noData`: the source answered but has nothing to show for this KPI, so the tile is 'unavailable' (hidden from clients). */
 type Body = { value: string; delta: number | null; footer: string; noData?: boolean }
+
+/** 1 + the number of visibilities above `mine` by more than the tie tolerance: ties count as level. */
+const rankAmong = (others: number[], mine: number): number => 1 + others.filter((v) => v - mine > RANK_TIE_EPSILON).length
+
+/**
+ * The rank tile, from the tracked-brand results section 02 shows (PR #642 review, round 5), not the overview's rankings,
+ * which on Profound include brands that were only mentioned. Value and change use one rule (ties count as level), so a tie
+ * can never read as #2 and "up 1 place" at once.
+ *
+ * The prior rank counts every tracked brand with a measured prior visibility, including a brand with no row this window
+ * (`priorOnly` on Peec; on Profound every tracked asset is a row, at 0 when absent). A brand with no prior row is not
+ * counted, so a new entrant above the client reads as the one-place drop it is (round 4). No prior for the client: no
+ * change. Null when the client has no row in the results.
+ */
+export function trackedRank(v: VisibilityV2): Body | null {
+  const you = v.brands.find((b) => b.isYou)
+  if (!you) return null
+  const others = v.brands.filter((b) => b !== you)
+  const rank = rankAmong(others.map((b) => b.visibility), you.visibility)
+  let delta: number | null = null
+  if (you.visibilityPrior !== null) {
+    const priors = [
+      ...others.flatMap((b) => (b.visibilityPrior === null ? [] : [b.visibilityPrior])),
+      ...(v.priorOnly ?? []).map((b) => b.visibilityPrior),
+    ]
+    delta = rankAmong(priors, you.visibilityPrior) - rank
+  }
+  return { value: `#${rank} of ${v.brands.length}`, delta, footer: 'Ranked by AI visibility among tracked brands' }
+}
 
 const pct = (n: number, d: number): number | null => (d > 0 ? (100 * n) / d : null)
 const pctText = (x: number | null): string => (x === null ? NO_VALUE : `${fmt1(x)}%`)
@@ -68,14 +82,6 @@ function aeoBody(id: KpiId, ctx: PeecCtx, you: BrandRanking): Body {
       const v = ctx.modelActive ? mean(ctx.llmFiltered.map((r) => r.sov)) : you.sov
       return { value: v === null ? NO_VALUE : `${fmt1(v)}%`, delta: measured(you) ? you.sovDelta : null, footer: `Competitor avg · ${fmt1(avg.sov)}%` }
     }
-    case 'visibility-rank':
-      return {
-        // Value and change use one rule (ties count as level), so a tie can never read as #2 and "up 1 place" at once.
-        value: `#${currentRank(ctx.data.brandRankings, you)} of ${ctx.data.brandRankings.length}`,
-        // No prior row for the client: no prior rank to compare with (PR #583 review, round 4).
-        delta: measured(you) ? priorRank(ctx.data.brandRankings, you) - currentRank(ctx.data.brandRankings, you) : null,
-        footer: 'Ranked by AI visibility among tracked brands',
-      }
     case 'used-as-source': {
       const own = ctx.data.topDomains.find((d) => d.type === 'Own')
       if (!own) return { value: NO_VALUE, delta: null, footer: 'No owned domain cited' }
@@ -158,6 +164,17 @@ export function computeKpiTile(id: KpiId, ctx: PeecCtx): KpiTileModel {
     } else {
       state = 'unavailable'
       body = { value: NO_VALUE, delta: null, footer: 'Profound data unavailable' }
+    }
+  } else if (id === 'visibility-rank' && !ctx.modelActive) {
+    // Under a model filter the tile is blank (below), so the tracked results are not fetched for it.
+    const t = ctx.kpi.tracked
+    const r = t?.status === 'ok' ? trackedRank(t.data) : null
+    if (r) {
+      body = r
+    } else {
+      state = 'unavailable'
+      const footer = t?.status !== 'ok' ? 'Tracked brands unavailable' : t.data.you ? 'Not in this period\'s tracked brands' : 'Brand not identified'
+      body = { value: NO_VALUE, delta: null, footer }
     }
   } else if (!ctx.you) {
     // Clients never see this tile (the part drops non-ok tiles for them); staff see it dimmed.
