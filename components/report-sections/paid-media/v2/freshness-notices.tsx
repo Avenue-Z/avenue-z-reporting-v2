@@ -2,7 +2,7 @@
 import { DataDelayedNotice } from '../data-delayed-notice'
 import type { Freshness } from '@/lib/paid-media/v2/data'
 
-const SOURCE_NAME: Record<Freshness['source'], string> = { platform: 'Platform', triple_whale: 'Triple Whale' }
+const SOURCE_NAME: Record<Freshness['source'], string> = { platform: 'Platform', triple_whale: 'Triple Whale', market: 'Market' }
 
 export function FreshnessNotices({ freshness, start, end }: { freshness: Freshness[]; start: string; end: string }) {
   return (

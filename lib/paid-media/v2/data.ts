@@ -1,6 +1,8 @@
 // The Paid Media loaders (pilot 7.1, 7.2): every number the Executive Summary and the channel tabs show, assembled
 // from the mart reads, the metric maths, the comparison spans and the goals. A missing number is null with a reason.
+import { format } from 'date-fns'
 import {
+  readChannelFreshThrough,
   readDeliveryBreakdown,
   readDeliveryDaily,
   readFirstDate,
@@ -20,20 +22,26 @@ import {
 import { martFreshThrough } from '@/lib/bq/freshness'
 import { metaAccount } from '@/lib/bq/meta'
 import type { Client, PaidMediaChannel, PaidMediaConfig, PaidMediaGoal } from '@/lib/db/schema'
-import { getGoals, goalStatus, goalTarget, pacing, type GoalStatus, type Pacing } from './goals'
+import { getGoals, goalStatus, goalTarget, pacing, prorate, type GoalStatus, type Pacing } from './goals'
 import { EMPTY_PARTS, metricValue, ratio, sumParts, type MetricId, type Parts } from './metrics'
 import { alignToFresh, bucketStart, isEmptySpan, type Granularity, type PaidRanges, type Span } from './ranges'
 import { PAID_MEDIA_V2_TABS } from './tabs'
 
 export interface Sourced<T> { value: T | null; reason?: string }
 export interface Compared { current: Sourced<number>; previous: Sourced<number>; previousYear: Sourced<number> }
-/** `reason` is set when the source could not be read at all (`through` is then null). */
-export interface Freshness { source: 'platform' | 'triple_whale'; through: string | null; reason?: string }
+/**
+ * `reason` is set when the source could not be read at all (`through` is then null). 'market' is the channel tab's
+ * country breakdown, listed only when its mart is behind the channel's.
+ */
+export interface Freshness { source: 'platform' | 'triple_whale' | 'market'; through: string | null; reason?: string }
 export interface ExecSummary {
   kpis: Partial<Record<MetricId, Compared>>
   trend: { bucket: string; spend: number | null; revenue: number | null; purchases: number | null; roas: number | null; cpa: number | null }[]
-  channels: { channel: string; label: string; via: 'platform' | 'triple_whale'; spend: number | null; revenue: number | null; purchases: number | null; cpa: number | null; aov: number | null; roas: number | null; shareOfSpend: number | null; status: GoalStatus; href: string | null }[]
+  /** `statusReason` says why a 'no_data' status has no value to judge, where that is known. */
+  channels: { channel: string; label: string; via: 'platform' | 'triple_whale'; spend: number | null; revenue: number | null; purchases: number | null; cpa: number | null; aov: number | null; roas: number | null; shareOfSpend: number | null; status: GoalStatus; statusReason?: string; href: string | null }[]
   pacing: Pacing | null
+  /** The client-wide monthly budget prorated by days over the selected range (spec 7.1); null on a month-to-date range, which the pacing card covers. */
+  rangeBudget: Sourced<number> | null
   freshness: Freshness[]
   sources: { attribution: PaidMediaConfig['attributionSource']; shopTotals: PaidMediaConfig['shopTotalsSource'] }
 }
@@ -69,6 +77,7 @@ const REASON = {
   notYet: 'No data for this range yet',
   twUnavailable: 'Triple Whale data is not available yet',
   history: (date: string) => `History starts ${date}`,
+  noBudget: (month: string) => `No budget set for ${format(new Date(`${month}T00:00:00`), 'MMMM yyyy')}`,
 }
 
 const SPANS = ['current', 'previous', 'previousYear'] as const
@@ -117,6 +126,19 @@ function earlier(a: string | null, b: string | null): string | null {
   if (a === null) return b
   if (b === null) return a
   return a < b ? a : b
+}
+
+/** The earliest and latest of the given fresh-through dates; a channel with none (no rows) is left out. */
+function freshBounds(dates: (string | null)[]): { earliest: string | null; latest: string | null } {
+  const known = dates.filter((d): d is string => d !== null).sort()
+  return { earliest: known[0] ?? null, latest: known.at(-1) ?? null }
+}
+
+/** The first of each month `span` touches ('yyyy-mm-01'). */
+function monthsIn(span: Span): string[] {
+  const out: string[] = []
+  for (let m = monthOf(span.start); m <= span.end; m = monthOf(addDays(m, 32))) out.push(m)
+  return out
 }
 
 type TwResult<T> = { ok: true; value: T } | { ok: false }
@@ -224,7 +246,8 @@ function groupBy<T>(rows: readonly T[], key: (r: T) => string | undefined): Map<
   return out
 }
 
-const STATUS_RANK: Record<GoalStatus, number> = { no_goal: 0, on_track: 1, watch: 2, off_track: 3 }
+/** A goal with no value to judge ranks below every judged one: a known status is the more useful thing to show. */
+const STATUS_RANK: Record<GoalStatus, number> = { no_goal: 0, no_data: 1, on_track: 2, watch: 3, off_track: 4 }
 
 /** The worst of the ROAS and CPA statuses among the goals set for the channel; 'no_goal' when neither is set. */
 function channelStatus(goals: PaidMediaGoal[], channel: string, month: string, roas: number | null, cpa: number | null): GoalStatus {
@@ -247,7 +270,8 @@ interface ExecSpan {
   /** Channels without a connector only (D16). */
   mirror: SpendMirrorRow[]
   shop: ShopRow[]
-  state: { platform: SourceState; outcomes: SourceState; mirror: SourceState; shop: SourceState }
+  /** `platform` covers sums (each channel's own span); `platformJoint` ratios (the earliest channel's span). */
+  state: { platform: SourceState; platformJoint: SourceState; outcomes: SourceState; mirror: SourceState; shop: SourceState }
 }
 
 const EXEC_KPIS: MetricId[] = ['spend', 'revenue', 'purchases', 'cpa', 'nc_cpa', 'roas', 'nc_roas', 'mer', 'aov', 'new_customers']
@@ -265,8 +289,8 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const twShop = cfg.shopTotalsSource === 'triple_whale'
 
   const tw = twReader(client.slug)
-  const [platformFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
-    martFreshThrough('mart_paid_channel_daily'),
+  const [channelFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
+    readChannelFreshThrough('mart_paid_channel_daily', accounts),
     shopId ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
     shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
@@ -274,10 +298,21 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const twDown = twFreshRead?.ok === false || twFirstRead?.ok === false
   const twFresh = twFreshRead?.ok ? twFreshRead.value : null
   const twFirst = twFirstRead?.ok ? twFirstRead.value : null
+  // Each connector is fresh through its own date, so one missing a night is not hidden by another. Sums read to the
+  // freshest and keep each channel's rows to its own span; ratios and the platform notice use the earliest.
+  const freshOf = (channel: string) => channelFresh[channel] ?? null
+  const { earliest: platformFresh, latest: platformLatest } = freshBounds(connectors.map(freshOf))
   const pSpans = alignToFresh(ranges, platformFresh)
+  const pWide = alignToFresh(ranges, platformLatest)
+  const ownSpans = new Map(connectors.map((c) => [c as string, alignToFresh(ranges, freshOf(c))]))
+  /** Platform rows of a span kept to their channel's own span (a non-connector channel to the earliest). */
+  const ownCut = <T extends { channel: string; date?: string }>(rows: T[], key: SpanKey): T[] =>
+    rows.filter((r) => r.date !== undefined && r.date <= (ownSpans.get(r.channel) ?? pSpans)[key].end)
   const tSpans = alignToFresh(ranges, twFresh)
-  // A ratio of platform and Triple Whale numbers covers only the days both are fresh through.
-  const jSpans = alignToFresh(ranges, shopId ? earlier(platformFresh, twFresh) : platformFresh)
+  // A ratio of platform and Triple Whale numbers covers only the days both are fresh through; only when the outcomes
+  // or the shop totals come from Triple Whale (otherwise its date would cut ratios that hold none of its numbers).
+  const twJoint = !!shopId && (twOutcomes || twShop)
+  const jSpans = alignToFresh(ranges, twJoint ? earlier(platformFresh, twFresh) : platformFresh)
 
   // Pacing is the month the platforms are fresh through, never later than yesterday (pilot 7.1).
   const yesterday = addDays(today, -1)
@@ -287,17 +322,18 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const goalMonth = monthOf(ranges.current.end)
 
   const loadSpan = async (key: SpanKey): Promise<ExecSpan> => {
-    const pBlock = spanBlock(pSpans[key], platformFirst, key)
+    const pBlock = spanBlock(pWide[key], platformFirst, key)
+    const pJointBlock = spanBlock(pSpans[key], platformFirst, key)
     const tBlock = !shopId ? REASON.noShop : twDown ? REASON.twUnavailable : spanBlock(tSpans[key], twFirst, key)
     const oBlock = twOutcomes ? tBlock : pBlock
     const sBlock = twShop ? tBlock : REASON.shopify
     // No shop means no mirror spend to add, not a missing number; a shop the span can't read does block the total.
     const mBlock = shopId ? tBlock : undefined
     const [delivery, outcomes, mirror, shop] = await Promise.all([
-      pBlock ? null : readDeliveryDaily(accounts, pSpans[key]),
+      pBlock ? null : readDeliveryDaily(accounts, pWide[key]),
       oBlock ? null
         : twOutcomes ? tw.read('readOutcomesDaily(triple_whale)', () => readOutcomesDaily('triple_whale', { shopId, accounts }, tSpans[key]))
-          : readOutcomesDaily('platform', { shopId: null, accounts }, pSpans[key]).then((value) => ({ ok: true as const, value })),
+          : readOutcomesDaily('platform', { shopId: null, accounts }, pWide[key]).then((value) => ({ ok: true as const, value: ownCut(value, key) })),
       mBlock || !shopId ? null : tw.read('readSpendMirrorDaily', () => readSpendMirrorDaily(shopId, tSpans[key])),
       sBlock || !shopId ? null : tw.read('readShopDaily', () => readShopDaily('triple_whale', shopId, tSpans[key])),
     ])
@@ -307,13 +343,16 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
     const m = rows(mirror)
     const sh = rows(shop)
     const noOutcomes = twOutcomes ? REASON.noTwData : REASON.noPlatformData
+    const d = ownCut((delivery ?? []).filter((r) => isConnector(r.channel)), key)
+    const noPlatformRows = delivery && d.length === 0 ? REASON.noPlatformData : undefined
     return {
-      delivery: (delivery ?? []).filter((r) => isConnector(r.channel)),
+      delivery: d,
       outcomes: o ?? [],
       mirror: (m ?? []).filter((r) => !isConnector(r.channel)),
       shop: sh ?? [],
       state: {
-        platform: { blocked: pBlock, noRows: delivery?.length === 0 ? REASON.noPlatformData : undefined },
+        platform: { blocked: pBlock, noRows: noPlatformRows },
+        platformJoint: { blocked: pBlock ?? pJointBlock, noRows: noPlatformRows },
         outcomes: { blocked: failed(outcomes, oBlock), noRows: o?.length === 0 ? noOutcomes : undefined },
         mirror: { blocked: failed(mirror, mBlock) },
         shop: { blocked: failed(shop, sBlock), noRows: sh?.length === 0 ? REASON.noTwData : undefined },
@@ -340,7 +379,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const [spans, mtdTotals, goals] = await Promise.all([
     Promise.all(SPANS.map(loadSpan)),
     loadPacing(),
-    getGoals(client.id, [...new Set([paceMonth, goalMonth])]),
+    getGoals(client.id, [...new Set([paceMonth, goalMonth, ...monthsIn(ranges.current)])]),
   ])
 
   /** Paid channels in a span: the connectors plus every channel the mirror shows spend for. */
@@ -367,7 +406,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   /** `own`: each source over its own span; `joint`: over the span every source is fresh through. */
   const kpiFor = (id: MetricId, own: Summary, joint: Summary): Sourced<number> => {
-    const { platform, outcomes, mirror, shop } = own.s.state
+    const { platform, platformJoint, outcomes, mirror, shop } = own.s.state
     const mixed = CURRENCY_MIXING.has(id) && own.mixed
     switch (id) {
       case 'revenue':
@@ -378,7 +417,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
       case 'new_customers':
         return sourced([shop], () => metricValue(id, EMPTY_PARTS, { newCustomers: own.newCustomers }))
       case 'mer':
-        return sourced([shop, platform, mirror], () => metricValue(id, joint.blended, { shopSales: joint.shopSales, totalSpend: joint.blended.spend }, 'summary'), mixed)
+        return sourced([shop, platformJoint, mirror], () => metricValue(id, joint.blended, { shopSales: joint.shopSales, totalSpend: joint.blended.spend }, 'summary'), mixed)
       case 'spend': {
         // A sum, not a ratio: connector spend over the platform span plus mirror spend over Triple Whale's. A mirror
         // that can't be read leaves connector spend only (its freshness entry says why).
@@ -386,7 +425,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
         return sourced([platform, spendMirror], () => metricValue(id, own.blended), mixed)
       }
       default:
-        return sourced([platform, mirror, outcomes], () => metricValue(id, joint.blended, {}, 'summary'), mixed)
+        return sourced([platformJoint, mirror, outcomes], () => metricValue(id, joint.blended, {}, 'summary'), mixed)
     }
   }
   const kpis: ExecSummary['kpis'] = {}
@@ -402,7 +441,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const jointSpend = spendBy(curJ.s)
   const ownOutcomes = paidOutcomesBy(cur.s)
   const jointOutcomes = paidOutcomesBy(curJ.s)
-  const trendBuckets = buckets(ranges.current.start, trendEnd(ranges, shopId ? [pSpans, tSpans] : [pSpans]), grain)
+  const trendBuckets = buckets(ranges.current.start, trendEnd(ranges, shopId ? [pWide, tSpans] : [pWide]), grain)
   const trend: ExecSummary['trend'] = trendBuckets.map((bucket) => {
     const spend = sumNullable((ownSpend.get(bucket) ?? []).map((r) => r.spend))
     const o = sumParts((ownOutcomes.get(bucket) ?? []).map(outcomeParts))
@@ -428,11 +467,19 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const ratioOutcomes = groupBy(ratioSpan.outcomes, (r) => r.channel)
   const ratioSpend = (channel: string) =>
     sumNullable([...ratioSpan.delivery, ...ratioSpan.mirror].filter((r) => r.channel === channel).map((r) => r.spend))
+  /** Why a channel's ROAS and CPA may have no value, where the sources say: a blocked read, then no outcome rows. */
+  const statusWhy = (channel: string): string | undefined => {
+    const st = cur.s.state
+    return st.outcomes.blocked ?? (isConnector(channel) ? st.platformJoint.blocked : st.mirror.blocked)
+      ?? (outcomesByChannel.has(channel) ? undefined : st.outcomes.noRows ?? (twOutcomes ? REASON.noTwData : REASON.noPlatformData))
+  }
   const channelRow = (channel: string, via: 'platform' | 'triple_whale', spend: number | null): ExecSummary['channels'][number] => {
     const o = sumParts((outcomesByChannel.get(channel) ?? []).map(outcomeParts))
     const p = { ...joinParts(EMPTY_PARTS, sumParts((ratioOutcomes.get(channel) ?? []).map(outcomeParts))), spend: ratioSpend(channel) }
     const roas = metricValue('roas', p)
     const cpa = metricValue('cpa', p)
+    const status = channelStatus(goals, channel, goalMonth, roas, cpa)
+    const why = status === 'no_data' ? statusWhy(channel) : undefined
     return {
       channel,
       label: channelLabel(channel),
@@ -444,7 +491,8 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
       aov: metricValue('aov', p),
       roas,
       shareOfSpend: cur.mixed ? null : ratio(spend, cur.blended.spend),
-      status: channelStatus(goals, channel, goalMonth, roas, cpa),
+      status,
+      ...(why ? { statusReason: why } : {}),
       href: via === 'platform' && tabChannels.has(channel) ? `?section=paid-media&subsection=${channel}` : null,
     }
   }
@@ -459,12 +507,20 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
 
   const budget = goals.find((g) => g.metric === 'spend_budget' && g.month === paceMonth && g.channel === null)?.target ?? null
   const merGoal = goalTarget(goals, 'mer', null, paceMonth)?.target ?? null
+  // Month to date is the pacing card's own span; any other range gets the monthly budget prorated by days (spec 7.1).
+  const monthToDate = ranges.current.start === paceMonth && ranges.current.end >= through
+  const prorated = monthToDate ? null : prorate(goals, 'spend_budget', null, ranges.current)
+  const unbudgeted = monthsIn(ranges.current).find((m) => !goals.some((g) => g.metric === 'spend_budget' && g.month === m && g.channel === null))
+  const rangeBudget: Sourced<number> | null = monthToDate ? null
+    : prorated !== null ? { value: prorated }
+      : { value: null, reason: unbudgeted ? REASON.noBudget(unbudgeted) : REASON.notYet }
 
   return {
     kpis,
     trend,
     channels,
     pacing: accounts.length || shopId ? pacing(paceMonth, through, budget, mtdTotals.spend, mtdTotals.revenue, merGoal) : null,
+    rangeBudget,
     freshness: [
       { source: 'platform', through: platformFresh },
       ...(shopId ? [twFreshness(twFresh, tw.state.failed)] : []),
@@ -522,12 +578,19 @@ export async function getChannelTab(
   if (view.adSetId) drill.adSetId = view.adSetId
 
   const tw = twReader(client.slug)
-  const [platformFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
-    martFreshThrough('mart_paid_channel_daily'),
+  const [channelFresh, geoFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
+    readChannelFreshThrough('mart_paid_channel_daily', accounts),
+    level === 'market' ? readChannelFreshThrough('mart_paid_geo_daily', accounts) : null,
     readsTw ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
     readsTw && shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
   ])
+  // This channel's own date, so another connector landing does not hide a night this one missed.
+  const platformFresh = channelFresh[channel] ?? null
+  // The market table covers the days both the geo mart and the channel's daily rows hold, so the unplaced gap
+  // compares spend over the same days.
+  const marketFresh = geoFresh?.[channel] ?? null
+  const marketSpan = alignToFresh(ranges, earlier(platformFresh, marketFresh)).current
   const twDown = twFreshRead?.ok === false || twFirstRead?.ok === false
   const twFresh = twFreshRead?.ok ? twFreshRead.value : null
   const twFirst = twFirstRead?.ok ? twFirstRead.value : null
@@ -579,7 +642,7 @@ export async function getChannelTab(
   const current = blocks('current')
   const loadBreakdown = async (): Promise<{ delivery: DeliveryRow[]; outcomes: OutcomeRow[] | null; geo: GeoRow[] }> => {
     if (current.platform) return { delivery: [], outcomes: null, geo: [] }
-    if (level === 'market') return { delivery: [], outcomes: null, geo: await readGeo(accounts, channel, pSpans.current) }
+    if (level === 'market') return { delivery: [], outcomes: null, geo: await readGeo(accounts, channel, marketSpan) }
     // Rows joining Triple Whale outcomes read both sides over the joint span, so their ratios agree with the tiles.
     // Without Triple Whale outcomes for the range, the rows are platform spend over the platform span.
     const joins = tableOutcomes === 'triple_whale' && !current.outcomes && !isEmptySpan(jSpans.current)
@@ -639,9 +702,10 @@ export async function getChannelTab(
       purchases: g.platformPurchases, revenue: g.platformRevenue,
       key: g.country, name: g.country ?? '(unattributed)', href: null,
     }))
-    // Google drops spend it cannot place in a country: show the gap rather than lose it.
+    // Google drops spend it cannot place in a country: show the gap rather than lose it, over the market table's days.
     const placed = sumNullable(table.geo.map((g) => g.spend)) ?? 0
-    if (tabSpend !== null && tabSpend - placed > UNPLACED_MIN) unattributed = { ...EMPTY_PARTS, spend: tabSpend - placed }
+    const marketSpend = sumNullable(upTo(cur.delivery, marketSpan.end).map((r) => r.spend))
+    if (marketSpend !== null && marketSpend - placed > UNPLACED_MIN) unattributed = { ...EMPTY_PARTS, spend: marketSpend - placed }
   } else {
     const outcomeRows = table.outcomes ?? []
     const byKey = groupBy(outcomeRows, (r) => r.key)
@@ -668,6 +732,7 @@ export async function getChannelTab(
     freshness: [
       { source: 'platform', through: platformFresh },
       ...(readsTw ? [twFreshness(twFresh, tw.state.failed)] : []),
+      ...(marketFresh !== null && platformFresh !== null && marketFresh < platformFresh ? [{ source: 'market' as const, through: marketFresh }] : []),
     ],
   }
 }

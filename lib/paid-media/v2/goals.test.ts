@@ -82,19 +82,23 @@ describe('goalStatus', () => {
     expect(goalStatus(47, 45, 'lower')).toBe('watch')
     expect(goalStatus(60, 45, 'lower')).toBe('off_track')
   })
-  test('no_goal', () => {
-    expect(goalStatus(null, 3, 'higher')).toBe('no_goal')
+  test('no_goal when no target is set', () => {
     expect(goalStatus(40, null, 'lower')).toBe('no_goal')
+    expect(goalStatus(null, null, 'higher')).toBe('no_goal')
+  })
+  test('no_data when a goal is set but the value is missing', () => {
+    expect(goalStatus(null, 3, 'higher')).toBe('no_data')
   })
 })
 
 describe('goalTarget', () => {
   const all = goal({ metric: 'roas', target: 3, direction: 'higher' })
   const meta = goal({ metric: 'roas', channel: 'meta', target: 4, direction: 'higher' })
-  test('a NULL channel goal applies to the whole client; a channel goal wins for its channel', () => {
+  test('a NULL channel goal is the client-wide one; a channel has only its own row, never the client-wide one (spec 7.1)', () => {
     expect(goalTarget([all, meta], 'roas', null, '2026-11-01')).toEqual({ target: 3, direction: 'higher' })
     expect(goalTarget([all, meta], 'roas', 'meta', '2026-11-01')).toEqual({ target: 4, direction: 'higher' })
-    expect(goalTarget([all, meta], 'roas', 'google_ads', '2026-11-01')).toEqual({ target: 3, direction: 'higher' })
+    expect(goalTarget([all, meta], 'roas', 'google-ads', '2026-11-01')).toBeNull()
+    expect(goalTarget([all], 'roas', 'meta', '2026-11-01')).toBeNull()
   })
   test('null when nothing matches the metric or month', () => {
     expect(goalTarget([all], 'cpa', null, '2026-11-01')).toBeNull()

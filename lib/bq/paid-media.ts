@@ -314,19 +314,53 @@ const KEY_COLUMN: Record<PaidMart, 'account_id' | 'shop_id'> = {
   mart_tw_spend_daily: 'shop_id',
 }
 
+/**
+ * The first day history holds for EVERY key read: the latest of the keys' own first dates. A comparison span that
+ * starts earlier would sum some accounts and miss others, so it is blocked from that date (pilot: "History starts").
+ */
 async function firstDateImpl(table: PaidMart, keys: string[]): Promise<string | null> {
   if (!keys.length) return null
+  const key = KEY_COLUMN[table]
   const rows = await bqRows(
-    `select cast(min(event_date) as string) as d from ${martRef(table)} where ${KEY_COLUMN[table]} IN UNNEST(@keys)`,
+    `select cast(max(first) as string) as d from (select min(event_date) as first from ${martRef(table)} where ${key} IN UNNEST(@keys) group by ${key})`,
     { keys },
   )
   return str(rows[0]?.d)
 }
 const firstDateCached = cached('bigquery', 'paidMediaFirstDate', firstDateImpl, {
   ttlSeconds: 3600,
-  version: 'v1',
+  version: 'v2',
   extractTags: ([table]) => ({ table: table as string }),
 })
 export function readFirstDate(table: PaidMart, keys: string[]): Promise<string | null> {
   return firstDateCached(table, keys)
+}
+
+/** The account-keyed marts that report freshness per channel. */
+export type ChannelFreshMart = 'mart_paid_channel_daily' | 'mart_paid_geo_daily'
+
+/**
+ * The newest day each channel holds for these accounts, so one connector missing a night shows on its own pages
+ * rather than hiding behind another's. A channel with no rows is absent.
+ */
+async function channelFreshImpl(table: ChannelFreshMart, accounts: string[]): Promise<Partial<Record<string, string>>> {
+  if (!accounts.length) return {}
+  const rows = await bqRows(
+    `select channel, cast(max(event_date) as string) as d from ${martRef(table)} where account_id IN UNNEST(@accounts) group by channel`,
+    { accounts },
+  )
+  const out: Partial<Record<string, string>> = {}
+  for (const r of rows) {
+    const d = str(r.d)
+    if (d !== null) out[String(r.channel)] = d
+  }
+  return out
+}
+const channelFreshCached = cached('bigquery', 'paidMediaChannelFresh', channelFreshImpl, {
+  ttlSeconds: 3600,
+  version: 'v1',
+  extractTags: ([table]) => ({ table: table as string }),
+})
+export function readChannelFreshThrough(table: ChannelFreshMart, accounts: string[]): Promise<Partial<Record<string, string>>> {
+  return channelFreshCached(table, accounts)
 }

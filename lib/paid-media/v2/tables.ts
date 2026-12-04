@@ -4,7 +4,7 @@ import type { BreakdownRow, ChannelTab, ExecSummary } from './data'
 import type { GoalStatus } from './goals'
 import { EMPTY_PARTS, metricValue, type Parts } from './metrics'
 
-export const STATUS_TEXT: Record<GoalStatus, string> = { on_track: 'On track', watch: 'Watch', off_track: 'Off track', no_goal: 'No goal' }
+export const STATUS_TEXT: Record<GoalStatus, string> = { on_track: 'On track', watch: 'Watch', off_track: 'Off track', no_goal: 'No goal', no_data: 'No data' }
 const NOUN = { campaign: 'a campaign', ad_set: 'an ad set', ad: 'an ad' } as const
 
 /** Header words for the outcome columns. Google's platform-reported purchases are conversions, not purchase-only. */

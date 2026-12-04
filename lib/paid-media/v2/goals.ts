@@ -6,7 +6,8 @@ import type { PaidGoalMetric, PaidMediaGoal } from '@/lib/db/schema'
 import { isEmptySpan } from './ranges'
 import type { Span } from './ranges'
 
-export type GoalStatus = 'on_track' | 'watch' | 'off_track' | 'no_goal'
+/** 'no_goal': no target set; 'no_data': a target is set but the value it is judged on is missing. */
+export type GoalStatus = 'on_track' | 'watch' | 'off_track' | 'no_goal' | 'no_data'
 /** Pilot default; the paid team may change it. */
 export const WATCH_BAND = 0.1
 /** Pilot section 8: more than 10% over or under the linear pace. */
@@ -72,17 +73,17 @@ export function prorate(
   return total
 }
 
-/** A channel row wins for that channel; otherwise the NULL-channel row applies to the whole client. */
+/**
+ * The row for exactly this channel (null = the client-wide row). A channel never falls back to the client-wide goal:
+ * no row for the channel is "No goal" (spec 7.1).
+ */
 export function goalTarget(
   goals: PaidMediaGoal[],
   metric: Exclude<PaidGoalMetric, 'spend_budget'>,
   channel: string | null,
   month: string,
 ): { target: number; direction: 'higher' | 'lower' } | null {
-  const inMonth = goals.filter((g) => g.metric === metric && g.month === month)
-  const row =
-    (channel !== null ? inMonth.find((g) => g.channel === channel) : undefined) ??
-    inMonth.find((g) => g.channel === null)
+  const row = goals.find((g) => g.metric === metric && g.month === month && (g.channel ?? null) === channel)
   return row ? { target: row.target, direction: row.direction } : null
 }
 
@@ -118,7 +119,8 @@ export function pacing(
 }
 
 export function goalStatus(value: number | null, target: number | null, direction: 'higher' | 'lower'): GoalStatus {
-  if (value === null || target === null) return 'no_goal'
+  if (target === null) return 'no_goal'
+  if (value === null) return 'no_data'
   const shortfall = direction === 'higher' ? target - value : value - target
   if (shortfall <= 0) return 'on_track'
   return shortfall <= Math.abs(target) * WATCH_BAND ? 'watch' : 'off_track'

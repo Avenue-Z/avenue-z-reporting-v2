@@ -33,6 +33,7 @@ function summary(over: Partial<ExecSummary> = {}): ExecSummary {
       { channel: 'rokt', label: 'Rokt', via: 'triple_whale', spend: 400, revenue: null, purchases: null, cpa: null, aov: null, roas: null, shareOfSpend: 0.4, status: 'no_goal', href: null },
     ],
     pacing: { month: '2026-12-01', budget: 3100, spend: 1000, expected: 900, projected: 3200, status: 'over', spendShareOfRevenue: 0.3, merGuardrail: 2 },
+    rangeBudget: null,
     freshness: [],
     sources: { attribution: 'triple_whale', shopTotals: 'triple_whale' },
     ...over,
@@ -86,6 +87,33 @@ describe('ExecutiveSummaryReport', () => {
       section: 'paid-media', subsection: 'meta', dateRange: 'last_30_days', compareRange: 'previous_period', grain: 'week',
     })
     expect(within(rows[1]).queryByRole('link')).toBeNull()
+  })
+
+  test('a range other than month to date shows its prorated budget beside Total paid spend', async () => {
+    await show(summary({ rangeBudget: { value: 30000 } }))
+    const titles = Array.from(document.querySelectorAll('p.uppercase')).map((e) => e.textContent)
+    expect(titles.slice(0, 3)).toEqual(['Total paid spend', 'Budget for this range', 'Revenue'])
+    const card = screen.getByText('Budget for this range', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+    expect(within(card).getByText('$30,000.00', { selector: 'p.text-3xl' })).toBeInTheDocument()
+  })
+
+  test('a missing prorated budget reads "No budget" with its reason, never 0', async () => {
+    await show(summary({ rangeBudget: { value: null, reason: 'No budget set for November 2026' } }))
+    const card = screen.getByText('Budget for this range', { selector: 'p.uppercase' }).closest('div.rounded-lg') as HTMLElement
+    expect(within(card).getByText('No budget', { selector: 'p.text-3xl' })).toBeInTheDocument()
+    expect(within(card).getByRole('tooltip')).toHaveTextContent('No budget set for November 2026')
+  })
+
+  test('month to date has no prorated budget card: the pacing card covers it', async () => {
+    await show(summary({ rangeBudget: null }))
+    expect(screen.queryByText('Budget for this range')).toBeNull()
+  })
+
+  test('a goal with no value to judge reads "No data", its reason on hover', async () => {
+    const [meta, rokt] = summary().channels
+    await show(summary({ channels: [{ ...meta, roas: null, status: 'no_data', statusReason: 'No Triple Whale data for this range' }, rokt] }))
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(within(rows[0]).getByText('No data')).toHaveAttribute('title', 'No Triple Whale data for this range')
   })
 
   test('pacing shows the pacing month whatever the date range is', async () => {

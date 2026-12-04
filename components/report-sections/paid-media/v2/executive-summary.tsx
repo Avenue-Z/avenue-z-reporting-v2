@@ -30,6 +30,7 @@ const STATUS_CLASS: Record<keyof typeof STATUS_TEXT, string> = {
   watch: 'bg-brand-yellow/15 text-brand-yellow',
   off_track: 'bg-[#FF4444]/15 text-[#FF4444]',
   no_goal: 'bg-white/10 text-text-muted',
+  no_data: 'bg-white/10 text-text-muted',
 }
 const PACE_TEXT = { on_pace: 'On pace', over: 'Over pace', under: 'Under pace', no_budget: 'No budget set' } as const
 const orDash = (n: number | null, f: (n: number) => string) => (n === null ? DASH : f(n))
@@ -59,6 +60,17 @@ function PacingBlock({ pacing }: { pacing: NonNullable<ExecSummary['pacing']> })
         Spend as a share of revenue: {orDash(pacing.spendShareOfRevenue, (n) => `${(n * 100).toFixed(1)}%`)}. MER guardrail: {orDash(pacing.merGuardrail, (n) => `${n.toFixed(2)}x`)}.
       </p>
     </section>
+  )
+}
+
+/** Beside Total paid spend on any range but month to date (spec 7.1); month to date has the pacing card instead. */
+function RangeBudgetCard({ budget }: { budget: NonNullable<ExecSummary['rangeBudget']> }) {
+  return (
+    <KpiCard
+      title="Budget for this range"
+      value={budget.value === null ? 'No budget' : money(budget.value)}
+      tooltip={budget.value === null ? (budget.reason ?? 'No budget set') : 'The monthly budget prorated by days over the selected range'}
+    />
   )
 }
 
@@ -94,7 +106,7 @@ export async function ExecutiveSummaryReport({
     aov: orDash(c.aov, money),
     roas: orDash(c.roas, (n) => formatMetric('ratio', n)),
     share: orDash(c.shareOfSpend, (n) => `${(n * 100).toFixed(1)}%`),
-    status: <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CLASS[c.status]}`}>{STATUS_TEXT[c.status]}</span>,
+    status: <span title={c.statusReason} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CLASS[c.status]}`}>{STATUS_TEXT[c.status]}</span>,
   }))
   const columns = [
     { key: 'channel', label: 'Channel' },
@@ -116,13 +128,14 @@ export async function ExecutiveSummaryReport({
       <SharedPartsHeader viewKey="paid-media:executive" clientSlug={clientSlug} requestedRange={dateRange} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-export-block="">
-        {KPI_ORDER.map(({ id, title }) => {
+        {KPI_ORDER.flatMap(({ id, title }) => {
           const value = s.kpis[id]
-          return value ? (
+          const card = value ? (
             <PaidKpi key={id} def={METRIC_DEFINITIONS[id]} value={value} title={title} />
           ) : (
             <KpiCard key={id} title={title ?? METRIC_DEFINITIONS[id].label} value={DASH} tooltip="No data for this range" />
           )
+          return id === 'spend' && s.rangeBudget ? [card, <RangeBudgetCard key="range-budget" budget={s.rangeBudget} />] : [card]
         })}
         <KpiCard
           title="Budget pacing"

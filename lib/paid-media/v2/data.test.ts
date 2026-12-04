@@ -7,6 +7,8 @@ import type { PaidRanges } from './ranges'
 // Made-up ids and figures only. Every read is keyed by its span's start date.
 const h = vi.hoisted(() => ({
   fresh: {} as Record<string, string | null>,
+  /** Per-channel freshness by mart; a mart not set here gives every connector channel `fresh[mart]`. */
+  channelFresh: {} as Record<string, Record<string, string>>,
   first: {} as Record<string, string | null>,
   delivery: {} as Record<string, DeliveryRow[]>,
   outcomes: {} as Record<string, OutcomeRow[]>,
@@ -32,9 +34,11 @@ vi.mock('@/lib/bq/paid-media', () => ({
   readOutcomesBreakdown: vi.fn(),
   readGeo: vi.fn(),
   readFirstDate: vi.fn(),
+  readChannelFreshThrough: vi.fn(),
 }))
 
 import {
+  readChannelFreshThrough,
   readDeliveryBreakdown,
   readDeliveryDaily,
   readFirstDate,
@@ -128,7 +132,13 @@ beforeEach(() => {
   vi.mocked(readGeo).mockImplementation(async () => h.geo)
   vi.mocked(readFirstDate).mockImplementation(async (table) => h.first[table] ?? null)
   vi.mocked(martFreshThrough).mockImplementation(async (table: string) => h.fresh[table] ?? null)
+  vi.mocked(readChannelFreshThrough).mockImplementation(async (table) => {
+    if (h.channelFresh[table]) return h.channelFresh[table]
+    const d = h.fresh[table]
+    return d ? { meta: d, 'google-ads': d } : {}
+  })
   h.fresh = { mart_paid_channel_daily: '2026-12-02', mart_shop_daily: '2026-12-02' }
+  h.channelFresh = {}
   h.first = {}
   h.delivery = {}
   h.outcomes = {}
@@ -736,5 +746,131 @@ describe('getChannelTab', () => {
     h.geo = [{ country: 'US', spend: 100, impressions: null, clicks: null, platformPurchases: null, platformRevenue: null }]
     const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'market' })
     expect(t.breakdown.unattributed).toBeNull()
+  })
+})
+
+describe('freshness per channel (final review)', () => {
+  test('exec: each channel sums over its own date; ratios and the platform notice use the earliest', async () => {
+    h.fresh = { mart_shop_daily: '2026-12-02' }
+    h.channelFresh = { mart_paid_channel_daily: { meta: '2026-11-08', 'google-ads': '2026-11-10' } }
+    h.delivery[CUR] = [...days(CUR, 8).map((date) => dr('meta', 10, { date })), ...days(CUR, 10).map((date) => dr('google-ads', 20, { date }))]
+    // The previous period read holds every day; each channel keeps only its own shortened span.
+    h.delivery[PREV] = days(PREV, 10).flatMap((date) => [dr('meta', 10, { date }), dr('google-ads', 20, { date })])
+    h.outcomes[CUR] = days(CUR, 10).map((date) => out('meta', 30, 1, { date }))
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(readChannelFreshThrough).toHaveBeenCalledWith('mart_paid_channel_daily', ['111', '222'])
+    expect(vi.mocked(martFreshThrough).mock.calls.map((c) => c[0])).not.toContain('mart_paid_channel_daily')
+    // Read to the freshest channel; Meta's previous period ends 22 days early, Google's 20.
+    expect(readDeliveryDaily).toHaveBeenCalledWith(['111', '222'], { start: CUR, end: '2026-11-10' })
+    expect(readDeliveryDaily).toHaveBeenCalledWith(['111', '222'], { start: PREV, end: '2026-10-11' })
+    expect(s.kpis.spend?.current).toEqual({ value: 80 + 200 })
+    expect(s.kpis.spend?.previous).toEqual({ value: 80 + 200 }) // not 100 + 200: Meta's Oct 10 and 11 are cut
+    expect(s.channels.map((c) => [c.channel, c.spend])).toEqual([['meta', 80], ['google-ads', 200]])
+    // ROAS over days 1-8, the earliest channel's date: 240 ÷ (80 + 160).
+    expect(s.kpis.roas?.current).toEqual({ value: 1 })
+    expect(s.kpis.revenue?.current).toEqual({ value: 300 })
+    expect(s.trend.find((t) => t.bucket === '2026-11-09')).toMatchObject({ spend: 20, roas: null })
+    expect(s.freshness).toEqual([
+      { source: 'platform', through: '2026-11-08' },
+      { source: 'triple_whale', through: '2026-12-02' },
+    ])
+  })
+
+  test('exec: pacing runs to the earliest connector date', async () => {
+    h.channelFresh = { mart_paid_channel_daily: { meta: '2026-11-28', 'google-ads': '2026-12-02' } }
+    await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(readDeliveryDaily).toHaveBeenCalledWith(['111', '222'], { start: '2026-11-01', end: '2026-11-28' })
+  })
+
+  test('channel tab: the channel\'s own date, not another connector\'s', async () => {
+    h.channelFresh = { mart_paid_channel_daily: { meta: '2026-11-08', 'google-ads': '2026-11-30' } }
+    const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
+    expect(readChannelFreshThrough).toHaveBeenCalledWith('mart_paid_channel_daily', ['111'])
+    expect(readChannelFreshThrough).not.toHaveBeenCalledWith('mart_paid_geo_daily', expect.anything())
+    expect(readDeliveryDaily).toHaveBeenCalledWith(['111'], { start: CUR, end: '2026-11-08' })
+    expect(t.freshness).toEqual([{ source: 'platform', through: '2026-11-08' }, { source: 'triple_whale', through: '2026-12-02' }])
+    const g = await getChannelTab(makeClient(), 'google-ads', RANGES, 'day', { level: 'campaign' })
+    expect(g.freshness[0]).toEqual({ source: 'platform', through: '2026-11-30' })
+  })
+
+  test('market view: the geo mart\'s own date for the channel; the unplaced gap compares the same days', async () => {
+    h.channelFresh = {
+      mart_paid_channel_daily: { 'google-ads': '2026-11-10' },
+      mart_paid_geo_daily: { 'google-ads': '2026-11-05' },
+    }
+    h.delivery[CUR] = days(CUR, 10).map((date) => dr('google-ads', 20, { date }))
+    h.geo = [{ country: 'US', spend: 80, impressions: null, clicks: null, platformPurchases: null, platformRevenue: null }]
+    const t = await getChannelTab(makeClient(), 'google-ads', RANGES, 'day', { level: 'market' })
+    expect(readChannelFreshThrough).toHaveBeenCalledWith('mart_paid_geo_daily', ['222'])
+    expect(readGeo).toHaveBeenCalledWith(['222'], 'google-ads', { start: CUR, end: '2026-11-05' })
+    // Days 1-5 hold 100 of spend; the countries hold 80. Not 200 - 80.
+    expect(t.breakdown.unattributed).toMatchObject({ spend: 20 })
+    expect(t.kpis.spend?.current).toEqual({ value: 200 })
+    expect(t.freshness).toContainEqual({ source: 'market', through: '2026-11-05' })
+  })
+})
+
+describe('the joint span (M7)', () => {
+  test('neither outcomes nor shop totals from Triple Whale: ratios are not cut to Triple Whale\'s date', async () => {
+    h.fresh = { mart_paid_channel_daily: '2026-11-10', mart_shop_daily: '2026-11-05' }
+    h.delivery[CUR] = days(CUR, 10).map((date) => dr('meta', 10, { date }))
+    h.outcomes[CUR] = days(CUR, 10).map((date, i) => out('meta', i < 5 ? 10 : 50, 1, { date }))
+    const client = makeClient({ paidMediaConfig: { ...CONFIG, attributionSource: 'platform', shopTotalsSource: 'shopify' } })
+    const s = await getExecSummary(client, RANGES, 'day', TODAY)
+    expect(s.kpis.roas?.current).toEqual({ value: 3 }) // 300 ÷ 100 over all ten days, not 50 ÷ 50 over five
+  })
+})
+
+describe('prorated budget (spec 7.1)', () => {
+  const budget = (month: string, target: number, channel: PaidMediaGoal['channel'] = null) =>
+    goal({ month, channel, metric: 'spend_budget', target, direction: 'lower' })
+
+  test('a range other than month to date gets the monthly budget prorated by days', async () => {
+    h.goals = [budget('2026-11-01', 30000), budget('2026-11-01', 999, 'meta')]
+    expect((await getExecSummary(makeClient(), RANGES, 'day', TODAY)).rangeBudget).toEqual({ value: 30000 })
+    h.goals = [budget('2026-11-01', 30000), budget('2026-12-01', 31000)]
+    const span: PaidRanges = { ...RANGES, current: { start: '2026-11-21', end: '2026-12-02' } }
+    expect((await getExecSummary(makeClient(), span, 'day', TODAY)).rangeBudget?.value).toBeCloseTo(10000 + 2000, 6)
+  })
+
+  test('a month without a client-wide budget is "No budget" with the month named', async () => {
+    h.goals = [budget('2026-11-01', 999, 'meta')]
+    expect((await getExecSummary(makeClient(), RANGES, 'day', TODAY)).rangeBudget).toEqual({ value: null, reason: 'No budget set for November 2026' })
+  })
+
+  test('month to date has no prorated budget: the pacing card covers it', async () => {
+    h.goals = [budget('2026-12-01', 31000)]
+    const mtd: PaidRanges = {
+      current: { start: MTD, end: '2026-12-02' },
+      previous: { start: '2026-11-29', end: '2026-11-30' },
+      previousYear: { start: '2025-12-01', end: '2025-12-02' },
+    }
+    const s = await getExecSummary(makeClient(), mtd, 'day', TODAY)
+    expect(s.rangeBudget).toBeNull()
+    expect(s.pacing?.budget).toBe(31000)
+  })
+})
+
+describe('channel goal status (A6 amended, M5)', () => {
+  test('a channel never takes the client-wide goal: no channel row is "no goal"', async () => {
+    seedHappyPath()
+    h.goals = [goal({ metric: 'roas', target: 3 }), goal({ metric: 'cpa', target: 1, direction: 'lower' })]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.channels.every((c) => c.status === 'no_goal')).toBe(true)
+  })
+
+  test('a goal set with no value to judge is "no data", with the reason', async () => {
+    h.delivery[CUR] = [dr('meta', 100)]
+    h.goals = [goal({ channel: 'meta', metric: 'roas', target: 3 })]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.channels[0]).toMatchObject({ channel: 'meta', status: 'no_data', statusReason: 'No Triple Whale data for this range' })
+  })
+
+  test('a judged goal outranks one with no data', async () => {
+    h.delivery[CUR] = [dr('meta', 100)]
+    h.outcomes[CUR] = [out('meta', 400, 0)] // ROAS 4, CPA has no purchases to divide by
+    h.goals = [goal({ channel: 'meta', metric: 'roas', target: 3 }), goal({ channel: 'meta', metric: 'cpa', target: 20, direction: 'lower' })]
+    const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
+    expect(s.channels[0].status).toBe('on_track')
   })
 })

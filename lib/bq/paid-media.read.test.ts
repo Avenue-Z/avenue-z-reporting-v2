@@ -7,6 +7,7 @@ import { bqRows } from '@/lib/bq/client'
 import {
   readDeliveryBreakdown,
   readDeliveryDaily,
+  readChannelFreshThrough,
   readFirstDate,
   readGeo,
   readOutcomesBreakdown,
@@ -136,12 +137,29 @@ describe('other reads', () => {
     vi.mocked(bqRows).mockResolvedValue([{ d: '2024-11-01' }])
     expect(await readFirstDate('mart_paid_channel_daily', ['111'])).toBe('2024-11-01')
     expect(sql()).toContain('account_id IN UNNEST(@keys)')
+    expect(params()).toEqual({ keys: ['111'] })
     await readFirstDate('mart_shop_daily', ['s'])
     expect(sql()).toContain('shop_id IN UNNEST(@keys)')
     vi.mocked(bqRows).mockResolvedValue([{ d: null }])
     expect(await readFirstDate('mart_tw_spend_daily', ['s'])).toBeNull()
     vi.mocked(bqRows).mockClear()
     expect(await readFirstDate('mart_shop_daily', [])).toBeNull()
+    expect(bqRows).not.toHaveBeenCalled()
+  })
+  test('readFirstDate is the latest of the keys\' own first dates, so history holds for every account read', async () => {
+    await readFirstDate('mart_paid_channel_daily', ['111', '222'])
+    expect(sql().replace(/\s+/g, ' ')).toMatch(/select cast\(max\(first\) as string\) as d from \(select min\(event_date\) as first from mart_paid_channel_daily where account_id IN UNNEST\(@keys\) group by account_id\)/)
+    expect(sql()).not.toMatch(/111|222/)
+  })
+  test('readChannelFreshThrough: the newest day per channel for the given accounts only, by bound params', async () => {
+    vi.mocked(bqRows).mockResolvedValue([{ channel: 'meta', d: '2026-11-29' }, { channel: 'google-ads', d: '2026-11-30' }, { channel: 'snapchat', d: null }])
+    expect(await readChannelFreshThrough('mart_paid_channel_daily', ['111', '222'])).toEqual({ meta: '2026-11-29', 'google-ads': '2026-11-30' })
+    expect(sql().replace(/\s+/g, ' ')).toContain('select channel, cast(max(event_date) as string) as d from mart_paid_channel_daily where account_id IN UNNEST(@accounts) group by channel')
+    expect(params()).toEqual({ accounts: ['111', '222'] })
+    await readChannelFreshThrough('mart_paid_geo_daily', ['111'])
+    expect(sql()).toContain('from mart_paid_geo_daily')
+    vi.mocked(bqRows).mockClear()
+    expect(await readChannelFreshThrough('mart_paid_channel_daily', [])).toEqual({})
     expect(bqRows).not.toHaveBeenCalled()
   })
 })
