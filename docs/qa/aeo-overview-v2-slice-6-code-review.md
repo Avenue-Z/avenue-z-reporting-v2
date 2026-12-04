@@ -304,6 +304,26 @@ The historic Avenue Z ranking probe above still stands.
 
 - **The prior rank rule:** it counts only brands with a measured prior (`hasPrior !== false`). On Profound, a missing prior row means the brand was below the page that holds the client. A row without the flag (an older cache entry) reads as measured.
 - **Tests:** the probes are tests in `kpi-values.test.ts`, each on Peec and Profound, with a "new entrant below" control and a "no flag" control. The five probe cases fail before the commit.
-- **Not changed:** a brand that was above the client before and is absent now is in neither rank. The rank is "of N" current brands.
+- **Not changed here:** a brand that was above the client before and is absent now is in neither rank. The rank is "of N" current brands. Thomas confirmed the consequence in round 5 below, and `0d80931c` fixes it.
 
 **Verification at `c16f8e01`:** `make check` in a real checkout passes typecheck, `check:rsc` and `next build`. Tests: 602 of 613 files passed in the full run. The other 11 timed out at a load average of 140 to 220; none is touched by the branch, and all pass on re-run (413 tests).
+
+### Round 5 (Thomas, 3 Dec 2026): the rank tile, fixed on the integration branch
+
+**Commit:** `0d80931c` on `feat/aeo-v2-integration` (PR #642).
+
+**Findings** (both ● correctness, CONFIRMED):
+1. **`v2/kpi-values.ts:74`: the tile ranked the wrong set.** It says "among tracked brands" but counted `getProfoundOverview`'s rankings, which on Profound include brands that were only mentioned. In Thomas's fixture a more visible mentioned-only brand gave the tile #2 of 3, while section 02's tracked table had the client #1 of 3.
+2. **`v2/kpi-values.ts:76`: the prior rank only saw this window's rows.** This is the "Not changed here" limit in round 4. In Thomas's case a tracked rival was at 40% in the prior report and is absent now, and the client held at 20%. The client moved from 2nd to 1st, but the tile showed no move.
+
+**Fix:**
+- **Which brands:** the tile now reads each provider's tracked-brand results (`getVisibilityV2`), the rows section 02 shows. They are fetched with section 02's exact arguments, so the per-render cache gives both one request. They are not fetched under a model filter, where the tile is blank. The v1 table keeps #624's ranking request.
+- **The prior rank:** it counts every tracked brand with a measured prior, including one with no row this window:
+  - on Profound every tracked asset is a row, at 0 when absent, with its prior;
+  - Peec's v2 result gains `priorOnly`, the brands with a prior row and none this window (Peec cache `v3` → `v4`).
+- **Unchanged rules:** a brand with no prior row is still not counted (round 4), value and change keep one tie-aware rule, and there is no change without the client's own prior.
+- **Failure:** if the fetch fails, the tile is unavailable ("Tracked brands unavailable"), which hides it from clients, and the failure is logged.
+
+**Verification, executed:**
+- Thomas's two fixtures are tests, on both providers, alongside a prior-only brand below the client, the unavailable states and the report wiring. All 18 new or changed cases fail with the previous code restored, and pass with the fix.
+- `make check` in a real checkout at `0d80931c` passes: typecheck, 613 files / 8,108 tests, `check:rsc` and `next build`.
