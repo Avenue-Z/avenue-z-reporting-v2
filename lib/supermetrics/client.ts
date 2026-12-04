@@ -215,6 +215,18 @@ async function failureReason(res: Response, secret: string | null, ms: number): 
 }
 
 /**
+ * The error for a failed response: `Supermetrics <status>`, plus the body's
+ * cleaned reason when it has one (failureReason). Releases the body on every
+ * path. Shared by call() and the discovery lookups (lib/supermetrics/discovery.ts,
+ * #549), so both say the same thing the same way. `ms` bounds the body read;
+ * call() passes what is left of its deadline, which can be less.
+ */
+export async function failureError(res: Response, secret: string | null, ms = REASON_READ_MS): Promise<SmQueryError> {
+  const reason = await failureReason(res, secret, ms)
+  return new SmQueryError(reason ? `Supermetrics ${res.status} ${reason}` : `Supermetrics ${res.status}`, res.status)
+}
+
+/**
  * One call to the API, retries included.
  *
  * THE DEADLINE IS THE POINT. Every attempt in a retry chain draws on a single
@@ -324,9 +336,8 @@ async function call(
       // Reached by a 4xx, and by a 5xx that is out of attempts or out of time. The body
       // says why (2026-11-29: days of bare "Supermetrics 403" in the logs while
       // the body said QUERY_AUTH_EXPIRED), so a short, cleaned reason goes on the
-      // message. failureReason releases the socket on every path.
-      const reason = await failureReason(res, bearerToken(init), Math.min(REASON_READ_MS, deadline - Date.now()))
-      throw new SmQueryError(reason ? `Supermetrics ${res.status} ${reason}` : `Supermetrics ${res.status}`, res.status)
+      // message. failureError releases the socket on every path.
+      throw await failureError(res, bearerToken(init), Math.min(REASON_READ_MS, deadline - Date.now()))
     }
     return await res.json()
   } catch (e) {
