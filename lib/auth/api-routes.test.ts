@@ -35,6 +35,8 @@ const ROUTES = [
   'api/export/pdf',
   'api/health/sweep',
   'api/lock-sweep',
+  // One Paid Media table as CSV (pilot A11): checks the session itself, staff only.
+  'api/paid-media/csv',
   'api/perf/boundary',
   'api/shopify/callback',
   'api/shopify/install',
