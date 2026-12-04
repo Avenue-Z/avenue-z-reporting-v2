@@ -97,6 +97,24 @@ test('a client without Organic Social has nothing to export', async () => {
   expect((await post(body)).status).toBe(404)
 })
 
+test('a paid-media request where the portal shows the new tabs is 404 not-exportable', async () => {
+  as('INTERNAL_ADMIN', 'avenue-z')
+  getClientBySlug.mockResolvedValue({ ...RENAISSANCE, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: false } })
+  const res = await post({ ...body, section: 'paid-media' })
+  expect(res.status).toBe(404)
+  expect(await res.json()).toEqual({ error: 'not-exportable' })
+  expect(vi.mocked(console.info).mock.calls.some(([l]) => String(l).includes('section=paid-media') && String(l).includes('outcome=not-exportable'))).toBe(true)
+  expect(renderPdf).not.toHaveBeenCalled()
+})
+
+test('a portal still on the old Paid Media tabs (internalOnly) keeps their PDF export', async () => {
+  as('CLIENT_VIEWER', 'renaissance')
+  getClientBySlug.mockResolvedValue({ ...RENAISSANCE, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: true } })
+  const res = await post({ ...body, section: 'paid-media', subsection: 'meta' })
+  expect(res.status).toBe(200)
+  expect(renderPdf).toHaveBeenCalledTimes(1)
+})
+
 test('a page still loading is 504 still-loading, a render failure 500 render-failed, and each is logged by step', async () => {
   as('CLIENT_VIEWER', 'renaissance')
   const info = vi.mocked(console.info)

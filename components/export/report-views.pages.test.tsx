@@ -277,7 +277,7 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
   test(`${routeName}: the button offers the client's exportable pages, this one pre-selected, with the page's ranges`, async () => {
     const { button } = await onPage(Route, CLIENT, 'peec-ai', 'pr-influence')
     expect(button.props.bulk).toEqual({
-      pages: exportablePages(CLIENT as ExportViewClient & typeof CLIENT), currentKey: 'peec-ai:pr-influence',
+      pages: exportablePages(CLIENT as ExportViewClient & typeof CLIENT, routeName === 'portal' ? 'portal' : 'internal'), currentKey: 'peec-ai:pr-influence',
       clientSlug: 'c', dateRange: Q.dateRange, compareRange: Q.compareRange, models: 'ChatGPT,Claude',
       fromSection: 'peec-ai', lockedMonths: false,
     })
@@ -308,6 +308,6 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     const { button } = await onPage(Route, { ...CLIENT, enabledReports: [...CLIENT.enabledReports, 'ga4'] }, 'ga4')
     expect(button.props.serverExport).toBeUndefined()
     expect(bulkOf(button).currentKey).toBeNull()
-    expect(bulkOf(button).pages).toEqual(exportablePages(CLIENT as ExportViewClient & typeof CLIENT))
+    expect(bulkOf(button).pages).toEqual(exportablePages(CLIENT as ExportViewClient & typeof CLIENT, routeName === 'portal' ? 'portal' : 'internal'))
   })
 }

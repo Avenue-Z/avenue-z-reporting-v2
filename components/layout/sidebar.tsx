@@ -6,7 +6,8 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { signOutAction } from '@/app/actions/auth'
-import { REPORT_NAMES, NAV_GROUPS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, PAID_MEDIA_SUBSECTIONS, TEAMS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
+import { REPORT_NAMES, NAV_GROUPS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, TEAMS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
+import { paidMediaTabs } from '@/lib/paid-media/v2/tabs'
 import type { Client } from '@/lib/db/schema'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { carriedCompareRange, carriesRange, isOrganicSocialView } from '@/lib/organic-social/section-range'
@@ -587,7 +588,7 @@ function ClientSidebar({
                               </Link>
                               {isActive && (
                                 <ul className="ml-3 mt-0.5 space-y-px border-l border-white/[0.08] pl-2.5">
-                                  {PAID_MEDIA_SUBSECTIONS.map((sub) => {
+                                  {paidMediaTabs(client, 'internal').map((sub) => {
                                     const subParams = new URLSearchParams()
                                     subParams.set('section', 'paid-media')
                                     if (sub.id) subParams.set('subsection', sub.id)

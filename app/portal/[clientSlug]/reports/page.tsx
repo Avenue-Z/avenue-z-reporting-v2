@@ -14,6 +14,7 @@ import { GA4Report } from '@/components/report-sections/ga4'
 import { ConversionJourneyReport } from '@/components/report-sections/ga4/conversion-journey'
 import { MetaAdsReport } from '@/components/report-sections/meta-ads'
 import { PaidSearchReport } from '@/components/report-sections/paid-search'
+import { PaidMediaV2Section, paidRouteFor, paidRouteKey, paidV2Title, type PaidRoute } from '@/components/report-sections/paid-media/v2/route'
 import { PaidMediaOverviewReport } from '@/components/report-sections/paid-media/overview'
 import { EmailMarketingReport } from '@/components/report-sections/email-marketing'
 import { BlendedPerformanceReport } from '@/components/report-sections/blended-performance'
@@ -79,7 +80,7 @@ function SectionSkeleton() {
 // gap is exactly why AEO's date/model pickers were missing here until they were
 // hand-ported. TODO: extract a single shared report-render module that both the
 // dashboard and portal routes import, so they can't diverge again.
-function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: string, compareRange: string | null, subsection?: string, models?: AEOModel[] | null, submittedBy?: string, channel: DashChannel | null = null, view: OrganicView = null, aeo: AeoRange = 'month', aeoMin = 2, sl: SlPill = 'brand', slPreview = false, slCols: readonly SlToggleChart[] = [], slSort: SlAuthorSort = 'posts', snapshot?: string, deltas: string | null = null) {
+function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: string, compareRange: string | null, subsection?: string, models?: AEOModel[] | null, submittedBy?: string, channel: DashChannel | null = null, view: OrganicView = null, aeo: AeoRange = 'month', aeoMin = 2, sl: SlPill = 'brand', slPreview = false, slCols: readonly SlToggleChart[] = [], slSort: SlAuthorSort = 'posts', snapshot?: string, deltas: string | null = null, paid?: PaidRoute) {
   switch (slug) {
     case 'exec-summary':
       return <ExecSummary clientSlug={clientSlug} />
@@ -101,6 +102,7 @@ function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: str
     case 'linkedin-ads':
       return <LinkedInAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
     case 'paid-media':
+      if (paid?.v2) return <PaidMediaV2Section clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} subsection={subsection} paid={paid} />
       if (subsection === 'meta')        return <MetaAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       if (subsection === 'linkedin')    return <LinkedInAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       if (subsection === 'paid-search') return <PaidSearchReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
@@ -170,11 +172,11 @@ export default async function PortalReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ dateRange?: string; compareRange?: string; section?: string; subsection?: string; models?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string }>
+  searchParams: Promise<{ dateRange?: string; compareRange?: string; section?: string; subsection?: string; models?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; grain?: string; level?: string; campaign?: string; adset?: string }>
 }) {
   const { clientSlug } = await params
   await requirePortalAccess(clientSlug)
-  const { dateRange: dateRangeParam, compareRange: compareRangeParam, section, subsection: subsectionParam, models: modelsParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam } = await searchParams
+  const { dateRange: dateRangeParam, compareRange: compareRangeParam, section, subsection: subsectionParam, models: modelsParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam } = await searchParams
   // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
   const aeo = parseAeoRange(aeoParam)
   const aeoMin = parseAeoMin(aeoMinParam)
@@ -188,6 +190,8 @@ export default async function PortalReportPage({
   const slSortValue = formatSlSort(slSort)
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
+  // The new Paid Media pages' view params; v2 is false for a client without paid_media_config, so nothing else changes.
+  const paid = paidRouteFor(client, 'portal', { grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam })
 
   const session = await auth()
   const submittedBy = session?.user?.email ?? undefined
@@ -265,6 +269,9 @@ export default async function PortalReportPage({
   const servedDateRange    = locked?.month?.dateRange ?? dateRange
   const servedCompareRange = locked?.month ? locked.month.compareRange : compareRange
 
+  // A page of the new Paid Media tabs: it has no PDF export in phase 1 (pilot 7.4).
+  const paidV2Page = activeSection === 'paid-media' && paid.v2
+
   const pageTitle =
     (activeSection === 'organic-social' && organicEntry)
       ? (organicEntry.view != null ? organicEntry.label : organicEntry.channel == null ? (REPORT_NAMES['organic-social'] ?? 'Organic Social') : organicEntry.label)
@@ -273,7 +280,8 @@ export default async function PortalReportPage({
     : (activeSection === 'inbound-funnel' && subsection && INBOUND_FUNNEL_SUBSECTION_NAMES[subsection])
       ? INBOUND_FUNNEL_SUBSECTION_NAMES[subsection]
     : (activeSection === 'paid-media')
-      ? (subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
+      // The new pages title themselves as their sidebar tab; every other client exactly as before.
+      ? (paid.v2 ? paidV2Title(paid, subsection) : subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
     : (activeSection === 'peec-ai' && subsection && AEO_SUBSECTION_NAMES[subsection])
       ? AEO_SUBSECTION_NAMES[subsection]
     : (REPORT_NAMES[activeSection] ?? activeSection)
@@ -329,7 +337,8 @@ export default async function PortalReportPage({
           </Suspense>
         )}
         <ExportPdfButton clientName={client.name} pageTitle={pageTitle} periodLabel={usesPageRange ? exportPeriodLabel(servedDateRange) : null}
-          {...(isServerExportSection(activeSection)
+          // The new Paid Media pages have no PDF export in phase 1 (pilot 7.4): no server export, and not this page pre-selected.
+          {...(!paidV2Page && isServerExportSection(activeSection)
             ? { serverExport: {
                 clientSlug,
                 section: activeSection,
@@ -353,8 +362,8 @@ export default async function PortalReportPage({
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
           // with the page's raw ranges; lib/export/bulk.ts applies each page's own (B5).
           bulk={{
-            pages: exportablePages(client),
-            currentKey: isServerExportSection(activeSection)
+            pages: exportablePages(client, 'portal'),
+            currentKey: !paidV2Page && isServerExportSection(activeSection)
               ? `${activeSection}:${resolveExportView(client, activeSection, subsectionParam ?? null).subsectionId ?? ''}`
               : null,
             clientSlug, dateRange, compareRange,
@@ -378,8 +387,8 @@ export default async function PortalReportPage({
             identically to a plain Overview visit, or it forces a needless remount
             (PR #174 review). The key also gives each tab and month its own trend chart:
             the chart seeds its legend once per instance (organic-social/trends.tsx). */}
-        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}:${aeoMin}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
-          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, models, submittedBy, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)}
+        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}:${aeoMin}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}${activeSection === 'paid-media' ? paidRouteKey(paid) : ''}`} fallback={<SectionSkeleton />}>
+          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, models, submittedBy, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, paid)}
         </Suspense>
       </ReportErrorBoundary>
 

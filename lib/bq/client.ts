@@ -33,8 +33,13 @@ export function martRef(table: string): string {
   return `\`${BQ_PROJECT}.${dataset}.${table}\``
 }
 
-/** Every value reaches BigQuery as a named STRING parameter; SQL converts with date(@x) where needed. */
-export async function bqRows(sql: string, params: Record<string, string>): Promise<Record<string, unknown>[]> {
-  const [rows] = await getBq().query({ query: sql, params, location: 'US', jobTimeoutMs: 20_000 })
+/**
+ * Every value reaches BigQuery as a named STRING parameter (or an ARRAY<STRING> for UNNEST); SQL converts with
+ * date(@x) where needed. An array's type is always passed, since BigQuery cannot infer one for an empty array.
+ */
+export async function bqRows(sql: string, params: Record<string, string | string[]>): Promise<Record<string, unknown>[]> {
+  const types: Record<string, string[]> = {}
+  for (const [name, value] of Object.entries(params)) if (Array.isArray(value)) types[name] = ['STRING']
+  const [rows] = await getBq().query({ query: sql, params, types, location: 'US', jobTimeoutMs: 20_000 })
   return rows as Record<string, unknown>[]
 }

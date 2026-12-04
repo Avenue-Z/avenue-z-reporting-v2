@@ -41,6 +41,9 @@ export type CommentaryViewKey =
   | OrgSocialRecommendationsViewKey
   | 'organic-social:influencer'
   | 'organic-social:aeo-informed'
+  | 'paid-media:executive'
+  | 'paid-media:meta'
+  | 'paid-media:google-ads'
   | SocialListeningViewKey
   | ChartBoxViewKey
   | AeoBoxViewKey
@@ -152,6 +155,10 @@ export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner:
   'organic-social:influencer': { label: 'Organic Social — Influencer', owner: 'Jasmine / Kyleah' },
   // The AEO Informed Social tab (spec 2026-11-12): its own Insights. The outline lists Insights only, so no Recommendations key.
   'organic-social:aeo-informed': { label: 'Organic Social, AEO Informed Social', owner: 'Jasmine / Kyleah' },
+  // The ecommerce Paid Media tabs (pilot 7.1, 7.2): each tab's own Insights box.
+  'paid-media:executive': { label: 'Paid Media, Executive Summary', owner: 'Paid Media' },
+  'paid-media:meta': { label: 'Paid Media, Meta', owner: 'Paid Media' },
+  'paid-media:google-ads': { label: 'Paid Media, Google Ads', owner: 'Paid Media' },
   // The Social Listening tab (spec 2026-11-19, section 9): one Analysis box per chart and section.
   ...SOCIAL_LISTENING_VIEWS,
   // The analysis box under each design kit chart (#539, spec 2026-11-30 section 4.1).

@@ -13,6 +13,7 @@ import { GoogleSearchConsoleReport } from '@/components/report-sections/google-s
 import { MetaAdsReport } from '@/components/report-sections/meta-ads'
 import { PaidSearchReport } from '@/components/report-sections/paid-search'
 import { LinkedInAdsReport } from '@/components/report-sections/linkedin-ads'
+import { PaidMediaV2Section, paidRouteFor, paidRouteKey, paidV2Title, type PaidRoute } from '@/components/report-sections/paid-media/v2/route'
 import { PaidMediaOverviewReport } from '@/components/report-sections/paid-media/overview'
 import { HubSpotPerformanceReport } from '@/components/report-sections/hubspot-performance'
 import { InboundFunnelReport } from '@/components/report-sections/inbound-funnel'
@@ -73,6 +74,8 @@ function getReportComponent(
   snapshot?: string,
   // AEO Overview's Show deltas switch (`?deltas=`), handed to the AEO section only.
   deltas: string | null = null,
+  // The new Paid Media pages' view (set for every client; `v2` says whether it applies), handed to paid-media only.
+  paid?: PaidRoute,
 ) {
   switch (slug) {
     case 'request-a-report':
@@ -105,6 +108,7 @@ function getReportComponent(
       if (subsection === 'technical-audit') return <TechnicalAuditPage clientSlug={clientSlug} snapshot={snapshot} />
       return <PeecAIReport audience="internal" clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} deltas={deltas} models={models} />
     case 'paid-media':
+      if (paid?.v2) return <PaidMediaV2Section clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} subsection={subsection} paid={paid} />
       if (subsection === 'meta')        return <MetaAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       if (subsection === 'linkedin')    return <LinkedInAdsReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       if (subsection === 'paid-search') return <PaidSearchReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
@@ -143,11 +147,11 @@ export default async function ReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string }>
+  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; grain?: string; level?: string; campaign?: string; adset?: string }>
 }) {
   const { clientSlug } = await params
   await requireStaff()
-  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam } = await searchParams
+  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam } = await searchParams
   // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
   const aeo = parseAeoRange(aeoParam)
   const aeoMin = parseAeoMin(aeoMinParam)
@@ -161,6 +165,8 @@ export default async function ReportPage({
   const slSortValue = formatSlSort(slSort)
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
+  // The new Paid Media pages' view params; v2 is false for a client without paid_media_config, so nothing else changes.
+  const paid = paidRouteFor(client, 'internal', { grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam })
 
   // A subsection the client has hidden (e.g. Technical Performance) is not reachable
   // via direct URL — fall back to the section overview.
@@ -223,6 +229,9 @@ export default async function ReportPage({
   // Title: subsection name takes precedence, then section name. Organic Social keys the title on
   // the resolved entry's channel (null → "Organic Social"; else the platform label) — no
   // SUBSECTION_NAMES map, which would reintroduce the title/body divergence (Spec 1 §5).
+  // A page of the new Paid Media tabs: it has no PDF export in phase 1 (pilot 7.4).
+  const paidV2Page = activeSection === 'paid-media' && paid.v2
+
   const pageTitle =
     (activeSection === 'organic-social' && organicEntry)
       ? (organicEntry.view != null ? organicEntry.label : organicEntry.channel == null ? (REPORT_NAMES['organic-social'] ?? 'Organic Social') : organicEntry.label)
@@ -233,14 +242,15 @@ export default async function ReportPage({
     : (activeSection === 'peec-ai' && subsection && AEO_SUBSECTION_NAMES[subsection])
       ? AEO_SUBSECTION_NAMES[subsection]
     : (activeSection === 'paid-media')
-      ? (subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
+      // The new pages title themselves as their sidebar tab; every other client exactly as before.
+      ? (paid.v2 ? paidV2Title(paid, subsection) : subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
     : (REPORT_NAMES[activeSection] ?? activeSection)
 
   // Health mode is an internal-only probe surface (the cron sweep self-fetches
   // as INTERNAL_ADMIN). Gate it so a client appending ?health=1 never sees the
   // raw beacon JSON instead of their report.
   if (healthParam === '1' && session?.user?.role?.startsWith('INTERNAL_')) {
-    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)
+    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, paid)
     return (
       <HealthProbe
         surface="dashboard"
@@ -322,7 +332,8 @@ export default async function ReportPage({
           </Suspense>
         )}
         <ExportPdfButton clientName={client.name} pageTitle={pageTitle} periodLabel={usesPageRange ? exportPeriodLabel(servedDateRange) : null}
-          {...(isServerExportSection(activeSection)
+          // The new Paid Media pages have no PDF export in phase 1 (pilot 7.4): no server export, and not this page pre-selected.
+          {...(!paidV2Page && isServerExportSection(activeSection)
             ? { serverExport: {
                 clientSlug,
                 section: activeSection,
@@ -346,8 +357,8 @@ export default async function ReportPage({
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
           // with the page's raw ranges; lib/export/bulk.ts applies each page's own (B5).
           bulk={{
-            pages: exportablePages(client),
-            currentKey: isServerExportSection(activeSection)
+            pages: exportablePages(client, 'internal'),
+            currentKey: !paidV2Page && isServerExportSection(activeSection)
               ? `${activeSection}:${resolveExportView(client, activeSection, subsectionParam ?? null).subsectionId ?? ''}`
               : null,
             clientSlug, dateRange, compareRange,
@@ -375,8 +386,8 @@ export default async function ReportPage({
             identically to a plain Overview visit, or it forces a needless remount
             (PR #174 review). The key also gives each tab and month its own trend chart:
             the chart seeds its legend once per instance (organic-social/trends.tsx). */}
-        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}:${aeoMin}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
-          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)}
+        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}:${aeoMin}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}${activeSection === 'paid-media' ? paidRouteKey(paid) : ''}`} fallback={<SectionSkeleton />}>
+          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, paid)}
         </Suspense>
       </ReportErrorBoundary>
     </TooltipProvider>

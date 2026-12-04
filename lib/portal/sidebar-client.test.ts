@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { toPortalSidebarClient } from './sidebar-client'
-import { organicSocialSubsections } from '@/lib/constants'
+import { organicSocialSubsections, PAID_MEDIA_SUBSECTIONS as PM } from '@/lib/constants'
 import type { Client } from '@/lib/db/schema'
+const PM_TODAY = PM.map(({ id, label }) => ({ id, label }))
 
 // A full row with a planted value in every field that must never reach a browser. Made up.
 const FULL = {
@@ -16,10 +17,10 @@ const FULL = {
   reportSectionConfig: { note: 'SECRET-CONFIG' },
 } as unknown as Client
 
-test('only the eight fields the sidebar reads', () => {
+test('only the nine fields the sidebar reads', () => {
   expect(toPortalSidebarClient(FULL)).toEqual({
     slug: 'a-client', name: 'A Client', logoUrl: 'https://example.com/a.png',
-    enabledReports: ['organic-social'], hiddenReports: ['organic-x'], lockedMonths: false, aeoInformedTab: false,
+    enabledReports: ['organic-social'], hiddenReports: ['organic-x'], lockedMonths: false, aeoInformedTab: false, paidMediaTabs: PM_TODAY,
     dashSocialConfig: { channels: ['instagram', 'facebook'], influencerSection: { INSTAGRAM: { label: 'Partnership Posts' } } },
   })
 })
@@ -116,4 +117,13 @@ test('a malformed Social Listening setting, or the setting without reporting mon
   expect(warn.mock.calls[0][0]).toMatch(/^\[social-listening\] .*slug=a-client: .*paidSheet/)
   expect(warn.mock.calls[1][0]).toMatch(/^\[social-listening\] .*slug=a-client: .*reportingMonths/)
   for (const [m] of warn.mock.calls) expect(String(m)).not.toContain('SECRET')
+})
+
+test('portal_sidebar_client_has_no_config: only the computed tabs leave the server', () => {
+  const row = { ...FULL, paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'SECRET-SHOP', internalOnly: false } } as unknown as Client
+  const out = toPortalSidebarClient(row)
+  expect('paidMediaConfig' in out).toBe(false)
+  expect(JSON.stringify(out)).not.toContain('SECRET')
+  expect(out.paidMediaTabs.map((t) => t.id)).toEqual([null, 'meta'])
+  expect(toPortalSidebarClient({ ...row, paidMediaConfig: { ...row.paidMediaConfig!, internalOnly: true } }).paidMediaTabs.map((t) => t.id)).toEqual([null, 'paid-search', 'meta', 'linkedin'])
 })

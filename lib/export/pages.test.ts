@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { PaidMediaConfig } from '@/lib/db/schema'
 import { exportablePages } from './pages'
 
 const RENAISSANCE_LIKE = {
@@ -6,7 +7,7 @@ const RENAISSANCE_LIKE = {
   hiddenReports: ['technical-audit', 'content-impact'],
   dashSocialConfig: { channels: ['INSTAGRAM', 'LINKEDIN'] },
 }
-const titles = (c: Parameters<typeof exportablePages>[0]) => exportablePages(c).map((p) => `${p.reportTitle} / ${p.label}`)
+const titles = (c: Parameters<typeof exportablePages>[0]) => exportablePages(c, 'portal').map((p) => `${p.reportTitle} / ${p.label}`)
 
 // Spec 2026-10-14 B2: the client's server-exportable pages, in sidebar order, tabs as the sidebar labels them.
 test("a client's exportable pages, in sidebar order, with no GA4 or Request a Report", () => {
@@ -26,7 +27,7 @@ test("a client's exportable pages, in sidebar order, with no GA4 or Request a Re
 })
 
 test('each page carries the section, the tab id and a unique key', () => {
-  const pages = exportablePages(RENAISSANCE_LIKE)
+  const pages = exportablePages(RENAISSANCE_LIKE, 'portal')
   expect(pages[0]).toEqual({ key: 'executive-overview:', section: 'executive-overview', subsection: null, reportTitle: 'Executive Overview', label: 'Executive Overview' })
   expect(pages.find((p) => p.label === 'PR Influence')).toMatchObject({ key: 'peec-ai:pr-influence', section: 'peec-ai', subsection: 'pr-influence' })
   expect(pages.find((p) => p.label === 'Instagram')).toMatchObject({ key: 'organic-social:organic-instagram', subsection: 'organic-instagram' })
@@ -52,5 +53,24 @@ test('a hidden report is not listed at all', () => {
 })
 
 test('a client with no server-exportable report has no pages', () => {
-  expect(exportablePages({ enabledReports: ['ga4', 'request-a-report'] })).toEqual([])
+  expect(exportablePages({ enabledReports: ['ga4', 'request-a-report'] }, 'portal')).toEqual([])
+})
+
+test('export_pages: the new Paid Media tabs have no page; a client off them keeps today\'s', () => {
+  const config: PaidMediaConfig = { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: false }
+  const paidPages = (internalOnly: boolean, audience: 'internal' | 'portal') =>
+    exportablePages({ ...RENAISSANCE_LIKE, paidMediaConfig: { ...config, internalOnly } }, audience)
+  // On the new pages (internally always, in the portal once internalOnly is false): no Paid Media page.
+  for (const [internalOnly, audience] of [[true, 'internal'], [false, 'internal'], [false, 'portal']] as const) {
+    const pages = paidPages(internalOnly, audience)
+    expect(pages.some((p) => p.section === 'paid-media')).toBe(false)
+    expect(pages.some((p) => p.section === 'organic-social')).toBe(true)
+  }
+  // A portal still on the old tabs (internalOnly) keeps their PDF export (pilot 7.4), hidden tabs left out as before.
+  expect(paidPages(true, 'portal').filter((p) => p.section === 'paid-media').map((p) => p.label)).toEqual(['Overview', 'Paid Search', 'Meta Advertising', 'LinkedIn Advertising'])
+  expect(exportablePages({ ...RENAISSANCE_LIKE, hiddenReports: ['meta'], paidMediaConfig: { ...config, internalOnly: true } }, 'portal')
+    .filter((p) => p.section === 'paid-media').map((p) => p.subsection)).toEqual([null, 'paid-search', 'linkedin'])
+  for (const audience of ['internal', 'portal'] as const) {
+    expect(exportablePages({ ...RENAISSANCE_LIKE, paidMediaConfig: null }, audience).filter((p) => p.section === 'paid-media')).toHaveLength(4)
+  }
 })
