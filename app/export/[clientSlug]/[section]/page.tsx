@@ -43,8 +43,9 @@ export default async function ReportExportPage({
   const sp = await searchParams
   const client = await getClientBySlug(clientSlug)
   if (!client || !isServerExportSection(section) || !client.enabledReports.includes(section)) notFound()
-  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4), the same rule as the export route.
-  if (section === 'paid-media' && usesPaidMediaV2(client, 'internal')) notFound()
+  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4), the same rule as the export route: the portal's,
+  // so a portal still on the old tabs (internalOnly) keeps their export.
+  if (section === 'paid-media' && usesPaidMediaV2(client, 'portal')) notFound()
 
   const dateRange = str(sp.dateRange) ?? 'last_30_days'
   const compareRange = str(sp.compareRange)

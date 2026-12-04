@@ -13,7 +13,7 @@ import { GoogleSearchConsoleReport } from '@/components/report-sections/google-s
 import { MetaAdsReport } from '@/components/report-sections/meta-ads'
 import { PaidSearchReport } from '@/components/report-sections/paid-search'
 import { LinkedInAdsReport } from '@/components/report-sections/linkedin-ads'
-import { PaidMediaV2Section, paidRouteFor, paidRouteKey, type PaidRoute } from '@/components/report-sections/paid-media/v2/route'
+import { PaidMediaV2Section, paidRouteFor, paidRouteKey, paidV2Title, type PaidRoute } from '@/components/report-sections/paid-media/v2/route'
 import { PaidMediaOverviewReport } from '@/components/report-sections/paid-media/overview'
 import { HubSpotPerformanceReport } from '@/components/report-sections/hubspot-performance'
 import { InboundFunnelReport } from '@/components/report-sections/inbound-funnel'
@@ -140,11 +140,7 @@ const PAID_MEDIA_SUBSECTION_NAMES: Record<string, string> = {
   'paid-search': 'Paid Search',
   'meta':        'Meta Advertising',
   'linkedin':    'LinkedIn Advertising',
-  'google-ads':  'Google Ads',
 }
-
-// A client on the new pages has two channel tabs; any other subsection is its Executive Summary, titled Overview.
-const PAID_MEDIA_V2_TAB_NAMES = new Set(['meta', 'google-ads'])
 
 export default async function ReportPage({
   params,
@@ -233,6 +229,9 @@ export default async function ReportPage({
   // Title: subsection name takes precedence, then section name. Organic Social keys the title on
   // the resolved entry's channel (null → "Organic Social"; else the platform label) — no
   // SUBSECTION_NAMES map, which would reintroduce the title/body divergence (Spec 1 §5).
+  // A page of the new Paid Media tabs: it has no PDF export in phase 1 (pilot 7.4).
+  const paidV2Page = activeSection === 'paid-media' && paid.v2
+
   const pageTitle =
     (activeSection === 'organic-social' && organicEntry)
       ? (organicEntry.view != null ? organicEntry.label : organicEntry.channel == null ? (REPORT_NAMES['organic-social'] ?? 'Organic Social') : organicEntry.label)
@@ -243,7 +242,8 @@ export default async function ReportPage({
     : (activeSection === 'peec-ai' && subsection && AEO_SUBSECTION_NAMES[subsection])
       ? AEO_SUBSECTION_NAMES[subsection]
     : (activeSection === 'paid-media')
-      ? (subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] && (!paid.v2 || PAID_MEDIA_V2_TAB_NAMES.has(subsection)) ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
+      // The new pages title themselves as their sidebar tab; every other client exactly as before.
+      ? (paid.v2 ? paidV2Title(paid, subsection) : subsection && PAID_MEDIA_SUBSECTION_NAMES[subsection] ? PAID_MEDIA_SUBSECTION_NAMES[subsection] : 'Overview')
     : (REPORT_NAMES[activeSection] ?? activeSection)
 
   // Health mode is an internal-only probe surface (the cron sweep self-fetches
@@ -332,7 +332,8 @@ export default async function ReportPage({
           </Suspense>
         )}
         <ExportPdfButton clientName={client.name} pageTitle={pageTitle} periodLabel={usesPageRange ? exportPeriodLabel(servedDateRange) : null}
-          {...(isServerExportSection(activeSection)
+          // The new Paid Media pages have no PDF export in phase 1 (pilot 7.4): no server export, and not this page pre-selected.
+          {...(!paidV2Page && isServerExportSection(activeSection)
             ? { serverExport: {
                 clientSlug,
                 section: activeSection,
@@ -356,8 +357,8 @@ export default async function ReportPage({
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
           // with the page's raw ranges; lib/export/bulk.ts applies each page's own (B5).
           bulk={{
-            pages: exportablePages(client),
-            currentKey: isServerExportSection(activeSection)
+            pages: exportablePages(client, 'internal'),
+            currentKey: !paidV2Page && isServerExportSection(activeSection)
               ? `${activeSection}:${resolveExportView(client, activeSection, subsectionParam ?? null).subsectionId ?? ''}`
               : null,
             clientSlug, dateRange, compareRange,

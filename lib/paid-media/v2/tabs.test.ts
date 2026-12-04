@@ -8,12 +8,16 @@ const cfg = (over: Partial<PaidMediaConfig> = {}): PaidMediaConfig => ({
 })
 const today = PAID_MEDIA_SUBSECTIONS.map(({ id, label }) => ({ id, label }))
 
-test('renaissance_unchanged: no config gives today\'s list for both audiences', () => {
+test('renaissance_unchanged: no config gives today\'s list, unfiltered, for both audiences', () => {
   for (const a of ['internal', 'portal'] as const) {
     expect(paidMediaTabs({ paidMediaConfig: null, hiddenReports: [] }, a)).toEqual(today)
     expect(usesPaidMediaV2({ paidMediaConfig: null }, a)).toBe(false)
   }
-  expect(paidMediaTabs({ paidMediaConfig: null, hiddenReports: ['meta'] }, 'portal').map((t) => t.id)).toEqual([null, 'paid-search', 'linkedin'])
+  // Both sidebars mapped PAID_MEDIA_SUBSECTIONS unfiltered before this branch; a hidden tab still lists (only exportablePages filters).
+  for (const a of ['internal', 'portal'] as const) {
+    expect(paidMediaTabs({ paidMediaConfig: null, hiddenReports: ['meta'] }, a)).toEqual(today)
+  }
+  expect(paidMediaTabs({ paidMediaConfig: cfg({ internalOnly: true }), hiddenReports: ['meta'] }, 'portal')).toEqual(today)
 })
 
 test('colourpop_internal: built channels only, Snapchat not built in phase 1', () => {

@@ -1,6 +1,8 @@
-// Which Paid Media tabs a client sees (pilot spec 7.4, 7.5). A client with a paid_media_config gets the new tabs; a
-// client without one (Renaissance) keeps today's list. `internalOnly` keeps the new tabs away from the portal.
-import { PAID_MEDIA_SUBSECTIONS, visibleSubsections } from '@/lib/constants'
+// Which Paid Media tabs a client's sidebar shows (pilot spec 7.4, 7.5). A client with a paid_media_config gets the new
+// tabs; a client without one (Renaissance) keeps today's list, unfiltered, as both sidebars mapped it before (the page
+// renders a hidden tab as its Overview; only exportablePages leaves hidden tabs out). `internalOnly` keeps the new tabs
+// away from the portal.
+import { PAID_MEDIA_SUBSECTIONS } from '@/lib/constants'
 import type { PaidMediaChannel, PaidMediaConfig } from '@/lib/db/schema'
 
 export type PaidAudience = 'internal' | 'portal'
@@ -23,7 +25,7 @@ export function paidMediaTabs(
   audience: PaidAudience,
 ): { id: string | null; label: string }[] {
   const cfg = client.paidMediaConfig
-  if (!cfg || !usesPaidMediaV2(client, audience)) return visibleSubsections(PAID_MEDIA_SUBSECTIONS, client.hiddenReports)
+  if (!cfg || !usesPaidMediaV2(client, audience)) return PAID_MEDIA_SUBSECTIONS.map(({ id, label }) => ({ id, label }))
   const hidden = new Set(client.hiddenReports ?? [])
   return PAID_MEDIA_V2_TABS
     .filter((t) => t.channel === null || (cfg.channels.includes(t.channel) && !(t.id && hidden.has(t.id))))

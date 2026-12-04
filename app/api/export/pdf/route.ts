@@ -63,8 +63,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'not-found' }, { status: 404 })
   }
 
-  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4).
-  if (parsed.section === 'paid-media' && usesPaidMediaV2(client, 'internal')) {
+  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4). This route authorises with the portal's rule, so
+  // it asks the portal's question: a portal still on the old tabs (internalOnly) keeps their export.
+  if (parsed.section === 'paid-media' && usesPaidMediaV2(client, 'portal')) {
     log(parsed, 'not-exportable')
     return NextResponse.json({ error: 'not-exportable' }, { status: 404 })
   }

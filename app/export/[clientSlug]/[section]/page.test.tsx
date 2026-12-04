@@ -43,9 +43,16 @@ test('a client without Organic Social is a 404', async () => {
   await expect(open({ dateRange: 'last_30_days' })).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) })
 })
 
-test('a paid-media export for a client with a paid media config is a 404', async () => {
-  getClientBySlug.mockResolvedValue({ ...CLIENT, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: true } })
+test('a paid-media export where the portal shows the new tabs is a 404', async () => {
+  getClientBySlug.mockResolvedValue({ ...CLIENT, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: false } })
   await expect(open({ dateRange: 'last_30_days' }, 'paid-media')).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) })
+})
+
+test('a portal still on the old Paid Media tabs (internalOnly) renders the old tab for export', async () => {
+  getClientBySlug.mockResolvedValue({ ...CLIENT, enabledReports: ['paid-media'], paidMediaConfig: { channels: ['meta'], attributionSource: 'triple_whale', shopTotalsSource: 'triple_whale', internalOnly: true } })
+  const r = await open({ dateRange: 'last_30_days', subsection: 'meta' }, 'paid-media')
+  if ('redirect' in r) throw new Error('unexpected redirect')
+  expect(findElements(r.element, (e) => nameOf(e.type) === 'MetaAdsReport')).toHaveLength(1)
 })
 
 test('renders the report as the live page does, in export mode, with the ready reporter', async () => {

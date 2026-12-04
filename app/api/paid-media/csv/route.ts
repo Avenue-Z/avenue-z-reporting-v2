@@ -40,6 +40,8 @@ export async function GET(req: NextRequest) {
   const slug = q.get('client') ?? ''
   const client = SLUG.test(slug) ? await getClientBySlug(slug) : null
   if (!client || !usesPaidMediaV2(client, 'internal')) return text(404, 'Not found')
+  // A channel tab exists only for a channel the config lists (as the sidebar and the page show it).
+  if (channelParam && !client.paidMediaConfig?.channels.includes(channelParam)) return text(404, 'Not found')
 
   const dateRange = q.get('dateRange') || 'last_30_days'
   const compareRange = q.get('compareRange') || null

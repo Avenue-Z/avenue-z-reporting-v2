@@ -15,7 +15,9 @@ import DashboardSpa from '@/app/dashboard/[clientSlug]/reports/page'
 import DashboardDeep from '@/app/dashboard/[clientSlug]/reports/[reportSlug]/page'
 import PortalDeep from '@/app/portal/[clientSlug]/reports/[reportSlug]/page'
 import { auth } from '@/auth'
+import type { BulkExport } from '@/components/export-pdf-button'
 
+const bulkOf = (button: { props: Record<string, unknown> }) => button.props.bulk as BulkExport
 const nameOf = (t: unknown) => (typeof t === 'function' ? (t as { name: string }).name : typeof t === 'symbol' ? (t.description ?? '') : String(t))
 const config = (internalOnly: boolean) => ({ channels: ['meta', 'google-ads'], internalOnly })
 const base = { name: 'Client', slug: 'c', logoUrl: null, enabledReports: ['paid-media', 'meta-ads'], hiddenReports: [], reportSectionConfig: {} }
@@ -65,7 +67,28 @@ describe('dashboard, a client with paid_media_config', () => {
       const find = await render(DashboardSpa, { subsection })
       expect(find('ExecutiveSummaryReport')).toHaveLength(1)
       for (const v1 of ['PaidSearchReport', 'LinkedInAdsReport', 'MetaAdsReport', 'PaidMediaOverviewReport']) expect(find(v1)).toHaveLength(0)
-      expect(find('StickyReportHeader')[0].props.title).toBe('Overview')
+      expect(find('StickyReportHeader')[0].props.title).toBe('Executive Summary')
+    }
+  })
+
+  test('the Executive Summary is titled as its sidebar tab', async () => {
+    expect((await render(DashboardSpa, {}))('StickyReportHeader')[0].props.title).toBe('Executive Summary')
+  })
+
+  test('a channel the config does not list renders the Executive Summary, not its tab', async () => {
+    getClientBySlug.mockResolvedValue({ ...base, paidMediaConfig: { ...config(true), channels: ['meta'] } })
+    const find = await render(DashboardSpa, { subsection: 'google-ads' })
+    expect(find('ChannelTabReport')).toHaveLength(0)
+    expect(find('ExecutiveSummaryReport')).toHaveLength(1)
+    expect(find('StickyReportHeader')[0].props.title).toBe('Executive Summary')
+  })
+
+  test('no PDF export of the new pages: no server export and the page is not pre-selected', async () => {
+    for (const subsection of [undefined, 'meta']) {
+      const [button] = (await render(DashboardSpa, subsection ? { subsection } : {}))('ExportPdfButton')
+      expect(button.props.serverExport).toBeUndefined()
+      expect(bulkOf(button).currentKey).toBeNull()
+      expect(bulkOf(button).pages.some((p) => p.section === 'paid-media')).toBe(false)
     }
   })
 
@@ -125,6 +148,16 @@ describe('a client without paid_media_config (unchanged)', () => {
       expect(find('ChannelTabReport')).toHaveLength(0)
     })
 
+  test('titles and export as before: google-ads is not a tab name here', async () => {
+    for (const Route of [DashboardSpa, PortalSpa]) {
+      const find = await render(Route, { subsection: 'google-ads' })
+      expect(find('PaidMediaOverviewReport')).toHaveLength(1)
+      expect(find('StickyReportHeader')[0].props.title).toBe('Overview')
+      expect((await render(Route, { subsection: 'meta' }))('StickyReportHeader')[0].props.title).toBe('Meta Advertising')
+      expect((await render(Route, {}))('ExportPdfButton')[0].props.serverExport).toMatchObject({ section: 'paid-media' })
+    }
+  })
+
   test('the deep link renders as before, with no redirect', async () => {
     const r = await runRoute(DashboardDeep({ params: Promise.resolve({ clientSlug: 'c', reportSlug: 'meta-ads' }), searchParams: Promise.resolve({}) } as never))
     expect('redirect' in r).toBe(false)
@@ -140,6 +173,13 @@ describe('portal with internalOnly true (unchanged)', () => {
     expect(find('ExecutiveSummaryReport')).toHaveLength(0)
   })
 
+  test('the old tabs keep their PDF export in the portal (pilot 7.4)', async () => {
+    const [button] = (await render(PortalSpa, { subsection: 'meta' }))('ExportPdfButton')
+    expect(button.props.serverExport).toMatchObject({ section: 'paid-media', subsection: 'meta' })
+    expect(bulkOf(button).currentKey).toBe('paid-media:meta')
+    expect(bulkOf(button).pages.map((p) => p.key)).toContain('paid-media:meta')
+  })
+
   test('the portal deep link does not redirect', async () => {
     const r = await runRoute(PortalDeep({ params: Promise.resolve({ clientSlug: 'c', reportSlug: 'meta-ads' }), searchParams: Promise.resolve({}) } as never))
     expect('redirect' in r).toBe(false)
@@ -152,5 +192,11 @@ describe('portal with internalOnly false', () => {
   test('renders the v2 pages', async () => {
     expect((await render(PortalSpa, {}))('ExecutiveSummaryReport')).toHaveLength(1)
     expect((await render(PortalSpa, { subsection: 'google-ads' }))('ChannelTabReport')).toHaveLength(1)
+  })
+
+  test('no PDF export of the new pages in the portal either', async () => {
+    const [button] = (await render(PortalSpa, {}))('ExportPdfButton')
+    expect(button.props.serverExport).toBeUndefined()
+    expect(bulkOf(button).currentKey).toBeNull()
   })
 })

@@ -37,6 +37,11 @@ describe('access', () => {
     expect((await get(`${BASE}&table=channels`)).status).toBe(404)
     expect((await get(`client=Bad/Slug&table=channels`)).status).toBe(404)
   })
+  test('a channel the config does not list is 404 and nothing is read', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ slug: 'acme', paidMediaConfig: { internalOnly: true, channels: ['meta'] } } as never)
+    for (const table of ['breakdown', 'trend']) expect((await get(`${BASE}&table=${table}&channel=google-ads`)).status).toBe(404)
+    expect(getChannelTab).not.toHaveBeenCalled()
+  })
   test('an unknown table, level or channel is 400 and never echoed', async () => {
     for (const qs of ['table=<script>', 'table=breakdown&channel=meta&level=<b>', 'table=breakdown&channel=<i>']) {
       const r = await get(`${BASE}&${qs}`)

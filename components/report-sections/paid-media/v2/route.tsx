@@ -3,12 +3,14 @@
 import { ExecutiveSummaryReport } from './executive-summary'
 import { ChannelTabReport } from './channel-tab'
 import { parseGranularity, parseLevel, type Granularity } from '@/lib/paid-media/v2/ranges'
-import { usesPaidMediaV2, type PaidAudience } from '@/lib/paid-media/v2/tabs'
+import { PAID_MEDIA_V2_TABS, usesPaidMediaV2, type PaidAudience } from '@/lib/paid-media/v2/tabs'
 import type { Level } from '@/lib/bq/paid-media'
-import type { PaidMediaConfig } from '@/lib/db/schema'
+import type { PaidMediaChannel, PaidMediaConfig } from '@/lib/db/schema'
 
 export interface PaidRoute {
   v2: boolean
+  /** The config's channels (empty off the new pages): a channel tab renders only for a channel listed here. */
+  channels: readonly PaidMediaChannel[]
   grain: Granularity
   level: Level | 'market'
   campaignId?: string
@@ -23,6 +25,7 @@ export function paidRouteFor(
 ): PaidRoute {
   return {
     v2: usesPaidMediaV2(client, audience),
+    channels: client.paidMediaConfig?.channels ?? [],
     grain: parseGranularity(sp.grain),
     level: parseLevel(sp.level),
     ...(sp.campaign ? { campaignId: sp.campaign } : {}),
@@ -35,7 +38,18 @@ export function paidRouteKey(paid: PaidRoute | undefined): string {
   return paid?.v2 ? `:v2:${paid.grain}:${paid.level}:${paid.campaignId ?? ''}:${paid.adSetId ?? ''}` : ''
 }
 
-/** Rendered inside the page's existing ReportErrorBoundary and Suspense (SectionSkeleton). Meta and Google Ads are channel tabs; every other subsection, old v1 ids included, is the Executive Summary. */
+/** The channel tab a subsection opens: Meta or Google Ads, and only when the config lists it (as the sidebar shows it). Null is the Executive Summary. */
+export function paidV2Channel(paid: Pick<PaidRoute, 'channels'>, subsection: string | undefined): 'meta' | 'google-ads' | null {
+  return (subsection === 'meta' || subsection === 'google-ads') && paid.channels.includes(subsection) ? subsection : null
+}
+
+/** The page title on the new pages: the sidebar's own tab label, so the two always agree. */
+export function paidV2Title(paid: Pick<PaidRoute, 'channels'>, subsection: string | undefined): string {
+  const channel = paidV2Channel(paid, subsection)
+  return PAID_MEDIA_V2_TABS.find((t) => t.channel === channel)?.label ?? 'Executive Summary'
+}
+
+/** Rendered inside the page's existing ReportErrorBoundary and Suspense (SectionSkeleton). Meta and Google Ads are channel tabs when the config lists them; every other subsection, old v1 ids included, is the Executive Summary. */
 export function PaidMediaV2Section({ clientSlug, dateRange, compareRange, subsection, paid }: {
   clientSlug: string
   dateRange: string
@@ -43,8 +57,9 @@ export function PaidMediaV2Section({ clientSlug, dateRange, compareRange, subsec
   subsection?: string
   paid: PaidRoute
 }) {
-  if (subsection === 'meta' || subsection === 'google-ads') {
-    return <ChannelTabReport clientSlug={clientSlug} channel={subsection} dateRange={dateRange} compareRange={compareRange} grain={paid.grain} level={paid.level} campaignId={paid.campaignId} adSetId={paid.adSetId} />
+  const channel = paidV2Channel(paid, subsection)
+  if (channel) {
+    return <ChannelTabReport clientSlug={clientSlug} channel={channel} dateRange={dateRange} compareRange={compareRange} grain={paid.grain} level={paid.level} campaignId={paid.campaignId} adSetId={paid.adSetId} />
   }
   return <ExecutiveSummaryReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} grain={paid.grain} />
 }
