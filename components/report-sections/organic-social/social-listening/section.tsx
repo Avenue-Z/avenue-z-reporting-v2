@@ -136,7 +136,8 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
             {toggle}
           </div>
         )}
-        {exporting && <div className={s.section}><h2>Paid Ads Sentiment</h2></div>}
+        {/* Kept with the intro under it in the PDF (export-theme.css), so the heading never ends a page alone (staging, 2026-12-03). */}
+        {exporting && <div className={s.section} data-export-keep-with-next=""><h2>Paid Ads Sentiment</h2></div>}
         <PaidPage client={client as never} paid={setting.paid} clientSlug={clientSlug} range={servedRange} month={month} role={role} email={email}
           clientView={clientView} previewing={previewing} canEdit={!clientView && caps.canEdit} canApprove={!clientView && caps.canApprove} runs={paidRuns} entries={entries} clientMonths={clientMonths} />
       </div>
@@ -216,7 +217,8 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
           {toggle}
         </div>
       )}
-      {exporting && <div className={s.section}><h2>{shown === 'brand' ? 'Brand' : 'Industry'}: {topicName}</h2></div>}
+      {/* Kept with what follows it in the PDF, as the Paid heading is. */}
+      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}: {topicName}</h2></div>}
       {view.staffNotes.length > 0 && <div className={s.view}>{view.staffNotes.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
       {shown === 'brand' ? <BrandPage {...props} /> : <IndustryPage {...props} />}
     </div>
