@@ -321,15 +321,22 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
 const brandKey = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /**
- * The client is the ONE ranking whose name is the configured brand (normalized), the most visible if two normalize
- * alike. Never a substring match: the visibility-sorted page can hold a more visible brand whose name only contains
- * the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs and the synopsis the
- * wrong one (PR #624 review, round 4). No exact match leaves the client unidentified. The model and prompt requests
- * already filter on the exact name (`operator: 'is'`).
+ * The client is ONE ranking, never a substring match: the visibility-sorted page can hold a more visible brand whose
+ * name only contains the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs
+ * and the synopsis the wrong one (PR #624 review, round 4).
+ * 1. The row spelled exactly as configured, if there is one. The model and prompt requests filter on that exact
+ *    spelling (`operator: 'is'`), so the ranking names the same row they report (round 5: "Brand" 18% beside a
+ *    more visible "  BRAND " 60% must be "Brand").
+ * 2. Otherwise a case or spacing variant, only when exactly one row normalizes to the configured name.
+ * 3. Otherwise nobody: the client is unidentified rather than guessed.
  */
 function markClient<T extends { name: string; isYou?: boolean }>(sorted: T[], yourBrand: string): T[] {
-  const key = yourBrand ? brandKey(yourBrand) : ''
-  const at = key ? sorted.findIndex((b) => brandKey(b.name) === key) : -1
+  let at = yourBrand ? sorted.findIndex((b) => b.name === yourBrand) : -1
+  if (at === -1 && yourBrand) {
+    const key = brandKey(yourBrand)
+    const alike = sorted.flatMap((b, i) => (key !== '' && brandKey(b.name) === key ? [i] : []))
+    if (alike.length === 1) at = alike[0]
+  }
   return sorted.map((b, i) => ({ ...b, isYou: i === at }))
 }
 
@@ -680,7 +687,9 @@ export const getProfoundOverview = cached(
     //      hold the 2,000 worst-positioned brands, without the client.
     // v8 = the client is one exact match on the configured name (round 4 on #624).
     //      v7 entries can mark a similar, more visible name ("Brand Labs") as the client.
-    version: 'v8',
+    // v9 = the literal configured spelling wins over a variant that normalizes alike, and two such variants
+    //      without it leave the client unidentified (round 5). v8 entries can mark the variant.
+    version: 'v9',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

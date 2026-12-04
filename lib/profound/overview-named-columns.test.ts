@@ -142,10 +142,30 @@ describe('the client is one exact match on the configured name (PR #624 review, 
     expect(o.periodChange.visibilityMover).not.toBeNull()
   })
 
-  it('matching ignores case and surrounding spaces, and marks one row (the most visible) when two match', async () => {
-    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('brand', 0.10, 0.01, 4), brand('Rival', 0.40, 0.05, 2.1)])
+  it('the literal configured spelling wins over a more visible variant that normalizes alike (round 5)', async () => {
+    // Thomas: "Brand" 18% and "  BRAND " 60%. The model and prompt requests filter on `asset_name is Brand`, so the
+    // ranking must name the same row, or the KPI shows 60% beside a per-model 18%.
+    answer = capped([brand('  BRAND ', 0.60, 0.06, 1.5), brand('Brand', 0.18, 0.02, 3.5), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    const yours = o.brandRankings.filter((b) => b.isYou)
+    expect(yours.map((b) => b.name)).toEqual(['Brand'])
+    expect(yours[0].visibility).toBeCloseTo(18)
+    const modelBodies = vi.mocked(fetch).mock.calls
+      .map(([, init]) => JSON.parse((init as { body: string }).body) as Body & { filters?: { value: string }[] })
+      .filter((b) => b.dimensions.join() === 'model')
+    expect(modelBodies.map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+  })
+
+  it('without the literal spelling, a unique case or spacing variant is the client', async () => {
+    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('Rival', 0.40, 0.05, 2.1)])
     const o = await getProfoundOverview('c', RANGE)
     expect(o.brandRankings.filter((b) => b.isYou).map((b) => b.name)).toEqual(['  BRAND '])
+  })
+
+  it('without the literal spelling, two variants that normalize alike leave the client unidentified', async () => {
+    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('brand', 0.10, 0.01, 4), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou)).toEqual([])
   })
 })
 
