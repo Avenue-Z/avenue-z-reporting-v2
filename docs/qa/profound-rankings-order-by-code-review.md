@@ -106,7 +106,7 @@ Fixes are tracked separately. None are applied here.
 **Fix** (`27b245fa..19d9ddb4`: `c4dcdf6d`, `19d9ddb4`):
 - **Matching:** the client is ONE ranking, the one whose name equals the configured brand after normalizing:
   - normalization is NFC, trimmed, spaces collapsed, lower case;
-  - if two names normalize alike, the more visible one is the client;
+  - if two names normalize alike, the more visible one is the client. Round 5 (§8) confirmed this picks the wrong row when the variant is the more visible one, and `2ff20fc9` replaces it with the literal spelling first;
   - with no exact match the client stays unidentified, shown as "Brand not identified".
 - **What follows:** competitor averages and the period movers read `isYou`, so they follow. The model and prompt requests already filter on the exact name (`operator: 'is'`).
 - **NFC, not NFKC:** `c4dcdf6d` used NFKC. An automated security review pointed out that it folds compatibility characters that Profound's `is` filter does not. `19d9ddb4` narrows it to NFC. `c4dcdf6d` was never pushed, so nothing was cached under it.
@@ -122,4 +122,25 @@ Fixes are tracked separately. None are applied here.
 
 **Still open (file):**
 - The weekly and YTD trend lines still pick the client's series by substring (`isYou` in `getProfoundOverviewImpl`). Their requests are unchanged by this PR, and `dev` behaves the same.
-- Duplicate normalized names: only the most visible is the client, and the other still counts as a competitor. Not seen live.
+- Duplicate normalized names: only the most visible is the client, and the other still counts as a competitor. Not seen live. Superseded by §8: the literal spelling is now the client.
+
+---
+
+## §8 Round 5 (Thomas, 3 Dec 2026): the literal spelling first
+
+**Finding** (`lib/profound/client.ts:311`, ● correctness, CONFIRMED): the round 4 tie-break picked the more visible of two names that normalize alike. In Thomas's case:
+- `Brand` is at 18% and `  BRAND ` (a spacing and case variant) at 60%;
+- the tie-break makes `  BRAND ` the client, so the table, the KPI card and the synopsis show 60%;
+- the model and prompt requests filter on `asset_name is Brand`, so they describe the 18% row. The page mixes two brands' figures.
+
+**Fix** (`19d9ddb4..2ff20fc9`: `2ff20fc9`):
+- **Matching**, in order:
+  1. the row spelled exactly as configured, the same name the `is` filters send;
+  2. otherwise one case or spacing variant, if it is the only one;
+  3. otherwise nobody ("Brand not identified").
+- **Cache:** `v8` → `v9`, because `v8` entries can hold the variant as the client.
+
+**Verification, executed:**
+- Thomas's case is a test, and it checks that the model request sends `Brand`. Two controls sit beside it: a unique variant with no literal row is the client, and two variants with no literal row leave the client unidentified.
+- The two cases that change fail with `19d9ddb4`'s `client.ts` restored, and pass with the fix. The unique-variant control passes both ways.
+- `make check` in a real checkout at `2ff20fc9` passes. CI on #624 at `2ff20fc9` is green.
