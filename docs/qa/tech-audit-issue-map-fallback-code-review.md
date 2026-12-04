@@ -1,13 +1,15 @@
 # Issue-map fallback: Renaissance crawl rows (PR #661) — Code Review
 
 Reviewed: **PR #661** (`fix(technical-audit): add the Renaissance crawl's 47 unmapped issues to the fallback map`).
-Branch `fix/tech-audit-issue-map-fallback-sf-rows` into `dev`, head `9a58f1b8`. The scope is exactly the diff
-`80dbdcd4..9a58f1b8`, where `80dbdcd4` is the merge-base on `dev`. One commit, no merges:
+Branch `fix/tech-audit-issue-map-fallback-sf-rows` into `dev`, head `e6728db4`. The scope is exactly the diff
+`80dbdcd4..e6728db4`, where `80dbdcd4` is the merge-base on `dev`. Two commits, no merges:
 
 - `9a58f1b8` fix(technical-audit): add the Renaissance crawl's 47 unmapped issues to the fallback map
   (`lib/technical-audit/issue-map-fallback.ts`, `issue-map.test.ts`)
+- `e6728db4` chore(gitleaks): suppress issue-map key false positives in the Renaissance fallback rows
+  (`.gitleaksignore`)
 
-2 files, +107 / −0, no unrelated code.
+3 files, +113 / −0, no unrelated code.
 
 This document is the review record: the comprehension gate in `CLAUDE.md` §"Branch Flow & Promotion Pipeline",
 Stage 1. **No code is changed here.**
@@ -62,6 +64,10 @@ draft, and its issue list hasn't been reviewed yet.
   On `80dbdcd4` these give 13 failures. On `9a58f1b8`, all 263 tests in `lib/technical-audit/` pass.
 - **Real data:** names come from Renaissance's `issues_overview_report.csv` from 2026-12-03. On the staging tab
   the Sheet holds the same rows: 86 issues, no "Needs mapping", and the merges show the combined sources.
+- **Secret scan:** gitleaks' `generic-api-key` rule fired on four issue-map keys (`duplicate-h1`,
+  `h1-non-sequential`, `duplicate-h2`, `h2-non-sequential` at `issue-map-fallback.ts:216,218,221,223`). These are
+  the same false positive already suppressed for this file on #534 and #634. `e6728db4` suppresses those exact
+  fingerprints (commit, file, rule, line) and nothing broader.
 - **Static:** each line anchor was confirmed on `9a58f1b8`. `tsc --noEmit` is clean, and eslint is clean on the
   changed files.
 
