@@ -66,4 +66,9 @@ describe('linkedinQuery backend', () => {
     await linkedinQuery('renaissance', ['creativeDscName', 'spend'], RANGE, { maxRows: 200 })
     expect(readLinkedInMarts).toHaveBeenCalledWith('503368877', ['creativeDscName', 'spend'], '2026-09-01', '2026-09-30', 200)
   })
+  test.each([[{ filters: 'campaignName==X' }], [{ settings: { foo: 1 } }]])('a query with Supermetrics %j goes live: the marts would ignore it', async (opts) => {
+    vi.mocked(parseSmRows).mockReturnValue([{ spend: 'LIVE' }])
+    expect(await linkedinQuery('renaissance', ['spend'], RANGE, opts)).toEqual([{ spend: 'LIVE' }])
+    expect(readLinkedInMarts).not.toHaveBeenCalled()
+  })
 })

@@ -16,7 +16,8 @@ import { getPaidMediaTrend } from '@/lib/paid-media/trend'
 import { getMetaKpis } from '@/lib/meta/kpis'
 import { getCreativeTree as getMetaCreativeTree } from '@/lib/meta/creative'
 import { getMetaGeoData } from '@/lib/meta/geo'
-import { AW_HISTORY_FROM } from '@/lib/bq/googleads'
+import { AW_HISTORY_FROM, awHistoryFrom } from '@/lib/bq/googleads'
+import { getClientBySlug } from '@/lib/db/queries'
 
 const SOURCES = ['googleads', 'linkedin', 'meta'] as const
 type Source = (typeof SOURCES)[number]
@@ -25,12 +26,12 @@ const only = process.argv[3] as Source | undefined
 if (!slug || (only && !SOURCES.includes(only))) throw new Error(`usage: bq-shadow-compare.ts <client-slug> [${SOURCES.join('|')}]`)
 process.env.BQ_CLIENTS = slug
 
-// Ranges > 31 days exercise the ISO-week (Yearweekiso) path. None may start before AW_HISTORY_FROM
-// (2026-04-01). Since C3 a Google Ads read before it throws instead of falling back to live, so a
-// range starting on the floor is compared without its prior period (Q1), which BigQuery cannot serve.
-const RANGES = process.env.SHADOW_RANGES
-  ? process.env.SHADOW_RANGES.split(';').map((r) => r.trim()).filter(Boolean)
-  : ['last_7_days', 'last_30_days', 'last_90_days', 'last_month', '2026-04-01,2026-06-30']
+// Ranges > 31 days exercise the ISO-week (Yearweekiso) path. None may start before the client's Google Ads
+// history floor (awHistoryFrom: 2026-04-01 by default, Renaissance 2026-02-27). Since C3 a Google Ads read
+// before it throws instead of falling back to live, so a range starting on the floor is compared without its
+// prior period, which BigQuery cannot serve. An account whose floor is earlier than the default also gets
+// its own early days compared, which no other default range reaches (#465 review).
+const DEFAULT_RANGES = ['last_7_days', 'last_30_days', 'last_90_days', 'last_month', '2026-04-01,2026-06-30']
 
 type Diff = { path: string; live: unknown; bq: unknown; kind: 'MISMATCH' | 'TIE' | 'ORDER' }
 
@@ -86,7 +87,7 @@ async function both<T>(flags: string[], fn: () => Promise<T>): Promise<{ live: T
   const live = await fn()
   const fellBack: string[] = []
   const warn = console.warn
-  // A refusal for a range before AW_HISTORY_FROM is the designed behaviour (e.g. a compare period
+  // A refusal for a range before the history floor is the designed behaviour (e.g. a compare period
   // reaching into Q1), not a failed BigQuery read, so it does not make the check NOT RUN.
   console.warn = (msg?: unknown) => {
     if (typeof msg !== 'string' || !msg.includes('"bq_fallback"')) return warn(msg)
@@ -109,10 +110,15 @@ async function main() {
   const { googleads: AW, linkedin: LI, meta: META } = FLAGS
   // The trend blends every channel: with one source asked for, only that source switches to BigQuery.
   const TREND = only ? FLAGS[only] : [...AW, ...LI, ...META]
+  const awAccount = (await getClientBySlug(slug))?.paidSearchConfig?.googleAdsAccountId
+  const awFloor = awAccount ? awHistoryFrom(awAccount) : AW_HISTORY_FROM
+  const RANGES = process.env.SHADOW_RANGES
+    ? process.env.SHADOW_RANGES.split(';').map((r) => r.trim()).filter(Boolean)
+    : awFloor < AW_HISTORY_FROM ? [...DEFAULT_RANGES, `${awFloor},2026-04-30`] : DEFAULT_RANGES
   let compared = 0, mismatches = 0, ties = 0, orders = 0, notRun = 0
   for (const r of RANGES) {
     const checks: Array<[string, Source | 'all', string[], () => Promise<unknown>]> = [
-      ['paid-search.kpis', 'googleads', AW, () => getPaidSearchKpis(slug, r, r.startsWith(AW_HISTORY_FROM) ? null : 'previous_period')],
+      ['paid-search.kpis', 'googleads', AW, () => getPaidSearchKpis(slug, r, r.startsWith(awFloor) ? null : 'previous_period')],
       ['paid-search.hero', 'googleads', AW, () => getHeroSeries(slug, r)],
       ['paid-search.campaigns', 'googleads', AW, () => getCampaignRows(slug, r)],
       ['paid-search.leads', 'googleads', AW, () => getLeadBreakdown(slug, r)],

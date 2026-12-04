@@ -59,7 +59,7 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
   test('This Month is served from BigQuery through yesterday, with the notice, on the bare account id', async () => {
     marts('2026-11-16')
     const { getByRole, getAllByTestId } = await page('this_month')
-    expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 16, 2026.')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 16, 2026, the latest day available.')
     expect(getAllByTestId('part')).toHaveLength(3)
     expect(new Set(readRanges())).toEqual(new Set(['2026-11-01,2026-11-16', '2026-10-16,2026-10-31']))
     expect(reads().length).toBeGreaterThan(0)
@@ -98,7 +98,7 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
     marts('2026-11-16', new Error('Job timed out'))
     const { getAllByRole } = await page('this_month')
     expect(getAllByRole('note').map((n) => n.textContent)).toEqual([
-      'Data delayed — showing through Nov 16, 2026.',
+      'Showing data through Nov 16, 2026, the latest day available.',
       UNAVAILABLE,
     ])
     expect(smQuery).not.toHaveBeenCalled()
@@ -108,7 +108,7 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
     vi.setSystemTime(new Date('2026-11-16T12:00:00Z')) // a Monday
     marts('2026-11-15')
     const { getByRole, queryAllByTestId } = await page('this_week')
-    expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 15, 2026, so this range has no data yet.')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 15, 2026, the latest day available, so this range has no data yet.')
     expect(queryAllByTestId('part')).toHaveLength(0)
     expect(reads()).toHaveLength(0)
     expect(smQuery).not.toHaveBeenCalled()

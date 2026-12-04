@@ -51,7 +51,13 @@ describe('readMetaMarts refusals', () => {
   test('a range ending after the newest mart day is stale, and nothing else is read', async () => {
     marts({ fresh: '2026-10-30' })
     await expect(readMetaMarts(ACCOUNT, KPI, '2026-10-01', '2026-10-31')).rejects.toMatchObject({ reason: 'stale' })
-    expect(sqls()).toHaveLength(1)
+    expect(sqls().every((q) => q.includes('max(event_date)'))).toBe(true)
+  })
+  test("freshness is the account's own, by its id without act_ (the marts store it bare)", async () => {
+    marts({ sums: [] })
+    await readMetaMarts(ACCOUNT, ['cost'], '2026-10-01', '2026-10-31')
+    const own = vi.mocked(bqRows).mock.calls.find(([q]) => q.includes('max(event_date)') && q.includes('@account'))
+    expect(own?.[1]).toEqual({ account: '1480350426850960' })
   })
   test('the geo read checks the geo mart is fresh', async () => {
     marts({ sums: [] })
