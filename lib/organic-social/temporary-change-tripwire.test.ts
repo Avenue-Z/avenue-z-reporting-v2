@@ -42,7 +42,7 @@ test('TEMPORARY CHANGE: revert A Place for Mom opensOnDay 8 (fails on purpose fr
 
 // What the exception changes, proved with the app's own code, day by day from Dec 1 to Jan 20: APFM's real reportingMonths
 // (firstMonth 2026-08, clientMonths 2, every other key default) with opensOnDay 8 until the revert on Dec 14, against the
-// same row never changed. Paul's review: this is the whole blast radius.
+// same row never changed. This is the whole blast radius.
 describe('the exception changes November\'s opening for Dec 8 to Dec 13 and nothing else', () => {
   const BASE = { firstMonth: '2026-08', clientMonths: 2 }
   const EXCEPTION = { ...BASE, opensOnDay: 8, temporaryChange: 'TEMPORARY 2026-12 note' }
