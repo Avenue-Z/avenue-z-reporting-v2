@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
+import { paidV2DeepLink } from '@/components/report-sections/paid-media/v2/route'
 import { REPORT_NAMES, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
 import type { DashChannel } from '@/lib/organic-social/metrics'
 import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
@@ -126,6 +127,17 @@ export default async function PortalReportPage({
 
   const session = await auth()
   const submittedBy = session?.user?.email ?? undefined
+
+  // A client on the new Paid Media pages never sees the old paid components here: this route has no way to carry a
+  // subsection, so it hands over to the SPA route with the same ranges.
+  const paidTarget = paidV2DeepLink(client, 'portal', reportSlug)
+  if (paidTarget) {
+    const sp = new URLSearchParams({ section: 'paid-media' })
+    if (paidTarget.subsection) sp.set('subsection', paidTarget.subsection)
+    if (dateRangeParam)    sp.set('dateRange', dateRangeParam)
+    if (compareRangeParam) sp.set('compareRange', compareRangeParam)
+    redirect(`/portal/${clientSlug}/reports?${sp.toString()}`)
+  }
 
   const organicEntry = resolveOrganicSubsection(client, null)
   const organicChannel = organicEntry.channel

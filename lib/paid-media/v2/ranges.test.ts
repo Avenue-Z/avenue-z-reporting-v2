@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignToFresh, isEmptySpan, bucketStart, comparisonRanges, parseGranularity } from './ranges'
+import { alignToFresh, isEmptySpan, bucketStart, comparisonRanges, parseGranularity, parseLevel } from './ranges'
 
 const NOV = 'custom:2026-11-01,2026-11-30'
 
@@ -18,6 +18,16 @@ describe('comparisonRanges', () => {
     const r = comparisonRanges(NOV, 'custom:2026-09-01,2026-09-30')
     expect(r.previous).toEqual({ start: '2026-09-01', end: '2026-09-30' })
     expect(r.previousYear).toEqual({ start: '2025-11-01', end: '2025-11-30' })
+  })
+})
+
+describe('level', () => {
+  it('falls back to campaign for anything unknown', () => {
+    expect(parseLevel(undefined)).toBe('campaign')
+    expect(parseLevel('bogus')).toBe('campaign')
+    expect(parseLevel('ad_set')).toBe('ad_set')
+    expect(parseLevel('ad')).toBe('ad')
+    expect(parseLevel('market')).toBe('market')
   })
 })
 

@@ -3,6 +3,7 @@
 // the shared deriveCompareRange; nothing is re-implemented here.
 import { deriveCompareRange } from '@/lib/ga4/client'
 import { resolveDateRange } from '@/lib/date-range'
+import type { Level } from '@/lib/bq/paid-media'
 
 /** ISO dates, inclusive. A span with end before start is EMPTY (see isEmptySpan). */
 export interface Span { start: string; end: string }
@@ -45,6 +46,11 @@ export function comparisonRanges(dateRange: string, compareRange: string | null)
 
 export function parseGranularity(v: string | undefined): Granularity {
   return v === 'week' || v === 'month' ? v : 'day'
+}
+
+/** The breakdown level from `?level=`; anything unknown is campaign. */
+export function parseLevel(v: string | undefined): Level | 'market' {
+  return v === 'ad_set' || v === 'ad' || v === 'market' ? v : 'campaign'
 }
 
 /** First day of the bucket holding `isoDate`; weeks start Monday. */
