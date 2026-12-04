@@ -133,7 +133,13 @@ The reports are still sent alongside the rankings with the configured spelling. 
 ## §2 Verification method
 
 - **Anchors.** Findings 2 to 6, 11 and 12 are anchored at `a7cd07ca`; findings 1, 7 to 10 and 13 at `09d053bf`. Each `file:line` was opened at the stated line.
-- **Round 1, proven on the old code first.** With the client renamed back to "You" or "Zed", the #583 tie tests fail at `a7cd07ca` ("↑ 1 place" for a steady tie; "#2 of 2" for a tie that reads "#1 of 2" as "Acme"). At `09d053bf` they pass unchanged from dev.
+- **Round 1, run on the old code first.** Dev's three #583 tie tests, run against a detached checkout of `a7cd07ca`, all fail. At `09d053bf` they pass unchanged from dev.
+
+  | Test | Expected | At `a7cd07ca` |
+  |---|---|---|
+  | Tied for 2nd | #2 of 3 | #3 of 3 |
+  | Floating-point prior tie | no move | ↑ 1 place |
+  | Tied at 30 with "Other" | #1 of 2 | #2 of 2 |
 - **Tests that fail on `dev` and pass on the branch:**
   - `overview-client-match.test.ts`, three cases: Thomas's "<client> Benefits" case; the exact name beside a longer one; one variant vs two.
   - `overview-named-columns.test.ts`, the `brand`/`Brand` case: dev sends `['brand']` for both reports and gets empty tables.
