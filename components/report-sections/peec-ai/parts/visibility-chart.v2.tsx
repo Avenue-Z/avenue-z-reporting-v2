@@ -13,7 +13,7 @@ export const visibilityChartV2: PartImpl<PeecCtx> = {
   defaultLabel: 'Visibility trend',
   render: (ctx) => (
     <ReportErrorBoundary sectionName="the visibility trend">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
+      <Suspense fallback={<div data-export-pending="" className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
         <VisibilityV2Section
           ctx={{
             provider: ctx.provider,
