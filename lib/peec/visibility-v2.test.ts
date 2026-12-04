@@ -12,7 +12,7 @@ vi.mock('./client', async (orig) => ({
   fetchAllRows: vi.fn(),
 }))
 
-import { buildPeecBrandRows, buildPeecPriorOnly, getPeecVisibilityV2 } from './visibility-v2'
+import { buildPeecBrandRows, buildPeecPriorOnly, getPeecVisibilityV2, PeecDeadlineError, PEEC_V2_DEADLINE_MS } from './visibility-v2'
 import { peecPost, peecGet, fetchAllRows, type ApiBrandRow } from './client'
 import { getPeecRoster } from './roster'
 import { parseDateRange } from '@/lib/ga4/client'
@@ -102,7 +102,7 @@ describe('getPeecVisibilityV2', () => {
       ? { data: [domain('renaissance.com'), domain('guardian.com')] } : { data: current }) as never)
     const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
     expect(chatCalls()).toHaveLength(0)
-    expect(fetchAll).toHaveBeenCalledWith(expect.objectContaining({ dimensions: ['date'] }), 'or_test', 20_000)
+    expect(fetchAll).toHaveBeenCalledWith(expect.objectContaining({ dimensions: ['date'] }), 'or_test', 20_000, undefined, expect.any(AbortSignal))
     expect(res.usedAsSourceBasis).toBe('answers')
     expect(res.roster).toEqual(['Renaissance', 'Guardian'])
     expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBeCloseTo(10)
@@ -291,6 +291,51 @@ describe('getPeecVisibilityV2', () => {
 
 // Test-gap hunt (slice 2): the windows each request is sent with, and that each answer lands in the right column. The mocks
 // above answer every window alike, so a swapped window or an ignored comparison mode passed them.
+// #652 (Thomas, review of #642): the v2 pull had no timeout, so one Peec call that never answered held the rank tile
+// and section 02 open. The whole pull now has one deadline; every request gets its signal, the roster is raced against it.
+describe('getPeecVisibilityV2 deadline (#652)', () => {
+  const post = vi.mocked(peecPost)
+  const fetchAll = vi.mocked(fetchAllRows)
+  const hang = (...args: unknown[]) => {
+    const signal = args.find((a): a is AbortSignal => a instanceof AbortSignal)!
+    return new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    post.mockReset(); fetchAll.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue([{ id: 'r', name: 'Renaissance', isOwn: true, domains: ['renaissance.com'] }])
+    post.mockImplementation(async (path) => ({ data: path === '/reports/domains' ? [] : current }) as never)
+    fetchAll.mockResolvedValue([])
+  })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  const settle = async (p: Promise<unknown>) => {
+    const outcome = p.then(() => 'resolved', (e: unknown) => e)
+    await vi.advanceTimersByTimeAsync(PEEC_V2_DEADLINE_MS)
+    return outcome
+  }
+
+  it.each([
+    ['a brands report', () => post.mockImplementation(async (path, ...rest) => (path === '/reports/brands' ? hang(...rest) : { data: [] }) as never)],
+    ['a year-to-date page', () => fetchAll.mockImplementation(hang as never)],
+    ['a domains page', () => post.mockImplementation(async (path, ...rest) => (path === '/reports/domains' ? hang(...rest) : { data: current }) as never)],
+    ['the roster', () => vi.mocked(getPeecRoster).mockImplementation(() => new Promise(() => {}))],
+  ])('%s that never answers is abandoned at the deadline, and logged', async (_what, stall) => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    stall()
+    const outcome = await settle(getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period'))
+    expect(outcome).toBeInstanceOf(PeecDeadlineError)
+    expect((outcome as Error).message).toBe('[peec] visibility v2 for renaissance passed its 60s deadline')
+    expect(err).toHaveBeenCalledWith(`[peec] visibility v2 deadline passed slug=renaissance range=last_30_days after=${PEEC_V2_DEADLINE_MS}ms`)
+  })
+
+  it('a pull that answers in time resolves and leaves no timer behind', async () => {
+    const outcome = await settle(getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period'))
+    expect(outcome).toBe('resolved')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
 describe('getPeecVisibilityV2 windows', () => {
   const RANGE = 'custom:2026-10-25,2026-11-23'
   const post = vi.mocked(peecPost)
@@ -338,7 +383,7 @@ describe('getPeecVisibilityV2 windows', () => {
       '/reports/domains chat_id 2025-10-25..2025-11-23',
       '/reports/domains chat_id 2026-10-25..2026-11-23',
     ])
-    expect(fetchAll).toHaveBeenCalledWith({ start_date: '2026-01-01', end_date: '2026-11-30', dimensions: ['date'] }, 'or_test', 20_000)
+    expect(fetchAll).toHaveBeenCalledWith({ start_date: '2026-01-01', end_date: '2026-11-30', dimensions: ['date'] }, 'or_test', 20_000, undefined, expect.any(AbortSignal))
     // The domains report asks for its 10,000-row ceiling; the per-answer pull is filtered to the multi-row brand's domains.
     for (const [path, body] of post.mock.calls) {
       if (path !== '/reports/domains') continue

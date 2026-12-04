@@ -19,6 +19,8 @@ export default defineConfig({
       'lib/linkedin/base.bq.test.ts',
       'lib/profound/**/*.test.{ts,tsx}',
       'lib/aeo/v2/**/*.test.{ts,tsx}',
+      'lib/aeo/client-match.test.ts',
+      'lib/peec/overview-client-match.test.ts',
       'lib/peec/visibility-v2.test.ts',
       'lib/peec/models-v2.test.ts',
       'lib/peec/topics-prompts-v2.test.ts',

@@ -171,7 +171,8 @@ async function getProfoundTopicsPromptsV2Impl(clientSlug: string, dateRange: str
 
 export const getProfoundTopicsPromptsV2 = cached('profound', 'getTopicsPromptsV2', getProfoundTopicsPromptsV2Impl, {
   // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
-  version: 'v4',
+  // v5: the client by the shared exact-first rule (#653).
+  version: 'v5',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
