@@ -540,8 +540,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     : [llmResConfigured, promptsResConfigured]
 
   // --- Weekly visibility ---
-  const isYou = (asset: string) =>
-    yourBrand ? asset.toLowerCase().includes(yourBrand.toLowerCase()) : false
+  // The client's trend line by the rule every tile uses (matchClientName, #656 review), resolved once over the trend rows'
+  // own asset names: never a substring, so a tracked "<client> Labs" is a competitor here too.
+  const youTrend = matchClientName([...weeklyRes, ...weeklyYTDRes].map((r) => r.dims.asset_name ?? ''), yourBrand)
+  const isYou = (asset: string) => youTrend !== null && asset === youTrend
   // FB-022: weeklyVisibility stays picker-range bound (demand-overview consumer).
   // dailyVisibility/competitorDailyVisibility are ALWAYS YTD for the trend chart.
   const weeklyVisibility           = groupByWeekFromRows(weeklyRes,    isYou)
@@ -690,7 +692,8 @@ export const getProfoundOverview = cached(
     //      without it leave the client unidentified (round 5). v8 entries can mark the variant.
     // v10 = the model and prompt reports filter on the matched ranking's own spelling (#654), and the client rule is
     //       shared with Peec (#653). v9 entries for a case or spacing variant hold reports filtered on the configured spelling.
-    version: 'v10',
+    // v11: the trend lines pick the client by matchClientName, not a substring (#656 review).
+    version: 'v11',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

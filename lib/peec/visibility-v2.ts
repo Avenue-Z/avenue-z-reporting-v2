@@ -4,7 +4,7 @@
 import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
-import { byVisibility } from '@/lib/aeo/v2/rank'
+import { rankBrands } from '@/lib/aeo/v2/rank'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import {
@@ -39,7 +39,7 @@ export function buildPeecBrandRows(
 ): BrandRowV2[] {
   const currentAgg = aggregateBrandRows(current)
   const priorAgg = aggregateBrandRows(prior)
-  return Array.from(currentAgg.entries())
+  const rows = Array.from(currentAgg.entries())
     .map(([id, agg]) => {
       const curr = aggToMetrics(agg)
       const p = priorAgg.get(id)
@@ -56,9 +56,8 @@ export function buildPeecBrandRows(
         usedAsSourcePrior: p ? (usedPrior.get(agg.name) ?? null) : null,
       }
     })
-    // Ties go to the name (#651), so the rank tile, which ranks both periods by the same rule, matches this table.
-    .sort(byVisibility)
-    .map((b, i) => ({ ...b, rank: i + 1 }))
+  // One rank rule with the rank tile (#651): tied brands share a rank (#656 review), listed by name.
+  return rankBrands(rows)
 }
 
 /** Brands with a comparison-window row and no selected-window row: their prior visibility, for the rank KPI's prior rank. */
@@ -153,7 +152,9 @@ export class PeecDeadlineError extends Error {
  * The whole v2 pull (brands, year-to-date pages, domains and chats pages, roster) must finish within this, or it is
  * abandoned: one slow Peec call degrades the rank tile and section 02 instead of holding them open (#652). Cold pulls
  * measured read-only on 4 Dec 2026 (year to date near its largest) took 15 to 35 s, so 60 s leaves room without letting
- * a stuck request run for the platform's whole time limit.
+ * a stuck request run for the platform's whole time limit. It is not lowered to the PDF export's 40 s ready budget (#656
+ * review): this pull is shared with section 02 on the live page, a rejected pull is not cached, and a cold 35 s pull cut
+ * at 30 s would fail every view. The rank tile stops waiting sooner on its own (RANK_TILE_WAIT_MS, peec-ai/index.tsx).
  */
 export const PEEC_V2_DEADLINE_MS = 60_000
 
@@ -233,7 +234,8 @@ async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compa
 export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisibilityV2Impl, {
   // v4: priorOnly (brands with a comparison row and none this window), for the rank KPI's prior rank (PR #642 round 5).
   // v5: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
-  version: 'v5',
+  // v6: tied brands share a rank (#656 review).
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

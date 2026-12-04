@@ -2,7 +2,7 @@ import type { KpiId } from '@/lib/report-sections/aeo-kpis'
 import { summarizeAiKpis } from '@/lib/ga4/ai-kpis'
 import type { BrandRanking } from '@/lib/peec/client'
 import type { VisibilityV2 } from '@/lib/aeo/v2/types'
-import { byVisibility } from '@/lib/aeo/v2/rank'
+import { competitionRank } from '@/lib/aeo/v2/rank'
 import type { PeecCtx } from '../ctx'
 import type { DeltaUnit } from './delta'
 import { pctChange } from './delta'
@@ -38,9 +38,10 @@ type Body = { value: string; delta: number | null; footer: string; noData?: bool
  * The rank tile, from the tracked-brand results section 02 shows (PR #642 review, round 5), not the overview's rankings,
  * which on Profound include brands that were only mentioned.
  *
- * Its value is the client's row number in section 02's table (`rank`), so the two always agree (#651): one order,
- * byVisibility, with ties going to the name. The prior rank is the client's position when the same order is applied to
- * the prior visibilities of every tracked brand that has one, including a brand with no row this window (`priorOnly` on
+ * Its value is the client's rank in section 02's table (`rank`), so the two always agree (#651). Both use competition
+ * ranking (competitionRank): tied brands share a rank, so neither a name nor a provider's row order decides one, and a
+ * steady tie is no move (#656 review). The prior rank is the same rule applied to the prior visibilities of every tracked
+ * brand that has one, including a brand with no row this window (`priorOnly` on
  * Peec; on Profound every tracked asset is a row, at 0 when absent). A brand with no prior row is not counted, so a new
  * entrant above the client reads as the one-place drop it is (round 4). No prior for the client: no change. Null when
  * the client has no row in the results.
@@ -51,10 +52,10 @@ export function trackedRank(v: VisibilityV2): Body | null {
   let delta: number | null = null
   if (you.visibilityPrior !== null) {
     const prior = [
-      ...v.brands.flatMap((b) => (b.visibilityPrior === null ? [] : [{ name: b.name, visibility: b.visibilityPrior }])),
-      ...(v.priorOnly ?? []).map((b) => ({ name: b.name, visibility: b.visibilityPrior })),
-    ].sort(byVisibility)
-    delta = prior.findIndex((b) => b.name === you.name) + 1 - you.rank
+      ...v.brands.flatMap((b) => (b.visibilityPrior === null ? [] : [b.visibilityPrior])),
+      ...(v.priorOnly ?? []).map((b) => b.visibilityPrior),
+    ]
+    delta = competitionRank(you.visibilityPrior, prior) - you.rank
   }
   return { value: `#${you.rank} of ${v.brands.length}`, delta, footer: 'Ranked by AI visibility among tracked brands' }
 }

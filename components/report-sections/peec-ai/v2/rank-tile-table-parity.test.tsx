@@ -15,8 +15,9 @@ import { trackedRank } from './kpi-values'
 
 /**
  * #651 (Thomas, review of #642): the rank tile counted tied brands as level while section 02's table numbers rows by
- * position, so on one page the table could show the client 3rd and the tile "#2 of 3". Both now use one order
- * (byVisibility: ties go to the name). Built with the real row builders and checked against the rendered table.
+ * position, so on one page the table could show the client 3rd and the tile "#2 of 3". Both now use competition ranking:
+ * tied brands share a rank, so neither the client's name nor the provider's row order decides it (#656 review). Built with
+ * the real row builders and checked against the rendered table.
  */
 const tableRank = (rows: BrandRowV2[]): string => {
   const { container } = render(
@@ -40,15 +41,15 @@ const peecRow = (id: string, name: string, count: number): ApiBrandRow => ({
 
 describe('the rank tile and section 02 show the client at one rank (#651)', () => {
   // Thomas's case: iPullRank 30%, NoSite 0% and the client 0%, steady in both periods.
-  for (const client of ['Avenue Z', 'Zeta']) {
+  for (const client of ['Avenue Z', 'Zeta', 'aardvark']) {
     it(`Profound, tracked assets iPullRank 30%, NoSite 0%, client "${client}" 0%`, () => {
       const names = [client, 'iPullRank', 'NoSite']
       const rows = [vis('iPullRank', 0.3), vis(client, 0), vis('NoSite', 0)]
       const brands = buildProfoundBrandRows(assets(names), rows, rows, [], [], client)
       const tile = trackedRank(tracked(brands))!
       expect(tile.value).toBe(`${tableRank(brands)} of 3`)
-      // The tie goes to the name: "Avenue Z" before "NoSite", "Zeta" after it.
-      expect(tile.value).toBe(client === 'Zeta' ? '#3 of 3' : '#2 of 3')
+      // Tied with NoSite at 0: both are 2nd, whatever the client is called.
+      expect(tile.value).toBe('#2 of 3')
       expect(tile.delta).toBe(0)
     })
 
@@ -57,7 +58,7 @@ describe('the rank tile and section 02 show the client at one rank (#651)', () =
       const brands = buildPeecBrandRows(rows, rows, new Map(), new Map(), client)
       const tile = trackedRank(tracked(brands))!
       expect(tile.value).toBe(`${tableRank(brands)} of 3`)
-      expect(tile.value).toBe(client === 'Zeta' ? '#3 of 3' : '#2 of 3')
+      expect(tile.value).toBe('#2 of 3')
       expect(tile.delta).toBe(0)
     })
   }
@@ -66,6 +67,12 @@ describe('the rank tile and section 02 show the client at one rank (#651)', () =
     const forward = [peecRow('i', 'iPullRank', 3), peecRow('n', 'NoSite', 0), peecRow('c', 'Zeta', 0)]
     const ranks = [forward, [...forward].reverse()].map((rows) =>
       trackedRank(tracked(buildPeecBrandRows(rows, rows, new Map(), new Map(), 'Zeta')))!.value)
-    expect(ranks).toEqual(['#3 of 3', '#3 of 3'])
+    expect(ranks).toEqual(['#2 of 3', '#2 of 3'])
+  })
+
+  it('tied brands share a number in the table: 1, 2, 2, 4', () => {
+    const rows = [peecRow('a', 'Alpha', 5), peecRow('n', 'NoSite', 1), peecRow('c', 'Zeta', 1), peecRow('b', 'Beta', 0)]
+    const brands = buildPeecBrandRows(rows, rows, new Map(), new Map(), 'Zeta')
+    expect(brands.map((b) => [b.name, b.rank])).toEqual([['Alpha', 1], ['NoSite', 2], ['Zeta', 2], ['Beta', 4]])
   })
 })

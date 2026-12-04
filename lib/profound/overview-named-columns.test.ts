@@ -213,6 +213,23 @@ describe('the model and prompt reports filter on the matched ranking\'s spelling
   })
 })
 
+// #656 review: the weekly and YTD trend lines picked the client by substring, so a tracked "Brand Labs" was drawn as the
+// client. They now use the tiles' rule.
+describe('the trend lines pick the client by the tiles\' rule (#656 review)', () => {
+  it('a tracked "Brand Labs" is a competitor on the trend lines, not the client', async () => {
+    answer = (path, b) => {
+      const rows = fixture(path, b)
+      const trend = b.dimensions.join() === 'date,asset_name'
+      return profoundAnswer(b, trend ? [...rows, day('Brand Labs', '2026-11-02', 0.9)] : rows)
+    }
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.dailyVisibility[0].visibility).toBeCloseTo(20)
+    expect(o.weeklyVisibility[0].visibility).toBeCloseTo(20)
+    // Brand Labs joins Rival among the competitors: (50 + 90) / 2.
+    expect(o.competitorDailyVisibility[0].visibility).toBeCloseTo(70)
+  })
+})
+
 describe('a brand with no row in the prior window (PR #624 review, round 3)', () => {
   // Each window is its own top 2,000 by visibility, so a brand in today's page can sit below the cap in the prior
   // window. Its changes are then unknown, not 0: hasPrior is false, and every consumer shows a dash.

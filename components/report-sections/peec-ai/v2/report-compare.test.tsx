@@ -34,6 +34,8 @@ vi.mock('@/lib/ga4/client', async (importOriginal) => {
 })
 
 type Report = typeof import('../index').PeecAIReport
+/** The rank tile's wait limit, read from the report module in beforeAll. */
+let RANK_TILE_WAIT_MS: number
 
 // PR 532 review, finding 4: the report is imported once per layout, in beforeAll with its own limit, so no case pays
 // the cold import against the test timeout. Each case also uses its own client slug and reads only its own calls, so
@@ -56,7 +58,9 @@ beforeAll(async () => {
     const actual = await importOriginal<typeof import('./sections')>()
     return { ...actual, V2_PART_SECTIONS: { 'footer@1': '05', 'kpi-cards@2': '01' } }
   })
-  v2Kpi = (await import('../index')).PeecAIReport
+  const kpiModule = await import('../index')
+  v2Kpi = kpiModule.PeecAIReport
+  RANK_TILE_WAIT_MS = kpiModule.RANK_TILE_WAIT_MS
   vi.doUnmock('./sections')
 }, 90_000)
 
@@ -238,6 +242,44 @@ describe('PeecAIReport rank KPI tracked brands', () => {
     expect(answers).toHaveLength(2)
     for (const a of answers) a({ tracked: 'late' })
     for (const p of pending) expect(await p).toEqual({ status: 'ok', data: { tracked: 'late' } })
+  })
+
+  // #656 review: the export waits at most 40 s for ready (lib/export/render-pdf.ts), and a Peec pull may take up to its own
+  // 60 s deadline. The tile stops waiting at RANK_TILE_WAIT_MS and shows its unavailable state; the pull runs on.
+  it('a fetch still running at RANK_TILE_WAIT_MS settles the tile to its error state, and is logged', async () => {
+    clients['r-slow'] = { section: RANK }
+    getVisibilityV2.mockImplementation(() => new Promise(() => {}))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-slow', dateRange: 'last_30_days' })
+      const pending = kpiOf(out, 'peec').tracked as Promise<unknown>
+      let settled: unknown = 'pending'
+      void pending.then((v) => { settled = v })
+      await vi.advanceTimersByTimeAsync(RANK_TILE_WAIT_MS - 1)
+      expect(settled).toBe('pending')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toEqual({ status: 'error' })
+      expect(err).toHaveBeenCalledWith(`[aeo-kpis] peec tracked brands not in after ${RANK_TILE_WAIT_MS}ms slug=r-slow range=last_30_days`)
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
+  })
+
+  it('a fetch that answers in time clears the wait, so nothing fires later', async () => {
+    clients['r-quick'] = { section: RANK }
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-quick', dateRange: 'last_30_days' })
+      expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+      await vi.advanceTimersByTimeAsync(RANK_TILE_WAIT_MS)
+      expect(err).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
   })
 
   it('follows the compare window, and compare none uses previous_period as section 02 does', async () => {

@@ -182,10 +182,11 @@ describe('kpi-cards@2', () => {
       const pending = new Promise<TrackedState>((r) => { settle = r })
       return { pending, settle }
     }
-    const withPending = (audience: 'internal' | 'client', pending: Promise<TrackedState>): PeecCtx => {
-      const base = ctxWith({ audience, saved: ['visibility', 'visibility-rank'] })
+    const withPending = (audience: 'internal' | 'client', pending: Promise<TrackedState>, saved: KpiId[] = ['visibility', 'visibility-rank']): PeecCtx => {
+      const base = ctxWith({ audience, saved })
       return { ...base, kpi: { ...base.kpi, tracked: pending } }
     }
+    const exportPending = (c: HTMLElement) => c.querySelectorAll('[data-export-pending]').length
     const skeleton = (c: HTMLElement) => c.querySelector('[data-kpi-pending="visibility-rank"]')
     // A suspending render must sit in an awaited act, or React never retries it when the fetch lands.
     const renderAsync = async (ctx: PeecCtx) => {
@@ -200,9 +201,12 @@ describe('kpi-cards@2', () => {
       expect(container.textContent).toContain('AI visibility')
       expect(skeleton(container)).not.toBeNull()
       expect(container.textContent).not.toContain('#1 of 2')
+      // The PDF export waits on data-export-pending (lib/export/readiness.ts), so it never prints the placeholder (#656 review).
+      expect(skeleton(container)!.hasAttribute('data-export-pending')).toBe(true)
       await act(async () => settle({ status: 'ok', data: tracked }))
       expect(await screen.findByText('#1 of 2')).toBeTruthy()
       expect(skeleton(container)).toBeNull()
+      expect(exportPending(container)).toBe(0)
     })
 
     it('a failed fetch is the normal unavailable tile for staff, and nothing for a client', async () => {
@@ -216,12 +220,80 @@ describe('kpi-cards@2', () => {
       // Not known to fail yet, so the strip is not hidden while the fetch is pending.
       expect(kpiStripHidden(ctx)).toBe(false)
       const c = await renderAsync(ctx)
-      expect(skeleton(c.container)).not.toBeNull()
+      expect(exportPending(c.container)).toBe(1)
       await act(async () => client.settle({ status: 'error' }))
-      expect(skeleton(c.container)).toBeNull()
+      expect(exportPending(c.container)).toBe(0)
       expect(c.container.textContent).not.toContain('Tracked brands unavailable')
       expect(c.container.textContent).not.toContain('AI visibility rank')
       expect(c.container.textContent).toContain('AI visibility')
+    })
+
+    // #656 review: a client's grid is laid out from the tiles it actually sees, so a failed rank leaves no empty column.
+    it('a client with three KPIs whose rank fails gets a two-column grid, not a hole', async () => {
+      const { pending, settle } = deferred()
+      const c = await renderAsync(withPending('client', pending, ['visibility', 'ai-sessions', 'visibility-rank']))
+      // While pending the client sees the whole strip waiting, never two tiles and a hole.
+      expect(c.container.querySelector('[data-kpi-pending="strip"]')).not.toBeNull()
+      expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(0)
+      await act(async () => settle({ status: 'error' }))
+      expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(2)
+      expect(c.container.querySelector('.lg\\:grid-cols-2')).not.toBeNull()
+      expect(c.container.querySelector('.lg\\:grid-cols-3')).toBeNull()
+    })
+
+    it('a client with three KPIs whose rank lands gets all three', async () => {
+      const { pending, settle } = deferred()
+      const c = await renderAsync(withPending('client', pending, ['visibility', 'ai-sessions', 'visibility-rank']))
+      await act(async () => settle({ status: 'ok', data: tracked }))
+      expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(3)
+      expect(c.container.querySelector('.lg\\:grid-cols-3')).not.toBeNull()
+      expect(c.container.textContent).toContain('#1 of 2')
+    })
+
+    const renderSection = async (ctx: PeecCtx) => {
+      MAP['kpi-cards@2'] = '01'
+      MAP['footer@1'] = '05'
+      let out!: ReturnType<typeof render>
+      await act(async () => {
+        out = render(
+          <TooltipProvider>
+            <ProviderSection
+              data={FIXTURE_PEEC_CTX.data}
+              provider="peec"
+              aiTraffic={{ available: false, sessions: 0, sessionsPrior: null }}
+              template={PEEC_TEMPLATE}
+              override={{ versions: { 'kpi-cards': 2 } }}
+              audience="client"
+              compare="previous_period"
+              showDeltas
+              kpi={ctx.kpi}
+            />
+          </TooltipProvider>,
+        )
+      })
+      return out
+    }
+
+    it('a client whose only KPI is the rank gets no Snapshot KPIs heading when it fails', async () => {
+      const { pending, settle } = deferred()
+      const c = await renderSection(withPending('client', pending, ['visibility-rank']))
+      // The section waits (and the export with it) rather than drawing a heading it may have to take back.
+      const waiting = () => c.container.querySelector('[data-kpi-pending="section"][data-export-pending]')
+      expect(c.container.querySelector('#aeo-section-01')).toBeNull()
+      expect(waiting()).not.toBeNull()
+      await act(async () => settle({ status: 'error' }))
+      expect(waiting()).toBeNull()
+      expect(c.container.querySelector('#aeo-section-01')).toBeNull()
+      expect(c.container.textContent).not.toContain('01 SNAPSHOT KPIS')
+      expect(c.container.querySelector('#aeo-section-05')).not.toBeNull()
+    })
+
+    it('a client whose only KPI is the rank gets the section when it lands', async () => {
+      const { pending, settle } = deferred()
+      const c = await renderSection(withPending('client', pending, ['visibility-rank']))
+      await act(async () => settle({ status: 'ok', data: tracked }))
+      expect(c.container.querySelector('#aeo-section-01')).not.toBeNull()
+      expect(c.container.textContent).toContain('#1 of 2')
     })
 
     it('a model filter never waits: the tile is blank at once', () => {

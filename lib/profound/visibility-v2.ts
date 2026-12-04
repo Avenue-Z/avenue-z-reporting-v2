@@ -5,7 +5,7 @@
 import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
-import { byVisibility } from '@/lib/aeo/v2/rank'
+import { rankBrands } from '@/lib/aeo/v2/rank'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import { getProfoundAssets, type ProfoundAsset } from './assets'
@@ -63,8 +63,8 @@ export function buildProfoundBrandRows(
       usedAsSourcePrior: p ? usedAsSource(asset, citesPrior) : null,
     }
   })
-  // Ties go to the name (#651), so the rank tile, which ranks both periods by the same rule, matches this table.
-  return out.sort(byVisibility).map((b, i) => ({ ...b, rank: i + 1 }))
+  // One rank rule with the rank tile (#651): tied brands share a rank (#656 review), listed by name.
+  return rankBrands(out)
 }
 
 /** One line per tracked asset over every measured day: a day any tracked asset has a row for. Profound returns no row for an
@@ -142,7 +142,8 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
 
 export const getProfoundVisibilityV2 = cached('profound', 'getVisibilityV2', getProfoundVisibilityV2Impl, {
   // v3: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
-  version: 'v3',
+  // v4: tied brands share a rank (#656 review).
+  version: 'v4',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

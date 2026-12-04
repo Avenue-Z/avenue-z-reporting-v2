@@ -14,7 +14,7 @@ import { isAiSource, aiSourceModel } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import type { AEOModel } from '@/lib/peec/models'
 import { getClientBySlug } from '@/lib/db/queries'
-import { Suspense } from 'react'
+import { Suspense, use } from 'react'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { SectionHeader } from './section-header'
@@ -33,7 +33,7 @@ import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
-import { kpiStripHidden } from './parts/kpi-cards.v2'
+import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 
 // --- Per-provider section (shared markup; renders via parts registry) ---
@@ -70,6 +70,18 @@ export function ProviderSection({
   kpi?: KpiInputs
 }) {
   const ctx = buildPeecCtx({ data, provider, models: models ?? null, aiTraffic, clientSlug, dateRange, audience, compare, showDeltas, kpi })
+  // A client whose only Snapshot KPI is the pending rank: whether section 01 (and its nav entry) shows depends on it, so
+  // this provider's section waits for it rather than showing a heading over nothing (#656 review). Other providers and the
+  // rest of the page still stream; the wait is bounded by the rank tile's own limit (RANK_TILE_WAIT_MS).
+  const waitOn = kpiStripWaitsOnRank(ctx)
+  if (waitOn && kpi) {
+    const props = { data, provider, models, aiTraffic, clientSlug, dateRange, template, override, audience, compare, showDeltas }
+    return (
+      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" aria-busy="true" data-export-pending="" data-kpi-pending="section" />}>
+        <SettledProviderSection pending={waitOn} kpi={kpi} {...props} />
+      </Suspense>
+    )
+  }
   const resolvedAll = resolveSection(template, override)
   // The layout (v1 or v2) is decided from every part. A client whose Snapshot KPI strip would be empty only loses
   // section 01 and its nav entry; the page stays v2.
@@ -110,6 +122,15 @@ export function ProviderSection({
     </div>
   )
 }
+
+function SettledProviderSection({ pending, kpi, ...props }: Parameters<typeof ProviderSection>[0] & { pending: Promise<TrackedState>; kpi: KpiInputs }) {
+  return <ProviderSection {...props} kpi={{ ...kpi, tracked: use(pending) }} />
+}
+
+/** How long the rank tile waits for the tracked brands before it shows its unavailable state (#656 review): inside the PDF
+ *  export's 40 s ready budget (lib/export/render-pdf.ts, READY_TIMEOUT_MS), so the export prints the tile's state rather
+ *  than giving up. The pull itself is not cut short: section 02 still shows it, and it fills the cache for the next view. */
+export const RANK_TILE_WAIT_MS = 30_000
 
 // --- Main report ---
 
@@ -167,18 +188,27 @@ export async function PeecAIReport({
   // The rank tile reads the tracked-brand results section 02 shows (PR #642 review, round 5), with section 02's exact
   // arguments, so the two share one request (getVisibilityV2 is per-render cached). Not fetched under a model filter, where
   // the tile is blank. Never awaited here (#652): the pending fetch goes to the tile, which waits behind its own Suspense
-  // boundary, so a slow tracked-brand pull holds only that tile. Settled, so a failure is never an unhandled rejection.
+  // boundary, so a slow tracked-brand pull holds only that tile, and for at most RANK_TILE_WAIT_MS (#656 review). Settled,
+  // so a failure is never an unhandled rejection.
   const trackedFetch = (provider: AeoProvider, configured: boolean): Promise<TrackedState> | null => {
     const wanted = effectiveKpis(saved, { ga4Connected: ga4Configured, provider }).includes('visibility-rank')
     if (!(hasKpiStrip && configured && clientSlug && wanted && !models)) return null
-    return getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)).then(
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const settled = getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)).then(
       (data): TrackedState => ({ status: 'ok', data }),
       (e: unknown): TrackedState => {
         const name = e instanceof Error ? e.name : 'unknown'
         console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
         return { status: 'error' }
       },
-    )
+    ).finally(() => clearTimeout(timer))
+    const waited = new Promise<TrackedState>((resolve) => {
+      timer = setTimeout(() => {
+        console.error(`[aeo-kpis] ${provider} tracked brands not in after ${RANK_TILE_WAIT_MS}ms slug=${clientSlug} range=${mainRange}`)
+        resolve({ status: 'error' })
+      }, RANK_TILE_WAIT_MS)
+    })
+    return Promise.race([settled, waited])
   }
   const peecTracked = trackedFetch('peec', peecConfigured)
   const profoundTracked = trackedFetch('profound', profoundConfigured)
