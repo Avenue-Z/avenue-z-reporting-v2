@@ -34,6 +34,12 @@ type SectionMap = Readonly<Record<string, OverviewSectionId>>
 
 /** Keyed `${id}@${version}`; later slices add entries. */
 export const V2_PART_SECTIONS: SectionMap = {
+  'kpi-cards@2': '01',
+  'visibility-chart@2': '02',
+  'brand-rankings@2': '02',
+  'llm-breakdown@2': '03',
+  'topic-matrix@1': '04',
+  'prompt-performance@1': '04',
   'cited-sources@1': '05',
 }
 
