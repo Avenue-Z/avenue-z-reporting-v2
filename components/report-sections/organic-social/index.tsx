@@ -13,7 +13,7 @@ import { wrapsAsBlock } from './parts/export-layout'
 import { CODE_TEMPLATES } from './template'
 import { buildOrganicSocialCtx, type OrganicSocialCtx } from './ctx'
 import { OverviewSkeleton } from './skeletons'
-import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { noMonthsText, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { drawnVersion } from '@/lib/organic-social/kit-wraps'
 import { kitActive, logMalformedDesignFrom, parseDesignFrom } from '@/lib/organic-social/design-from'
@@ -154,7 +154,8 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
     let slClient: unknown
     let slReadFailed = false
     try { slClient = await getClientBySlug(rctx.clientSlug) } catch { slReadFailed = true }
-    const slLocked = slReadFailed ? null : lockedRangeFor(slClient, role, rctx.dateRange, requestClock())
+    // Its months start at socialListening.firstMonth when the client has one (socialListeningRangeFor), as the route and the picker.
+    const slLocked = slReadFailed ? null : socialListeningRangeFor(slClient, role, rctx.dateRange, requestClock())
     if (slLocked?.reason === 'malformed-config') logMalformedConfig(rctx.clientSlug, slLocked.malformedKey)
     if (slLocked && !slLocked.month) return <NoMonths text={noMonthsText(slLocked, viewerForRole(role))} />
     if (slLocked?.month && slLocked.outcome === 'replaced' && slLocked.hiddenMonthAttempt) {
