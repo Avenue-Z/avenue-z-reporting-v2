@@ -257,6 +257,13 @@ parity (`commentary-parity.test.tsx`: September's approved entry reaches a clien
 unchanged (`aeo-tab/warm.test.ts`), YTD and `lockedFrom` unchanged with the key (`ytd.test.ts`,
 `lock-day.test.ts`), designFrom guard refuses a bad `clientFromMonth` (`design-from.test.ts`).
 
+Social Listening image access (`imageAccess`, `lib/organic-social/social-listening/image-access.ts:24-25`,
+lets a client load a screenshot only for a month in its own list): with the key, on a 2027-01-12 clock a
+client may load a September 2026 image and may not load an August 2026 one; without the key
+(`clientMonths: 3`) September is refused on that clock. In a new file,
+`image-access.client-from.test.ts`, because #659 appends to `image-access.test.ts` and the two PRs must
+merge in either order.
+
 After #659 merges, whichever PR lands second adds one test: `socialListeningRangeFor` with both keys (E14).
 Neither PR needs the other to pass its own tests.
 
