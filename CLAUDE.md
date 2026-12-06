@@ -953,6 +953,24 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - shadcn/ui: https://ui.shadcn.com
 - Tremor: https://tremor.so
 - Next.js App Router: https://nextjs.org/docs/app
+
+## Client months (Organic Social locked months)
+
+Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
+
+- **`clientMonths: N`** (today on all six locked-months clients, N = 2): only the newest N opened months. Older
+  months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
+- **`clientFromMonth: 'YYYY-MM'`** (proposed, spec `docs/superpowers/specs/2026-12-06-client-months-from-design.md`,
+  not built yet): every opened month from that month on, never capped. It wins over `clientMonths` when both are set,
+  so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
+  team only, tagged "Not shown to clients".
+- **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
+  shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
+
+Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
+nobody changing a setting each month. The key must be written in production before December opens on 2027-01-12,
+or September drops off under `clientMonths: 3`.
+
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 
 From the review of the lock every number build. None blocks the October set.
