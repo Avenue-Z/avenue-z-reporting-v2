@@ -22,3 +22,13 @@ the regimen says. Each one's planned handling is noted below.
 | 11 | MINOR | E19, E20 and the PDF export have no test | Plan: add a test that today's parser ignores an unknown key, and one export case |
 | 12 | MINOR | The write script prints lists only for today's clock | Plan: the script also prints each client's list on a 2027-01-12 clock |
 | 13 | MINOR | The CLAUDE.md note states the six rows' `clientMonths: 2` as fact, and says "proposed" | Plan: date and source the claim now. Reword it when the code lands |
+
+## Round 2 (fresh-eyes subagent, Opus, 2026-12-06, changed lines only)
+
+No BLOCKER and no MAJOR. The three MINORs go to the plan. No round 3.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| R2-1 | MINOR | The image access test's clock instant isn't pinned. At `2027-01-12T03:00:00Z` it is still Jan 11 in New York (`clockFor`, `reporting-months.ts:82-86`) | Plan: use `clockFor(new Date('2027-01-12T15:00:00Z'))`, the hour `image-access.test.ts:6` already uses |
+| R2-2 | MINOR | The config for the "with the key" case isn't spelled out | Plan: write both configs in full in the test |
+| R2-3 | MINOR | The test passes after #659 merges only if the fixture sets no `socialListening.firstMonth` | Plan: the fixture leaves it out, and E14 covers that case |
