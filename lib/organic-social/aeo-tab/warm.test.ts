@@ -48,3 +48,14 @@ describe('aeoWarmUrls: the three views a client viewer opens first, for each mon
     expect(aeoWarmUrls('https://app', locked({ clientMonths: 0 }), CLOCK)).toEqual(none)
   })
 })
+
+// Spec 2026-12-06-client-months-from-design.md: still at most two months, and never a month a client can't pick.
+describe('aeoWarmUrls with clientFromMonth', () => {
+  it('clientFromMonth: still at most two months, never one before the start', () => {
+    const from = locked({ clientMonths: 2, clientFromMonth: '2026-09' })
+    expect(aeoWarmUrls('https://app', from, CLOCK)).toEqual({ served: views(SEP), extra: [] })
+    const dec20 = { today: '2026-12-20', lastCompleteUtcDay: '2026-12-19', liveDayInProgress: false }
+    expect(aeoWarmUrls('https://app', from, dec20)).toEqual({ served: views('custom:2026-11-01,2026-11-30'), extra: views('custom:2026-10-01,2026-10-31') })
+  })
+})
+

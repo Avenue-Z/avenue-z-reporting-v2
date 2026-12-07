@@ -976,6 +976,35 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - shadcn/ui: https://ui.shadcn.com
 - Tremor: https://tremor.so
 - Next.js App Router: https://nextjs.org/docs/app
+
+## Client months (Organic Social locked months)
+
+Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
+
+- **`clientMonths: N`** (all six locked-months clients ran N = 2 as written on 2026-11-13 and 2026-12-01): only the
+  newest N opened months. Older
+  months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
+- **`clientFromMonth: 'YYYY-MM'`** (built on `feat/client-months-from`, PR #664, spec
+  `docs/superpowers/specs/2026-12-06-client-months-from-design.md`; not written to any row yet): every opened month
+  from that month on, never capped (`clientStartOf`, `lib/organic-social/reporting-months.ts`). It wins over `clientMonths` when both are set,
+  so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
+  team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
+  key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
+  "Team only" means the month picker and the served month. A client still gets numbers from before the start in four
+  places, the same as for a month aged out under `clientMonths` (Paul's #664 review): YTD and AEO "All time"; the
+  start month's deltas against the month before, because every month compares with the month before it (`comparisonFor`,
+  `reporting-months.ts`); and Social Listening, whose page reads the month before the served month for its
+  "vs [previous month] report" changes and January to the served month for its YTD line (`servedMonths`,
+  `social-listening/view-model.ts`; `ytdSeries`, `social-listening/compare.ts`).
+- **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
+  shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
+
+Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
+nobody changing a setting each month. The key must be written in production before 2027-01-08 (target 2027-01-07),
+or September drops off under `clientMonths: 3` when December opens. December opens for APFM on 2027-01-08 while its
+temporary `opensOnDay: 8` is still on the row (due off between 2026-12-14 and 2027-01-07), and on 2027-01-12 for the
+other five.
+
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 
 From the review of the lock every number build. None blocks the October set.
