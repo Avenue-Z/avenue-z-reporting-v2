@@ -141,3 +141,16 @@ test('the AEO Overview export hands deltas and compareRange to the report', asyn
   if ('redirect' in r2) throw new Error('unexpected redirect')
   expect(findElements(r2.element, (e) => nameOf(e.type) === 'PeecAIReport')[0].props.deltas).toBeNull()
 })
+
+test("the Social Listening tab's PDF stamps the month the tab serves (socialListening.firstMonth); another tab keeps its own", async () => {
+  vi.setSystemTime(new Date('2026-12-04T15:00:00Z'))
+  getClientBySlug.mockResolvedValue({ ...CLIENT, dashSocialConfig: { brandId: 1, channels: ['instagram'], reportingMonths: { firstMonth: '2026-08' }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } } })
+  requirePortalAccess.mockResolvedValue({ user: { role: 'INTERNAL_ADMIN' } })
+  const stamp = async (subsection: string) => {
+    const r = await open({ subsection, dateRange: 'custom:2026-10-01,2026-10-31', tz: 'America/New_York' })
+    if ('redirect' in r) throw new Error('unexpected redirect')
+    return textOf(findElements(r.element, (e) => e.type === 'header')[0])
+  }
+  expect(await stamp('organic-social-listening')).toContain('Reporting period Nov 1')
+  expect(await stamp('organic-instagram')).toContain('Reporting period Oct 1')
+})

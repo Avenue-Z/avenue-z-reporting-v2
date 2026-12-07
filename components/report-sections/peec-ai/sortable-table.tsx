@@ -30,7 +30,12 @@ export interface SortableTableProps<T> {
   defaultSortDir?: 'asc' | 'desc'
   onRowClick?: (row: T) => void
   rowClassName?: (row: T) => string
+  /** Paginated tables only: when the first matching row of the sorted, filtered rows falls outside the visible page, it is
+   *  shown after the page as one extra row (`data-pinned`). Absent: the output is unchanged. */
+  pinnedRow?: (row: T) => boolean
   emptyMessage?: string
+  /** Export only: let the rows split between pages even when the table is short enough to be one block. */
+  exportBreakable?: boolean
 }
 
 type SortDir = 'asc' | 'desc' | null
@@ -62,7 +67,9 @@ export function SortableTable<T>({
   defaultSortDir,
   onRowClick,
   rowClassName,
+  pinnedRow,
   emptyMessage = 'No rows to display.',
+  exportBreakable = false,
 }: SortableTableProps<T>) {
   const [sortKey, setSortKey]   = useState<string | null>(defaultSortKey ?? null)
   const [sortDir, setSortDir]   = useState<SortDir>(defaultSortDir ?? null)
@@ -129,6 +136,27 @@ export function SortableTable<T>({
     ? sortedRows.slice(0, initialPageSize)
     : sortedRows
 
+  const pinned = (() => {
+    if (!pinnedRow || !initialPageSize || showAll || sortedRows.length <= initialPageSize) return null
+    const i = sortedRows.findIndex(pinnedRow)
+    return i >= initialPageSize ? { row: sortedRows[i], index: i } : null
+  })()
+
+  // The pinned row's cells, the same on the page and in the export.
+  const pinnedCells = (p: { row: T; index: number }) => columns.map((col) => {
+    const align = col.align ?? 'left'
+    const cellContent = col.render
+      ? col.render(p.row, p.index)
+      : col.accessor
+        ? String(col.accessor(p.row) ?? '')
+        : String((p.row as Record<string, unknown>)[col.key] ?? '')
+    return (
+      <td key={col.key} className={cn('px-4 py-3', align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
+        {cellContent}
+      </td>
+    )
+  })
+
   const totalAfterFilter = sortedRows.length
   const activeFilterCount = Object.values(filters).filter((v) => v.trim() !== '').length
 
@@ -156,7 +184,7 @@ export function SortableTable<T>({
   if (exportMode) {
     return (
       // A table short enough for a page is one unbreakable block (spec 2026-10-08 §5); a longer one splits between rows.
-      <div data-export-table="" {...(visibleRows.length <= EXPORT_BLOCK_ROWS ? { 'data-export-block': '' } : {})}>
+      <div data-export-table="" {...(visibleRows.length <= EXPORT_BLOCK_ROWS && !exportBreakable ? { 'data-export-block': '' } : {})}>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-white/[0.04]">
@@ -200,6 +228,11 @@ export function SortableTable<T>({
                 })}
               </tr>
             ))}
+            {pinned && (
+              <tr key="pinned" data-export-row="" data-pinned="" className={cn('border-t border-dashed border-white/20', rowClassName ? rowClassName(pinned.row) : '')}>
+                {pinnedCells(pinned)}
+              </tr>
+            )}
           </tbody>
         </table>
         {initialPageSize && totalAfterFilter > initialPageSize && (
@@ -361,6 +394,20 @@ export function SortableTable<T>({
                   </tr>
                 )
               })
+            )}
+            {pinned && (
+              <tr
+                key="pinned"
+                data-pinned=""
+                onClick={onRowClick ? () => onRowClick(pinned.row) : undefined}
+                className={cn(
+                  'border-t border-dashed border-white/20 transition-colors hover:bg-white/[0.02]',
+                  onRowClick && 'cursor-pointer',
+                  rowClassName ? rowClassName(pinned.row) : '',
+                )}
+              >
+                {pinnedCells(pinned)}
+              </tr>
             )}
           </tbody>
         </table>

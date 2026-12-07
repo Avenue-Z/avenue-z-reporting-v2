@@ -171,7 +171,7 @@ export default async function PortalReportPage({
         {reportSlug !== 'executive-overview' && (
           <Suspense fallback={null}>
             {reportSlug === 'organic-social' && hasReportingMonths(client)
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry.view === 'social-listening' ? { socialListening: true } : {})} />
               : <PortalReportDateRange value={dateRange} />}
           </Suspense>
         )}

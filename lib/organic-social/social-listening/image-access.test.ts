@@ -51,3 +51,13 @@ describe('a client role', () => {
     expect(imageAccess({}, img(), CLOCK)).toBe(false)
   })
 })
+
+describe('a client whose tab starts later (socialListening.firstMonth)', () => {
+  test('never sees a post from before the tab\'s first month, and sees one from it once open', () => {
+    const starts = { dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' }, socialListening: { enabled: true, brandTopic: 'Made Up Brand', firstMonth: '2026-11' } } as unknown }
+    const dec15 = clockFor(new Date('2026-12-15T15:00:00Z'))
+    expect(imageAccess(VIEWER, img({ month: '2026-10' }, starts), dec15)).toBe(false)
+    expect(imageAccess(VIEWER, img({ month: '2026-11' }, starts), dec15)).toBe(true)
+    expect(imageAccess(VIEWER, img({ month: '2026-10' }), dec15)).toBe(true)
+  })
+})

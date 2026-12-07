@@ -54,6 +54,19 @@ export async function profoundPost(
   return res.json()
 }
 
+export async function profoundGet(path: string): Promise<unknown> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'X-API-Key': getKey() },
+    next: { revalidate: 3600 },
+  })
+  if (!res.ok) {
+    const text = await res.text()
+    console.error(`[profound] ${res.status} ${path}:`, text)
+    throw new Error(`Profound API error ${res.status}: ${path}`)
+  }
+  return res.json()
+}
+
 export async function getCategoryId(): Promise<string> {
   const envId = process.env.PROFOUND_CATEGORY_ID
   if (envId) return envId
@@ -88,6 +101,14 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. Each window is its own top
+   * 2,000 by visibility, so a brand can be in the current page and below the cap in the prior one (PR #624 review,
+   * round 3). The deltas above are then 0 by construction, not measured, so every consumer that shows a change
+   * shows `–` with "No comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0).
+   * Optional so a cached entry written before this field existed still reads: `undefined` means "has a prior".
+   */
+  hasPrior?: boolean
 }
 
 export type TopDomain = {
@@ -99,6 +120,14 @@ export type TopDomain = {
   citationCount: number   // raw citation count (mirrors Peec TopDomain.citationCount for cross-provider use)
   priorCitationCount: number  // FB-058: prior-period citation count (from priorCountMap), for §H.1 Citation Share delta; mirrors Peec TopDomain.priorCitationCount
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -287,6 +316,30 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
     .map(([date, { sum, count }]) => ({ date, visibility: sum / count }))
 }
 
+/** Case and spacing do not distinguish two brand names; anything else does. NFC only (canonical forms), not NFKC,
+ *  so the match stays as close as possible to the exact `is` filter the model and prompt requests send. */
+const brandKey = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+
+/**
+ * The client is ONE ranking, never a substring match: the visibility-sorted page can hold a more visible brand whose
+ * name only contains the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs
+ * and the synopsis the wrong one (PR #624 review, round 4).
+ * 1. The row spelled exactly as configured, if there is one. The model and prompt requests filter on that exact
+ *    spelling (`operator: 'is'`), so the ranking names the same row they report (round 5: "Brand" 18% beside a
+ *    more visible "  BRAND " 60% must be "Brand").
+ * 2. Otherwise a case or spacing variant, only when exactly one row normalizes to the configured name.
+ * 3. Otherwise nobody: the client is unidentified rather than guessed.
+ */
+function markClient<T extends { name: string; isYou?: boolean }>(sorted: T[], yourBrand: string): T[] {
+  let at = yourBrand ? sorted.findIndex((b) => b.name === yourBrand) : -1
+  if (at === -1 && yourBrand) {
+    const key = brandKey(yourBrand)
+    const alike = sorted.flatMap((b, i) => (key !== '' && brandKey(b.name) === key ? [i] : []))
+    if (alike.length === 1) at = alike[0]
+  }
+  return sorted.map((b, i) => ({ ...b, isYou: i === at }))
+}
+
 function buildBrandRankings(
   currentRows: ProfoundNamedRow[],
   priorRows: ProfoundNamedRow[],
@@ -297,7 +350,7 @@ function buildBrandRankings(
     const name = row.dims.asset_name
     if (name) priorMap.set(name, row)
   }
-  return (currentRows ?? [])
+  const rankings = (currentRows ?? [])
     .filter((row) => row.dims.asset_name)
     .map((row) => {
       const name = row.dims.asset_name!
@@ -318,11 +371,11 @@ function buildBrandRankings(
         sentimentDelta: 0,
         position: pos,
         positionDelta: pos - priorPos,
-        isYou: yourBrand ? name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior: prior !== undefined,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
-    .map((b, i) => ({ ...b, rank: i + 1 }))
+  return markClient(rankings, yourBrand).map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
 function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNamedRow[]): TopDomain[] {
@@ -365,6 +418,7 @@ function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNam
       citationCount: count,
       priorCitationCount: priorCountMap.get(domain) ?? 0,
       type,
+      hasPrior: priorShareMap.has(domain),
     }))
     .sort((a, b) => b.retrieved - a.retrieved)
 }
@@ -437,6 +491,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   })
 
   const BRAND_METRICS = ['visibility_score', 'share_of_voice', 'average_position']
+  // The brand rankings ask for the highest visibility first. Without an order_by Profound sorts by average_position
+  // desc (its info.query says so), so the 2,000-row page held the worst-positioned of ~4,400 mentioned brands and
+  // left the client out of its own rankings (PR #607, finding 2; live 2 Dec 2026: Avenue Z 6th with this order).
+  const RANKINGS_ORDER = { visibility_score: 'desc' }
   const DOMAIN_METRICS = ['citation_share', 'count']
   const brandFilter = yourBrand
     ? { filters: [{ field: 'asset_name', operator: 'is', value: yourBrand }] }
@@ -466,8 +524,8 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
+    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
+    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
     report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
     report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
     report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
@@ -625,7 +683,13 @@ export const getProfoundOverview = cached(
     // v6 = every report column is read by name from info.query. Profound returns
     //      columns alphabetically, so v5 entries hold visibility/position read
     //      from each other's columns; they must not be served.
-    version: 'v6',
+    // v7 = the brand rankings ask for the highest visibility first. v6 entries
+    //      hold the 2,000 worst-positioned brands, without the client.
+    // v8 = the client is one exact match on the configured name (round 4 on #624).
+    //      v7 entries can mark a similar, more visible name ("Brand Labs") as the client.
+    // v9 = the literal configured spelling wins over a variant that normalizes alike, and two such variants
+    //      without it leave the client unidentified (round 5). v8 entries can mark the variant.
+    version: 'v9',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

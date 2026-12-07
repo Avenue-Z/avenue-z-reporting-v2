@@ -30,6 +30,12 @@ export interface ServerExport {
   slSort?: 'reach' | 'engagement'
   /** AEO Overview with its Show deltas switch off. */
   deltas?: 'off'
+  /** AEO Overview: the trend chart's selection (`?aeoTrend=`), when the page has one the export accepts. */
+  aeoTrend?: string
+  /** AEO Overview: the topic matrix's mode (`?aeoMatrix=`) when it is not the default. */
+  aeoMatrix?: 'platforms' | 'all'
+  /** AEO Overview: the model gauges' metric (`?aeoGauge=`) when it is not the default. */
+  aeoGauge?: 'sov' | 'source'
 }
 
 interface ExportPdfButtonProps {

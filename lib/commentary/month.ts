@@ -1,5 +1,5 @@
 // Commentary follows the month on screen for locked-months clients (locked months spec 3.9).
-import { firstOf, lastOf, opensOn, parseReportingMonths, shortDay, type Clock } from '@/lib/organic-social/reporting-months'
+import { clientStartOf, firstOf, lastOf, opensOn, parseReportingMonths, shortDay, type Clock } from '@/lib/organic-social/reporting-months'
 import { pickDefaultEntry, visibleEntries } from './select'
 import type { CommentaryEntry } from './types'
 
@@ -28,16 +28,24 @@ export function clientMonthEntry(all: CommentaryEntry[], monthKey: string, clien
   return pickMonthDefault(eligibleEntries(approved, monthKey, lastOf(clientMonths[0].key)), monthKey)
 }
 
-/** The day month `monthKey` opens to clients, while that day is still ahead; null on or after it, or with a bad config. */
+/** The day month `monthKey` opens to clients, while that day is still ahead; null on or after it, with a bad config, or
+ *  for a month before the client start (clientFromMonth), which clients never get. */
 export function clientOpensOn(monthKey: string, cfgValue: unknown, clock: Clock): string | null {
   const parsed = parseReportingMonths(cfgValue)
   if (!parsed.ok || parsed.badKey) return null
+  const start = clientStartOf(parsed.cfg)
+  if (start !== null && monthKey < start) return null
   const open = opensOn(monthKey, parsed.cfg.opensOnDay, parsed.cfg.weekendRule)
   return clock.today < open ? open : null
 }
 
-/** Team-only note: when clients will see an entry the cutoff still withholds, or null. */
-export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+/** Team-only note: when clients will see an entry the cutoff still withholds, or null. A client gets an entry only under
+ *  the month it starts in (monthOfEntry), once the month it ends in has opened; so an entry starting before the client
+ *  start (clientFromMonth) never reaches a client and gets no note, whenever its end month opens. */
+export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodStart' | 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+  const parsed = parseReportingMonths(cfgValue)
+  const start = parsed.ok && !parsed.badKey ? clientStartOf(parsed.cfg) : null
+  if (start !== null && monthOfEntry(entry) < start) return null
   const open = clientOpensOn(entry.periodEnd.slice(0, 7), cfgValue, clock)
   return open ? `Clients see this from ${shortDay(open)}` : null
 }

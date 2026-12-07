@@ -2,6 +2,29 @@
 
 > Canonical reference for Claude Code. Read this fully before writing any code.
 
+> ## 🚨🚨 ACTIVE TEMPORARY CHANGE: MUST BE REVERTED 🚨🚨
+>
+> **What.** A Place for Mom (`a-place-for-mom`) has `dash_social_config.reportingMonths.opensOnDay = 8` on
+> **staging and production**, plus a `temporaryChange` note on the same object saying so. The same write moves
+> `clientMonths` from 2 to 3, so clients keep September when November opens (Jasmine, 2026-12-04). It runs on or after
+> 2026-12-08 New York only, because 3 months before then would show August. Nothing else on the row changed.
+> `clientMonths` 3 is NOT part of the revert: it stays until the permanent "every month from September" setting replaces it,
+> which must be live before 2027-01-12 (December opens then, and with 3 months September would drop).
+>
+> **Why.** A one-month exception: November 2026 opens to APFM's clients on every Organic Social tab at 00:00 New York on
+> Tuesday 2026-12-08, instead of Monday 2026-12-14 (the default open day is the 12th, and Dec 12 is a Saturday). It is a
+> database setting, not code (`opensOn`, `lib/organic-social/reporting-months.ts`), so the repo does not show it anywhere
+> else. November's lock day is unchanged (Friday 2026-12-04, the earlier of the lock day and the open day, `lockOn` in
+> `lib/organic-social/lock-day.ts`).
+>
+> **Revert window: on or after Monday 2026-12-14, before Friday 2027-01-08.** Remove only `opensOnDay` and `temporaryChange` from
+> APFM's `reportingMonths` on both databases with the guarded script's `--rollback` (it lives with the other private
+> production scripts, `apfm-nov-open-day-2026-12.mts`). Reverting before Dec 14 hides November from APFM's clients again
+> until Dec 14. Leaving it past Jan 7 opens December on Jan 8 instead of Jan 12.
+>
+> **Tripwire.** `lib/organic-social/temporary-change-tripwire.test.ts` fails on purpose from 2026-12-14 (New York), in every
+> local test run and every CI run, until the revert is done. After the revert, delete that test and this banner in one PR.
+
 ---
 
 ## What This Is
@@ -558,7 +581,8 @@ merging, not a license to merge on your own.
 INTERNAL_ADMIN    → Full access: all clients, auth hub, all reports
 INTERNAL_ANALYST  → All clients + all reports; read-only on the Reports product & admin actions.
                     Exception: MAY edit configurable dashboards (all internal staff can —
-                    see canEditDashboard in lib/dashboard/permissions.ts).
+                    see canEditDashboard in lib/dashboard/permissions.ts), and MAY save a
+                    client's AEO Overview KPIs (setAeoKpis, app/actions/aeo-kpis.ts).
 CLIENT_ADMIN      → Full access to own client: auth hub + all enabled reports
 CLIENT_VIEWER     → Read-only: own client's enabled reports only
 ```
@@ -952,6 +976,35 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - shadcn/ui: https://ui.shadcn.com
 - Tremor: https://tremor.so
 - Next.js App Router: https://nextjs.org/docs/app
+
+## Client months (Organic Social locked months)
+
+Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
+
+- **`clientMonths: N`** (all six locked-months clients ran N = 2 as written on 2026-11-13 and 2026-12-01): only the
+  newest N opened months. Older
+  months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
+- **`clientFromMonth: 'YYYY-MM'`** (built on `feat/client-months-from`, PR #664, spec
+  `docs/superpowers/specs/2026-12-06-client-months-from-design.md`; not written to any row yet): every opened month
+  from that month on, never capped (`clientStartOf`, `lib/organic-social/reporting-months.ts`). It wins over `clientMonths` when both are set,
+  so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
+  team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
+  key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
+  "Team only" means the month picker and the served month. A client still gets numbers from before the start in four
+  places, the same as for a month aged out under `clientMonths` (Paul's #664 review): YTD and AEO "All time"; the
+  start month's deltas against the month before, because every month compares with the month before it (`comparisonFor`,
+  `reporting-months.ts`); and Social Listening, whose page reads the month before the served month for its
+  "vs [previous month] report" changes and January to the served month for its YTD line (`servedMonths`,
+  `social-listening/view-model.ts`; `ytdSeries`, `social-listening/compare.ts`).
+- **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
+  shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
+
+Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
+nobody changing a setting each month. The key must be written in production before 2027-01-08 (target 2027-01-07),
+or September drops off under `clientMonths: 3` when December opens. December opens for APFM on 2027-01-08 while its
+temporary `opensOnDay: 8` is still on the row (due off between 2026-12-14 and 2027-01-07), and on 2027-01-12 for the
+other five.
+
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 
 From the review of the lock every number build. None blocks the October set.
