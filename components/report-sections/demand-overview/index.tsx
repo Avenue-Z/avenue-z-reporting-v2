@@ -1,5 +1,6 @@
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { getPeecOverview } from '@/lib/peec/client'
+import { getClientBySlug } from '@/lib/db/queries'
 import { getContactStats, getYearlyContactStats, getPipelineDeals, getContactBreakdown } from '@/lib/hubspot/client'
 import { CHART_COLORS, AI_REFERRER_DOMAINS } from '@/lib/constants'
 import { DemandJourney } from './demand-journey'
@@ -107,7 +108,8 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       dimensions: ['pagePath', 'sessionSource'],
       limit: 500,
     }),
-    getPeecOverview(clientSlug, 'year_to_date'),
+    // Only a client with its own Peec project: without one getPeecOverview throws, which would mark this section down.
+    getClientBySlug(clientSlug).then((c) => (c?.peecCustomerProjectId ? getPeecOverview(clientSlug, 'year_to_date') : null)),
   ])
 
   // ── Phase 2: HubSpot — fan out; the client's search-API rate limiter keeps
