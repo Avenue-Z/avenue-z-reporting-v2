@@ -971,8 +971,10 @@ Which finished months a client can pick is set per client in `dash_social_config
   shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
 
 Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
-nobody changing a setting each month. The key must be written in production before December opens on 2027-01-12,
-or September drops off under `clientMonths: 3`.
+nobody changing a setting each month. The key must be written in production before 2027-01-08 (target 2027-01-07),
+or September drops off under `clientMonths: 3` when December opens. December opens for APFM on 2027-01-08 while its
+temporary `opensOnDay: 8` is still on the row (due off between 2026-12-14 and 2027-01-07), and on 2027-01-12 for the
+other five.
 
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 

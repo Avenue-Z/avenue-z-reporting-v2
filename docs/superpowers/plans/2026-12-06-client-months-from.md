@@ -42,7 +42,7 @@ their dispositions: `docs/superpowers/specs/2026-12-06-client-months-from-review
 - **PR body (minors 2, 5, 8, 12).** States: "team only" means the picker and the served month (YTD and AEO "All time"
   still include August for clients, as today); the unchanged readers (`isLateLock`, `tile-sheets.ts:38`,
   `ytd-review-locked.tsx:35`, `aeo-tab/data.ts:45`, `base.ts:28`, `social-listening/carried.ts:32-33`, `upload.tsx:32`);
-  the locking bound is at `locking-client.ts:79`; the write script will also print each list on a 2027-01-12 clock.
+  the locking bound is at `locking-client.ts:79`; the write script will also print each list on 2027-01-08 and 2027-01-12 clocks (2027-01-08 added from Paul's #664 review).
 
 ## Review Focus
 

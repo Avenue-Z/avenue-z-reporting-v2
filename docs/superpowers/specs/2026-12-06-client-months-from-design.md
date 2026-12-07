@@ -27,8 +27,10 @@ Nothing stored is touched: locks, commentary, notes, uploads all stay.
   team, and YTD would start at September (`ytdMonths` starts at the later of January and `firstMonth`,
   `lib/organic-social/ytd.ts:59`).
 - The stopgap outside this PR (`clientMonths: 3` after November opens: APFM 2026-12-08, the rest
-  2026-12-14) drops September again when December opens on Tuesday 2027-01-12. **This change must be live
-  in production, with the key written, before 2027-01-12.**
+  2026-12-14) drops September again when December opens: Friday 2027-01-08 for APFM while its temporary
+  `opensOnDay: 8` is still on the row (it is due to come off between 2026-12-14 and 2027-01-07), otherwise
+  Tuesday 2027-01-12, the day it opens for the other five. **This change must be live in production, with the
+  key written, before 2027-01-08 (target Thursday 2027-01-07).** (Paul, #664 review.)
 
 ## 3. The new key
 
@@ -226,11 +228,11 @@ config is `{ firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' 
    production after. For each of the six slugs it reads the row, refuses unless `reportingMonths` parses
    with no bad key and `firstMonth` is `2026-08` (or `2026-07` for Renaissance), adds
    `clientFromMonth: '2026-09'` and nothing else (leaves `clientMonths` and every other key), prints the
-   client and team month lists before and after for today's clock, and has `--rollback` that removes only
-   that key. Host-guarded like the other private scripts.
+   client and team month lists before and after for today's clock and for 2027-01-08 and 2027-01-12 clocks,
+   and has `--rollback` that removes only that key. Host-guarded like the other private scripts.
 3. Renaissance: a before/after proof that only its client month list and the August/July tags change
    (golden rule). Its numbers, locks and YTD do not.
-4. Deadline: production written before 2027-01-12.
+4. Deadline: production written before 2027-01-08 for APFM (2027-01-12 for the other five); target 2027-01-07.
 
 ## 10. Tests (written first)
 
