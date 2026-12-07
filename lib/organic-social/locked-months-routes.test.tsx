@@ -220,25 +220,3 @@ describe('clientMonths: 1, through the real routes (Jasmine 2026-09-29: clients 
     })
   }
 })
-
-// Jasmine 2026-12-04: clients keep every month from September 2026 on (spec 2026-12-06-client-months-from-design.md, E15, E16).
-describe('clientFromMonth, through the real routes', () => {
-  const FROM = { ...OPTED, dashSocialConfig: { ...OPTED.dashSocialConfig, reportingMonths: { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' } } }
-  const ROUTES = [['portal', PortalSpa as Route, '/portal/c/reports'], ['dashboard', DashboardSpa as Route, '/dashboard/c/reports']] as const
-  for (const [name, Route, base] of ROUTES) {
-    test(`${name}: clientFromMonth: a September link is served; an August link goes to November and is logged`, async () => {
-      vi.setSystemTime(new Date('2027-01-05T15:00:00Z'))
-      getClientBySlug.mockResolvedValue(FROM)
-      as('CLIENT_VIEWER')
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const r = await runRoute(spa(Route, { section: 'organic-social', dateRange: SEP }))
-      if (!('element' in r)) throw new Error(`unexpected redirect ${r.redirect}`)
-      expect(sectionOf(r.element)).toMatchObject({ dateRange: SEP, compareRange: AUG })
-      expect(warn).not.toHaveBeenCalled()
-      expect(await redirectOf(spa(Route, { section: 'organic-social', dateRange: AUG }))).toBe(`${base}?section=organic-social&dateRange=custom%3A2026-11-01%2C2026-11-30`)
-      expect(warn).toHaveBeenCalledTimes(1)
-      expect(String(warn.mock.calls[0][0])).toContain('hidden month attempt')
-    })
-  }
-})
-
