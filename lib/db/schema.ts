@@ -1021,3 +1021,28 @@ export type TechAuditSourceRunRow = typeof techAuditSourceRuns.$inferSelect
 export type TechAuditMetricsRow = typeof techAuditMetrics.$inferSelect
 export type TechAuditSourceIssueRow = typeof techAuditSourceIssues.$inferSelect
 export type TechAuditIssueOverrideRow = typeof techAuditIssueOverrides.$inferSelect
+
+export const aeoOpportunityRuns = pgTable('aeo_opportunity_runs', {
+  id: uuid('id').primaryKey(),
+  project: text('project').notNull(),
+  brand: text('brand').notNull(),
+  domain: text('domain').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// Presentation content is append-only. Recording that staff showed it updates only confirmation metadata.
+export const aeoOpportunityVersions = pgTable('aeo_opportunity_versions', {
+  id: uuid('id').primaryKey(),
+  runId: uuid('run_id').notNull().references(() => aeoOpportunityRuns.id),
+  payload: jsonb('payload').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  savedBy: text('saved_by').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull(),
+  presentedBy: text('presented_by'),
+  presentedAt: timestamp('presented_at', { withTimezone: true }),
+}, (t) => [
+  index('aeo_opportunity_versions_history_idx').on(t.savedAt.desc(), t.id.desc()),
+  index('aeo_opportunity_versions_run_idx').on(t.runId),
+  check('aeo_opportunity_versions_presentation_pair', sql`(${t.presentedBy} is null) = (${t.presentedAt} is null)`),
+])

@@ -491,3 +491,9 @@ lists only the kinds it knows), drafts and approved rows alike. The new data fie
 loose object). Rolling back past this build after anyone has generated or saved a row since breaks those rows until it is
 rolled forward, as section 18.12 does for its bullet counts. Deploy order: this PR's build may reach an environment
 before or after any migration; it needs `0026` to `0029` like the build before it.
+
+## AEO Opportunity Model saved versions (pending)
+
+`drizzle/0035_aeo_opportunity_versions.sql` adds two feature-owned tables for the prospect header and its frozen versions. The migration adds indexes and presentation metadata checks to those tables. Existing tables and rows are untouched. Save and history require this migration. Initial sample calculations can load independently of the new tables.
+
+Apply it in journal order to the receiving database before testing save and reopen. Use the guarded staging migration path for staging. Rolling back the app leaves saved versions intact. Shared environments have not been migrated by this PR.

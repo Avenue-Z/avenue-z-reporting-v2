@@ -1,0 +1,124 @@
+import { z } from 'zod'
+import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type Scenario } from './model'
+import type { PreviewExample } from './preview-example'
+
+export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
+export const versionIdSchema = z.uuidv4()
+
+// The pilot uses the verified U.S. evidence. Capture a domain, rather than collecting URLs with paths or credentials.
+const domain = z.string().trim().toLowerCase().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/)
+const name = z.string().trim().min(1).max(120)
+export const prospectSchema = z.object({ project: name, brand: name, domain, market: z.literal('US') })
+export type Prospect = z.infer<typeof prospectSchema>
+
+const lift = z.number().min(0).max(100)
+const moneyInput = z.number().nonnegative().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value).nullable()
+const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
+export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)
+const assumptionsSchema = z.object({ scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput })
+export type Assumptions = z.infer<typeof assumptionsSchema>
+
+const displayText = z.string().max(750)
+const stat = z.object({ label: displayText, value: displayText, detail: displayText.optional() })
+export type StatValue = z.infer<typeof stat>
+const projection = z.object({
+  values: z.object({ visibility: displayText, exposure: displayText, visits: displayText, customers: displayText, revenue: displayText, search: displayText }),
+  headline: stat,
+  capped: z.boolean(),
+  points: z.array(z.object({ month: displayText, visibility: z.number().min(0).max(100) })).length(13),
+})
+export type DisplayProjection = z.infer<typeof projection>
+const evidence = z.object({
+  sourcePeriods: z.array(z.object({ label: displayText, date: displayText, scope: displayText })).length(3),
+  promptCount: z.number().int().nonnegative(),
+  rows: z.array(z.object({
+    label: displayText, promptCount: z.number().int().positive(), profoundTerm: displayText, profoundVolume: displayText,
+    ahrefsTerm: displayText, ahrefsVolume: displayText, monthlyDemand: displayText, source: displayText,
+  })).max(500),
+  priorities: z.array(z.object({ label: displayText, promptCount: z.number().int().positive(), score: displayText })).max(500),
+  methodology: z.array(displayText).length(4),
+})
+export type DisplayEvidence = z.infer<typeof evidence>
+
+const savedReport = z.object({
+  label: displayText, market: displayText, months: z.literal(12), summary: z.array(stat).length(3),
+  results: byScenario(projection), evidence,
+})
+export const presentationSchema = z.object({
+  version: z.literal(1), model: z.literal('sample-v1'), prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport,
+})
+export type Presentation = z.infer<typeof presentationSchema>
+
+export const saveVersionSchema = z.object({
+  requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
+  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/),
+})
+
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
+export const showDollars = (value: number | null) => show(value, dollars)
+
+/** The working preview and the saved view use the same numbers, labels and chart points. */
+export function buildReport(example: PreviewExample, inputs: Omit<Assumptions, 'scenario'> | null) {
+  const demand = allocateDemand(example.groups)
+  const summary: StatValue[] = [
+    { label: 'Observed visibility', value: percent.format(example.observed.meanVisibility), detail: `Average across ${example.observed.promptCount} Peec prompts, including ${example.observed.zeroCount} measured zeros.` },
+    { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
+    { label: 'Positive demand coverage', value: `${demand.positivePrompts} of ${demand.totalPrompts}`, detail: 'Prompts with usable demand above zero.' },
+  ]
+  function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
+    const result = projectScenario({
+      baseline: example.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick,
+    })
+    const values = {
+      visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
+      visits: show(result.visits, whole), customers: show(result.customers, decimal),
+      revenue: showDollars(result.commercialValue), search: showDollars(result.equivalentSearchValue),
+    }
+    const headline = result.commercialValue !== null
+      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered lifetime revenue.' }
+      : result.equivalentSearchValue !== null
+        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered cost per click.' }
+        : { label: 'Modeled visits', value: values.visits }
+    return { values, headline, capped: result.visibilityCapped, points: result.ramp.map(({ month, visibility }) => ({
+      month: month === 0 ? 'Start' : `M${month}`, visibility: Number((100 * visibility).toFixed(2)),
+    })) }
+  }
+  const results = inputs ? { Low: project('Low', inputs), Base: project('Base', inputs), High: project('High', inputs) } : null
+  const sourcePeriods = [
+    { label: 'Peec Instant Pitch', date: example.peecDate, scope: example.peecEngines },
+    { label: 'Profound Prompt Volumes', date: example.profoundPeriod, scope: 'ChatGPT · Phrase match' },
+    { label: 'Ahrefs Keywords Explorer', date: `Checked ${example.ahrefsDate}`, scope: 'U.S. average monthly search volume' },
+  ]
+  const rows = demand.rows.map((row) => ({
+    label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword,
+    profoundVolume: row.profound.volume === null ? 'No observation' : whole.format(row.profound.volume),
+    ahrefsTerm: row.ahrefs.keyword, ahrefsVolume: show(row.ahrefs.volume, whole),
+    monthlyDemand: show(row.monthlyDemand, decimal), source: row.source === 'Ahrefs' ? 'Ahrefs fallback' : row.source ?? 'Unavailable',
+  }))
+  const priorities = demand.rows
+    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+    .map((row) => ({ ...row, score: show(row.score, whole) }))
+  const methodology = [
+    `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${example.observed.visibleChats} visible chats out of ${example.observed.totalChats}, or ${percent.format(example.observed.visibleChats / example.observed.totalChats)} before dashboard rounding.`,
+    `Profound measures ChatGPT demand for this example. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
+    `Demand grows at ${percent.format(MODEL_RATES.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
+    `The ${percent.format(MODEL_RATES.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(MODEL_RATES.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
+  ]
+  return { label: example.label, market: example.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
+}
+
+export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>): Presentation {
+  return presentationSchema.parse({ version: 1, model: 'sample-v1', prospect, inputs, report })
+}
+
+export async function presentationFingerprint(value: Presentation): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
