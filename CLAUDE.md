@@ -967,6 +967,12 @@ Which finished months a client can pick is set per client in `dash_social_config
   so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
   team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
   key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
+  "Team only" means the month picker and the served month. A client still gets numbers from before the start in four
+  places, the same as for a month aged out under `clientMonths` (Paul's #664 review): YTD and AEO "All time"; the
+  start month's "vs <month before>" deltas, because every month compares with the month before it (`comparisonFor`,
+  `reporting-months.ts`); and Social Listening, whose page reads the month before the served month for its
+  "vs <month> report" changes and January to the served month for its YTD line (`servedMonths`,
+  `social-listening/view-model.ts`; `ytdSeries`, `social-listening/compare.ts`).
 - **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
   shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
 
