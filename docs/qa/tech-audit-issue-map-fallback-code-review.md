@@ -1,15 +1,17 @@
 # Issue-map fallback: Renaissance crawl rows (PR #661) — Code Review
 
 Reviewed: **PR #661** (`fix(technical-audit): add the Renaissance crawl's 47 unmapped issues to the fallback map`).
-Branch `fix/tech-audit-issue-map-fallback-sf-rows` into `dev`, head `e6728db4`. The scope is exactly the diff
-`80dbdcd4..e6728db4`, where `80dbdcd4` is the merge-base on `dev`. Two commits, no merges:
+Branch `fix/tech-audit-issue-map-fallback-sf-rows` into `dev`, head `94e023e7`. The scope is exactly the diff
+`80dbdcd4..94e023e7`, where `80dbdcd4` is the merge-base on `dev`. Three commits, no merges:
 
 - `9a58f1b8` fix(technical-audit): add the Renaissance crawl's 47 unmapped issues to the fallback map
   (`lib/technical-audit/issue-map-fallback.ts`, `issue-map.test.ts`)
 - `e6728db4` chore(gitleaks): suppress issue-map key false positives in the Renaissance fallback rows
   (`.gitleaksignore`)
+- `94e023e7` fix(technical-audit): merge Screaming Frog's missing-title row with Ahrefs' (finding 3, from Thomas's
+  review)
 
-3 files, +113 / −0, no unrelated code.
+3 files, +114 / −1, no unrelated code.
 
 This document is the review record: the comprehension gate in `CLAUDE.md` §"Branch Flow & Promotion Pipeline",
 Stage 1. **No code is changed here.**
@@ -77,6 +79,7 @@ draft, and its issue list hasn't been reviewed yet.
 |---|---|---|---|---|
 | 1 | ○ | CONFIRMED | `issue-map-fallback.ts:198` | The Sheet and the fallback are now two hand-kept copies with nothing checking that they stay equal. A row added to the Sheet only, as happened here, shows correctly while the Sheet is up and reverts to "Needs mapping" if it fails. |
 | 2 | ○ | PLAUSIBLE | `issue-map-fallback.ts:211-212` | `Canonicals: Canonicalised` and `Pagination: Non-Indexable` are often intentional (variant or paginated URLs), so the list may read as more problems than there are. The mapping is right; whether to show them is an editorial call. |
+| 3 | ● | CONFIRMED — fixed in `94e023e7` | `issue-map-fallback.ts:195` | A missing page title showed as two rows: SF `Page Titles: Missing` mapped to `page-title-missing`, Ahrefs `Title tag missing or empty` to `title-tag-missing-or-empty`. Older than this PR; found by Thomas. |
 
 Sev legend: **●** correctness, **○** cleanup/convention. No ● findings.
 
@@ -89,6 +92,13 @@ step. Not needed for this PR.
 
 **#2 — Informational SF checks.** Staff can already hide a row per snapshot. Suggested: leave the mapping as is, and
 let the AEO team decide in the Sheet whether these belong in the client-facing list.
+
+**#3 — Missing title split in two.** The other title and meta rows merge into the Ahrefs key, but this one predates
+them and had its own key, so one problem showed as two rows, one tagged SF and one Ahrefs. `94e023e7` maps the SF row
+to `title-tag-missing-or-empty` / "Title tag missing or empty", and the issue-map Sheet's row 189 was changed to
+match. Notes and hides are stored by issue key, so the key that goes away was checked first: staging's
+`tech_audit_issue_overrides` table is empty, and production has no Technical Audit yet, so nothing is orphaned. A new
+merge case in `issue-map.test.ts` fails on `e6728db4` and passes at the head.
 
 ## 5. Follow-ups
 
