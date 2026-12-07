@@ -6,7 +6,7 @@ import { NoAccess } from '@/components/aeo-outbound/no-access'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import { listSavedVersions } from '@/lib/aeo-opportunity-model/store'
 
-const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' })
+const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'America/New_York' })
 
 export default async function AeoOpportunityHistoryPage({ searchParams }: {
   searchParams: Promise<{ before?: string | string[] }>
@@ -28,9 +28,10 @@ export default async function AeoOpportunityHistoryPage({ searchParams }: {
       </header>
       {!history ? <p role="status">Could not load saved versions. Reload to try again.</p> : history.rows.length ? (
         <div className="overflow-x-auto rounded-xl border border-white/10 bg-bg-surface">
-          <table className="w-full min-w-[34rem] text-left text-sm">
+          <table className="w-full min-w-[43rem] text-left text-sm">
             <thead className="bg-bg-subtle text-white/70"><tr>
-              <th scope="col" className="px-4 py-3">Project</th><th scope="col" className="px-4 py-3">Version saved (ET)</th>
+              <th scope="col" className="px-4 py-3">Project</th><th scope="col" className="px-4 py-3">Saved result</th>
+              <th scope="col" className="px-4 py-3">Version saved (ET)</th>
               <th scope="col" className="px-4 py-3">Presented (ET)</th>
             </tr></thead>
             <tbody>{history.rows.map((row) => (
@@ -39,6 +40,10 @@ export default async function AeoOpportunityHistoryPage({ searchParams }: {
                   <Link className="text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved/${row.id}`}>{row.project}</Link>
                   <p className="text-xs font-normal text-white/70">{row.brand}</p>
                 </th>
+                <td className="px-4 py-3">
+                  {row.scenario ?? '—'}
+                  {row.resultLabel && row.resultValue && <p className="text-xs text-white/70">{row.resultLabel} {row.resultValue}</p>}
+                </td>
                 <td className="px-4 py-3"><time dateTime={row.savedAt.toISOString()}>{date.format(row.savedAt)}</time><p className="text-xs text-white/70">{row.savedBy}</p></td>
                 <td className="px-4 py-3">{row.presentedAt ? (
                   <><time dateTime={row.presentedAt.toISOString()}>{date.format(row.presentedAt)}</time><p className="text-xs text-white/70">{row.presentedBy}</p></>

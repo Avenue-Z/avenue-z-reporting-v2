@@ -92,6 +92,11 @@ it('saves and reopens the frozen report, and records the first presentation with
   expect(await saveOpportunityVersionAction(revision)).toEqual({ ok: true, id: revision.requestId })
   expect(await getSavedVersion(revision.requestId)).toMatchObject({ runId: submitted.requestId, presentedAt: null })
   expect((await getSavedVersion(submitted.requestId))?.presentation).toEqual(saved?.presentation)
+  const history = await listSavedVersions(undefined)
+  expect(history.rows).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: submitted.requestId, scenario: 'High', resultLabel: 'Equivalent search value', resultValue: '$0.00' }),
+    expect.objectContaining({ id: revision.requestId, scenario: 'Base', resultLabel: 'Modeled commercial value', resultValue: '$6,957,388.93' }),
+  ]))
 })
 
 it('rejects invalid or stale reviewed data before writing', async () => {

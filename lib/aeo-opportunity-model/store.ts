@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, or } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
@@ -49,9 +49,15 @@ export async function listSavedVersions(before: string | string[] | undefined) {
   const [cursor] = cursorId.success
     ? await db.select({ id: versions.id, savedAt: versions.savedAt }).from(versions).where(eq(versions.id, cursorId.data)).limit(1)
     : []
+  // Keep history reads small. Extract the frozen headline for the scenario that was shown.
+  const scenario = sql<string | null>`${versions.payload} #>> '{inputs,scenario}'`
+  const headline = sql`${versions.payload} #> array['report', 'results', (${scenario}), 'headline']`
   const rows = await db.select({
     id: versions.id, project: runs.project, brand: runs.brand,
     savedBy: versions.savedBy, savedAt: versions.savedAt, presentedAt: versions.presentedAt, presentedBy: versions.presentedBy,
+    scenario,
+    resultLabel: sql<string | null>`${headline} ->> 'label'`,
+    resultValue: sql<string | null>`${headline} ->> 'value'`,
   }).from(versions).innerJoin(runs, eq(versions.runId, runs.id))
     .where(cursor ? or(lt(versions.savedAt, cursor.savedAt), and(eq(versions.savedAt, cursor.savedAt), lt(versions.id, cursor.id))) : undefined)
     .orderBy(desc(versions.savedAt), desc(versions.id)).limit(PAGE_SIZE + 1)
