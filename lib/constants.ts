@@ -192,9 +192,10 @@ export function hasProfoundCategory(client: AeoTabsClient): boolean {
 }
 
 /** Whether an AEO tab is dropped for a client without a Peec project (e.g. one moved to Profound). Content Impact is
- *  built on Peec, plus Google Analytics blocks that need Peec's cited pages to mean anything. PR Influence is built on
- *  Peec too, except its Sentiment Insights card, which comes from Profound, so it stays for a Profound client and shows
- *  just that card. */
+ *  built mostly on Peec. Its Google Analytics blocks (AI Referral Traffic, Organic Traffic, time to first visit) don't
+ *  need Peec, but they go with the tab for now; keeping them is a product decision (PR #666, follow-ups). PR Influence
+ *  is built on Peec too, except its Sentiment Insights card, which comes from Profound, so it stays for a Profound
+ *  client and shows just that card. */
 export function aeoTabDropped(client: AeoTabsClient, id: string | null | undefined): boolean {
   if (!lacksPeecProject(client)) return false
   if (id === 'content-impact') return true
