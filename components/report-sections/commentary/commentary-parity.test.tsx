@@ -90,6 +90,14 @@ describe('Commentary follows the month (locked-months clients)', () => {
     const team = await run('INTERNAL_ADMIN', 'writer@avenuez.com', 'custom:2026-08-01,2026-08-31', one)
     expect([team.key, (team.props!.entries as CommentaryEntry[]).map((e) => e.id)]).toEqual(['2026-08', ['aug']])
   })
+  test('clientFromMonth: a client opening September in January gets September\'s entry', async () => {
+    vi.setSystemTime(new Date('2027-01-20T15:00:00Z'))
+    const from = { ...OPTED, dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' } } }
+    const sep = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-09-01,2026-09-30', from)
+    expect([sep.key, (sep.props!.entries as CommentaryEntry[]).map((e) => e.id)]).toEqual(['2026-09', ['sep']])
+    const aug = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-08-01,2026-08-31', from)
+    expect(aug.key).toBe('2026-12')
+  })
   test('a client never gets the live month, even by asking for it', async () => {
     const { props } = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-10-01,2026-10-19')
     expect((props!.entries as CommentaryEntry[]).map((e) => e.id)).toEqual(['sep'])

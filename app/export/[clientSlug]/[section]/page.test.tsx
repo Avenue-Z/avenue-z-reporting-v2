@@ -141,3 +141,16 @@ test('the AEO Overview export hands deltas and compareRange to the report', asyn
   if ('redirect' in r2) throw new Error('unexpected redirect')
   expect(findElements(r2.element, (e) => nameOf(e.type) === 'PeecAIReport')[0].props.deltas).toBeNull()
 })
+
+// Spec 2026-12-06-client-months-from-design.md: a client can export any month in its list, September included in January.
+// The report gets the raw range and enforces the month itself; the page's own use of the month list is the period stamp.
+test('a client exporting September in January is stamped September', async () => {
+  vi.setSystemTime(new Date('2027-01-20T15:00:00Z'))
+  getClientBySlug.mockResolvedValue({ ...CLIENT, dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' } } })
+  const r = await open({ dateRange: 'custom:2026-09-01,2026-09-30', tz: 'America/New_York' })
+  if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+  const text = textOf(findElements(r.element, (e) => e.type === 'header')[0])
+  expect(text).toContain('Reporting period Sep 1')
+  expect(text).toContain('Sep 30, 2026')
+})
+
