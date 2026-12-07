@@ -7,7 +7,7 @@ import '../../export-theme.css'
 import { notFound } from 'next/navigation'
 import { requirePortalAccess } from '@/lib/auth/page-access'
 import { getClientBySlug } from '@/lib/db/queries'
-import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { exportPeriodLabel } from '@/lib/export-period'
 import { exportStamp } from '@/lib/export/filename'
 import { safeTimeZone } from '@/lib/export/request'
@@ -60,7 +60,7 @@ export default async function ReportExportPage({
   // Overview has no picker and mixes windows (30 days, year to date, as of today), so it stamps none, as its live
   // button (spec 2026-10-09 §9.1).
   const clock = requestClock()
-  const locked = section === 'organic-social' ? lockedRangeFor(client, session.user?.role, dateRange, clock) : null
+  const locked = section === 'organic-social' ? (view.view === 'social-listening' ? socialListeningRangeFor : lockedRangeFor)(client, session.user?.role, dateRange, clock) : null
   const served = section === 'executive-overview' ? null : locked ? (locked.month?.dateRange ?? null) : dateRange
   // The AEO Informed Social tab stamps the window it rendered ("YTD, " then the window in the date format of every other stamp), worked out as the section does; every other
   // view stamps its served range, as before.

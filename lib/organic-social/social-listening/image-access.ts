@@ -3,7 +3,7 @@
 // section 8, and R2-12). `/api` is outside the proxy's matcher, so the image route does every check itself with this.
 // Pure: the clock is an argument.
 import { canOpenPortal, isStaff } from '@/lib/auth/route-access'
-import { lockedRangeFor } from '../locked-range'
+import { socialListeningRangeFor } from '../locked-range'
 import type { Clock } from '../reporting-months'
 import { hasSocialListeningTab, type SocialListeningTabClient } from './setting'
 import type { ImageClient, PostState } from './store'
@@ -21,6 +21,7 @@ export function imageAccess(who: Who, img: ImageForAccess, clock: Clock): boolea
   if (!client.enabledReports.includes('organic-social')) return false
   if (!hasSocialListeningTab({ dashSocialConfig: client.dashSocialConfig as SocialListeningTabClient['dashSocialConfig'], hiddenReports: client.hiddenReports })) return false
   if (post.status !== 'approved' || post.replacedAt !== null || post.deletedAt !== null) return false
-  const months = lockedRangeFor(client, who.role, undefined, clock)?.months ?? []
+  // The tab's own months: from socialListening.firstMonth when the client has one.
+  const months = socialListeningRangeFor(client, who.role, undefined, clock)?.months ?? []
   return months.some((m) => m.key === post.month)
 }
