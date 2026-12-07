@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  MAX_REPORTING_MONTHS, clockFor, hasReportingMonths, noMonthsText, opensOn, parseReportingMonths,
+  MAX_OPEN_ENDED_MONTHS, MAX_REPORTING_MONTHS, clientStartOf, clockFor, hasReportingMonths, noMonthsText, opensOn, parseReportingMonths,
   resolveLockedRange, viewerForRole, type Clock,
 } from './reporting-months'
 import { isPeriodOpen } from './frozen'
@@ -361,3 +361,31 @@ describe('clientMonths: clients see only the newest opened months', () => {
     }
   })
 })
+
+// Jasmine 2026-12-04: clients keep every month from September 2026 on (spec 2026-12-06-client-months-from-design.md).
+describe('clientFromMonth: parser', () => {
+  test('a valid month lands in the config; absent, it is not in the config at all', () => {
+    expect(parseReportingMonths({ firstMonth: '2026-08', clientFromMonth: '2026-09' })).toMatchObject({ ok: true, badKey: null, cfg: { clientFromMonth: '2026-09' } })
+    const absent = parseReportingMonths({ firstMonth: '2026-08' })
+    expect(absent.ok && absent.cfg).not.toHaveProperty('clientFromMonth')
+  })
+  test('anything else is the bad key clientFromMonth (C1)', () => {
+    for (const v of [9, '2026-9', '2026-13', null, '', ' 2026-09']) {
+      const r = parseReportingMonths({ firstMonth: '2026-08', clientFromMonth: v })
+      expect(r).toMatchObject({ ok: true, badKey: 'clientFromMonth' })
+      expect(r.ok && r.cfg).not.toHaveProperty('clientFromMonth')
+    }
+  })
+  test('checked last: an earlier bad key is named first (C2, E17)', () => {
+    expect(parseReportingMonths({ firstMonth: '2026-08', opensOnDay: 3, clientFromMonth: 'x' })).toMatchObject({ badKey: 'opensOnDay' })
+    expect(parseReportingMonths({ firstMonth: '2026-08', clientMonths: 0, clientFromMonth: 'x' })).toMatchObject({ badKey: 'clientMonths' })
+    expect(parseReportingMonths({ firstMonth: '2026-08', clientMonths: 0, clientFromMonth: '2026-09' })).toMatchObject({ badKey: 'clientMonths' })
+  })
+  test('the client start is the later of firstMonth and clientFromMonth; none without the key', () => {
+    expect(clientStartOf({ firstMonth: '2026-08' })).toBeNull()
+    expect(clientStartOf({ firstMonth: '2026-08', clientFromMonth: '2026-09' })).toBe('2026-09')
+    expect(clientStartOf({ firstMonth: '2026-08', clientFromMonth: '2026-01' })).toBe('2026-08')
+    expect(MAX_OPEN_ENDED_MONTHS).toBe(600)
+  })
+})
+

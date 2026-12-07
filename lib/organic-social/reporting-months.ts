@@ -4,6 +4,9 @@
 // purpose: the jsonb config and the URL param are untrusted at runtime whatever their types say.
 
 export const MAX_REPORTING_MONTHS = 36
+/** With clientFromMonth set, the lists are not cut at MAX_REPORTING_MONTHS: they walk back at most this many finished
+ *  months (50 years), so an absurd firstMonth still ends (spec 2026-12-06-client-months-from-design.md, 3.2). */
+export const MAX_OPEN_ENDED_MONTHS = 600
 
 export type Clock = { today: string; lastCompleteUtcDay: string; liveDayInProgress: boolean }
 export type Viewer = 'team' | 'client'
@@ -29,7 +32,7 @@ export type LockedRange = {
 
 type WeekendRule = 'next-monday' | 'previous-friday'
 type Comparison = 'previous-month' | 'previous-year'
-type Config = { firstMonth: string; opensOnDay: number; weekendRule: WeekendRule; comparison: Comparison; clientMonths?: number }
+type Config = { firstMonth: string; opensOnDay: number; weekendRule: WeekendRule; comparison: Comparison; clientMonths?: number; clientFromMonth?: string }
 type Parsed = { ok: true; cfg: Config; badKey: string | null } | { ok: false; key: string }
 
 const TEAM_ROLES = new Set(['INTERNAL_ADMIN', 'INTERNAL_ANALYST'])
@@ -132,9 +135,25 @@ export function parseReportingMonths(value: unknown): Parsed {
     if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_REPORTING_MONTHS) clientMonths = v
     else bad('clientMonths')
   }
+  // Clients see every opened month from this month on, never capped; it wins over clientMonths (Jasmine, 2026-12-04;
+  // spec 2026-12-06-client-months-from-design.md). Checked last, so an earlier bad key is named first.
+  let clientFromMonth: string | undefined
+  if (hasOwn(value, 'clientFromMonth')) {
+    const v = value.clientFromMonth
+    if (typeof v === 'string' && MONTH_RE.test(v)) clientFromMonth = v
+    else bad('clientFromMonth')
+  }
   const cfg: Config = { firstMonth, opensOnDay, weekendRule, comparison }
   if (clientMonths !== undefined) cfg.clientMonths = clientMonths
+  if (clientFromMonth !== undefined) cfg.clientFromMonth = clientFromMonth
   return { ok: true, cfg, badKey }
+}
+
+/** The first month a client may ever see: the later of firstMonth and clientFromMonth, or null without clientFromMonth
+ *  (then clientMonths, if set, decides). An earlier clientFromMonth is not an error: it means "from firstMonth" (spec 3). */
+export function clientStartOf(cfg: { firstMonth: string; clientFromMonth?: string }): string | null {
+  if (cfg.clientFromMonth === undefined) return null
+  return cfg.clientFromMonth > cfg.firstMonth ? cfg.clientFromMonth : cfg.firstMonth
 }
 
 function comparisonFor(key: string, end: string, live: boolean, comparison: Comparison) {
