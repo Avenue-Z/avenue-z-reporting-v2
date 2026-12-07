@@ -54,7 +54,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ReportSlug } from '@/lib/db/schema'
 import type { DashChannel } from '@/lib/organic-social/metrics'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
-import { lockedRangeFor, logHiddenMonthAttempt, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { OrganicRangeControl } from '@/components/report-sections/organic-social/range-control'
 import { requirePortalAccess } from '@/lib/auth/page-access'
 
@@ -245,7 +245,8 @@ export default async function PortalReportPage({
   // Locked months, opted-in clients only (spec docs/superpowers/specs/2026-09-21-locked-months-design.md,
   // 4.5). For everyone else `locked` is null and the served range is exactly the requested one.
   const locked = activeSection === 'organic-social' && hasReportingMonths(client)
-    ? lockedRangeFor(client, session?.user?.role, dateRangeParam, requestClock())
+    // The Social Listening tab's months start at socialListening.firstMonth when it has one (exactly these months otherwise).
+    ? (organicEntry?.view === 'social-listening' ? socialListeningRangeFor : lockedRangeFor)(client, session?.user?.role, dateRangeParam, requestClock())
     : null
   if (locked?.month && locked.outcome === 'replaced') {
     if (locked.hiddenMonthAttempt) logHiddenMonthAttempt(clientSlug, dateRangeParam, locked.month.dateRange)
@@ -317,7 +318,7 @@ export default async function PortalReportPage({
         {activeSection === 'organic-social' && (
           <Suspense fallback={null}>
             {locked
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry?.view === 'social-listening' ? { socialListening: true } : {})} />
               : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />}
           </Suspense>
         )}

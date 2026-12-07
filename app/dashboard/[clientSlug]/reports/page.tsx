@@ -41,7 +41,7 @@ import { exportablePages } from '@/lib/export/pages'
 import { SectionSkeleton } from './section-skeleton'
 import { HealthProbe } from '@/lib/health/probe'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
-import { lockedRangeFor, logHiddenMonthAttempt, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { OrganicRangeControl } from '@/components/report-sections/organic-social/range-control'
 import { requireStaff } from '@/lib/auth/page-access'
 import { parseAeoMin, parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
@@ -216,7 +216,8 @@ export default async function ReportPage({
   // Locked months, opted-in clients only (spec 4.5). Resolved BEFORE the health branch, which serves
   // the month in place; the redirect comes after it, so the health sweep never meets a redirect.
   const locked = activeSection === 'organic-social' && hasReportingMonths(client)
-    ? lockedRangeFor(client, session?.user?.role, dateRangeParam, requestClock())
+    // The Social Listening tab's months start at socialListening.firstMonth when it has one (exactly these months otherwise).
+    ? (organicEntry?.view === 'social-listening' ? socialListeningRangeFor : lockedRangeFor)(client, session?.user?.role, dateRangeParam, requestClock())
     : null
   const servedDateRange    = locked?.month?.dateRange ?? dateRange
   const servedCompareRange = locked?.month ? locked.month.compareRange : compareRange
@@ -319,7 +320,7 @@ export default async function ReportPage({
         {activeSection === 'organic-social' && (
           <Suspense fallback={null}>
             {locked
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry?.view === 'social-listening' ? { socialListening: true } : {})} />
               : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />}
           </Suspense>
         )}

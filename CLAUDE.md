@@ -2,6 +2,29 @@
 
 > Canonical reference for Claude Code. Read this fully before writing any code.
 
+> ## 🚨🚨 ACTIVE TEMPORARY CHANGE: MUST BE REVERTED 🚨🚨
+>
+> **What.** A Place for Mom (`a-place-for-mom`) has `dash_social_config.reportingMonths.opensOnDay = 8` on
+> **staging and production**, plus a `temporaryChange` note on the same object saying so. The same write moves
+> `clientMonths` from 2 to 3, so clients keep September when November opens (Jasmine, 2026-12-04). It runs on or after
+> 2026-12-08 New York only, because 3 months before then would show August. Nothing else on the row changed.
+> `clientMonths` 3 is NOT part of the revert: it stays until the permanent "every month from September" setting replaces it,
+> which must be live before 2027-01-12 (December opens then, and with 3 months September would drop).
+>
+> **Why.** A one-month exception: November 2026 opens to APFM's clients on every Organic Social tab at 00:00 New York on
+> Tuesday 2026-12-08, instead of Monday 2026-12-14 (the default open day is the 12th, and Dec 12 is a Saturday). It is a
+> database setting, not code (`opensOn`, `lib/organic-social/reporting-months.ts`), so the repo does not show it anywhere
+> else. November's lock day is unchanged (Friday 2026-12-04, the earlier of the lock day and the open day, `lockOn` in
+> `lib/organic-social/lock-day.ts`).
+>
+> **Revert window: on or after Monday 2026-12-14, before Friday 2027-01-08.** Remove only `opensOnDay` and `temporaryChange` from
+> APFM's `reportingMonths` on both databases with the guarded script's `--rollback` (it lives with the other private
+> production scripts, `apfm-nov-open-day-2026-12.mts`). Reverting before Dec 14 hides November from APFM's clients again
+> until Dec 14. Leaving it past Jan 7 opens December on Jan 8 instead of Jan 12.
+>
+> **Tripwire.** `lib/organic-social/temporary-change-tripwire.test.ts` fails on purpose from 2026-12-14 (New York), in every
+> local test run and every CI run, until the revert is done. After the revert, delete that test and this banner in one PR.
+
 ---
 
 ## What This Is

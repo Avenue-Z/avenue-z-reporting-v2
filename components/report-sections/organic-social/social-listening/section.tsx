@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
 import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import type { CommentaryEntry } from '@/lib/commentary/types'
-import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
+import { requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import { slCapabilities } from '@/lib/organic-social/social-listening/capabilities'
@@ -81,7 +81,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   const previewing = preview && staffViewer && !exporting
   const clientView = !staffViewer || exporting || previewing
   const caps = clientView ? { canEdit: false, canApprove: false } : slCapabilities(role, email)
-  const live = lockedRangeFor(client, role, servedRange, clock)?.month?.live ?? monthOf(clock.today) === month
+  const live = socialListeningRangeFor(client, role, servedRange, clock)?.month?.live ?? monthOf(clock.today) === month
 
   let data: SlMonthData
   let entries: CommentaryEntry[]
@@ -95,7 +95,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
 
   // A box has client text when a client would open on an approved entry for this month (the same rule the commentary
   // panel prints in the PDF).
-  const clientMonths = lockedRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
+  const clientMonths = socialListeningRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
   const boxRows = (id: SlBoxId) => entries.filter((e) => e.viewKey === slBoxViewKey(id))
   // Staff's preview only (never the export, never a real client): a month clients can't open YET also counts the approved
   // note they will get once it opens, so the box and its section are drawn and monthlyCommentary labels the note with the
