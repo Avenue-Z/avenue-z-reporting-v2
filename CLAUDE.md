@@ -958,12 +958,15 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 
 Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
 
-- **`clientMonths: N`** (today on all six locked-months clients, N = 2): only the newest N opened months. Older
+- **`clientMonths: N`** (all six locked-months clients ran N = 2 as written on 2026-11-13 and 2026-12-01): only the
+  newest N opened months. Older
   months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
-- **`clientFromMonth: 'YYYY-MM'`** (proposed, spec `docs/superpowers/specs/2026-12-06-client-months-from-design.md`,
-  not built yet): every opened month from that month on, never capped. It wins over `clientMonths` when both are set,
+- **`clientFromMonth: 'YYYY-MM'`** (built on `feat/client-months-from`, PR #664, spec
+  `docs/superpowers/specs/2026-12-06-client-months-from-design.md`; not written to any row yet): every opened month
+  from that month on, never capped (`clientStartOf`, `lib/organic-social/reporting-months.ts`). It wins over `clientMonths` when both are set,
   so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
-  team only, tagged "Not shown to clients".
+  team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
+  key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
 - **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
   shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
 
