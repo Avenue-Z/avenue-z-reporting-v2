@@ -64,3 +64,13 @@ test('a client with no Peec project exports no PR Influence or Content Impact pa
   ])
   expect(resolveExportView(profoundOnly, 'peec-ai', 'pr-influence')).toMatchObject({ subsectionId: null, pageTitle: 'Answer Engine Optimization' })
 })
+
+test('a client moved to Profound exports PR Influence (its Sentiment Insights card) but not Content Impact', () => {
+  const moved = { ...RENAISSANCE_LIKE, hiddenReports: [], peecCustomerProjectId: null, profoundCategoryId: 'cat' }
+  expect(titles(moved).filter((t) => t.startsWith('Answer Engine Optimization'))).toEqual([
+    'Answer Engine Optimization / Overview',
+    'Answer Engine Optimization / PR Influence',
+    'Answer Engine Optimization / Technical Performance',
+  ])
+  expect(resolveExportView(moved, 'peec-ai', 'pr-influence')).toMatchObject({ subsectionId: 'pr-influence', pageTitle: 'PR Influence' })
+})

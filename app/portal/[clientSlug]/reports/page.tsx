@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { getClientBySlug } from '@/lib/db/queries'
 import { auth } from '@/auth'
-import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
+import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, aeoTabDropped, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
 import { parseAeoMin, parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { formatSlCols, formatSlSort, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
@@ -195,7 +195,7 @@ export default async function PortalReportPage({
 
   // A subsection the client has hidden (e.g. Technical Performance) is not reachable
   // via direct URL — fall back to the section overview.
-  const subsection = subsectionParam && client.hiddenReports?.includes(subsectionParam as ReportSlug)
+  const subsection = subsectionParam && (client.hiddenReports?.includes(subsectionParam as ReportSlug) || aeoTabDropped(client, subsectionParam))
     ? undefined
     : subsectionParam
 

@@ -7,7 +7,7 @@ import { getPRProofData } from '@/lib/pr-proof/client'
 import { computePlacementMatchback, normHost } from '@/lib/pr-proof/matchback'
 import { getPlacementCitationDates } from '@/lib/peec/citation-dates'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import { isAiSource, lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
+import { hasProfoundCategory, isAiSource, lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import { Megaphone } from 'lucide-react'
 import { SectionHeader } from './section-header'
 import { PeecOnlyTabNotice } from './peec-only-notice'
@@ -139,10 +139,33 @@ function computeOpportunityRows(
 
 // ── Main RSC ─────────────────────────────────────────────────────────────────
 
+function PRInfluenceHeader() {
+  return (
+    <SectionHeader
+      icon={Megaphone}
+      title="How is AI-driven PR coverage performing?"
+      subtitle="Where earned media earns LLM citations, which publications carry the most AI authority, and the opportunities to grow share of voice."
+    />
+  )
+}
+
 export async function PRInfluenceReport({ clientSlug, dateRange = 'last_30_days', models = null }: { clientSlug: string; dateRange?: string; models?: AEOModel[] | null }) {
   // Date range setup for GA4 AI referral sessions
-  // A client with no Peec project has no data for this tab; render nothing that could fetch.
-  if (lacksPeecProject((await getClientBySlug(clientSlug)) ?? {})) return <PeecOnlyTabNotice />
+  // A client with no Peec project (e.g. moved to Profound) gets only what isn't Peec here: the Profound Sentiment
+  // Insights card, when it has a Profound category. Nothing else on this tab may fetch for it.
+  const clientRow = (await getClientBySlug(clientSlug)) ?? {}
+  if (lacksPeecProject(clientRow)) {
+    if (!hasProfoundCategory(clientRow)) return <PeecOnlyTabNotice />
+    return (
+      <div className="space-y-8">
+        <SharedPartsHeader viewKey="peec-ai:pr-influence" clientSlug={clientSlug} />
+        <PRInfluenceHeader />
+        <Suspense fallback={<SentimentSkeleton />}>
+          <SentimentInsightsSection clientSlug={clientSlug} dateRange={dateRange} models={models} />
+        </Suspense>
+      </div>
+    )
+  }
 
   const resolvedMain = parseDateRange(dateRange)
   const mainIso = `${resolvedMain.startDate},${resolvedMain.endDate}`
@@ -479,11 +502,7 @@ export async function PRInfluenceReport({ clientSlug, dateRange = 'last_30_days'
 
       <SharedPartsHeader viewKey="peec-ai:pr-influence" clientSlug={clientSlug} />
 
-      <SectionHeader
-        icon={Megaphone}
-        title="How is AI-driven PR coverage performing?"
-        subtitle="Where earned media earns LLM citations, which publications carry the most AI authority, and the opportunities to grow share of voice."
-      />
+      <PRInfluenceHeader />
 
       {/* ── FB-009-a · Executive Synopsis (replaces the prior Section A KPI Strip per Tina's FB-009-b ask) ── */}
       {SHOW_AI_NARRATIVE && (

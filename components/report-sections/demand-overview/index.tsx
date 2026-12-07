@@ -333,7 +333,8 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
 
   // ── Content funnel stages ─────────────────────────────────────────────────
   const contentStages: ContentFunnelStage[] = [
-    {
+    // No Peec data (no project, or the fetch failed) means no citation count: drop the stage rather than print 0.
+    ...(peec ? [{
       label:          'AI Citations',
       source:         'AEO · Peec AI',
       value:          totalCitations,
@@ -341,7 +342,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       detail:         'times cited in AI answers (YTD)',
       color:          CHART_COLORS.primary,
       skipConversion: false,
-    },
+    }] : []),
     {
       label:          'Organic Sessions',
       source:         'Web Analytics · GA4',

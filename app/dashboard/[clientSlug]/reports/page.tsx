@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
-import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
+import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, aeoTabDropped, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
 import { StickyReportHeader } from '@/components/layout/sticky-report-header'
 import { ExportPdfButton } from '@/components/export-pdf-button'
 import { exportPeriodLabel } from '@/lib/export-period'
@@ -165,7 +165,7 @@ export default async function ReportPage({
 
   // A subsection the client has hidden (e.g. Technical Performance) is not reachable
   // via direct URL — fall back to the section overview.
-  const subsection = subsectionParam && client.hiddenReports?.includes(subsectionParam as ReportSlug)
+  const subsection = subsectionParam && (client.hiddenReports?.includes(subsectionParam as ReportSlug) || aeoTabDropped(client, subsectionParam))
     ? undefined
     : subsectionParam
 

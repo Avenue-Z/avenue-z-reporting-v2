@@ -170,17 +170,15 @@ export const AEO_SUBSECTIONS: { id: string | null; label: string; comingSoon?: b
   { id: 'technical-audit',label: 'Technical Performance'},
 ]
 
-/** AEO tabs whose data comes only from Peec (lib/peec/*). A client with no Peec project (e.g. Profound only) has
- *  nothing to show in them, so they are dropped for it. */
-const PEEC_ONLY_AEO_TABS: ReadonlySet<string> = new Set(['pr-influence', 'content-impact'])
-
-/** What choosing a client's AEO tabs reads. A full `Client` fits (peecCustomerProjectId), and so does the trimmed record
- *  the portal sidebar receives, which carries noPeecProject instead of the project id. A record with neither is treated as
- *  having Peec. */
+/** What choosing a client's AEO tabs reads. A full `Client` fits (peecCustomerProjectId, profoundCategoryId), and so
+ *  does the trimmed record the portal sidebar receives, which carries the noPeecProject / hasProfound flags instead of
+ *  the ids. A record with no Peec field at all is treated as having Peec. */
 export type AeoTabsClient = {
   hiddenReports?: readonly string[] | null
   peecCustomerProjectId?: string | null
+  profoundCategoryId?: string | null
   noPeecProject?: boolean
+  hasProfound?: boolean
 }
 
 /** Whether the client is known to have no Peec project: the trimmed record's flag, or a full row's empty project id. */
@@ -188,10 +186,25 @@ export function lacksPeecProject(client: AeoTabsClient): boolean {
   return client.noPeecProject === true || (client.peecCustomerProjectId !== undefined && !client.peecCustomerProjectId)
 }
 
-/** A client's AEO tabs: AEO_SUBSECTIONS less its hidden tabs and, without a Peec project, the Peec-only tabs. */
+/** Whether the client has a Profound category: the trimmed record's flag, or a full row's category id. */
+export function hasProfoundCategory(client: AeoTabsClient): boolean {
+  return client.hasProfound === true || !!client.profoundCategoryId
+}
+
+/** Whether an AEO tab is dropped for a client without a Peec project (e.g. one moved to Profound). Content Impact is
+ *  built on Peec, plus Google Analytics blocks that need Peec's cited pages to mean anything. PR Influence is built on
+ *  Peec too, except its Sentiment Insights card, which comes from Profound, so it stays for a Profound client and shows
+ *  just that card. */
+export function aeoTabDropped(client: AeoTabsClient, id: string | null | undefined): boolean {
+  if (!lacksPeecProject(client)) return false
+  if (id === 'content-impact') return true
+  if (id === 'pr-influence') return !hasProfoundCategory(client)
+  return false
+}
+
+/** A client's AEO tabs: AEO_SUBSECTIONS less its hidden tabs and the tabs aeoTabDropped drops. */
 export function aeoSubsections(client: AeoTabsClient): typeof AEO_SUBSECTIONS {
-  const noPeec = lacksPeecProject(client)
-  return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).filter((s) => !(noPeec && s.id && PEEC_ONLY_AEO_TABS.has(s.id)))
+  return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).filter((s) => !aeoTabDropped(client, s.id))
 }
 
 /** Sub-items shown under the Web Analytics (ga4) parent nav item */

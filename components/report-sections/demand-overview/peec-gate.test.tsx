@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
 
 // Demand Overview asks Peec only for a client with its own Peec project. Without one, getPeecOverview throws (it no
 // longer falls back to the env project), and a thrown cached fetch marks the section down in the health beacon.
@@ -13,7 +14,10 @@ vi.mock('@/lib/hubspot/client', () => ({
 
 import { DemandOverviewReport } from './index'
 
-it('a client with no Peec project never asks Peec', async () => {
-  await DemandOverviewReport({ clientSlug: 'profound-only' })
+it('a client with no Peec project never asks Peec, and shows no AI Citations stage rather than a 0', async () => {
+  render(await DemandOverviewReport({ clientSlug: 'profound-only' }))
   expect(getPeecOverview).not.toHaveBeenCalled()
+  expect(screen.queryByText('AI Citations')).toBeNull()
+  expect(screen.queryByText(/times cited in AI answers/)).toBeNull()
+  expect(screen.getByText('Organic Sessions')).toBeTruthy()
 })
