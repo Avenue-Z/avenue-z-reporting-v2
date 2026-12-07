@@ -7,16 +7,10 @@ describe('isCommentaryViewKey', () => {
     for (const k of Object.keys(COMMENTARY_VIEWS)) expect(isCommentaryViewKey(k)).toBe(true)
   })
   test('rejects non-canonical keys', () => {
-    for (const k of ['ga4', 'exec-summary', 'paid-media', '', 'commentary']) {
+    for (const k of ['ga4', 'exec-summary', 'peec-ai:technical-audit', 'paid-media', '', 'commentary']) {
       expect(isCommentaryViewKey(k)).toBe(false)
     }
   })
-})
-
-test('isCommentaryViewKey accepts peec-ai:technical-audit', () => {
-  expect(isCommentaryViewKey('peec-ai:technical-audit')).toBe(true)
-  expect(COMMENTARY_VIEWS['peec-ai:technical-audit']).toEqual({ label: 'AEO Technical Audit', owner: 'AEO' })
-  expect(recommendationsViewKeyFor('peec-ai:technical-audit')).toBeNull()
 })
 
 describe('resolveCommentaryView', () => {
@@ -149,8 +143,8 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
     expect(CHART_BOX_IDS).toHaveLength(26)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
-    // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
-    // snapshot page (#534).
-    expect(keys.length - boxKeys.length).toBe(56)
+    // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes). (Staging also has the AEO
+    // Technical Audit page from #534, which is not in this release.)
+    expect(keys.length - boxKeys.length).toBe(55)
   })
 })
