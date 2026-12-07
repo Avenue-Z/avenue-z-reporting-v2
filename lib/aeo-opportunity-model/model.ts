@@ -1,0 +1,122 @@
+export const MODEL_MONTHS = 12
+
+export const MODEL_RATES = {
+  annualDemandGrowth: 0.475,
+  ahrefsDemandFactor: 0.2,
+  visitRate: 0.064,
+  conversionRate: 0.114,
+} as const
+
+export const SCENARIOS = ['Low', 'Base', 'High'] as const
+export type Scenario = typeof SCENARIOS[number]
+export const DEFAULT_LIFTS: Record<Scenario, number> = { Low: 10, Base: 20, High: 30 }
+
+export interface DemandMatch {
+  keyword: string
+  volume: number | null
+}
+
+export interface DemandGroup {
+  label: string
+  promptCount: number
+  profound: DemandMatch
+  ahrefs: DemandMatch
+}
+
+type DemandSource = 'Profound' | 'Ahrefs'
+
+function selectDemand({ profound, ahrefs }: DemandGroup) {
+  for (const match of [profound, ahrefs]) {
+    if (match.volume !== null && (!match.keyword.trim() || !Number.isFinite(match.volume) || match.volume < 0)) {
+      throw new RangeError('Demand evidence requires a keyword and a finite, non-negative volume.')
+    }
+  }
+  if (profound.volume !== null) return { source: 'Profound' as const, keyword: profound.keyword, volume: profound.volume }
+  if (ahrefs.volume !== null) return { source: 'Ahrefs' as const, keyword: ahrefs.keyword, volume: ahrefs.volume }
+  return null
+}
+
+/** A shared source and keyword contribute a single pool, split evenly across matching prompts. */
+export function allocateDemand(groups: readonly DemandGroup[]) {
+  const pools = new Map<string, { source: DemandSource; volume: number; promptCount: number }>()
+  const evidence = groups.map((group) => {
+    if (!Number.isSafeInteger(group.promptCount) || group.promptCount < 1) {
+      throw new RangeError('A demand group requires at least one prompt.')
+    }
+    const match = selectDemand(group)
+    if (!match) return { group, pool: null }
+
+    const key = `${match.source}:${match.keyword.trim().toLowerCase()}`
+    const existing = pools.get(key)
+    if (existing && existing.volume !== match.volume) {
+      throw new RangeError('A shared demand pool has conflicting volumes.')
+    }
+    const pool = existing ?? { source: match.source, volume: match.volume, promptCount: 0 }
+    pool.promptCount += group.promptCount
+    pools.set(key, pool)
+    return { group, pool }
+  })
+
+  const rows = evidence.map(({ group, pool }) => {
+    const factor = pool?.source === 'Ahrefs' ? MODEL_RATES.ahrefsDemandFactor : 1
+    const demandPerPrompt = pool ? (pool.volume * factor) / pool.promptCount : null
+    return {
+      ...group,
+      source: pool?.source ?? null,
+      demandPerPrompt,
+      monthlyDemand: demandPerPrompt === null ? null : demandPerPrompt * group.promptCount,
+    }
+  })
+  return {
+    rows,
+    totalPrompts: rows.reduce((sum, row) => sum + row.promptCount, 0),
+    positivePrompts: rows.reduce((sum, row) => sum + ((row.monthlyDemand ?? 0) > 0 ? row.promptCount : 0), 0),
+    zeroPrompts: rows.reduce((sum, row) => sum + (row.monthlyDemand === 0 ? row.promptCount : 0), 0),
+    monthlyDemand: pools.size ? [...pools.values()].reduce((sum, pool) =>
+      sum + pool.volume * (pool.source === 'Ahrefs' ? MODEL_RATES.ahrefsDemandFactor : 1), 0) : null,
+  }
+}
+
+export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick }: {
+  baseline: number | null
+  monthlyDemand: number | null
+  liftPoints: number
+  lifetimeRevenue: number | null
+  costPerClick: number | null
+}) {
+  const validRate = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1
+  const lift = liftPoints / 100
+  if (!validRate(lift) || (baseline !== null && !validRate(baseline))) throw new RangeError('Visibility is outside its valid range.')
+  for (const value of [monthlyDemand, lifetimeRevenue, costPerClick]) {
+    if (value !== null && (!Number.isFinite(value) || value < 0)) throw new RangeError('Numeric model inputs must be finite and non-negative.')
+  }
+
+  const ramp = baseline === null ? [] : Array.from({ length: MODEL_MONTHS + 1 }, (_, month) => ({
+    month,
+    visibility: Math.min(1, baseline + lift * month / MODEL_MONTHS),
+  }))
+  const finalVisibility = ramp.at(-1)?.visibility ?? null
+  const visibilityCapped = baseline !== null && baseline + lift > 1
+  const exposure = baseline === null || monthlyDemand === null ? null : ramp.slice(1).reduce((sum, point) => {
+    const growth = (1 + MODEL_RATES.annualDemandGrowth) ** (point.month / MODEL_MONTHS)
+    return sum + monthlyDemand * growth * Math.max(0, point.visibility - baseline)
+  }, 0)
+  const visits = exposure === null ? null : exposure * MODEL_RATES.visitRate
+  const customers = visits === null ? null : visits * MODEL_RATES.conversionRate
+
+  return {
+    ramp,
+    finalVisibility,
+    visibilityCapped,
+    exposure,
+    visits,
+    customers,
+    commercialValue: customers === null || lifetimeRevenue === null ? null : customers * lifetimeRevenue,
+    equivalentSearchValue: visits === null || costPerClick === null ? null : visits * costPerClick,
+  }
+}
+
+/** Topic View!E5 uses starting demand and the uncapped Base lift averaged across months 1–12. */
+export function baseTopicPriority(monthlyDemand: number | null, baseLiftPoints: number) {
+  return monthlyDemand === null ? null : monthlyDemand * (baseLiftPoints / 100) * ((MODEL_MONTHS + 1) / (2 * MODEL_MONTHS))
+}

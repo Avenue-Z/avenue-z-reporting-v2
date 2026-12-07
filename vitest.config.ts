@@ -109,6 +109,7 @@ export default defineConfig({
       'components/report-sections/**/*.test.{ts,tsx}',
       'lib/aeo/cited-urls.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
+      'lib/aeo-opportunity-model/**/*.test.ts',
       // The Paid Ads Sentiment OpenAI client (spec 2026-12-02-paid-ads-sentiment-design.md, 7.6).
       'lib/openai/**/*.test.ts',
       'app/api/aeo-outbound/**/*.test.{ts,tsx}',
@@ -118,6 +119,7 @@ export default defineConfig({
       'app/tools/**/*.test.{ts,tsx}',
       'app/snapshot/**/*.test.{ts,tsx}',
       'components/aeo-outbound/**/*.test.{ts,tsx}',
+      'components/aeo-opportunity-model/**/*.test.tsx',
     ],
     exclude: ['node_modules', '.next', 'scripts/**', '.claude/**'],
     globals: true,
