@@ -39,8 +39,13 @@ export function clientOpensOn(monthKey: string, cfgValue: unknown, clock: Clock)
   return clock.today < open ? open : null
 }
 
-/** Team-only note: when clients will see an entry the cutoff still withholds, or null. */
-export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+/** Team-only note: when clients will see an entry the cutoff still withholds, or null. A client gets an entry only under
+ *  the month it starts in (monthOfEntry), once the month it ends in has opened; so an entry starting before the client
+ *  start (clientFromMonth) never reaches a client and gets no note, whenever its end month opens. */
+export function clientOpensNote(entry: Pick<CommentaryEntry, 'periodStart' | 'periodEnd'>, cfgValue: unknown, clock: Clock): string | null {
+  const parsed = parseReportingMonths(cfgValue)
+  const start = parsed.ok && !parsed.badKey ? clientStartOf(parsed.cfg) : null
+  if (start !== null && monthOfEntry(entry) < start) return null
   const open = clientOpensOn(entry.periodEnd.slice(0, 7), cfgValue, clock)
   return open ? `Clients see this from ${shortDay(open)}` : null
 }
