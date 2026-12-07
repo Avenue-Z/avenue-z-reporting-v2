@@ -130,7 +130,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         {!exporting && <GlowMark />}
         {!exporting && (
           <div className={s.topics}>
-            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel="Brand" industryLabel="Industry" />
             <span className={s.hint}>Paid comments: {setting.paid.brandName}</span>
             <span className={s.spacer} />
             {toggle}
@@ -211,7 +211,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       {!exporting && <GlowMark />}
       {!exporting && (
         <div className={s.topics}>
-          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel="Brand" industryLabel="Industry" />
           <span className={s.hint}>{topics}</span>
           <span className={s.spacer} />
           {toggle}
