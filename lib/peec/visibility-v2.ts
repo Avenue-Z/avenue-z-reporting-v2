@@ -154,7 +154,8 @@ export class PeecDeadlineError extends Error {
  * measured read-only on 4 Dec 2026 (year to date near its largest) took 15 to 35 s, so 60 s leaves room without letting
  * a stuck request run for the platform's whole time limit. It is not lowered to the PDF export's 40 s ready budget (#656
  * review): this pull is shared with section 02 on the live page, a rejected pull is not cached, and a cold 35 s pull cut
- * at 30 s would fail every view. The rank tile stops waiting sooner on its own (RANK_TILE_WAIT_MS, peec-ai/index.tsx).
+ * at 30 s would fail every view. The rank tile waits this long when section 02 or 04 shares the pull, else 30 s
+ * (rankTileWaitMs, peec-ai/index.tsx).
  */
 export const PEEC_V2_DEADLINE_MS = 60_000
 
