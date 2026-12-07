@@ -102,6 +102,66 @@ describe('ISSUE_MAP_FALLBACK Screaming Frog rows', () => {
     expect(merged).toHaveLength(1)
     expect(merged[0]).toMatchObject({ key: 'server-errors-5xx', needsMapping: false })
   })
+
+  // The rest of the 2026-12-03 Renaissance crawl: these showed as "Needs mapping" on staging until the Sheet had them.
+  const onPageMerges: [string, string, string][] = [
+    ['Images: Over 100 kB', 'Image file size too large', 'image-file-size-too-large'],
+    ['Images: Missing Alt Text', 'Missing alt text', 'missing-alt-text'],
+    ['Page Titles: Over 60 Characters', 'Title too long', 'title-too-long'],
+    ['Page Titles: Over 561 Pixels', 'Title too long', 'title-too-long'],
+    ['Page Titles: Below 30 Characters', 'Title too short', 'title-too-short'],
+    ['Meta Description: Over 155 Characters', 'Meta description too long', 'meta-description-too-long'],
+    ['Meta Description: Over 985 Pixels', 'Meta description too long', 'meta-description-too-long'],
+    ['Meta Description: Missing', 'Meta description tag missing or empty', 'meta-description-tag-missing-or-empty'],
+    ['Page Titles: Missing', 'Title tag missing or empty', 'title-tag-missing-or-empty'],
+    ['H1: Multiple', 'Multiple H1 tags', 'multiple-h1-tags'],
+    ['Content: Low Content Pages', 'Low word count', 'low-word-count'],
+    ['Response Codes: External Client Error (4xx)', 'External 4XX', 'external-4xx'],
+  ]
+
+  it.each(onPageMerges)('merges SF "%s" with Ahrefs "%s" into one mapped row', (sf, ahrefs, key) => {
+    const merged = mergeIssues([
+      { source: 'sf', nativeName: sf, nativeSeverity: 'Low', urlCount: 3 },
+      { source: 'ahrefs', nativeName: ahrefs, nativeSeverity: 'Warning', urlCount: 4 },
+    ], fallback)
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ key, needsMapping: false, sources: ['ahrefs', 'sf'] })
+  })
+
+  it('merges both SF title-length checks with Ahrefs into a single row', () => {
+    const merged = mergeIssues([
+      { source: 'sf', nativeName: 'Page Titles: Over 60 Characters', nativeSeverity: 'Low', urlCount: 3 },
+      { source: 'sf', nativeName: 'Page Titles: Over 561 Pixels', nativeSeverity: 'Low', urlCount: 2 },
+      { source: 'ahrefs', nativeName: 'Title too long', nativeSeverity: 'Warning', urlCount: 4 },
+    ], fallback)
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ key: 'title-too-long', needsMapping: false })
+  })
+
+  const sfOnly = [
+    'Canonicals: Missing', 'Canonicals: Canonicalised', 'Pagination: Non-Indexable',
+    'Page Titles: Duplicate', 'Page Titles: Same as H1', 'Meta Description: Duplicate',
+    'H1: Duplicate', 'H1: Over 70 Characters', 'H1: Non-Sequential',
+    'H2: Missing', 'H2: Multiple', 'H2: Duplicate', 'H2: Over 70 Characters', 'H2: Non-Sequential',
+    'Images: Missing Size Attributes', 'Images: Alt Text Over 100 Characters',
+    'Content: Readability Difficult', 'Content: Readability Very Difficult',
+    'Links: Internal Outlinks With No Anchor Text', 'Links: Non-Descriptive Anchor Text In Internal Outlinks',
+    'Links: Pages With High External Outlinks', 'Response Codes: External No Response',
+    'URL: Over 115 Characters', 'URL: Parameters', 'URL: Underscores', 'URL: Uppercase', 'URL: Non ASCII Characters',
+    'Security: HTTP URLs', 'Security: Missing Content-Security-Policy Header', 'Security: Missing HSTS Header',
+    'Security: Missing Secure Referrer-Policy Header', 'Security: Missing X-Content-Type-Options Header',
+    'Security: Missing X-Frame-Options Header', 'Security: Protocol-Relative Resource Links',
+    'Security: Unsafe Cross-Origin Links',
+  ]
+
+  it('maps every other SF issue from the Renaissance crawl, and Ahrefs "Outdated content", each to its own row', () => {
+    const merged = mergeIssues([
+      ...sfOnly.map((nativeName) => ({ source: 'sf' as const, nativeName, nativeSeverity: 'Low', urlCount: 1 })),
+      { source: 'ahrefs', nativeName: 'Outdated content', nativeSeverity: 'Notice', urlCount: 1 },
+    ], fallback)
+    expect(merged.filter((m) => m.needsMapping)).toEqual([])
+    expect(merged).toHaveLength(sfOnly.length + 1)
+  })
 })
 
 describe('parseIssueMapCsv / rows', () => {

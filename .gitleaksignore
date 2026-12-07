@@ -31,3 +31,9 @@
 # The same generic-api-key false positive on `broken-internal-4xx`, on the corrected Screaming Frog row of the
 # fallback issue map. Found by the PR #634 secret-scan on 2026-12-03.
 2609dc39ddfe600caac0d46c5c3e8ffe9e22bb9d:lib/technical-audit/issue-map-fallback.ts:generic-api-key:191
+# The same generic-api-key false positive on issue-map keys (duplicate-h1, h1-non-sequential, duplicate-h2,
+# h2-non-sequential) in the Renaissance crawl rows of the fallback issue map. Found by the PR #661 secret-scan on 2026-12-04.
+9a58f1b82350e47faca2613a2f4dd8a9b5b372ea:lib/technical-audit/issue-map-fallback.ts:generic-api-key:216
+9a58f1b82350e47faca2613a2f4dd8a9b5b372ea:lib/technical-audit/issue-map-fallback.ts:generic-api-key:218
+9a58f1b82350e47faca2613a2f4dd8a9b5b372ea:lib/technical-audit/issue-map-fallback.ts:generic-api-key:221
+9a58f1b82350e47faca2613a2f4dd8a9b5b372ea:lib/technical-audit/issue-map-fallback.ts:generic-api-key:223
