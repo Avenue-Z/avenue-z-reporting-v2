@@ -389,3 +389,103 @@ describe('clientFromMonth: parser', () => {
   })
 })
 
+
+describe('clientFromMonth: lists and tags', () => {
+  const FROM = { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' }
+  const DEC6 = C('2026-12-06', '2026-12-05')
+  const tags = (r: { months: { key: string; tag: string | null }[] }) => r.months.map((m) => [m.key, m.tag])
+
+  test('E1, before November opens: clients Oct and Sep; the team sees August as not shown to clients', () => {
+    expect(keys(resolveLockedRange(FROM, 'client', DEC6, undefined))).toEqual(['2026-10', '2026-09'])
+    expect(tags(resolveLockedRange(FROM, 'team', DEC6, undefined))).toEqual([
+      ['2026-12', 'Live, team only'], ['2026-11', 'Team only until Dec 14'], ['2026-10', null], ['2026-09', null], ['2026-08', 'Not shown to clients'],
+    ])
+  })
+  test('E2, E3: November opens on its day, the 8th with opensOnDay 8', () => {
+    const dec14 = resolveLockedRange(FROM, 'client', C('2026-12-14', '2026-12-13'), undefined)
+    expect([keys(dec14), dec14.month?.key]).toEqual([['2026-11', '2026-10', '2026-09'], '2026-11'])
+    expect(keys(resolveLockedRange({ ...FROM, opensOnDay: 8 }, 'client', C('2026-12-08', '2026-12-07'), undefined))).toEqual(['2026-11', '2026-10', '2026-09'])
+    expect(keys(resolveLockedRange({ ...FROM, opensOnDay: 8 }, 'client', C('2026-12-07', '2026-12-06'), undefined))).toEqual(['2026-10', '2026-09'])
+  })
+  test('E4, E5: December opens on Tuesday Jan 12 and September stays', () => {
+    expect(keys(resolveLockedRange(FROM, 'client', C('2027-01-12', '2027-01-11'), undefined))).toEqual(['2026-12', '2026-11', '2026-10', '2026-09'])
+    const jan11 = C('2027-01-11', '2027-01-10')
+    expect(keys(resolveLockedRange(FROM, 'client', jan11, undefined))).toEqual(['2026-11', '2026-10', '2026-09'])
+    expect(resolveLockedRange(FROM, 'team', jan11, undefined).months.find((m) => m.key === '2026-12')?.tag).toBe('Team only until Jan 12')
+  })
+  test('E6, the year boundary: no gap from January back to August', () => {
+    expect(keys(resolveLockedRange(FROM, 'team', C('2027-01-20', '2027-01-19'), undefined))).toEqual(['2027-01', '2026-12', '2026-11', '2026-10', '2026-09', '2026-08'])
+  })
+  test('E7, the Renaissance shape: clients from September; July and August not shown to clients', () => {
+    const ren = { firstMonth: '2026-07', clientMonths: 2, clientFromMonth: '2026-09' }
+    expect(keys(resolveLockedRange(ren, 'client', DEC6, undefined))).toEqual(['2026-10', '2026-09'])
+    const team = resolveLockedRange(ren, 'team', DEC6, undefined).months
+    expect(team.filter((m) => m.tag === 'Not shown to clients').map((m) => m.key)).toEqual(['2026-08', '2026-07'])
+  })
+  test('E10, three years on: no 36 cut for either viewer', () => {
+    const oct13 = C('2029-10-13', '2029-10-12')
+    const client = keys(resolveLockedRange(FROM, 'client', oct13, undefined))
+    expect([client.length, client[0], client[client.length - 1]]).toEqual([37, '2029-09', '2026-09'])
+    const team = keys(resolveLockedRange(FROM, 'team', oct13, undefined))
+    expect([team.length, team[0], team[team.length - 1]]).toEqual([39, '2029-10', '2026-08'])
+  })
+  test('E11: earlier than firstMonth means from firstMonth, no error', () => {
+    const r = resolveLockedRange({ ...FROM, clientFromMonth: '2026-01' }, 'client', DEC6, undefined)
+    expect([keys(r), r.malformedKey]).toEqual([['2026-10', '2026-09', '2026-08'], null])
+    expect(resolveLockedRange({ ...FROM, clientFromMonth: '2026-01' }, 'team', DEC6, undefined).months.find((m) => m.key === '2026-08')?.tag).toBeNull()
+  })
+  test('E12, E13: a start not reached yet gives clients nothing; every earlier month is not shown to clients', () => {
+    expect(keys(resolveLockedRange({ ...FROM, clientFromMonth: '2027-03' }, 'client', DEC6, undefined))).toEqual([])
+    expect(resolveLockedRange({ ...FROM, clientFromMonth: '2027-03' }, 'team', DEC6, undefined).months.map((m) => m.tag))
+      .toEqual(['Live, team only', 'Not shown to clients', 'Not shown to clients', 'Not shown to clients', 'Not shown to clients'])
+    expect(keys(resolveLockedRange({ ...FROM, clientFromMonth: '2026-12' }, 'client', DEC6, undefined))).toEqual([])
+    expect(resolveLockedRange({ ...FROM, clientFromMonth: '2026-12' }, 'team', DEC6, undefined).months[0]).toMatchObject({ key: '2026-12', tag: 'Live, team only' })
+  })
+  test('E18: an absurd firstMonth stops at 600 finished months for both viewers', () => {
+    const absurd = { firstMonth: '0001-01', clientFromMonth: '0001-01' }
+    const client = keys(resolveLockedRange(absurd, 'client', OCT20, undefined))
+    expect([client.length, client[client.length - 1]]).toEqual([600, '1976-10'])
+    const team = keys(resolveLockedRange(absurd, 'team', OCT20, undefined))
+    expect([team.length, team[team.length - 1]]).toEqual([601, '1976-10'])
+  })
+  test('C1: a bad value gives clients nothing and tags every finished month for the team', () => {
+    const bad = { ...FROM, clientFromMonth: '2026-9' }
+    expect(resolveLockedRange(bad, 'client', OCT20, undefined)).toMatchObject({ months: [], malformedKey: 'clientFromMonth', reason: 'malformed-config' })
+    expect(resolveLockedRange(bad, 'team', OCT20, undefined).months.map((m) => m.tag))
+      .toEqual(['Live, team only', 'Hidden from clients: config error', 'Hidden from clients: config error'])
+  })
+  test('nothing ages out: clientMonths 1 is ignored and no month is tagged no longer shown', () => {
+    const jan12 = C('2027-01-12', '2027-01-11')
+    expect(keys(resolveLockedRange({ ...FROM, clientMonths: 1 }, 'client', jan12, undefined))).toEqual(['2026-12', '2026-11', '2026-10', '2026-09'])
+    expect(resolveLockedRange({ ...FROM, clientMonths: 1 }, 'team', jan12, undefined).months.some((m) => m.tag === 'No longer shown to clients')).toBe(false)
+  })
+  // Collected and asserted once, as the other sweeps do.
+  test('every day to 2031, every month a client has is in the team list too (Review Focus 3)', () => {
+    const missing: string[] = []
+    let days = 0
+    for (let t = Date.UTC(2026, 8, 1, 14); t < Date.UTC(2031, 0, 1); t += 864e5) {
+      const clock = clockFor(new Date(t))
+      days++
+      const team = new Set(keys(resolveLockedRange(FROM, 'team', clock, undefined)))
+      for (const k of keys(resolveLockedRange(FROM, 'client', clock, undefined))) if (!team.has(k)) missing.push(`${clock.today} ${k}`)
+    }
+    expect(missing.slice(0, 5)).toEqual([])
+    expect(days).toBe(1583)
+  }, 30000)
+  test('for a year, every month offered to either viewer is a fixed point', () => {
+    const moved: string[] = []
+    let checked = 0
+    for (let t = Date.UTC(2026, 8, 1, 14); t < Date.UTC(2027, 8, 1, 14); t += 864e5) {
+      const clock = clockFor(new Date(t))
+      for (const v of ['team', 'client'] as const) {
+        for (const m of resolveLockedRange(FROM, v, clock, undefined).months) {
+          checked++
+          const r = resolveLockedRange(FROM, v, clock, m.dateRange)
+          if (r.outcome !== 'canonical' || r.month?.key !== m.key) moved.push(`${v} ${clock.today} ${m.dateRange} -> ${r.outcome} ${r.month?.key}`)
+        }
+      }
+    }
+    expect(moved.slice(0, 5)).toEqual([])
+    expect(checked).toBeGreaterThan(365 * 2)
+  }, 30000)
+})

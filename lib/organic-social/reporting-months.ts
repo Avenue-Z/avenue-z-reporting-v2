@@ -163,7 +163,7 @@ function comparisonFor(key: string, end: string, live: boolean, comparison: Comp
   return { range: `custom:${firstOf(ref)},${refEnd}`, label: `vs ${shortDay(firstOf(ref))} to ${shortDay(refEnd)}` }
 }
 
-function option(key: string, live: boolean, end: string, cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock, agedOut: boolean): MonthOption {
+function option(key: string, live: boolean, end: string, cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock, agedOut: boolean, beforeStart: boolean): MonthOption {
   const open = opensOn(key, cfg.opensOnDay, cfg.weekendRule)
   const cmp = comparisonFor(key, end, live, cfg.comparison)
   const label = live
@@ -173,6 +173,8 @@ function option(key: string, live: boolean, end: string, cfg: Config, badKey: st
   if (viewer === 'team') {
     if (live) tag = 'Live, team only'
     else if (badKey) tag = 'Hidden from clients: config error'
+    // Before clientFromMonth: never offered to a client, opened or not.
+    else if (beforeStart) tag = 'Not shown to clients'
     else if (clock.today < open) tag = `Team only until ${shortDay(open)}`
     else if (agedOut) tag = 'No longer shown to clients'
   }
@@ -183,24 +185,35 @@ const liveExists = (current: string, clock: Clock) => clock.lastCompleteUtcDay >
 
 /** Newest first: the team gets the live month (when there is one) and every finished month back to
  *  firstMonth; a client gets the finished months that have opened, only the newest `clientMonths` of
- *  them when that is set (the team keeps the rest, tagged). Bounded by MAX_REPORTING_MONTHS. */
+ *  them when that is set (the team keeps the rest, tagged). Bounded by MAX_REPORTING_MONTHS entries.
+ *  With clientFromMonth, a client gets every opened month from the client start, never capped, and
+ *  clientMonths is ignored. Both lists then walk back at most MAX_OPEN_ENDED_MONTHS finished months
+ *  (so at most that many entries, plus the team's live month): a step bound, not an entry bound, so the
+ *  team's list always reaches as far back as the client's. */
 function monthsFor(cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock): MonthOption[] {
   const current = monthOf(clock.today)
+  const start = clientStartOf(cfg)
   const out: MonthOption[] = []
   if (viewer === 'team' && current >= cfg.firstMonth && liveExists(current, clock)) {
-    out.push(option(current, true, clock.lastCompleteUtcDay, cfg, badKey, viewer, clock, false))
+    out.push(option(current, true, clock.lastCompleteUtcDay, cfg, badKey, viewer, clock, false, start !== null && current < start))
   }
   if (viewer === 'client' && badKey) return out
+  const more = start === null
+    ? (i: number) => i < MAX_REPORTING_MONTHS + 2 && out.length < MAX_REPORTING_MONTHS
+    : (i: number) => i < MAX_OPEN_ENDED_MONTHS
   let opened = 0
   let key = addMonths(current, -1)
-  for (let i = 0; i < MAX_REPORTING_MONTHS + 2 && key >= cfg.firstMonth && out.length < MAX_REPORTING_MONTHS; i++, key = addMonths(key, -1)) {
+  for (let i = 0; more(i) && key >= cfg.firstMonth; i++, key = addMonths(key, -1)) {
+    const beforeStart = start !== null && key < start
+    // Every month older than one before the client start is before it too.
+    if (viewer === 'client' && beforeStart) break
     const isOpen = clock.today >= opensOn(key, cfg.opensOnDay, cfg.weekendRule)
     if (viewer === 'client' && !isOpen) continue
     // Every month older than an opened month has opened too, so once one is past the cap all older ones are.
-    const agedOut = isOpen && cfg.clientMonths !== undefined && opened >= cfg.clientMonths
+    const agedOut = start === null && isOpen && cfg.clientMonths !== undefined && opened >= cfg.clientMonths
     if (isOpen) opened++
     if (viewer === 'client' && agedOut) break
-    out.push(option(key, false, lastOf(key), cfg, badKey, viewer, clock, agedOut))
+    out.push(option(key, false, lastOf(key), cfg, badKey, viewer, clock, agedOut, beforeStart))
   }
   return out
 }
