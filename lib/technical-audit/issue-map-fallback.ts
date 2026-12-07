@@ -192,7 +192,7 @@ export const ISSUE_MAP_FALLBACK: IssueMapRow[] = [
   { source: 'sf', native: 'Response Codes: Internal Redirect Chain', key: 'redirect-chains', name: 'Redirect chains' },
   { source: 'sf', native: 'Response Codes: Internal Redirect Loop', key: 'redirect-loop', name: 'Redirect loop' },
   { source: 'sf', native: 'Directives: Noindex', key: 'noindex-pages', name: 'Pages set to noindex' },
-  { source: 'sf', native: 'Page Titles: Missing', key: 'page-title-missing', name: 'Missing page title' },
+  { source: 'sf', native: 'Page Titles: Missing', key: 'title-tag-missing-or-empty', name: 'Title tag missing or empty' },
   { source: 'sf', native: 'Response Codes: Internal Redirection (3xx)', key: 'redirected-pages', name: 'Pages that redirect' },
   { source: 'sf', native: 'Response Codes: Internal Server Error (5xx)', key: 'server-errors-5xx', name: 'Server errors (5xx)' },
   // Rest of the 2026-12-03 Renaissance crawl (SF 24.3 + Ahrefs), matching the issue-map Sheet; the first 11 merge with Ahrefs rows.

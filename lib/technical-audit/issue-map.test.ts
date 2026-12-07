@@ -113,6 +113,7 @@ describe('ISSUE_MAP_FALLBACK Screaming Frog rows', () => {
     ['Meta Description: Over 155 Characters', 'Meta description too long', 'meta-description-too-long'],
     ['Meta Description: Over 985 Pixels', 'Meta description too long', 'meta-description-too-long'],
     ['Meta Description: Missing', 'Meta description tag missing or empty', 'meta-description-tag-missing-or-empty'],
+    ['Page Titles: Missing', 'Title tag missing or empty', 'title-tag-missing-or-empty'],
     ['H1: Multiple', 'Multiple H1 tags', 'multiple-h1-tags'],
     ['Content: Low Content Pages', 'Low word count', 'low-word-count'],
     ['Response Codes: External Client Error (4xx)', 'External 4XX', 'external-4xx'],
