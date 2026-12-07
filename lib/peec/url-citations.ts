@@ -373,10 +373,10 @@ async function getUrlCitationsImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
     yourBrand = config?.peecYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   }
-  if (!pid && !process.env.PEEC_AI_PROJECT_ID) return []
+  if (clientSlug ? !pid : !process.env.PEEC_AI_PROJECT_ID) return []
 
   const d = last30()
   const window = { start_date: opts.startDate ?? d.start_date, end_date: opts.endDate ?? d.end_date }
@@ -439,10 +439,10 @@ async function getPlacementCitationsImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
     yourBrand = config?.peecYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   }
-  if (!pid && !process.env.PEEC_AI_PROJECT_ID) return []
+  if (clientSlug ? !pid : !process.env.PEEC_AI_PROJECT_ID) return []
 
   const d = last30()
   const window = { start_date: opts.startDate ?? d.start_date, end_date: opts.endDate ?? d.end_date }
@@ -516,10 +516,10 @@ async function getOwnedUrlCitationsImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
     yourBrand = config?.peecYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   }
-  if (!pid && !process.env.PEEC_AI_PROJECT_ID) return { rows: [], totalCitationCount: 0, complete: true }
+  if (clientSlug ? !pid : !process.env.PEEC_AI_PROJECT_ID) return { rows: [], totalCitationCount: 0, complete: true }
 
   const d = last30()
   const window = { start_date: opts.startDate ?? d.start_date, end_date: opts.endDate ?? d.end_date }
@@ -776,9 +776,9 @@ async function getDomainCoverageImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
   }
-  if (!pid && !process.env.PEEC_AI_PROJECT_ID) return EMPTY_COVERAGE
+  if (clientSlug ? !pid : !process.env.PEEC_AI_PROJECT_ID) return EMPTY_COVERAGE
 
   const d = last30()
   const window = { start_date: opts.startDate ?? d.start_date, end_date: opts.endDate ?? d.end_date }

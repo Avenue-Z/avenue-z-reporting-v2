@@ -170,6 +170,30 @@ export const AEO_SUBSECTIONS: { id: string | null; label: string; comingSoon?: b
   { id: 'technical-audit',label: 'Technical Performance'},
 ]
 
+/** AEO tabs whose data comes only from Peec (lib/peec/*). A client with no Peec project (e.g. Profound only) has
+ *  nothing to show in them, so they are dropped for it. */
+const PEEC_ONLY_AEO_TABS: ReadonlySet<string> = new Set(['pr-influence', 'content-impact'])
+
+/** What choosing a client's AEO tabs reads. A full `Client` fits (peecCustomerProjectId), and so does the trimmed record
+ *  the portal sidebar receives, which carries noPeecProject instead of the project id. A record with neither is treated as
+ *  having Peec. */
+export type AeoTabsClient = {
+  hiddenReports?: readonly string[] | null
+  peecCustomerProjectId?: string | null
+  noPeecProject?: boolean
+}
+
+/** Whether the client is known to have no Peec project: the trimmed record's flag, or a full row's empty project id. */
+export function lacksPeecProject(client: AeoTabsClient): boolean {
+  return client.noPeecProject === true || (client.peecCustomerProjectId !== undefined && !client.peecCustomerProjectId)
+}
+
+/** A client's AEO tabs: AEO_SUBSECTIONS less its hidden tabs and, without a Peec project, the Peec-only tabs. */
+export function aeoSubsections(client: AeoTabsClient): typeof AEO_SUBSECTIONS {
+  const noPeec = lacksPeecProject(client)
+  return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).filter((s) => !(noPeec && s.id && PEEC_ONLY_AEO_TABS.has(s.id)))
+}
+
 /** Sub-items shown under the Web Analytics (ga4) parent nav item */
 export const GA4_SUBSECTIONS: { id: string | null; label: string; comingSoon?: boolean }[] = [
   { id: null,                 label: 'Overview'           },

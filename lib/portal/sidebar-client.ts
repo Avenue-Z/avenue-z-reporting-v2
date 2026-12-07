@@ -1,4 +1,5 @@
 import type { Client } from '@/lib/db/schema'
+import { lacksPeecProject } from '@/lib/constants'
 import { parseInfluencerSection } from '@/lib/organic-social/influencer-section'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { aeoSettingProblem, hasAeoInformedTab, logMalformedAeoSetting } from '@/lib/organic-social/aeo-tab/setting'
@@ -23,6 +24,9 @@ export type PortalSidebarClient = Pick<Client, 'slug' | 'name' | 'logoUrl' | 'en
    *  setting. Sent only when true, so the record of every client without the tab (Renaissance included) is exactly as before; a record
    *  without it is no tab, because the trimmed dashSocialConfig never carries the setting. */
   socialListeningTab?: boolean
+  /** Set only when the client has no Peec project, which drops the Peec-only AEO tabs (aeoSubsections). Never the project
+   *  id itself. Absent for a Peec client, so its record is exactly as before. */
+  noPeecProject?: true
 }
 
 /** The one place that decides what of a client record reaches the portal's browser. */
@@ -43,6 +47,7 @@ export function toPortalSidebarClient(client: Client): PortalSidebarClient {
     lockedMonths: hasReportingMonths(client),
     aeoInformedTab: hasAeoInformedTab(client),
     ...(hasSocialListeningTab(client) ? { socialListeningTab: true } : {}),
+    ...(lacksPeecProject(client) ? { noPeecProject: true as const } : {}),
   }
 }
 

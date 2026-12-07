@@ -7,9 +7,10 @@ import { getPRProofData } from '@/lib/pr-proof/client'
 import { computePlacementMatchback, normHost } from '@/lib/pr-proof/matchback'
 import { getPlacementCitationDates } from '@/lib/peec/citation-dates'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import { isAiSource, SHOW_AI_NARRATIVE } from '@/lib/constants'
+import { isAiSource, lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import { Megaphone } from 'lucide-react'
 import { SectionHeader } from './section-header'
+import { PeecOnlyTabNotice } from './peec-only-notice'
 import { PRInfluenceSynopsis } from './pr-influence-synopsis'
 import { SynopsisSkeleton } from './synopsis-skeleton'
 import type { PRInfluenceSynopsisContext } from '@/lib/peec/pr-influence-synopsis'
@@ -140,6 +141,9 @@ function computeOpportunityRows(
 
 export async function PRInfluenceReport({ clientSlug, dateRange = 'last_30_days', models = null }: { clientSlug: string; dateRange?: string; models?: AEOModel[] | null }) {
   // Date range setup for GA4 AI referral sessions
+  // A client with no Peec project has no data for this tab; render nothing that could fetch.
+  if (lacksPeecProject((await getClientBySlug(clientSlug)) ?? {})) return <PeecOnlyTabNotice />
+
   const resolvedMain = parseDateRange(dateRange)
   const mainIso = `${resolvedMain.startDate},${resolvedMain.endDate}`
   const resolvedCompare = deriveCompareRange(dateRange, 'previous_period')
