@@ -130,7 +130,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         {!exporting && <GlowMark />}
         {!exporting && (
           <div className={s.topics}>
-            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel="Brand" industryLabel="Industry" />
             <span className={s.hint}>Paid comments: {setting.paid.brandName}</span>
             <span className={s.spacer} />
             {toggle}
@@ -211,14 +211,14 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       {!exporting && <GlowMark />}
       {!exporting && (
         <div className={s.topics}>
-          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel="Brand" industryLabel="Industry" />
           <span className={s.hint}>{topics}</span>
           <span className={s.spacer} />
           {toggle}
         </div>
       )}
       {/* Kept with what follows it in the PDF, as the Paid heading is. */}
-      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}: {topicName}</h2></div>}
+      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}</h2></div>}
       {view.staffNotes.length > 0 && <div className={s.view}>{view.staffNotes.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
       {shown === 'brand' ? <BrandPage {...props} /> : <IndustryPage {...props} />}
     </div>
