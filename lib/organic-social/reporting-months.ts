@@ -246,15 +246,16 @@ export function resolveLockedRange(cfgValue: unknown, viewer: Viewer, clock: Clo
   // A request for an opened month older than the cap (older than the last one listed under clientMonths) is
   // replaced with the newest month and not logged. Usually the client saw it before the cap reached it, but a
   // client capped from its first month never did, so for it this is a blind spot in the attempt log. Nothing
-  // leaks either way: the newest month is served.
+  // leaks either way: the newest month is served. With clientFromMonth nothing ages out: a month before the
+  // client start is withheld on purpose, so a whole-month request for it is logged like an unopened month.
   const wholeOrLive = reqKey !== null && (reqKey === current ? liveExists(current, clock) : req!.end === lastOf(reqKey))
-  const agedOut = cfg.clientMonths !== undefined && months.length > 0 && reqKey !== null && reqKey < months[months.length - 1].key
+  const agedOut = cfg.clientFromMonth === undefined && cfg.clientMonths !== undefined && months.length > 0 && reqKey !== null && reqKey < months[months.length - 1].key
   const hiddenMonthAttempt = viewer === 'client' && match === null && wholeOrLive && !agedOut
     && reqKey! >= cfg.firstMonth && reqKey! <= current && !months.some((m) => m.key === reqKey)
   const reason: LockedRange['reason'] = badKey ? 'malformed-config'
     : months.length ? 'ok'
     : cfg.firstMonth > current ? 'not-started' : 'not-open-yet'
-  const firstOpensOn = months.length === 0 && viewer === 'client' && !badKey ? opensOn(cfg.firstMonth, cfg.opensOnDay, cfg.weekendRule) : null
+  const firstOpensOn = months.length === 0 && viewer === 'client' && !badKey ? opensOn(clientStartOf(cfg) ?? cfg.firstMonth, cfg.opensOnDay, cfg.weekendRule) : null
   return { months, month, outcome, hiddenMonthAttempt, reason, malformedKey: badKey, firstOpensOn }
 }
 

@@ -95,8 +95,9 @@ describe('Commentary follows the month (locked-months clients)', () => {
     const from = { ...OPTED, dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' } } }
     const sep = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-09-01,2026-09-30', from)
     expect([sep.key, (sep.props!.entries as CommentaryEntry[]).map((e) => e.id)]).toEqual(['2026-09', ['sep']])
+    // August is before the client start: the client is served December, which has no entry, so no panel and never August's.
     const aug = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-08-01,2026-08-31', from)
-    expect(aug.key).toBe('2026-12')
+    expect([aug.key, aug.props]).toEqual([null, null])
   })
   test('a client never gets the live month, even by asking for it', async () => {
     const { props } = await run('CLIENT_VIEWER', 'client@example.com', 'custom:2026-10-01,2026-10-19')

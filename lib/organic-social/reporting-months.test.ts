@@ -489,3 +489,29 @@ describe('clientFromMonth: lists and tags', () => {
     expect(checked).toBeGreaterThan(365 * 2)
   }, 30000)
 })
+
+describe('clientFromMonth: serving', () => {
+  const FROM = { firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' }
+  const DEC6 = C('2026-12-06', '2026-12-05')
+  test('E15: an old August link goes to the newest month and is logged as an attempt; so is July for the Renaissance shape', () => {
+    expect(resolveLockedRange(FROM, 'client', DEC6, 'custom:2026-08-01,2026-08-31'))
+      .toMatchObject({ outcome: 'replaced', hiddenMonthAttempt: true, month: { key: '2026-10' } })
+    expect(resolveLockedRange({ ...FROM, firstMonth: '2026-07' }, 'client', DEC6, 'custom:2026-07-01,2026-07-31'))
+      .toMatchObject({ outcome: 'replaced', hiddenMonthAttempt: true, month: { key: '2026-10' } })
+  })
+  test('E16: September is served as asked and not logged; a partial August range is replaced, not logged', () => {
+    expect(resolveLockedRange(FROM, 'client', DEC6, 'custom:2026-09-01,2026-09-30'))
+      .toMatchObject({ outcome: 'canonical', hiddenMonthAttempt: false, month: { key: '2026-09' } })
+    expect(resolveLockedRange(FROM, 'client', DEC6, 'custom:2026-08-01,2026-08-15'))
+      .toMatchObject({ outcome: 'replaced', hiddenMonthAttempt: false, month: { key: '2026-10' } })
+  })
+  test('E12, E13: with no month yet, the client is told when the first month they will get opens', () => {
+    const later = resolveLockedRange({ ...FROM, clientFromMonth: '2027-03' }, 'client', DEC6, undefined)
+    expect([later.firstOpensOn, noMonthsText(later, 'client'), later.reason]).toEqual(['2027-04-12', 'Your first report opens on Apr 12', 'not-open-yet'])
+    expect(resolveLockedRange({ ...FROM, clientFromMonth: '2026-12' }, 'client', DEC6, undefined).firstOpensOn).toBe('2027-01-12')
+  })
+  test('E14: a tab that starts later than the client start (Social Listening, #659) starts at the later month, no error', () => {
+    const r = resolveLockedRange({ firstMonth: '2026-11', clientMonths: 2, clientFromMonth: '2026-09' }, 'client', C('2027-01-20', '2027-01-19'), undefined)
+    expect([keys(r), r.malformedKey]).toEqual([['2026-12', '2026-11'], null])
+  })
+})
