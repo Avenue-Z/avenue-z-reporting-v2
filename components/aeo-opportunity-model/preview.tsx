@@ -31,19 +31,21 @@ function Stat({ label, value, detail }: StatValue) {
   )
 }
 
-function NumberField({ id, label, value, onChange, unit, error }: {
-  id: string; label: string; value: string; onChange: (value: string) => void; unit: string; error?: string
+function NumberField({ id, label, value, onChange, unit, hint, error }: {
+  id: string; label: string; value: string; onChange: (value: string) => void; unit: string; hint?: string; error?: string
 }) {
+  const description = [`${id}-unit`, hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-white/85">{label}</label>
       <div className={cn('flex items-center rounded-lg border bg-bg-subtle focus-within:ring-1',
         error ? 'border-red-400 focus-within:ring-red-400' : 'border-white/15 focus-within:border-brand-cyan focus-within:ring-brand-cyan')}>
         <input id={id} inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : `${id}-unit`}
+          aria-invalid={error ? true : undefined} aria-describedby={description}
           placeholder="—" className="w-full min-w-0 bg-transparent px-3 py-2 text-sm text-white outline-none" />
         <span id={`${id}-unit`} className="shrink-0 pr-3 text-xs text-white/60">{unit}</span>
       </div>
+      {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-white/65">{hint}</p>}
       {error && <p id={`${id}-error`} className="mt-1 text-xs text-red-300">{error}</p>}
     </div>
   )
@@ -179,6 +181,7 @@ function Projection({ selected, scenario, months, children }: {
             <Stat label="Incremental AI exposure" value={selected.values.exposure} />
             <Stat {...selected.headline} />
           </dl>
+          <p className="mt-3 text-xs text-white/70">These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{scenario} reaches the 100% visibility cap.</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
             <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless />
@@ -319,8 +322,10 @@ export function OpportunityModelPreview({ example, previous }: {
           </fieldset>
           <fieldset className="space-y-3 border-t border-white/10 pt-3">
             <legend className="sr-only">Optional commercial assumptions</legend>
-            <NumberField id="lifetime-revenue" label="Lifetime revenue per customer" value={lifetimeRevenue} onChange={setLifetimeRevenue} unit="USD" error={ltv === undefined ? moneyError : undefined} />
-            <NumberField id="cost-per-click" label="Paid search cost per click" value={costPerClick} onChange={setCostPerClick} unit="USD" error={cpc === undefined ? moneyError : undefined} />
+            <NumberField id="lifetime-revenue" label="Lifetime revenue per customer" value={lifetimeRevenue} onChange={setLifetimeRevenue} unit="USD"
+              hint="Use the prospect’s lifetime revenue per customer or a benchmark for their industry." error={ltv === undefined ? moneyError : undefined} />
+            <NumberField id="cost-per-click" label="Paid search cost per click" value={costPerClick} onChange={setCostPerClick} unit="USD"
+              hint="Use a paid-search CPC benchmark for the prospect’s industry and market." error={cpc === undefined ? moneyError : undefined} />
             <p className="text-xs text-white/65">Optional. Add each assumption to see its value estimate.</p>
           </fieldset>
         </aside>
