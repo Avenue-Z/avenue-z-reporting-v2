@@ -1,5 +1,4 @@
 import type { AEOModel } from '@/lib/peec/models'
-import type { Client } from '@/lib/db/schema'
 import { resolveChannels, type DashChannel } from '@/lib/organic-social/metrics'
 import { hasInfluencerTab, INFLUENCER_TAB_ID, INSTAGRAM_TAB_ID } from '@/lib/organic-social/influencer-tab'
 import { hasAeoInformedTab } from '@/lib/organic-social/aeo-tab/setting'
@@ -366,6 +365,12 @@ export const TEAMS: TeamDef[] = [
         name: 'AEO Outbound Snapshot',
         url: '/tools/new-business',
         description: 'One-page AI visibility snapshots for prospects.',
+      },
+      {
+        slug: 'aeo-opportunity-model',
+        name: 'AEO Opportunity Model Tool',
+        url: '/tools/new-business/aeo-opportunity-model',
+        description: 'Model AEO visibility and opportunity for a prospect.',
       },
     ],
   },

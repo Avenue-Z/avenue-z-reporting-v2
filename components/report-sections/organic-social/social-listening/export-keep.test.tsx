@@ -58,12 +58,12 @@ const approvedBox = (box: string): CommentaryEntry => ({
   approvedBy: 'a@avenuez.com', approvedAt: '2026-11-03T00:00:00.000Z', deletedAt: null, deletedBy: null,
 })
 
-const show = async (o: { topic: 'brand' | 'industry' | 'paid'; exporting: boolean }) => {
+const show = async (o: { topic: 'brand' | 'industry' | 'paid'; exporting: boolean; preview?: boolean }) => {
   const el = await SocialListeningSection({ clientSlug: 'a-client', servedRange: OCT, role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com', ...o })
   return render(<>{el}</>).container
 }
 /** The PDF's topic heading (an h2 outside any kit section) and the element that wraps it. */
-const topicHeading = (c: HTMLElement) => Array.from(c.querySelectorAll('h2')).find((e) => /^(Brand|Industry): |^Paid Ads Sentiment$/.test(e.textContent ?? ''))
+const topicHeading = (c: HTMLElement) => Array.from(c.querySelectorAll('h2')).find((e) => /^(Brand|Industry|Paid Ads Sentiment)$/.test(e.textContent ?? ''))
 
 let warn: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
@@ -76,7 +76,7 @@ beforeEach(() => {
 afterEach(() => { warn.mockRestore() })
 
 describe('the PDF keeps each topic heading with what follows it', () => {
-  for (const [topic, text] of [['brand', 'Brand: Made Up Brand'], ['industry', 'Industry: Made Up Industry'], ['paid', 'Paid Ads Sentiment']] as const) {
+  for (const [topic, text] of [['brand', 'Brand'], ['industry', 'Industry'], ['paid', 'Paid Ads Sentiment']] as const) {
     test(`${topic}: "${text}" is marked keep-with-next`, async () => {
       const head = topicHeading(await show({ topic, exporting: true }))
       expect(head?.textContent).toBe(text)
@@ -113,4 +113,18 @@ describe('the Paid intro is kept with the Overview under it', () => {
     const marked = Array.from((await page(true)).querySelectorAll('p[data-export-keep-with-next]')).map((e) => e.textContent?.slice(0, 24))
     expect(marked).toEqual(['How audiences respond to'])
   })
+})
+
+// The pills name the topic only: "Brand" and "Industry", never the client's Talkwalker topic name (my call, 2026-12-07).
+// The topic name stays in the client's setting, which the upload check reads (export-parse.ts, V5).
+describe('the topic pills read Brand, Industry and Paid Ads Sentiment', () => {
+  const pillsOf = (c: HTMLElement) => Array.from(c.querySelectorAll('[role="group"][aria-label="Topic"] button')).map((b) => b.textContent)
+  for (const topic of ['brand', 'industry', 'paid'] as const) {
+    test(`staff, ${topic}`, async () => {
+      expect(pillsOf(await show({ topic, exporting: false }))).toEqual(['Brand', 'Industry', 'Paid Ads Sentiment'])
+    })
+    test(`preview as client, ${topic}`, async () => {
+      expect(pillsOf(await show({ topic, exporting: false, preview: true }))).toEqual(['Brand', 'Industry', 'Paid Ads Sentiment'])
+    })
+  }
 })
