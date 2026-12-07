@@ -72,3 +72,13 @@ test('upcoming entries: the live month, and a client with no opened month yet (c
   // An entry running past the month's end is not this month's client entry.
   expect(upcomingClientEntries([E('cross', '2026-11-01', '2026-12-05')], '2026-11', OPEN, CFG, DEC1)).toEqual([])
 })
+
+// Spec 2026-12-06-client-months-from-design.md 4.7: no open day is promised for a month before the client start.
+test('clientFromMonth: no open day is promised for a month clients will never get', () => {
+  const from = { firstMonth: '2026-08', clientFromMonth: '2026-12' }
+  expect(clientOpensOn('2026-11', from, DEC1)).toBeNull()
+  expect(clientOpensNote(E('x', '2026-11-01', '2026-11-30'), from, DEC1)).toBeNull()
+  expect(upcomingClientEntries(NOV, '2026-11', [], from, DEC1)).toEqual([])
+  expect(clientOpensOn('2026-12', from, { today: '2027-01-05', lastCompleteUtcDay: '2027-01-04', liveDayInProgress: false })).toBe('2027-01-12')
+  expect(clientOpensOn('2026-11', CFG, DEC1)).toBe('2026-12-14')
+})
