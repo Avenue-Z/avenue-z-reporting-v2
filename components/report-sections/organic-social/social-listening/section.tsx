@@ -218,7 +218,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         </div>
       )}
       {/* Kept with what follows it in the PDF, as the Paid heading is. */}
-      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}: {topicName}</h2></div>}
+      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}</h2></div>}
       {view.staffNotes.length > 0 && <div className={s.view}>{view.staffNotes.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
       {shown === 'brand' ? <BrandPage {...props} /> : <IndustryPage {...props} />}
     </div>

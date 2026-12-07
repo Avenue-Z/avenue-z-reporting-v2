@@ -175,7 +175,7 @@ describe('the client view (a client role, or any export)', () => {
     expect(screen.queryByText(/Upload/)).toBeNull()
     expect(screen.queryByText(/uploaded after the month opened/)).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByRole('heading', { level: 2, name: 'Brand: Made Up Brand' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Brand' })).toBeTruthy()
     expect(boxes(container)).toEqual([])
   })
 

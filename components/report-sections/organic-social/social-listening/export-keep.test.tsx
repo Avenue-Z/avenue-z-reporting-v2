@@ -63,7 +63,7 @@ const show = async (o: { topic: 'brand' | 'industry' | 'paid'; exporting: boolea
   return render(<>{el}</>).container
 }
 /** The PDF's topic heading (an h2 outside any kit section) and the element that wraps it. */
-const topicHeading = (c: HTMLElement) => Array.from(c.querySelectorAll('h2')).find((e) => /^(Brand|Industry): |^Paid Ads Sentiment$/.test(e.textContent ?? ''))
+const topicHeading = (c: HTMLElement) => Array.from(c.querySelectorAll('h2')).find((e) => /^(Brand|Industry|Paid Ads Sentiment)$/.test(e.textContent ?? ''))
 
 let warn: ReturnType<typeof vi.spyOn>
 beforeEach(() => {
@@ -76,7 +76,7 @@ beforeEach(() => {
 afterEach(() => { warn.mockRestore() })
 
 describe('the PDF keeps each topic heading with what follows it', () => {
-  for (const [topic, text] of [['brand', 'Brand: Made Up Brand'], ['industry', 'Industry: Made Up Industry'], ['paid', 'Paid Ads Sentiment']] as const) {
+  for (const [topic, text] of [['brand', 'Brand'], ['industry', 'Industry'], ['paid', 'Paid Ads Sentiment']] as const) {
     test(`${topic}: "${text}" is marked keep-with-next`, async () => {
       const head = topicHeading(await show({ topic, exporting: true }))
       expect(head?.textContent).toBe(text)
