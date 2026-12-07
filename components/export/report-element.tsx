@@ -4,7 +4,10 @@
 import type { ReactElement } from 'react'
 import type { AEOModel } from '@/lib/peec/models'
 import type { ExportView } from '@/lib/export/report-view'
+import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { OrganicSocialReport } from '@/components/report-sections/organic-social'
+import type { SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import { PeecAIReport } from '@/components/report-sections/peec-ai'
 import { PRInfluenceReport } from '@/components/report-sections/peec-ai/pr-influence'
 import { ContentImpactReport } from '@/components/report-sections/peec-ai/content-impact'
@@ -15,18 +18,34 @@ import { MetaAdsReport } from '@/components/report-sections/meta-ads'
 import { LinkedInAdsReport } from '@/components/report-sections/linkedin-ads'
 import { ExecutiveOverviewReport } from '@/components/report-sections/executive-overview'
 
+/** The AEO Informed Social tab's Peec limit in the PDF export, inside the export's 40 s ready budget (spec 2026-11-12 section 4). */
+export const AEO_EXPORT_DEADLINE_MS = 30_000
+
 export interface ExportViewParams {
   clientSlug: string
   dateRange: string
   compareRange: string | null
   models: AEOModel[] | null
+  /** The AEO Informed Social tab's range and min competitors; Month and 2 when absent, as on the page. */
+  aeo?: AeoRange
+  aeoMin?: number
+  /** The Social Listening tab's charts set to columns (slcols); every other toggle chart prints its line. */
+  slCols?: readonly SlToggleChart[]
+  /** The Social Listening authors table's order (slsort); posts when absent. */
+  slSort?: SlAuthorSort
 }
 
-export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models }: ExportViewParams): ReactElement {
+export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models, aeo, aeoMin, slCols, slSort }: ExportViewParams): ReactElement {
   switch (view.section) {
     case 'organic-social':
       // Locked months resolve inside OrganicSocialReport from the raw range, as on the page.
-      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={view.channel} view={view.view} />
+      // aeo and aeoMin on the AEO Informed Social tab only, as the report pages pass them (getReportComponent), with the export's own limit:
+      // a slow Peec read must print its card rather than leave the export "still loading" (the 40 s ready budget below, as the CRM's 25 s).
+      // The Social Listening tab prints the client's view, brand then industry, whichever pill was open (spec 2026-11-19 R2-5). The AEO tab
+      // prints the client's view of its graph notes too (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md section 4.5).
+      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={view.channel} view={view.view}
+        {...(view.view === 'aeo-informed' ? { aeo: aeo ?? 'month', aeoMin: aeoMin ?? 2, aeoDeadlineMs: AEO_EXPORT_DEADLINE_MS, exporting: true } : {})}
+        {...(view.view === 'social-listening' ? { exporting: true, ...(slCols?.length ? { slCols } : {}), ...(slSort && slSort !== 'posts' ? { slSort } : {}) } : {})} />
     case 'peec-ai':
       if (view.subsectionId === 'pr-influence')    return <PRInfluenceReport clientSlug={clientSlug} dateRange={dateRange} models={models} />
       if (view.subsectionId === 'content-impact')  return <ContentImpactReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange ?? undefined} models={models} />

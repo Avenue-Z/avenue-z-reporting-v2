@@ -39,9 +39,13 @@ import { exportablePages } from '@/lib/export/pages'
 import { SectionSkeleton } from './section-skeleton'
 import { HealthProbe } from '@/lib/health/probe'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
-import { lockedRangeFor, logHiddenMonthAttempt, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { OrganicRangeControl } from '@/components/report-sections/organic-social/range-control'
 import { requireStaff } from '@/lib/auth/page-access'
+import { parseAeoMin, parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
+import { formatSlCols, formatSlSort, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
+import type { SlPill } from '@/lib/organic-social/social-listening/types'
 
 function getReportComponent(
   slug: ReportSlug,
@@ -54,6 +58,16 @@ function getReportComponent(
   models?: import('@/lib/peec/models').AEOModel[] | null,
   channel: DashChannel | null = null,
   view: OrganicView = null,
+  // The AEO Informed Social tab's aeo= and aeomin=, handed to the section on that tab only (every other tab's props are unchanged).
+  aeo: AeoRange = 'month',
+  aeoMin = 2,
+  // The Social Listening tab's sl= (its open pill), handed to the section on that tab only.
+  sl: SlPill = 'brand',
+  slPreview = false,
+  // The Social Listening tab's charts set to columns (slcols), handed to the section on that tab only.
+  slCols: readonly SlToggleChart[] = [],
+  // The authors table's order (slsort, Unit F), handed to the section on that tab only.
+  slSort: SlAuthorSort = 'posts',
 ) {
   switch (slug) {
     case 'request-a-report':
@@ -91,7 +105,7 @@ function getReportComponent(
       if (subsection === 'paid-search') return <PaidSearchReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       return <PaidMediaOverviewReport clientSlug={clientSlug} dateRange={dateRange} />
     case 'organic-social':
-      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} />
+      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} {...(view === 'aeo-informed' ? { aeo, aeoMin } : {})} {...(view === 'social-listening' ? { sl, ...(slCols.length ? { slCols } : {}), ...(slSort !== 'posts' ? { slSort } : {}) } : {})} {...(slPreview ? { slPreview: true } : {})} />
     default:
       return null
   }
@@ -124,11 +138,22 @@ export default async function ReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string }>
+  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string }>
 }) {
   const { clientSlug } = await params
   await requireStaff()
-  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam } = await searchParams
+  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam } = await searchParams
+  // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
+  const aeo = parseAeoRange(aeoParam)
+  const aeoMin = parseAeoMin(aeoMinParam)
+  const sl = parseSlTopic(slParam)
+  const slPreview = parseSlPreview(slViewParam)
+  // The Social Listening tab's charts set to columns, cleaned (an unknown id is dropped), and the value the page writes back.
+  const slCols = parseSlCols(slColsParam)
+  const slColsValue = formatSlCols(slCols)
+  // The authors table's order (Unit F), kept like slcols and handed to the Social Listening tab only.
+  const slSort = parseSlSort(slSortParam)
+  const slSortValue = formatSlSort(slSort)
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
 
@@ -158,6 +183,7 @@ export default async function ReportPage({
     if (compareRangeParam) sp.set('compareRange', compareRangeParam)
     if (periodParam)       sp.set('period', periodParam)
     if (modelsParam)       sp.set('models', modelsParam)
+    if (slPreview)         sp.set('slview', 'client') // staff's preview survives the landing redirect (the last look fixes, L5)
     sp.set('section', defaultSection)
     redirect(`/dashboard/${clientSlug}/reports?${sp.toString()}`)
   }
@@ -184,7 +210,8 @@ export default async function ReportPage({
   // Locked months, opted-in clients only (spec 4.5). Resolved BEFORE the health branch, which serves
   // the month in place; the redirect comes after it, so the health sweep never meets a redirect.
   const locked = activeSection === 'organic-social' && hasReportingMonths(client)
-    ? lockedRangeFor(client, session?.user?.role, dateRangeParam, requestClock())
+    // The Social Listening tab's months start at socialListening.firstMonth when it has one (exactly these months otherwise).
+    ? (organicEntry?.view === 'social-listening' ? socialListeningRangeFor : lockedRangeFor)(client, session?.user?.role, dateRangeParam, requestClock())
     : null
   const servedDateRange    = locked?.month?.dateRange ?? dateRange
   const servedCompareRange = locked?.month ? locked.month.compareRange : compareRange
@@ -194,7 +221,7 @@ export default async function ReportPage({
   // SUBSECTION_NAMES map, which would reintroduce the title/body divergence (Spec 1 §5).
   const pageTitle =
     (activeSection === 'organic-social' && organicEntry)
-      ? (organicEntry.view === 'influencer' ? organicEntry.label : organicEntry.channel == null ? (REPORT_NAMES['organic-social'] ?? 'Organic Social') : organicEntry.label)
+      ? (organicEntry.view != null ? organicEntry.label : organicEntry.channel == null ? (REPORT_NAMES['organic-social'] ?? 'Organic Social') : organicEntry.label)
     : (activeSection === 'ga4' && subsection && GA4_SUBSECTION_NAMES[subsection])
       ? GA4_SUBSECTION_NAMES[subsection]
     : (activeSection === 'inbound-funnel' && subsection && INBOUND_FUNNEL_SUBSECTION_NAMES[subsection])
@@ -209,7 +236,7 @@ export default async function ReportPage({
   // as INTERNAL_ADMIN). Gate it so a client appending ?health=1 never sees the
   // raw beacon JSON instead of their report.
   if (healthParam === '1' && session?.user?.role?.startsWith('INTERNAL_')) {
-    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null)
+    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort)
     return (
       <HealthProbe
         surface="dashboard"
@@ -227,6 +254,13 @@ export default async function ReportPage({
     if (subsectionParam) sp.set('subsection', subsectionParam)
     if (periodParam)     sp.set('period', periodParam)
     if (modelsParam)     sp.set('models', modelsParam)
+    // Kept through the redirect, so a viewer's YTD or min is not reset to the default (Review Focus 1); a default value is left out.
+    if (aeo !== 'month') sp.set('aeo', aeo)
+    if (aeoMin !== 2)    sp.set('aeomin', String(aeoMin))
+    if (sl !== 'brand') sp.set('sl', sl)
+    if (slPreview) sp.set('slview', 'client')
+    if (slColsValue) sp.set('slcols', slColsValue)
+    if (slSortValue) sp.set('slsort', slSortValue)
     if (healthParam)     sp.set('health', healthParam)
     sp.set('dateRange', locked.month.dateRange)
     redirect(`/dashboard/${clientSlug}/reports?${sp.toString()}`)
@@ -265,7 +299,7 @@ export default async function ReportPage({
         {activeSection === 'organic-social' && (
           <Suspense fallback={null}>
             {locked
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry?.view === 'social-listening' ? { socialListening: true } : {})} />
               : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />}
           </Suspense>
         )}
@@ -286,6 +320,10 @@ export default async function ReportPage({
                 dateRange: activeSection === 'executive-overview' ? 'last_30_days' : servedDateRange,
                 compareRange: activeSection === 'executive-overview' ? null : servedCompareRange,
                 models: activeSection === 'peec-ai' && models ? serializeModelsParam(models) : null,
+                // The AEO Informed Social tab's range and min, on that tab only (every other body is unchanged).
+                ...(organicEntry?.view === 'aeo-informed' ? { aeo, aeoMin } : {}),
+                ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
+                ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
               } }
             : {})}
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
@@ -299,6 +337,10 @@ export default async function ReportPage({
             models: models ? serializeModelsParam(models) : null,
             fromSection: activeSection,
             lockedMonths: hasReportingMonths(client),
+            // Started from the AEO tab: its page in the bulk export takes the same range and min (lib/export/bulk.ts).
+            ...(organicEntry?.view === 'aeo-informed' ? { aeo, aeoMin } : {}),
+            ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
+            ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
           }} />
       </StickyReportHeader>
 
@@ -314,8 +356,8 @@ export default async function ReportPage({
             identically to a plain Overview visit, or it forces a needless remount
             (PR #174 review). The key also gives each tab and month its own trend chart:
             the chart seeds its legend once per instance (organic-social/trends.tsx). */}
-        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}`} fallback={<SectionSkeleton />}>
-          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null)}
+        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}:${aeoMin}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}`} fallback={<SectionSkeleton />}>
+          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, aeoMin, sl, slPreview, slCols, slSort)}
         </Suspense>
       </ReportErrorBoundary>
     </TooltipProvider>

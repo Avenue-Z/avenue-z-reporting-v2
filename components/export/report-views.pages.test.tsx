@@ -140,6 +140,92 @@ test('the Influencer tab resolves to its id, no channel, the influencer view and
     .toEqual({ section: 'organic-social', subsectionId: 'organic-influencer', channel: null, view: 'influencer', pageTitle: 'Influencer' })
 })
 
+// The AEO Informed Social tab (spec 2026-11-12 section 1): no channel but its own view, titled by its label on both routes and in the export.
+const AEO_CLIENT = { ...CLIENT, dashSocialConfig: { brandId: 1, aeoInformedSocial: { enabled: true, allTimeFrom: '2026-01-22' } }, peecCustomerProjectId: 'or_p' }
+test('the AEO Informed Social tab resolves to its id, no channel, the aeo-informed view and the title AEO Informed Social', () => {
+  expect(resolveExportView(AEO_CLIENT as ExportViewClient, 'organic-social', 'organic-aeo-informed'))
+    .toEqual({ section: 'organic-social', subsectionId: 'organic-aeo-informed', channel: null, view: 'aeo-informed', pageTitle: 'AEO Informed Social' })
+  // a client without the tab: the same subsection is the Overview, as on the page
+  expect(resolveExportView(CLIENT as ExportViewClient, 'organic-social', 'organic-aeo-informed').pageTitle).toBe('Organic Social')
+})
+for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: DashboardSpa })) {
+  test(`${routeName}: the AEO Informed Social tab is titled AEO Informed Social, renders the aeo-informed view, and exports the same`, async () => {
+    const { report, button } = await onPage(Route, AEO_CLIENT as unknown as typeof CLIENT, 'organic-social', 'organic-aeo-informed')
+    expect(button.props.pageTitle).toBe('AEO Informed Social')
+    expect(report.props).toMatchObject({ channel: null, view: 'aeo-informed' })
+    const view = resolveExportView(AEO_CLIENT as ExportViewClient, 'organic-social', 'organic-aeo-informed')
+    expect(view.pageTitle).toBe(button.props.pageTitle)
+    // Named drift: the export gives the tab its own 30 s limit, inside the export's 40 s ready budget; the page keeps its 120 s.
+    // The export's own limit, and the client's view of the graph notes (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md 4.5).
+    expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000, exporting: true })
+  })
+  test(`${routeName}: on the AEO tab the button sends the tab's range and min, for the single export and the bulk one`, async () => {
+    getClientBySlug.mockResolvedValue(AEO_CLIENT)
+    const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
+      searchParams: Promise.resolve({ section: 'organic-social', subsection: 'organic-aeo-informed', ...Q, aeo: 'all', aeomin: '4' }) } as never))
+    if ('redirect' in r) throw new Error('unexpected redirect')
+    const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
+    expect(button.props.serverExport).toMatchObject({ subsection: 'organic-aeo-informed', aeo: 'all', aeoMin: 4 })
+    expect(button.props.bulk).toMatchObject({ aeo: 'all', aeoMin: 4 })
+  })
+  test(`${routeName}: on every other tab the button sends no aeo keys`, async () => {
+    getClientBySlug.mockResolvedValue(AEO_CLIENT)
+    const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
+      searchParams: Promise.resolve({ section: 'organic-social', subsection: 'organic-instagram', ...Q, aeo: 'all', aeomin: '4' }) } as never))
+    if ('redirect' in r) throw new Error('unexpected redirect')
+    const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
+    for (const o of [button.props.serverExport, button.props.bulk] as Record<string, unknown>[]) expect('aeo' in o || 'aeoMin' in o).toBe(false)
+  })
+}
+
+// The Social Listening tab (spec 2026-11-19 section 4): its own view; sl= reaches the report on this tab only; the export prints the
+// client's view of both topics, so it carries no sl and adds the export flag (R2-5).
+const SL_CLIENT = { ...CLIENT, dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' }, socialListening: { enabled: true, brandTopic: 'Made Up Brand' } } }
+async function onPageWith(Route: typeof PortalSpa, subsection: string, extra: Record<string, string>) {
+  getClientBySlug.mockResolvedValue(SL_CLIENT)
+  const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
+    searchParams: Promise.resolve({ section: 'organic-social', subsection, ...Q, ...extra }) } as never))
+  if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+  const [report] = findElements(r.element, (e) => REPORTS.has(nameOf(e.type)))
+  const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
+  return { report, button }
+}
+for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: DashboardSpa })) {
+  test(`${routeName}: the Social Listening tab is titled Social Listening, renders its view with sl, and exports the client view`, async () => {
+    const { report, button } = await onPageWith(Route, 'organic-social-listening', { sl: 'industry' })
+    expect(button.props.pageTitle).toBe('Social Listening')
+    expect(report.props).toMatchObject({ channel: null, view: 'social-listening', sl: 'industry' })
+    const view = resolveExportView(SL_CLIENT as ExportViewClient, 'organic-social', 'organic-social-listening')
+    expect(view.pageTitle).toBe('Social Listening')
+    const withoutSl = Object.fromEntries(Object.entries(report.props as Record<string, unknown>).filter(([k]) => k !== 'sl'))
+    // The button sends the served ranges (a locked month's own comparison), so the export gets those.
+    expect(button.props.serverExport).toMatchObject({ subsection: 'organic-social-listening', compareRange: report.props.compareRange })
+    expect(exportReportElement(view, { ...params, compareRange: report.props.compareRange as string }).props).toEqual({ ...withoutSl, exporting: true })
+  })
+  test(`${routeName}: slview=client turns on the preview on every Organic Social tab (the last look fixes, L5), and only with it`, async () => {
+    expect((await onPageWith(Route, 'organic-social-listening', { slview: 'client' })).report.props).toMatchObject({ slPreview: true })
+    expect((await onPageWith(Route, 'organic-social-listening', {})).report.props).not.toHaveProperty('slPreview')
+    expect((await onPageWith(Route, 'organic-instagram', { slview: 'client' })).report.props).toMatchObject({ slPreview: true })
+    expect((await onPageWith(Route, 'organic-instagram', {})).report.props).not.toHaveProperty('slPreview')
+  })
+  test(`${routeName}: a preview remounts every Organic Social tab (its Suspense key carries it), so per-view chart state starts fresh`, async () => {
+    const keyOf = async (sub: string, extra: Record<string, string>) => {
+      getClientBySlug.mockResolvedValue(SL_CLIENT)
+      const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }), searchParams: Promise.resolve({ section: 'organic-social', subsection: sub, ...Q, ...extra }) } as never))
+      if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+      const [susp] = findElements(r.element, (e) => findElements(e, (x) => REPORTS.has(nameOf(x.type))).length > 0 && String(e.key ?? '').startsWith('organic-social:'))
+      return String(susp.key)
+    }
+    for (const sub of ['organic-instagram', 'organic-social-listening']) {
+      expect(await keyOf(sub, { slview: 'client' }), sub).not.toBe(await keyOf(sub, {}))
+    }
+  })
+  test(`${routeName}: anything but sl=industry is brand, and no other tab gets sl`, async () => {
+    expect((await onPageWith(Route, 'organic-social-listening', { sl: 'nope' })).report.props).toMatchObject({ sl: 'brand' })
+    expect((await onPageWith(Route, 'organic-instagram', { sl: 'industry' })).report.props).not.toHaveProperty('sl')
+  })
+}
+
 // The button exports on the server only for sections switched on (lib/export/sections.ts); every other section
 // keeps the browser print until its own PR switches it on.
 for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: DashboardSpa })) {

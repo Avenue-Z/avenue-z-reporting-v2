@@ -100,3 +100,51 @@ test('the Influencer tab keeps Insights and has no Recommendations key (Jasmine,
   expect(recommendationsViewKeyFor('organic-social')).toBe('organic-social:recommendations')
   expect(recommendationsViewKeyFor('organic-social:instagram')).toBe('organic-social:instagram:recommendations')
 })
+
+test('the AEO Informed Social tab has its own Insights key and no Recommendations key (spec 2026-11-12 section 1)', () => {
+  expect(isCommentaryViewKey('organic-social:aeo-informed')).toBe(true)
+  expect(recommendationsViewKeyFor('organic-social:aeo-informed')).toBeNull()
+  expect(isCommentaryViewKey('organic-social:aeo-informed:recommendations')).toBe(false)
+  expect(COMMENTARY_VIEWS['organic-social:aeo-informed']).toEqual({ label: 'Organic Social, AEO Informed Social', owner: 'Jasmine / Kyleah' })
+})
+
+describe('Social Listening analysis box keys (spec section 9)', () => {
+  test('every box key is canonical, has a "Social Listening, ..." entry and no Recommendations key', async () => {
+    const { SL_BOX_IDS, slBoxViewKey } = await import('@/lib/organic-social/social-listening/boxes')
+    // 27 since 2026-11-24: b-mediasent, the media types by sentiment box (Social Listening Unit D); 35 with the 8 Paid Ads
+    // Sentiment boxes (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2).
+    expect(SL_BOX_IDS).toHaveLength(35)
+    for (const id of SL_BOX_IDS) {
+      const k = slBoxViewKey(id)
+      expect(isCommentaryViewKey(k)).toBe(true)
+      expect(COMMENTARY_VIEWS[k]).toEqual({ label: expect.stringMatching(/^Social Listening, /), owner: 'Savannah / Jasmine' })
+      expect(recommendationsViewKeyFor(k)).toBeNull()
+    }
+  })
+  test('no route resolves to a box key: boxes are rendered by the tab, not by a route', () => {
+    expect(resolveCommentaryView('organic-social', 'social-listening')).toBe('organic-social')
+  })
+})
+
+describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)', () => {
+  test('every box key is canonical, labelled "Organic Social, <tab>, <chart>", Organic Social owner, no Recommendations key', async () => {
+    const { CHART_BOX_IDS, CHART_BOX_LABEL, chartBoxViewKey } = await import('@/lib/organic-social/chart-boxes')
+    for (const id of CHART_BOX_IDS) {
+      const k = chartBoxViewKey(id)
+      expect(isCommentaryViewKey(k)).toBe(true)
+      expect(COMMENTARY_VIEWS[k]).toEqual({ label: `Organic Social, ${CHART_BOX_LABEL[id]}`, owner: 'Jasmine / Kyleah' })
+      expect(recommendationsViewKeyFor(k)).toBeNull()
+    }
+  })
+  test('the registry gained exactly the chart box keys (26); nothing else starts with the box prefix', async () => {
+    const { CHART_BOX_IDS, CHART_BOX_PREFIX } = await import('@/lib/organic-social/chart-boxes')
+    const keys = Object.keys(COMMENTARY_VIEWS).filter((k) => !k.startsWith('organic-social:aeo-informed:chart:')) // the 15 AEO graph boxes: aeo-tab/boxes.test.ts
+    const boxKeys = keys.filter((k) => k.startsWith(CHART_BOX_PREFIX))
+    expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
+    expect(CHART_BOX_IDS).toHaveLength(26)
+    // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
+    // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes). (Staging also has the AEO
+    // Technical Audit page from #534, which is not in this release.)
+    expect(keys.length - boxKeys.length).toBe(55)
+  })
+})

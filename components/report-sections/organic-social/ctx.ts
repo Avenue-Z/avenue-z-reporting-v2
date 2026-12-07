@@ -19,7 +19,14 @@ export type OrganicSocialCtx = {
    *  v2 graphs (Commentary's email rules, lib/commentary/permissions.ts); every other part ignores
    *  it. */
   email?: string
+  /** The real viewer, for the analysis box under each design kit chart (#539, spec 2026-11-30 section 4.2). Set only on
+   *  a kit month, on Overview and the platform tabs; absent everywhere else, so every part behaves as before. `role` is
+   *  the session's own role even while staff preview as a client (when `role` above is the client's), so a box serves
+   *  the same month as the charts; `email` is null while previewing. */
+  chartBoxes?: ChartBoxesCtx
 }
+
+export type ChartBoxesCtx = { role: unknown; email: string | null; preview: boolean }
 
 /** Synchronous, total; no I/O, no throwing. `channel` is ALREADY resolved by the route (M3). */
 export function buildOrganicSocialCtx(args: {
