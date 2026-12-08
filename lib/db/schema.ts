@@ -1046,3 +1046,13 @@ export const aeoOpportunityVersions = pgTable('aeo_opportunity_versions', {
   index('aeo_opportunity_versions_run_idx').on(t.runId),
   check('aeo_opportunity_versions_presentation_pair', sql`(${t.presentedBy} is null) = (${t.presentedAt} is null)`),
 ])
+
+// Saved scope and prompt matches per Peec pitch. Holds ids and terms only, never prompt text (spec M9).
+export const aeoOpportunityPitchSetups = pgTable('aeo_opportunity_pitch_setups', {
+  peecProjectId: text('peec_project_id').primaryKey(),
+  scope: jsonb('scope').notNull(),
+  matches: jsonb('matches').notNull(),
+  revision: integer('revision').notNull(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+})

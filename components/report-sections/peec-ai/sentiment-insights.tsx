@@ -174,7 +174,7 @@ function ThemeColumn({
   )
 }
 
-export function SentimentInsights({ data }: { data: ProfoundSentiment | null }) {
+export function SentimentInsights({ data, notConfigured = false }: { data: ProfoundSentiment | null; notConfigured?: boolean }) {
   // The PDF export drops the "Click a theme" hint: its themes print as plain rows (ThemeAccordion).
   const exportMode = useExportMode()
   const noData = !data || data.occurrences === 0 || data.positivePct === null
@@ -205,7 +205,9 @@ export function SentimentInsights({ data }: { data: ProfoundSentiment | null }) 
 
       {noData && (
         <p className="text-sm text-text-muted">
-          No classified sentiment from Profound for this date range or model selection. Try a wider date range or the all-models view.
+          {notConfigured
+            ? "Profound sentiment isn't set up for this client yet."
+            : 'No classified sentiment from Profound for this date range or model selection. Try a wider date range or the all-models view.'}
         </p>
       )}
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isPeecRowCap, isPeecTimeout, PeecClient, PeecError } from '../../aeo-outbound/peec'
+import { isPeecRowCap, isPeecTimeout, PeecClient, PeecError, peecFromEnv, type PeecClientOptions } from '../../aeo-outbound/peec'
 import { decodeEvidence, EvidenceError } from './request'
 
 const SOURCE = 'Peec'
@@ -54,6 +54,16 @@ async function pages<T>(client: PeecClient, schema: z.ZodType<T>, naturalKey: (r
       }
     }
     throw new EvidenceError(SOURCE, 'request_failed')
+  }
+}
+
+/** The company Peec client from the environment. A missing token is a configuration error staff can act on. */
+export function peecEvidenceClient(opts: Pick<PeecClientOptions, 'deadline' | 'fetch'> = {}): PeecClient {
+  try {
+    return peecFromEnv(opts)
+  } catch (error) {
+    if (error instanceof PeecError) throw new EvidenceError(SOURCE, 'configuration')
+    throw error
   }
 }
 

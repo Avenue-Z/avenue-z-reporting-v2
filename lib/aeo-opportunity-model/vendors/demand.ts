@@ -20,6 +20,7 @@ export async function readMappedDemand(
   mappings: readonly ConfirmedMapping[],
   scope: DemandScope,
   clients = { profound: readProfoundVolume, ahrefs: readAhrefsVolumes },
+  { deadline, now = Date.now }: { deadline?: number; now?: () => number } = {},
 ) {
   const parsed = mappingsSchema.safeParse(mappings)
   if (!parsed.success) throw new EvidenceError('Profound', 'invalid_scope')
@@ -28,15 +29,17 @@ export async function readMappedDemand(
   for (const { profoundTerm } of parsed.data) {
     if (profoundTerm) terms.set(keywordKey(profoundTerm), profoundTerm)
   }
-  const found = await mapWithConcurrency([...terms], PROFOUND_CONCURRENCY, async ([key, keyword]) =>
-    [key, await clients.profound({ ...scope, keyword })] as const)
+  const found = await mapWithConcurrency([...terms], PROFOUND_CONCURRENCY, async ([key, keyword]) => {
+    if (deadline !== undefined && now() >= deadline) throw new EvidenceError('Profound', 'timeout')
+    return [key, await clients.profound({ ...scope, keyword })] as const
+  })
   const profound = new Map(found)
   const rows = parsed.data.map((mapping) => {
     const observation = mapping.profoundTerm ? profound.get(keywordKey(mapping.profoundTerm)) : undefined
     return { ...mapping, observation, fallback: observation?.volume === null ? mapping.ahrefsKeyword : null }
   })
   const fallbacks = rows.flatMap(({ fallback }) => fallback ? [fallback] : [])
-  const ahrefs = fallbacks.length ? await clients.ahrefs(fallbacks) : null
+  const ahrefs = fallbacks.length ? await (deadline === undefined ? clients.ahrefs(fallbacks) : clients.ahrefs(fallbacks, { deadline, now })) : null
   const byKeyword = new Map(ahrefs?.rows.map((row) => [keywordKey(row.keyword), row.volume]))
   return {
     profound: [...profound.values()],

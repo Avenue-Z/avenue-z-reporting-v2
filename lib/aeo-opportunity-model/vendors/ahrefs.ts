@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { keywordKey } from '../keyword-key'
 import { decodeEvidence, EvidenceError, requestEvidence, requireEvidenceKey } from './request'
 
 const SOURCE = 'Ahrefs'
@@ -15,7 +16,7 @@ const responseSchema = z.object({
   })),
 })
 
-export const keywordKey = (term: string) => term.trim().toLowerCase()
+export { keywordKey }
 
 function actualUnits(headers: Headers) {
   const raw = headers.get('x-api-units-cost-total-actual')
@@ -37,7 +38,7 @@ function batchUrl(terms: readonly string[]) {
 
 /** Splits keywords, in order, into requests of at most 50 keywords and a 6,000-character URL. A keyword is at most 200
  *  characters, so one keyword always fits a request on its own. */
-function batches(terms: readonly string[]) {
+export function batches(terms: readonly string[]) {
   const out: string[][] = []
   let current: string[] = []
   for (const term of terms) {
@@ -57,7 +58,13 @@ function batches(terms: readonly string[]) {
  *  first failure stops the read, so no later batch is charged. Total units are null when any request did not report them. */
 export async function readAhrefsVolumes(
   terms: readonly string[],
-  { key = process.env.AHREFS_API_KEY, fetcher = fetch }: { key?: string; fetcher?: typeof fetch } = {},
+  { key = process.env.AHREFS_API_KEY, fetcher = fetch, deadline, now = Date.now }: {
+    key?: string
+    fetcher?: typeof fetch
+    /** Epoch ms. No batch starts at or after it. */
+    deadline?: number
+    now?: () => number
+  } = {},
 ) {
   const input = z.array(keyword.refine((value) => !value.includes(','))).safeParse(terms)
   if (!input.success) throw new EvidenceError(SOURCE, 'invalid_scope')
@@ -66,29 +73,39 @@ export async function readAhrefsVolumes(
   const auth = `Bearer ${requireEvidenceKey(SOURCE, key)}`
   const volumes = new Map<string, number | null>()
   const requests: { units: number | null; cache: string | null }[] = []
-  for (const batch of batches([...unique.values()])) {
-    const url = batchUrl(batch)
-    const asked = new Set(batch.map(keywordKey))
-    const { data, headers } = await requestEvidence(SOURCE, url, {
-      method: 'GET',
-      headers: { Authorization: auth, Accept: 'application/json' },
-    }, fetcher)
-    requests.push({ units: actualUnits(headers), cache: headers.get('x-api-cache') })
-    for (const row of decodeEvidence(SOURCE, responseSchema, data).keywords) {
-      const normalized = keywordKey(row.keyword)
-      if (row.country.toLowerCase() !== COUNTRY || !asked.has(normalized) || volumes.has(normalized)) {
-        throw new EvidenceError(SOURCE, 'invalid_response')
+  const usage = () => ({
+    units: requests.every((request) => request.units !== null) ? requests.reduce((sum, request) => sum + request.units!, 0) : null,
+    requests,
+  })
+  try {
+    for (const batch of batches([...unique.values()])) {
+      if (deadline !== undefined && now() >= deadline) throw new EvidenceError(SOURCE, 'timeout')
+      const url = batchUrl(batch)
+      const asked = new Set(batch.map(keywordKey))
+      // Counted before the call: a request that fails may still be charged, and its units are then unknown.
+      const sent = requests.push({ units: null, cache: null }) - 1
+      const { data, headers } = await requestEvidence(SOURCE, url, {
+        method: 'GET',
+        headers: { Authorization: auth, Accept: 'application/json' },
+      }, fetcher)
+      requests[sent] = { units: actualUnits(headers), cache: headers.get('x-api-cache') }
+      for (const row of decodeEvidence(SOURCE, responseSchema, data).keywords) {
+        const normalized = keywordKey(row.keyword)
+        if (row.country.toLowerCase() !== COUNTRY || !asked.has(normalized) || volumes.has(normalized)) {
+          throw new EvidenceError(SOURCE, 'invalid_response')
+        }
+        volumes.set(normalized, row.volume)
       }
-      volumes.set(normalized, row.volume)
     }
+  } catch (error) {
+    // The load log reconciles Ahrefs spend, so a failure after a charged batch still carries what was sent (Paul, #701).
+    if (error instanceof EvidenceError && requests.length) error.usage = usage()
+    throw error
   }
-  const units = requests.every((request) => request.units !== null)
-    ? requests.reduce((sum, request) => sum + request.units!, 0)
-    : null
   return {
     country: COUNTRY,
     retrievedAt: new Date().toISOString(),
     rows: [...unique].map(([normalized, keyword]) => ({ keyword, volume: volumes.get(normalized) ?? null })),
-    usage: { units, requests },
+    usage: usage(),
   }
 }

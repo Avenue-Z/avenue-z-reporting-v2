@@ -3,15 +3,65 @@
 // FB-037: Pure derivation for the Content Impact section D scatter chart
 // "AI Bot Traffic vs. Human Traffic".
 //
-// Input: per-path bot crawl counts (Peec /agent-analytics) and per-path human
-// session counts (GA4, excluding AI-referred sessions). Both maps keyed by the
-// canonical urlJoinKey of the path.
+// Input: per-path AI crawler visits (Profound, lib/profound/crawler-visits.ts)
+// and per-path human session counts (GA4, excluding AI-referred sessions). Both
+// maps keyed by the canonical urlJoinKey of the path.
 //
 // Output: one scatter point per page that has any bot OR human traffic. Each
 // point carries its quadrant assignment, derived from a median split on each
-// axis. Boundary ties go to "low" (strict greater-than comparison).
+// axis over every page. Boundary ties go to "low" (strict greater-than
+// comparison). With `maxPoints`, only the busiest pages (bots + humans) are
+// returned for drawing; the medians still cover every page.
 //
 // Pages with zero bot AND zero human traffic are dropped (not displayed).
+import { AI_REFERRER_DOMAINS } from '@/lib/constants'
+import type { GA4DimensionFilter } from '@/lib/ga4/types'
+import type { ProfoundCrawlerVisits } from '@/lib/profound/crawler-visits'
+
+export type CrawlerChartState = 'ok' | 'not-connected' | 'not-tracked-yet' | 'stopped' | 'no-data' | 'error'
+
+/**
+ * How the page feeds the Profound result (null = the fetch failed) into the chart.
+ * - `humanRange`: the GA4 range for the human axis. It covers exactly the days the
+ *   crawler data covers, so both axes match. Null = no human query (the chart
+ *   shows the crawler message instead).
+ * - `from` / `to`: the crawler data's first / last day when that trims the range
+ *   (the chart notes it), else null. For 'not-tracked-yet' `from` is the day
+ *   tracking starts; for 'stopped' `to` is the last day there is data.
+ */
+export function crawlerChartInputs(crawler: ProfoundCrawlerVisits | null, startDate: string, endDate: string): {
+  state: CrawlerChartState
+  from: string | null
+  to: string | null
+  humanRange: string | null
+  domain: string
+} {
+  const none = { from: null, to: null, humanRange: null, domain: '' }
+  if (crawler === null) return { ...none, state: 'error' }
+  if (crawler.status === 'not-connected' || crawler.status === 'no-data') return { ...none, state: crawler.status }
+  if (crawler.status === 'not-tracked-yet') return { ...none, state: 'not-tracked-yet', from: crawler.trackedFrom }
+  if (crawler.status === 'stopped') return { ...none, state: 'stopped', to: crawler.trackedTo }
+  return {
+    state: 'ok',
+    from: crawler.from > startDate ? crawler.from : null,
+    to: crawler.to < endDate ? crawler.to : null,
+    humanRange: `${crawler.from},${crawler.to}`,
+    domain: crawler.domain,
+  }
+}
+
+/** GA4 filter for the human axis: sessions whose source isn't an AI referrer (same rule as `isAiSource`). */
+export function humanSessionsFilter(): GA4DimensionFilter {
+  return {
+    notExpression: {
+      orGroup: {
+        expressions: AI_REFERRER_DOMAINS.map((d) => ({
+          filter: { fieldName: 'sessionSource', stringFilter: { matchType: 'CONTAINS', value: d, caseSensitive: false } },
+        })),
+      },
+    },
+  }
+}
 
 export type BotVsHumanQuadrant =
   | 'high-bot-high-human'
@@ -27,34 +77,54 @@ export interface BotVsHumanScatterPoint {
 }
 
 export interface BotVsHumanScatterResult {
+  /** The pages drawn: every page, or a `maxPoints` sample of them. */
   points: BotVsHumanScatterPoint[]
   medianBot: number
   medianHuman: number
+  /** Every page with any traffic; the medians and quadrants cover all of them. */
+  totalPages: number
+  /** Whether any page (drawn or not) has crawler visits / human sessions. */
+  anyBots: boolean
+  anyHumans: boolean
 }
 
 export interface BotVsHumanScatterInput {
   pathBots: Map<string, number>
   pathHumans: Map<string, number>
+  /** Draw at most this many points. Each quadrant gets a share in proportion to its
+   *  page count, busiest pages first; medians and quadrants use every page. */
+  maxPoints?: number
+}
+
+/** Everything the chart component needs; built server-side by loadBotVsHumanScatter. */
+export interface BotVsHumanScatterView {
+  data: BotVsHumanScatterResult
+  crawlerState: CrawlerChartState
+  /** See crawlerChartInputs: the crawler data's first / last day when it trims the range. */
+  crawlerFrom: string | null
+  crawlerTo: string | null
+  /** The GA4 human-sessions query failed: say so rather than "no human sessions". */
+  humansError: boolean
+  /** Site the crawler data was read for; point links open pages on it. */
+  clientDomain: string
 }
 
 /**
  * Renderability of the scatter:
  *   'ok'        — both axes have data; plot the chart.
- *   'no-bots'   — pages exist but zero AI bot crawls (e.g. Peec agent analytics
- *                 not yet tracking the site). Plotting would pin every point at
+ *   'no-bots'   — pages exist but zero AI crawler visits in the range (Profound
+ *                 tracks the site, no AI bots came). Plotting would pin every point at
  *                 x=0, so the caller should show an explanatory empty state.
  *   'no-humans' — bot crawls exist but no GA4 human sessions for those pages.
  *   'empty'     — no page-level data on either axis.
  */
 export type BotVsHumanState = 'ok' | 'no-bots' | 'no-humans' | 'empty'
 
+/** Judged on every page, not just the drawn sample. */
 export function botVsHumanState(result: BotVsHumanScatterResult): BotVsHumanState {
-  if (result.points.length === 0) return 'empty'
-  const hasBots = result.points.some((p) => p.bots > 0)
-  const hasHumans = result.points.some((p) => p.humans > 0)
-  if (!hasBots && !hasHumans) return 'empty'
-  if (!hasBots) return 'no-bots'
-  if (!hasHumans) return 'no-humans'
+  if (result.totalPages === 0 || (!result.anyBots && !result.anyHumans)) return 'empty'
+  if (!result.anyBots) return 'no-bots'
+  if (!result.anyHumans) return 'no-humans'
   return 'ok'
 }
 
@@ -74,6 +144,26 @@ function classifyQuadrant(bots: number, humans: number, medianBot: number, media
   return 'low-bot-low-human'
 }
 
+const busiestFirst = (a: BotVsHumanScatterPoint, b: BotVsHumanScatterPoint) =>
+  b.bots + b.humans - (a.bots + a.humans) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+
+/** `max` points, each quadrant's share in proportion to its size (largest remainder), busiest first within it. */
+function sampleByQuadrant(points: BotVsHumanScatterPoint[], max: number): BotVsHumanScatterPoint[] {
+  const groups = new Map<BotVsHumanQuadrant, BotVsHumanScatterPoint[]>()
+  for (const p of points) groups.set(p.quadrant, [...(groups.get(p.quadrant) ?? []), p])
+  const shares = [...groups].map(([q, ps]) => {
+    const exact = (ps.length / points.length) * max
+    return { q, ps, take: Math.floor(exact), rest: exact - Math.floor(exact) }
+  })
+  let left = max - shares.reduce((n, s) => n + s.take, 0)
+  for (const s of [...shares].sort((a, b) => b.rest - a.rest || (a.q < b.q ? -1 : 1))) {
+    if (left === 0) break
+    s.take++
+    left--
+  }
+  return shares.flatMap((s) => [...s.ps].sort(busiestFirst).slice(0, s.take))
+}
+
 export function computeBotVsHumanScatter(input: BotVsHumanScatterInput): BotVsHumanScatterResult {
   const allPaths = new Set<string>([...input.pathBots.keys(), ...input.pathHumans.keys()])
   const raw: { path: string; bots: number; humans: number }[] = []
@@ -84,13 +174,21 @@ export function computeBotVsHumanScatter(input: BotVsHumanScatterInput): BotVsHu
     raw.push({ path, bots, humans })
   }
   if (raw.length === 0) {
-    return { points: [], medianBot: 0, medianHuman: 0 }
+    return { points: [], medianBot: 0, medianHuman: 0, totalPages: 0, anyBots: false, anyHumans: false }
   }
   const medianBot = median(raw.map((r) => r.bots))
   const medianHuman = median(raw.map((r) => r.humans))
-  const points: BotVsHumanScatterPoint[] = raw.map((r) => ({
+  const all: BotVsHumanScatterPoint[] = raw.map((r) => ({
     ...r,
     quadrant: classifyQuadrant(r.bots, r.humans, medianBot, medianHuman),
   }))
-  return { points, medianBot, medianHuman }
+  const points = input.maxPoints != null && all.length > input.maxPoints ? sampleByQuadrant(all, input.maxPoints) : all
+  return {
+    points,
+    medianBot,
+    medianHuman,
+    totalPages: all.length,
+    anyBots: raw.some((r) => r.bots > 0),
+    anyHumans: raw.some((r) => r.humans > 0),
+  }
 }

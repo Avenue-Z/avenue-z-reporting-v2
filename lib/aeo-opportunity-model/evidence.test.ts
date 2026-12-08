@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest'
+import { allocateDemand, projectScenario } from './model'
+import { PREVIEW_EXAMPLE } from './preview-example'
+import { buildEvidence, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
+
+const row = (promptId: string, over: Partial<EvidenceRow> = {}): EvidenceRow => ({
+  promptId, topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, ...over,
+})
+
+const COUNTS = [1, 6, 4, 1, 2, 1, 3, 1, 1]
+function planRows(): EvidenceRow[] {
+  const rows: EvidenceRow[] = []
+  let n = 0
+  PREVIEW_EXAMPLE.groups.forEach((group, index) => {
+    const queried = group.profound.volume === null
+    for (let i = 0; i < COUNTS[index]; i += 1) {
+      n += 1
+      rows.push(row(`p${String(n).padStart(2, '0')}`, {
+        profoundTerm: group.profound.keyword, profoundVolume: group.profound.volume,
+        ahrefsKeyword: group.ahrefs.keyword, ahrefsVolume: queried ? group.ahrefs.volume : null, ahrefsQueried: queried,
+      }))
+    }
+  })
+  return rows
+}
+
+describe('groupEvidence', () => {
+  it('reproduces the plan numbers from 20 prompts in nine groups', () => {
+    const rows = planRows()
+    expect(rows).toHaveLength(20)
+    const groups = groupEvidence(rows)
+    expect(groups.map((g) => g.promptCount).sort()).toEqual([...COUNTS].sort())
+    const demand = allocateDemand(groups)
+    expect(demand.monthlyDemand).toBe(557556)
+    const project = (liftPoints: number) => projectScenario({ baseline: 0.14386106549899652, monthlyDemand: demand.monthlyDemand, liftPoints, lifetimeRevenue: 1, costPerClick: 1 })
+    expect(project(10).exposure!).toBeCloseTo(476794.75, 2)
+    expect(project(20).exposure!).toBeCloseTo(953589.49, 2)
+    expect(project(30).exposure!).toBeCloseTo(1430384.24, 2)
+  })
+
+  it('pools a shared Profound term once, keeps unmatched rows apart, and ignores row order', () => {
+    const rows = [
+      row('a', { profoundTerm: 'x', profoundVolume: 100, ahrefsKeyword: 'k1' }),
+      row('b', { profoundTerm: 'x', profoundVolume: 100, ahrefsKeyword: 'k2' }),
+      row('c'), row('d'),
+    ]
+    const groups = groupEvidence(rows)
+    expect(groups.map((g) => g.label)).toEqual(['x / k1', 'x / k2', 'Not matched'])
+    expect(groups[2]).toEqual({ label: 'Not matched', promptCount: 2, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
+    expect(allocateDemand(groups).monthlyDemand).toBe(100)
+    expect(groupEvidence([...rows].reverse())).toEqual(groups)
+  })
+
+  it('merges terms that differ by case and spacing, and keeps the first typed label', () => {
+    const groups = groupEvidence([row('1', { profoundTerm: 'Protein Powder ', profoundVolume: 5 }), row('2', { profoundTerm: 'protein powder', profoundVolume: 5 })])
+    expect(groups).toHaveLength(1)
+    expect(groups[0].label).toBe('Protein Powder ')
+    expect(groups[0].promptCount).toBe(2)
+  })
+
+  it('labels a typed Not Matched with a suffix', () => {
+    const groups = groupEvidence([row('1', { profoundTerm: 'Not Matched', profoundVolume: 1 }), row('2')])
+    expect(groups.map((g) => g.label)).toEqual(['Not Matched (2)', 'Not matched'])
+  })
+
+  it('orders groups by code unit, never by the runtime collation', () => {
+    // localeCompare('en') would put éclair before zebra, and ICU can differ between the browser and Node.
+    const groups = groupEvidence([
+      row('1', { profoundTerm: 'éclair', profoundVolume: 1 }),
+      row('2', { profoundTerm: 'zebra', profoundVolume: 1 }),
+      row('3', { profoundTerm: 'Apple', profoundVolume: 1 }),
+    ])
+    expect(groups.map((g) => g.label)).toEqual(['Apple', 'zebra', 'éclair'])
+  })
+
+  it('numbers repeated labels in sort order', () => {
+    const groups = groupEvidence([
+      row('1', { profoundTerm: 'x', profoundVolume: 1, ahrefsKeyword: 'a' }),
+      row('2', { profoundTerm: 'X', profoundVolume: 1, ahrefsKeyword: 'A ' }),
+      row('3', { profoundTerm: 'x', profoundVolume: 1, ahrefsKeyword: 'b' }),
+    ])
+    expect(groups.map((g) => g.label)).toEqual(['x / a', 'x / b'])
+    expect(groups[0].promptCount).toBe(2)
+  })
+})
+
+const pitch = { id: 'pitch-1', name: 'Pitch One', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }, { id: 'c2', description: 'Gemini' }] }
+function build(texts: string[], topic: string | null = 'T') {
+  const rows = texts.map((text, i) => ({ promptId: `p${i}`, text, topic, archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }))
+  const visibility = {
+    source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+    scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
+    retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5,
+  }
+  const demand = { profound: [], ahrefs: null, rows: [] }
+  return buildEvidence({ pitch, visibility, demand, setupRevision: 3, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10' } as never)
+}
+
+describe('buildEvidence', () => {
+  it('cuts prompt text at 2,000 code points without a lone surrogate', () => {
+    const { promptText } = build(['a'.repeat(1999) + '😀😀'])
+    const text = promptText.p0
+    expect(Array.from(text)).toHaveLength(2000)
+    expect(text.endsWith('😀')).toBe(true)
+    expect(text.isWellFormed()).toBe(true)
+  })
+
+  it('keeps prompt text out of the evidence and sums chats', () => {
+    const { evidence } = build(['SECRET-PROMPT-TEXT', 'other'])
+    expect(JSON.stringify(evidence)).not.toContain('SECRET-PROMPT-TEXT')
+    expect(evidence.observed).toMatchObject({ promptCount: 2, visibleChats: 2, totalChats: 4 })
+  })
+
+  it('stays under 1.5 MB at 500 rows of long CJK text', () => {
+    const cjk = '漢'.repeat(200)
+    const visibility = {
+      source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+      scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-02', channels: pitch.channels },
+      retrievedAt: 'x', observedCount: 500, zeroCount: 0, meanVisibility: 0.5,
+      rows: Array.from({ length: 500 }, (_, i) => ({ promptId: `p${i}`.padEnd(30, 'x'), text: cjk, topic: cjk + 'extra', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
+    }
+    const demand = {
+      profound: [], ahrefs: null,
+      rows: visibility.rows.map((r) => ({ promptId: r.promptId, profoundTerm: cjk, ahrefsKeyword: cjk, profoundVolume: 1, ahrefsVolume: 1, ahrefsQueried: true })),
+    }
+    const { evidence } = buildEvidence({ pitch, visibility, demand, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never)
+    expect(Buffer.byteLength(JSON.stringify(evidence))).toBeLessThan(1_500_000)
+  })
+})
+
+describe('buildEvidence with long vendor strings', () => {
+  it('cuts the pitch, brand and engine names to 200 and the cache header to 100, so the schema never refuses them', () => {
+    const long = 'n'.repeat(250)
+    const longPitch = { ...pitch, name: long, ownBrand: { ...pitch.ownBrand, name: long }, channels: [{ id: 'c1', description: long }] }
+    const visibility = {
+      source: 'Peec', projectId: 'pitch-1', brand: longPitch.ownBrand,
+      scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: longPitch.channels },
+      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5,
+      rows: [{ promptId: 'p0', text: 'q', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }],
+    }
+    const demand = {
+      profound: [], rows: [],
+      ahrefs: { rows: [], retrievedAt: '2026-12-08T00:00:00.000Z', country: 'us', usage: { units: 50, requests: [{ units: 50, cache: 'c'.repeat(150) }] } },
+    }
+    const { evidence } = buildEvidence({ pitch: longPitch, visibility, demand, setupRevision: 1, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10' } as never)
+    expect(evidenceSchema.safeParse(evidence).success).toBe(true)
+    expect(evidence.pitch.name).toBe('n'.repeat(200))
+    expect(evidence.brandName).toBe('n'.repeat(200))
+    expect(evidence.peec.engines).toEqual(['n'.repeat(200)])
+    expect(evidence.ahrefs.requests).toEqual([{ units: 50, cache: 'c'.repeat(100) }])
+  })
+})
+
+describe('buildEvidence without observed prompts', () => {
+  it('throws when the mean visibility is null', () => {
+    const visibility = {
+      source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+      scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
+      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null,
+    }
+    expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never))
+      .toThrow('buildEvidence needs at least one observed prompt.')
+  })
+})
+
+describe('liveReportSource', () => {
+  it('gives the three source rows for a one-day scope with no Ahrefs call', () => {
+    const { evidence } = build(['q'])
+    const source = liveReportSource(evidence)
+    expect(source.subject).toBe('this pitch')
+    expect(source.sourcePeriods).toEqual([
+      { label: 'Peec Instant Pitch', date: 'November 24, 2026', scope: 'ChatGPT, Gemini' },
+      { label: 'Profound Prompt Volumes', date: 'October 2026', scope: 'ChatGPT · Phrase match' },
+      { label: 'Ahrefs Keywords Explorer', date: 'Not needed', scope: 'U.S. average monthly search volume' },
+    ])
+  })
+
+  it('names a range and a check date', () => {
+    const { evidence } = build(['q'])
+    const source = liveReportSource({ ...evidence, peec: { ...evidence.peec, endDate: '2026-11-30' }, ahrefs: { ...evidence.ahrefs, retrievedAt: '2026-12-03T10:00:00.000Z' } })
+    expect(source.sourcePeriods[0].date).toBe('November 24, 2026 to November 30, 2026')
+    expect(source.sourcePeriods[2].date).toBe('Checked December 3, 2026')
+  })
+
+  it('keys the source by pitch', () => {
+    expect(evidenceSourceKey(null)).toBe('sample')
+    expect(evidenceSourceKey(build(['q']).evidence)).toBe('pitch-1')
+  })
+})
