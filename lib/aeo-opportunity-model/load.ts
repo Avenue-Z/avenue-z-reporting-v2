@@ -123,7 +123,7 @@ export async function loadEvidence(input: { projectId: string; revision: number 
   }
 }
 
-export type PitchPromptRow = { promptId: string; topic: string | null; text: string }
+export type PitchPromptRow = { promptId: string; topic: string | null; text: string; visibility: number | null }
 export type PitchPromptsResult =
   | { ok: true; pitchName: string; rows: PitchPromptRow[] }
   | { ok: false; error: string }
@@ -143,6 +143,7 @@ export async function readPitchPrompts(
         promptId: row.promptId,
         topic: row.topic === null ? null : cut(row.topic, 200),
         text: cut(row.text, PROMPT_TEXT_LIMIT),
+        visibility: row.visibility,
       })),
     }
   } catch (error) {

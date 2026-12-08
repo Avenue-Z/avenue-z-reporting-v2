@@ -167,7 +167,7 @@ describe('readPitchPrompts', () => {
     if (!result.ok) return
     expect(result.rows[0].text).toHaveLength(2_000)
     expect(result.rows[0].topic).toHaveLength(200)
-    expect(result.rows[1]).toMatchObject({ promptId: 'p2', topic: null })
+    expect(result.rows[1]).toMatchObject({ promptId: 'p2', topic: null, visibility: 0.5 })
   })
   it('refuses over 500 rows and maps errors', async () => {
     const rows = Array.from({ length: 501 }, (_, i) => peecRow(`p${i}`))

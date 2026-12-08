@@ -6,11 +6,15 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { auth } from '@/auth'
 import { buildEvidence, liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
-import { signEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
+import { listPeecPitches, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
+import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
-import { markOpportunityPresentedAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
+import { listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction, openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
 
 const local = vi.hoisted(() => ({
   pg: null as unknown as PGlite,
@@ -18,6 +22,13 @@ const local = vi.hoisted(() => ({
   origin: 'https://staff.example.test',
 }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ origin: local.origin, host: 'staff.example.test' }) }))
+vi.mock('@/lib/aeo-opportunity-model/vendors/peec', () => ({
+  peecEvidenceClient: vi.fn(() => ({})),
+  listPeecPitches: vi.fn(),
+  readPeecPitch: vi.fn(),
+  readPeecVisibility: vi.fn(),
+}))
+vi.mock('@/lib/aeo-opportunity-model/vendors/demand', () => ({ readMappedDemand: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/aeo-outbound/settings-store', () => ({ readSettingsRow: async () => null }))
 vi.mock('@/lib/db/client', () => ({
@@ -50,13 +61,18 @@ async function request(inputs = initial, previousVersionId?: string) {
 beforeAll(async () => {
   local.pg = new PGlite()
   await local.pg.exec(await readFile('drizzle/0035_aeo_opportunity_versions.sql', 'utf8'))
+  await local.pg.exec(await readFile('drizzle/0036_aeo_opportunity_pitch_setups.sql', 'utf8'))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
-  await local.pg.exec('truncate aeo_opportunity_versions, aeo_opportunity_runs')
+  await local.pg.exec('truncate aeo_opportunity_versions, aeo_opportunity_runs, aeo_opportunity_pitch_setups')
   vi.stubEnv('AEO_OUTBOUND_USERS', `${staff},${teammate}`)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
   local.origin = 'https://staff.example.test'
+  vi.mocked(listPeecPitches).mockReset()
+  vi.mocked(readPeecPitch).mockReset()
+  vi.mocked(readPeecVisibility).mockReset()
+  vi.mocked(readMappedDemand).mockReset()
   signIn()
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -225,4 +241,159 @@ it('still opens and lists a version 1 row inserted as raw JSON', async () => {
   await local.pg.query("insert into aeo_opportunity_versions (id, run_id, payload, fingerprint, saved_by, saved_at) values ($1, $1, $2::jsonb, 'f', $3, now())", [id, JSON.stringify(presentation), staff])
   expect((await getSavedVersion(id))?.presentation).toMatchObject({ version: 1, model: 'sample-v1' })
   expect((await listSavedVersions(undefined)).rows).toEqual([expect.objectContaining({ id, scenario: 'High', resultLabel: 'Equivalent search value', resultValue: '$0.00' })])
+})
+
+// ---- pitch, matches and load actions ----
+const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1'], profoundMonth: '2026-11' }
+const INVALID = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
+const peecPitch = { id: 'proj', name: 'Now Sports', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
+const peecRow = (promptId: string) => ({ promptId, text: `PROMPT ${promptId}`, topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })
+const visibilityOf = (rows: ReturnType<typeof peecRow>[]) => ({
+  source: 'Peec', projectId: 'proj', brand: peecPitch.ownBrand,
+  scope: { country: 'US', startDate: SCOPE.startDate, endDate: SCOPE.endDate, channels: peecPitch.channels },
+  retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5,
+})
+function peecReturns(rows: ReturnType<typeof peecRow>[]) {
+  vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
+  vi.mocked(readPeecVisibility).mockResolvedValue(visibilityOf(rows) as never)
+}
+const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
+const saveRequest = (over: Record<string, unknown> = {}) => ({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }], ...over })
+
+it('refuses every new action for signed-out, client, unlisted and foreign-origin callers, with no vendor call', async () => {
+  const calls: (() => Promise<unknown>)[] = [
+    () => listPitchesAction(),
+    () => openPitchAction('proj'),
+    () => readPromptsAction({ projectId: 'proj', scope: SCOPE }),
+    () => saveMatchesAction(saveRequest()),
+    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 }),
+  ]
+  const setups: (() => void)[] = [
+    () => vi.mocked(auth).mockResolvedValue(null as never),
+    () => signIn('CLIENT_VIEWER'),
+    () => signIn('CLIENT_ADMIN'),
+    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => { signIn(); local.origin = 'https://outside.example.test' },
+  ]
+  for (const setup of setups) {
+    local.origin = 'https://staff.example.test'
+    setup()
+    for (const call of calls) expect(await call()).toEqual({ ok: false, error: 'Access denied.' })
+  }
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('refuses malformed input on every new action with the one scope message', async () => {
+  expect(await openPitchAction('')).toEqual({ ok: false, error: INVALID })
+  expect(await openPitchAction(5)).toEqual({ ok: false, error: INVALID })
+  expect(await readPromptsAction({ projectId: 'proj', scope: { ...SCOPE, channelIds: [] } })).toEqual({ ok: false, error: INVALID })
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 'x' }))).toEqual({ ok: false, error: INVALID })
+  expect(await saveMatchesAction(saveRequest({ scope: { ...SCOPE, endDate: '2099-01-01' } }))).toEqual({ ok: false, error: INVALID })
+  expect(await saveMatchesAction(saveRequest({ matches: [{ promptId: 'p1', profoundTerm: null, ahrefsKeyword: 'kw' }] })))
+    .toEqual({ ok: false, error: 'Add a Profound term, or remove the Ahrefs keyword.' })
+  expect(await saveMatchesAction(saveRequest({ matches: [{ promptId: 'p1', profoundTerm: '', ahrefsKeyword: null }] }))).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 'one' })).toEqual({ ok: false, error: INVALID })
+  expect(vendorCalls()).toBe(0)
+})
+
+it('lists pitches sorted by name', async () => {
+  vi.mocked(listPeecPitches).mockResolvedValue([{ id: 'b', name: 'Zed', country: 'US' }, { id: 'a', name: 'alpha', country: null }] as never)
+  expect(await listPitchesAction()).toEqual({ ok: true, pitches: [{ id: 'a', name: 'alpha' }, { id: 'b', name: 'Zed' }] })
+  vi.mocked(listPeecPitches).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  expect(await listPitchesAction()).toEqual({ ok: false, error: 'Peec took too long. Try again.' })
+})
+
+it('opens a new pitch with setup null, and a saved one with its setup', async () => {
+  peecReturns([peecRow('p1')])
+  expect(await openPitchAction('proj')).toEqual({
+    ok: true, setup: null,
+    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] },
+  })
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, setup: { revision: 1, matches: [] } })
+  vi.mocked(readPeecPitch).mockRejectedValue(new EvidenceError('Peec', 'invalid_scope'))
+  expect(await openPitchAction('proj')).toEqual({ ok: false, error: "That Peec scope isn't valid for this pitch. Check the dates, engines and terms." })
+})
+
+it('maps a setup read failure on open to the read message', async () => {
+  peecReturns([])
+  await local.pg.exec(`insert into aeo_opportunity_pitch_setups (peec_project_id, scope, matches, revision, updated_by, updated_at) values ('proj', '{"bad":1}', '[]', 1, 'x', now())`)
+  expect(await openPitchAction('proj')).toEqual({ ok: false, error: 'Could not read the saved matches. Try again.' })
+})
+
+it('reads prompts with visibility and maps Peec invalid_scope', async () => {
+  peecReturns([peecRow('p1')])
+  expect(await readPromptsAction({ projectId: 'proj', scope: SCOPE })).toEqual({
+    ok: true, rows: [{ promptId: 'p1', text: 'PROMPT p1', topic: 'T', visibility: 0.5 }],
+  })
+  vi.mocked(readPeecVisibility).mockRejectedValue(new EvidenceError('Peec', 'invalid_scope'))
+  expect(await readPromptsAction({ projectId: 'proj', scope: SCOPE })).toEqual({ ok: false, error: INVALID })
+})
+
+it('saves matches, drops IDs the server did not read, and conflicts on a stale revision', async () => {
+  peecReturns([peecRow('p1')])
+  const matches = [
+    { promptId: 'p1', profoundTerm: 'a', ahrefsKeyword: null },
+    { promptId: 'gone1', profoundTerm: 'b', ahrefsKeyword: null },
+    { promptId: 'gone2', profoundTerm: 'c', ahrefsKeyword: null },
+  ]
+  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: true, revision: 1, dropped: 2 })
+  expect((await readSetup('proj'))?.matches).toEqual([matches[0]])
+  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: false, error: 'Someone else changed these matches. Reload them before saving.' })
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: [matches[0]] }))).toEqual({ ok: true, revision: 2, dropped: 0 })
+})
+
+it('writes nothing when the Peec read fails or returns over 500 rows', async () => {
+  vi.mocked(readPeecPitch).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  expect(await saveMatchesAction(saveRequest())).toEqual({ ok: false, error: 'Peec took too long. Try again.' })
+  peecReturns(Array.from({ length: 501 }, (_, i) => peecRow(`p${i}`)))
+  expect(await saveMatchesAction(saveRequest())).toEqual({ ok: false, error: 'This pitch has more than 500 prompts for that scope, which is more than this build can load.' })
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('maps a database error on save to the write message and logs only the label', async () => {
+  peecReturns([peecRow('p1')])
+  await local.pg.exec('drop table aeo_opportunity_pitch_setups')
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(await saveMatchesAction(saveRequest())).toEqual({ ok: false, error: 'Could not save the matches. Try again.' })
+    expect(spy.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/^\[aeo-opportunity-model\] save matches failed reason=\S+/)
+  } finally {
+    spy.mockRestore()
+    await local.pg.exec(await readFile('drizzle/0036_aeo_opportunity_pitch_setups.sql', 'utf8'))
+  }
+})
+
+it('loads evidence and returns a token verifyEvidence accepts', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  const matches = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }, { promptId: 'gone', profoundTerm: 'x', ahrefsKeyword: null }]
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches, staff })
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
+    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+  })) as never)
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.droppedMatches).toBe(1)
+    expect(result.promptText).toMatchObject({ p1: 'PROMPT p1' })
+    expect(await verifyEvidence(result.evidence, result.token)).toBe(true)
+    expect(JSON.stringify(result.evidence)).not.toContain('PROMPT p1')
+  } finally {
+    info.mockRestore()
+  }
+})
+
+it('checks the signing secret before any vendor call, and maps a stale revision', async () => {
+  vi.stubEnv('AUTH_SECRET', '')
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
+  expect(vendorCalls()).toBe(0)
+  vi.stubEnv('AUTH_SECRET', 'test-secret')
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })).toEqual({ ok: false, error: 'These matches changed. Reload them.' })
+  } finally {
+    err.mockRestore()
+  }
 })

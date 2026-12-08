@@ -2,17 +2,48 @@
 
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { auth } from '@/auth'
 import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
-import { EvidenceSigningError, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
+import { keepCurrentMatches, matchesSchema, scopeSchema, AHREFS_ONLY_MESSAGE } from '@/lib/aeo-opportunity-model/setup'
+import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
+import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
+import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
+const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
+const SIGNING_MESSAGE = "Evidence signing isn't set up on this server. Tell engineering."
+const SETUP_READ_MESSAGE = 'Could not read the saved matches. Try again.'
+const SETUP_WRITE_MESSAGE = 'Could not save the matches. Try again.'
+const SETUP_CONFLICT_MESSAGE = 'Someone else changed these matches. Reload them before saving.'
+const GENERIC_LOAD_MESSAGE = 'Could not load the evidence. Try again.'
+
+const projectIdSchema = z.string().trim().min(1).max(200)
+const revisionSchema = z.number().int().min(1).max(2_147_483_647)
+const malformed = { ok: false, error: MALFORMED_MESSAGE } as const
+const failed = (action: string, error: unknown) =>
+  console.error(`[aeo-opportunity-model] ${action} failed reason=${errorLabel(error)}`)
+
+const peecDeps = {
+  peec: (deadline: number) => peecEvidenceClient({ deadline }),
+  readPeecPitch,
+  readPeecVisibility,
+  now: Date.now,
+}
+const loadDeps: LoadDeps = {
+  readSetup,
+  ...peecDeps,
+  readMappedDemand,
+  log: (line) => (line.includes('result=ok') ? console.info(line) : console.error(line)),
+}
 
 async function authorizeWrite() {
   const h = await headers()
@@ -73,5 +104,117 @@ export async function markOpportunityPresentedAction(id: unknown) {
   } catch (error) {
     console.error(`[aeo-opportunity-model] mark presented failed reason=${errorLabel(error)}`)
     return { ok: false, error: 'Could not record the presentation. Try again.' } as const
+  }
+}
+
+export async function listPitchesAction() {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  try {
+    const pitches = (await listPeecPitches(peecEvidenceClient()))
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    return { ok: true, pitches } as const
+  } catch (error) {
+    failed('list pitches', error)
+    return { ok: false, error: evidenceMessage(error) } as const
+  }
+}
+
+export async function openPitchAction(projectId: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const id = projectIdSchema.safeParse(projectId)
+  if (!id.success) return malformed
+  let pitch
+  try {
+    const found = await readPeecPitch(peecEvidenceClient(), id.data)
+    pitch = {
+      id: found.id,
+      name: found.name,
+      brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
+      channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
+    }
+  } catch (error) {
+    failed('open pitch', error)
+    return { ok: false, error: evidenceMessage(error) } as const
+  }
+  try {
+    return { ok: true, pitch, setup: await readSetup(id.data) } as const
+  } catch (error) {
+    failed('open pitch setup', error)
+    return { ok: false, error: SETUP_READ_MESSAGE } as const
+  }
+}
+
+const promptsRequestSchema = z.object({ projectId: projectIdSchema, scope: z.unknown() })
+
+export async function readPromptsAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = promptsRequestSchema.safeParse(request)
+  if (!parsed.success) return malformed
+  const scope = scopeSchema().safeParse(parsed.data.scope)
+  if (!scope.success) return malformed
+  try {
+    const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data }, peecDeps)
+    if (!result.ok) return result
+    return { ok: true, rows: result.rows } as const
+  } catch (error) {
+    failed('read prompts', error)
+    return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
+  }
+}
+
+const saveMatchesRequestSchema = z.object({
+  projectId: projectIdSchema,
+  expectedRevision: revisionSchema.nullable(),
+  scope: z.unknown(),
+  matches: z.unknown(),
+})
+
+export async function saveMatchesAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = saveMatchesRequestSchema.safeParse(request)
+  if (!parsed.success) return malformed
+  const scope = scopeSchema().safeParse(parsed.data.scope)
+  if (!scope.success) return malformed
+  const matches = matchesSchema.safeParse(parsed.data.matches)
+  if (!matches.success) {
+    const ahrefsOnly = matches.error.issues.some((issue) => issue.message === AHREFS_ONLY_MESSAGE)
+    return ahrefsOnly ? { ok: false, error: AHREFS_ONLY_MESSAGE } as const : malformed
+  }
+  const { projectId, expectedRevision } = parsed.data
+  try {
+    const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)
+    if (!prompts.ok) return prompts
+    const { kept, dropped } = keepCurrentMatches(matches.data, new Set(prompts.rows.map((row) => row.promptId)))
+    const saved = await saveSetup({ projectId, expectedRevision, scope: scope.data, matches: kept, staff: access.email })
+    if (!saved) return { ok: false, error: SETUP_CONFLICT_MESSAGE } as const
+    return { ok: true, revision: saved.revision, dropped } as const
+  } catch (error) {
+    failed('save matches', error)
+    return { ok: false, error: SETUP_WRITE_MESSAGE } as const
+  }
+}
+
+const loadRequestSchema = z.object({ projectId: projectIdSchema, revision: revisionSchema })
+
+export async function loadOpportunityEvidenceAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = loadRequestSchema.safeParse(request)
+  if (!parsed.success) return malformed
+  if (!process.env.AUTH_SECRET) return { ok: false, error: SIGNING_MESSAGE } as const
+  try {
+    const loaded = await loadEvidence(parsed.data, loadDeps)
+    if (!loaded.ok) return loaded
+    const token = await signEvidence(loaded.evidence)
+    return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches } as const
+  } catch (error) {
+    if (error instanceof EvidenceSigningError) return { ok: false, error: SIGNING_MESSAGE } as const
+    failed('load evidence', error)
+    return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
   }
 }
