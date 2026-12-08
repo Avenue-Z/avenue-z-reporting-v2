@@ -1,6 +1,6 @@
 # AEO Opportunity Model: live sheet link and change alerts (design)
 
-Date: 2026-12-08. Status: draft for my approval. Approach chosen: B (numbers flow live, the tool watches the rest).
+Date: 2026-12-08. Status: approved 2026-12-08. Approach chosen: B (numbers flow live, the tool watches the rest).
 
 ## 1. Why
 
@@ -26,7 +26,10 @@ reported. None may be silently ignored, and none may put a broken number in fron
 **Non-goals**
 - Running the sheet's formulas. The tool keeps its own math (approach A was rejected, section 4).
 - Reading prospect evidence from the sheet. Evidence keeps coming from Peec, Profound and Ahrefs.
-- Editing or protecting the sheet. The tool only reads it.
+- Editing or protecting the sheet. The tool only reads it (D3).
+- New calculations. The tool's math stays exactly what it is today, the workbook's formulas as already ported and
+  checked against the Renaissance workbook (`lib/aeo-opportunity-model/model.test.ts`). The sheet only supplies the
+  four rates, the default lifts and the guidance text that the math already uses (D3).
 
 **Anti-goals** (a failure even if it works)
 - A result built from a half-read or invalid sheet.
@@ -315,6 +318,8 @@ One test per row of the section 7 outcomes table and the section 11 edge-case ta
   A stale last check schedules one check in `after()`.
 - Kill switch: `AEO_MODEL_SHEET_SYNC=off` makes no Google call and keeps the accepted config.
 - Route: the cron route refuses a missing or wrong `CRON_SECRET`.
+- Read-only (D3): the sheet client requests only the `spreadsheets.readonly` scope and sends only `GET` to
+  `/v4/spreadsheets/{id}/values/...` and `/v4/spreadsheets/{id}`. Any other scope, method or URL fails the test.
 
 ## 14. Order of work
 
@@ -326,3 +331,9 @@ feature PR into `dev`, then the normal path to staging.
 - D1 (2026-12-08). A valid sheet edit reaches production straight away, with no staging step or approve click. The
   info post in section 8 is how the team sees it happened.
 - D2 (2026-12-08). Alerts go to `#automation-alerts`, channel ID `C0C0RTD0RHA`.
+- D3 (2026-12-08). The sheet is read-only to us, always. Nothing in the tool, the check, a script or a session ever
+  writes to it, formats it, shares it or protects it. Enforced three ways: the service account is shared as Viewer
+  only (section 12), the token asks for `spreadsheets.readonly` only, and the code calls only the two read endpoints
+  (`spreadsheets.values.get` and `spreadsheets.get`) with `GET`. A test fails if the sheet client uses any other scope,
+  method or endpoint. When the sheet and the tool disagree, the tool reports it (section 8) and a developer decides.
+  The tool never invents a value, a formula or a calculation to fill a gap.
