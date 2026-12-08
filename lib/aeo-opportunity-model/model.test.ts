@@ -118,4 +118,16 @@ describe('rates argument', () => {
     expect(doubled.visits).toBeCloseTo(builtIn.visits! * 2, 9)
     expect(allocateDemand([group('B', 1, null, 500)], { ...MODEL_RATES, ahrefsDemandFactor: 0.5 }).monthlyDemand).toBe(250)
   })
+
+  it('moves a result when only the growth rate or only the conversion rate changes', () => {
+    const base = { baseline: 0.311845, monthlyDemand: 1652, liftPoints: 10, lifetimeRevenue: 1000, costPerClick: 4 }
+    const builtIn = projectScenario({ ...base, rates: MODEL_RATES })
+    const grown = projectScenario({ ...base, rates: { ...MODEL_RATES, annualDemandGrowth: 0.9 } })
+    expect(grown.exposure).toBeGreaterThan(builtIn.exposure!)
+    expect(grown.customers).toBeGreaterThan(builtIn.customers!)
+    const converted = projectScenario({ ...base, rates: { ...MODEL_RATES, conversionRate: 0.228 } })
+    expect(converted.visits).toBe(builtIn.visits)
+    expect(converted.customers).toBeCloseTo(builtIn.customers! * 2, 9)
+    expect(converted.commercialValue).toBeCloseTo(builtIn.commercialValue! * 2, 6)
+  })
 })

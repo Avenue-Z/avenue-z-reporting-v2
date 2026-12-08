@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, makePresentation, presentationFingerprint, type Assumptions, type Prospect } from './presentation'
+import { buildReport, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, type Assumptions, type Prospect } from './presentation'
 import { MODEL_RATES } from './model'
+import { BUILTIN_MODEL_ID } from './sheet/config'
 import { SAMPLE_SOURCE } from './preview-example'
 
 const prospect: Prospect = { project: 'Pilot', brand: 'Acme', domain: 'acme.com', market: 'US' }
@@ -13,4 +14,49 @@ it('keeps the sample presentation byte-identical', async () => {
   expect(fingerprint).toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
   const reportOnly = createHash('sha256').update(JSON.stringify(buildReport(SAMPLE_SOURCE, null, MODEL_RATES))).digest('hex')
   expect(reportOnly).toBe('1e57aa299fc89dc10ed1f8b64db8f5c94d52b76c74407ca6a2ad8e8c7fd1bcc2')
+})
+
+const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
+
+it('formats the methodology rates from the rates it is given', () => {
+  const methodology = buildReport(SAMPLE_SOURCE, reportInputs, sheetRates).evidence.methodology.join(' ')
+  expect(methodology).toContain('uses 25% of the matched Ahrefs volume')
+  expect(methodology).toContain('Demand grows at 50% annually')
+  expect(methodology).toContain('The 10% modeled visit rate')
+  expect(methodology).toContain('an 12.3% conversion rate')
+  expect(methodology).not.toContain('6.4%')
+})
+
+it('records the rates a version used, and leaves a presentation without them byte-identical', async () => {
+  const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
+  const modelRates = { id: BUILTIN_MODEL_ID, rates: MODEL_RATES }
+  const recorded = makePresentation(prospect, inputs, report, undefined, modelRates)
+  expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
+  expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
+  expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
+})
+
+it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
+  const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
+  const { annualDemandGrowth, ahrefsDemandFactor, visitRate, conversionRate } = MODEL_RATES
+  const shuffled = { rates: { visitRate, conversionRate, ahrefsDemandFactor, annualDemandGrowth }, id: BUILTIN_MODEL_ID }
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, shuffled)))
+    .toBe(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, { id: BUILTIN_MODEL_ID, rates: MODEL_RATES })))
+})
+
+it('refuses a malformed model id or rate in a stored version', () => {
+  const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
+  const stored = JSON.parse(JSON.stringify(makePresentation(prospect, inputs, report, undefined, { id: BUILTIN_MODEL_ID, rates: MODEL_RATES })))
+  expect(presentationSchema.safeParse({ ...stored, modelRates: { ...stored.modelRates, id: 'A'.repeat(64) } }).success).toBe(false)
+  expect(presentationSchema.safeParse({ ...stored, modelRates: { ...stored.modelRates, rates: { ...MODEL_RATES, visitRate: '0.1' } } }).success).toBe(false)
+  delete stored.modelRates
+  expect(presentationSchema.safeParse(stored).success).toBe(true)
+})
+
+it('needs a well-formed model id on every save request', () => {
+  const body = { requestId: '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee', prospect, inputs, reviewed: 'a'.repeat(64) }
+  expect(saveVersionSchema.safeParse(body).success).toBe(false)
+  expect(saveVersionSchema.safeParse({ ...body, modelId: 'xyz' }).success).toBe(false)
+  expect(saveVersionSchema.safeParse({ ...body, modelId: BUILTIN_MODEL_ID }).success).toBe(true)
 })

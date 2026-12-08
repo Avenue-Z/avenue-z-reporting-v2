@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
+import { modelConfigSchema } from './sheet/config'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -63,10 +64,15 @@ const savedSourceSchema = z.object({
 })
 export type SavedSource = z.infer<typeof savedSourceSchema>
 
+const modelIdSchema = z.string().regex(/^[a-f0-9]{64}$/)
+// The rates a version was built on and their id (spec section 9). A version without it used the built-in rates.
+export const modelRatesSchema = z.object({ id: modelIdSchema, rates: modelConfigSchema.shape.rates })
+export type ModelRatesRecord = z.infer<typeof modelRatesSchema>
+
 const presentationBase = { prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport }
 export const presentationSchema = z.discriminatedUnion('version', [
-  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase }),
-  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema }),
+  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase, modelRates: modelRatesSchema.optional() }),
+  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema, modelRates: modelRatesSchema.optional() }),
 ])
 export type Presentation = z.infer<typeof presentationSchema>
 
@@ -94,7 +100,7 @@ export const presentationSourceKey = (p: Presentation): string => p.version === 
 // Both or neither: evidence without its token, or a token without evidence, is not a valid request.
 export const saveVersionSchema = z.object({
   requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
-  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/),
+  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/), modelId: modelIdSchema,
   evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).refine((value) => (value.evidence === undefined) === (value.token === undefined))
 
@@ -175,10 +181,17 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
 }
 
-export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource): Presentation {
+/**
+ * The browser and the server both build this and hash it, so the parse fixes one key order for `modelRates`
+ * whatever order its rates arrive in (a jsonb read reorders keys). Without `modelRates` the bytes are as before.
+ */
+export function makePresentation(
+  prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource, modelRates?: ModelRatesRecord,
+): Presentation {
+  const recorded = modelRates ? { modelRates } : {}
   return presentationSchema.parse(source
-    ? { version: 2, model: 'live-v1', prospect, inputs, report, source }
-    : { version: 1, model: 'sample-v1', prospect, inputs, report })
+    ? { version: 2, model: 'live-v1', prospect, inputs, report, source, ...recorded }
+    : { version: 1, model: 'sample-v1', prospect, inputs, report, ...recorded })
 }
 
 export async function presentationFingerprint(value: Presentation): Promise<string> {

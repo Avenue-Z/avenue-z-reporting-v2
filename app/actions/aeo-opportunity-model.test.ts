@@ -12,7 +12,9 @@ import { listPeecPitches, readPeecPitch, readPeecVisibility } from '@/lib/aeo-op
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
-import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import { MODEL_RATES, type ModelRates } from '@/lib/aeo-opportunity-model/model'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
 import { listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction, openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
@@ -54,19 +56,32 @@ function signIn(role = 'INTERNAL_ANALYST', email = staff) {
   vi.mocked(auth).mockResolvedValue({ user: { role, email }, expires: '2026-12-31' } as never)
 }
 
-async function request(inputs = initial, previousVersionId?: string) {
-  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
-  return { requestId: randomUUID(), previousVersionId, prospect, inputs, reviewed: await presentationFingerprint(presentation) }
+// What the browser records about the model it computed with: the built-in rates unless a test says otherwise.
+const BUILTIN_RATES = { id: BUILTIN_MODEL_ID, rates: MODEL_RATES }
+const ratesOf = (rates: ModelRates) => ({ id: modelId(rates), rates })
+
+async function request(inputs = initial, previousVersionId?: string, model = BUILTIN_RATES) {
+  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, model.rates), undefined, model)
+  return { requestId: randomUUID(), previousVersionId, prospect, inputs, reviewed: await presentationFingerprint(presentation), modelId: model.id }
+}
+
+/** The accepted model, as a sheet check would leave it. */
+async function acceptModel(config: unknown, problems: unknown[] = []) {
+  await local.pg.query(
+    'insert into aeo_model_sheet_state (id, config, model_id, accepted_at, checked_at, problems) values (1, $1::jsonb, $2, now(), now(), $3::jsonb)',
+    [JSON.stringify(config), 'f'.repeat(64), JSON.stringify(problems)],
+  )
 }
 
 beforeAll(async () => {
   local.pg = new PGlite()
   await local.pg.exec(await readFile('drizzle/0035_aeo_opportunity_versions.sql', 'utf8'))
   await local.pg.exec(await readFile('drizzle/0036_aeo_opportunity_pitch_setups.sql', 'utf8'))
+  await local.pg.exec(await readFile('drizzle/0037_aeo_model_sheet_state.sql', 'utf8'))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
-  await local.pg.exec('truncate aeo_opportunity_versions, aeo_opportunity_runs, aeo_opportunity_pitch_setups')
+  await local.pg.exec('truncate aeo_opportunity_versions, aeo_opportunity_runs, aeo_opportunity_pitch_setups, aeo_model_sheet_state')
   vi.stubEnv('AEO_OUTBOUND_USERS', `${staff},${teammate}`)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
   local.origin = 'https://staff.example.test'
@@ -97,7 +112,7 @@ it('saves and reopens the frozen report, and records the first presentation with
   const submitted = await request()
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   const saved = await getSavedVersion(submitted.requestId)
-  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES)))
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES), undefined, BUILTIN_RATES))
   expect(saved?.presentation.report.results.High.values).toMatchObject({ visibility: '44.39%', search: '$0.00', revenue: '—' })
   expect(saved?.presentedAt).toBeNull()
 
@@ -179,12 +194,14 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
   return buildEvidence({ pitch, visibility, demand, setupRevision: 4, loadedAt: new Date(Date.now() - ageMs).toISOString(), profoundMonth: '2026-10' } as never).evidence
 }
 
-async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions } = {}) {
+async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES } = {}) {
   const inputs = over.inputs ?? initial
-  const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  const model = over.model ?? BUILTIN_RATES
+  const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs, model.rates), savedSource(evidence, model.rates), model)
   return {
     requestId: randomUUID(), previousVersionId: over.previousVersionId, prospect, inputs,
     reviewed: await presentationFingerprint(presentation), evidence, token: over.token ?? await signEvidence(evidence, 'test-secret'),
+    modelId: model.id,
   }
 }
 
@@ -195,7 +212,7 @@ it('saves a live version as version 2 with no prompt text, reopens it and lists 
   expect(raw).not.toContain(SECRET_TEXT)
   const saved = await getSavedVersion(submitted.requestId)
   expect(saved?.presentation).toMatchObject({ version: 2, model: 'live-v1', source: { pitch: { id: 'pitch-1', name: 'Pitch One' }, setupRevision: 4, ahrefs: { requestCount: 0 } } })
-  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(liveReportSource(submitted.evidence), initial, MODEL_RATES), savedSource(submitted.evidence, MODEL_RATES)))
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(liveReportSource(submitted.evidence), initial, MODEL_RATES), savedSource(submitted.evidence, MODEL_RATES), BUILTIN_RATES))
   const history = await listSavedVersions(undefined)
   expect(history.rows).toEqual([expect.objectContaining({ id: submitted.requestId, scenario: 'High', resultLabel: 'Equivalent search value' })])
 })
@@ -242,6 +259,77 @@ it('still opens and lists a version 1 row inserted as raw JSON', async () => {
   await local.pg.query("insert into aeo_opportunity_versions (id, run_id, payload, fingerprint, saved_by, saved_at) values ($1, $1, $2::jsonb, 'f', $3, now())", [id, JSON.stringify(presentation), staff])
   expect((await getSavedVersion(id))?.presentation).toMatchObject({ version: 1, model: 'sample-v1' })
   expect((await listSavedVersions(undefined)).rows).toEqual([expect.objectContaining({ id, scenario: 'High', resultLabel: 'Equivalent search value', resultValue: '$0.00' })])
+})
+
+// ---- the model the save is built on (sheet sync, spec section 9) ----
+const READ_FAILED = "Couldn't read the model settings. Try again."
+const RELOAD = 'The model was updated from the sheet while this page was open. Reload to see the new numbers.'
+const sheetConfig: ModelConfig = {
+  rates: { ...MODEL_RATES, visitRate: 0.07 },
+  lifts: { Low: 5, Base: 15, High: 25 },
+  guidance: { lift: 'Sheet lift hint.', ltv: 'Sheet LTV hint.', cpc: 'Sheet CPC hint.' },
+}
+
+it('refuses a save when the model settings cannot be read, table missing or config malformed, and writes nothing', async () => {
+  const submitted = await request()
+  await local.pg.exec('alter table aeo_model_sheet_state rename to aeo_model_sheet_state_gone')
+  try {
+    const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: READ_FAILED }))
+    expect(lines).toEqual(['[aeo-model-sheet] current model read failed', '[aeo-opportunity-model] save failed reason=model-read'])
+  } finally {
+    await local.pg.exec('alter table aeo_model_sheet_state_gone rename to aeo_model_sheet_state')
+  }
+  await acceptModel({ rates: { visitRate: 'x' } })
+  await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: READ_FAILED }))
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+})
+
+it('refuses a save reviewed on other rates with the reload message, and saves one on the accepted rates with them recorded', async () => {
+  await acceptModel(sheetConfig)
+  const stale = await request()
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(stale)).toEqual({ ok: false, error: RELOAD }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=model-changed'])
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+
+  const current = await request(initial, undefined, ratesOf(sheetConfig.rates))
+  expect(await saveOpportunityVersionAction(current)).toEqual({ ok: true, id: current.requestId })
+  const saved = await getSavedVersion(current.requestId)
+  expect(saved?.presentation.modelRates).toEqual({ id: modelId(sheetConfig.rates), rates: sheetConfig.rates })
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, sheetConfig.rates), undefined, ratesOf(sheetConfig.rates)))
+})
+
+it('refuses a request that names the accepted id but was built on other rates, through the fingerprint check', async () => {
+  await acceptModel(sheetConfig)
+  const forged = { ...await request(), modelId: modelId(sheetConfig.rates) }
+  expect(await saveOpportunityVersionAction(forged)).toEqual({ ok: false, error: bad })
+})
+
+it('saves from a page that fell back to the built-in model when the accepted rates equal the built-in ones, even with other lifts and hints', async () => {
+  await acceptModel({ ...sheetConfig, rates: BUILTIN_CONFIG.rates }, [{ kind: 'structure', key: 'pin', message: 'm' }])
+  const submitted = await request()
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  expect((await getSavedVersion(submitted.requestId))?.presentation.modelRates).toEqual(BUILTIN_RATES)
+})
+
+it('reopens a version 2 saved with its rates on its pitch and passes the Prepare another version pitch check', async () => {
+  await acceptModel(sheetConfig)
+  const model = ratesOf(sheetConfig.rates)
+  const first = await liveRequest(liveEvidence(), { model })
+  expect(await saveOpportunityVersionAction(first)).toEqual({ ok: true, id: first.requestId })
+  const saved = await getSavedVersion(first.requestId)
+  expect(saved?.presentation).toMatchObject({ version: 2, model: 'live-v1', modelRates: model, source: { pitch: { id: 'pitch-1' } } })
+  const next = await liveRequest(liveEvidence(), { model, previousVersionId: first.requestId })
+  expect(await saveOpportunityVersionAction(next)).toEqual({ ok: true, id: next.requestId })
+})
+
+it('still opens a version 2 row stored without its rates', async () => {
+  const id = randomUUID()
+  const evidence = liveEvidence()
+  const presentation = makePresentation(prospect, initial, buildReport(liveReportSource(evidence), initial, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  expect(presentation).not.toHaveProperty('modelRates')
+  await local.pg.query("insert into aeo_opportunity_runs (id, project, brand, domain, created_by) values ($1, 'p', 'b', 'example.test', $2)", [id, staff])
+  await local.pg.query("insert into aeo_opportunity_versions (id, run_id, payload, fingerprint, saved_by, saved_at) values ($1, $1, $2::jsonb, 'f', $3, now())", [id, JSON.stringify(presentation), staff])
+  expect((await getSavedVersion(id))?.presentation).toEqual(presentation)
 })
 
 // ---- pitch, matches and load actions ----

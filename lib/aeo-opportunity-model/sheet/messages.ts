@@ -42,7 +42,7 @@ function percentPair(a: number, b: number): [string, string] {
 }
 
 /** "Dec 8", on New York's calendar. */
-function shortDate(d: Date): string {
+export function shortDate(d: Date): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
 }
 
