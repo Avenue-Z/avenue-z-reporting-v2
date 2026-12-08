@@ -61,6 +61,11 @@ describe('pilot calculation contract', () => {
     })
   })
 
+  it("an Ahrefs-only row's demand is volume x 0.2", () => {
+    const row = { label: 'A', promptCount: 1, profound: { keyword: '', volume: null }, ahrefs: { keyword: 'protein powder', volume: 1000 } }
+    expect(allocateDemand([row], MODEL_RATES).monthlyDemand).toBe(200)
+  })
+
   it('counts shared terms once and separates measured zero, fallback, and missing evidence', () => {
     const zero = { ...group('C', 1, 0, 190), profound: { keyword: 'Zero term', volume: 0 } }
     const evidence = allocateDemand([group('A', 1, 1000, 20), group('A shared', 1, 1000, 40), group('B', 2, null, 500), zero, group('D', 1, null, null)], MODEL_RATES)

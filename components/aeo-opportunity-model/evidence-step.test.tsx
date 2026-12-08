@@ -147,16 +147,6 @@ it('shows the matches the server kept, not a guess from the rows on screen', asy
   expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled()
 })
 
-it('refuses an Ahrefs-only row before calling the action', async () => {
-  await pickPitch()
-  fireEvent.click(screen.getByRole('button', { name: 'Edit matches' }))
-  const table = await screen.findByRole('table', { name: 'Prompt matches' })
-  fireEvent.change(within(table).getByRole('textbox', { name: `Ahrefs keyword ${PROMPT_TWO}` }), { target: { value: 'electrolytes' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Save matches' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Add a Profound term, or remove the Ahrefs keyword.')
-  expect(actions.saveMatches).not.toHaveBeenCalled()
-})
-
 it('calls the load action once for two quick clicks', async () => {
   await pickPitch()
   let finish: (value: unknown) => void = () => {}

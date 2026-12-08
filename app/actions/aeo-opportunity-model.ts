@@ -10,7 +10,7 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { keepCurrentMatches, matchesSchema, scopeSchema, AHREFS_ONLY_MESSAGE } from '@/lib/aeo-opportunity-model/setup'
+import { keepCurrentMatches, matchesSchema, scopeSchema } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
@@ -208,10 +208,7 @@ export async function saveMatchesAction(request: unknown) {
   const scope = scopeSchema().safeParse(parsed.data.scope)
   if (!scope.success) return malformed
   const matches = matchesSchema.safeParse(parsed.data.matches)
-  if (!matches.success) {
-    const ahrefsOnly = matches.error.issues.some((issue) => issue.message === AHREFS_ONLY_MESSAGE)
-    return ahrefsOnly ? { ok: false, error: AHREFS_ONLY_MESSAGE } as const : malformed
-  }
+  if (!matches.success) return malformed
   const { projectId, expectedRevision } = parsed.data
   try {
     const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)

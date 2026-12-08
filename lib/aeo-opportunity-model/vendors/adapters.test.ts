@@ -273,7 +273,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       { promptId: '1', profoundTerm: 'zero', ahrefsKeyword: 'never query' },
       { promptId: '2', profoundTerm: 'missing', ahrefsKeyword: 'same proxy' },
       { promptId: '3', profoundTerm: 'MISSING', ahrefsKeyword: 'same proxy' },
-      { promptId: '4', profoundTerm: null, ahrefsKeyword: 'unmapped' },
+      { promptId: '4', profoundTerm: null, ahrefsKeyword: null },
     ]
     const result = await readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })
     expect(profound).toHaveBeenCalledTimes(2)
@@ -289,6 +289,14 @@ describe('Ahrefs evidence and demand fallback', () => {
     })), MODEL_RATES)
     expect(demand.monthlyDemand).toBe(220)
     expect(demand.rows.map((row) => row.demandPerPrompt)).toEqual([0, 110, 110, null])
+  })
+
+  it('readMappedDemand looks up Ahrefs for a row with no Profound term', async () => {
+    const profound = vi.fn<typeof readProfoundVolume>()
+    const ahrefs = vi.fn<typeof readAhrefsVolumes>().mockResolvedValue({ rows: [{ keyword: 'protein powder', volume: 1000 }] } as Awaited<ReturnType<typeof readAhrefsVolumes>>)
+    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'protein powder' }], { month: '2026-10' }, { profound, ahrefs })
+    expect(profound).toHaveBeenCalledTimes(0)
+    expect(result.rows[0]).toMatchObject({ ahrefsVolume: 1000, ahrefsQueried: true })
   })
 
   it('does not spend Ahrefs units on a failed Profound lookup', async () => {

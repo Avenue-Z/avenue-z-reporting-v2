@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { AHREFS_ONLY_MESSAGE, defaultScope, MAX_CHANNELS, type Match, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { defaultScope, MAX_CHANNELS, type Match, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 
 export type LoadedEvidence = { evidence: Evidence; token: string; promptText: Record<string, string> }
 export type EvidenceState =
@@ -211,10 +211,6 @@ export function EvidenceStep({ lockedTo, onChange }: {
   async function saveMatches() {
     if (!opened || !scope || !rows || savingMatches) return
     const matches = draftMatches
-    if (matches.some((match) => match.ahrefsKeyword !== null && match.profoundTerm === null)) {
-      setMatchError(AHREFS_ONLY_MESSAGE)
-      return
-    }
     const seq = pitchSeq.current
     setSavingMatches(true)
     setMatchError('')

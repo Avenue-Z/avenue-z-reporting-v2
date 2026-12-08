@@ -53,10 +53,8 @@ describe('setup store', () => {
 
 describe('setup', () => {
   const row = (promptId: string, profoundTerm: string | null = 't', ahrefsKeyword: string | null = null): Match => ({ promptId, profoundTerm, ahrefsKeyword })
-  it('refuses an Ahrefs-only row with the exact message', () => {
-    const result = matchesSchema.safeParse([row('p1', null, 'kw')])
-    expect(result.success).toBe(false)
-    expect(result.error?.issues[0].message).toBe('Add a Profound term, or remove the Ahrefs keyword.')
+  it('matchesSchema accepts an Ahrefs-only row', () => {
+    expect(matchesSchema.safeParse([{ promptId: 'p1', profoundTerm: null, ahrefsKeyword: 'protein powder' }]).success).toBe(true)
   })
   it('refuses 501 matches and duplicate prompt ids', () => {
     expect(matchesSchema.safeParse(Array.from({ length: 501 }, (_, i) => row(`p${i}`))).success).toBe(false)

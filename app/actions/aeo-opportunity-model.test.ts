@@ -379,8 +379,6 @@ it('refuses malformed input on every new action with the one scope message', asy
   expect(await readPromptsAction({ projectId: 'proj', scope: { ...SCOPE, channelIds: [] } })).toEqual({ ok: false, error: INVALID })
   expect(await saveMatchesAction(saveRequest({ expectedRevision: 'x' }))).toEqual({ ok: false, error: INVALID })
   expect(await saveMatchesAction(saveRequest({ scope: { ...SCOPE, endDate: '2099-01-01' } }))).toEqual({ ok: false, error: INVALID })
-  expect(await saveMatchesAction(saveRequest({ matches: [{ promptId: 'p1', profoundTerm: null, ahrefsKeyword: 'kw' }] })))
-    .toEqual({ ok: false, error: 'Add a Profound term, or remove the Ahrefs keyword.' })
   expect(await saveMatchesAction(saveRequest({ matches: [{ promptId: 'p1', profoundTerm: '', ahrefsKeyword: null }] }))).toEqual({ ok: false, error: INVALID })
   expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 'one' })).toEqual({ ok: false, error: INVALID })
   expect(vendorCalls()).toBe(0)

@@ -5,7 +5,6 @@ import { z } from 'zod'
 export type SetupScope = { startDate: string; endDate: string; channelIds: string[]; profoundMonth: string }
 export type Match = { promptId: string; profoundTerm: string | null; ahrefsKeyword: string | null }
 
-export const AHREFS_ONLY_MESSAGE = 'Add a Profound term, or remove the Ahrefs keyword.'
 const MAX_MATCHES = 500
 /** The most engines one scope may hold. */
 export const MAX_CHANNELS = 20
@@ -38,7 +37,7 @@ export const matchesSchema = z.array(z.object({
   promptId: z.string().trim().min(1),
   profoundTerm: term.nullable(),
   ahrefsKeyword: term.refine((value) => !value.includes(',')).nullable(),
-}).refine((row) => row.ahrefsKeyword === null || row.profoundTerm !== null, { message: AHREFS_ONLY_MESSAGE }))
+}))
   .max(MAX_MATCHES)
   .refine((rows) => new Set(rows.map((row) => row.promptId)).size === rows.length)
 
