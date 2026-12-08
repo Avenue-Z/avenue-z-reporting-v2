@@ -469,10 +469,21 @@ it('saves matches, drops IDs the server did not read, and conflicts on a stale r
     { promptId: 'gone1', profoundTerm: 'b', ahrefsKeyword: null },
     { promptId: 'gone2', profoundTerm: 'c', ahrefsKeyword: null },
   ]
-  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: true, revision: 1, dropped: 2, matches: [matches[0]] })
-  expect((await readSetup('proj'))?.matches).toEqual([matches[0]])
+  const stamped = { ...matches[0], status: 'checked', checkedBy: staff }
+  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: true, revision: 1, dropped: 2, matches: [stamped] })
+  expect((await readSetup('proj'))?.matches).toEqual([stamped])
   expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: false, error: 'Someone else changed these matches. Reload them before saving.' })
-  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: [matches[0]] }))).toEqual({ ok: true, revision: 2, dropped: 0, matches: [matches[0]] })
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: [matches[0]] }))).toEqual({ ok: true, revision: 2, dropped: 0, matches: [stamped] })
+})
+
+it('saveMatchesAction ignores a browser-sent status', async () => {
+  peecReturns([peecRow('p1')])
+  const suggested = { promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'suggested' as const, checkedBy: null }
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [suggested], staff })
+  const sent = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: 'forged@x' }]
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: sent }))).toMatchObject({ ok: true, matches: [suggested] })
+  expect((await readSetup('proj'))?.matches).toEqual([suggested])
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 2, matches: sent, confirmedPromptIds: ['p1'] }))).toMatchObject({ ok: true, matches: [{ status: 'checked', checkedBy: staff }] })
 })
 
 it('writes nothing when the Peec read fails or returns over 500 rows', async () => {
@@ -498,7 +509,7 @@ it('maps a database error on save to the write message and logs only the label',
 
 it('loads evidence and returns a token verifyEvidence accepts', async () => {
   peecReturns([peecRow('p1'), peecRow('p2')])
-  const matches = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }, { promptId: 'gone', profoundTerm: 'x', ahrefsKeyword: null }]
+  const matches = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }, { promptId: 'gone', profoundTerm: 'x', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }]
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches, staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
     profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),

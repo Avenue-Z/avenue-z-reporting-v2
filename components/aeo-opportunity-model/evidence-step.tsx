@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { defaultScope, MAX_CHANNELS, type Match, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 
 export type LoadedEvidence = { evidence: Evidence; token: string; promptText: Record<string, string> }
 export type EvidenceState =
@@ -38,12 +38,12 @@ const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const showVisibility = (value: number | null) => value === null ? 'No observation' : percent.format(value)
 const showVolume = (value: number | null) => value === null ? 'No observation' : whole.format(value)
 
-const byPrompt = (a: Match, b: Match) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0)
+const byPrompt = (a: MatchInput, b: MatchInput) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0)
 const toDraft = (matches: Match[]): Record<string, Terms> =>
   Object.fromEntries(matches.map((match) => [match.promptId, { profoundTerm: match.profoundTerm ?? '', ahrefsKeyword: match.ahrefsKeyword ?? '' }]))
 const orNull = (text: string) => text.trim() === '' ? null : text.trim()
 /** The matches the screen holds, in the shape the setup stores: trimmed, blank as null, rows with no term left out. */
-const fromDraft = (draft: Record<string, Terms>): Match[] => Object.entries(draft)
+const fromDraft = (draft: Record<string, Terms>): MatchInput[] => Object.entries(draft)
   .map(([promptId, terms]) => ({ promptId, profoundTerm: orNull(terms.profoundTerm), ahrefsKeyword: orNull(terms.ahrefsKeyword) }))
   .filter((match) => match.profoundTerm !== null || match.ahrefsKeyword !== null)
   .sort(byPrompt)

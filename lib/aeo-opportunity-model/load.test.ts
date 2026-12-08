@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from './load'
 import { EvidenceError, type EvidenceSource } from './vendors/request'
 import type { PitchSetup } from './setup-store'
-import type { Match } from './setup'
+import type { Match, MatchInput } from './setup'
 
 const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1'], profoundMonth: '2026-11' }
-const setupWith = (matches: Match[], revision = 3): PitchSetup => ({
-  projectId: 'proj', scope: SCOPE, matches, revision, updatedBy: 'staff@avenuez.com', updatedAt: '2026-12-01T00:00:00.000Z',
+const setupWith = (matches: MatchInput[], revision = 3): PitchSetup => ({
+  projectId: 'proj', scope: SCOPE, matches: matches.map((m) => ({ ...m, status: 'checked' as const, checkedBy: null })), revision, updatedBy: 'staff@avenuez.com', updatedAt: '2026-12-01T00:00:00.000Z',
 })
 const peecRow = (promptId: string, over: Record<string, unknown> = {}) => ({
   promptId, text: `SECRET-PROMPT-TEXT ${promptId}`, topic: 'Topic', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2, ...over,
@@ -79,7 +79,7 @@ describe('loadEvidence', () => {
     expect(result.evidence.setupRevision).toBe(3)
     expect(result.evidence.loadedAt).toBe(new Date(1_000_000).toISOString())
     expect(result.promptText.p1).toContain('SECRET-PROMPT-TEXT')
-    expect(readMappedDemand.mock.calls[0][0]).toEqual([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }])
+    expect(readMappedDemand.mock.calls[0][0]).toEqual([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null, status: 'checked', checkedBy: null }])
     expect(readMappedDemand.mock.calls[0][1]).toEqual({ month: '2026-11' })
     expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
   })

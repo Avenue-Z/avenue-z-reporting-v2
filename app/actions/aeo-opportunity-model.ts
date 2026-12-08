@@ -10,7 +10,7 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { keepCurrentMatches, matchesSchema, scopeSchema } from '@/lib/aeo-opportunity-model/setup'
+import { keepCurrentMatches, matchesSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
@@ -198,6 +198,7 @@ const saveMatchesRequestSchema = z.object({
   expectedRevision: revisionSchema.nullable(),
   scope: z.unknown(),
   matches: z.unknown(),
+  confirmedPromptIds: z.array(z.string().trim().min(1)).max(500).default([]),
 })
 
 export async function saveMatchesAction(request: unknown) {
@@ -209,7 +210,7 @@ export async function saveMatchesAction(request: unknown) {
   if (!scope.success) return malformed
   const matches = matchesSchema.safeParse(parsed.data.matches)
   if (!matches.success) return malformed
-  const { projectId, expectedRevision } = parsed.data
+  const { projectId, expectedRevision, confirmedPromptIds } = parsed.data
   try {
     const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)
     if (!prompts.ok) {
@@ -217,10 +218,12 @@ export async function saveMatchesAction(request: unknown) {
       return { ok: false, error: prompts.error } as const
     }
     const { kept, dropped } = keepCurrentMatches(matches.data, new Set(prompts.rows.map((row) => row.promptId)))
-    const saved = await saveSetup({ projectId, expectedRevision, scope: scope.data, matches: kept, staff: access.email })
+    // Status is set here, never taken from the browser: the stored rows decide what an untouched row keeps.
+    const stamped = stampChecks((await readSetup(projectId))?.matches ?? [], kept, confirmedPromptIds, access.email)
+    const saved = await saveSetup({ projectId, expectedRevision, scope: scope.data, matches: stamped, staff: access.email })
     if (!saved) return { ok: false, error: SETUP_CONFLICT_MESSAGE } as const
     // The stored matches go back to the screen: its rows can differ from this fresh Peec read (Paul, #701).
-    return { ok: true, revision: saved.revision, dropped, matches: kept } as const
+    return { ok: true, revision: saved.revision, dropped, matches: stamped } as const
   } catch (error) {
     failed('save matches', error)
     return { ok: false, error: SETUP_WRITE_MESSAGE } as const
