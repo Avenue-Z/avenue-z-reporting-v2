@@ -35,3 +35,30 @@ Seven MAJOR, seven MINOR, no BLOCKER. I checked each MAJOR against the code befo
     - Errors from the Edit-matches read.
     - The prefilled domain from Peec `domains` must pass the regex at `presentation.ts:9`. Leave it blank when it fails.
 14. Whether `maxDuration` applies to a server action is unverified. Checked in staging (section 12 step 4).
+
+## Round 2 (2026-12-08, fresh subagent, changed lines only)
+
+Three MAJOR, six MINOR. Per my rule there is no round 3: the two MAJORs with a choice in them go to me as decisions.
+
+| # | Sev | Finding | Outcome |
+| --- | --- | --- | --- |
+| R2-1 | MAJOR | "200 keywords is at most 8 Ahrefs requests" is false. `batches` measures the encoded URL (`ahrefs.ts:27-35,45`). I measured one 200-character CJK keyword at 1,915 encoded characters, so 3 fit per request. | Decision D6. Claim marked wrong in the spec. |
+| R2-2 | MAJOR | The 1.2 MB evidence size holds for ASCII only. 2,000 characters of 3-byte UTF-8 across 500 rows reaches about 3 MB, over `bodySizeLimit` (`next.config.ts:25`). | Decision D7. Claim marked in the spec. |
+| R2-3 | MAJOR | A `version: 2` reopen reads Peec with no failure defined. | One fix, no choice: section 9 now defines Peec failure, a pitch no longer listed, and a missing setup. |
+
+MINOR, for the plan:
+
+- R2-4. Move the section 6 caps step above the `readMappedDemand` step so the order matches "before any paid call".
+- R2-5. "Narrow the dates" won't lower the row count much (`peec.ts:98,112,119-120`). Say the pitch is too large for this build.
+- R2-6. Section 5a needs three more defined outcomes:
+  - A database write failure other than a revision conflict.
+  - The 500-row cap on `saveMatchesAction`'s own read.
+  - A missing Peec token, which throws a plain `PeecError` from the constructor. Ties to round 1 item 10.
+- R2-7. Labels can still collide: a typed term "Not matched", or terms containing " / ". Reserve "Not matched" and add a numeric suffix on any remaining collision.
+- R2-8. Cut prompt text on code points, not UTF-16 units. Unverified effect on the round trip. Moot if D7 keeps text out of the signed part.
+- R2-9. Missing tests:
+  - 201 Profound terms.
+  - The deadline before the next Profound lookup.
+  - The 500-row refusal in both prompt reads.
+  - The evidence size bound.
+  - A `version: 1` row reopening on the sample.

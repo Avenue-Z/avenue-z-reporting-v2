@@ -139,7 +139,7 @@ One server action, `loadOpportunityEvidenceAction({ projectId, revision })`:
 6. **Cap: 200 distinct Profound terms and 200 distinct Ahrefs keywords per load**, counted from the saved matches before
    any paid call. More fails with "This pitch has more than 200 {Profound terms | Ahrefs keywords}. Narrow it before
    loading.", which replaces the `invalid_scope` message in the table. Ahrefs batches split on 50 keywords and a
-   6,000-character URL (`ahrefs.ts:40-54`), so 200 keywords of up to 200 characters is at most 8 requests.
+   6,000-character URL (`ahrefs.ts:40-54`), so 200 keywords of up to 200 characters is at most 8 requests. (Wrong for encoded characters, see D6.)
 7. Build the evidence object (section 7), sign it (section 8), and return it.
 
 **Every failure leaves the last loaded evidence on screen** (client state is only replaced on success) and shows one
@@ -199,7 +199,7 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
   rows 500, engines 20, Ahrefs requests 8. Prompt text is cut to 2,000 characters when the evidence is built. Load builds
   the object through this schema, and Save parses the received object with it before anything else, so the bytes that
   were signed and the bytes that are checked come from the same shape. At the caps that is about 1.2 MB, under the
-  3 MB action limit (computed, not measured, see section 12).
+  3 MB action limit (computed, not measured, see section 12). (ASCII only, see D7.)
 
 - Load returns `{ evidence, token }`. `token` is HMAC-SHA-256 over the canonical JSON of `{ purpose:
   'aeo-opportunity-evidence', version: 1, evidence }`, keyed with `AUTH_SECRET`, using Web Crypto as `lib/auth/log-id.ts`
@@ -226,7 +226,10 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 - **Start a new version.** `page.tsx` today passes `PREVIEW_EXAMPLE` for every `from` (`page.tsx:22,32`). It changes to:
   a `version: 1` row opens on the sample as today. A `version: 2` row passes `source.pitch` to the page, which opens the
   evidence step on that pitch with its current saved setup and the version's prospect and assumptions. Evidence starts
-  empty and Save version stays disabled until a Load succeeds.
+  empty and Save version stays disabled until a Load succeeds. If the pitch can't be opened (Peec fails, or the pitch is
+  no longer listed and `readPeecPitch` throws `invalid_scope`, `vendors/peec.ts:70-71`), the page still opens with the
+  version's prospect and assumptions, shows the section 6 Peec message on the evidence step, and keeps Save version
+  disabled. If the pitch has no setup row, the evidence step opens with an empty setup.
 
 ## 10. Edge cases
 
@@ -299,5 +302,7 @@ suggested terms, editing matches inside a saved version, prospect share links an
 | D1 | Who can save matches | Any tool user (recorded by email), or only tool admins (`access.admin`) | Any tool user for the pilot |
 | D2 | Ahrefs-only prompts | Keep the merged rule (needs a Profound term), or let Ahrefs run for rows with no Profound term (changes `demand.ts`) | Keep the rule |
 | D3 | Tina on the staging access list | Check the staging `AEO_OUTBOUND_USERS` value or settings row before handing her the link | Check before section 12 step 5 |
+| D6 | Ahrefs request bound | Cap by the batch count `batches()` actually produces, refused before any paid call, or allow only plain letters, digits, spaces and hyphens in Ahrefs keywords | Cap by real batch count (keeps any language) |
+| D7 | Evidence size near 3 MB | Keep prompt text out of the signed evidence Save sends back (Save never stores text), or measure bytes at Load and refuse above 2.5 MB | Keep text out of the signed part |
 | D4 | Production Ahrefs key | Add `AHREFS_API_KEY` to production before this reaches `main` | Required before promotion |
 | D5 | Now Sports per-prompt mapping | Find the December 3 mapping of the 20 prompts in the restricted evidence location, or have the mapping owner redo it from the nine groups | Find it first |
