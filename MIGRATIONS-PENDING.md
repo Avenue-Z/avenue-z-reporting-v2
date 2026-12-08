@@ -525,3 +525,7 @@ A read-only dev check then ran against the live sheet with the Slack channel uns
 Not yet applied on staging or production. Apply it, in journal order after `0036`, to an environment before this build reaches that branch. Until it is applied there the check logs `reason=state-read` and stops, and the tool shows the built-in values. Every save is also refused with "Couldn't read the model settings. Try again." until it is applied, because the save action reads the model first. Rolling back the app leaves the table in place and unused.
 
 Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
+
+## AEO Opportunity Model saved drafts (written, not applied anywhere)
+
+`drizzle/0038_aeo_opportunity_drafts.sql` adds one table, `aeo_opportunity_drafts`, with a revision for compare and swap writes, two checks, one foreign key to `aeo_opportunity_runs`, a partial unique index on `run_id` and a hub sort index. No existing table or row changes. It is not applied on dev, staging or production and needs my written go per environment. Apply in journal order after `0037`. Until it is applied the drafts store cannot read or write, so nothing may call it before then. Rolling back the app leaves the table in place and unused.
