@@ -3,6 +3,5 @@
    keeps its own inner spacing. Colours come from the kit's variables on `.root`, which the box carries. Used only when the
    panel is drawn with `look="kit"`.
    2026-12-08 (my call): every viewer gets the artifact's yellow staff frame (index.html:217) and the kit's yellow label,
-   so a client, a preview and the PDF see the same branded box as the team. The panel still puts `boxStaff` on the
-   team's box and `lblClient` on a client's label; neither has a rule any more. */
+   so a client, a preview and the PDF see the same branded box as the team. */
 .box { border-radius: var(--r-lg); border: 1px solid rgba(255,252,96,0.22); background: rgba(255,252,96,0.035); }
