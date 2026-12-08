@@ -25,6 +25,10 @@ from current Profound and Ahrefs numbers. They save, reopen, and the saved view 
 | M3 | Profound first. Ahrefs only when a successful Profound lookup has no observation. | Plan §6 "Live pilot follow-through", `vendors/demand.ts:36` |
 | M4 | Same access as today: `outboundAccess` on every page and action. | `app/actions/aeo-opportunity-model.ts:13-19` |
 | M5 | The sample stays available, labeled as a sample, so the page works with no vendor. | My call |
+| M6 | Any tool user can save matches. The row records who saved them and when. (D1) | My call, 2026-12-08 |
+| M7 | An Ahrefs keyword needs a Profound term on the same row. The merged adapter rule stays as it is. (D2) | My call, 2026-12-08 |
+| M8 | Ahrefs is bounded by the number of requests it would really take, so keywords in any language still load. (D6) | My call, 2026-12-08 |
+| M9 | Prompt text is display only. It is never in the signed evidence, never sent back on Save and never stored. (D7) | My call, 2026-12-08 |
 
 ## 3. What exists today (measured on `dev` at `67ec83af`)
 
@@ -139,7 +143,12 @@ One server action, `loadOpportunityEvidenceAction({ projectId, revision })`:
 6. **Cap: 200 distinct Profound terms and 200 distinct Ahrefs keywords per load**, counted from the saved matches before
    any paid call. More fails with "This pitch has more than 200 {Profound terms | Ahrefs keywords}. Narrow it before
    loading.", which replaces the `invalid_scope` message in the table. Ahrefs batches split on 50 keywords and a
-   6,000-character URL (`ahrefs.ts:40-54`), so 200 keywords of up to 200 characters is at most 8 requests. (Wrong for encoded characters, see D6.)
+   6,000-character encoded URL (`ahrefs.ts:40-54`), so the keyword count alone doesn't bound the requests: one
+   200-character keyword in a non-Latin script encodes to 1,915 characters, which leaves room for 3 per request
+   (measured 2026-12-08). So the load also runs the real batching on the distinct fallback keywords before any paid call
+   and refuses more than **8 Ahrefs requests** with "These Ahrefs keywords need too many requests. Shorten or remove
+   some, then load again." `batches` is exported from `ahrefs.ts` for this (it is module-private today, `ahrefs.ts:40`),
+   so the count and the real requests can never disagree (M8).
 7. Build the evidence object (section 7), sign it (section 8), and return it.
 
 **Every failure leaves the last loaded evidence on screen** (client state is only replaced on success) and shows one
@@ -162,7 +171,9 @@ prompt text, terms, emails or keys.
 The evidence object holds: pitch `{ id, name }`, brand name, Peec scope with engine names, Profound scope (month,
 region, platform, match type), Ahrefs `retrievedAt` and usage, setup revision, `loadedAt`, Peec observed totals
 (`observedCount`, `zeroCount`, `meanVisibility`, sum of `visibleChats` and `totalChats`), and one row per Peec prompt
-`{ promptId, text, topic, visibility, profoundTerm, profoundVolume, ahrefsKeyword, ahrefsVolume, ahrefsQueried }`.
+`{ promptId, topic, visibility, profoundTerm, profoundVolume, ahrefsKeyword, ahrefsVolume, ahrefsQueried }`, with
+`topic` cut to 200 characters. Prompt text is not part of it (M9). Load returns the text separately as
+`promptText: Record<promptId, string>`, cut to 2,000 characters on code points, for the evidence table on screen only.
 
 **Groups.** Prompts that share the same Profound term and Ahrefs keyword (compared trimmed and lowercased, as
 `keywordKey` does, `ahrefs.ts:18`) form one `DemandGroup`, labeled with the Profound term as staff typed it on the first
@@ -196,12 +207,13 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 
 - **One `evidenceSchema`** defines the object in section 7. Every field is required. Values are strings, finite numbers,
   booleans or `null`, never `undefined` and never `Date` objects. Every timestamp is an ISO string. Arrays are capped:
-  rows 500, engines 20, Ahrefs requests 8. Prompt text is cut to 2,000 characters when the evidence is built. Load builds
-  the object through this schema, and Save parses the received object with it before anything else, so the bytes that
-  were signed and the bytes that are checked come from the same shape. At the caps that is about 1.2 MB, under the
-  3 MB action limit (computed, not measured, see section 12). (ASCII only, see D7.)
+  rows 500, engines 20, Ahrefs requests 8. Load builds the object through this schema, and Save parses the received
+  object with it before anything else, so the bytes that were signed and the bytes that are checked come from the same
+  shape. With no prompt text, a row holds at most three 200-character strings (topic and two terms), so even at 3 bytes
+  per character the object stays near 1 MB at 500 rows, under the 3 MB action limit. Computed, not measured. The real
+  size is recorded in staging (section 12).
 
-- Load returns `{ evidence, token }`. `token` is HMAC-SHA-256 over the canonical JSON of `{ purpose:
+- Load returns `{ evidence, token, promptText }`. Only `evidence` is signed and sent back on Save. `token` is HMAC-SHA-256 over the canonical JSON of `{ purpose:
   'aeo-opportunity-evidence', version: 1, evidence }`, keyed with `AUTH_SECRET`, using Web Crypto as `lib/auth/log-id.ts`
   does. Canonical JSON means keys sorted at every level.
 - Save sends `{ ...today's fields, evidence, token }`. The server verifies the token with a constant-time compare, refuses
@@ -247,7 +259,8 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 | Two loads at once | Both run and both are charged. Logged. Not prevented in this build (see section 13). |
 | Evidence older than 24 h | Save refuses, Load again. |
 | More than 500 prompts | Load and Edit matches refuse before any paid call. |
-| Evidence near 3 MB | Bounded by the caps in section 8. Real size measured in staging (section 12). |
+| Evidence near 3 MB | Can't happen: no prompt text and capped rows (section 8). Real size measured in staging (section 12). |
+| Ahrefs keywords needing more than 8 requests | Load refuses before any paid call (section 6 step 6). |
 
 ## 11. Tests (written before the code)
 
@@ -271,7 +284,9 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 11. Actions in section 5a: each input refused when malformed, `saveMatchesAction` writes nothing when its Peec read fails
     and drops prompt IDs the server's own read doesn't return, `openPitchAction` returns `setup: null` for a new pitch.
 12. Limits: 501 Peec rows refused before any paid call, 201 Ahrefs keywords refused, the deadline stops the next
-    Ahrefs batch inside `readAhrefsVolumes`, an `evidenceSchema` round trip through JSON keeps the token valid.
+    Ahrefs batch inside `readAhrefsVolumes`, an `evidenceSchema` round trip through JSON keeps the token valid, fallback keywords that `batches` splits
+    into 9 requests (three long non-Latin keywords per request) refused before any fetch, and the signed evidence and the
+    Save body carry no prompt text.
 13. Labels: two groups with one Profound term get unique labels, "Not matched" has an empty keyword and no demand.
 14. One source per version: a live save on a sample run, a sample save on a live run, and a save from another pitch are
     each refused. A `version: 2` row reopens on its pitch with Save version disabled until Load.
@@ -297,12 +312,10 @@ suggested terms, editing matches inside a saved version, prospect share links an
 
 ## 14. Open decisions
 
+D1, D2, D6 and D7 were decided on 2026-12-08 and are now M6 to M9 in section 2.
+
 | # | Decision | Options | My lean |
 | --- | --- | --- | --- |
-| D1 | Who can save matches | Any tool user (recorded by email), or only tool admins (`access.admin`) | Any tool user for the pilot |
-| D2 | Ahrefs-only prompts | Keep the merged rule (needs a Profound term), or let Ahrefs run for rows with no Profound term (changes `demand.ts`) | Keep the rule |
 | D3 | Tina on the staging access list | Check the staging `AEO_OUTBOUND_USERS` value or settings row before handing her the link | Check before section 12 step 5 |
-| D6 | Ahrefs request bound | Cap by the batch count `batches()` actually produces, refused before any paid call, or allow only plain letters, digits, spaces and hyphens in Ahrefs keywords | Cap by real batch count (keeps any language) |
-| D7 | Evidence size near 3 MB | Keep prompt text out of the signed evidence Save sends back (Save never stores text), or measure bytes at Load and refuse above 2.5 MB | Keep text out of the signed part |
 | D4 | Production Ahrefs key | Add `AHREFS_API_KEY` to production before this reaches `main` | Required before promotion |
 | D5 | Now Sports per-prompt mapping | Find the December 3 mapping of the 20 prompts in the restricted evidence location, or have the mapping owner redo it from the nine groups | Find it first |

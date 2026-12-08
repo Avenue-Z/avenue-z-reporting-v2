@@ -62,3 +62,13 @@ MINOR, for the plan:
   - The 500-row refusal in both prompt reads.
   - The evidence size bound.
   - A `version: 1` row reopening on the sample.
+
+## Decisions (2026-12-08)
+
+I took my leans on D1, D2, D6 and D7. They are now M6 to M9 in the spec's section 2:
+- Any tool user can save matches.
+- An Ahrefs keyword needs a Profound term on the same row.
+- Ahrefs is capped at 8 real requests, counted with the adapter's own batching before any paid call.
+- Prompt text is display only and is never signed, sent back on Save or stored.
+
+That makes R2-1 and R2-2 resolved and R2-8 moot. D3, D4 and D5 stay open.
