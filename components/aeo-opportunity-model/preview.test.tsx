@@ -45,6 +45,14 @@ it('defaults to Base, changes the selected projection, and reveals the bounded e
   expect(screen.queryByRole('button', { name: /share|publish|send|export/i })).toBeNull()
 })
 
+it('shows admins a Settings link to the access list, and hides it from everyone else', () => {
+  render(<OpportunityModelPreview admin />)
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/tools/new-business/settings')
+  cleanup()
+  render(<OpportunityModelPreview />)
+  expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
+})
+
 it('handles invalid, capped, and reset lifts without retaining a stale projection', () => {
   render(<OpportunityModelPreview />)
   const base = screen.getByRole('textbox', { name: 'Base' })

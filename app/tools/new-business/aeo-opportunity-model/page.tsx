@@ -20,7 +20,7 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
   if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
 
   const { from } = await searchParams
-  if (from === undefined) return <OpportunityModelPreview />
+  if (from === undefined) return <OpportunityModelPreview admin={access.admin} />
   const id = versionIdSchema.safeParse(from)
   if (!id.success) notFound()
   const previous = await getSavedVersion(id.data).catch((error) => {
@@ -32,5 +32,5 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
   const { presentation } = previous
   // A version keeps one source: a live version reopens on its own pitch, with evidence empty until a new load.
   const source = presentation.version === 2 ? { pitchId: presentation.source.pitch.id } : 'sample' as const
-  return <OpportunityModelPreview key={previous.id} previous={{ id: previous.id, prospect: presentation.prospect, inputs: presentation.inputs, source }} />
+  return <OpportunityModelPreview key={previous.id} admin={access.admin} previous={{ id: previous.id, prospect: presentation.prospect, inputs: presentation.inputs, source }} />
 }

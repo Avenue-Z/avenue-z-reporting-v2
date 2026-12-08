@@ -208,8 +208,10 @@ const initialEvidence = (source: EvidenceSource | undefined): EvidenceState => s
   ? { kind: 'sample' }
   : { kind: 'pitch', pitch: { id: source.pitchId, name: '', brand: { name: '', domains: [] } }, loaded: null, stale: false }
 
-export function OpportunityModelPreview({ previous }: {
+/** `admin` shows the Settings link: the access list there covers this tool and the AEO Outbound Snapshot. */
+export function OpportunityModelPreview({ previous, admin = false }: {
   previous?: { id: string; prospect: Prospect; inputs: Assumptions; source: EvidenceSource }
+  admin?: boolean
 }) {
   const router = useRouter()
   const [prospect, setProspect] = useState<Prospect>(previous?.prospect ?? newProspect)
@@ -312,7 +314,10 @@ export function OpportunityModelPreview({ previous }: {
           {report && <p className="mt-1.5 text-sm text-white/70">{report.label} · {report.market} · {report.months}-month model</p>}
           <p className="mt-2 text-sm font-semibold text-brand-cyan">Staff screenshare preview · {evidence.kind === 'pitch' ? 'Live evidence' : 'Verified sample evidence'}</p>
         </div>
-        <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved`}>Saved versions</Link>
+        <nav className="flex flex-wrap gap-4" aria-label="Opportunity Model pages">
+          <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved`}>Saved versions</Link>
+          {admin && <Link className="text-sm font-bold text-brand-cyan hover:underline" href="/tools/new-business/settings">Settings</Link>}
+        </nav>
       </header>
 
       <EvidenceStep lockedTo={previous?.source} onChange={onEvidence} />

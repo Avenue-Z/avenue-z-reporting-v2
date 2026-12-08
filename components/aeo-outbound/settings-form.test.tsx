@@ -104,6 +104,11 @@ test('the bar has Back to New Business and Save settings, and the four cards com
   expect(screen.getByLabelText('Next-step sentence')).toHaveAttribute('rows', '4')
 })
 
+test('the Who can use it note says one list covers both tools', () => {
+  render(<SettingsForm {...base} />)
+  expect(screen.getByText('People who can open the AEO Outbound Snapshot and the AEO Opportunity Model, and who can change these settings.')).toBeInTheDocument()
+})
+
 test('with an unsaved change Back asks; Stay keeps the page and Leave pushes', () => {
   render(<SettingsForm {...base} />)
   fireEvent.change(screen.getByLabelText('Sources section title'), { target: { value: 'Strengths' } })
