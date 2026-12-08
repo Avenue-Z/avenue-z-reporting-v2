@@ -3,7 +3,7 @@ import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENA
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
-import { buildTopics, UNCATEGORIZED, type TopicPrompt } from './topics'
+import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -133,10 +133,10 @@ export interface ReportSource {
   observed: { promptCount: number; zeroCount: number; meanVisibility: number; visibleChats: number; totalChats: number }
   groups: DemandGroup[]
   /**
-   * Live only. Each Peec prompt with the label of the demand group it landed in (null when it has no match).
-   * buildReport turns the group into the prompt's demand share, since only it knows the rates. The sample has none.
+   * Live only. Each Peec prompt with the index in `groups` of the demand group it landed in (null when it has no match).
+   * reportTopics turns that into the prompt's demand share, since only it knows the rates. The sample has none.
    */
-  prompts?: { topic: string | null; visibility: number | null; group: string | null }[]
+  prompts?: { topic: string | null; visibility: number | null; group: number | null }[]
 }
 
 export function sampleReportSource(example: PreviewExample): ReportSource {
@@ -152,9 +152,25 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
 }
 
 /** The built-in sample has no Peec prompts: one Uncategorized row from the observed totals. */
-function sampleTopics(source: ReportSource, demand: number | null, baseLift: number | null, rates: ModelRates, ltv: number | null) {
+function sampleTopics(source: ReportSource, demand: number | null, baseLift: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
   const [row] = buildTopics([{ topic: null, visibility: source.observed.meanVisibility, demandShare: demand }], baseLift, rates, ltv)
   return [{ ...row, topic: UNCATEGORIZED, promptCount: source.observed.promptCount }]
+}
+
+/**
+ * The one place the topic rows are built (results, the gate and the report all read it). A live prompt's demand share is
+ * its group's `demandPerPrompt`, joined by group index so a label never decides it. The sample has no prompts, so its one
+ * Uncategorized row comes from the observed totals.
+ */
+export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates): TopicRow[] {
+  const demand = allocateDemand(source.groups, rates)
+  const baseLift = inputs?.lifts.Base ?? null
+  const ltv = inputs?.lifetimeRevenue ?? null
+  if (!source.prompts) return sampleTopics(source, demand.monthlyDemand, baseLift, rates, ltv)
+  const prompts: TopicPrompt[] = source.prompts.map(({ topic, visibility, group }) => ({
+    topic, visibility, demandShare: group === null ? null : demand.rows[group]?.demandPerPrompt ?? null,
+  }))
+  return buildTopics(prompts, baseLift, rates, ltv)
 }
 
 /** The working preview and the saved view use the same numbers, labels and chart points. */
@@ -196,18 +212,10 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
-  const baseLift = inputs?.lifts.Base ?? null
-  const ltv = inputs?.lifetimeRevenue ?? null
-  const shareOf = new Map(demand.rows.map((row) => [row.label, row.demandPerPrompt]))
-  // The sample has no prompts, so its one row comes from the observed totals, with all of its demand.
-  const topicPrompts: TopicPrompt[] = source.prompts
-    ? source.prompts.map(({ topic, visibility, group }) => ({ topic, visibility, demandShare: group === null ? null : shareOf.get(group) ?? null }))
-    : []
-  const topics = (source.prompts ? buildTopics(topicPrompts, baseLift, rates, ltv) : sampleTopics(source, demand.monthlyDemand, baseLift, rates, ltv))
-    .map((row) => ({
-      topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
-      exposure: show(row.exposure, whole), value: showDollars(row.value),
-    }))
+  const topics = reportTopics(source, inputs, rates).map((row) => ({
+    topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
+    exposure: show(row.exposure, whole), value: showDollars(row.value),
+  }))
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(rates.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,

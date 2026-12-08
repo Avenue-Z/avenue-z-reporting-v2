@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
+import { buildReport, reportTopics, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
 import { MODEL_RATES } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
@@ -8,11 +8,12 @@ import { SAMPLE_SOURCE } from './preview-example'
 
 const prospect: Prospect = { project: 'Pilot', brand: 'Acme', domain: 'acme.com', market: 'US' }
 const inputs: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
-const { scenario: _scenario, ...reportInputs } = inputs
+const reportInputs: Omit<Assumptions, 'scenario'> = { lifts: inputs.lifts, lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick }
 
 // G1 added evidence.topics, so the sample's bytes changed on purpose. Without `topics` they are the old bytes exactly.
 const withoutTopics = (report: ReturnType<typeof buildReport>) => {
-  const { topics: _topics, ...evidence } = report.evidence
+  const evidence: Record<string, unknown> = { ...report.evidence }
+  delete evidence.topics
   return { ...report, evidence }
 }
 
@@ -142,7 +143,7 @@ it('the sample gets one Uncategorized row from observed', () => {
   expect(topics[0]).toMatchObject({ topic: 'Uncategorized', promptCount: SAMPLE_SOURCE.observed.promptCount })
 })
 
-it('an old saved presentation with only priorities still parses and renders its priorities', () => {
+it('an old saved presentation with only priorities still parses and keeps its priorities', () => {
   const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES))
   const old = JSON.parse(JSON.stringify(presentation))
   delete old.report.evidence.topics
@@ -157,4 +158,17 @@ it('browser and server fingerprints match with topics', async () => {
   const fromJson = evidenceSchema.parse(JSON.parse(JSON.stringify(evidence)))
   const server = makePresentation(prospect, inputs, buildReport(liveReportSource(fromJson), reportInputs, MODEL_RATES), savedSource(fromJson, MODEL_RATES))
   expect(await presentationFingerprint(once())).toBe(await presentationFingerprint(server))
+})
+
+it('reportTopics joins a prompt to its group by identity, so colliding labels never swap shares', () => {
+  const group = (label: string, keyword: string, volume: number) => ({ label, promptCount: 1, profound: { keyword, volume }, ahrefs: { keyword: '', volume: null } })
+  const source = {
+    ...SAMPLE_SOURCE,
+    groups: [group('x', 'x', 100), group('x (2)', 'one', 900), group('x (2)', 'two', 300)],
+    prompts: [
+      { topic: 'A', visibility: 0.1, group: 0 }, { topic: 'B', visibility: 0.1, group: 1 }, { topic: 'C', visibility: 0.1, group: 2 }, { topic: 'D', visibility: 0.1, group: null },
+    ],
+  }
+  const rows = reportTopics(source, reportInputs, MODEL_RATES)
+  expect(Object.fromEntries(rows.map((row) => [row.topic, row.demand]))).toEqual({ A: 100, B: 900, C: 300, D: null })
 })

@@ -154,13 +154,13 @@ export function competitorRoom(evidence: Evidence): { kind: 'none' } | { kind: '
 
 /** Groups by Profound term plus Ahrefs keyword (trimmed, lowercased), so the output never depends on row order. */
 export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
-  return groupEvidenceWithLabels(rows).groups
+  return groupEvidenceWithIndexes(rows).groups
 }
 
 const bucketKey = (row: EvidenceRow) => `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
 
-/** The same groups, plus the label of the group each prompt landed in (a prompt with no match has none). */
-function groupEvidenceWithLabels(rows: EvidenceRow[]): { groups: DemandGroup[]; labelOf: Map<string, string> } {
+/** The same groups, plus the index in `groups` of the group each prompt landed in (a prompt with no match has none). */
+function groupEvidenceWithIndexes(rows: EvidenceRow[]): { groups: DemandGroup[]; indexOf: Map<string, number> } {
   const ordered = [...rows].sort((a, b) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0))
   type Bucket = { key: string; base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
   const buckets = new Map<string, Bucket>()
@@ -191,8 +191,8 @@ function groupEvidenceWithLabels(rows: EvidenceRow[]): { groups: DemandGroup[]; 
   const labelCounts = new Map<string, number>()
   for (const { label } of labelled) labelCounts.set(keywordKey(label), (labelCounts.get(keywordKey(label)) ?? 0) + 1)
   const used = new Map<string, number>()
-  const finalLabel = new Map<string, string>()
-  const groups: DemandGroup[] = labelled.map(({ bucket, label }) => {
+  const finalIndex = new Map<string, number>()
+  const groups: DemandGroup[] = labelled.map(({ bucket, label }, index) => {
     const key = keywordKey(label)
     const reserved = key === keywordKey(NOT_MATCHED)
     let final = label
@@ -201,7 +201,7 @@ function groupEvidenceWithLabels(rows: EvidenceRow[]): { groups: DemandGroup[]; 
       used.set(key, seen)
       if (seen > 1) final = `${label} (${seen})`
     }
-    finalLabel.set(bucket.key, final)
+    finalIndex.set(bucket.key, index)
     return {
       label: final,
       promptCount: bucket.promptCount,
@@ -212,12 +212,12 @@ function groupEvidenceWithLabels(rows: EvidenceRow[]): { groups: DemandGroup[]; 
   if (unmatched) {
     groups.push({ label: NOT_MATCHED, promptCount: unmatched, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
   }
-  const labelOf = new Map<string, string>()
+  const indexOf = new Map<string, number>()
   for (const row of ordered) {
-    const label = finalLabel.get(bucketKey(row))
-    if (label !== undefined && !(row.profoundTerm === null && row.ahrefsKeyword === null)) labelOf.set(row.promptId, label)
+    const index = finalIndex.get(bucketKey(row))
+    if (index !== undefined && !(row.profoundTerm === null && row.ahrefsKeyword === null)) indexOf.set(row.promptId, index)
   }
-  return { groups, labelOf }
+  return { groups, indexOf }
 }
 
 const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
@@ -226,7 +226,7 @@ const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
 
 export function liveReportSource(evidence: Evidence): ReportSource {
-  const { groups, labelOf } = groupEvidenceWithLabels(evidence.rows)
+  const { groups, indexOf } = groupEvidenceWithIndexes(evidence.rows)
   const { peec, profound, ahrefs } = evidence
   const start = longDate(peec.startDate)
   const end = longDate(peec.endDate)
@@ -241,7 +241,7 @@ export function liveReportSource(evidence: Evidence): ReportSource {
     ],
     observed: evidence.observed,
     groups,
-    prompts: evidence.rows.map((row) => ({ topic: row.topic, visibility: row.visibility, group: labelOf.get(row.promptId) ?? null })),
+    prompts: evidence.rows.map((row) => ({ topic: row.topic, visibility: row.visibility, group: indexOf.get(row.promptId) ?? null })),
   }
 }
 

@@ -173,9 +173,10 @@ Formulas read 2026-12-08 (`Topic View!B5:F7`, read-only): B `COUNTIF('Model Data
 E `D5 * Inputs!C15 * AVERAGE('Monthly Model'!B5:B16) / Inputs!B9`; F `E5 * Inputs!C18 * Inputs!C19 * Inputs!C20`. So:
 Prompt count counts every prompt in the topic; Current visibility averages the observed ones; Base addressable demand
 sums each prompt's share of its pool; exposure is today's Base priority; Base commercial value is exposure x visit rate
-x conversion rate x LTV. Two differences, both on purpose: E and F read the blank column C rates (map W1, W4), so the
-tool uses the fixed rates; and C shows 0 when no prompt in the topic was observed, where the tool shows "Not available"
-(Brief p.5, never show missing as zero). F is "Not available" without an LTV. A saved version keeps today's
+x conversion rate x LTV. Three differences, all on purpose: E and F read the blank column C rates (map W1, W4), so the
+tool uses the fixed rates; C shows 0 when no prompt in the topic was observed, where the tool shows "Not available"
+(Brief p.5, never show missing as zero); and a topic whose prompts all have no demand shows "Not available" for base
+addressable demand, exposure and value, where SUMIF gives 0 (Brief p.5, never show missing as zero). F is "Not available" without an LTV. A saved version keeps today's
 `priorities` (`presentation.ts:39`); new saves add an optional `topics` array, so old versions still parse and show their
 old list.
 
