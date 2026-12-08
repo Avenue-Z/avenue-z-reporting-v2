@@ -14,6 +14,7 @@ import {
   buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, savedSource, showDollars,
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
+import { BUILTIN_CONFIG } from '@/lib/aeo-opportunity-model/sheet/config'
 import { parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
@@ -368,15 +369,15 @@ export function OpportunityModelPreview({ previous }: {
                   error={values[item] === null ? 'Enter 0–100.' : undefined} />
               ))}
             </div>
-            <p className="mt-2 text-xs text-white/65">Points added to current visibility by month 12. Keep them conservative and set them against the top competitor: if the brand is at 5% and the leader at 50%, High should be 45 or less.</p>
+            <p className="mt-2 text-xs text-white/65">{BUILTIN_CONFIG.guidance.lift}</p>
             {invalidOrder && <p role="alert" className="mt-2 text-sm text-red-300">Keep the lifts in Low ≤ Base ≤ High order.</p>}
           </fieldset>
           <fieldset className="space-y-3 border-t border-white/10 pt-3">
             <legend className="sr-only">Optional commercial assumptions</legend>
             <NumberField id="lifetime-revenue" label="Lifetime revenue per customer" value={lifetimeRevenue} onChange={setLifetimeRevenue} unit="USD"
-              hint="Use the prospect’s own lifetime revenue per customer if known, otherwise an industry average from FirstPageSage or Shopify LTV benchmarks." error={ltv === undefined ? moneyError : undefined} />
+              hint={BUILTIN_CONFIG.guidance.ltv} error={ltv === undefined ? moneyError : undefined} />
             <NumberField id="cost-per-click" label="Paid search cost per click" value={costPerClick} onChange={setCostPerClick} unit="USD"
-              hint="Use the industry average cost per click from WordStream’s Google Ads benchmarks." error={cpc === undefined ? moneyError : undefined} />
+              hint={BUILTIN_CONFIG.guidance.cpc} error={cpc === undefined ? moneyError : undefined} />
             <p className="text-xs text-white/65">Optional. Add each assumption to see its value estimate.</p>
           </fieldset>
         </aside>
