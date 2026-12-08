@@ -63,3 +63,15 @@ in the changed lines was confirmed against the code.
   pasted ranges.
 - 25. Tests for setup step 5 (first check posts nothing, now covered by the info-post test) and the 5 s `Retry-After`
   cap.
+
+## Paul's review of #712 (2026-12-08)
+
+Comment review, no approval yet. He agreed with the four design asks and confirmed the citations against the branch.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| P1 | Blocking | Inputs exclusions were fixed addresses while the parser finds rows by label. A row insert would put prospect cells in the watch, a re-pin would commit prospect data, and every later prospect would alert | Exclusions found by label with the parser's own row finder, label table in plan Task 4, a row-insert test, and a pin test that scans for excluded cells. The pin script refuses to write when the parser fails |
+| P2 | Non-blocking | Header rows only on the calculation tabs dropped the "formula overwritten with a value" alert | Addresses (never values) of typed cells below row 4 in formula columns are watched. Spec section 6 and 11 updated |
+| P3 | Non-blocking | Function names like `LOG10` match the cell pattern and would give false alerts | A token followed by `(` is a function, a column past `XFD` is never a reference, with tests |
+
+His bounds note (an in-range typo goes live with only an after-the-fact post, per D1) is a setup item for me: check who can edit the sheet.

@@ -102,13 +102,19 @@ A fingerprint of everything the math depends on, compared with a pinned copy com
   part of every A1 reference** (on any tab) is rewritten as an offset from its own cell, R1C1 style, and every `$`
   part is kept as written. In Model Data E16, `'Peec Snapshot'!D16` becomes `'Peec Snapshot'!R[0]C[-1]`, and in
   Monthly Model C6, `$B6` keeps column `$B` and its row becomes `R[0]` and `Inputs!$B$16` stays `Inputs!$B$16`. Number literals and quoted
-  text are never touched, so Model Data row 16 cannot rewrite `Inputs!$B$16`. Measured on 2026-12-08 formulas: Model
+  text are never touched, so Model Data row 16 cannot rewrite `Inputs!$B$16`. A name followed by `(` is a function, not a reference (`LOG10`, `ATAN2`). Measured on 2026-12-08 formulas: Model
   Data reads `'Peec Snapshot'!A5` in A5 and `'Peec Snapshot'!A6` in A6, which give the same entry. Dragging a formula further down (a prospect with more than 100 prompts needs Model Data
   extended) changes nothing. A different formula in any one cell adds to the set and raises an alert.
-- Every typed value on `Inputs`, except the cells read live (section 5) and the per-prospect cells (B4:B10 and
-  B20:B21). This covers the source notes (E16:E19) and any value typed where a formula reads it, such as Base and High
-  rates in `Inputs!C16:D21`.
-- Every typed value on Model Data, Monthly Model and Topic View (labels, headers and any constant a formula uses).
+- Every typed value on `Inputs`, except the cells read live (section 5) and the per-prospect cells. Both are **found
+  by their column A label, the same way the parser finds them**, never by fixed address, so after a row insert the
+  prospect's cells stay out of the watch and a re-pin never holds prospect data (Paul, #712). This covers the source
+  notes (E16:E19 today) and any value typed where a formula reads it, such as Base and High rates in
+  `Inputs!C16:D21`. The exact label table is in the plan, Task 4.
+- Rows 1 to 4 of Model Data, Monthly Model and Topic View (titles and headers), and Monthly Model columns A and B (the
+  month numbers the formulas read). Their other typed cells hold prospect text (Model Data columns H and T, measured
+  2026-12-08), so they are not watched by value.
+- On those three tabs, the **address** of any typed value below row 4 in a column that holds formulas, so a formula
+  typed over with a number raises an alert. The value itself is never stored or posted.
 - Row 4 (the header row) of Peec Snapshot, Profound Demand and Ahrefs Context.
 
 Measured 2026-12-08: Peec Snapshot, Profound Demand and Ahrefs Context hold no formulas, `Inputs` holds none, there are
@@ -266,7 +272,9 @@ whose id happens to match an old one, and `accepted_at` is the time of the rever
 | `Inputs` tab renamed | The values read returns 400: posted at once as a sheet problem |
 | A guidance text edited | Accepted, info post without the text. No save is refused, no saved version is flagged. |
 | A source note edited (E16:E19) | Structure alert: a developer updates the methodology sentence |
-| Model Data formulas overwritten with values | Structure alert |
+| Model Data formulas overwritten with values | Structure alert, naming the address only |
+| A row inserted above the prospect rows on Inputs | Structure alert (addresses moved). The re-pin holds no prospect data, and later prospects never alert. |
+| A formula using a function like `LOG10` or `ATAN2`, dragged down | No alert: a name followed by `(` is a function, not a cell |
 | Sheet unshared, deleted or moved | Read fails, alert after 3 in a row, last values kept |
 | Google returns 429 or 5xx | One retry, then a failed check |
 | Two checks at once (cron and page load) | Lease: the second skips |

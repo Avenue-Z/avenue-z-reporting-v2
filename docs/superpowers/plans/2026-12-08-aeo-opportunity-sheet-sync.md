@@ -55,8 +55,16 @@ minors: `docs/superpowers/specs/2026-12-08-aeo-opportunity-sheet-sync-review-log
 
 - **Typed values watched on the calculation tabs (minor 24).** Measured 2026-12-08: Model Data's typed cells hold
   prospect text (column T "Notes", column H "Profound Head Term", per row). So on Model Data, Monthly Model and Topic
-  View only rows 1 to 4 are watched, plus Monthly Model columns A and B from row 5 (the month numbers the formulas read
-  as `$B5`). The pin and Slack never hold prospect rows.
+  View only rows 1 to 4 are watched by value, plus Monthly Model columns A and B from row 5 (the month numbers the
+  formulas read as `$B5`). The pin and Slack never hold prospect rows.
+- **A formula typed over is still caught (Paul, #712).** On those three tabs, any typed non-empty value below row 4 in
+  a column that holds a formula below row 4 is recorded by **address only, never its value**. Today there are none, so
+  the pin's list is empty. Typing a number over one Model Data formula adds an address and raises an alert, which keeps
+  spec section 11's "Model Data formulas overwritten with values" row true. Columns with no formulas (T, H) stay
+  unwatched.
+- **Inputs exclusions follow the labels, not fixed cells (Paul, #712, blocking).** The parser finds rows by label, so
+  the cells left out of the watch are found the same way. After a row insert, the prospect's cells stay excluded, a
+  re-pin holds no prospect data, and a new prospect never alerts.
 - **`baseTopicPriority` takes no rates.** It reads none (`model.ts:120-122`), so it is not changed.
 - **`ytd-sheet.ts` is not touched (minor 20).** It is on live Organic Social client paths. The new client has its own
   `GoogleAuth` with the same scope.
@@ -192,7 +200,9 @@ same problem keeps the same key across checks.
 **Files:**
 - Create: `lib/aeo-opportunity-model/sheet/structure.ts`, `lib/aeo-opportunity-model/sheet/structure.json` (the pin,
   written in Task 10)
-- Test: `lib/aeo-opportunity-model/sheet/structure.test.ts`
+- Modify: `lib/aeo-opportunity-model/sheet/parse-inputs.ts` (export the label table and row finder below, and have
+  `parseInputs` use them, so the parser and the watch can never disagree about which row is which)
+- Test: `lib/aeo-opportunity-model/sheet/structure.test.ts`, `lib/aeo-opportunity-model/sheet/parse-inputs.test.ts`
 
 **Interfaces:**
 - Produces: `type SheetGrid` (the subset of a `spreadsheets.get` answer with
@@ -201,16 +211,33 @@ same problem keeps the same key across checks.
   `fingerprint(grid: SheetGrid): Structure`, `structureHash(s: Structure): string`,
   `diffStructure(pinned: Structure, current: Structure): { places: string[]; total: number; problems: SheetProblem[] }`
   (at most 20 places, `total` counts all).
-- `Structure` = `{ tabs: { title: string; columns: number }[]; namedRanges: string[]; formulas: Record<string, string[]>; values: Record<string, unknown> }`,
-  `formulas` keyed `Tab!D` (sorted distinct normalized formulas), `values` keyed `Tab!A1`.
+- `Structure` = `{ tabs: { title: string; columns: number }[]; namedRanges: string[]; formulas: Record<string, string[]>; values: Record<string, unknown>; overwritten: string[] }`,
+  `formulas` keyed `Tab!D` (sorted distinct normalized formulas), `values` keyed `Tab!A1`, `overwritten` a sorted list
+  of addresses only.
+- Produces (`parse-inputs.ts`): `normalizeLabel(raw: unknown): string` (the Task 3 label rule),
+  `INPUT_ROWS: readonly { label: string; excluded: 'B:Z' | 'B' | 'B:E' | 'B,E' }[]` and
+  `findInputRows(columnA: unknown[]): Map<string, number[]>` (normalized label to the 1-based rows it appears on).
 
-Watched typed values (spec section 6 and the ruling above): `Inputs`, every cell except B4:B10 (B7 and B9 are checked
-by the parser), B15:D15, E15, B16:B19, E20, E21, B20, B21. Model Data, Monthly Model, Topic View: rows 1 to 4, plus
-Monthly Model A5:B1000. Peec Snapshot, Profound Demand, Ahrefs Context: row 4. Formulas on every tab.
+Watched typed values on `Inputs`: every cell in A:Z except, on each row found by its label:
+
+| Label | Left out | Why |
+|---|---|---|
+| Project Name, Brand Name, Brand Domain, Selected Scenario, Peec Snapshot Date | B:Z | per prospect |
+| Market / Country, Forecast Horizon (months) | B | checked by the parser |
+| Visibility lift to target (percentage points) | B:E | read live |
+| Annual AI demand growth, Ahrefs-to-AI demand factor, AI recommendation visit rate, AI referral traffic conversion rate | B | read live (C:D and the E source note stay watched) |
+| Revenue per converted customer ($), Equivalent search value per visit ($) | B and E | B per prospect, E read live |
+
+Column A is always watched, so a renamed label is an alert as well as a parser refusal.
+
+Other tabs: Model Data, Monthly Model and Topic View rows 1 to 4 by value, Monthly Model A5:B1000 by value, and
+`overwritten` (the ruling above). Peec Snapshot, Profound Demand and Ahrefs Context: row 4. Formulas on every tab.
 
 Normalization: in each A1 reference (optional `Tab!` or `'Tab'!` prefix, then `$?COL$?ROW`, also each end of a range),
 a part without `$` becomes `C[n]` or `R[n]`, the offset from the formula's own cell, and a `$` part is kept as
-written. Text inside double quotes is never touched. Bare numbers are never touched.
+written. Text inside double quotes is never touched. Bare numbers are never touched. **A token followed by `(` is a
+function name, not a reference** (`LOG10`, `ATAN2`, `DAYS360`, `DEC2BIN`), and a column past `XFD` is never a
+reference (Paul, #712).
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -220,7 +247,19 @@ expect(normalizeFormula("=SUM('Model Data'!$Q$5:$Q$104)*(1+Inputs!$B$16)^($B16/I
   .toContain('Inputs!$B$16')
 expect(normalizeFormula('=D15*2+16', 16, 'E')).toBe('=R[-1]C[-1]*2+16')
 expect(normalizeFormula('=IF(A5="B16","Low","")', 5, 'C')).toContain('"B16"')
+expect(normalizeFormula('=LOG10(A5)', 5, 'B')).toBe(normalizeFormula('=LOG10(A6)', 6, 'B'))
+expect(normalizeFormula('=ATAN2(A5,B5)+DAYS360(C5,D5)', 5, 'E')).toContain('ATAN2(')
 ```
+
+  Label exclusions, on a grid fixture with today's Inputs labels and a fake prospect in B4:B6, B8, B10, B20 and B21:
+  no fake prospect value appears in `fingerprint(grid).values`. Then insert one row above row 4 (every Inputs row moves
+  down one): `diffStructure` reports changes (expected), and `fingerprint` of the moved grid still holds no fake
+  prospect value. Then change only the fake prospect values in the moved grid: no change. `parseInputs` on the moved
+  values still returns today's rates. A label renamed is a change at its column A address.
+
+  Overwritten formulas: a number typed into `Model Data!E12` (a formula column) adds `Model Data!E12` to `overwritten`
+  and the diff names it as `Model Data!E12 (typed over a formula)`, with no value in the message or the pin. Text in
+  `Model Data!T12` and `Model Data!H12` changes nothing.
 
   Then, on a small hand-built `SheetGrid`: identical grids diff to nothing. A changed formula in one cell, an added tab,
   a renamed tab, a changed header, a typed value in `Inputs!C16`, a new named range and a wider tab each produce the
@@ -403,8 +442,11 @@ null) → `markPosted` only on `'ok'` → `releaseLease` in `finally`.
   re-running when the team fixes the workbook's own Base and High formulas)
 - Test: `lib/aeo-opportunity-model/sheet/structure.test.ts` (pin test)
 
-- [ ] **Step 1: Pin test:** `fingerprint` of a recorded grid fixture equals `structure.json`, and `structure.json`
-  holds no Model Data value below row 4 (scan its keys).
+- [ ] **Step 1: Pin test:** `fingerprint` of a recorded grid fixture equals `structure.json`. `structure.json` holds no
+  Model Data, Monthly Model or Topic View value below row 4 apart from Monthly Model A:B (scan its keys), and no
+  `Inputs` cell that `findInputRows` and `INPUT_ROWS` leave out (scan its keys against the grid's own labels).
+  `overwritten` is empty. The pin script refuses to write when `parseInputs` on the same read is not `ok`, so a pin is
+  never taken while a label is missing and its row's prospect cells would be watched.
 - [ ] **Step 2: Generate the pin** once the service account can read the sheet (setup step 1, my action). If
   it can't yet, stop here and report: everything else ships, and the cron and page-load check log `reason=403` until it
   can.
