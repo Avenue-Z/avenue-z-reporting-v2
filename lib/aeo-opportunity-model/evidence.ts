@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { DemandGroup } from './model'
 import type { ReportSource } from './presentation'
-import { keywordKey } from './vendors/ahrefs'
+import { keywordKey } from './keyword-key'
 import type { readMappedDemand } from './vendors/demand'
 import type { readPeecPitch, readPeecVisibility } from './vendors/peec'
 

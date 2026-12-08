@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { keywordKey } from '../keyword-key'
 import { decodeEvidence, EvidenceError, requestEvidence, requireEvidenceKey } from './request'
 
 const SOURCE = 'Ahrefs'
@@ -15,7 +16,7 @@ const responseSchema = z.object({
   })),
 })
 
-export const keywordKey = (term: string) => term.trim().toLowerCase()
+export { keywordKey }
 
 function actualUnits(headers: Headers) {
   const raw = headers.get('x-api-units-cost-total-actual')
