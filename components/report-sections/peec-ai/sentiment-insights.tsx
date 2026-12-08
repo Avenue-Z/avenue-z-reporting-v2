@@ -197,6 +197,9 @@ export function SentimentInsights({ data, notConfigured = false }: { data: Profo
         </span>
         <h3 className="text-sm font-bold uppercase tracking-widest text-text-muted">Sentiment Insights</h3>
         <InfoTooltip text={HEADLINE_TOOLTIP} />
+        {!noData && data!.coverage === 'partial' && (
+          <span className="text-xs text-text-muted">Profound&rsquo;s sentiment data starts on {DATA_STARTS}; earlier dates aren&rsquo;t included.</span>
+        )}
         {!noData && (() => {
           const pct = data!.positivePct as number
           const negativeCount = data!.negativeThemes.length
@@ -220,12 +223,6 @@ export function SentimentInsights({ data, notConfigured = false }: { data: Profo
             : data?.coverage === 'none'
               ? `Profound's sentiment data starts on ${DATA_STARTS}; earlier dates have none.`
               : 'No classified sentiment from Profound for this date range or model selection. Try a wider date range or the all-models view.'}
-        </p>
-      )}
-
-      {!noData && data!.coverage === 'partial' && (
-        <p className="mb-4 text-xs text-text-muted">
-          Profound&rsquo;s sentiment data starts on {DATA_STARTS}, so this covers {DATA_STARTS} onward.
         </p>
       )}
 

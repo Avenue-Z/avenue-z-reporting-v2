@@ -58,7 +58,7 @@ Per (window, model selection), when the window ends on or after 2026-07-14:
 | **Negative Themes** (R2) | claims | claims where `negative_sentiment > positive_sentiment`, by `occurrence` desc, top 8 |
 | **Sources per theme** (R3) | `cited_websites` | blanks and repeats dropped, first 5 in Profound's order, `https://` added (Profound lists sites without a scheme) |
 | **Theme badge** | `occurrence` | "**N% of answers**", whole percent, "<1%" for a share under 1 |
-| **Start-date note** | the window | wholly before 2026-07-14: "Profound's sentiment data starts on July 14, 2026; earlier dates have none." Starting before it: the data, with a note that it covers July 14 onward |
+| **Start-date note** | the window | wholly before 2026-07-14: "Profound's sentiment data starts on July 14, 2026; earlier dates have none." Starting before it: the data, with "Profound's sentiment data starts on July 14, 2026; earlier dates aren't included." on the heading row (a note below the heading stranded the heading on page 1 of the PDF, Thomas, #707) |
 | **Card footer** | n/a | each theme's share of answers is the percentage of AI answers to Profound's sentiment prompts that made that point; open a theme for up to 5 pages Profound lists as cited for it |
 
 **Why claims, not v2 themes.** A claim is one polar statement ("Prohibitively Expensive Services"; every claim live was

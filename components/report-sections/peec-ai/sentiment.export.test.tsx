@@ -28,3 +28,8 @@ test('outside the export the theme list keeps its scroll cap', () => {
   const { container } = render(<TooltipProvider><SentimentInsights data={DATA} /></TooltipProvider>)
   expect(container.querySelector('.max-h-\\[400px\\]')).not.toBeNull()
 })
+
+test('a partly covered window keeps its start-date note in the header, so the PDF cannot strand it', () => {
+  const { container } = render(<TooltipProvider><ExportModeProvider><SentimentInsights data={{ ...DATA, coverage: 'partial' }} /></ExportModeProvider></TooltipProvider>)
+  expect(container.querySelector('header[data-export-keep-with-next]')?.textContent).toMatch(/sentiment data starts on July 14, 2026/)
+})

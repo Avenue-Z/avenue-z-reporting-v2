@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // The Sentiment Insights card reads Profound's v2 sentiment report. The v1 report answers 422
 // sentiment_v1_date_range_unsupported for any window ending on or after 2026-07-09 (reproduced live 2026-12-08 for
 // last 30 days and for 2026-01-01..2026-12-06), which emptied the card for every Profound client.
-vi.mock('@/lib/cache', () => ({ cached: (_v: string, _f: string, impl: unknown) => impl }))
+const cachedAs = vi.hoisted(() => new Map<string, { version?: string }>())
+vi.mock('@/lib/cache', () => ({
+  cached: (_v: string, fn: string, impl: unknown, opts: { version?: string }) => { cachedAs.set(fn, opts); return impl },
+}))
 const getClientBySlug = vi.fn()
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBySlug(s) }))
 const profoundPost = vi.fn()
@@ -249,6 +252,14 @@ describe('selectedProfoundModels', () => {
   })
   it('maps Claude and Copilot to the names the v2 model filter accepts', () => {
     expect(selectedProfoundModels(['Claude', 'Copilot'])).toEqual(new Set(['Claude', 'Microsoft Copilot']))
+  })
+})
+
+describe('getProfoundSentiment cache version', () => {
+  // Pinned so a change is deliberate: bump it (and this line) whenever the request or the result's shape changes, or a
+  // deploy serves the previous shape from the cache for up to an hour.
+  it('is v5-profound-sentiment-v2-coverage', () => {
+    expect(cachedAs.get('getProfoundSentiment')?.version).toBe('v5-profound-sentiment-v2-coverage')
   })
 })
 
