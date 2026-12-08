@@ -159,7 +159,7 @@ describe('with look="kit", a box with nothing written is only the dashed add but
 // The last look fixes, L4 (spec docs/superpowers/specs/2026-11-26-os-final-look.md) gave the team's box the artifact's
 // yellow staff frame (index.html:217) and left a client, a preview and the PDF on a neutral grey frame. Changed
 // 2026-12-08 (my call): the client sees the same branded box as the team, so the yellow frame and the yellow label are
-// the box's own, for every viewer and the PDF. `boxStaff` is still put on the team's box but adds nothing.
+// the box's own, for every viewer and the PDF. The panel no longer puts `boxStaff` or `lblClient` on anything.
 describe('with look="kit", one branded frame for everyone', () => {
   const box = (c: Element) => c.querySelector('section')!
   const css = readFileSync(join(__dirname, 'commentary-kit.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')

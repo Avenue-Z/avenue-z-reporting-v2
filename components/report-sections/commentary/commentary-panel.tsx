@@ -127,10 +127,10 @@ export function CommentaryPanel({
   }
 
   return (
-    <section className={K ? `${kit.root} ${kit.tight} ${bx.box}${capabilities.canEdit ? ` ${bx.boxStaff}` : ''} mb-10` : 'mb-8 rounded-lg border border-white/[0.08] bg-bg-surface'}>
+    <section className={K ? `${kit.root} ${kit.tight} ${bx.box} mb-10` : 'mb-8 rounded-lg border border-white/[0.08] bg-bg-surface'}>
       <div className="flex items-center justify-between p-4">
         <button type="button" onClick={() => setCollapsed((c) => !c)}
-          className={K ? `flex items-center gap-2 ${kit.lbl}${capabilities.canEdit ? '' : ` ${bx.lblClient}`}` : 'flex items-center gap-2 text-sm font-extrabold text-white'}>
+          className={K ? `flex items-center gap-2 ${kit.lbl}` : 'flex items-center gap-2 text-sm font-extrabold text-white'}>
           <span>{collapsed ? '▸' : '▾'}</span> {labels.title}
         </button>
         {capabilities.canEdit && editing === null && (
@@ -262,7 +262,7 @@ function ExportCommentary({ entry: shown, title, look }: { entry: CommentaryEntr
   const K = look === 'kit'
   return (
     <section data-export-block="" className={K ? `${kit.root} ${kit.tight} ${bx.box} mb-8 space-y-3 p-4` : 'mb-8 space-y-3 rounded-lg border border-white/[0.08] bg-bg-surface p-4'}>
-      <h2 className={K ? `${kit.lbl} ${bx.lblClient}` : 'text-sm font-extrabold text-white'}>{title}</h2>
+      <h2 className={K ? kit.lbl : 'text-sm font-extrabold text-white'}>{title}</h2>
       <p className="text-xs text-text-muted">Reporting period: {fmt(shown.periodStart)} – {fmt(shown.periodEnd)}</p>
       <div
         className={K ? kit.commBody : 'text-sm text-white [&_a]:underline [&_a]:text-blue-400 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h3]:text-base [&_h3]:font-bold [&_p]:my-1'}
