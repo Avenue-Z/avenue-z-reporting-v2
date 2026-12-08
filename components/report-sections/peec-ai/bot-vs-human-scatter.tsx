@@ -17,33 +17,38 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from 'recharts'
-import { type BotVsHumanScatterResult, type BotVsHumanState, type CrawlerChartState, botVsHumanState } from '@/lib/peec/bot-vs-human-scatter'
+import { type BotVsHumanScatterView, type BotVsHumanState, type CrawlerChartState, botVsHumanState } from '@/lib/peec/bot-vs-human-scatter'
 import { useExportMode } from '@/components/export/export-mode'
-
-interface Props {
-  data: BotVsHumanScatterResult
-  /** Profound crawler fetch: 'not-connected' = no site in Profound; 'not-tracked-yet' =
-   *  tracking starts after the range; 'error' = the fetch failed. */
-  crawlerState: CrawlerChartState
-  /** YYYY-MM-DD the crawler data starts on, when that is after the range start; else null. */
-  crawlerFrom: string | null
-  /** The GA4 human-sessions query failed: say so rather than "no human sessions". */
-  humansError: boolean
-  clientDomain: string
-}
 
 function formatDay(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 }
 
-function crawlerMessage(state: Exclude<Props['crawlerState'], 'ok'>, from: string | null): string {
-  if (state === 'not-connected') return "AI crawler data isn't set up for this site yet, so this chart can't be shown."
-  if (state === 'not-tracked-yet') {
-    return from
-      ? `AI crawler tracking for this site starts on ${formatDay(from)}, after the selected period.`
-      : 'AI crawler tracking for this site starts after the selected period.'
+function crawlerMessage(state: Exclude<CrawlerChartState, 'ok'>, from: string | null, to: string | null): string {
+  switch (state) {
+    case 'not-connected':
+      return "AI crawler data isn't set up for this site yet, so this chart can't be shown."
+    case 'no-data':
+      return "Profound hasn't recorded any AI crawler visits for this site yet, so this chart can't be shown. Check that the site's log integration is sending data."
+    case 'not-tracked-yet':
+      return from
+        ? `AI crawler tracking for this site starts on ${formatDay(from)}, after the selected period.`
+        : 'AI crawler tracking for this site starts after the selected period.'
+    case 'stopped':
+      return to
+        ? `AI crawler data for this site stops on ${formatDay(to)}, before the selected period. The site's log integration may have stopped sending data.`
+        : 'AI crawler data for this site stops before the selected period.'
+    case 'error':
+      return "AI crawler data couldn't be loaded right now. Try again later."
   }
-  return "AI crawler data couldn't be loaded right now. Try again later."
+}
+
+/** Says when the crawler data covers less than the selected range; both axes follow it. */
+function coverageNote(from: string | null, to: string | null): string | null {
+  if (from && to) return `AI crawler data for this site covers ${formatDay(from)} to ${formatDay(to)}, so both axes cover those days only.`
+  if (from) return `AI crawler tracking for this site starts on ${formatDay(from)}, so both axes cover ${formatDay(from)} onward.`
+  if (to) return `AI crawler data for this site stops on ${formatDay(to)}, so both axes stop there. The site's log integration may have stopped sending data.`
+  return null
 }
 
 // Message per non-renderable state. Distinguishes "no bot data" from a fully
@@ -64,24 +69,18 @@ const QUADRANT_FILL: Record<string, string> = {
   'low-bot-low-human':   '#888888', // gray: both low (background)
 }
 
-// CI-3b: resolve a scatter point's URL for click-to-open. `p.path` here is a
-// urlJoinKey() output (lib/url.ts): lowercased, protocol/host/www stripped,
-// trailing slash trimmed. For a GA4 pagePath (the common case, e.g.
-// "/blog/post-1") that leaves a bare path with no host, so `clientDomain` is
-// threaded in from the parent to build an absolute URL. If the path is
-// already absolute, open it as-is. If there is no path, or no owned
-// clientDomain to build an absolute URL from, the click is a no-op rather
-// than opening a broken link or a foreign placeholder domain.
-function resolvePointUrl(path: string | undefined, clientDomain: string): string | null {
-  if (!path) return null
-  if (/^https?:\/\//i.test(path)) return path
-  if (path.startsWith('//')) return `https:${path}`
-  if (!clientDomain) return null
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`
-  return `https://${clientDomain}${normalizedPath}`
+// CI-3b: resolve a scatter point's URL for click-to-open. `p.path` is a
+// urlJoinKey() output (lib/url.ts): a lowercased path with no host. The link is
+// always built on `clientDomain`, the site the crawler data was read for, so a
+// crawled path like `//evil.example/login` (anyone can request one with a bot
+// user agent) can't send the reader to another site. Leading slashes and
+// backslashes are stripped; no domain means the click is a no-op.
+export function resolvePointUrl(path: string | undefined, clientDomain: string): string | null {
+  if (!path || !clientDomain) return null
+  return `https://${clientDomain}/${path.replace(/^[/\\]+/, '')}`
 }
 
-export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, humansError, clientDomain }: Props) {
+export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, crawlerTo, humansError, clientDomain }: BotVsHumanScatterView) {
   // In the PDF export the points are drawn complete on first paint (no animation to catch half way).
   const exportMode = useExportMode()
   const state = botVsHumanState(data)
@@ -89,7 +88,7 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, hum
     return (
       <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
         <p className="max-w-md text-center text-xs text-text-muted">
-          {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom)
+          {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom, crawlerTo)
             : humansError ? "Human visit data (GA4) couldn't be loaded right now. Try again later."
             : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
         </p>
@@ -116,9 +115,12 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, hum
   // cell gets extra left/top offset (pl-10 pt-8 vs. the p-4 used elsewhere)
   // so it clears the rotated Y-axis title ("Human Sessions...", angle -90,
   // position insideLeft) and the densest cluster of high-human points that
-  // otherwise sit right under a p-4 corner label.
+  // otherwise sit right under a p-4 corner label. The overlay and the chart share
+  // their own relative box, so the labels never sit on the captions below.
+  const note = coverageNote(crawlerFrom, crawlerTo)
   return (
-    <div className="relative w-full">
+    <div className="w-full">
+      <div className="relative">
       <div className="pointer-events-none absolute inset-0 z-10 grid grid-cols-2 grid-rows-2">
         <div className="flex items-start justify-start pl-10 pt-8 pr-4 pb-4"><span className={cornerLabel}>Low Bot, High Human</span></div>
         <div className="flex items-start justify-end p-4"><span className={cornerLabel}>High Bot, High Human</span></div>
@@ -140,7 +142,7 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, hum
             dataKey="humans"
             name="Human Sessions"
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
-            label={{ value: 'Human sessions (GA4, excluding AI-referred)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
+            label={{ value: 'Human sessions (GA4)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
           />
           <Tooltip
             cursor={{ strokeDasharray: '3 3' }}
@@ -170,11 +172,13 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, hum
           />
         </ScatterChart>
       </ResponsiveContainer>
-      {crawlerFrom && (
+      </div>
+      {data.totalPages > data.points.length && (
         <p className="mt-2 text-xs text-text-muted">
-          AI crawler tracking for this site starts on {formatDay(crawlerFrom)}, so both axes cover {formatDay(crawlerFrom)} onward.
+          Showing {data.points.length.toLocaleString()} of {data.totalPages.toLocaleString()} pages, the busiest in each quadrant in proportion to its size. The dashed lines are the medians of all {data.totalPages.toLocaleString()}.
         </p>
       )}
+      {note && <p className="mt-2 text-xs text-text-muted">{note}</p>}
       {/* Draft wording, to be confirmed with Tina at staging QA. */}
       <p className="mt-2 text-xs text-text-muted">
         How to read it: top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.

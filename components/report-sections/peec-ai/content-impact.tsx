@@ -23,8 +23,8 @@ import {
   timingUniverse, timingAnchors, getFirstVisitDates, summariseTiming, timingStatus, EMPTY_TIMING, TIMING_EMPTY_COPY,
 } from '@/lib/ga4/first-visit'
 import { formatDaysToFirst } from '@/lib/ga4/format-speed'
-import { computeBotVsHumanScatter, crawlerChartInputs, humanSessionsFilter } from '@/lib/peec/bot-vs-human-scatter'
-import { getProfoundCrawlerVisits } from '@/lib/profound/crawler-visits'
+import type { BotVsHumanScatterView } from '@/lib/peec/bot-vs-human-scatter'
+import { loadBotVsHumanScatter } from './bot-vs-human-scatter-data'
 import BotVsHumanScatter from '@/components/report-sections/peec-ai/bot-vs-human-scatter'
 import type { SlopeChartInput } from '@/lib/peec/slope-chart'
 import SlopeChart from '@/components/report-sections/peec-ai/slope-chart'
@@ -142,11 +142,14 @@ function deriveAction(row: ContentCalendarRow, hasBotVisits: boolean): string {
 
 // ─── Main async RSC ──────────────────────────────────────────────────────────
 
-// §D scatter: medians use every page; only the busiest pages are drawn, so the
-// client payload and the SVG stay small on large sites.
-const SCATTER_MAX_POINTS = 1000
-// §D human axis: GA4 pages, busiest first. Pages past this plot with 0 human sessions (logged).
-const GA4_SCATTER_LIMIT = 10000
+const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
+  data: { points: [], medianBot: 0, medianHuman: 0, totalPages: 0, anyBots: false, anyHumans: false },
+  crawlerState: 'error',
+  crawlerFrom: null,
+  crawlerTo: null,
+  humansError: false,
+  clientDomain: '',
+}
 
 // ── Bot-ID → AEOModel mapping ─────────────────────────────────────────────────
 // Maps Peec agent-analytics bot_id values (from STATIC_BOT_NAMES in
@@ -263,24 +266,8 @@ export async function ContentImpactReport({
   // those resolve, not after the whole batch below. Each still settles into the batch,
   // so a rejection renders --, never an error.
   const peecP = getPeecOverview(clientSlug, effectiveRange)  // multi-client: uses peecCustomerProjectId from config; honors the page date range
-  // §D bot side: AI crawler visits per page from Profound, over the page date range
-  // (clamped to Profound's first tracked day). The GA4 human side waits for it so
-  // both axes cover the same days.
-  const crawlerP = getProfoundCrawlerVisits(clientSlug, mainDates.startDate, mainDates.endDate)
-  const ga4ScatterP = crawlerP.catch(() => null).then((c) => {
-    const { humanRange } = crawlerChartInputs(c, mainDates.startDate, mainDates.endDate)
-    return humanRange
-      ? ga4Query({
-          clientSlug,
-          dateRange: humanRange,
-          metrics: ['sessions'],
-          dimensions: ['pagePath'],
-          dimensionFilter: humanSessionsFilter(),
-          orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-          limit: GA4_SCATTER_LIMIT,
-        })
-      : null
-  })
+  // §D: AI crawler visits (Profound) vs. human GA4 sessions per page, same days on both axes.
+  const scatterP = loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
   const calendarP = getContentCalendarData(clientSlug)        // null when contentCalendarSheetId not configured
   const clientRowP = getClientBySlug(clientSlug)              // React.cache-memoized; prompt-gaps visibility + decline threshold + GA4 connected
   const peecOrNullP = peecP.catch(() => null)
@@ -328,14 +315,13 @@ export async function ContentImpactReport({
     ga4AiPathPriorResult,
     ga4ChannelMainResult,
     ga4ChannelPriorResult,
-    ga4ScatterResult,
+    scatterResult,
     clientRowResult,
     sessionResult,
     coverageGapsPriorResult,
     ownedCitationsResult,
     calendarPagesResult,
     firstVisitsResult,
-    crawlerResult,
   ] = await Promise.allSettled([
     peecP,
     getAgentAnalytics(clientSlug),
@@ -436,7 +422,7 @@ export async function ContentImpactReport({
           limit: 2000,
         })
       : Promise.resolve(null),
-    ga4ScatterP,
+    scatterP,
     clientRowP,
     auth(),                      // INTERNAL_ADMIN gets the visibility switch
     // D-16: reuse the compare-period projection when that's what the toggle selected.
@@ -444,7 +430,6 @@ export async function ContentImpactReport({
     ownedCitationsP,
     calendarPagesP,
     firstVisitsP,
-    crawlerP,
   ])
 
   let peecData     = peecResult.status     === 'fulfilled' ? peecResult.value     : null
@@ -493,12 +478,6 @@ export async function ContentImpactReport({
   const ga4ChannelPriorRows = ga4ChannelPriorResult.status === 'fulfilled' && ga4ChannelPriorResult.value
     ? ga4ChannelPriorResult.value.rows
     : null
-  // FB-037 §D: GA4 human (non-AI-referred) sessions per page for the scatter chart.
-  const ga4ScatterRows = ga4ScatterResult.status === 'fulfilled' ? ga4ScatterResult.value?.rows ?? null : null
-  if (ga4ScatterResult.status === 'rejected') console.error('[content-impact] GA4 §D scatter error:', ga4ScatterResult.reason)
-  if (ga4ScatterResult.status === 'fulfilled' && ga4ScatterResult.value && ga4ScatterResult.value.rowCount > ga4ScatterResult.value.rows.length) {
-    console.warn(`[content-impact] ${clientSlug}: §D GA4 human axis kept ${ga4ScatterResult.value.rows.length} of ${ga4ScatterResult.value.rowCount} pages`)
-  }
 
   if (peecResult.status         === 'rejected') console.error('[content-impact] Peec error:', peecResult.reason)
   if (agentResult.status        === 'rejected') console.error('[content-impact] Agent analytics error:', agentResult.reason)
@@ -649,21 +628,8 @@ export async function ContentImpactReport({
   const timing = timingState === 'ok' && firstVisits ? summariseTiming(timingPages, firstVisits.byAnchor) : EMPTY_TIMING
 
   // ── §D · Bot vs Human scatter (FB-037) ───────────────────────────────────────
-  // Bot side: Profound AI crawler visits per page (lib/profound/crawler-visits.ts).
-  // Human side: ga4ScatterRows (AI referrers filtered out in the query). Both cover
-  // the same days and are keyed by urlJoinKey so a GA4 pagePath and a Profound path join.
-  const crawler = crawlerResult.status === 'fulfilled' ? crawlerResult.value : null
-  const crawlerChart = crawlerChartInputs(crawler, mainDates.startDate, mainDates.endDate)
-  const pathBots = new Map<string, number>(crawler?.status === 'ok' ? Object.entries(crawler.byPath) : [])
-  const pathHumans = new Map<string, number>()
-  if (ga4ScatterRows) {
-    for (const row of ga4ScatterRows) {
-      const k = urlJoinKey(String(row.pagePath ?? ''))
-      if (!k) continue
-      pathHumans.set(k, (pathHumans.get(k) ?? 0) + (Number(row.sessions) || 0))
-    }
-  }
-  const scatterData = computeBotVsHumanScatter({ pathBots, pathHumans, maxPoints: SCATTER_MAX_POINTS })
+  // Built in bot-vs-human-scatter-data.ts, which never rejects; the fallback is defensive.
+  const scatter = scatterResult.status === 'fulfilled' ? scatterResult.value : SCATTER_UNAVAILABLE
 
   // ── §E · Slope chart inputs (FB-038) ─────────────────────────────────────────
   // Build per-path / per-url maps for all 3 metrics x 2 periods. All source
@@ -1153,15 +1119,9 @@ export async function ContentImpactReport({
       <SectionCard
         chart
         title="AI crawler visits vs. human visits, by page"
-        description="See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Follows the selected date range."
+        description="See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range."
       >
-        <BotVsHumanScatter
-          data={scatterData}
-          crawlerState={crawlerChart.state}
-          crawlerFrom={crawlerChart.from}
-          humansError={ga4ScatterResult.status === 'rejected'}
-          clientDomain={crawlerChart.domain}
-        />
+        <BotVsHumanScatter {...scatter} />
       </SectionCard>
 
       {promptGaps && (

@@ -7,8 +7,9 @@
 // Non-page paths (robots.txt, sitemaps, WordPress internals, static files) are
 // dropped. The site is the client's `domain` column; a client without one, or a
 // site our Profound account can't see (403), is "not connected", not an error.
-// A range that starts before Profound's first tracked day is clamped to it, so
-// the chart never reads untracked days as "no visits".
+// The range is clamped to the days Profound has data for (first to last tracked
+// day), so the chart never reads untracked days, or a log feed that stopped, as
+// "no visits".
 import { cached } from '@/lib/cache'
 import { getClientBySlug } from '@/lib/db/queries'
 import { urlJoinKey } from '@/lib/url'
@@ -35,13 +36,26 @@ const AI_FILTER = [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES]
 type BotsRow = { metrics: number[]; dimensions: (string | null)[] }
 
 export type ProfoundCrawlerVisits =
-  /** `from` is the start actually measured: the requested start, or Profound's first tracked day if later. */
-  | { status: 'ok'; domain: string; byPath: Record<string, number>; from: string }
+  /** `from`/`to` are the days actually measured: the requested range, clamped to Profound's first and last tracked days. */
+  | { status: 'ok'; domain: string; byPath: Record<string, number>; from: string; to: string }
   /** Profound's tracking of this site starts after the requested range ends. */
   | { status: 'not-tracked-yet'; trackedFrom: string }
+  /** Profound's data for this site stops before the requested range starts (the log feed stopped). */
+  | { status: 'stopped'; trackedTo: string }
+  /** Profound can read the site but has never recorded an AI crawler on it (no log feed, or no AI bots ever). */
+  | { status: 'no-data' }
   | { status: 'not-connected' }
 
-const NON_PAGE_PREFIXES = ['/sitemap', '/wp-json', '/wp-content', '/wp-includes', '/wp-admin', '/feed', '/xmlrpc.php']
+/** Profound's latest day can trail the range end by this many days before it counts as a stopped feed. */
+export const FEED_LAG_DAYS = 2
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+const NON_PAGE_PREFIXES = ['/sitemap', '/wp-json', '/wp-content', '/wp-includes', '/wp-admin', '/feed', '/xmlrpc.php', '/_next', '/cdn-cgi']
 // `.php` isn't listed: some sites serve their pages as .php. WordPress's own
 // scripts (wp-login.php, wp-cron.php, ...) are matched by WP_SCRIPT instead.
 const NON_PAGE_EXTENSION = /\.(txt|xml|json|js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|pdf|zip|gz|env|ya?ml|ini|log|bak|sql|key)$/
@@ -100,48 +114,65 @@ async function postBots(clientSlug: string, domain: string, key: string, body: R
   return { info: json.info, data: json.data }
 }
 
-async function getProfoundCrawlerVisitsImpl(clientSlug: string, startDate: string, endDate: string): Promise<ProfoundCrawlerVisits> {
-  const domain = (await getClientBySlug(clientSlug))?.domain
-  if (!domain) return { status: 'not-connected' }
+/** 403: expected for a site not in our Profound account. If every client logs it, our key lost access. */
+function notInAccount(clientSlug: string, domain: string): ProfoundCrawlerVisits {
+  console.warn(`[profound] crawler visits ${clientSlug} (${domain}): 403, domain not in our Profound account`)
+  return { status: 'not-connected' }
+}
+
+async function getProfoundCrawlerVisitsImpl(clientSlug: string, domain: string, startDate: string, endDate: string): Promise<ProfoundCrawlerVisits> {
   const key = process.env.PROFOUND_AI_ACCESS_TOKEN
   if (!key) throw new Error('Missing env var: PROFOUND_AI_ACCESS_TOKEN')
 
-  // First day Profound has AI crawler data for this site (end_date omitted = now).
-  const first = await postBots(clientSlug, domain, key, {
+  // First and last day Profound has AI crawler data for this site (end_date omitted = now).
+  const trackedDay = (order: 'asc' | 'desc') => postBots(clientSlug, domain, key, {
     start_date: '2020-01-01',
     metrics: ['count'],
     dimensions: ['date'],
     date_interval: 'day',
-    order_by: { date: 'asc' },
+    order_by: { date: order },
     pagination: { limit: 1 },
   })
-  if (first === 'forbidden') return { status: 'not-connected' }
-  const trackedFrom = first.data[0]?.dimensions[0]?.slice(0, 10) ?? null
-  if (trackedFrom && trackedFrom > endDate) return { status: 'not-tracked-yet', trackedFrom }
-  const from = trackedFrom && trackedFrom > startDate ? trackedFrom : startDate
+  const [first, last] = await Promise.all([trackedDay('asc'), trackedDay('desc')])
+  if (first === 'forbidden' || last === 'forbidden') return notInAccount(clientSlug, domain)
+  const trackedFrom = first.data[0]?.dimensions[0]?.slice(0, 10)
+  const trackedTo = last.data[0]?.dimensions[0]?.slice(0, 10)
+  if (!trackedFrom || !trackedTo) return { status: 'no-data' }
+  if (trackedFrom > endDate) return { status: 'not-tracked-yet', trackedFrom }
+  if (trackedTo < startDate) return { status: 'stopped', trackedTo }
+  const from = trackedFrom > startDate ? trackedFrom : startDate
+  // A day or two of lag is normal; past that the feed stopped and the range ends at its last day.
+  const to = trackedTo < addDays(endDate, -FEED_LAG_DAYS) ? trackedTo : endDate
 
   const page = await postBots(clientSlug, domain, key, {
     start_date: from,
-    end_date: `${endDate} 23:59:59`, // a bare date is midnight, which would drop the last day
+    end_date: `${to} 23:59:59`, // a bare date is midnight, which would drop the last day
     metrics: ['count'],
     dimensions: ['path'],
     order_by: { count: 'desc', path: 'asc' }, // busiest first; path makes ties deterministic
     pagination: { limit: ROW_LIMIT },
   })
-  if (page === 'forbidden') return { status: 'not-connected' }
+  if (page === 'forbidden') return notInAccount(clientSlug, domain)
   const { byPath, trimmed } = busiestPages(page.data, MAX_PATHS)
   const total = page.info?.total_rows
   if (trimmed || (typeof total === 'number' && total > page.data.length)) {
     console.warn(`[profound] crawler visits ${clientSlug} (${domain}): ${total ?? page.data.length} paths, kept the ${Object.keys(byPath).length} busiest pages`)
   }
-  return { status: 'ok', domain, byPath, from }
+  return { status: 'ok', domain, byPath, from, to }
 }
 
-export const getProfoundCrawlerVisits = cached('profound', 'getProfoundCrawlerVisits', getProfoundCrawlerVisitsImpl, {
-  version: 'v3',
+// Keyed by domain as well, so setting or changing a client's `domain` takes effect at once.
+const cachedCrawlerVisits = cached('profound', 'getProfoundCrawlerVisits', getProfoundCrawlerVisitsImpl, {
+  version: 'v4',
   extractTags: ([slug]) => ({ client: slug }),
   // One chart on the page: a Profound outage shouldn't mark Content Impact down,
   // and a failure is replayed for a minute instead of re-sent on every render.
   healthCritical: false,
   negativeTtlSeconds: 60,
 })
+
+export async function getProfoundCrawlerVisits(clientSlug: string, startDate: string, endDate: string): Promise<ProfoundCrawlerVisits> {
+  const domain = (await getClientBySlug(clientSlug))?.domain
+  if (!domain) return { status: 'not-connected' }
+  return cachedCrawlerVisits(clientSlug, domain, startDate, endDate)
+}
