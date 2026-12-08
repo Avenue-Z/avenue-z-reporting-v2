@@ -22,32 +22,36 @@ export type SentimentV2ClaimRow = {
   cited_websites?: (string | null)[] | null
 }
 
-/** Our AEOModel -> Profound's model display name. Claude and Copilot have no
- *  Profound sentiment data, so selecting them yields an honest empty result
- *  rather than a fallback to all-models. The v2 report's `model` filter takes
- *  these names (verified live 2026-12-08: it is echoed back and applied). */
-export const PROFOUND_MODEL_BY_AEO: Record<AEOModel, string | null> = {
+/** Our AEOModel -> the model name the v2 report's `model` filter takes. Verified live 2026-12-08: the filter is
+ *  echoed back and applied; "Claude" and "Microsoft Copilot" are accepted, while "Anthropic Claude", "Copilot" and
+ *  "Gemini" are refused with 422 "Unknown model". A model a category does not track returns an empty card, never
+ *  every model's numbers (Avenue Z's category covers ChatGPT, Google Gemini and Google AI Overviews). */
+export const PROFOUND_MODEL_BY_AEO: Record<AEOModel, string> = {
   ChatGPT:    'ChatGPT',
   Perplexity: 'Perplexity',
   Gemini:     'Google Gemini',
   Google:     'Google AI Overviews',
-  Claude:     null,
-  Copilot:    null,
+  Claude:     'Claude',
+  Copilot:    'Microsoft Copilot',
 }
 
-/** Resolve the active model filter to the set of Profound model names to keep.
- *  null  -> no filter (aggregate every model).
- *  Set   -> keep only these Profound model names. May be EMPTY when the only
- *           selected models are ones Profound does not track (Claude/Copilot),
- *           which correctly yields zero data instead of silently widening to all. */
+/** Resolve the active model filter to the Profound model names to keep: null for no filter (every model). */
 export function selectedProfoundModels(models: AEOModel[] | null | undefined): Set<string> | null {
   if (!models || models.length === 0) return null
-  const set = new Set<string>()
-  for (const m of models) {
-    const name = PROFOUND_MODEL_BY_AEO[m]
-    if (name) set.add(name)
-  }
-  return set
+  return new Set(models.map((m) => PROFOUND_MODEL_BY_AEO[m]))
+}
+
+/** The first day Profound's v2 sentiment report has data: live 2026-12-08 on Avenue Z's category, 2026-07-13 and every
+ *  earlier day (2025, March and June 2026 included) return `data: []`, and 2026-07-14 has data. Profound rebuilt
+ *  Sentiment in June 2026; v1, which held the older dates, refuses any window ending on or after 2026-07-09. */
+export const PROFOUND_SENTIMENT_FROM = '2026-07-14'
+
+/** How much of a window ('YYYY-MM-DD' bounds, inclusive) Profound's v2 sentiment covers. */
+export type SentimentCoverage = 'all' | 'partial' | 'none'
+
+export function sentimentCoverage(startDate: string, endDate: string): SentimentCoverage {
+  if (endDate < PROFOUND_SENTIMENT_FROM) return 'none'
+  return startDate < PROFOUND_SENTIMENT_FROM ? 'partial' : 'all'
 }
 
 /** Positive share of classified sentiment, 0-100. null when nothing is
@@ -58,6 +62,9 @@ export function positiveShare(positive: number, negative: number): number | null
   if (total <= 0) return null
   return (positive / total) * 100
 }
+
+/** Sites shown per theme: the card's footer promises up to 5, and the schema puts no maximum on `cited_websites`. */
+const MAX_SOURCES = 5
 
 const finiteOr0 = (n: number | null | undefined): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0)
 
@@ -80,7 +87,7 @@ export function claimRowsToThemes(
     if (!title) continue
     const positive = finiteOr0(row.positive_sentiment)
     const negative = finiteOr0(row.negative_sentiment)
-    const urls = [...new Set((row.cited_websites ?? []).filter((s): s is string => typeof s === 'string' && s.length > 0))].map(sourceUrl)
+    const urls = [...new Set((row.cited_websites ?? []).filter((s): s is string => typeof s === 'string' && s.length > 0))].slice(0, MAX_SOURCES).map(sourceUrl)
     const theme = { title, share: finiteOr0(row.occurrence), urls }
     if (positive > negative) positiveThemes.push(theme)
     else if (negative > positive) negativeThemes.push(theme)

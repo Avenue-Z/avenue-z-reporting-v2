@@ -7,8 +7,8 @@ import { SentimentInsights } from './sentiment-insights'
 /**
  * Loading placeholder mirroring the Sentiment Insights card shell so the
  * PR Influence body can paint while this section streams in behind its own
- * Suspense boundary (paging all answers for per-theme sources is the slow
- * part) -- no layout shift.
+ * Suspense boundary (the claims call can page by cursor) -- no layout
+ * shift.
  */
 export function SentimentSkeleton() {
   return (
@@ -31,8 +31,8 @@ export function SentimentSkeleton() {
 
 /**
  * Server wrapper that fetches Profound sentiment and renders the client card.
- * Rendered inside its own <Suspense> by PR Influence so the answers fetch
- * streams independently. Gated to Profound-configured clients by the caller
+ * Rendered inside its own <Suspense> by PR Influence so the v2 sentiment calls
+ * (the pill, and the claims paged by cursor) stream independently. Gated to Profound-configured clients by the caller
  * (PR Influence renders this only when the client row has a profoundCategoryId,
  * #138 P6); clientSlug is threaded through so brand/category resolve per
  * client and the sentiment cache key carries a client dimension (#138 P7).

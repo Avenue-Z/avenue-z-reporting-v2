@@ -35,7 +35,7 @@ test('Winners and Losers print every prompt, whole, each row unbreakable, with t
 
 test('sentiment themes print as plain rows, each unbreakable, with no buttons and no "Click a theme" hint', () => {
   const themes = Array.from({ length: 16 }, (_, i) => ({ title: `Theme ${i + 1}`, share: 16 - i, urls: [] as string[] }))
-  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: themes.slice(0, 4) }
+  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: themes.slice(0, 4), coverage: 'all' }
   const { container } = inExport(<SentimentInsights data={data} />)
   expect(screen.queryAllByRole('button')).toHaveLength(0)
   expect(container.textContent).not.toMatch(/Click a theme/)
@@ -46,7 +46,7 @@ test('sentiment themes print as plain rows, each unbreakable, with no buttons an
 // pages it shows; on paper themes don't open and the page lists never print.
 test("the sentiment footer doesn't ask the reader to open a theme or describe the lists that don't print", () => {
   const themes = [{ title: 'Theme', share: 3, urls: ['https://a.example/x'] }]
-  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: [] }
+  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: [], coverage: 'all' }
   const { container } = inExport(<SentimentInsights data={data} />)
   expect(container.textContent).toContain('Everything here comes straight from Profound.')
   expect(container.textContent).not.toMatch(/Open a theme|links shown/)

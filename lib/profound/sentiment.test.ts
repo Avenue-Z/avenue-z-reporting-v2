@@ -9,7 +9,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBy
 const profoundPost = vi.fn()
 vi.mock('./client', async (orig) => ({ ...(await orig<object>()), profoundPost: (...a: unknown[]) => profoundPost(...a) }))
 
-import { positiveShare, selectedProfoundModels, claimRowsToThemes, sourceUrl } from './sentiment-normalize'
+import { positiveShare, selectedProfoundModels, claimRowsToThemes, sourceUrl, sentimentCoverage, PROFOUND_SENTIMENT_FROM } from './sentiment-normalize'
 import { getProfoundSentiment, sentimentCacheTags, CLAIM_MAX_PAGES } from './sentiment'
 
 type Body = Record<string, unknown>
@@ -18,7 +18,7 @@ const isClaims = (b: Body) => JSON.stringify(b.group_by) === '["claim"]'
 
 // Shaped like the live /v2/reports/sentiment answers for Avenue Z, 2026-11-07..2026-12-06.
 const OVERALL = { info: { next_cursor: null }, data: [{ positive_sentiment: 74.04433638852755, negative_sentiment: 25.955663611472453 }] }
-const claim = (name: string, positive: number, occurrence: number, cited: string[] | null = []) => ({
+const claim = (name: string, positive: number, occurrence: number, cited: (string | null)[] | null = []) => ({
   claim: { id: `id-${name}`, name },
   positive_sentiment: positive,
   negative_sentiment: 100 - positive,
@@ -96,11 +96,30 @@ describe('getProfoundSentiment', () => {
     for (const b of profoundPost.mock.calls.map(bodyOf)) expect(b.filter).toEqual(filter)
   })
 
-  it('only untracked models picked: an honest empty card, and Profound is not asked', async () => {
+  it('Claude and Copilot are asked for by the names the v2 filter accepts (live: "Claude", "Microsoft Copilot")', async () => {
     answer()
-    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, ['Claude'])
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, ['Claude', 'Copilot'])
+    expect(profoundPost).toHaveBeenCalledTimes(2)
+    for (const b of profoundPost.mock.calls.map(bodyOf)) expect(b.filter).toEqual({ field: 'model', op: 'in', value: ['Claude', 'Microsoft Copilot'] })
+  })
+
+  it('a window wholly before Profound\'s v2 sentiment starts: no call, and the result says so', async () => {
+    answer()
+    const out = await getProfoundSentiment('avenue-z', '2025-01-01,2025-12-31', null, null)
     expect(profoundPost).not.toHaveBeenCalled()
-    expect(out).toEqual({ positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [] })
+    expect(out).toEqual({ positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [], coverage: 'none' })
+  })
+
+  it('a window that starts before v2 sentiment keeps its data and is marked partial', async () => {
+    answer()
+    const out = await getProfoundSentiment('avenue-z', '2026-01-01,2026-12-06', null, null)
+    expect(out.coverage).toBe('partial')
+    expect(out.positivePct).toBeCloseTo(74.04, 2)
+  })
+
+  it('a window from the start date on is fully covered', async () => {
+    answer()
+    expect((await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)).coverage).toBe('all')
   })
 
   it('a window with no classified answers (data: []) has no pill share, not 0%', async () => {
@@ -119,12 +138,33 @@ describe('getProfoundSentiment', () => {
     expect(out.negativeThemes).toHaveLength(1)
   })
 
-  it('stops paging at the cap and says so, so a cursor that never ends cannot loop', async () => {
+  it('stops paging once both lists hold 8: rows come most frequent first, so a later page cannot change the card', async () => {
+    const full = [
+      ...Array.from({ length: 8 }, (_, i) => claim(`P${i}`, 100, 20 - i)),
+      ...Array.from({ length: 8 }, (_, i) => claim(`N${i}`, 0, 10 - i)),
+    ]
+    answer([full, [claim('Later', 100, 1)]])
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(1)
+    expect(out.positiveThemes).toHaveLength(8)
+    expect(out.negativeThemes).toHaveLength(8)
+  })
+
+  it('keeps paging while one list is short', async () => {
+    const posOnly = Array.from({ length: 9 }, (_, i) => claim(`P${i}`, 100, 20 - i))
+    answer([posOnly, [claim('N', 0, 1)]])
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(2)
+    expect(out.negativeThemes.map((t) => t.title)).toEqual(['N'])
+  })
+
+  it('stops paging at the cap of 10 pages and says so, so a cursor that never ends cannot loop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     profoundPost.mockImplementation(async (_p: string, body: Body) =>
       isClaims(body) ? { info: { next_cursor: 'again' }, data: [CLAIMS[0]] } : OVERALL)
     await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
-    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(CLAIM_MAX_PAGES)
+    expect(CLAIM_MAX_PAGES).toBe(10)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(10)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('slug=avenue-z'))
     warn.mockRestore()
   })
@@ -158,6 +198,28 @@ describe('claimRowsToThemes', () => {
   })
 })
 
+describe('claimRowsToThemes sources', () => {
+  it('drops blank and repeated sites, and keeps at most 5 in Profound\'s order', () => {
+    const cited = ['a.example/1', '', null, 'a.example/1', 'b.example/2', 'c.example/3', 'd.example/4', 'e.example/5', 'f.example/6']
+    const { positiveThemes } = claimRowsToThemes([claim('X', 100, 1, cited)], 8)
+    expect(positiveThemes[0].urls).toEqual([
+      'https://a.example/1', 'https://b.example/2', 'https://c.example/3', 'https://d.example/4', 'https://e.example/5',
+    ])
+  })
+})
+
+describe('sentimentCoverage', () => {
+  it('is pinned to the first day v2 has sentiment (live, Avenue Z: 2026-07-13 empty, 2026-07-14 has data)', () => {
+    expect(PROFOUND_SENTIMENT_FROM).toBe('2026-07-14')
+  })
+  it('none when the window ends before it, partial when it starts before it, all otherwise', () => {
+    expect(sentimentCoverage('2026-07-01', '2026-07-13')).toBe('none')
+    expect(sentimentCoverage('2026-07-01', '2026-07-14')).toBe('partial')
+    expect(sentimentCoverage('2026-07-13', '2026-08-01')).toBe('partial')
+    expect(sentimentCoverage('2026-07-14', '2026-08-01')).toBe('all')
+  })
+})
+
 describe('sourceUrl', () => {
   it('adds https:// to the scheme-less sites Profound returns, and keeps a full URL as it is', () => {
     expect(sourceUrl('avenuez.com/ai-lab/')).toBe('https://avenuez.com/ai-lab/')
@@ -185,9 +247,8 @@ describe('selectedProfoundModels', () => {
     expect(selectedProfoundModels(['ChatGPT'])).toEqual(new Set(['ChatGPT']))
     expect(selectedProfoundModels(['Gemini', 'Google'])).toEqual(new Set(['Google Gemini', 'Google AI Overviews']))
   })
-  it('yields an EMPTY set (not all) when only untracked models are selected', () => {
-    // Selecting only models Profound has no sentiment for must NOT silently widen back to all models.
-    expect(selectedProfoundModels(['Claude', 'Copilot'])).toEqual(new Set())
+  it('maps Claude and Copilot to the names the v2 model filter accepts', () => {
+    expect(selectedProfoundModels(['Claude', 'Copilot'])).toEqual(new Set(['Claude', 'Microsoft Copilot']))
   })
 })
 

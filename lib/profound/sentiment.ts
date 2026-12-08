@@ -24,6 +24,8 @@
 // v2 has no count metric, so the card shows each claim's share of answers instead of a mention count.
 // Model scoping uses the report's `model` filter with Profound's display names, which Profound echoes back and
 // applies (verified live: ChatGPT alone matches ChatGPT's row of a group_by ['model'] call).
+// v2 has no sentiment before PROFOUND_SENTIMENT_FROM (2026-07-14): a window wholly before it is not sent, and one that
+// starts before it is marked partial so the card can say what it covers.
 
 import { cached } from '@/lib/cache'
 import { parseDateRange } from '@/lib/ga4/client'
@@ -33,8 +35,10 @@ import {
   positiveShare,
   claimRowsToThemes,
   selectedProfoundModels,
+  sentimentCoverage,
   type SentimentV2ClaimRow,
   type ProfoundSentimentTheme,
+  type SentimentCoverage,
 } from './sentiment-normalize'
 
 const SENTIMENT_V2 = '/v2/reports/sentiment'
@@ -42,6 +46,8 @@ const SENTIMENT_V2 = '/v2/reports/sentiment'
 const CLAIM_PAGE = 50
 /** Page cap, so a cursor that never ends cannot loop: 500 claims (Avenue Z had 34 over 30 days, 2026-12-08). */
 export const CLAIM_MAX_PAGES = 10
+/** Claims per list on the card. */
+const THEMES_PER_SIDE = 8
 
 type SentimentV2Resp<Row> = { info?: { next_cursor?: string | null } | null; data?: Row[] | null }
 type ShareRow = { positive_sentiment?: number | null; negative_sentiment?: number | null }
@@ -57,6 +63,9 @@ export type ProfoundSentiment = {
   positivePctDelta: number | null
   positiveThemes: ProfoundSentimentTheme[]
   negativeThemes: ProfoundSentimentTheme[]
+  /** How much of the window Profound's v2 sentiment covers (it starts on PROFOUND_SENTIMENT_FROM): 'none' is never
+   *  asked about, 'partial' is shown with a note. */
+  coverage: SentimentCoverage
 }
 
 function resolveAsset(): string {
@@ -81,7 +90,9 @@ async function fetchClaims(base: Record<string, unknown>, clientSlug: string | n
     })) as unknown as SentimentV2Resp<SentimentV2ClaimRow>
     rows.push(...(resp.data ?? []))
     cursor = resp.info?.next_cursor ?? null
-    if (!cursor) return rows
+    // Rows come most frequent first, so once both lists are full a later page cannot change the card.
+    const { positiveThemes, negativeThemes } = claimRowsToThemes(rows, THEMES_PER_SIDE)
+    if (!cursor || (positiveThemes.length === THEMES_PER_SIDE && negativeThemes.length === THEMES_PER_SIDE)) return rows
   }
   console.warn(`[profound] sentiment claims stopped at ${CLAIM_MAX_PAGES} pages slug=${clientSlug ?? 'default'}: lists show the most frequent claims fetched`)
   return rows
@@ -127,10 +138,11 @@ async function getProfoundSentimentImpl(
 ): Promise<ProfoundSentiment> {
   const { categoryId, asset } = await resolveProfoundConfig(clientSlug)
   const selected = selectedProfoundModels(models)
-  // Only models Profound does not track (Claude, Copilot): an honest empty card, not every model's numbers.
-  if (selected && selected.size === 0) return { positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [] }
-
   const { startDate, endDate } = parseDateRange(dateRange)
+  const coverage = sentimentCoverage(startDate, endDate)
+  // Wholly before Profound's v2 sentiment starts: it has nothing, so it is not asked, and the card says when it starts.
+  if (coverage === 'none') return { positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [], coverage }
+
   const base: Record<string, unknown> = {
     category_id: categoryId,
     asset,
@@ -154,7 +166,8 @@ async function getProfoundSentimentImpl(
     positivePct,
     // No prior-period comparison for this card (see param comment above).
     positivePctDelta: null,
-    ...claimRowsToThemes(claims, 8),
+    ...claimRowsToThemes(claims, THEMES_PER_SIDE),
+    coverage,
   }
 }
 
@@ -196,13 +209,14 @@ export function sentimentCacheTags(
  * dimension so a second Profound client cannot collide with Avenue Z's key.
  * v3 -> v4: the /v2/reports/sentiment report, claims with a share of answers
  * instead of themes with a mention count (the result's shape changed).
+ * v4 -> v5: the result carries `coverage`, and Claude and Copilot are asked for.
  */
 export const getProfoundSentiment = cached(
   'profound',
   'getProfoundSentiment',
   getProfoundSentimentImpl,
   {
-    version: 'v4-profound-sentiment-v2-claims',
+    version: 'v5-profound-sentiment-v2-coverage',
     ttlSeconds: 3600,
     extractTags: sentimentCacheTags,
   },

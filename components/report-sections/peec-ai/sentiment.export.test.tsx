@@ -8,7 +8,7 @@ import { SentimentSkeleton } from './sentiment-insights-section'
 import { SynopsisSkeleton } from './synopsis-skeleton'
 
 const THEMES = Array.from({ length: 12 }, (_, i) => ({ title: `Theme ${i + 1}`, share: 12 - i, urls: [] as string[] }))
-const DATA: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: THEMES, negativeThemes: THEMES.slice(0, 3) }
+const DATA: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: THEMES, negativeThemes: THEMES.slice(0, 3), coverage: 'all' }
 
 // Spec 2026-10-08 §6 and PR 2 plan deviation 2: every collapsed theme prints, with no scroll area to cut a row.
 test('sentiment prints every collapsed theme with no scroll cap, each column a block, the header kept with them', () => {
