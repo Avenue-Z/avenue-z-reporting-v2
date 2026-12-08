@@ -298,7 +298,8 @@ it('asks only for a load when a reload brought newer saved matches and nothing i
   expect(screen.queryByText('The loaded evidence is out of date. Save the matches and load it again.')).toBeNull()
   expect(screen.queryByText(/before loading evidence\.$/)).toBeNull()
   expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'Save version' })).toBeDisabled()
+  // The step reports to the preview in an effect, so Save turns off one tick after the stale line renders.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save version' })).toBeDisabled())
 })
 
 it('checks no engine and asks for at most 20 when the pitch has 21', async () => {
