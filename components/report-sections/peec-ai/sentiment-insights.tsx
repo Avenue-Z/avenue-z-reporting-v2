@@ -51,15 +51,21 @@ function pctTint(p: number, negativeThemeCount: number): { ring: string; bg: str
   return { ring: 'border-[#FFD700]/30', bg: 'bg-[#FFD700]/10', text: 'text-[#FFD700]' }
 }
 
+/** A claim's share of answers: whole percent, and "<1%" for a claim seen in a sliver of answers rather than "0%". */
+function shareLabel(share: number): string {
+  if (share > 0 && share < 1) return '<1%'
+  return `${Math.round(share)}%`
+}
+
 function ThemeAccordion({
   title,
-  count,
+  share,
   expanded,
   onToggle,
   children,
 }: {
   title: string
-  count: number
+  share: number
   expanded: boolean
   onToggle: () => void
   children: React.ReactNode
@@ -70,7 +76,7 @@ function ThemeAccordion({
       <div data-export-row="" className="flex items-center gap-2 rounded-md border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
         <span className="flex-1 text-sm font-semibold text-white">{title}</span>
         <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-text-muted">
-          <span className="tabular-nums">{count}</span> mentions
+          <span className="tabular-nums">{shareLabel(share)}</span> of answers
         </span>
       </div>
     )
@@ -88,7 +94,7 @@ function ThemeAccordion({
         />
         <span className="flex-1 text-sm font-semibold text-white">{title}</span>
         <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-bold text-text-muted">
-          <span className="tabular-nums">{count}</span> mentions
+          <span className="tabular-nums">{shareLabel(share)}</span> of answers
         </span>
       </button>
       {expanded && <div className="border-t border-white/[0.06] px-3 py-3">{children}</div>}
@@ -161,7 +167,7 @@ function ThemeColumn({
             <ThemeAccordion
               key={`${theme.title}-${i}`}
               title={theme.title}
-              count={theme.count}
+              share={theme.share}
               expanded={open.has(theme.title)}
               onToggle={() => toggle(theme.title)}
             >
@@ -177,7 +183,7 @@ function ThemeColumn({
 export function SentimentInsights({ data, notConfigured = false }: { data: ProfoundSentiment | null; notConfigured?: boolean }) {
   // The PDF export drops the "Click a theme" hint: its themes print as plain rows (ThemeAccordion).
   const exportMode = useExportMode()
-  const noData = !data || data.occurrences === 0 || data.positivePct === null
+  const noData = !data || data.positivePct === null
 
   return (
     <section className="rounded-xl border border-white/[0.08] bg-bg-surface p-6">
@@ -230,12 +236,11 @@ export function SentimentInsights({ data, notConfigured = false }: { data: Profo
 
       {!noData && (
         <p className="mt-5 border-t border-white/[0.08] pt-4 text-xs leading-relaxed text-text-muted">
-          <span className="font-semibold text-white/80">Mentions</span> is how many AI answers brought up a
-          theme for the dates and models you&rsquo;ve selected.{' '}
+          <span className="font-semibold text-white/80">Share of answers</span> is the percentage of AI answers to
+          Profound&rsquo;s sentiment prompts that made a claim, for the dates and models you&rsquo;ve selected.{' '}
           {/* The PDF export prints themes closed, with no page lists, so it leaves out the sentences about them. */}
-          {!exportMode && <>Open a theme to see the web pages those answers
-          linked to most often (top 12). A single answer can link to many pages, so a theme&rsquo;s mention count
-          is usually higher than the number of links shown.{' '}</>}Everything here comes straight from Profound.
+          {!exportMode && <>Open a theme to see up to 5 web pages Profound lists as cited for it.{' '}</>}Everything
+          here comes straight from Profound.
         </p>
       )}
     </section>

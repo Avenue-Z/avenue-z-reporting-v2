@@ -1,8 +1,8 @@
 // lib/profound/sentiment-kpi.ts
 // The Profound Sentiment tile on the v2 Snapshot KPI strip: the client brand's positive share of classified
 // sentiment for one window, from Profound's v2 sentiment report. That report covers Sentiment-type prompts only,
-// by construction, so no prompt-type filter is sent (spec section 7). The v1 report behind getProfoundSentiment
-// (./sentiment.ts) answers 422 for any date from 2026-07-09 on, so this tile does not use it.
+// by construction, so no prompt-type filter is sent (spec section 7). The v1 report answers 422 for any date from
+// 2026-07-09 on; getProfoundSentiment (./sentiment.ts, the PR Influence card) moved to this v2 report as well.
 //
 // Live shape (Avenue Z, 2026-10-26..2026-11-24, group_by []): one row,
 //   { positive_sentiment: 77.09, negative_sentiment: 22.91 }   (already shares that sum to 100)
