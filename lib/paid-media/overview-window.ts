@@ -13,9 +13,12 @@ export interface OverviewWindow {
  * to different days would add, say, 7 days of Paid Search to 3 days of Meta under a 7-day label. So every
  * channel, its prior period and the trend are fetched over the days they all cover, and the page says which.
  * A channel that fetches nothing (null) is left out: it does not report, so the blend blanks as it always has.
- * With every source off BigQuery each channel's range is the page's, which comes back untouched.
+ * With every source off BigQuery each channel's range is the page's, which comes back untouched and unparsed,
+ * so a malformed range the page rendered before still renders (#643 review).
  */
 export function overviewWindow(dateRange: string, channelRanges: Array<string | null>): OverviewWindow {
+  // Nothing narrowed (every source off BigQuery): hand the range back without parsing it.
+  if (channelRanges.every((r) => r == null || r === dateRange)) return { dateRange, shared: null }
   const page = resolveDateRange(dateRange)
   let start = page.startDate
   let end = page.endDate

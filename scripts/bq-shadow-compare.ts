@@ -17,6 +17,7 @@ import { getMetaKpis } from '@/lib/meta/kpis'
 import { getCreativeTree as getMetaCreativeTree } from '@/lib/meta/creative'
 import { getMetaGeoData } from '@/lib/meta/geo'
 import { AW_HISTORY_FROM, awHistoryFrom } from '@/lib/bq/googleads'
+import { awShadowCompare } from '@/lib/bq/shadow-prior'
 import { getClientBySlug } from '@/lib/db/queries'
 
 const SOURCES = ['googleads', 'linkedin', 'meta'] as const
@@ -28,9 +29,10 @@ process.env.BQ_CLIENTS = slug
 
 // Ranges > 31 days exercise the ISO-week (Yearweekiso) path. None may start before the client's Google Ads
 // history floor (awHistoryFrom: 2026-04-01 by default, Renaissance 2026-02-27). Since C3 a Google Ads read
-// before it throws instead of falling back to live, so a range starting on the floor is compared without its
-// prior period, which BigQuery cannot serve. An account whose floor is earlier than the default also gets
-// its own early days compared, which no other default range reaches (#465 review).
+// before it throws instead of falling back to live, so a range whose prior period starts before the floor is
+// compared without it (awShadowCompare), since BigQuery cannot serve it (#643 review). An account whose floor is
+// earlier than the default also gets its own early days compared, which no other default range reaches (#465
+// review).
 const DEFAULT_RANGES = ['last_7_days', 'last_30_days', 'last_90_days', 'last_month', '2026-04-01,2026-06-30']
 
 type Diff = { path: string; live: unknown; bq: unknown; kind: 'MISMATCH' | 'TIE' | 'ORDER' }
@@ -118,7 +120,7 @@ async function main() {
   let compared = 0, mismatches = 0, ties = 0, orders = 0, notRun = 0
   for (const r of RANGES) {
     const checks: Array<[string, Source | 'all', string[], () => Promise<unknown>]> = [
-      ['paid-search.kpis', 'googleads', AW, () => getPaidSearchKpis(slug, r, r.startsWith(awFloor) ? null : 'previous_period')],
+      ['paid-search.kpis', 'googleads', AW, () => getPaidSearchKpis(slug, r, awShadowCompare(r, awFloor))],
       ['paid-search.hero', 'googleads', AW, () => getHeroSeries(slug, r)],
       ['paid-search.campaigns', 'googleads', AW, () => getCampaignRows(slug, r)],
       ['paid-search.leads', 'googleads', AW, () => getLeadBreakdown(slug, r)],

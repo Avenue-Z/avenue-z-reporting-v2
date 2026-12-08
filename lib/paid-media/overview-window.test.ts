@@ -6,6 +6,12 @@ describe('overviewWindow (#461 finding 1, #466 finding 2)', () => {
     expect(overviewWindow('last_30_days', ['last_30_days', 'last_30_days', 'last_30_days'])).toEqual({ dateRange: 'last_30_days', shared: null })
   })
 
+  test.each(['custom:2026-11-01', 'custom:'])('flags off, a malformed range %s comes back unparsed, as on dev (#643 review)', (r) => {
+    // dev rendered these; parsing them here threw "Cannot read properties of undefined (reading 'trim')".
+    expect(overviewWindow(r, [r, r, r])).toEqual({ dateRange: r, shared: null })
+    expect(overviewWindow(r, [null, null, r])).toEqual({ dateRange: r, shared: null })
+  })
+
   test("Thomas's lag case: Meta 4 days behind on Last 7 days cuts every channel to Meta's days", () => {
     // Page Nov 10..16; Paid Search on schedule; Meta through Nov 12; LinkedIn live on the page range.
     expect(overviewWindow('custom:2026-11-10,2026-11-16', ['custom:2026-11-10,2026-11-16', 'custom:2026-11-10,2026-11-12', 'custom:2026-11-10,2026-11-16']))

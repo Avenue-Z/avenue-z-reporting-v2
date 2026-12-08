@@ -12,7 +12,7 @@ import { money } from '@/lib/paid-media/format'
 import { num } from '@/lib/supermetrics/format'
 import { PaidMediaTrendChart } from './trend'
 import { DataDelayedNotice } from '../data-delayed-notice'
-import { googleAdsWindow } from '@/lib/bq/googleads-window'
+import { googleAdsWindow, type AdsNotice } from '@/lib/bq/googleads-window'
 import { metaWindow } from '@/lib/bq/meta-window'
 import { bqEnabled } from '@/lib/bq/backend'
 import { AW_OVERVIEW_TABLES } from '@/lib/bq/googleads'
@@ -56,6 +56,12 @@ export async function PaidMediaOverviewReport({
     metaWindow(clientSlug, dateRange, META_OVERVIEW_TABLES),
   ])
   const shared = overviewWindow(dateRange, [ads.dateRange, meta.dateRange, dateRange])
+  // A channel's own notice names its own newest day. Once the shared window stops earlier, that sentence is not
+  // true of what is shown here (#643 review).
+  const onOverview = (n: AdsNotice | null) => {
+    if (n?.kind !== 'clipped' || !n.through || !shared.shared || n.through <= shared.shared.end) return n
+    return n.from ? { ...n, through: null, late: false } : null
+  }
   const psRange = ads.dateRange && shared.dateRange
   const metaRange = meta.dateRange && shared.dateRange
   const liRange = shared.dateRange
@@ -72,13 +78,13 @@ export async function PaidMediaOverviewReport({
     <div className="space-y-8">
       {ps?.configured && (
         <>
-          <DataDelayedNotice notice={ads.notice} channel="Paid Search" />
+          <DataDelayedNotice notice={onOverview(ads.notice)} channel="Paid Search" />
           <DataDelayedNotice notice={psFailedOnBq ? { kind: 'unavailable' } : null} />
         </>
       )}
       {mc?.configured && (
         <>
-          <DataDelayedNotice notice={meta.notice} channel="Meta" source="Meta" />
+          <DataDelayedNotice notice={onOverview(meta.notice)} channel="Meta" source="Meta" />
           <DataDelayedNotice notice={metaFailedOnBq ? { kind: 'unavailable' } : null} source="Meta" />
         </>
       )}

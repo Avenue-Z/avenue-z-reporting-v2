@@ -109,6 +109,60 @@ describe('PaidMediaOverviewReport blends one window (#461 finding 1, #466 findin
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2)
   })
 
+  test("Thomas's probe (#643 review): Paid Search through Nov 16, Meta through Nov 13, so no note names Nov 16", async () => {
+    // 2026-11-17 12:00 UTC, This Month. Every channel is fetched over Nov 1..13, so a Paid Search sentence
+    // "showing data through Nov 16" is not true of this page.
+    const page = 'custom:2026-11-01,2026-11-16'
+    vi.mocked(googleAdsWindow).mockResolvedValue({
+      dateRange: page,
+      notice: { kind: 'clipped', from: null, through: '2026-11-16', empty: false, late: false },
+    })
+    vi.mocked(metaWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-01,2026-11-13',
+      notice: { kind: 'clipped', from: null, through: '2026-11-13', empty: false, late: true },
+    })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: page }))
+    expect(screen.queryByText(/Nov 16, 2026/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Every channel is shown for Nov 1, 2026 to Nov 13, 2026/)).toBeInTheDocument()
+    expect(screen.getByText(/Meta data delayed — showing through Nov 13, 2026/)).toBeInTheDocument()
+  })
+
+  test('a cut channel keeps its history sentence but drops the newest day the shared window does not reach', async () => {
+    const page = 'custom:2026-01-01,2026-11-16'
+    vi.mocked(googleAdsWindow).mockResolvedValue({
+      dateRange: 'custom:2026-02-27,2026-11-16',
+      notice: { kind: 'clipped', from: '2026-02-27', through: '2026-11-16', empty: false, late: false },
+    })
+    vi.mocked(metaWindow).mockResolvedValue({
+      dateRange: 'custom:2026-01-01,2026-11-13',
+      notice: { kind: 'clipped', from: null, through: '2026-11-13', empty: false, late: true },
+    })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: page }))
+    expect(screen.queryByText(/Nov 16, 2026/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^Paid Search history starts Feb 27, 2026, so this range is shown from then\.$/)).toBeInTheDocument()
+  })
+
+  test("a channel's newest day inside the shared window keeps its note", async () => {
+    const page = 'custom:2026-11-01,2026-11-16'
+    vi.mocked(googleAdsWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-01,2026-11-15',
+      notice: { kind: 'clipped', from: null, through: '2026-11-15', empty: false, late: false },
+    })
+    vi.mocked(metaWindow).mockResolvedValue({ dateRange: page, notice: null })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: page }))
+    expect(screen.getByText(/Paid Search: showing data through Nov 15, 2026, the latest day available/)).toBeInTheDocument()
+  })
+
+  test.each(['custom:2026-11-01', 'custom:'])('every source off BigQuery, a malformed range %s still renders, as on dev (#643 review)', async (r) => {
+    vi.mocked(googleAdsWindow).mockResolvedValue({ dateRange: r, notice: null })
+    vi.mocked(metaWindow).mockResolvedValue({ dateRange: r, notice: null })
+    vi.mocked(getPaidSearchKpis).mockResolvedValue([])
+    vi.mocked(getMetaKpis).mockResolvedValue([])
+    vi.mocked(getLinkedInKpis).mockResolvedValue([])
+    render(await PaidMediaOverviewReport({ clientSlug: 'acme', dateRange: r }))
+    expect(getLinkedInKpis).toHaveBeenCalledWith('acme', r, 'previous_period')
+  })
+
   test('channels with no day in common show nothing, and say why', async () => {
     const page = 'custom:2026-01-01,2026-03-31'
     vi.mocked(googleAdsWindow).mockResolvedValue({
