@@ -2,9 +2,9 @@
 
 **Scope.** PR [#683](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/683): *AI crawler chart reads Profound, follows the date picker* (`feat/profound-crawler-chart` → `dev`).
 
-**Diff range reviewed.** `dc245267..21e11f7a` (5 commits). No unrelated code.
+**Diff range reviewed.** `dc245267..fea14af3` (6 commits). No unrelated code.
 - The feature: `53ea5128`, plus `3f02bcc0` (last-day fix).
-- Review fixes: `23acb8d3` (round 1), `0278f0e0` (round 2), and `21e11f7a` (the automated security review's byte bound on the cache).
+- Review fixes: `23acb8d3` (round 1), `0278f0e0` (round 2), and `21e11f7a` plus `fea14af3` (the automated security review's byte bound on the cache).
 
 The diff covers:
 - the new `lib/profound/crawler-visits.ts` and its test
@@ -35,7 +35,7 @@ The Content Impact chart **"AI crawler visits vs. human visits, by page"** plots
 - Pages: one request for the busiest 50,000 paths (`:128`). After that:
   - Non-pages are dropped: robots.txt, sitemaps, feeds, WordPress internals (including `wp-*.php` and `xmlrpc.php`), and static files (`:47`).
   - Paths are keyed by `urlJoinKey`, so `/page` and `/page/` count as one.
-  - Paths over 512 characters are dropped as junk.
+  - Paths over 512 bytes are dropped as junk.
   - The busiest pages are kept, up to 15,000 pages and 1.2 MB (`:26`, `:29`), which keeps the cached result under Next's 2 MB limit.
 - Cache: per (client, start, end), version `v3`. `healthCritical: false`, and a failure is cached for 60 s (`:141`).
 
@@ -61,9 +61,9 @@ Example, avenuez.com, Nov 8 – Dec 7:
 
 ## §2 Verification method
 
-- **Static:** every location above and below was read at the cited line on `21e11f7a`.
+- **Static:** every location above and below was read at the cited line on `fea14af3`.
 - **Unit:**
-  - `crawler-visits.test.ts` (40 tests): request shapes, clamping, the not-tracked-yet state, the path cap, a cache-size bound with worst-case-length paths, `.php` pages, and 403/401/503/missing data.
+  - `crawler-visits.test.ts` (41 tests): request shapes, clamping, the not-tracked-yet state, the path cap, a cache-size bound with worst-case-length paths, `.php` pages, and 403/401/503/missing data.
   - `bot-vs-human-scatter-draw.test.ts` (6): the point cap, the GA4 filter matching `isAiSource`, and the page wiring.
   - `bot-vs-human-scatter.test.tsx` (6): every message.
   - Full suite: 636 files, 8,567 tests passing. `tsc` is clean and `check:rsc` passes. ESLint on the touched files shows only the 6 pre-existing `prefer-const` errors in `content-impact.tsx`.
@@ -89,7 +89,7 @@ Sev: **●** correctness, **○** cleanup/convention. Status: CONFIRMED (proven 
 | 6 | ○ | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:147` | Thousands of SVG points on large ranges |
 | 7 | ○ | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:145` | `healthCritical` defaulted to true and there was no negative TTL |
 | 8 | ○ | CONFIRMED · fixed `23acb8d3` | `lib/peec/agent-analytics.ts` | Dead Peec per-path aggregation, and a `complete` flag nothing read |
-| 9 | ● | PLAUSIBLE · fixed `0278f0e0`, `21e11f7a` | `crawler-visits.ts:26` | A site with more than about 44k crawled paths exceeded the 2 MB cache limit, so it was never cached and was re-queried on every render |
+| 9 | ● | PLAUSIBLE · fixed `0278f0e0`, `21e11f7a`, `fea14af3` | `crawler-visits.ts:26` | A site with more than about 44k crawled paths exceeded the 2 MB cache limit, so it was never cached and was re-queried on every render |
 | 10 | ● | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.tsx` | A GA4 failure said "No human GA4 sessions" |
 | 11 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:48` | Dropping every `.php` path would erase a site whose pages are `.php` |
 | 12 | ○ | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.ts:31` | The page wiring (same days on both axes) wasn't tested |
@@ -130,9 +130,9 @@ Live, the same range now returns 1,698 pages, and the human median is 3.
 - log when trimmed
 
 An automated security review then pointed out that a count cap doesn't bound bytes: paths come from bot requests, so a scanner's long junk URLs could still push 15,000 keys over 2 MB. `21e11f7a` closes that gap:
-- paths over 512 characters are dropped
-- kept pages stop at a 1.2 MB budget
-- a test with 50,000 worst-case-length paths stays under 2 MB
+- paths over 512 bytes are dropped
+- kept pages stop at a 1.2 MB budget, counted in UTF-8 bytes so multi-byte characters can't exceed it (`fea14af3`)
+- tests with 50,000 worst-case-length paths, ASCII and 3-byte characters, stay under 2 MB
 
 On a site past 15,000 crawled pages, the least-crawled tail plots at 0 crawler visits. That's declined for now: no client is near it (avenue-z has about 4,000 pages in a year), and the log says when it happens.
 
