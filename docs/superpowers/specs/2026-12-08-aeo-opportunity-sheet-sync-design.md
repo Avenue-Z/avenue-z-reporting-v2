@@ -95,9 +95,13 @@ A fingerprint of everything the math depends on, compared with a pinned copy com
 (`lib/aeo-opportunity-model/sheet/structure.json`, plus its SHA-256). It is read from the whole grid of every tab
 (one `spreadsheets.get` with a field mask, no range bound), so nothing past a fixed row or column is missed:
 - The ordered list of tab titles, each tab's column count, and the named ranges (none today).
-- Formulas, **by column, not by cell**: for each tab and column, the set of distinct formulas after the cell's own row
-  number is replaced with a placeholder. Dragging a formula further down (a prospect with more than 100 prompts needs
-  Model Data extended) changes nothing. A different formula in any one cell adds to the set and raises an alert.
+- Formulas, **by column, not by cell**: for each tab and column, the set of distinct formulas after each **relative
+  part of every A1 reference** (on any tab) is rewritten as an offset from its own cell, R1C1 style, and every `$`
+  part is kept as written. In Model Data E16, `'Peec Snapshot'!D16` becomes `'Peec Snapshot'!R[0]C[-1]`, and in
+  Monthly Model C6, `$B6` keeps column `$B` and its row becomes `R[0]` and `Inputs!$B$16` stays `Inputs!$B$16`. Number literals and quoted
+  text are never touched, so Model Data row 16 cannot rewrite `Inputs!$B$16`. Measured on 2026-12-08 formulas: Model
+  Data reads `'Peec Snapshot'!A5` in A5 and `'Peec Snapshot'!A6` in A6, which give the same entry. Dragging a formula further down (a prospect with more than 100 prompts needs Model Data
+  extended) changes nothing. A different formula in any one cell adds to the set and raises an alert.
 - Every typed value on `Inputs`, except the cells read live (section 5) and the per-prospect cells (B4:B10 and
   B20:B21). This covers the source notes (E16:E19) and any value typed where a formula reads it, such as Base and High
   rates in `Inputs!C16:D21`.
@@ -142,7 +146,10 @@ developer. **Slack gets places only, never formula or cell text**, so nothing ty
 
 **Read failures are split.** A 400 from Google (a tab or range that no longer exists, such as a renamed `Inputs`) is a
 sheet problem and is posted at once, like a missing value. Auth failures, 403, 404, 429 and 5xx after the retry,
-timeouts, network errors and malformed answers count toward the three-in-a-row rule.
+timeouts, network errors and malformed answers count toward the three-in-a-row rule. **Both reads must succeed for
+anything to be accepted.** If either fails, the check keeps the last accepted set and changes nothing else, so a value
+change is never taken in while the structure is unknown (a 400 on either read posts at once, any other failure counts
+one failed check).
 
 **Outcomes**
 
@@ -163,11 +170,14 @@ timeouts, network errors and malformed answers count toward the three-in-a-row r
   in that channel. Set on production only, so staging and dev never post a duplicate (they still show notices in the
   tool). If the variable is missing, the check logs once per run and carries on.
 - **Once per change.** The state stores the hash of the open problems last posted (`posted_problems_hash`) and the
-  model id last announced (`posted_model_id`). A message goes out only when the open problems or the accepted model
-  differ from what was posted. An unchanged problem is never posted twice.
+  whole config last announced (`posted_config`: rates, lifts and guidance). A message goes out only when the open
+  problems or the accepted config differ from what was posted, so a lift or guidance edit posts too. The info message
+  is built by comparing `config` with `posted_config`, so a post retried after a failure still shows old → new. While
+  `posted_config` is empty (the first accepted check), it is filled without posting. An unchanged problem is never
+  posted twice.
 - **A post counts only when Slack confirms it.** A new poster (not `postHealthChanges`, which reads `SLACK_CHANNEL_ID`
   and returns nothing, `lib/health/slack.ts:10-34`) takes the channel, has a 10 s timeout, and returns `ok` or
-  `failed`. `posted_problems_hash` and `posted_model_id` advance only on `ok`, so a failed post is retried on the next
+  `failed`. `posted_problems_hash` and `posted_config` advance only on `ok`, so a failed post is retried on the next
   check and is never lost. A post that fails every hour is logged every hour.
 - **Never in a message:** the service account key, tokens, or any prospect data. Model values, labels and cell
   addresses only (section 6).
@@ -193,7 +203,9 @@ Examples:
   `MODEL_RATES` and `DEFAULT_LIFTS` stay in code as the built-in config, used when nothing has been accepted yet or the
   database can't be read.
 - **Model id** = the SHA-256 of the four rates only, as a JSON array in a fixed order (growth, Ahrefs factor, visit
-  rate, conversion rate), each rounded to 6 decimals. The rates are the only values that change a result: lifts only
+  rate, conversion rate), each rounded to 6 decimals. **The rates are rounded to 6 decimals when accepted**, so the
+  stored rates, the id and the math all use the same numbers (today's rates have at most 3). The rates are the only
+  values that change a result: lifts only
   seed the form (a user's own lifts are already in the save fingerprint) and guidance is only hint text. So the
   built-in config and a sheet with today's rates have the **same id**, and a text-only edit never refuses a save or
   flags a saved version. Computed in code, never by Postgres, so jsonb key order cannot change it.
@@ -215,6 +227,11 @@ Examples:
   (`app/actions/aeo-opportunity-model.ts:82-83`) is unchanged. Reopening any version shows its own stored numbers.
   "Prepare another version" uses the current config and shows "The model has changed since this version was saved"
   when the stored id (or the built-in id, if absent) differs from the current one.
+- **The browser and the server build the same `modelRates`.** The fingerprint hashes the whole presentation
+  (`presentationFingerprint`, `presentation.ts:184-187`), and the browser builds its own copy to hash before saving
+  (`preview.tsx:259`). So `makePresentation` takes `modelRates` as an argument, and the browser passes the same config
+  the page computed with. If the two differed, every save would fail the existing check
+  (`app/actions/aeo-opportunity-model.ts:87-88`).
 - **Notices in the tool:** while a structure or read problem is open, staff see one line above the results: "The
   model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the model checked on Dec 8."
 
@@ -224,7 +241,7 @@ One migration (the next free number when built: `0037` unless another PR takes i
 
 One table, `aeo_model_sheet_state`, with one row: `config` (jsonb: the accepted rates, lifts and guidance),
 `model_id`, `accepted_at`, `checked_at`, `ok_at`, `consecutive_failures`, `lease_until`, `structure_hash`, `problems`
-(jsonb), `posted_problems_hash`, `posted_model_id`. No history table: each saved version already stores the rates it
+(jsonb), `posted_problems_hash`, `posted_config` (jsonb). No history table: each saved version already stores the rates it
 used (section 9), so nothing needs to look an old config up. A revert to earlier rates is just a new accepted config
 whose id happens to match an old one, and `accepted_at` is the time of the revert.
 
@@ -264,8 +281,8 @@ whose id happens to match an old one, and `accepted_at` is the time of the rever
    `AEO_MODEL_SLACK_CHANNEL_ID` to production. Add both to `.env.example`.
 3. Invite the bot to the alert channel.
 4. Apply the migration on dev, staging, then production, each on my written go.
-5. The first check accepts today's values and confirms the structure matches the pin. The row starts with
-   `posted_model_id` set to the built-in id, and today's rates equal the built-in ones, so nothing posts. (The sheet's
+5. The first check accepts today's values and confirms the structure matches the pin. `posted_config` starts empty, so this first
+   accepted config is recorded without a post (section 8). (The sheet's
    guidance text differs from the #710 copy, so after this check the hints show the sheet's text.)
 
 ## 13. Tests (written before the code)
@@ -276,6 +293,14 @@ One test per row of the section 7 outcomes table and the section 11 edge-case ta
 - Structure: identical sheet matches the pin. A changed formula, an added tab, a renamed tab, a changed header, a
   typed value in `Inputs!C16`, a new named range and a wider tab each produce the right change list. Pasted evidence
   values and a Model Data formula dragged to row 300 do not. No Slack text contains formula or cell text.
+- Formula rule: Model Data row 16 reading `Inputs!$B$16` gives the same entry as row 5. A formula reading the row
+  above, dragged down 300 rows, gives one entry. `'Peec Snapshot'!A5` in A5 and `A6` in A6 give one entry.
+- Reads: values read succeeds with a valid change while the structure read times out, and the reverse. Both keep the
+  last accepted set and count one failure.
+- Info posts: a lift-only edit and a guidance-only edit each post. A post that fails, then succeeds an hour later,
+  shows the original old → new. The first accepted check posts nothing.
+- Save parity: the browser's and the server's presentations, both with `modelRates`, hash the same, on the built-in
+  config and on a changed one.
 - Outcomes: a structure problem freezes a valid value change. A 400 posts at once. Other failures post on the third.
 - Slack: a failed post leaves the posted markers unchanged and is sent on the next check. A timeout counts as failed.
 - Lease: two concurrent checks, one runs. The lease is released after a success and after a thrown error. A check
