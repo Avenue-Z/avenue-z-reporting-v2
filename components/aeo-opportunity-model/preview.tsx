@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { markOpportunityPresentedAction, saveOpportunityVersionAction } from '@/app/actions/aeo-opportunity-model'
@@ -11,11 +11,13 @@ import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { DEFAULT_LIFTS, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, showDollars,
-  type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type StatValue,
+  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, savedSource, showDollars,
+  type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
-import type { ReportSource } from '@/lib/aeo-opportunity-model/presentation'
+import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import { EvidenceStep, type EvidenceState } from './evidence-step'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
@@ -199,11 +201,20 @@ const newProspect: Prospect = { project: '', brand: '', domain: '', market: 'US'
 const numberInput = (value: number) => value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 17 })
 const usdInput = (value: number | null | undefined) => value == null ? '' : value.toFixed(2)
 
-export function OpportunityModelPreview({ example, previous }: {
-  example: ReportSource; previous?: { id: string; prospect: Prospect; inputs: Assumptions }
+type EvidenceSource = 'sample' | { pitchId: string }
+
+/** Before the step reports in, a reopened live version is a pitch with nothing loaded, so Save starts disabled. */
+const initialEvidence = (source: EvidenceSource | undefined): EvidenceState => source === undefined || source === 'sample'
+  ? { kind: 'sample' }
+  : { kind: 'pitch', pitch: { id: source.pitchId, name: '', brand: { name: '', domains: [] } }, loaded: null, stale: false, error: '' }
+
+export function OpportunityModelPreview({ previous }: {
+  previous?: { id: string; prospect: Prospect; inputs: Assumptions; source: EvidenceSource }
 }) {
   const router = useRouter()
   const [prospect, setProspect] = useState<Prospect>(previous?.prospect ?? newProspect)
+  const [evidence, setEvidence] = useState<EvidenceState>(() => initialEvidence(previous?.source))
+  const prefilledFor = useRef<string | null>(null)
   const [scenario, setScenario] = useState<Scenario>(previous?.inputs.scenario ?? 'Base')
   const initialLifts = previous?.inputs.lifts ?? DEFAULT_LIFTS
   const [lifts, setLifts] = useState({ Low: numberInput(initialLifts.Low), Base: numberInput(initialLifts.Base), High: numberInput(initialLifts.High) })
@@ -219,12 +230,17 @@ export function OpportunityModelPreview({ example, previous }: {
   const checkedLifts = liftsSchema.safeParse(values)
   const invalidOrder = Object.values(values).every((value) => value !== null) && !checkedLifts.success
   const inputs = checkedLifts.success ? { scenario, lifts: checkedLifts.data, lifetimeRevenue: ltv ?? null, costPerClick: cpc ?? null } : null
-  const report = buildReport(example, inputs)
+  const live = evidence.kind === 'pitch' && evidence.loaded && !evidence.stale ? evidence.loaded : null
+  const source = useMemo<ReportSource | null>(
+    () => evidence.kind === 'sample' ? SAMPLE_SOURCE : live ? liveReportSource(live.evidence) : null,
+    [evidence.kind, live],
+  )
+  const report = source ? buildReport(source, inputs) : null
   const moneyError = 'Enter a non-negative USD amount with up to two decimal places.'
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (saving) return
+    if (saving || !report) return
     const checkedProspect = prospectSchema.safeParse(prospect)
     if (!checkedProspect.success) {
       setSaveError('Enter a project name, brand name, and domain such as example.com.')
@@ -237,9 +253,14 @@ export function OpportunityModelPreview({ example, previous }: {
     setSaveError('')
     setSaving(true)
     try {
-      const reviewed = await presentationFingerprint(makePresentation(checkedProspect.data, inputs, report))
+      // The server rebuilds this same presentation from the signed evidence (saveOpportunityVersionAction), so a live
+      // save hashes savedSource(evidence) too. Prompt text stays on screen and is never sent.
+      const reviewed = await presentationFingerprint(makePresentation(checkedProspect.data, inputs, report, live ? savedSource(live.evidence) : undefined))
       if (request.current?.fingerprint !== reviewed) request.current = { fingerprint: reviewed, id: crypto.randomUUID() }
-      const result = await saveOpportunityVersionAction({ requestId: request.current.id, previousVersionId: previous?.id, prospect: checkedProspect.data, inputs, reviewed })
+      const result = await saveOpportunityVersionAction({
+        requestId: request.current.id, previousVersionId: previous?.id, prospect: checkedProspect.data, inputs, reviewed,
+        ...(live ? { evidence: live.evidence, token: live.token } : {}),
+      })
       if (result.ok) {
         router.push(`${OPPORTUNITY_PATH}/saved/${result.id}`)
         return
@@ -251,6 +272,15 @@ export function OpportunityModelPreview({ example, previous }: {
       setSaving(false)
     }
   }
+
+  // A newly opened pitch fills in its own brand and first usable domain, unless this is a version of an earlier save.
+  const onEvidence = useCallback((next: EvidenceState) => {
+    setEvidence(next)
+    if (previous || next.kind !== 'pitch' || !next.pitch.brand.name || prefilledFor.current === next.pitch.id) return
+    prefilledFor.current = next.pitch.id
+    const domain = next.pitch.brand.domains.map((value) => prospectSchema.shape.domain.safeParse(value)).find((parsed) => parsed.success)
+    setProspect((current) => ({ ...current, brand: next.pitch.brand.name, domain: domain?.data ?? '' }))
+  }, [previous])
 
   function reset() {
     setScenario('Base')
@@ -264,15 +294,19 @@ export function OpportunityModelPreview({ example, previous }: {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">AEO Opportunity Model Tool</h1>
-          <p className="mt-1.5 text-sm text-white/70">{report.label} · {report.market} · {report.months}-month model</p>
-          <p className="mt-2 text-sm font-semibold text-brand-cyan">Staff screenshare preview · Verified sample evidence</p>
+          {report && <p className="mt-1.5 text-sm text-white/70">{report.label} · {report.market} · {report.months}-month model</p>}
+          <p className="mt-2 text-sm font-semibold text-brand-cyan">Staff screenshare preview · {evidence.kind === 'pitch' ? 'Live evidence' : 'Verified sample evidence'}</p>
         </div>
         <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved`}>Saved versions</Link>
       </header>
 
+      <EvidenceStep lockedTo={previous?.source} onChange={onEvidence} />
+
       <form onSubmit={save} className={cn(box, 'space-y-4 p-5')} aria-labelledby="setup-heading">
         <h2 id="setup-heading" className="text-lg font-extrabold">Prospect setup</h2>
-        <p className="text-sm text-white/70">Enter the prospect details for the walkthrough. The estimates below use the sports nutrition sample.</p>
+        <p className="text-sm text-white/70">Enter the prospect details for the walkthrough. {evidence.kind === 'pitch'
+          ? 'The estimates below use the evidence loaded for this pitch.'
+          : 'The estimates below use the sports nutrition sample.'}</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(Object.keys(prospectFields) as (keyof typeof prospectFields)[]).map((field) => (
             <label key={field} className="space-y-1.5 text-sm font-semibold text-white/85">
@@ -284,14 +318,14 @@ export function OpportunityModelPreview({ example, previous }: {
           ))}
           <div className="space-y-1.5 text-sm text-white/85"><span className="block font-semibold">Market</span><p className="py-2">United States</p></div>
         </div>
-        <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save version'}</Button>
+        <Button type="submit" disabled={saving || !report}>{saving ? 'Saving…' : 'Save version'}</Button>
         {saveError && <p role="alert" className="text-sm text-red-300">{saveError}</p>}
       </form>
 
-      <Summary stats={report.summary} />
+      {report && <Summary stats={report.summary} />}
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,24%)]">
-        <Projection selected={report.results?.[scenario]} scenario={scenario} months={report.months}>
+        {report ? <Projection selected={report.results?.[scenario]} scenario={scenario} months={report.months}>
           <fieldset className="inline-flex flex-wrap gap-1 rounded-lg border border-white/10 bg-bg-subtle p-1">
             <legend className="sr-only">Displayed scenario</legend>
             {SCENARIOS.map((item) => (
@@ -301,7 +335,9 @@ export function OpportunityModelPreview({ example, previous }: {
               </label>
             ))}
           </fieldset>
-        </Projection>
+        </Projection> : (
+          <p role="status" className={cn(box, 'px-5 py-5 text-sm text-white/75')}>Load evidence to see results.</p>
+        )}
 
         <aside className={cn(box, 'space-y-4 p-5')} aria-labelledby="assumptions-heading">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -331,8 +367,8 @@ export function OpportunityModelPreview({ example, previous }: {
         </aside>
       </div>
 
-      <Comparison results={report.results} selected={scenario} />
-      <Evidence evidence={report.evidence} />
+      {report && <Comparison results={report.results} selected={scenario} />}
+      {report && <Evidence evidence={report.evidence} />}
     </div>
   )
 }
