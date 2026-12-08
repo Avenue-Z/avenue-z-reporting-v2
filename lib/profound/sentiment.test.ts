@@ -1,108 +1,243 @@
-import { describe, it, expect } from 'vitest'
-import {
-  metricIndex,
-  positiveShare,
-  normalizeThemes,
-  selectedProfoundModels,
-  sumModelRows,
-  collapseModelThemeRows,
-  buildThemeSources,
-  newThemeSourceState,
-  accumulateThemeSources,
-  finalizeThemeSources,
-} from './sentiment-normalize'
-import { shouldStopAnswerPaging, sentimentCacheTags } from './sentiment'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-// Profound echoes the resolved metric order in info.query.metrics; rows align
-// to it. These fixtures use the real observed order (alphabetical).
-const INFO = { query: { metrics: ['negative', 'occurrences', 'positive'] } }
-// row metric order therefore = [negative, occurrences, positive]
-const row = (title: string, negative: number, positive: number) => ({
-  metrics: [negative, negative + positive, positive],
-  dimensions: [title],
-})
-const modelRow = (model: string, negative: number, positive: number) => ({
-  metrics: [negative, negative + positive, positive],
-  dimensions: [model],
-})
-const mtRow = (model: string, theme: string, negative: number, positive: number) => ({
-  metrics: [negative, negative + positive, positive],
-  dimensions: [model, theme],
-})
+// The Sentiment Insights card reads Profound's v2 sentiment report. The v1 report answers 422
+// sentiment_v1_date_range_unsupported for any window ending on or after 2026-07-09 (reproduced live 2026-12-08 for
+// last 30 days and for 2026-01-01..2026-12-06), which emptied the card for every Profound client.
+const cachedAs = vi.hoisted(() => new Map<string, { version?: string }>())
+vi.mock('@/lib/cache', () => ({
+  cached: (_v: string, fn: string, impl: unknown, opts: { version?: string }) => { cachedAs.set(fn, opts); return impl },
+}))
+const getClientBySlug = vi.fn()
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBySlug(s) }))
+const profoundPost = vi.fn()
+vi.mock('./client', async (orig) => ({ ...(await orig<object>()), profoundPost: (...a: unknown[]) => profoundPost(...a) }))
 
-describe('metricIndex', () => {
-  it('resolves each metric by name regardless of position', () => {
-    expect(metricIndex(INFO, 'negative')).toBe(0)
-    expect(metricIndex(INFO, 'occurrences')).toBe(1)
-    expect(metricIndex(INFO, 'positive')).toBe(2)
+import { positiveShare, selectedProfoundModels, claimRowsToThemes, sourceUrl, sentimentCoverage, PROFOUND_SENTIMENT_FROM } from './sentiment-normalize'
+import { getProfoundSentiment, sentimentCacheTags, CLAIM_MAX_PAGES } from './sentiment'
+
+type Body = Record<string, unknown>
+const bodyOf = (call: unknown[]) => call[1] as Body
+const isClaims = (b: Body) => JSON.stringify(b.group_by) === '["claim"]'
+
+// Shaped like the live /v2/reports/sentiment answers for Avenue Z, 2026-11-07..2026-12-06.
+const OVERALL = { info: { next_cursor: null }, data: [{ positive_sentiment: 74.04433638852755, negative_sentiment: 25.955663611472453 }] }
+const claim = (name: string, positive: number, occurrence: number, cited: (string | null)[] | null = []) => ({
+  claim: { id: `id-${name}`, name },
+  positive_sentiment: positive,
+  negative_sentiment: 100 - positive,
+  occurrence,
+  cited_websites: cited,
+})
+const CLAIMS = [
+  claim('Leading AI Search Optimization', 100, 25.458, ['avenuez.com/ai-lab/', 'avenuez.com/blog/best-pr-firms-for-ai-companies/']),
+  claim('Strong Industry Reputation', 100, 19.127),
+  claim('Inconsistent Employee Experience', 0, 4.61, ['glassdoor.com/Reviews/Avenue-Z-Reviews-E9777739.htm']),
+  claim('Prohibitively Expensive Services', 0, 2.14, null),
+]
+
+function answer(pages: Record<string, unknown>[][] = [CLAIMS]) {
+  profoundPost.mockImplementation(async (_path: string, body: Body) => {
+    if (!isClaims(body)) return OVERALL
+    const i = body.cursor ? Number(body.cursor) : 0
+    return { info: { next_cursor: i + 1 < pages.length ? String(i + 1) : null }, data: pages[i] }
   })
-  it('returns -1 for an absent metric', () => {
-    expect(metricIndex(INFO, 'sentiment')).toBe(-1)
-    expect(metricIndex({}, 'positive')).toBe(-1)
+}
+
+beforeEach(() => {
+  profoundPost.mockReset()
+  getClientBySlug.mockReset().mockResolvedValue({ slug: 'avenue-z', profoundCategoryId: 'cat1', peecYourBrand: 'Avenue Z' })
+})
+
+describe('getProfoundSentiment', () => {
+  it('asks the v2 sentiment report, never the v1 report or the answers dump', async () => {
+    answer()
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    const paths = profoundPost.mock.calls.map((c) => c[0])
+    expect(paths.length).toBeGreaterThan(0)
+    expect(paths.every((p) => p === '/v2/reports/sentiment')).toBe(true)
+  })
+
+  it('sends the client category, brand and window, the shares for the pill and the claims with their cited sites', async () => {
+    answer()
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    const bodies = profoundPost.mock.calls.map(bodyOf)
+    const overall = bodies.find((b) => !isClaims(b))!
+    const claims = bodies.find(isClaims)!
+    const base = { category_id: 'cat1', asset: 'Avenue Z', start_date: '2026-11-07', end_date: '2026-12-06' }
+    expect(overall).toEqual({ ...base, group_by: [], metrics: ['positive_sentiment', 'negative_sentiment'] })
+    expect(claims).toMatchObject({
+      ...base,
+      metrics: ['positive_sentiment', 'negative_sentiment', 'occurrence'],
+      include_cited_websites: true,
+      limit: 50,
+      sort: { field: 'occurrence', dir: 'desc' },
+    })
+    expect(claims).not.toHaveProperty('filter')
+  })
+
+  it('maps the v2 answer into the card: pill share, polar claims with their share of answers, linkable sources', async () => {
+    answer()
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(out.positivePct).toBeCloseTo(74.04, 2)
+    expect(out.positivePctDelta).toBeNull()
+    expect(out.positiveThemes.map((t) => t.title)).toEqual(['Leading AI Search Optimization', 'Strong Industry Reputation'])
+    expect(out.positiveThemes[0]).toEqual({
+      title: 'Leading AI Search Optimization',
+      share: 25.458,
+      urls: ['https://avenuez.com/ai-lab/', 'https://avenuez.com/blog/best-pr-firms-for-ai-companies/'],
+    })
+    expect(out.negativeThemes).toEqual([
+      { title: 'Inconsistent Employee Experience', share: 4.61, urls: ['https://glassdoor.com/Reviews/Avenue-Z-Reviews-E9777739.htm'] },
+      { title: 'Prohibitively Expensive Services', share: 2.14, urls: [] },
+    ])
+  })
+
+  it('scopes both calls to the picked models by Profound display name (the filter Profound echoes and applies)', async () => {
+    answer()
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, ['ChatGPT', 'Gemini'])
+    const filter = { field: 'model', op: 'in', value: ['ChatGPT', 'Google Gemini'] }
+    for (const b of profoundPost.mock.calls.map(bodyOf)) expect(b.filter).toEqual(filter)
+  })
+
+  it('Claude and Copilot are asked for by the names the v2 filter accepts (live: "Claude", "Microsoft Copilot")', async () => {
+    answer()
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, ['Claude', 'Copilot'])
+    expect(profoundPost).toHaveBeenCalledTimes(2)
+    for (const b of profoundPost.mock.calls.map(bodyOf)) expect(b.filter).toEqual({ field: 'model', op: 'in', value: ['Claude', 'Microsoft Copilot'] })
+  })
+
+  it('a window wholly before Profound\'s v2 sentiment starts: no call, and the result says so', async () => {
+    answer()
+    const out = await getProfoundSentiment('avenue-z', '2025-01-01,2025-12-31', null, null)
+    expect(profoundPost).not.toHaveBeenCalled()
+    expect(out).toEqual({ positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [], coverage: 'none' })
+  })
+
+  it('a window that starts before v2 sentiment keeps its data and is marked partial', async () => {
+    answer()
+    const out = await getProfoundSentiment('avenue-z', '2026-01-01,2026-12-06', null, null)
+    expect(out.coverage).toBe('partial')
+    expect(out.positivePct).toBeCloseTo(74.04, 2)
+  })
+
+  it('a window from the start date on is fully covered', async () => {
+    answer()
+    expect((await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)).coverage).toBe('all')
+  })
+
+  it('a window with no classified answers (data: []) has no pill share, not 0%', async () => {
+    profoundPost.mockResolvedValue({ info: { next_cursor: null }, data: [] })
+    const out = await getProfoundSentiment('avenue-z', '2026-07-01,2026-07-08', null, null)
+    expect(out.positivePct).toBeNull()
+    expect(out.positiveThemes).toEqual([])
+  })
+
+  it('follows the cursor until Profound says there is no next page', async () => {
+    answer([[CLAIMS[0]], [CLAIMS[2]], [CLAIMS[1]]])
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    const cursors = profoundPost.mock.calls.map(bodyOf).filter(isClaims).map((b) => b.cursor)
+    expect(cursors).toEqual([undefined, '1', '2'])
+    expect(out.positiveThemes).toHaveLength(2)
+    expect(out.negativeThemes).toHaveLength(1)
+  })
+
+  it('stops paging once both lists hold 8: rows come most frequent first, so a later page cannot change the card', async () => {
+    const full = [
+      ...Array.from({ length: 8 }, (_, i) => claim(`P${i}`, 100, 20 - i)),
+      ...Array.from({ length: 8 }, (_, i) => claim(`N${i}`, 0, 10 - i)),
+    ]
+    answer([full, [claim('Later', 100, 1)]])
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(1)
+    expect(out.positiveThemes).toHaveLength(8)
+    expect(out.negativeThemes).toHaveLength(8)
+  })
+
+  it('keeps paging while one list is short', async () => {
+    const posOnly = Array.from({ length: 9 }, (_, i) => claim(`P${i}`, 100, 20 - i))
+    answer([posOnly, [claim('N', 0, 1)]])
+    const out = await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(2)
+    expect(out.negativeThemes.map((t) => t.title)).toEqual(['N'])
+  })
+
+  it('stops paging at the cap of 10 pages and says so, so a cursor that never ends cannot loop', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    profoundPost.mockImplementation(async (_p: string, body: Body) =>
+      isClaims(body) ? { info: { next_cursor: 'again' }, data: [CLAIMS[0]] } : OVERALL)
+    await getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)
+    expect(CLAIM_MAX_PAGES).toBe(10)
+    expect(profoundPost.mock.calls.map(bodyOf).filter(isClaims)).toHaveLength(10)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('slug=avenue-z'))
+    warn.mockRestore()
+  })
+
+  it('rejects when Profound fails, so the section logs it', async () => {
+    profoundPost.mockRejectedValue(new Error('Profound API error 422: /v2/reports/sentiment'))
+    await expect(getProfoundSentiment('avenue-z', '2026-11-07,2026-12-06', null, null)).rejects.toThrow(/422/)
+  })
+})
+
+describe('claimRowsToThemes', () => {
+  it('splits by dominant polarity, drops exact ties and nameless rows, sorts by share and caps each side', () => {
+    const rows = [
+      claim('Tie', 50, 30),
+      { ...claim('', 100, 99) },
+      { claim: null, positive_sentiment: 100, negative_sentiment: 0, occurrence: 98 },
+      ...Array.from({ length: 10 }, (_, i) => claim(`P${i}`, 100, i + 1)),
+      claim('N1', 0, 1),
+      claim('N2', 20, 3),
+    ]
+    const { positiveThemes, negativeThemes } = claimRowsToThemes(rows, 8)
+    expect(positiveThemes.map((t) => t.title)).toEqual(['P9', 'P8', 'P7', 'P6', 'P5', 'P4', 'P3', 'P2'])
+    expect(negativeThemes.map((t) => t.title)).toEqual(['N2', 'N1'])
+  })
+
+  it('treats a missing or non-finite metric as 0 rather than NaN', () => {
+    const { positiveThemes } = claimRowsToThemes([
+      { claim: { name: 'X' }, positive_sentiment: 100, negative_sentiment: null, occurrence: Number.NaN },
+    ], 8)
+    expect(positiveThemes).toEqual([{ title: 'X', share: 0, urls: [] }])
+  })
+})
+
+describe('claimRowsToThemes sources', () => {
+  it('drops blank and repeated sites, and keeps at most 5 in Profound\'s order', () => {
+    const cited = ['a.example/1', '', null, 'a.example/1', 'b.example/2', 'c.example/3', 'd.example/4', 'e.example/5', 'f.example/6']
+    const { positiveThemes } = claimRowsToThemes([claim('X', 100, 1, cited)], 8)
+    expect(positiveThemes[0].urls).toEqual([
+      'https://a.example/1', 'https://b.example/2', 'https://c.example/3', 'https://d.example/4', 'https://e.example/5',
+    ])
+  })
+})
+
+describe('sentimentCoverage', () => {
+  it('is pinned to the first day v2 has sentiment (live, Avenue Z: 2026-07-13 empty, 2026-07-14 has data)', () => {
+    expect(PROFOUND_SENTIMENT_FROM).toBe('2026-07-14')
+  })
+  it('none when the window ends before it, partial when it starts before it, all otherwise', () => {
+    expect(sentimentCoverage('2026-07-01', '2026-07-13')).toBe('none')
+    expect(sentimentCoverage('2026-07-01', '2026-07-14')).toBe('partial')
+    expect(sentimentCoverage('2026-07-13', '2026-08-01')).toBe('partial')
+    expect(sentimentCoverage('2026-07-14', '2026-08-01')).toBe('all')
+  })
+})
+
+describe('sourceUrl', () => {
+  it('adds https:// to the scheme-less sites Profound returns, and keeps a full URL as it is', () => {
+    expect(sourceUrl('avenuez.com/ai-lab/')).toBe('https://avenuez.com/ai-lab/')
+    expect(sourceUrl('http://a.example/x')).toBe('http://a.example/x')
+    expect(sourceUrl('https://a.example/x')).toBe('https://a.example/x')
   })
 })
 
 describe('positiveShare', () => {
   it('computes the positive share of classified sentiment', () => {
-    // real Avenue Z aggregate: positive 5157, negative 2937 -> 63.7%
-    expect(positiveShare(5157, 2937)).toBeCloseTo(63.7, 1)
+    expect(positiveShare(74.04, 25.96)).toBeCloseTo(74.04, 2)
     expect(positiveShare(10, 0)).toBe(100)
-    expect(positiveShare(0, 10)).toBe(0)
   })
   it('returns null (not 0) when nothing is classified', () => {
     expect(positiveShare(0, 0)).toBeNull()
-  })
-})
-
-describe('normalizeThemes', () => {
-  it('folds case-variant duplicate labels and sums their counts', () => {
-    const resp = {
-      info: INFO,
-      data: [
-        row('Premium Pricing', 64, 0),
-        row('PREMIUM PRICING', 17, 0), // same theme, different casing
-        row('Thought Leadership', 0, 24),
-      ],
-    }
-    const { positiveThemes, negativeThemes } = normalizeThemes(resp)
-    // the two "premium pricing" rows fold into one negative theme, count 64+17=81,
-    // displayed with the casing of the higher-occurrence variant ("Premium Pricing")
-    expect(negativeThemes).toEqual([{ title: 'Premium Pricing', count: 81, urls: [] }])
-    expect(positiveThemes).toEqual([{ title: 'Thought Leadership', count: 24, urls: [] }])
-  })
-
-  it('classifies by dominant polarity and drops exact ties as ambiguous', () => {
-    const resp = {
-      info: INFO,
-      data: [
-        row('Mostly Positive', 2, 9),
-        row('Mostly Negative', 9, 2),
-        row('Ambiguous', 5, 5), // tie -> dropped
-      ],
-    }
-    const { positiveThemes, negativeThemes } = normalizeThemes(resp)
-    expect(positiveThemes).toEqual([{ title: 'Mostly Positive', count: 9, urls: [] }])
-    expect(negativeThemes).toEqual([{ title: 'Mostly Negative', count: 9, urls: [] }])
-  })
-
-  it('sorts each polarity by count desc and caps to topN', () => {
-    const resp = {
-      info: INFO,
-      data: [
-        row('Pos A', 0, 5),
-        row('Pos B', 0, 30),
-        row('Pos C', 0, 12),
-      ],
-    }
-    const { positiveThemes } = normalizeThemes(resp, 2)
-    expect(positiveThemes.map((t) => t.title)).toEqual(['Pos B', 'Pos C'])
-  })
-
-  it('ignores blank theme labels', () => {
-    const resp = { info: INFO, data: [row('', 5, 0), row('Real', 0, 5)] }
-    const { positiveThemes, negativeThemes } = normalizeThemes(resp)
-    expect(negativeThemes).toEqual([])
-    expect(positiveThemes).toEqual([{ title: 'Real', count: 5, urls: [] }])
   })
 })
 
@@ -113,81 +248,18 @@ describe('selectedProfoundModels', () => {
   })
   it('maps AEO models to Profound model names', () => {
     expect(selectedProfoundModels(['ChatGPT'])).toEqual(new Set(['ChatGPT']))
-    expect(selectedProfoundModels(['Gemini', 'Google'])).toEqual(
-      new Set(['Google Gemini', 'Google AI Overviews']),
-    )
+    expect(selectedProfoundModels(['Gemini', 'Google'])).toEqual(new Set(['Google Gemini', 'Google AI Overviews']))
   })
-  it('yields an EMPTY set (not all) when only untracked models are selected', () => {
-    // Profound has no Claude/Copilot sentiment for this account; selecting them
-    // must NOT silently widen back to all models.
-    expect(selectedProfoundModels(['Claude', 'Copilot'])).toEqual(new Set())
+  it('maps Claude and Copilot to the names the v2 model filter accepts', () => {
+    expect(selectedProfoundModels(['Claude', 'Copilot'])).toEqual(new Set(['Claude', 'Microsoft Copilot']))
   })
 })
 
-describe('sumModelRows', () => {
-  const resp = {
-    info: INFO,
-    data: [modelRow('ChatGPT', 10, 30), modelRow('Perplexity', 5, 5), modelRow('Google Gemini', 2, 8)],
-  }
-  it('sums all models when selection is null', () => {
-    expect(sumModelRows(resp, null)).toEqual({ positive: 43, negative: 17 })
-  })
-  it('sums only the selected models', () => {
-    expect(sumModelRows(resp, new Set(['ChatGPT']))).toEqual({ positive: 30, negative: 10 })
-    expect(sumModelRows(resp, new Set(['ChatGPT', 'Google Gemini']))).toEqual({
-      positive: 38,
-      negative: 12,
-    })
-  })
-  it('returns zeroes for an empty selection (untracked-only models)', () => {
-    expect(sumModelRows(resp, new Set())).toEqual({ positive: 0, negative: 0 })
-  })
-})
-
-describe('collapseModelThemeRows + normalizeThemes (model reactivity)', () => {
-  const resp = {
-    info: INFO,
-    data: [
-      mtRow('ChatGPT', 'Thought Leadership', 0, 10),
-      mtRow('Perplexity', 'Thought Leadership', 0, 5),
-      mtRow('ChatGPT', 'Premium Pricing', 8, 0),
-    ],
-  }
-  it('all models: sums a theme across every model', () => {
-    const { positiveThemes, negativeThemes } = normalizeThemes(collapseModelThemeRows(resp, null))
-    expect(positiveThemes).toEqual([{ title: 'Thought Leadership', count: 15, urls: [] }])
-    expect(negativeThemes).toEqual([{ title: 'Premium Pricing', count: 8, urls: [] }])
-  })
-  it('single model: counts reflect only that model (the Tina flag)', () => {
-    const { positiveThemes, negativeThemes } = normalizeThemes(
-      collapseModelThemeRows(resp, new Set(['ChatGPT'])),
-    )
-    // ChatGPT-only Thought Leadership is 10, not 15
-    expect(positiveThemes).toEqual([{ title: 'Thought Leadership', count: 10, urls: [] }])
-    expect(negativeThemes).toEqual([{ title: 'Premium Pricing', count: 8, urls: [] }])
-  })
-
-  it('missing info.query.metrics (#138 P4): themes are not dropped as 0/0 ties', () => {
-    // Profound response with no query.metrics at all. Rows still carry real
-    // positive/negative values in the default fallback order
-    // (negative, occurrences, positive). Before the P4 fix, collapseModelThemeRows
-    // defaulted metricNames for building `data` but returned the original
-    // (still-empty) info, so readMetric/normalizeThemes could not resolve any
-    // metric by name and every theme summed to 0/0 and was dropped as a tie.
-    const noMetricsResp = {
-      info: {},
-      data: [
-        mtRow('ChatGPT', 'Thought Leadership', 0, 10),
-        mtRow('Perplexity', 'Thought Leadership', 0, 5),
-        mtRow('ChatGPT', 'Premium Pricing', 8, 0),
-      ],
-    }
-    const collapsed = collapseModelThemeRows(noMetricsResp, null)
-    // the fallback must be rebuilt into info.query.metrics, not left absent
-    expect(collapsed.info.query?.metrics).toEqual(['negative', 'occurrences', 'positive'])
-    const { positiveThemes, negativeThemes } = normalizeThemes(collapsed)
-    expect(positiveThemes).toEqual([{ title: 'Thought Leadership', count: 15, urls: [] }])
-    expect(negativeThemes).toEqual([{ title: 'Premium Pricing', count: 8, urls: [] }])
+describe('getProfoundSentiment cache version', () => {
+  // Pinned so a change is deliberate: bump it (and this line) whenever the request or the result's shape changes, or a
+  // deploy serves the previous shape from the cache for up to an hour.
+  it('is v5-profound-sentiment-v2-coverage', () => {
+    expect(cachedAs.get('getProfoundSentiment')?.version).toBe('v5-profound-sentiment-v2-coverage')
   })
 })
 
@@ -197,7 +269,6 @@ describe('sentimentCacheTags (#138 P7: client dimension in cache key)', () => {
     const tagsB = sentimentCacheTags(['other-client', 'last_30_days', null, null])
     expect(tagsA.client).toBe('acme')
     expect(tagsB.client).toBe('other-client')
-    expect(tagsA.client).not.toBe(tagsB.client)
   })
 
   it('falls back to "default" when clientSlug is null or undefined (legacy no-slug path)', () => {
@@ -210,148 +281,5 @@ describe('sentimentCacheTags (#138 P7: client dimension in cache key)', () => {
     expect(tags.dateRange).toBe('last_30_days')
     expect(tags.compareRange).toBe('none')
     expect(tags.models).toBeTruthy()
-  })
-})
-
-describe('shouldStopAnswerPaging (#138 P3)', () => {
-  it('does NOT stop on a short-but-nonempty page (Profound page cap below requested limit)', () => {
-    // Profound can cap page size below ANSWERS_PAGE; a short page still means
-    // more rows may follow, so paging must continue.
-    expect(shouldStopAnswerPaging(new Array(1))).toBe(false)
-    expect(shouldStopAnswerPaging(new Array(4999))).toBe(false)
-  })
-
-  it('stops only on a zero-row page', () => {
-    expect(shouldStopAnswerPaging([])).toBe(true)
-  })
-})
-
-describe('buildThemeSources + normalizeThemes (accordion sources)', () => {
-  const answers = {
-    data: [
-      { model: 'ChatGPT', themes: ['Thought Leadership', 'Premium Pricing'], citations: ['https://a.com', 'https://b.com'] },
-      { model: 'Perplexity', themes: ['Thought Leadership'], citations: ['https://c.com', 'https://a.com'] },
-      { model: 'ChatGPT', themes: ['Premium Pricing'], citations: ['https://d.com'] },
-    ],
-  }
-
-  it('attributes an answer\'s citations to each of its themes, ranked by frequency', () => {
-    const map = buildThemeSources(answers, null)
-    // Thought Leadership: a cited by answers 1 + 2 (count 2), b + c once each.
-    // Ranked most-cited first, ties by first-seen => a, b, c.
-    expect(map.get('thought leadership')).toEqual(['https://a.com', 'https://b.com', 'https://c.com'])
-    // Premium Pricing: a, b, d each cited once (tie) => first-seen order a, b, d.
-    expect(map.get('premium pricing')).toEqual(['https://a.com', 'https://b.com', 'https://d.com'])
-  })
-
-  it('filters sources by the selected model', () => {
-    const map = buildThemeSources(answers, new Set(['ChatGPT']))
-    // Perplexity answer excluded; Thought Leadership only from answer 1 => a,b
-    expect(map.get('thought leadership')).toEqual(['https://a.com', 'https://b.com'])
-  })
-
-  it('normalizes a raw answers-endpoint model id before the filter check (#138 P1)', () => {
-    // The /v1/prompts/answers payload can tag an answer with a raw model id
-    // (e.g. 'openai') instead of the Profound display name ('ChatGPT') that
-    // `selected` is built from. Without normalization this raw id never
-    // matches a display name, so every source is wrongly dropped under a
-    // model filter.
-    const rawAnswers = {
-      data: [
-        { model: 'openai', themes: ['T'], citations: ['https://raw-id-source.com'] },
-      ],
-    }
-    const map = buildThemeSources(rawAnswers, new Set(['ChatGPT']))
-    expect(map.get('t')).toEqual(['https://raw-id-source.com'])
-  })
-
-  it('still excludes an answer whose normalized model is not in the selection', () => {
-    const rawAnswers = {
-      data: [
-        { model: 'gemini', themes: ['T'], citations: ['https://excluded-source.com'] },
-      ],
-    }
-    const map = buildThemeSources(rawAnswers, new Set(['ChatGPT']))
-    expect(map.get('t')).toBeUndefined()
-  })
-
-  it('ranks by citation frequency, NOT first-seen order', () => {
-    // x is seen first (answer 1) but cited once; y is seen second but cited
-    // twice. Frequency must win: y before x.
-    const freqAnswers = {
-      data: [
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://x.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://y.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://y.com'] },
-      ],
-    }
-    expect(buildThemeSources(freqAnswers, null).get('t')).toEqual(['https://y.com', 'https://x.com'])
-  })
-
-  it('breaks frequency ties by first-seen order (deterministic)', () => {
-    // All cited once; order must be the order first encountered, every time.
-    const tie = {
-      data: [
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://p.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://q.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://r.com'] },
-      ],
-    }
-    expect(buildThemeSources(tie, null).get('t')).toEqual(['https://p.com', 'https://q.com', 'https://r.com'])
-  })
-
-  it('counts a URL at most once per answer (per-answer dedupe)', () => {
-    // x listed twice in ONE answer must count as 1, not 2. y is cited by two
-    // separate answers (count 2), so y must outrank x.
-    const dupeInAnswer = {
-      data: [
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://x.com', 'https://x.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://y.com'] },
-        { model: 'ChatGPT', themes: ['T'], citations: ['https://y.com'] },
-      ],
-    }
-    expect(buildThemeSources(dupeInAnswer, null).get('t')).toEqual(['https://y.com', 'https://x.com'])
-  })
-
-  it('dedupes case-variant theme labels within one answer (#138 P5)', () => {
-    // One answer tagged with the same theme in two casings must attribute its
-    // citation to that folded key ONCE, not once per casing variant.
-    const state = newThemeSourceState()
-    accumulateThemeSources(
-      state,
-      { data: [{ model: 'ChatGPT', themes: ['Pricing', 'pricing'], citations: ['x.com'] }] },
-      null,
-    )
-    expect(state.counts.get('pricing')?.get('x.com')).toBe(1)
-  })
-
-  it('caps URLs per theme after ranking', () => {
-    const many = { data: [{ model: 'ChatGPT', themes: ['T'], citations: ['u1', 'u2', 'u3', 'u4'] }] }
-    // all count 1 (one answer), tie -> first-seen, cap 2 => u1, u2
-    expect(buildThemeSources(many, null, 2).get('t')).toEqual(['u1', 'u2'])
-  })
-
-  it('ranks by frequency across page boundaries (paginated fetch)', () => {
-    // simulates the paginated fetch: two pages folded, then finalized.
-    const state = newThemeSourceState()
-    accumulateThemeSources(state, { data: [{ model: 'ChatGPT', themes: ['T'], citations: ['a', 'b'] }] }, null)
-    accumulateThemeSources(state, { data: [{ model: 'ChatGPT', themes: ['T'], citations: ['b', 'c', 'd'] }] }, null)
-    // counts across pages: b=2, a=1, c=1, d=1. Ranked (ties first-seen), cap 3 => b, a, c
-    expect(finalizeThemeSources(state, 3).get('t')).toEqual(['b', 'a', 'c'])
-  })
-
-  it('attaches sources onto the normalized themes by title', () => {
-    const sources = buildThemeSources(answers, null)
-    const { positiveThemes, negativeThemes } = normalizeThemes(
-      { info: INFO, data: [row('Thought Leadership', 0, 20), row('Premium Pricing', 12, 0)] },
-      8,
-      sources,
-    )
-    expect(positiveThemes[0]).toEqual({
-      title: 'Thought Leadership',
-      count: 20,
-      urls: ['https://a.com', 'https://b.com', 'https://c.com'],
-    })
-    expect(negativeThemes[0].urls).toEqual(['https://a.com', 'https://b.com', 'https://d.com'])
   })
 })
