@@ -119,6 +119,7 @@ export default defineConfig({
       'app/api/social-listening/**/*.test.{ts,tsx}',
       'lib/technical-audit/**/*.test.{ts,tsx}',
       'app/api/tech-audit/**/*.test.{ts,tsx}',
+      'app/api/aeo-opportunity-model/**/*.test.{ts,tsx}',
       'app/tools/**/*.test.{ts,tsx}',
       'app/snapshot/**/*.test.{ts,tsx}',
       'components/aeo-outbound/**/*.test.{ts,tsx}',

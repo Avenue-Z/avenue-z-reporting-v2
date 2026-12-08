@@ -17,6 +17,7 @@ import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility 
 import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
@@ -53,7 +54,7 @@ async function authorizeWrite() {
   if (!originAllowed(h.get('origin'), h.get('host'))) return { ok: false, error: 'Access denied.' } as const
   const access = await outboundAccess((await auth())?.user)
   if (!access.ok) return { ok: false, error: access.reason === 'unavailable' ? 'Could not verify access. Try again.' : 'Access denied.' } as const
-  return { ok: true, email: access.email } as const
+  return { ok: true, email: access.email, admin: access.admin } as const
 }
 
 export async function saveOpportunityVersionAction(request: unknown) {
@@ -235,5 +236,24 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     }
     failed('load evidence', error)
     return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
+  }
+}
+
+const SETTINGS_PATH = '/tools/new-business/settings'
+
+/** Admin only. Runs one sheet check now. The outcome is a fixed code: no detail or error text reaches the page. */
+export async function checkModelSheetNowAction() {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  if (!access.admin) return { ok: false, error: 'Access denied.' } as const
+  try {
+    const report = await checkModelSheet(new Date())
+    revalidatePath(SETTINGS_PATH)
+    if (report.outcome === 'skipped-lease') return { ok: false, error: 'A check is already running.' } as const
+    return { ok: true, outcome: report.outcome } as const
+  } catch {
+    // Fixed line only: a store error carries SQL and params.
+    console.error('[aeo-model-sheet] manual check failed')
+    return { ok: false, error: "Couldn't check the sheet. Try again." } as const
   }
 }

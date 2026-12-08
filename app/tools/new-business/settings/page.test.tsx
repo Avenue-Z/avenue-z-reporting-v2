@@ -24,3 +24,43 @@ test('a real refusal still shows no access on the Settings page', async () => {
   await page()
   expect(screen.getByText(/limited to the New Business team/)).toBeInTheDocument()
 })
+
+// Task 8: the Model sheet section (admins only) with the stored problem messages and never a detail.
+const sheet = vi.hoisted(() => ({ state: vi.fn() }))
+vi.mock('@/lib/aeo-opportunity-model/sheet/state-store', () => ({ readSheetState: sheet.state }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({ checkModelSheetNowAction: vi.fn() }))
+vi.mock('@/components/aeo-outbound/settings-form', () => ({ SettingsForm: () => <div>settings form</div> }))
+
+const admin = { ok: true, admin: true, admins: [], settings: {}, settingsUpdatedAt: null, settingsInvalid: false, settingsReadFailed: false }
+
+test('an admin sees the Model sheet section with stored problem messages and no detail', async () => {
+  m.access.mockResolvedValue(admin)
+  m.log.mockResolvedValue([])
+  sheet.state.mockResolvedValue({
+    checkedAt: new Date('2026-12-08T15:00:00Z'),
+    problems: [{ kind: 'value', key: 'k', message: 'Growth is out of range.', detail: 'DEV-ONLY-DETAIL' }],
+  })
+  await page()
+  expect(screen.getByRole('heading', { name: 'Model sheet' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Check the sheet now' })).toBeInTheDocument()
+  expect(screen.getByText('Growth is out of range.')).toBeInTheDocument()
+  expect(document.body.textContent).not.toContain('DEV-ONLY-DETAIL')
+})
+
+test('a non-admin sees no Model sheet section and no state read happens', async () => {
+  m.access.mockResolvedValue({ ...admin, admin: false })
+  await page()
+  expect(screen.queryByRole('button', { name: 'Check the sheet now' })).toBeNull()
+  expect(sheet.state).not.toHaveBeenCalled()
+})
+
+test('a state read that throws shows the fallback line and the button still shows', async () => {
+  m.access.mockResolvedValue(admin)
+  m.log.mockResolvedValue([])
+  sheet.state.mockRejectedValue(new Error('relation missing'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await page()
+  expect(screen.getByText("Couldn't read the sheet check status.")).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Check the sheet now' })).toBeInTheDocument()
+  spy.mockRestore()
+})
