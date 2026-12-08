@@ -2,13 +2,20 @@
 
 **Scope.** PR [#683](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/683): *AI crawler chart reads Profound, follows the date picker* (`feat/profound-crawler-chart` → `dev`).
 
-**Diff range reviewed.** `dc245267..3f02bcc0` (2 commits). No unrelated code. The diff covers:
+**Diff range reviewed.** `dc245267..0278f0e0` (4 commits). No unrelated code.
+- The feature: `53ea5128`, plus `3f02bcc0` (last-day fix).
+- Review fixes: `23acb8d3` (round 1) and `0278f0e0` (round 2).
+
+The diff covers:
 - the new `lib/profound/crawler-visits.ts` and its test
 - the §D wiring in `components/report-sections/peec-ai/content-impact.tsx`
+- `lib/peec/bot-vs-human-scatter.ts`: the GA4 human filter, the point cap and the page wiring, with a new test
 - the chart's messages in `bot-vs-human-scatter.tsx` and its test
-- the removal of `lib/peec/scatter-window.ts`
+- removal of `lib/peec/scatter-window.ts` and of the dead per-path code in `lib/peec/agent-analytics.ts`
 
-**This document changes no code.** It is the Stage-1 gate under `CLAUDE.md` § *Branch Flow & Promotion Pipeline*. Fixes in §5 are follow-ups.
+The branch went through two independent review rounds. Each finding was fixed on the branch or given a disposition below.
+
+**This document changes no code.** It is the Stage-1 gate under `CLAUDE.md` § *Branch Flow & Promotion Pipeline*. The fixes cited here are commits on the feature branch. §5 lists what remains.
 
 ---
 
@@ -17,76 +24,146 @@
 The Content Impact chart **"AI crawler visits vs. human visits, by page"** plots one dot per page.
 
 **Crawler visits (x-axis)**
-- Source: Profound `POST /v2/reports/bots`, grouped by `path`, metric `count` (unique bot visits).
-- Bot types counted: Profound's three AI types, `ai_assistant`, `ai_training` and `ai_agent` (`crawler-visits.ts:17`). The `index` type is left out: Googlebot, Bingbot and Meta's web indexer.
-- Site: the client's `clients.domain` (`crawler-visits.ts:42`), the same field the Profound client already uses.
-- Date range: the page's selected range. The end date is sent as `23:59:59`, so the last day is included (`:56`).
-- Rows are keyed by `urlJoinKey` (lowercase, no query string, no trailing slash), so `/page` and `/page/` count as one page.
-- Paging: up to 4 × 50,000 rows; past that the result is marked incomplete (`:21`).
-- Cached per (client, start, end).
+- Source: Profound `POST /v2/reports/bots`, grouped by `path`, metric `count`.
+- Bot types counted: Profound's three AI types, `ai_assistant`, `ai_training` and `ai_agent` (`crawler-visits.ts:20`). The `index` type (Googlebot, Bingbot, Meta's web indexer) is left out.
+- Site: the client's `clients.domain` (`:86`), the same field the Profound client already uses.
+- Date range: the page's selected range, clamped to the first day Profound has data for the site.
+  - The first day comes from a `date`-ordered query with limit 1 (`:97`).
+  - If the whole range is before that day, the chart says tracking starts on that date.
+  - If the range only starts before it, both axes start on that day, and the chart notes it.
+  - The end date is sent as `23:59:59` (`:107`) so the last day is included.
+- Pages: one request for the busiest 50,000 paths (`:110`). After that:
+  - Non-pages are dropped: robots.txt, sitemaps, feeds, WordPress internals (including `wp-*.php` and `xmlrpc.php`), and static files (`:42`).
+  - Paths are keyed by `urlJoinKey`, so `/page` and `/page/` count as one.
+  - The 15,000 busiest pages are kept (`:26`), which keeps the cached result under Next's 2 MB limit.
+- Cache: per (client, start, end), version `v3`. `healthCritical: false`, and a failure is cached for 60 s (`:123`).
 
 **Human visits (y-axis)**
-- Source: GA4 `pagePath × sessionSource` sessions over the same range, minus AI-referred sources (`isAiSource`).
-- Unchanged, except it now follows the selected range instead of being locked to the last 30 days.
+- Source: GA4 `pagePath` sessions, busiest first, up to 10,000 pages (`content-impact.tsx:149`).
+- AI-referred sessions are filtered out inside GA4 by `humanSessionsFilter()` (`bot-vs-human-scatter.ts:49`), the same domain list as `isAiSource`.
+- The GA4 range starts where the crawler data starts (`crawlerChartInputs`, `bot-vs-human-scatter.ts:31`), so both axes cover the same days.
 
-**Quadrants:** unchanged, a median split on each axis (`lib/peec/bot-vs-human-scatter.ts`).
+**Quadrants:** a median split on each axis over every page. At most the 1,000 busiest pages are drawn (`content-impact.tsx:147`).
 
 **Messages instead of a chart**
 - No domain, or Profound answers 403 (the site isn't in our Profound account): "AI crawler data isn't set up for this site yet."
-- Any other failure: "couldn't be loaded".
+- Range ends before Profound tracking began: "AI crawler tracking for this site starts on {date}, after the selected period."
+- Profound fails: crawler data "couldn't be loaded". GA4 fails: human visit data "couldn't be loaded".
 - Connected, but no AI crawler visits in the range: "No AI crawler visits in the selected period."
 
-**Answering a client:** "Where do the crawler numbers come from?" Profound's server-log integration on the site, counting AI assistant, AI training and AI agent bots, never search-engine indexers. Example: avenuez.com, Nov 8 – Dec 7 = 3,467 pages and 52,795 AI crawler visits.
+**Answering a client:** "Where do the crawler numbers come from?" Profound's server-log integration on the site. It counts AI assistant, AI training and AI agent bots, never search-engine indexers. Human visits are GA4 sessions for the same pages and days, excluding visits referred by AI tools.
+
+Example, avenuez.com, Nov 8 – Dec 7:
+- 2,630 crawled pages and 1,698 GA4 pages, 1,349 of them in both
+- 2,949 pages plotted (1,000 drawn)
+- median 2 crawler visits and 3 human sessions per page
 
 ## §2 Verification method
 
-- **Static:** every location below was read at the cited line on `3f02bcc0`.
-- **Unit:** `lib/profound/crawler-visits.test.ts` (10 tests) and `bot-vs-human-scatter.test.tsx` (3). Full suite: 635 files, 8,529 tests passing; `tsc` clean; `check:rsc` passes.
+- **Static:** every location above and below was read at the cited line on `0278f0e0`.
+- **Unit:**
+  - `crawler-visits.test.ts` (39 tests): request shapes, clamping, the not-tracked-yet state, the path cap, a cache-size bound, `.php` pages, and 403/401/503/missing data.
+  - `bot-vs-human-scatter-draw.test.ts` (6): the point cap, the GA4 filter matching `isAiSource`, and the page wiring.
+  - `bot-vs-human-scatter.test.tsx` (6): every message.
+  - Full suite: 636 files, 8,567 tests passing. `tsc` is clean and `check:rsc` passes. ESLint on the touched files shows only the 6 pre-existing `prefer-const` errors in `content-impact.tsx`.
 - **Live, read-only probes** against Profound and GA4 with the dev `.env.local`:
-  - Avenue Z: 3,467 pages / 52,795 visits for the last 30 days; 1,848 / 47,481 for Sep 15 – Oct 14.
+  - Avenue Z, last 30 days: the numbers in §1.
+  - Avenue Z, Jan 2026: not tracked yet (tracking starts Mar 12, 2026).
+  - Avenue Z, one year: clamped to Mar 12, 3,952 pages, 208 KB cached (about 52 bytes a path).
   - Renaissance: 403, so "not connected".
-  - A one-year range caches at 254 KB.
-  - The end date and the GA4 cap (findings 1 and 2) were measured directly.
+- **Independent review:** two rounds by a separate reviewer, each given the diff and not the author's conclusions. Round-2 findings were proven with throwaway probes, which were then deleted.
 - **Not verified:** the chart rendered in a browser. That's for staging.
 
 ## §3 Findings
 
-Sev: **●** correctness, **○** cleanup/convention. Status: CONFIRMED (proven in-tree or live) / PLAUSIBLE (code assumption confirmed, external trigger unverified).
+Sev: **●** correctness, **○** cleanup/convention. Status: CONFIRMED (proven in-tree or live) / PLAUSIBLE (code assumption confirmed, external trigger unverified), followed by the disposition.
 
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
-| 1 | ● | CONFIRMED (fixed in `3f02bcc0`) | `lib/profound/crawler-visits.ts:56` | A bare `end_date` is midnight UTC, so the range's last day was dropped |
-| 2 | ● | CONFIRMED (pre-existing, widened) | `content-impact.tsx:422` | The GA4 human axis is capped at 1,000 rows, which truncates even the default 30 days |
-| 3 | ○ | PLAUSIBLE | `crawler-visits.ts:17` | `ai_agent` / `ai_assistant` include user-triggered fetches and dev tools (Claude-Code), likely including our own team |
-| 4 | ○ | CONFIRMED | `content-impact.tsx:317`, `:957` | Peec agent analytics is still fetched every render, but its only remaining output is unused |
-| 5 | ○ | CONFIRMED | `clients.domain` (DB) | Only avenue-z and renaissance have `domain` set on dev; every other client shows "not set up" |
-| 6 | ○ | CONFIRMED | `crawler-visits.ts:66` | A 503 ("query too broad") isn't retried |
+| 1 | ● | CONFIRMED · fixed `3f02bcc0` | `crawler-visits.ts:107` | A bare `end_date` is midnight UTC, so the range's last day was dropped |
+| 2 | ● | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:269` | The GA4 human axis was capped at 1,000 `pagePath × source` rows, so most pages read 0 humans and the human median was 0 |
+| 3 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:42` | robots.txt, sitemaps, feeds and asset paths were plotted as pages |
+| 4 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:97` | Days before Profound tracking began read as "no visits" |
+| 5 | ● | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:656` | The click-through link used a different domain from the one the data was read for |
+| 6 | ○ | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:147` | Thousands of SVG points on large ranges |
+| 7 | ○ | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:127` | `healthCritical` defaulted to true and there was no negative TTL |
+| 8 | ○ | CONFIRMED · fixed `23acb8d3` | `lib/peec/agent-analytics.ts` | Dead Peec per-path aggregation, and a `complete` flag nothing read |
+| 9 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:26` | A site with more than about 44k crawled paths exceeded the 2 MB cache limit, so it was never cached and was re-queried on every render |
+| 10 | ● | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.tsx` | A GA4 failure said "No human GA4 sessions" |
+| 11 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:43` | Dropping every `.php` path would erase a site whose pages are `.php` |
+| 12 | ○ | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.ts:31` | The page wiring (same days on both axes) wasn't tested |
+| 13 | ○ | CONFIRMED · declined | `crawler-visits.ts:107` | Profound days are UTC, GA4 days follow the property timezone |
+| 14 | ○ | CONFIRMED · decide together | `crawler-visits.ts:20` | `ai_agent` / `ai_assistant` include user-triggered fetches and dev tools (Claude-Code), likely including our own team |
+| 15 | ○ | CONFIRMED · follow-up | `content-impact.tsx:341`, `:974` | Peec agent analytics is still fetched every render, but its only remaining output is unused |
+| 16 | ○ | CONFIRMED · follow-up | `clients.domain` (DB) | Only avenue-z and renaissance have `domain` set on dev |
+| 17 | ○ | CONFIRMED · declined | `crawler-visits.ts:76` | A Profound 503 isn't retried |
 
 ## §4 Detail
 
-**1. Last day dropped (fixed).** Profound echoes `end_date: "2026-12-07"` as `2026-12-07T00:00:00Z`. Live, Dec 7 read 64 visits with a bare date and 1,522 with `23:59:59`. GA4 includes the end date, so the two axes disagreed by a day. Fixed on the branch in `3f02bcc0`, and the test pins the `23:59:59` suffix.
+**1. Last day dropped.** Profound echoes `end_date: "2026-12-07"` as midnight. Live, Dec 7 read 64 visits with a bare date and 1,522 with `23:59:59`. The test pins the suffix.
 
-**2. GA4 1,000-row cap.** The human-axis query is `pagePath × sessionSource` with `limit: 1000`. Live, for avenue-z:
+**2. GA4 row cap.** The old human-axis query was `pagePath × sessionSource`, limit 1,000. For avenue-z, last 30 days, it returned 1,000 of 2,942 rows. Most pages fell out with 0 humans, so the human median was 0 and the quadrants were meaningless. **Fixed:**
+- query `pagePath` only, with the AI-referrer exclusion done inside GA4 (`humanSessionsFilter`)
+- order by sessions, limit 10,000
+- log when GA4 reports more pages than came back
 
-| Range | Rows returned | Rows that exist | Sessions shown | Sessions that exist |
-|---|---|---|---|---|
-| Last 30 days | 1,000 | 2,942 | 43,101 | 53,592 |
-| One year | 1,000 | 12,992 | 270,705 | 339,905 |
+Live, the same range now returns 1,698 pages, and the human median is 3.
 
-The chart already undercounted before this PR. Following the picker makes long ranges drop more pages: the long tail shows with 0 human visits. **Fix:** query `pagePath` sessions, and AI-referred sessions per path separately with a source filter. That gives fewer rows than the cross product. Then subtract, or raise the limit after checking the cache size.
+**3. Non-page paths.** `/robots.txt`, `/sitemap_index.xml`, `/llms.txt`, `/wp-json/…` and similar ranked among the most-crawled "pages". **Fixed:** they're dropped by prefix and extension in `isNonPagePath`, which is tested both ways ("is a page" and "is not a page").
 
-**3. What "AI crawler" includes.** Top AI bots for avenuez.com over the last 30 days: meta-externalagent 15.9k, PerplexityBot 11.3k, Amazonbot 6.0k, ClaudeBot 4.9k, Claude-User 4.8k, GPTBot 3.4k, ChatGPT-User 3.3k, **Claude-Code 2.6k** (`ai_agent`). The `*-User` bots are real-time fetches for a person's question, arguably "AI visits" rather than crawls. Claude-Code is a developer tool; on our own site it's plausibly our team. **Fix (decide together):** keep all three types, or drop `ai_agent`, or exclude named bots.
+**4. Before tracking.** A range opened before Profound began tracking (avenuez.com: Mar 12, 2026) read those days as zero crawler visits, while GA4 still counted humans. **Fixed:** a first-tracked-day query, then:
+- a range wholly before that day shows a "starts on" message
+- a range overlapping it is clamped on both axes, and the chart notes the clamp
 
-**4. Leftover Peec fetch.** `getAgentAnalytics` still runs (`:317`). Its outputs feed `allBots` / `filteredBots` (`:527`) and `ownedUrlsWithAiActivity` (`:957`), which ESLint already flags as assigned but never used. That's a wasted Peec call per render, and it fails quietly for Profound-only clients. **Fix:** drop the fetch and the dead values in a cleanup PR. They predate this PR.
+**5. Link domain.** Point links used the Peec owned domain, while the data came from `clients.domain`. **Fixed:** links use the domain Profound was queried for.
 
-**5. `domain` coverage.** The chart needs `clients.domain`. On dev only avenue-z (`avenuez.com`) and renaissance (`renaissancebenefits.com`) have it. **Fix:** fill it in during onboarding, alongside `profound_category_id`. Content Impact is hidden anyway for clients without a Peec project since #665.
+**6. Point count.** **Fixed:** at most the 1,000 busiest pages are drawn. The medians and quadrants still use every page (tested).
 
-**6. No 503 retry.** The error propagates, the chart says "couldn't be loaded", and the next render tries again. Declined for now: a 30-day query runs in about 2 s.
+**7. Cache options.** **Fixed:** a Profound outage no longer marks Content Impact as down, and a failure is replayed for 60 s instead of being re-sent on every render.
+
+**8. Dead code.** The Peec `byPath` aggregation, which nothing uses since the switch, was removed, and the cache version bumped. The `complete` flag was removed; a log line now covers truncation.
+
+**9. Cache size.** `cached()` writes to Next's data cache, which silently skips entries over 2 MB. The first version allowed up to 200,000 paths, which measured at about 9 MB. **Fixed:**
+- one request for the busiest 50,000 paths
+- keep the 15,000 busiest pages, about 0.8 MB at the measured 52 bytes a path (a test bounds it with longer paths)
+- log when trimmed
+
+On a site past 15,000 crawled pages, the least-crawled tail plots at 0 crawler visits. That's declined for now: no client is near it (avenue-z has about 4,000 pages in a year), and the log says when it happens.
+
+**10. GA4 failure message.** **Fixed:** a rejected GA4 query (including "GA4 not configured") now shows "Human visit data (GA4) couldn't be loaded". This matches the crawler side, where a failure is never shown as zero.
+
+**11. `.php` pages.** **Fixed:** only WordPress scripts (`wp-*.php`, `xmlrpc.php`) are dropped. `/index.php` and `/products.php` stay (tested).
+
+**12. Wiring test.** **Fixed:** `crawlerChartInputs` now decides the chart state, the note date, the link domain and the GA4 range. A test proves the GA4 range starts on the crawler's start day.
+
+**13. Timezone.** Declined. The property timezone isn't available to this code. The effect is a few hours at each end of the range, about 0.4% of visits.
+
+**14. What "AI crawler" includes.** Top AI bots for avenuez.com over the last 30 days:
+
+| Bot | Visits |
+|---|---|
+| meta-externalagent | 15.9k |
+| PerplexityBot | 11.3k |
+| Amazonbot | 6.0k |
+| ClaudeBot | 4.9k |
+| Claude-User | 4.8k |
+| GPTBot | 3.4k |
+| ChatGPT-User | 3.3k |
+| Claude-Code (`ai_agent`) | 2.6k |
+
+The `*-User` bots are real-time fetches for a person's question, arguably "AI visits" rather than crawls. Claude-Code is a developer tool; on our own site it's plausibly our team. **Decide together:** keep all three types, drop `ai_agent`, or exclude named bots.
+
+**15. Leftover Peec fetch.** `getAgentAnalytics` still runs (`:341`). Its outputs feed values that ESLint already flags as unused (`ownedUrlsWithAiActivity`, `:974`). That's a wasted Peec call per render. It predates this PR; drop it in a cleanup PR.
+
+**16. `domain` coverage.** The chart needs `clients.domain`. Fill it in during Profound onboarding, alongside `profound_category_id`.
+
+**17. No 503 retry.** Declined. The chart says "couldn't be loaded", the failure is cached for 60 s, and the next render after that retries. A 30-day query takes about 2 s.
 
 ## §5 Follow-ups
 
-- **Correctness:** #2, the GA4 row cap. Highest value: it already understates human visits on the default range. It doesn't block this PR, because it predates it.
-- **Decide together:** #3, which bot types count as "AI crawler visits" (Tina).
-- **Cleanup:** #4, drop the unused Peec agent-analytics fetch. #5, set `clients.domain` for Profound clients as they're onboarded.
-- **Declined:** #6.
-- **Blocks the ship:** nothing open. #1 is fixed on the branch.
+- **Blocks the ship:** nothing open. All correctness findings (#1–#5, #9–#11) are fixed on the branch.
+- **Decide together:** #14, which bot types count as "AI crawler visits" (Tina).
+- **Cleanup:**
+  - #15: drop the unused Peec agent-analytics fetch.
+  - #16: set `clients.domain` for Profound clients as they're onboarded.
+- **Declined:** #13, #17, and the over-15,000-page tail in #9.
