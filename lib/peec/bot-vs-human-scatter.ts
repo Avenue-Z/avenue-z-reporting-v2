@@ -3,15 +3,32 @@
 // FB-037: Pure derivation for the Content Impact section D scatter chart
 // "AI Bot Traffic vs. Human Traffic".
 //
-// Input: per-path bot crawl counts (Peec /agent-analytics) and per-path human
-// session counts (GA4, excluding AI-referred sessions). Both maps keyed by the
-// canonical urlJoinKey of the path.
+// Input: per-path AI crawler visits (Profound, lib/profound/crawler-visits.ts)
+// and per-path human session counts (GA4, excluding AI-referred sessions). Both
+// maps keyed by the canonical urlJoinKey of the path.
 //
 // Output: one scatter point per page that has any bot OR human traffic. Each
 // point carries its quadrant assignment, derived from a median split on each
-// axis. Boundary ties go to "low" (strict greater-than comparison).
+// axis over every page. Boundary ties go to "low" (strict greater-than
+// comparison). With `maxPoints`, only the busiest pages (bots + humans) are
+// returned for drawing; the medians still cover every page.
 //
 // Pages with zero bot AND zero human traffic are dropped (not displayed).
+import { AI_REFERRER_DOMAINS } from '@/lib/constants'
+import type { GA4DimensionFilter } from '@/lib/ga4/types'
+
+/** GA4 filter for the human axis: sessions whose source isn't an AI referrer (same rule as `isAiSource`). */
+export function humanSessionsFilter(): GA4DimensionFilter {
+  return {
+    notExpression: {
+      orGroup: {
+        expressions: AI_REFERRER_DOMAINS.map((d) => ({
+          filter: { fieldName: 'sessionSource', stringFilter: { matchType: 'CONTAINS', value: d, caseSensitive: false } },
+        })),
+      },
+    },
+  }
+}
 
 export type BotVsHumanQuadrant =
   | 'high-bot-high-human'
@@ -35,6 +52,8 @@ export interface BotVsHumanScatterResult {
 export interface BotVsHumanScatterInput {
   pathBots: Map<string, number>
   pathHumans: Map<string, number>
+  /** Draw at most this many points (the busiest by bots + humans); medians use every page. */
+  maxPoints?: number
 }
 
 /**
@@ -88,7 +107,10 @@ export function computeBotVsHumanScatter(input: BotVsHumanScatterInput): BotVsHu
   }
   const medianBot = median(raw.map((r) => r.bots))
   const medianHuman = median(raw.map((r) => r.humans))
-  const points: BotVsHumanScatterPoint[] = raw.map((r) => ({
+  const drawn = input.maxPoints != null && raw.length > input.maxPoints
+    ? [...raw].sort((a, b) => b.bots + b.humans - (a.bots + a.humans) || a.path.localeCompare(b.path)).slice(0, input.maxPoints)
+    : raw
+  const points: BotVsHumanScatterPoint[] = drawn.map((r) => ({
     ...r,
     quadrant: classifyQuadrant(r.bots, r.humans, medianBot, medianHuman),
   }))

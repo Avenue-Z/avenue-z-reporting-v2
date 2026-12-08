@@ -47,6 +47,7 @@ export default defineConfig({
       'lib/content-calendar/pages.test.ts',
       'lib/peec/content-performance-rows.test.ts',
       'lib/peec/owned-citations-plan.test.ts',
+      'lib/peec/bot-vs-human-scatter-draw.test.ts',
       'lib/delta-rounding.test.ts',
       'lib/health/sweep-probe.test.ts',
       'lib/cache.negative.test.ts',

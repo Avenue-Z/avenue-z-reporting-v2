@@ -22,14 +22,26 @@ import { useExportMode } from '@/components/export/export-mode'
 
 interface Props {
   data: BotVsHumanScatterResult
-  /** Profound crawler fetch: 'not-connected' = no site in Profound; 'error' = the fetch failed. */
-  crawlerState: 'ok' | 'not-connected' | 'error'
+  /** Profound crawler fetch: 'not-connected' = no site in Profound; 'not-tracked-yet' =
+   *  tracking starts after the range; 'error' = the fetch failed. */
+  crawlerState: 'ok' | 'not-connected' | 'not-tracked-yet' | 'error'
+  /** YYYY-MM-DD the crawler data starts on, when that is after the range start; else null. */
+  crawlerFrom: string | null
   clientDomain: string
 }
 
-const CRAWLER_MESSAGE = {
-  'not-connected': "AI crawler data isn't set up for this site yet, so this chart can't be shown.",
-  'error': "AI crawler data couldn't be loaded right now. Try again later.",
+function formatDay(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+function crawlerMessage(state: Exclude<Props['crawlerState'], 'ok'>, from: string | null): string {
+  if (state === 'not-connected') return "AI crawler data isn't set up for this site yet, so this chart can't be shown."
+  if (state === 'not-tracked-yet') {
+    return from
+      ? `AI crawler tracking for this site starts on ${formatDay(from)}, after the selected period.`
+      : 'AI crawler tracking for this site starts after the selected period.'
+  }
+  return "AI crawler data couldn't be loaded right now. Try again later."
 }
 
 // Message per non-renderable state. Distinguishes "no bot data" from a fully
@@ -67,7 +79,7 @@ function resolvePointUrl(path: string | undefined, clientDomain: string): string
   return `https://${clientDomain}${normalizedPath}`
 }
 
-export default function BotVsHumanScatter({ data, crawlerState, clientDomain }: Props) {
+export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, clientDomain }: Props) {
   // In the PDF export the points are drawn complete on first paint (no animation to catch half way).
   const exportMode = useExportMode()
   const state = botVsHumanState(data)
@@ -75,7 +87,7 @@ export default function BotVsHumanScatter({ data, crawlerState, clientDomain }: 
     return (
       <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
         <p className="max-w-md text-center text-xs text-text-muted">
-          {crawlerState !== 'ok' ? CRAWLER_MESSAGE[crawlerState] : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
+          {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom) : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
         </p>
       </div>
     )
@@ -154,6 +166,11 @@ export default function BotVsHumanScatter({ data, crawlerState, clientDomain }: 
           />
         </ScatterChart>
       </ResponsiveContainer>
+      {crawlerFrom && (
+        <p className="mt-2 text-xs text-text-muted">
+          AI crawler tracking for this site starts on {formatDay(crawlerFrom)}, so both axes cover {formatDay(crawlerFrom)} onward.
+        </p>
+      )}
       {/* Draft wording, to be confirmed with Tina at staging QA. */}
       <p className="mt-2 text-xs text-text-muted">
         How to read it: top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.

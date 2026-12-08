@@ -66,7 +66,7 @@ test("the slope chart's legend names print in full: every truncated name sits in
 
 test('the scatter and the prompt-cluster bars draw complete; the cluster card is one block', () => {
   seen.length = 0
-  inExport(<BotVsHumanScatter data={SCATTER} crawlerState="ok" clientDomain="example.com" />)
+  inExport(<BotVsHumanScatter data={SCATTER} crawlerState="ok" crawlerFrom={null} clientDomain="example.com" />)
   const { container } = inExport(<PromptClusterOpportunityMatrix rows={CLUSTERS} />)
   expect(seen.some((s) => s.kind === 'Scatter') && seen.some((s) => s.kind === 'Bar')).toBe(true)
   expect(seen.filter((s) => s.kind === 'Scatter' || s.kind === 'Bar').every((s) => s.props.isAnimationActive === false)).toBe(true)
