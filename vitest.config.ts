@@ -27,7 +27,6 @@ export default defineConfig({
       'lib/pr-proof/matchback.test.ts',
       'lib/peec/citation-dates.test.ts',
       'lib/peec/models.test.ts',
-      'lib/peec/scatter-window.test.ts',
       'lib/peec/overview-compare.test.ts',
       'lib/peec/overview-has-prior.test.ts',
       'lib/peec/roster.test.ts',

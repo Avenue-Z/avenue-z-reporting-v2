@@ -24,7 +24,7 @@ import {
 } from '@/lib/ga4/first-visit'
 import { formatDaysToFirst } from '@/lib/ga4/format-speed'
 import { computeBotVsHumanScatter } from '@/lib/peec/bot-vs-human-scatter'
-import { resolveScatterWindow } from '@/lib/peec/scatter-window'
+import { getProfoundCrawlerVisits } from '@/lib/profound/crawler-visits'
 import BotVsHumanScatter from '@/components/report-sections/peec-ai/bot-vs-human-scatter'
 import type { SlopeChartInput } from '@/lib/peec/slope-chart'
 import SlopeChart from '@/components/report-sections/peec-ai/slope-chart'
@@ -251,15 +251,6 @@ export async function ContentImpactReport({
   const compareDates = compareRange ? deriveCompareRange(mainRangeStr, compareRange) : null
   const compareIso = compareDates ? `${compareDates.startDate},${compareDates.endDate}` : null
 
-  // FB-048/CI-3c: §D scatter human-axis window. Peec bot data (agentData.byPath)
-  // only retains the last 30 days, so it always stays a rolling last-30 window.
-  // The human-axis GA4 window used to be hardcoded to that same last-30 window
-  // regardless of the page date picker. resolveScatterWindow follows the picker
-  // when the selected range fits inside the last 30 days, and falls back to the
-  // last-30 window otherwise (same as the prior unconditional behavior).
-  const scatterToday = new Date().toISOString().slice(0, 10)
-  const scatterWindow = resolveScatterWindow(mainDates, scatterToday)
-
   const previousPeriodDates = deriveCompareRange(mainRangeStr, 'previous_period')
 
   // C1(d): fetches that depend on the Peec overview or the calendar start as soon as
@@ -320,6 +311,7 @@ export async function ContentImpactReport({
     ownedCitationsResult,
     calendarPagesResult,
     firstVisitsResult,
+    crawlerResult,
   ] = await Promise.allSettled([
     peecP,
     getAgentAnalytics(clientSlug),
@@ -420,14 +412,11 @@ export async function ContentImpactReport({
           limit: 2000,
         })
       : Promise.resolve(null),
-    // FB-048/CI-3c §D: GA4 page-level sessions for the scatter's human axis.
-    // Window comes from resolveScatterWindow: follows the page date picker when
-    // the selected range is within the last 30 days, otherwise falls back to
-    // the last-30-days window to match the Peec agent-analytics window (also
-    // last-30-days at lib/peec/agent-analytics.ts:284, which cannot be widened).
+    // §D: GA4 page-level sessions for the scatter's human axis, over the page
+    // date range (the Profound bot side below follows the same range).
     ga4Query({
       clientSlug,
-      dateRange: `${scatterWindow.start_date},${scatterWindow.end_date}`,
+      dateRange: mainIso,
       metrics: ['sessions'],
       dimensions: ['pagePath', 'sessionSource'],
       limit: 1000,
@@ -439,6 +428,8 @@ export async function ContentImpactReport({
     ownedCitationsP,
     calendarPagesP,
     firstVisitsP,
+    // §D bot side: AI crawler visits per page from Profound, over the page date range.
+    getProfoundCrawlerVisits(clientSlug, mainDates.startDate, mainDates.endDate),
   ])
 
   let peecData     = peecResult.status     === 'fulfilled' ? peecResult.value     : null
@@ -639,19 +630,13 @@ export async function ContentImpactReport({
   })
   const timing = timingState === 'ok' && firstVisits ? summariseTiming(timingPages, firstVisits.byAnchor) : EMPTY_TIMING
 
-  // ── §D · Bot vs Human scatter (FB-037, window fix FB-048/CI-3c) ──────────────
-  // Build per-path maps. Bot side comes from agentData.byPath, always the last
-  // 30 days (Peec retention, cannot be widened). Human side comes from
-  // ga4ScatterRows, fetched over scatterWindow: the page date picker's range
-  // when it fits inside the last 30 days (scatterWindow.locked === false), or
-  // the same last-30 window as the bot side otherwise. Both maps are keyed by
-  // urlJoinKey so a (pagePath, request_path) pair joins.
-  const pathBots = new Map<string, number>()
-  if (agentData) {
-    for (const [k, agg] of Object.entries(agentData.byPath)) {
-      pathBots.set(k, agg.totalVisits)
-    }
-  }
+  // ── §D · Bot vs Human scatter (FB-037) ───────────────────────────────────────
+  // Bot side: Profound AI crawler visits per page (lib/profound/crawler-visits.ts).
+  // Human side: ga4ScatterRows. Both follow the page date range and are keyed by
+  // urlJoinKey so a GA4 pagePath and a Profound path join.
+  const crawler = crawlerResult.status === 'fulfilled' ? crawlerResult.value : null
+  const crawlerState = crawler === null ? 'error' : crawler.status
+  const pathBots = new Map<string, number>(crawler?.status === 'ok' ? Object.entries(crawler.byPath) : [])
   const pathHumans = new Map<string, number>()
   if (ga4ScatterRows) {
     for (const row of ga4ScatterRows) {
@@ -1151,9 +1136,9 @@ export async function ContentImpactReport({
       <SectionCard
         chart
         title="AI crawler visits vs. human visits, by page"
-        description="See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Peec only retains the last 30 days of bot crawl data. When your selected date range is within the last 30 days, this chart follows it. Otherwise it shows the last 30 days."
+        description="See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Follows the selected date range."
       >
-        <BotVsHumanScatter data={scatterData} clientDomain={ownedDomainNames[0] ?? ''} />
+        <BotVsHumanScatter data={scatterData} crawlerState={crawlerState} clientDomain={ownedDomainNames[0] ?? ''} />
       </SectionCard>
 
       {promptGaps && (

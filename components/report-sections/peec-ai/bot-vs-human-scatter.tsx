@@ -2,8 +2,8 @@
 
 // FB-037: Recharts ScatterChart for §D "AI Bot Traffic vs. Human Traffic".
 //
-// X-axis = AI bot crawl visits per page (last 30 days, Peec /agent-analytics).
-// Y-axis = Human GA4 sessions per page (last 30 days, sessionSource not in
+// X-axis = AI crawler visits per page (selected range, Profound bots report).
+// Y-axis = Human GA4 sessions per page (selected range, sessionSource not in
 //          the AI referrer list).
 // 4 quadrants via median-split reference lines + corner labels.
 
@@ -22,18 +22,24 @@ import { useExportMode } from '@/components/export/export-mode'
 
 interface Props {
   data: BotVsHumanScatterResult
+  /** Profound crawler fetch: 'not-connected' = no site in Profound; 'error' = the fetch failed. */
+  crawlerState: 'ok' | 'not-connected' | 'error'
   clientDomain: string
 }
 
-// Message per non-renderable state. Distinguishes "no bot data" (the common
-// case — Peec agent analytics not yet crawling the site) from a fully empty
-// chart, so the reader isn't shown a degenerate strip of points at x=0.
+const CRAWLER_MESSAGE = {
+  'not-connected': "AI crawler data isn't set up for this site yet, so this chart can't be shown.",
+  'error': "AI crawler data couldn't be loaded right now. Try again later.",
+}
+
+// Message per non-renderable state. Distinguishes "no bot data" from a fully
+// empty chart, so the reader isn't shown a degenerate strip of points at x=0.
 const EMPTY_MESSAGE: Record<Exclude<BotVsHumanState, 'ok'>, string> = {
   'no-bots':
-    "No AI bot crawl data in the last 30 days, so the bot axis can't be plotted. Peec agent analytics shows no AI crawler visits for this site yet.",
-  'no-humans': 'No human GA4 sessions in the last 30 days for these pages.',
+    "No AI crawler visits in the selected period, so the bot axis can't be plotted.",
+  'no-humans': 'No human GA4 sessions in the selected period for these pages.',
   'empty':
-    'No page-level bot or human traffic in the last 30 days. Requires GA4 page-level data and Peec agent analytics.',
+    'No page-level crawler or human traffic in the selected period.',
 }
 
 // Per-quadrant fill so the four buckets are visually distinct without a legend.
@@ -61,15 +67,15 @@ function resolvePointUrl(path: string | undefined, clientDomain: string): string
   return `https://${clientDomain}${normalizedPath}`
 }
 
-export default function BotVsHumanScatter({ data, clientDomain }: Props) {
+export default function BotVsHumanScatter({ data, crawlerState, clientDomain }: Props) {
   // In the PDF export the points are drawn complete on first paint (no animation to catch half way).
   const exportMode = useExportMode()
   const state = botVsHumanState(data)
-  if (state !== 'ok') {
+  if (crawlerState !== 'ok' || state !== 'ok') {
     return (
       <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
         <p className="max-w-md text-center text-xs text-text-muted">
-          {EMPTY_MESSAGE[state]}
+          {crawlerState !== 'ok' ? CRAWLER_MESSAGE[crawlerState] : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
         </p>
       </div>
     )
@@ -111,7 +117,7 @@ export default function BotVsHumanScatter({ data, clientDomain }: Props) {
             dataKey="bots"
             name="AI Bot Visits"
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
-            label={{ value: 'AI crawler visits (last 30 days)', position: 'insideBottom', offset: -10, fill: '#9CA3AF', fontSize: 11 }}
+            label={{ value: 'AI crawler visits', position: 'insideBottom', offset: -10, fill: '#9CA3AF', fontSize: 11 }}
           />
           <YAxis
             type="number"
