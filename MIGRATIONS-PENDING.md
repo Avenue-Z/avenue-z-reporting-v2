@@ -513,3 +513,15 @@ Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-ht
 Not yet applied on staging or production. Apply it, in journal order after `0035`, to an environment before this build reaches that branch. Rolling back the app leaves the table in place and unused.
 
 Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
+
+## AEO Opportunity Model sheet check state (applied on dev 2026-12-08, staging and production pending)
+
+`drizzle/0037_aeo_model_sheet_state.sql` adds one table, `aeo_model_sheet_state`, with a single row (`CHECK (id = 1)`). It holds the last model accepted from the sheet, the open problems, the posted markers and the check lease. No existing table or row changes.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, on my written go. Before the run dev had 43 ledger rows and no `aeo_model_sheet_state` table. After it: 44 ledger rows, nothing pending, the table present with its 12 columns, both constraints (the primary key and `aeo_model_sheet_state_single_row`) and 0 rows.
+
+A read-only dev check then ran against the live sheet with the Slack channel unset: outcome `accepted`, no problems, nothing posted, the accepted rates and model id equal to the built-in values, and the workbook matching the pinned structure. That check wrote the single state row on dev.
+
+Not yet applied on staging or production. Apply it, in journal order after `0036`, to an environment before this build reaches that branch. Until it is applied there the check logs `reason=state-read` and stops, and the tool shows the built-in values. Rolling back the app leaves the table in place and unused.
+
+Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
