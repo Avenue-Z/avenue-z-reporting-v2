@@ -1,6 +1,6 @@
 # AEO Opportunity Model: hub, guided flow, auto matching and data contract
 
-Status: draft for review, 2026-12-08. Spec branch `feat/aeo-opportunity-hub`. The build targets the deliverable branch `aeo-opportunity-model-v2` (O2). Brief: Tina's "AEO Opportunity Model:
+Status: approved by Thomas 2026-12-08 ("Yes, approve all", at `9fc76520`), decisions H11 to H15. Spec branch `feat/aeo-opportunity-hub`. The build targets the deliverable branch `aeo-opportunity-model-v2` (O2). Brief: Tina's "AEO Opportunity Model:
 Product & Build Brief" (PDF, 6 pages; cited as Brief p.N). Workbook: the AEO Opportunity Model sheet
 (`1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w`, read-only, cited as Tab!Cell). Mockups: `.superpowers/mockups/opportunity-hub-v1.html`
 (approved for layout and words, 2026-12-08). Matching trial: `docs/findings/2026-12-08-aeo-opportunity-auto-matching-trial.md`.
@@ -29,13 +29,18 @@ and present it, with every number traceable to the workbook and the brief.
 | H1 | The tool opens on a hub that lists every opportunity. "New opportunity" starts a four-step flow: Prospect, Evidence, Assumptions, Results. | Thomas, 2026-12-08 (option A) |
 | H2 | Drafts are saved as you go, so the hub shows work in progress and Continue resumes it. Needs one new table (section 9). | Thomas, 2026-12-08 |
 | H3 | The tool suggests a search term for every prompt. Evidence loads on suggestions, and results carry "Based on suggested matches, not yet checked." until someone checks them. No required review before loading. | Thomas, 2026-12-08 ("Yes, with label") |
-| H4 | Suggestions come from one OpenAI call through `lib/openai/chat.ts`, then a fixed overlap rule (section 6). Peec topics and Ahrefs matching-terms were tried and produced nothing on Now Sports (finding). | Thomas chose OpenAI over Glean, 2026-12-08 |
+| H4 | Suggestions come from OpenAI through `lib/openai/chat.ts`, then a fixed overlap rule (section 6). Peec topics and Ahrefs matching-terms were tried and produced nothing on Now Sports (finding). | Thomas chose OpenAI over Glean, 2026-12-08 |
 | H5 | PR #715 (Settings link, "covers both tools" note) is folded in here and closed. | Thomas, 2026-12-08 |
 | H6 | The three staging bugs are fixed here (section 8). | Thomas, 2026-12-08 |
 | H7 | A data contract with a runtime gate, in the repo's TypeScript pattern (section 10). | Thomas, 2026-12-08 |
 | H8 | Buttons, cards and inputs reuse the Outbound hub's classes (`components/aeo-outbound/ui.ts`) so both New Business tools look alike. The brand gradient is only the 2px accent on the three KPI cards. | My call |
 | H9 | Top topics group by Peec topic, as the workbook's Topic View does (G1, section 5.5). | Coordination session, 2026-12-08, from the map |
 | H10 | One assumptions and sources panel separates observed evidence, values the user entered and the four fixed rates with their sources (G4, section 5.5). | Same |
+| H11 | O1: prompt text may go to OpenAI, gated on the account's data retention terms being checked before any live call (6.5). | Thomas, 2026-12-08 |
+| H12 | O4: show the competitor gap in this build (5.5). | Thomas, 2026-12-08 |
+| H13 | O5: a suggested term is also the Ahrefs fallback keyword (6.2 step 5). | Thomas, 2026-12-08 |
+| H14 | O6 (G3): allow a match with only an Ahrefs keyword (6.6). | Thomas, 2026-12-08 |
+| H15 | O7: suggest in calls of 50 prompts run at the same time, then the overlap rule across all (6.2 step 3). | Thomas, 2026-12-08 |
 
 ## 3. Out of scope
 
@@ -108,8 +113,8 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
   3. "How many people ask AI about it" and "Google search volume where AI demand is missing" (the load,
      `loadOpportunityEvidenceAction`, `app/actions/aeo-opportunity-model.ts:216-238`)
   It is two server actions in a row, suggest then load, so each stays inside the 300 s page limit (`page.tsx:13`). Suggest
-  is at most 60 s of Peec (`load.ts:15`) plus one OpenAI call under `CALL_DEADLINE_MS` 150 s (`lib/openai/chat.ts:11`)
-  plus two setup writes, so under 215 s; its conflict retry makes no second OpenAI call (section 6.2). Load keeps its 180 s
+  is at most 60 s of Peec (`load.ts:15`) plus the OpenAI calls, run together, each under `CALL_DEADLINE_MS` 150 s (`lib/openai/chat.ts:11`)
+  plus two setup writes, so under 215 s; its conflict retry makes no new OpenAI call (section 6.2). Load keeps its 180 s
   (`load.ts:14`).
 - Scope uses the saved setup if there is one, else `defaultScope` (`lib/aeo-opportunity-model/setup.ts:49-54`). It sits
   under "Change what's included (dates, AI engines, demand month)", closed by default. Scope is stored once per pitch
@@ -163,8 +168,14 @@ columns of Topic View!A4:F4: Topic, Prompt count, Current visibility, Base addre
 own row name (Topic View!A7). Now Sports has no topics, so it shows one Uncategorized row (finding). Per prompt, demand is
 its share of its pool (`demandPerPrompt`, `model.ts:62`); a topic sums its prompts. Exposure keeps today's Base priority
 formula (Topic View!E5, `model.ts:119-122`, proven equal in the map, section 1). Rows sort by exposure, highest first.
-**Unverified:** the formulas in Topic View!C5, D5 and F5 were not read (this pass read values only). Read them before the
-plan; if they differ from the rules above, the workbook wins and the map records why. A saved version keeps today's
+Formulas read 2026-12-08 (`Topic View!B5:F7`, read-only): B `COUNTIF('Model Data'!B, topic)`; C
+`IFERROR(AVERAGEIF('Model Data'!B, topic, 'Model Data'!E), 0)`; D `SUMIF('Model Data'!B, topic, 'Model Data'!R)`;
+E `D5 * Inputs!C15 * AVERAGE('Monthly Model'!B5:B16) / Inputs!B9`; F `E5 * Inputs!C18 * Inputs!C19 * Inputs!C20`. So:
+Prompt count counts every prompt in the topic; Current visibility averages the observed ones; Base addressable demand
+sums each prompt's share of its pool; exposure is today's Base priority; Base commercial value is exposure x visit rate
+x conversion rate x LTV. Two differences, both on purpose: E and F read the blank column C rates (map W1, W4), so the
+tool uses the fixed rates; and C shows 0 when no prompt in the topic was observed, where the tool shows "Not available"
+(Brief p.5, never show missing as zero). F is "Not available" without an LTV. A saved version keeps today's
 `priorities` (`presentation.ts:39`); new saves add an optional `topics` array, so old versions still parse and show their
 old list.
 
@@ -179,8 +190,13 @@ classes; p.4 step 4):
   (`sheet/structure.json:269-272` at `3b2ec1b4`) but does not carry the text into its config, so the panel's copy is a
   constant pinned by a test to those four strings.
 
-**Competitor gap (G2, not built).** Peec returns competitor visibility per prompt for 58 of 72 pitches (probe finding).
-Showing it is open decision O4.
+**Competitor gap (G2, H12).** Peec returns competitor visibility per prompt for 58 of 72 pitches (probe finding). The
+load makes the same brands report without the own-brand filter (`vendors/peec.ts:119`) and keeps, per competitor brand,
+the mean of its observed prompts (the tool's own rule, `vendors/peec.ts:155`). Step 3 shows "Top tracked competitor:
+X%. Room to catch up: Y points." beside the lifts, Y = top competitor minus today's visibility (floored at 0), and marks
+any lift above Y, the rule in `Inputs!E15`. Brand names are not shown. A pitch with no competitor brand shows "No
+competitors tracked in this pitch", never 0. The competitor means ride in the signed evidence and the contract's
+Evidence group.
 
 ## 6. Auto matching
 
@@ -195,9 +211,9 @@ labels rather than full natural-language prompts" (Profound Demand!A2). The work
 
 1. Read the prompts for the scope (`readPitchPrompts`). Refuse over 500 (`load.ts:11`).
 2. Keep stored matches for prompts still present (`keepCurrentMatches`, `setup.ts:57-60`). Prompts without one go to step 3.
-3. One `chatJson` call (`lib/openai/chat.ts:62`), model `PAID_MODEL` (`lib/organic-social/paid-sentiment/model.ts:4`),
-   strict JSON schema `{ terms: [{ id, term }] }`, `maxCompletionTokens` 16,000 (about 30 per prompt at 500 prompts, with
-   room for reasoning; the trial used 1,750 tokens for 20). System text: map each question to a 1 to 3 word lowercase
+3. `chatJson` calls (`lib/openai/chat.ts:62`), model `PAID_MODEL` (`lib/organic-social/paid-sentiment/model.ts:4`),
+   strict JSON schema `{ terms: [{ id, term }] }`, in calls of 50 prompts run at the same time (H15), each with
+   `maxCompletionTokens` 8,000 (the trial used 1,750 tokens in total for 20 prompts). System text: map each question to a 1 to 3 word lowercase
    search head term, reuse a term across questions about the same thing, return every id once. The user message holds
    only ids, topics and each question's first 300 characters (a head term needs no more; 500 x 300 bounds the input
    near 150,000 characters). `check` passes only when every term is 1 to 200 characters with no comma (the `matchesSchema`
@@ -216,7 +232,7 @@ labels rather than full natural-language prompts" (Profound Demand!A2). The work
    questions to suggest terms for. Add them under Check matches." so the load never meets its vendor-named refusal
    (`load.ts:98-102`).
 6. Save with `saveSetup`'s compare and swap (`lib/aeo-opportunity-model/setup-store.ts:39-63`). On conflict, re-read the
-   setup and re-merge the suggestions already in hand (steps 2, 4, 5), with no second OpenAI call, and save once more;
+   setup and re-merge the suggestions already in hand (steps 2, 4, 5), with no new OpenAI call, and save once more;
    a second conflict fails with "Someone else is changing this pitch's search terms. Try again in a minute."
 7. A prompt still without a term is "Needs a term". It is never sent to the load, so it counts as unknown, never zero
    (Brief p.5, "do not silently substitute missing values").
@@ -227,6 +243,7 @@ labels rather than full natural-language prompts" (Profound Demand!A2). The work
 | --- | --- |
 | Any `OpenAiError` (`chat.ts:20`): `openai-billing`, `openai-auth`, `openai-model-unavailable`, `openai-unavailable`, `openai-request`, `truncated`, `refusal` (`chat.ts:50-58`, `:107-111`, codes in `paid-sentiment/types.ts:16-18`), or the 150 s deadline | Evidence still loads for prompts with stored matches. Others are Needs a term. Message: "Search terms couldn't be suggested right now. You can add them under Check matches." Log `[aeo-opportunity-model] suggest failed reason=<code>`. |
 | Answer fails its check twice (`CheckFailed`) | Same as above, reason `check_failed`. |
+| One call of several fails | Only that call's prompts are Needs a term; the rest keep their suggestions. Same message, same log line with the count. |
 | Every prompt ends Needs a term | No load call. Message: "No search terms yet. Add some under Check matches, then Get evidence." |
 | Peec error | Today's `evidenceMessage` (`load.ts:37-50`). |
 
@@ -250,11 +267,28 @@ How the status reaches a saved version. `savedSourceSchema` (`presentation.ts:51
 anything other than version 2 as the sample (`page.tsx:34`, `presentationSourceKey` at `presentation.ts:92`) are untouched.
 A version saved before this has no `suggestedCount` and reads as 0, which is true: its matches were all typed.
 
-### 6.5 Prompt text goes to OpenAI (needs a yes)
+### 6.5 Prompt text goes to OpenAI (H11)
 
 The live evidence spec says prompt text is "display only" (M9, `2026-12-08-aeo-opportunity-live-evidence-design.md:31`). Auto
-matching sends it to OpenAI for one call. It is still never stored or logged. **Unverified**: this OpenAI account's data
-retention terms. Open decision O1.
+matching sends each question's first 300 characters to OpenAI. It is still never stored or logged by the tool, and
+`chat.ts` sends no `store` field. Checked 2026-12-08 on OpenAI's public pages: API data is not used for training unless
+the organization opts in, and Chat Completions inputs and outputs are kept up to 30 days for abuse monitoring
+(developers.openai.com/api/docs/guides/your-data; openai.com/enterprise-privacy, updated 2026-01-08). Zero retention
+needs OpenAI's approval. **Gate, not yet passed:** this account's own settings (Settings, Organization, Data controls)
+were not checked, because only the account owner can see them. Before the first live suggest call, Thomas confirms
+there that data sharing is off and records the date here.
+
+### 6.6 Ahrefs-only matches (G3, H14)
+
+The workbook allows a prompt with a blank Profound head term and an Ahrefs proxy term: `Model Data!N5` keys on J when H
+is blank, and the Renaissance demo is built that way (map, section 2, case 5). Two code changes, both needed:
+- Drop the `refine` that refuses an Ahrefs keyword without a Profound term (`setup.ts:41`).
+- `readMappedDemand` falls back to Ahrefs only when a Profound lookup ran and found nothing
+  (`observation?.volume === null`, `vendors/demand.ts:39`). With no Profound term there is no lookup, so `observation` is
+  undefined and the row would never be looked up. The fallback becomes: no Profound term, or a Profound term with no
+  observation.
+The model math already handles these rows (`model.ts:34-36`, map section 2, case 5). Tests: a setup with an Ahrefs-only
+row saves; the load queries Ahrefs for it; demand equals volume x 20%, as `Model Data!Q5`.
 
 ## 7. Sidebar and entry
 
@@ -345,7 +379,7 @@ insert (a failure refuses the save). Codes only in logs.
 | Case | Behaviour |
 | --- | --- |
 | Pitch has no Peec topics (Now Sports) | Matching works from question text; top topics show one "Uncategorized" row (Topic View!A7). |
-| Pitch has no competitor brands (14 of 72) | If O4 is built: "No competitors tracked in this pitch", never 0. |
+| Pitch has no competitor brands (14 of 72) | "No competitors tracked in this pitch", never 0. |
 | Someone changes scope for a pitch | It applies to every draft on that pitch (scope is one row per pitch); their evidence goes stale on the revision check. |
 | Pitch has over 500 prompts | Today's refusal message (`load.ts:20`). |
 | Two people open one draft | Compare-and-swap on `updated_at` (9). |
@@ -359,7 +393,7 @@ insert (a failure refuses the save). Codes only in logs.
 
 - `suggest.test.ts`: fills only missing prompts; never overwrites checked; overlap rule on the Now Sports terms from the
   finding; drops invented and missing ids; each `OpenAiError` code and `CheckFailed` leads to Needs a term with no throw;
-  compare-and-swap retry once with exactly one OpenAI call; over 200 distinct terms saves nothing; one-word terms never
+  compare-and-swap retry once with no new OpenAI call; 120 prompts make 3 calls of at most 50; one failed call leaves only its prompts Needs a term; over 200 distinct terms saves nothing; one-word terms never
   absorb; checked terms never rewritten; input cut to 300 characters; no prompt text or term in any log line.
 - `setup.test.ts`: a stored match without status reads as checked; status round-trips; `saveMatchesAction` ignores a
   browser-sent status and name.
@@ -382,13 +416,13 @@ insert (a failure refuses the save). Codes only in logs.
 
 | # | Question | My lean |
 | --- | --- | --- |
-| O1 | May prompt text go to OpenAI for one call (6.5)? | Yes, after checking the account's retention terms. |
+| O1 | May prompt text go to OpenAI (6.5)? | Yes, gated (H11). |
 | O2 | Build order with PR #716 (sheet link). It edits 14 of the files this work touches (section 14) and holds migration 0037. | Settled by Thomas: deliverable branch `aeo-opportunity-model-v2` (cut from `dev` at `4607c78a`). #716 merges into it first, on Thomas's call; then the build branch is cut from it, its PR targets it, every line #716 changed is re-cited against it, and the drafts migration takes the next number after 0037. |
 | O3 | Where the brief, code and workbook map lives. | Settled: copied into this branch from `1b5c8836`; this PR keeps it current. |
-| O4 | Show the competitor gap (G2)? Peec returns it for 58 of 72 pitches through the request the tool already makes, without the own-brand filter (probe). It would show "Top tracked competitor: X%. Room to catch up: Y points." beside the lifts and flag a High above Y (decisions doc line 12). | Yes, in this build, as one more Peec read inside the load. Not built until Thomas says. |
-| O5 | Use a suggested term as the Ahrefs fallback keyword too (6.2 step 5)? It spends Ahrefs units only on Profound misses. | Yes. Without it a suggested row with no Profound data is unknown even when Google volume exists. |
-| O6 | G3: allow a match with only an Ahrefs keyword (`setup.ts:41`)? | Not mine to call; left as is until Thomas answers. |
-| O7 | Round 2 MAJOR: is one OpenAI call enough for a large pitch? The trial logged only a total, 1,750 tokens for 20 prompts (about 87 each), with no output or reasoning split. At 500 prompts that is about 44,000, over the 16,000 cap in 6.2 step 3, and a cut-off answer throws `truncated` (`chat.ts:107`), leaving every new prompt Needs a term. Each attempt is also capped at 75 s (`chat.ts:9`). | Split into calls of 50 prompts, run together, then apply the overlap rule across all of them. Measured cost per call stays near the trial's. The other option, one call with a cap set from a 500-prompt measurement, needs a new paid trial. |
+| O4 | Show the competitor gap (G2)? | Yes (H12). |
+| O5 | Suggested term as Ahrefs fallback? | Yes (H13). |
+| O6 | Allow an Ahrefs-only match (G3)? | Yes (H14, 6.6). |
+| O7 | One OpenAI call or several? | Calls of 50, run together (H15). |
 
 ## 14. Lines PR #716 moves
 

@@ -116,8 +116,8 @@ the session scratchpad and was not committed.
 | B2 | Sidebar opens the tool in a new tab | `components/layout/sidebar.tsx:973` | p.4 |
 | B3 | Card collapses to black while a lift is being typed | Projection drops out while the number is invalid | p.4 |
 
-All of G1, G2 (read-only check), G4, G5 and B1 to B3 are in the hub work (`feat/aeo-opportunity-hub`), section 7. G3 waits on
-my answer and `setup.ts:41` stays as is.
+All of G1, G2 (read-only check), G4, G5 and B1 to B3 are in the hub work (`feat/aeo-opportunity-hub`), section 7. G3 is approved
+(spec H14) and is in the hub work too.
 
 ## 7. The hub work, row by row
 
@@ -132,9 +132,10 @@ no cell for, with the brief line that asks for it.
 | p.3 | Guided path: Prospect, Evidence, Assumptions, Results | Planned, spec §5.2 to §5.5 | Tab order Inputs, evidence tabs, Summary | Planned |
 | p.4 | First pass with no analyst help (G5) | Planned, spec §6, auto matching | `Model Data!H4` typed by hand, `Profound Demand!A2` rule | Planned |
 | p.3 step 2 | Flag unchecked matches | Planned, spec §6.4 (Suggested, Checked, Needs a term) | `Ahrefs Context!E4` "Mapping Status" | Planned |
-| p.4 step 4 | Topics contributing most, by Peec topic (G1) | Planned, spec §5.5 | `Topic View!A4:F4`, `A7` "Uncategorized" | Planned. `Topic View!C5`, `D5`, `F5` formulas still to be read |
+| p.4 step 4 | Topics contributing most, by Peec topic (G1) | Planned, spec §5.5 | `Topic View!A4:F7` (formulas B5:F5 read 2026-12-08), `A7` "Uncategorized" | Planned |
 | p.4 step 4, p.2-3 | One panel: observed, entered, fixed with sources (G4) | Planned, spec §5.5 | `Inputs!B15:E21`, `Method & Sources!A4:B11` | Planned |
-| p.2 | Competitor headroom (G2) | Probe only: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md`. Spec §13 O4 | `Inputs!E15` note, `Model Data!G` | Not met. Data exists for 58 of 72 pitches; build waits on my answer |
+| p.2 | Competitor headroom (G2) | Planned, spec §5.5 (H12). Probe: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md` | `Inputs!E15` note, `Model Data!G` | Planned |
+| p.5 | Ahrefs-only match allowed (G3) | Planned, spec §6.6 (H14): `setup.ts:41` and `vendors/demand.ts:39` | `Model Data!N5` keys on J when H is blank | Planned |
 | p.5 priority 2 | One input contract and gate | Planned, spec §10 | Tab headers row 4 | Planned |
 | p.4 step 5 | Clean screenshare (B1 to B3) | Planned, spec §7, §8 | n/a | Planned |
 | p.1 | Admins reach Settings from the tool (PR #715 folded in) | Planned, spec §5.1 | Not in the workbook | Planned |
