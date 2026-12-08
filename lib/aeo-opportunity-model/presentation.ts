@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type DemandGroup, type Scenario } from './model'
+import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
@@ -44,15 +45,58 @@ const savedReport = z.object({
   label: displayText, market: displayText, months: z.literal(12), summary: z.array(stat).length(3),
   results: byScenario(projection), evidence,
 })
-export const presentationSchema = z.object({
-  version: z.literal(1), model: z.literal('sample-v1'), prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport,
+const sourceText = z.string().max(1000)
+const sourceCount = z.number().int().nonnegative()
+// What a live save keeps of the evidence. No prompt text, only counts, terms and volumes.
+const savedSourceSchema = z.object({
+  pitch: z.object({ id: sourceText, name: sourceText }),
+  setupRevision: sourceCount,
+  loadedAt: sourceText,
+  peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
+  profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
+  ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
+  observed: z.object({ promptCount: sourceCount, zeroCount: sourceCount, meanVisibility: z.number().min(0).max(1), visibleChats: sourceCount, totalChats: sourceCount }),
+  groups: z.array(z.object({
+    label: sourceText, promptCount: z.number().int().positive(), profoundTerm: sourceText, profoundVolume: z.number().nonnegative().nullable(),
+    ahrefsKeyword: sourceText, ahrefsVolume: z.number().nonnegative().nullable(),
+  })).max(500),
 })
+export type SavedSource = z.infer<typeof savedSourceSchema>
+
+const presentationBase = { prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport }
+export const presentationSchema = z.discriminatedUnion('version', [
+  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase }),
+  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema }),
+])
 export type Presentation = z.infer<typeof presentationSchema>
 
+/** What a saved live version records about its evidence (spec section 9). Client-safe: the browser hashes this too. */
+export function savedSource(evidence: Evidence): SavedSource {
+  const { rows } = allocateDemand(groupEvidence(evidence.rows))
+  return {
+    pitch: { id: evidence.pitch.id, name: evidence.pitch.name },
+    setupRevision: evidence.setupRevision,
+    loadedAt: evidence.loadedAt,
+    peec: { startDate: evidence.peec.startDate, endDate: evidence.peec.endDate, engines: [...evidence.peec.engines] },
+    profound: { ...evidence.profound },
+    ahrefs: { retrievedAt: evidence.ahrefs.retrievedAt, units: evidence.ahrefs.units, requestCount: evidence.ahrefs.requests.length },
+    observed: { ...evidence.observed },
+    groups: rows.map((row) => ({
+      label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword, profoundVolume: row.profound.volume,
+      ahrefsKeyword: row.ahrefs.keyword, ahrefsVolume: row.ahrefs.volume,
+    })),
+  }
+}
+
+/** 'sample' for a version built on the built-in example, otherwise the Peec project ID it was built on. */
+export const presentationSourceKey = (p: Presentation): string => p.version === 2 ? p.source.pitch.id : 'sample'
+
+// Both or neither: evidence without its token, or a token without evidence, is not a valid request.
 export const saveVersionSchema = z.object({
   requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
   prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/),
-})
+  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).refine((value) => (value.evidence === undefined) === (value.token === undefined))
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
@@ -131,8 +175,10 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
 }
 
-export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>): Presentation {
-  return presentationSchema.parse({ version: 1, model: 'sample-v1', prospect, inputs, report })
+export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource): Presentation {
+  return presentationSchema.parse(source
+    ? { version: 2, model: 'live-v1', prospect, inputs, report, source }
+    : { version: 1, model: 'sample-v1', prospect, inputs, report })
 }
 
 export async function presentationFingerprint(value: Presentation): Promise<string> {
