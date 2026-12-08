@@ -18,3 +18,22 @@ shorter one would map all four protein prompts to "protein powder", as the hand 
 
 Settled: Peec topics can't be the source (a pitch may have none). AI on prompt text is the only viable source, with a
 deterministic overlap rule after it, and a gate for any prompt left without a term.
+
+## Addendum, same day: the overlap rule, measured
+
+Review round 1 found the rule underspecified, and the "maps all four protein prompts" claim was never measured. The rule is
+now defined in the spec (section 6.2 step 4): split each normalised term into words; a term is rewritten when another term
+of at least two words appears inside it as consecutive words, to the shortest such term; one-word terms never absorb.
+
+Applied offline to the AI terms this trial recorded (no new calls; Profound volumes as recorded):
+
+| Measure | AI before | AI after the rule | Hand mapping |
+| --- | --- | --- | --- |
+| Distinct terms | 14 | 10 | 9 |
+| Profound demand, sum over distinct terms | 591,982 | 562,374 | 557,336 (557,556 with its one Ahrefs fallback) |
+| Prompts with the same term as the hand mapping | 6 of 20 | 10 of 20 | 20 |
+| Prompts with Profound demand | 18 | 19 | 18 |
+
+Rewrites: "protein powder brands", "protein powder types" and "unflavored protein powder" to "protein powder";
+"stim-free workout supplements" to "workout supplements". The earlier "7 of 20 identical" counted with different text
+normalisation; this table uses lowercase exact match.
