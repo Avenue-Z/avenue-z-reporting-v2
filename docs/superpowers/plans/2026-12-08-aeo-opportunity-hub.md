@@ -19,12 +19,12 @@ Map: `docs/qa/aeo-opportunity-model-traceability.md`.
 
 ## Global Constraints
 
-- Start only after PR #716 is merged into `aeo-opportunity-model-v2` (spec O2). Every file #716 touched is edited as it is
+- PR #716 is merged into `feat/aeo-opportunity-model-v2` at `c2c6450b` (spec O2). Every file #716 touched is edited as it is
   there, not as on `dev`: `buildReport(source, inputs, rates)`, `savedSource(evidence, rates)`,
   `makePresentation(..., modelRates?)`, `saveVersionSchema` with `modelId`, `OpportunityModelPreview({ model, previous })`.
-- The PR targets `aeo-opportunity-model-v2`; title ends "→ aeo-opportunity-model-v2". Never `dev`, never `main`.
-- Migration: next number after the last entry in `drizzle/meta/_journal.json` on `aeo-opportunity-model-v2` (0038 if
-  #716's 0037 is last). Written and committed, never applied. Applying needs Thomas's written go per environment.
+- The PR targets `feat/aeo-opportunity-model-v2`; title ends "→ feat/aeo-opportunity-model-v2". Never `dev`, never `main`.
+- Migration: next number after the last entry in `drizzle/meta/_journal.json` on `feat/aeo-opportunity-model-v2` (0037,
+  `0037_aeo_model_sheet_state`, so this work takes 0038). Written and committed, never applied. Applying needs Thomas's written go per environment.
 - No live OpenAI call until the 6.5 gate is passed (Thomas confirms the account's Data controls and the date is in the spec).
   Every test stubs `chatJson`.
 - Where spec 9 says `updatedAt` as the compare token, read `revision` (integer, review log item 7). `updated_at` stays for
@@ -58,12 +58,12 @@ Map: `docs/qa/aeo-opportunity-model-traceability.md`.
 - Modify: `docs/superpowers/specs/2026-12-08-aeo-opportunity-hub-design.md` (section 14 only)
 
 - [ ] **Step 1:** Confirm #716 is merged: `gh pr view 716 --json state,baseRefName` shows `MERGED` and
-  `aeo-opportunity-model-v2`. If not, stop.
-- [ ] **Step 2:** `git fetch origin && git merge origin/aeo-opportunity-model-v2` into `feat/aeo-opportunity-hub` (docs only
+  `feat/aeo-opportunity-model-v2`. If not, stop.
+- [ ] **Step 2:** `git fetch origin && git merge origin/feat/aeo-opportunity-model-v2` into `feat/aeo-opportunity-hub` (docs only
   on this branch, so no conflicts; no rebase, no force push). Push.
 - [ ] **Step 3:** For each row of spec section 14, open the file on the merged branch and replace the "#716" column with
-  the line now on `aeo-opportunity-model-v2`. Record the last journal entry and the migration number this work takes.
-- [ ] **Step 4:** Commit `docs(aeo-opportunity-model): re-cite against aeo-opportunity-model-v2` and push.
+  the line now on `feat/aeo-opportunity-model-v2`. Record the last journal entry and the migration number this work takes.
+- [ ] **Step 4:** Commit `docs(aeo-opportunity-model): re-cite against feat/aeo-opportunity-model-v2` and push.
 
 ### Task 1: Ahrefs-only matches (spec 6.6, G3)
 
@@ -447,5 +447,5 @@ send at a time, 800 ms debounce, carries the revision from each answer.
   mid-typing, scenario switch, save, reopen, admin Settings link, sidebar same-tab entry. No black space, no layout jump,
   no new tab. Read each step's "What to do" line as a first-time user.
 - [ ] **Step 4:** Each map row in section 7 cites its test and screenshot; only then does it move from Planned to Met.
-- [ ] **Step 5:** Open the draft PR into `aeo-opportunity-model-v2`, title ending "→ aeo-opportunity-model-v2", written as
+- [ ] **Step 5:** Open the draft PR into `feat/aeo-opportunity-model-v2`, title ending "→ feat/aeo-opportunity-model-v2", written as
   me in first person, with the local check output. Do not add reviewers. Tell the coordination session that #715 can close.

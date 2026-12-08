@@ -1,14 +1,14 @@
 # AEO Opportunity Model: hub, guided flow, auto matching and data contract
 
-Status: approved by Thomas 2026-12-08 ("Yes, approve all", at `9fc76520`), decisions H11 to H15. Spec branch `feat/aeo-opportunity-hub`. The build targets the deliverable branch `aeo-opportunity-model-v2` (O2). Brief: Tina's "AEO Opportunity Model:
+Status: approved by Thomas 2026-12-08 ("Yes, approve all", at `9fc76520`), decisions H11 to H15. Spec branch `feat/aeo-opportunity-hub`. The build targets the deliverable branch `feat/aeo-opportunity-model-v2` (O2). Brief: Tina's "AEO Opportunity Model:
 Product & Build Brief" (PDF, 6 pages; cited as Brief p.N). Workbook: the AEO Opportunity Model sheet
 (`1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w`, read-only, cited as Tab!Cell). Mockups: `.superpowers/mockups/opportunity-hub-v1.html`
 (approved for layout and words, 2026-12-08). Matching trial: `docs/findings/2026-12-08-aeo-opportunity-auto-matching-trial.md`.
 Competitor probe: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md`. Brief, code and workbook map:
 `docs/qa/aeo-opportunity-model-traceability.md` (gaps G1 to G5, B1 to B3 are its section 6).
 
-Code is cited on `origin/dev` at `4607c78a`. PR #716 (`3b2ec1b4`, not merged) moves some of those lines; section 14 maps
-each one to its #716 line.
+Code is cited on `origin/dev` at `4607c78a`. PR #716 (`3b2ec1b4`) merged into `feat/aeo-opportunity-model-v2` at `c2c6450b` and moved some of those lines. Section 14 maps
+each one to its line on that branch.
 
 ## 1. Why
 
@@ -417,7 +417,7 @@ insert (a failure refuses the save). Codes only in logs.
 | # | Question | My lean |
 | --- | --- | --- |
 | O1 | May prompt text go to OpenAI (6.5)? | Yes, gated (H11). |
-| O2 | Build order with PR #716 (sheet link). It edits 14 of the files this work touches (section 14) and holds migration 0037. | Settled by Thomas: deliverable branch `aeo-opportunity-model-v2` (cut from `dev` at `4607c78a`). #716 merges into it first, on Thomas's call; then the build branch is cut from it, its PR targets it, every line #716 changed is re-cited against it, and the drafts migration takes the next number after 0037. |
+| O2 | Build order with PR #716 (sheet link). It edits 14 of the files this work touches (section 14) and holds migration 0037. | Settled by Thomas: deliverable branch `feat/aeo-opportunity-model-v2` (cut from `dev` at `4607c78a`). #716 merges into it first, on Thomas's call; then the build branch is cut from it, its PR targets it, every line #716 changed is re-cited against it, and the drafts migration takes the next number after 0037. |
 | O3 | Where the brief, code and workbook map lives. | Settled: copied into this branch from `1b5c8836`; this PR keeps it current. |
 | O4 | Show the competitor gap (G2)? | Yes (H12). |
 | O5 | Suggested term as Ahrefs fallback? | Yes (H13). |
@@ -426,19 +426,19 @@ insert (a failure refuses the save). Codes only in logs.
 
 ## 14. Lines PR #716 moves
 
-Each dev line cited above, and where it sits at `3b2ec1b4`. #716 also changes the four rates' source: `MODEL_RATES`
-(`model.ts:3-8`) becomes the built-in fallback, and the page reads the accepted sheet config (`sheet/current.ts:36-60`,
-`page.tsx:40-44` at #716), passing `rates` into `buildReport` and `savedSource`.
+Each dev line cited above, and where it sits at `c2c6450b` on `feat/aeo-opportunity-model-v2`. #716 also changes the four rates' source: `MODEL_RATES`
+(`model.ts:11-16`) becomes the built-in fallback, and the page reads the accepted sheet config (`sheet/current.ts:36-60`,
+`page.tsx:40-44` there), passing `rates` into `buildReport` and `savedSource`.
 
-| Dev (`4607c78a`) | #716 (`3b2ec1b4`) | What |
+| Dev (`4607c78a`) | `feat/aeo-opportunity-model-v2` (`c2c6450b`) | What |
 | --- | --- | --- |
 | `page.tsx:13`, `:18-20`, `:22-35`, `:23`, `:32-35` | `:17`, `:36-38`, `:46-61`, `:47`, `:58-61` | `maxDuration`, access gate, `?from=`, preview entry, reopen |
 | `preview.tsx:154` | `:155` | Methodology block |
 | `preview.tsx:179-194` | `:180-195` | Projection status line |
 | `preview.tsx:233`, `:277-298`, `:330`, `:342` | `:240`, `:286-307`, `:343`, `:355` | inputs, prefill, read-only prospect, `items-start` row |
-| `preview.tsx:371`, `:376-380` | `:384` (`guidance.lift`), `:389-393` (`guidance.ltv`, `guidance.cpc`) | lift and money guidance, now from the sheet config |
+| `preview.tsx:371`, `:376-380` | `:384` (`guidance.lift`), `:390` (`guidance.ltv`), `:392` (`guidance.cpc`) | lift and money guidance, now from the sheet config |
 | `actions:21`, `:50-56`, `:58-97`, `:79-80` | `:23`, `:54-60`, `:62-116`, `:95-96` | max age, `authorizeWrite`, save, age check |
-| `actions:99`, `:115-127`, `:184-214`, `:216-238` | `:118`, `:134-146`, `:203-233`, `:235-257` | presented, pitches, matches, load |
-| `presentation.ts:12`, `:132-136`, `:165-168`, `:171-173` | `:13`, `:144-147`, `:176-179`, `:182-184` | prospect schema, summary stats, priorities, methodology rates |
-| `presentation.ts:95-99` | adds `modelId` | `saveVersionSchema`; this work adds `draftId` beside it |
-| `drizzle/meta/_journal.json` ends at 0036 | ends at 0037 (`0037_aeo_model_sheet_state`) | migration order |
+| `actions:99`, `:115-127`, `:184-214`, `:216-238` | `:118`, `:134-146`, `:203-231`, `:235-257` | presented, pitches, matches, load |
+| `presentation.ts:12`, `:132-136`, `:165-168`, `:171-173` | `:13`, `:144-148`, `:176-179`, `:182-184` | prospect schema, summary stats, priorities, methodology rates |
+| `presentation.ts:95-99` | `:101-103` (`modelId` at `:103`) | `saveVersionSchema`; this work adds `draftId` beside it |
+| `drizzle/meta/_journal.json` ends at 0036 | ends at 0037 (`0037_aeo_model_sheet_state`, idx 37) | migration order. The drafts migration takes 0038. |
