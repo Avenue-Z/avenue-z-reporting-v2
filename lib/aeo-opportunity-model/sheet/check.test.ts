@@ -7,7 +7,7 @@ import type { SheetProblem } from './problems'
 import { SheetReadError, type readModelSheet } from './read'
 import { fingerprint, type SheetGrid } from './structure'
 import type { SheetState } from './state-store'
-import { EMPTY_PROBLEMS_HASH, problemsHash, runSheetCheck, type CheckDeps } from './check'
+import { EMPTY_PROBLEMS_HASH, problemsHash, runSheetCheck, sameConfig, type CheckDeps } from './check'
 import { changesMessage, problemsMessage, resolvedMessage } from './messages'
 
 // Fakes only: no Google, no Slack, no database.
@@ -166,9 +166,7 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(s.state.config).toEqual(SHEET_CONFIG)
     expect(s.state.acceptedAt).toEqual(T0)
     const text = post.mock.calls[0][0] as string
-    expect(text).toContain('AEO Opportunity Model: "Annual AI demand growth" is 47.5')
-    expect(text).toContain('Dec 8')
-    expect(text).toContain(LINK)
+    expect(text).toBe(`AEO Opportunity Model: "Annual AI demand growth" is 47.5, which isn't between 0% and 200%. The tool keeps 47.50% until it's fixed. ${LINK}`)
     expect(s.state.postedProblemsHash).toBe(problemsHash(s.state.problems))
   })
 
@@ -227,9 +225,43 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     const { d, post } = deps(s, { read: fail('range') })
     const report = await runSheetCheck(d, at(1))
     expect(report).toEqual({ outcome: 'range', problems: 1, posted: 'ok' })
-    expect(s.state).toMatchObject({ config: SHEET_CONFIG, acceptedAt: T0, okAt: T0, consecutiveFailures: 1, checkedAt: at(1) })
+    // A 400 is a sheet problem, not a counted failure.
+    expect(s.state).toMatchObject({ config: SHEET_CONFIG, acceptedAt: T0, okAt: T0, consecutiveFailures: 0, checkedAt: at(1) })
     expect(s.state.problems).toMatchObject([{ kind: 'range', key: 'read' }])
     expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('range, timeout, range: one range post, no false resolved, no repost', async () => {
+    const s = fakeStore(settled())
+    const posts: string[] = []
+    const post = async (text: string) => { posts.push(text); return 'ok' as const }
+    expect(await runSheetCheck(deps(s, { read: fail('range'), post }).d, at(1))).toMatchObject({ outcome: 'range', posted: 'ok' })
+    expect(await runSheetCheck(deps(s, { read: fail('timeout'), post }).d, at(2))).toEqual({ outcome: 'unreadable', problems: 2, posted: 'none' })
+    expect(s.state.problems.map((p) => p.kind)).toEqual(['range', 'unreadable'])
+    expect(s.state.consecutiveFailures).toBe(1)
+    expect(await runSheetCheck(deps(s, { read: fail('range'), post }).d, at(3))).toEqual({ outcome: 'range', problems: 1, posted: 'none' })
+    expect(s.state.consecutiveFailures).toBe(1)
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toContain('missing a tab or range')
+    expect(posts.some((p) => p === resolvedMessage())).toBe(false)
+  })
+
+  it('range, server, server, server: the unreadable problem posts only on the third counted failure', async () => {
+    const s = fakeStore(settled())
+    const posts: string[] = []
+    const post = async (text: string) => { posts.push(text); return 'ok' as const }
+    await runSheetCheck(deps(s, { read: fail('range'), post }).d, at(1))
+    expect(s.state.consecutiveFailures).toBe(0)
+    for (const i of [1, 2]) {
+      expect(await runSheetCheck(deps(s, { read: fail('server'), post }).d, at(1 + i))).toMatchObject({ outcome: 'unreadable', posted: 'none' })
+      expect(s.state.consecutiveFailures).toBe(i)
+    }
+    expect(posts).toHaveLength(1)
+    expect(await runSheetCheck(deps(s, { read: fail('server'), post }).d, at(4))).toEqual({ outcome: 'unreadable', problems: 2, posted: 'ok' })
+    expect(posts).toHaveLength(2)
+    expect(posts[1]).toContain('the sheet has 2 problems')
+    expect(posts[1]).toContain('missing a tab or range')
+    expect(posts[1]).toContain("couldn't read the sheet in the last 3 checks (Google error)")
   })
 
   it('an unreadable sheet posts nothing on the first two failures and posts on the third', async () => {
@@ -242,7 +274,7 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
       expect(post).toHaveBeenCalledTimes(expected === 'ok' ? 1 : 0)
       if (expected === 'ok') {
         expect(post.mock.calls[0][0]).toBe(
-          `AEO Opportunity Model: the tool couldn't read the sheet in the last 3 checks (no access).\nThe tool keeps using the model from Dec 8 until it's fixed. ${LINK}`,
+          `AEO Opportunity Model: the tool couldn't read the sheet in the last 3 checks (no access). The tool keeps using the model checked on Dec 8. ${LINK}`,
         )
       }
     }
@@ -381,9 +413,9 @@ describe('runSheetCheck: spec section 11 value and read rows', () => {
     expect(back.post.mock.calls[0][0]).toContain('changed from 50.00% to 47.50%')
   })
 
-  it('the kill switch calls neither read nor takeLease', async () => {
+  it.each(['off', 'OFF ', ' Off'])('the kill switch (%j) calls neither read nor takeLease', async (value) => {
     const s = fakeStore(settled())
-    const { d, read, lines } = deps(s, { env: { AEO_MODEL_SHEET_SYNC: 'off', AEO_MODEL_SHEET_ID: SHEET_ID } })
+    const { d, read, lines } = deps(s, { env: { AEO_MODEL_SHEET_SYNC: value, AEO_MODEL_SHEET_ID: SHEET_ID } })
     expect(await runSheetCheck(d, at(1))).toEqual({ outcome: 'skipped-off', problems: 0, posted: 'none' })
     expect(read).not.toHaveBeenCalled()
     expect(s.calls.take).toBe(0)
@@ -407,7 +439,8 @@ describe('runSheetCheck: posting markers', () => {
     expect(await runSheetCheck(d, T0)).toMatchObject({ outcome: 'refused', posted: 'ok' })
     expect(s.state.config).toBeNull()
     expect(s.state.postedConfig).toBeNull()
-    expect(post.mock.calls[0][0]).toContain('The tool keeps using its built-in model until it\'s fixed.')
+    // Nothing accepted yet: the tool runs on the built-in rates, so it names the built-in value.
+    expect(post.mock.calls[0][0]).toContain("The tool keeps 47.50% until it's fixed.")
   })
 
   it('a failed post leaves the markers and the next check posts the same old to new', async () => {
@@ -532,30 +565,54 @@ describe('messages', () => {
   const secret = 'SECRET=Inputs!B4*fakezeta'
   const problems: SheetProblem[] = [
     { kind: 'structure', key: 'structure', message: 'The sheet changed in 1 place the tool can\'t follow yet: Inputs!B16 (formula).', detail: secret },
-    { kind: 'value', key: 'k', message: '"Annual AI demand growth" is blank.', detail: secret },
+    { kind: 'value', key: 'Annual AI demand growth', message: '"Annual AI demand growth" is blank.', detail: secret },
   ]
+
+  const KEPT = { since: T0, config: SHEET_CONFIG }
 
   it('never carries a detail', () => {
     for (const p of [problems, [problems[0]], [problems[1]]]) {
-      expect(problemsMessage(p, T0, SHEET_ID)).not.toContain('SECRET')
-      expect(problemsMessage(p, null)).not.toContain('fakezeta')
+      expect(problemsMessage(p, { since: T0, config: SHEET_CONFIG }, SHEET_ID)).not.toContain('SECRET')
+      expect(problemsMessage(p, { since: null, config: null })).not.toContain('fakezeta')
     }
   })
 
   it('every message starts with the tool name', () => {
     const changed: ModelConfig = { ...BUILTIN_CONFIG, guidance: { ...BUILTIN_CONFIG.guidance, ltv: 'x' } }
-    for (const m of [problemsMessage(problems, T0, SHEET_ID), changesMessage(BUILTIN_CONFIG, changed), resolvedMessage()]) {
+    for (const m of [problemsMessage(problems, KEPT, SHEET_ID), changesMessage(BUILTIN_CONFIG, changed), resolvedMessage()]) {
       expect(m.startsWith('AEO Opportunity Model: ')).toBe(true)
     }
   })
 
   it('lists every problem, what the tool keeps and the sheet link', () => {
-    expect(problemsMessage(problems, T0, SHEET_ID)).toBe([
+    expect(problemsMessage(problems, KEPT, SHEET_ID)).toBe([
       'AEO Opportunity Model: the sheet has 2 problems.',
-      '• The sheet changed in 1 place the tool can\'t follow yet: Inputs!B16 (formula).',
-      '• "Annual AI demand growth" is blank.',
-      `A developer needs to update the tool. The tool keeps using the model from Dec 8 until it's fixed. ${LINK}`,
+      '• The sheet changed in 1 place the tool can\'t follow yet: Inputs!B16 (formula). The tool keeps using the model checked on Dec 8. A developer needs to update it.',
+      '• "Annual AI demand growth" is blank. The tool keeps 47.50% until it\'s fixed.',
+      LINK,
     ].join('\n'))
+  })
+
+  it('names the kept value for a rate or the lifts, and the model date otherwise', () => {
+    const one = (key: string) => problemsMessage([{ kind: 'value', key, message: 'M.' }], KEPT)
+    expect(one('AI recommendation visit rate')).toBe("AEO Opportunity Model: M. The tool keeps 6.40% until it's fixed.")
+    expect(one('Visibility lift to target (percentage points)')).toBe("AEO Opportunity Model: M. The tool keeps 10, 20 and 30 points until it's fixed.")
+    expect(one('Forecast Horizon (months)')).toBe("AEO Opportunity Model: M. The tool keeps the model checked on Dec 8 until it's fixed.")
+    expect(problemsMessage([{ kind: 'value', key: 'Market / Country', message: 'M.' }], { since: null, config: null }))
+      .toBe("AEO Opportunity Model: M. The tool keeps its built-in model until it's fixed.")
+  })
+
+  it('shows read and pin problems with the model they keep', () => {
+    expect(problemsMessage([{ kind: 'unreadable', key: 'read', message: 'R.' }], KEPT)).toBe('AEO Opportunity Model: R. The tool keeps using the model checked on Dec 8.')
+    expect(problemsMessage([{ kind: 'structure', key: 'pin', message: 'P.' }], { since: null, config: null }))
+      .toBe('AEO Opportunity Model: P. The tool keeps using its built-in model.')
+  })
+
+  it('shows rates with 2 decimals, or as many as it takes (up to 4) to tell them apart', () => {
+    const rate = (visitRate: number): ModelConfig => ({ ...BUILTIN_CONFIG, rates: { ...BUILTIN_CONFIG.rates, visitRate } })
+    expect(changesMessage(rate(0.064), rate(0.07))).toContain('from 6.40% to 7.00%')
+    expect(changesMessage(rate(0.064), rate(0.06401))).toContain('from 6.400% to 6.401%')
+    expect(changesMessage(rate(0.064), rate(0.064001))).toContain('from 6.4000% to 6.4001%')
   })
 
   it('never carries guidance text', () => {
@@ -568,7 +625,41 @@ describe('messages', () => {
   })
 
   it('has no dashes or semicolons in its fixed copy', () => {
-    const all = [problemsMessage(problems, T0, SHEET_ID), changesMessage(BUILTIN_CONFIG, SHEET_CONFIG), resolvedMessage()].join('\n')
+    const all = [problemsMessage(problems, KEPT, SHEET_ID), changesMessage(BUILTIN_CONFIG, SHEET_CONFIG), resolvedMessage()].join('\n')
     expect(all).not.toMatch(/[–—;]/)
+  })
+})
+
+describe('sameConfig', () => {
+  const leaves = (o: object, path: string[] = []): string[][] =>
+    Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? leaves(v, [...path, k]) : [[...path, k]]))
+  const withLeaf = (c: ModelConfig, path: string[], value: unknown): ModelConfig => {
+    const copy = structuredClone(c) as unknown as Record<string, Record<string, unknown>>
+    copy[path[0]][path[1]] = value
+    return copy as unknown as ModelConfig
+  }
+
+  it('a change in any field counts', () => {
+    const paths = leaves(SHEET_CONFIG)
+    expect(paths).toHaveLength(10)
+    for (const path of paths) {
+      const current = (SHEET_CONFIG as unknown as Record<string, Record<string, unknown>>)[path[0]][path[1]]
+      const changed = withLeaf(SHEET_CONFIG, path, typeof current === 'number' ? current + 0.000001 : `${current} x`)
+      expect(sameConfig(SHEET_CONFIG, changed), path.join('.')).toBe(false)
+    }
+  })
+
+  it('a field added later counts, and key order does not', () => {
+    expect(sameConfig(SHEET_CONFIG, { ...SHEET_CONFIG, extra: 1 } as ModelConfig)).toBe(false)
+    const reordered: ModelConfig = { guidance: SHEET_CONFIG.guidance, lifts: SHEET_CONFIG.lifts, rates: { ...SHEET_CONFIG.rates } }
+    expect(sameConfig(SHEET_CONFIG, reordered)).toBe(true)
+  })
+
+  it('a stored config differing in one field is accepted again from the sheet', async () => {
+    const stale = withLeaf(SHEET_CONFIG, ['lifts', 'Low'], 11)
+    const s = fakeStore(settled({ config: stale, postedConfig: stale }))
+    const { d, post } = deps(s)
+    expect(await runSheetCheck(d, at(1))).toMatchObject({ outcome: 'accepted', posted: 'ok' })
+    expect(post.mock.calls[0][0]).toContain('Visibility lift (Low) changed from 11 to 10 points')
   })
 })

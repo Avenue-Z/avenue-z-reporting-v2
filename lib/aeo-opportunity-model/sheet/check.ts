@@ -81,17 +81,19 @@ function postable(problems: SheetProblem[], failures: number): SheetProblem[] {
   return problems.filter((p) => p.kind !== 'unreadable' || failures >= FAILURES_TO_POST)
 }
 
-function sameConfig(a: ModelConfig, b: ModelConfig): boolean {
-  return a.rates.annualDemandGrowth === b.rates.annualDemandGrowth
-    && a.rates.ahrefsDemandFactor === b.rates.ahrefsDemandFactor
-    && a.rates.visitRate === b.rates.visitRate
-    && a.rates.conversionRate === b.rates.conversionRate
-    && a.lifts.Low === b.lifts.Low
-    && a.lifts.Base === b.lifts.Base
-    && a.lifts.High === b.lifts.High
-    && a.guidance.lift === b.guidance.lift
-    && a.guidance.ltv === b.guidance.ltv
-    && a.guidance.cpc === b.guidance.cpc
+/** JSON with every object's keys sorted, so key order never matters and no field can be left out. */
+function stableJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    return `{${Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stableJson(o[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v) ?? 'null'
+}
+
+/** True when every field of the two configs is equal, whatever fields ModelConfig gains later. */
+export function sameConfig(a: ModelConfig, b: ModelConfig): boolean {
+  return stableJson(a) === stableJson(b)
 }
 
 class NoSheetId extends Error {}
@@ -131,8 +133,11 @@ async function decide(deps: CheckDeps, prev: SheetState | null, sheetId: string 
   }
 
   if (!sheet) {
-    // Both reads must succeed. Keep what was accepted and the problems that could not be re-checked.
-    const stillOpen = (prev?.problems ?? []).filter((p) => p.kind === 'value' || p.kind === 'structure')
+    // Both reads must succeed. Keep what was accepted and every problem that could not be re-checked. A range
+    // error replaces the old read problem (Google answered, so the sheet is reachable). Any other failure keeps
+    // an open range problem, so a transient error never reads as "resolved".
+    const isRange = reason === 'range'
+    const stillOpen = (prev?.problems ?? []).filter((p) => (isRange ? p.kind === 'value' || p.kind === 'structure' : p.kind !== 'unreadable'))
     const readProblem: SheetProblem = reason === 'range'
       ? RANGE_PROBLEM
       : { kind: 'unreadable', key: 'read', message: `the tool couldn't read the sheet in the last ${FAILURES_TO_POST} checks (${REASON_WORDS[reason]}).` }
@@ -141,11 +146,12 @@ async function decide(deps: CheckDeps, prev: SheetState | null, sheetId: string 
         ...kept,
         checkedAt: now,
         okAt: prev?.okAt ?? null,
-        consecutiveFailures: (prev?.consecutiveFailures ?? 0) + 1,
+        // A 400 is a sheet problem, not a failed check (spec section 7), so it leaves the count alone.
+        consecutiveFailures: (prev?.consecutiveFailures ?? 0) + (isRange ? 0 : 1),
         structureHash: prev?.structureHash ?? null,
         problems: [...stillOpen, readProblem],
       },
-      outcome: reason === 'range' ? 'range' : 'unreadable',
+      outcome: isRange ? 'range' : 'unreadable',
       reason,
     }
   }
@@ -188,7 +194,7 @@ async function announce(deps: CheckDeps, prev: SheetState | null, next: CheckWri
   const postedHash = prev?.postedProblemsHash ?? null
   if (hash !== postedHash) {
     if (open.length > 0) {
-      if (await send(problemsMessage(open, next.acceptedAt, sheetId)) === 'ok') await deps.store.markPosted({ postedProblemsHash: hash })
+      if (await send(problemsMessage(open, { since: next.acceptedAt, config: next.config }, sheetId)) === 'ok') await deps.store.markPosted({ postedProblemsHash: hash })
     } else if (postedHash !== null && postedHash !== EMPTY_PROBLEMS_HASH) {
       if (await send(resolvedMessage()) === 'ok') await deps.store.markPosted({ postedProblemsHash: hash })
     } else {
@@ -217,7 +223,7 @@ function summarize(results: SlackResult[]): SlackResult | 'none' {
 
 export async function runSheetCheck(deps: CheckDeps, now: Date): Promise<CheckReport> {
   const { log, store } = deps
-  if (deps.env.AEO_MODEL_SHEET_SYNC === 'off') {
+  if (deps.env.AEO_MODEL_SHEET_SYNC?.trim().toLowerCase() === 'off') {
     log(`${TAG} sync off`)
     return { outcome: 'skipped-off', problems: 0, posted: 'none' }
   }

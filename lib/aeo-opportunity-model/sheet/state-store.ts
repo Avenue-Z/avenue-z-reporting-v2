@@ -26,12 +26,21 @@ export type CheckWrite = Omit<SheetState, 'leaseUntil' | 'postedProblemsHash' | 
 const ROW_ID = 1
 const LEASE_MS = 2 * 60 * 1000
 
+// Every SheetProblem kind, checked by the compiler both ways: a kind added to or removed from the type fails to
+// compile here instead of making every stored row unreadable at runtime.
+const PROBLEM_KINDS = {
+  value: 'value',
+  structure: 'structure',
+  range: 'range',
+  unreadable: 'unreadable',
+} as const satisfies { [K in SheetProblem['kind']]: K }
+
 const problemSchema = z.object({
-  kind: z.enum(['value', 'structure', 'range', 'unreadable']),
+  kind: z.enum(PROBLEM_KINDS),
   key: z.string(),
   message: z.string(),
   detail: z.string().optional(),
-})
+}) satisfies z.ZodType<SheetProblem>
 const problemsSchema = z.array(problemSchema)
 
 /** Null before the first check. Throws when the table is missing or a stored jsonb value is malformed. */
