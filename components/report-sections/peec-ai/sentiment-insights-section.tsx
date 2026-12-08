@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react'
 import { getProfoundSentiment } from '@/lib/profound/sentiment'
+import { getClientBySlug } from '@/lib/db/queries'
 import type { AEOModel } from '@/lib/peec/models'
 import { SentimentInsights } from './sentiment-insights'
 
@@ -45,6 +46,14 @@ export async function SentimentInsightsSection({
   dateRange: string
   models: AEOModel[] | null
 }) {
+  // #697: a client missing its Profound setup gets a "not set up" card, not the "try a wider date range" copy, and the
+  // fetcher is not called. The checks follow resolveProfoundConfig (lib/profound/sentiment.ts); a blank brand also counts
+  // as missing. This tab is not health checked: the sweep only renders each report's landing tab.
+  const client = await getClientBySlug(clientSlug)
+  if (!client?.profoundCategoryId || !client.peecYourBrand?.trim()) {
+    console.warn(`[pr-influence] Profound sentiment not set up slug=${clientSlug} category=${client?.profoundCategoryId ? 'set' : 'missing'} brand=${client?.peecYourBrand?.trim() ? 'set' : 'missing'}`)
+    return <SentimentInsights data={null} notConfigured />
+  }
   let data: Awaited<ReturnType<typeof getProfoundSentiment>> | null = null
   try {
     data = await getProfoundSentiment(clientSlug, dateRange, null, models)
