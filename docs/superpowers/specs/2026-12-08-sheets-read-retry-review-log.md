@@ -15,3 +15,10 @@
   8. The retry warn line carries `reader=tab` or `reader=titles`.
   9. A body dropped mid-read is `malformed` and is not retried: filed.
   10. `lib/cache.ts:158-191` should read `:158-195`.
+
+## Round 2 (changed lines only)
+
+- BLOCKER, MAJOR: none.
+- MINOR, handled in the build: the 500 test (`:146-164`) advances the clock 1000 ms before awaiting and returns to real
+  timers before its `setTimeout(r, 10)`; the 429 check at `:87` keeps its mock in a variable, runs on fake timers in a
+  `finally`, and asserts 2 fetches.
