@@ -504,10 +504,12 @@ Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db
 
 Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 regenerates its migration as `0036`.
 
-## AEO Opportunity Model saved setup per pitch (not yet applied on dev, staging or production)
+## AEO Opportunity Model saved setup per pitch (applied on dev 2026-12-08, staging and production pending)
 
 `drizzle/0036_aeo_opportunity_pitch_setups.sql` adds one table, `aeo_opportunity_pitch_setups`, keyed by Peec project id. It holds the saved scope and the prompt matches (ids and terms only, never prompt text) with a revision for compare and swap saves. No existing table or row changes.
 
-Not yet applied on dev, staging or production. Apply it, in journal order after `0035`, to an environment before this build reaches that branch. Rolling back the app leaves the table in place and unused.
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, on my written go. A read-only check first showed dev had recorded every other migration on this branch (42 ledger rows, the table absent), so only this one applied (`apply 0036_aeo_opportunity_pitch_setups (1 stmt) ... done`). After the run the ledger is 43 rows, the table is present, and nothing else changed.
+
+Not yet applied on staging or production. Apply it, in journal order after `0035`, to an environment before this build reaches that branch. Rolling back the app leaves the table in place and unused.
 
 Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
