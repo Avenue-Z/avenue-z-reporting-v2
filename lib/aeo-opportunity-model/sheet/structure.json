@@ -1,1 +1,368 @@
-null
+{
+  "formulas": {
+    "Model Data!A": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!B": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!C": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!D": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!E": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!F": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!G": [
+      "='Peec Snapshot'!R[0]C[0]"
+    ],
+    "Model Data!I": [
+      "=IF(R[0]C[-1]=\"\",\"\",SUMIF('Profound Demand'!$A$5:$A$204,R[0]C[-1],'Profound Demand'!$B$5:$B$204))"
+    ],
+    "Model Data!J": [
+      "=IFERROR(VLOOKUP(R[0]C[-9],'Ahrefs Context'!$A$5:$H$104,3,FALSE()),\"\")"
+    ],
+    "Model Data!K": [
+      "=IFERROR(VLOOKUP(R[0]C[-10],'Ahrefs Context'!$A$5:$H$104,4,FALSE()),\"\")"
+    ],
+    "Model Data!L": [
+      "=IF(ISNUMBER(R[0]C[-3]),\"Profound\",IF(ISNUMBER(R[0]C[-1]),\"Ahrefs proxy\",\"Missing\"))"
+    ],
+    "Model Data!M": [
+      "=IF(ISNUMBER(R[0]C[-4]),R[0]C[-4],IF(ISNUMBER(R[0]C[-2]),R[0]C[-2],0))"
+    ],
+    "Model Data!N": [
+      "=IF(R[0]C[-6]<>\"\",R[0]C[-6],R[0]C[-4])"
+    ],
+    "Model Data!O": [
+      "=IF(R[0]C[-1]=\"\",0,1/COUNTIF($N$5:$N$104,R[0]C[-1]))"
+    ],
+    "Model Data!P": [
+      "=R[0]C[-3]*R[0]C[-1]"
+    ],
+    "Model Data!Q": [
+      "=R[0]C[-1]*IF(R[0]C[-5]=\"Profound\",1,Inputs!$B$17)"
+    ],
+    "Model Data!R": [
+      "=R[0]C[-2]*IF(R[0]C[-6]=\"Profound\",1,Inputs!$C$17)"
+    ],
+    "Model Data!S": [
+      "=R[0]C[-3]*IF(R[0]C[-7]=\"Profound\",1,Inputs!$D$17)"
+    ],
+    "Monthly Model!C": [
+      "=SUM('Model Data'!$Q$5:$Q$104)*(1+Inputs!$B$16)^(R[0]$B/Inputs!$B$9)",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!D": [
+      "=MIN(1,IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0)+Inputs!$B$15*(R[0]$B/Inputs!$B$9))",
+      "=R[-1]C[0]"
+    ],
+    "Monthly Model!E": [
+      "=R[0]C[-2]*MAX(0,R[0]C[-1]-IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0))",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!F": [
+      "=R[0]C[-1]*Inputs!$B$18",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!G": [
+      "=R[0]C[-1]*Inputs!$B$19",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!H": [
+      "=R[0]C[-1]*Inputs!$B$20",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!I": [
+      "=R[0]C[-3]*Inputs!$B$21",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!J": [
+      "=SUM('Model Data'!$R$5:$R$104)*(1+Inputs!$C$16)^(R[0]$B/Inputs!$B$9)",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!K": [
+      "=MIN(1,IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0)+Inputs!$C$15*(R[0]$B/Inputs!$B$9))",
+      "=R[-1]C[0]"
+    ],
+    "Monthly Model!L": [
+      "=R[0]C[-2]*MAX(0,R[0]C[-1]-IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0))",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!M": [
+      "=R[0]C[-1]*Inputs!$C$18",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!N": [
+      "=R[0]C[-1]*Inputs!$C$19",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!O": [
+      "=R[0]C[-1]*Inputs!$C$20",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!P": [
+      "=R[0]C[-3]*Inputs!$C$21",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!Q": [
+      "=SUM('Model Data'!$S$5:$S$104)*(1+Inputs!$D$16)^(R[0]$B/Inputs!$B$9)",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!R": [
+      "=MIN(1,IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0)+Inputs!$D$15*(R[0]$B/Inputs!$B$9))",
+      "=R[-1]C[0]"
+    ],
+    "Monthly Model!S": [
+      "=R[0]C[-2]*MAX(0,R[0]C[-1]-IFERROR(AVERAGE('Model Data'!$E$5:$E$104),0))",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!T": [
+      "=R[0]C[-1]*Inputs!$D$18",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!U": [
+      "=R[0]C[-1]*Inputs!$D$19",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!V": [
+      "=R[0]C[-1]*Inputs!$D$20",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Monthly Model!W": [
+      "=R[0]C[-3]*Inputs!$D$21",
+      "=SUM(R[-12]C[0]:R[-1]C[0])"
+    ],
+    "Summary!B": [
+      "='Monthly Model'!R[-3]C[3]",
+      "='Monthly Model'!R[-4]C[10]",
+      "='Monthly Model'!R[-5]C[17]",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[2]C[2],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[2]C[9],'Monthly Model'!R[2]C[16]))",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[3]C[7],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[3]C[14],'Monthly Model'!R[3]C[21]))",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[4]C[6],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[4]C[13],'Monthly Model'!R[4]C[20]))",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[5]C[5],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[5]C[12],'Monthly Model'!R[5]C[19]))",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[6]C[4],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[6]C[11],'Monthly Model'!R[6]C[18]))",
+      "=IF(Inputs!$B$8=\"Low\",'Monthly Model'!R[7]C[3],IF(Inputs!$B$8=\"Base\",'Monthly Model'!R[7]C[10],'Monthly Model'!R[7]C[17]))",
+      "=IFERROR(AVERAGE('Model Data'!R[-3]C[3]:R[96]C[3]),0)",
+      "=IFERROR(COUNTIF('Model Data'!R[-4]C[11]:R[95]C[11],\">0\")/COUNTA('Model Data'!R[-4]C[-1]:R[95]C[-1]),0)",
+      "=Inputs!R[-1]C[0]",
+      "=Inputs!R[1]C[0]"
+    ],
+    "Summary!C": [
+      "='Monthly Model'!R[-3]C[3]",
+      "='Monthly Model'!R[-4]C[10]",
+      "='Monthly Model'!R[-5]C[17]"
+    ],
+    "Summary!D": [
+      "='Monthly Model'!R[-3]C[3]",
+      "='Monthly Model'!R[-4]C[10]",
+      "='Monthly Model'!R[-5]C[17]"
+    ],
+    "Summary!E": [
+      "='Monthly Model'!R[-3]C[3]",
+      "='Monthly Model'!R[-4]C[10]",
+      "='Monthly Model'!R[-5]C[17]"
+    ],
+    "Summary!F": [
+      "='Monthly Model'!R[-3]C[3]",
+      "='Monthly Model'!R[-4]C[10]",
+      "='Monthly Model'!R[-5]C[17]"
+    ],
+    "Topic View!B": [
+      "=COUNTIF('Model Data'!$B$5:$B$104,R[0]C[-1])"
+    ],
+    "Topic View!C": [
+      "=IFERROR(AVERAGEIF('Model Data'!$B$5:$B$104,R[0]C[-2],'Model Data'!$E$5:$E$104),0)"
+    ],
+    "Topic View!D": [
+      "=SUMIF('Model Data'!$B$5:$B$104,R[0]C[-3],'Model Data'!$R$5:$R$104)"
+    ],
+    "Topic View!E": [
+      "=R[0]C[-1]*Inputs!$C$15*AVERAGE('Monthly Model'!$B$5:$B$16)/Inputs!$B$9"
+    ],
+    "Topic View!F": [
+      "=R[0]C[-1]*Inputs!$C$18*Inputs!$C$19*Inputs!$C$20"
+    ]
+  },
+  "namedRanges": [],
+  "overwritten": [],
+  "tabs": [
+    {
+      "columns": 26,
+      "title": "README"
+    },
+    {
+      "columns": 26,
+      "title": "Summary"
+    },
+    {
+      "columns": 26,
+      "title": "Inputs"
+    },
+    {
+      "columns": 26,
+      "title": "Peec Snapshot"
+    },
+    {
+      "columns": 26,
+      "title": "Profound Demand"
+    },
+    {
+      "columns": 26,
+      "title": "Ahrefs Context"
+    },
+    {
+      "columns": 26,
+      "title": "Model Data"
+    },
+    {
+      "columns": 26,
+      "title": "Monthly Model"
+    },
+    {
+      "columns": 26,
+      "title": "Topic View"
+    },
+    {
+      "columns": 26,
+      "title": "Method & Sources"
+    }
+  ],
+  "values": {
+    "Ahrefs Context!A4": "Prompt ID",
+    "Ahrefs Context!B4": "Topic",
+    "Ahrefs Context!C4": "Ahrefs Proxy Term",
+    "Ahrefs Context!D4": "Monthly Volume",
+    "Ahrefs Context!E4": "Mapping Status",
+    "Ahrefs Context!F4": "Locale / Market",
+    "Ahrefs Context!G4": "Source Method",
+    "Ahrefs Context!H4": "Notes",
+    "Inputs!A1": "Inputs & Scenario Assumptions",
+    "Inputs!A10": "Peec Snapshot Date",
+    "Inputs!A13": "Scenario assumptions",
+    "Inputs!A14": "Assumption",
+    "Inputs!A15": "Visibility lift to target (percentage points)",
+    "Inputs!A16": "Annual AI demand growth",
+    "Inputs!A17": "Ahrefs-to-AI demand factor",
+    "Inputs!A18": "AI recommendation visit rate",
+    "Inputs!A19": "AI referral traffic conversion rate",
+    "Inputs!A20": "Revenue per converted customer ($)",
+    "Inputs!A21": "Equivalent search value per visit ($)",
+    "Inputs!A24": "Model note",
+    "Inputs!A3": "Project details",
+    "Inputs!A4": "Project Name",
+    "Inputs!A5": "Brand Name",
+    "Inputs!A6": "Brand Domain",
+    "Inputs!A7": "Market / Country",
+    "Inputs!A8": "Selected Scenario",
+    "Inputs!A9": "Forecast Horizon (months)",
+    "Inputs!B14": "Low",
+    "Inputs!B24": "The model ramps from current visibility to the selected scenario target over the forecast horizon. It does not infer client lift from Profound market data.",
+    "Inputs!C14": "Base",
+    "Inputs!D14": "High",
+    "Inputs!E14": "Source / interpretation",
+    "Inputs!E16": "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
+    "Inputs!E17": "SimilarWeb's 2026 Generative AI Landscape",
+    "Inputs!E18": "Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility",
+    "Inputs!E19": "SimilarWeb's 2025 Global Ecommerce Report",
+    "Model Data!A1": "Normalized Model Data",
+    "Model Data!A2": "This tab normalizes Peec, Profound, and Ahrefs inputs into the fields used by the monthly model. Green cells are linked formulas.",
+    "Model Data!A4": "Prompt ID",
+    "Model Data!B4": "Topic",
+    "Model Data!C4": "Peec Prompt",
+    "Model Data!D4": "Branded?",
+    "Model Data!E4": "Peec Current Visibility",
+    "Model Data!F4": "Peec Citation Rate",
+    "Model Data!G4": "Competitor Visibility",
+    "Model Data!H4": "Profound Head Term",
+    "Model Data!I4": "Profound Monthly Demand",
+    "Model Data!J4": "Ahrefs Proxy Term",
+    "Model Data!K4": "Ahrefs Monthly Volume",
+    "Model Data!L4": "Demand Source",
+    "Model Data!M4": "Demand Volume",
+    "Model Data!N4": "Dedup Key",
+    "Model Data!O4": "Allocation Weight",
+    "Model Data!P4": "Allocated Demand",
+    "Model Data!Q4": "Low AI Demand",
+    "Model Data!R4": "Base AI Demand",
+    "Model Data!S4": "High AI Demand",
+    "Model Data!T4": "Notes",
+    "Monthly Model!A1": "12-Month Scenario Model",
+    "Monthly Model!A10": "Month 6",
+    "Monthly Model!A11": "Month 7",
+    "Monthly Model!A12": "Month 8",
+    "Monthly Model!A13": "Month 9",
+    "Monthly Model!A14": "Month 10",
+    "Monthly Model!A15": "Month 11",
+    "Monthly Model!A16": "Month 12",
+    "Monthly Model!A17": "12-Month Total / Final",
+    "Monthly Model!A2": "Demand is monthly; visibility ramps from the current Peec average toward the selected scenario target over the forecast horizon.",
+    "Monthly Model!A4": "Month",
+    "Monthly Model!A5": "Month 1",
+    "Monthly Model!A6": "Month 2",
+    "Monthly Model!A7": "Month 3",
+    "Monthly Model!A8": "Month 4",
+    "Monthly Model!A9": "Month 5",
+    "Monthly Model!B10": 6,
+    "Monthly Model!B11": 7,
+    "Monthly Model!B12": 8,
+    "Monthly Model!B13": 9,
+    "Monthly Model!B14": 10,
+    "Monthly Model!B15": 11,
+    "Monthly Model!B16": 12,
+    "Monthly Model!B4": "Month #",
+    "Monthly Model!B5": 1,
+    "Monthly Model!B6": 2,
+    "Monthly Model!B7": 3,
+    "Monthly Model!B8": 4,
+    "Monthly Model!B9": 5,
+    "Monthly Model!C4": "Low Demand",
+    "Monthly Model!D4": "Low Target Visibility",
+    "Monthly Model!E4": "Low Incremental Exposure",
+    "Monthly Model!F4": "Low Visits",
+    "Monthly Model!G4": "Low Customers",
+    "Monthly Model!H4": "Low Commercial Value",
+    "Monthly Model!I4": "Low Equivalent Search Value",
+    "Monthly Model!J4": "Base Demand",
+    "Monthly Model!K4": "Base Target Visibility",
+    "Monthly Model!L4": "Base Incremental Exposure",
+    "Monthly Model!M4": "Base Visits",
+    "Monthly Model!N4": "Base Customers",
+    "Monthly Model!O4": "Base Commercial Value",
+    "Monthly Model!P4": "Base Equivalent Search Value",
+    "Monthly Model!Q4": "High Demand",
+    "Monthly Model!R4": "High Target Visibility",
+    "Monthly Model!S4": "High Incremental Exposure",
+    "Monthly Model!T4": "High Visits",
+    "Monthly Model!U4": "High Customers",
+    "Monthly Model!V4": "High Commercial Value",
+    "Monthly Model!W4": "High Equivalent Search Value",
+    "Peec Snapshot!A4": "Prompt ID",
+    "Peec Snapshot!B4": "Topic",
+    "Peec Snapshot!C4": "Peec Prompt",
+    "Peec Snapshot!D4": "Branded?",
+    "Peec Snapshot!E4": "Current Visibility",
+    "Peec Snapshot!F4": "Citation Rate",
+    "Peec Snapshot!G4": "Competitor Visibility",
+    "Peec Snapshot!H4": "Snapshot Date",
+    "Peec Snapshot!I4": "Notes",
+    "Profound Demand!A4": "Head Term",
+    "Profound Demand!B4": "Estimated Monthly Demand",
+    "Profound Demand!C4": "Market / Locale",
+    "Profound Demand!D4": "Data Period",
+    "Profound Demand!E4": "Notes",
+    "Topic View!A1": "Topic Opportunity View",
+    "Topic View!A2": "Use this tab to prioritize the topic clusters behind the aggregate model. Topic value is a directional prioritization view, not a replacement for the Summary total.",
+    "Topic View!A4": "Topic",
+    "Topic View!B4": "Prompt Count",
+    "Topic View!C4": "Current Visibility",
+    "Topic View!D4": "Base Addressable Demand",
+    "Topic View!E4": "Base Incremental Exposure (directional)",
+    "Topic View!F4": "Base Commercial Value (directional)"
+  }
+}

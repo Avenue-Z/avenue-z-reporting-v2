@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/inputs-2026-12-08.json'
 import { MODEL_RATES } from '../model'
 import { parseInputs } from './parse-inputs'
+import { PIN_REFUSALS, pinJson, pinRefusal, scanPin } from './pin'
 import { diffStructure, fingerprint, normalizeFormula, structureHash, type SheetGrid, type Structure } from './structure'
 
 // Hand-built grids only. Never the live sheet.
@@ -402,5 +403,20 @@ describe('diffStructure on small grids', () => {
     for (const place of d.places) expect(p.message).toContain(place)
     expect(p.detail).toContain('SECRETFN')
     expect(p.detail).toContain('SECRET CELL TEXT')
+  })
+})
+
+describe('fingerprint and the pin scan agree', () => {
+  it('a full grid with prospect rows fingerprints to a pin the scan passes', () => {
+    const s = fp(tabs())
+    expect(scanPin(s)).toEqual([])
+    expect(pinRefusal(inputsRows(), s)).toBeNull()
+    for (const text of PROSPECT_TEXT) expect(pinJson(s)).not.toContain(text)
+  })
+
+  it('a formula typed over on Model Data makes the pin refuse', () => {
+    const s = fp(edit(tabs(), 'Model Data', 9, 'E', 42))
+    expect(scanPin(s)).toEqual(['Model Data!E9'])
+    expect(pinRefusal(inputsRows(), s)).toBe(PIN_REFUSALS.scan)
   })
 })

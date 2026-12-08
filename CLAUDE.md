@@ -952,6 +952,16 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
   the page's month follows New York. Every client is New York today.
 
+## Known Follow-ups: AEO Opportunity Model sheet link
+
+- [ ] **Re-pin the sheet whenever a watched part of it changes on purpose.** The hourly check compares the workbook
+  with the pinned copy in `lib/aeo-opportunity-model/sheet/structure.json`, made by the read-only
+  `scripts/aeo-model-sheet-pin.mts`. When the team fixes the workbook's own Base and High formulas, or changes any
+  other watched formula, label or header on purpose, I re-run the script and commit the new pin in its own PR. Until
+  then the check reports the change as a structure problem and keeps the last accepted model.
+- [ ] **Apply migration 0037 on each database, on my go, before the check can store anything.** Until it is applied the
+  check logs `reason=state-read` and stops, and the tool shows the built-in values.
+
 ## Roadmap / Future Considerations
 
 - [ ] Scheduled PDF email delivery of reports

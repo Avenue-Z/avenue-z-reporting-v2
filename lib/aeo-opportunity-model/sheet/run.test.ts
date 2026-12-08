@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({ run: vi.fn() }))
 vi.mock('./check', () => ({ runSheetCheck: m.run }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 import { checkIfStale, checkModelSheet, parsePin } from './run'
+import pinFile from './structure.json'
 
 afterEach(() => vi.clearAllMocks())
 
@@ -32,7 +33,9 @@ it('runs the check with the real wiring and the committed pin', async () => {
   expect(await checkModelSheet(now)).toEqual({ outcome: 'unchanged', problems: 0, posted: 'none' })
   const [deps, at] = m.run.mock.calls[0]
   expect(at).toBe(now)
-  expect(deps.pinned).toBeNull()
+  // The committed pin reaches the check as is, so a pin the check would treat as missing fails here.
+  expect(pinFile).not.toBeNull()
+  expect(deps.pinned).toEqual(pinFile)
   expect(Object.keys(deps.env).sort()).toEqual(['AEO_MODEL_SHEET_ID', 'AEO_MODEL_SHEET_SYNC'])
   expect(Object.keys(deps.store).sort()).toEqual(['markPosted', 'readSheetState', 'releaseLease', 'takeLease', 'writeCheck'])
   expect(typeof deps.read).toBe('function')

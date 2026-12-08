@@ -187,10 +187,11 @@ function cellsOf(sheet: NonNullable<SheetGrid['sheets']>[number]): Cell[] {
   return out
 }
 
-/** Inputs columns (0-based) the watch leaves out, by 1-based row, found by label like the parser. */
-function inputsExclusions(cells: Cell[]): Map<number, (col: number) => boolean> {
-  const columnA: unknown[] = []
-  for (const c of cells) if (c.col === 0 && 'value' in c.typed) columnA[c.row - 1] = c.typed.value
+/**
+ * Inputs columns (0-based) the watch leaves out, by 1-based row, found by label like the parser. `columnA` holds
+ * Inputs column A by row (index 0 is row 1). The pin check reads the same rule, so the two never disagree.
+ */
+export function inputsExclusions(columnA: unknown[]): Map<number, (col: number) => boolean> {
   const where = findInputRows(columnA)
   const out = new Map<number, (col: number) => boolean>()
   for (const { label, excluded } of INPUT_ROWS) {
@@ -213,7 +214,9 @@ function inputsExclusions(cells: Cell[]): Map<number, (col: number) => boolean> 
 /** Inputs cells left out of the watch entirely, formulas too: true for a cell on a label row's excluded columns. */
 function excludedCells(title: string, cells: Cell[]): (row: number, col: number) => boolean {
   if (title !== INPUTS) return () => false
-  const ex = inputsExclusions(cells)
+  const columnA: unknown[] = []
+  for (const c of cells) if (c.col === 0 && 'value' in c.typed) columnA[c.row - 1] = c.typed.value
+  const ex = inputsExclusions(columnA)
   return (row, col) => ex.get(row)?.(col) ?? false
 }
 
