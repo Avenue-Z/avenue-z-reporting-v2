@@ -75,3 +75,13 @@ Comment review, no approval yet. He agreed with the four design asks and confirm
 | P3 | Non-blocking | Function names like `LOG10` match the cell pattern and would give false alerts | A token followed by `(` is a function, a column past `XFD` is never a reference, with tests |
 
 His bounds note (an in-range typo goes live with only an after-the-fact post, per D1) is a setup item for me: check who can edit the sheet.
+
+## Readiness check after the build started (2026-12-08)
+
+Brought the spec and plan in line with what the build ruled, so #712 records what ships:
+- Minor 21 fixed in the spec itself (the build does not edit the spec): the "LTV and CPC hold text" fault is gone from section 6.
+- Section 9 no longer lists `baseTopicPriority` as taking the rates. It reads none, as the plan already ruled.
+- Section 11 gained the "no pin yet" row, and plan Tasks 4 and 10 say `structure.json` is `null` until the pin can be read (the service account still gets 403).
+- Plan Task 10's pin test no longer asks for a recorded grid, which would carry prospect rows.
+- Section 12 names the service account and the 403.
+

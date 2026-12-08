@@ -126,9 +126,9 @@ Not watched: values typed into the evidence tabs below row 4 (a new prospect's p
 cells on `Inputs`, `Summary`'s typed values, `README`, and the text of `Method & Sources`. Data validation and
 formatting are not watched: they do not change a number.
 
-The pin is today's sheet, including its known faults: Base and High read blank cells (`Inputs!C16:D21`) and LTV and
-CPC hold text. The tool already does both correctly, so fixing them in the sheet raises a structure alert, and the
-developer re-pins with no math change.
+The pin is today's sheet, including its known fault: Base and High read blank cells (`Inputs!C16:D21`). The tool
+already does this correctly, so fixing it in the sheet raises a structure alert, and the developer re-pins with no math
+change. (LTV and CPC holding text in B20:B21 is not watched: those cells are per prospect.)
 
 When the fingerprint differs, the check lists what changed: tabs added, removed or renamed, and up to 20 changed
 places as `Tab!D (formula)` or `Inputs!C16 (value)`. The full old and new text is kept in the stored problem for a
@@ -218,8 +218,8 @@ Examples:
   seed the form (a user's own lifts are already in the save fingerprint) and guidance is only hint text. So the
   built-in config and a sheet with today's rates have the **same id**, and a text-only edit never refuses a save or
   flags a saved version. Computed in code, never by Postgres, so jsonb key order cannot change it.
-- `projectScenario`, `allocateDemand`, `baseTopicPriority` and `buildReport` take the rates as an argument instead of
-  importing the constants. The methodology sentences format the rates from it and keep their fixed source names.
+- `projectScenario`, `allocateDemand` and `buildReport` take the rates as an argument instead of importing the
+  constants (`baseTopicPriority` reads no rate, `model.ts:120-122`, so it is unchanged). The methodology sentences format the rates from it and keep their fixed source names.
 - **Page:** the server reads the current config from the database and passes it to the preview as plain data. If the
   read fails, the page uses the built-in config and shows "Couldn't read the latest model settings. Showing the
   built-in values." The hints for lifts, LTV and CPC come from the config (the #710 copy becomes the built-in text).
@@ -283,11 +283,13 @@ whose id happens to match an old one, and `accepted_at` is the time of the rever
 | Database unreadable on page load | Built-in values with a notice. The check skips that run. A save then follows section 9. |
 | Slack down or the variable missing | Logged each check. The posted markers do not advance, so the message goes out once Slack answers. |
 | Kill switch | `AEO_MODEL_SHEET_SYNC=off` stops all reads. The last accepted config stays in use. |
+| No pin committed yet (`structure.json` is `null`) | An open structure problem: value changes stay frozen, staff see the notice, and it posts once, until a developer runs the pin script |
 
 ## 12. Setup
 
-1. Share the sheet as Viewer with the service account in `GOOGLE_SERVICE_ACCOUNT_KEY`. **Unverified:** it has not
-   been shared or read by that account yet.
+1. Share the sheet as Viewer with the service account in `GOOGLE_SERVICE_ACCOUNT_KEY`
+   (`avenue-z-reporting@avenue-z-reporting.iam.gserviceaccount.com`). Probed 2026-12-08: a read returns 403, so it is
+   not shared yet. Until it is, the pin cannot be generated.
 2. Add `AEO_MODEL_SHEET_ID` (the sheet ID, an identifier, not a secret) to dev, staging and production, and
    `AEO_MODEL_SLACK_CHANNEL_ID` to production. Add both to `.env.example`.
 3. Invite the bot to the alert channel.

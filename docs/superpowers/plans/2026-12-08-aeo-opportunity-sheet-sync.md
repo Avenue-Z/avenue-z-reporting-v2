@@ -198,8 +198,8 @@ same problem keeps the same key across checks.
 ### Task 4: Structure fingerprint
 
 **Files:**
-- Create: `lib/aeo-opportunity-model/sheet/structure.ts`, `lib/aeo-opportunity-model/sheet/structure.json` (the pin,
-  written in Task 10)
+- Create: `lib/aeo-opportunity-model/sheet/structure.ts`, `lib/aeo-opportunity-model/sheet/structure.json` (committed as
+  `null` until the pin can be generated in Task 10, the build's ruling R2)
 - Modify: `lib/aeo-opportunity-model/sheet/parse-inputs.ts` (export the label table and row finder below, and have
   `parseInputs` use them, so the parser and the watch can never disagree about which row is which)
 - Test: `lib/aeo-opportunity-model/sheet/structure.test.ts`, `lib/aeo-opportunity-model/sheet/parse-inputs.test.ts`
@@ -437,19 +437,19 @@ null) → `markPosted` only on `'ok'` → `releaseLease` in `finally`.
 **Files:**
 - Create: `scripts/aeo-model-sheet-pin.mts` (read-only: calls `readModelSheet` and writes `structure.json`, refuses to
   run without `AEO_MODEL_SHEET_ID`), `lib/aeo-opportunity-model/sheet/structure.json`
-- Modify: `.env.example` (`AEO_MODEL_SHEET_ID`, `AEO_MODEL_SLACK_CHANNEL_ID`, `AEO_MODEL_SHEET_SYNC`), the spec's
-  section 6 LTV and CPC sentence (ruling above), `CLAUDE.md` known follow-ups (one short entry: the pin needs
+- Modify: `.env.example` (`AEO_MODEL_SHEET_ID`, `AEO_MODEL_SLACK_CHANNEL_ID`, `AEO_MODEL_SHEET_SYNC`), `CLAUDE.md` known follow-ups (one short entry: the pin needs
   re-running when the team fixes the workbook's own Base and High formulas)
 - Test: `lib/aeo-opportunity-model/sheet/structure.test.ts` (pin test)
 
-- [ ] **Step 1: Pin test:** `fingerprint` of a recorded grid fixture equals `structure.json`. `structure.json` holds no
+- [ ] **Step 1: Pin test** (no recorded grid is committed, it would carry prospect rows): `structure.json` is `null` or
+  a valid `Structure` that holds no
   Model Data, Monthly Model or Topic View value below row 4 apart from Monthly Model A:B (scan its keys), and no
-  `Inputs` cell that `findInputRows` and `INPUT_ROWS` leave out (scan its keys against the grid's own labels).
+  `Inputs` cell that `findInputRows` and `INPUT_ROWS` leave out (scan its keys against the labels in its own `Inputs!A` entries, which are always watched).
   `overwritten` is empty. The pin script refuses to write when `parseInputs` on the same read is not `ok`, so a pin is
   never taken while a label is missing and its row's prospect cells would be watched.
 - [ ] **Step 2: Generate the pin** once the service account can read the sheet (setup step 1, my action). If
-  it can't yet, stop here and report: everything else ships, and the cron and page-load check log `reason=403` until it
-  can.
+  it can't yet, stop here and report: everything else ships with `structure.json` as `null`, the check logs
+  `reason=403` while the read fails, and once it reads, the missing pin is an open structure problem (spec section 11).
 - [ ] **Step 3: Run** the full suite, `npx tsc --noEmit`, `npx eslint` on every changed file, and scan new files for
   dashes, semicolons in prose and curly quotes.
 - [ ] **Step 4: Dev check**, only after my written go to apply `0037` on dev: run `checkModelSheet()` through `npx tsx --env-file=.env.local`
