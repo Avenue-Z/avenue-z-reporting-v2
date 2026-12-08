@@ -64,7 +64,7 @@ export type Evidence = z.infer<typeof evidenceSchema>
 
 /**
  * Peec rows joined to the staff-confirmed demand rows by prompt ID. Prompt text goes into the second result only and
- * never into the evidence. profoundMonth is the setup's month, used when no Profound term was read.
+ * never into the evidence. profoundMonth is the setup's month, which the load also used to read Profound.
  */
 export function buildEvidence({ pitch, visibility, demand, setupRevision, loadedAt, profoundMonth }: {
   pitch: PeecPitch
@@ -72,10 +72,9 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
   demand: MappedDemand
   setupRevision: number
   loadedAt: string
-  profoundMonth?: string
+  profoundMonth: string
 }): { evidence: Evidence; promptText: Record<string, string> } {
-  const month = demand.profound[0]?.scope.month ?? profoundMonth
-  if (!month) throw new RangeError('A Profound month is required.')
+  if (visibility.meanVisibility === null) throw new Error('buildEvidence needs at least one observed prompt.')
   const mapped = new Map(demand.rows.map((row) => [row.promptId, row]))
   const promptText: Record<string, string> = {}
   const rows: EvidenceRow[] = visibility.rows.map((row) => {
@@ -105,7 +104,7 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
       endDate: visibility.scope.endDate,
       engines: visibility.scope.channels.map((channel) => channel.description),
     },
-    profound: { month, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    profound: { month: profoundMonth, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: {
       retrievedAt: demand.ahrefs?.retrievedAt ?? null,
       units: demand.ahrefs?.usage?.units ?? null,
@@ -114,7 +113,7 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
     observed: {
       promptCount: visibility.observedCount,
       zeroCount: visibility.zeroCount,
-      meanVisibility: visibility.meanVisibility ?? 0,
+      meanVisibility: visibility.meanVisibility,
       visibleChats: sum((row) => row.visibleChats),
       totalChats: sum((row) => row.totalChats),
     },

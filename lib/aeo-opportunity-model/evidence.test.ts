@@ -118,6 +118,18 @@ describe('buildEvidence', () => {
   })
 })
 
+describe('buildEvidence without observed prompts', () => {
+  it('throws when the mean visibility is null', () => {
+    const visibility = {
+      source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+      scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
+      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null,
+    }
+    expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never))
+      .toThrow('buildEvidence needs at least one observed prompt.')
+  })
+})
+
 describe('liveReportSource', () => {
   it('gives the three source rows for a one-day scope with no Ahrefs call', () => {
     const { evidence } = build(['q'])
