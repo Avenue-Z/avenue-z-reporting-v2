@@ -105,7 +105,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
     )
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
-    const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email })
+    const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email, draftId: null })
     if (!id) return { ok: false, error: 'This save could not be confirmed. Open Saved versions or reload before trying again.' } as const
     revalidatePath(`${OPPORTUNITY_PATH}/saved`)
     return { ok: true, id } as const

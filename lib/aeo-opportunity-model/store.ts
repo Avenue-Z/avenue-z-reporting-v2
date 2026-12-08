@@ -1,31 +1,39 @@
-import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
+import { z } from 'zod'
+import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
+import { deleteDraftQuery } from './drafts-store'
 import { presentationSchema, versionIdSchema, type Presentation } from './presentation'
 
 const PAGE_SIZE = 20
 
-export async function saveVersion({ id, runId, presentation, fingerprint, staff }: {
-  id: string; runId: string | null; presentation: Presentation; fingerprint: string; staff: string
+/** Saving a version deletes the draft it came from in the same batch (spec 9). With no draft id nothing is deleted. */
+export async function saveVersion({ id, runId, presentation, fingerprint, staff, draftId }: {
+  id: string; runId: string | null; presentation: Presentation; fingerprint: string; staff: string; draftId: string | null
 }): Promise<string | null> {
   const opportunityId = runId ?? id
   const { project, brand, domain } = presentation.prospect
   const savedAt = new Date()
   const write = db.insert(versions).values({ id, runId: opportunityId, payload: presentation, fingerprint, savedAt, savedBy: staff })
+  const clear = draftId === null ? [] : [deleteDraftQuery(draftId)]
   try {
+    // Neon HTTP executes each batch in one transaction, including on a duplicate version ID.
     if (runId === null) {
-      // Neon HTTP executes the batch in one transaction, including on a duplicate version ID.
-      await db.batch([db.insert(runs).values({ id, project, brand, domain, createdAt: savedAt, createdBy: staff }), write])
+      await db.batch([db.insert(runs).values({ id, project, brand, domain, createdAt: savedAt, createdBy: staff }), write, ...clear])
     } else {
-      await write
+      await db.batch([write, ...clear])
     }
     return id
   } catch (error) {
     if (!isConstraintViolation(error, 'aeo_opportunity_versions_pkey') && !isConstraintViolation(error, 'aeo_opportunity_runs_pkey')) throw error
     const [previous] = await db.select({ runId: versions.runId, fingerprint: versions.fingerprint, savedBy: versions.savedBy })
       .from(versions).where(eq(versions.id, id)).limit(1)
-    return previous?.runId === opportunityId && previous.fingerprint === fingerprint && previous.savedBy === staff ? id : null
+    if (!(previous?.runId === opportunityId && previous.fingerprint === fingerprint && previous.savedBy === staff)) return null
+    // The replay of a save that landed: the draft goes too. Harmless if it is already gone.
+    if (draftId !== null) await deleteDraftQuery(draftId)
+    return id
   }
 }
 
@@ -63,4 +71,123 @@ export async function listSavedVersions(before: string | string[] | undefined) {
     .orderBy(desc(versions.savedAt), desc(versions.id)).limit(PAGE_SIZE + 1)
   const page = rows.slice(0, PAGE_SIZE)
   return { rows: page, next: rows.length > PAGE_SIZE ? page.at(-1)?.id : undefined }
+}
+
+export const HUB_PAGE_SIZE = 50
+export const HUB_TABS = ['all', 'drafts', 'saved', 'presented'] as const
+export type HubTab = (typeof HUB_TABS)[number]
+export type HubCursor = { updatedAt: string; id: string }
+/** One hub row (spec 5.1). A saved opportunity with an open draft is one row, its run, with `draftInProgress`. */
+export type HubRow = {
+  kind: 'draft' | 'run'; id: string; runId: string | null; brand: string; domain: string
+  status: 'Draft' | 'Saved' | 'Presented'; draftInProgress: boolean; step: string | null; evidenceLoaded: boolean
+  headline: { label: string; value: string } | null; versionCount: number
+  matches: 'Suggested' | 'Checked' | 'None yet' | 'Sample data'; updatedAt: string; updatedBy: string
+}
+
+const cursorSchema = z.object({ updatedAt: z.iso.datetime(), id: z.uuid() })
+const TAB_STATUS: Record<Exclude<HubTab, 'all'>, HubRow['status']> = { drafts: 'Draft', saved: 'Saved', presented: 'Presented' }
+
+/**
+ * Drafts and saved opportunities as one list (spec 5.1 and 9). Never reads the evidence column or a whole payload out:
+ * evidence is only tested for presence and by a path test, payload only through JSON path extracts.
+ * Status: Draft is a draft with no run, Presented a run with any version presented, Saved any other run.
+ * A run's last change is its newest version, or its open draft when that changed later.
+ * updated_at is cut to milliseconds, the precision of the ISO cursor, so a cursor never skips a row.
+ */
+function hubSql(): SQL {
+  return sql`
+    with latest as (
+      select distinct on (v.run_id) v.run_id, v.saved_at, v.saved_by,
+        v.payload ->> 'version' as payload_version,
+        v.payload #>> '{source,suggestedCount}' as suggested_count,
+        v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'label' as headline_label,
+        v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'value' as headline_value
+      from aeo_opportunity_versions v
+      order by v.run_id, v.saved_at desc, v.id desc
+    ),
+    totals as (
+      select v.run_id, count(*)::int as version_count, bool_or(v.presented_at is not null) as presented
+      from aeo_opportunity_versions v group by v.run_id
+    ),
+    hub as (
+      select 'draft' as kind, d.id, null::uuid as run_id,
+        coalesce(d.prospect ->> 'brand', '') as brand, coalesce(d.prospect ->> 'domain', '') as domain,
+        coalesce(d.prospect ->> 'project', '') as project,
+        'Draft' as status, false as draft_in_progress, d.step, (d.evidence is not null) as evidence_loaded,
+        null::text as headline_label, null::text as headline_value, 0 as version_count,
+        case
+          when d.source ->> 'kind' = 'sample' then 'Sample data'
+          when d.evidence is null then 'None yet'
+          when d.evidence @? '$.rows[*] ? (@.matchStatus == "suggested")' then 'Suggested'
+          else 'Checked'
+        end as matches,
+        date_trunc('milliseconds', d.updated_at) as updated_at, d.updated_by
+      from aeo_opportunity_drafts d
+      where d.run_id is null
+      union all
+      select 'run', r.id, r.id, r.brand, r.domain, r.project,
+        case when t.presented then 'Presented' else 'Saved' end, (o.id is not null), null, false,
+        l.headline_label, l.headline_value, t.version_count,
+        case
+          when l.payload_version is distinct from '2' then 'Sample data'
+          when coalesce(l.suggested_count::int, 0) > 0 then 'Suggested'
+          else 'Checked'
+        end,
+        date_trunc('milliseconds', case when o.updated_at > l.saved_at then o.updated_at else l.saved_at end),
+        case when o.updated_at > l.saved_at then o.updated_by else l.saved_by end
+      from aeo_opportunity_runs r
+      join latest l on l.run_id = r.id
+      join totals t on t.run_id = r.id
+      left join aeo_opportunity_drafts o on o.run_id = r.id
+    )`
+}
+
+/** Brand, domain, project and the last editor; %, _ and backslash match literally (the Outbound rule, lib/aeo-outbound/store.ts). */
+function searchWhere(q: string | null): SQL {
+  if (!q) return sql`true`
+  const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  return sql`(brand ilike ${pattern} or domain ilike ${pattern} or project ilike ${pattern} or updated_by ilike ${pattern})`
+}
+
+type HubSqlRow = {
+  kind: 'draft' | 'run'; id: string; run_id: string | null; brand: string; domain: string; status: HubRow['status']
+  draft_in_progress: boolean; step: string | null; evidence_loaded: boolean; headline_label: string | null; headline_value: string | null
+  version_count: number; matches: HubRow['matches']; updated_at: string; updated_by: string
+}
+
+export async function listOpportunities(i: { tab: HubTab; q?: string; before?: HubCursor }): Promise<{
+  rows: HubRow[]; counts: Record<HubTab, number>; next: HubCursor | null
+}> {
+  const q = cleanSearch(i.q)
+  const before = i.before === undefined ? null : cursorSchema.parse(i.before)
+  const tab = i.tab === 'all' ? sql`true` : sql`status = ${TAB_STATUS[i.tab]}`
+  const below = before
+    ? sql`(updated_at < ${before.updatedAt}::timestamptz or (updated_at = ${before.updatedAt}::timestamptz and id < ${before.id}::uuid))`
+    : sql`true`
+  const [page, totals] = await Promise.all([
+    db.execute(sql`${hubSql()}
+      select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_label, headline_value,
+        version_count, matches, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as updated_at, updated_by
+      from hub where ${tab} and ${searchWhere(q)} and ${below}
+      order by hub.updated_at desc, id desc limit ${HUB_PAGE_SIZE + 1}`),
+    db.execute(sql`${hubSql()} select status, count(*)::int as n from hub where ${searchWhere(q)} group by status`),
+  ])
+  const found = page.rows as HubSqlRow[]
+  const rows = found.slice(0, HUB_PAGE_SIZE).map((r): HubRow => ({
+    kind: r.kind, id: r.id, runId: r.run_id, brand: r.brand, domain: r.domain, status: r.status,
+    draftInProgress: r.draft_in_progress, step: r.step, evidenceLoaded: r.evidence_loaded,
+    headline: r.headline_label === null || r.headline_value === null ? null : { label: r.headline_label, value: r.headline_value },
+    versionCount: r.version_count, matches: r.matches, updatedAt: r.updated_at, updatedBy: r.updated_by,
+  }))
+  const byStatus = new Map((totals.rows as { status: HubRow['status']; n: number }[]).map((r) => [r.status, r.n]))
+  const drafts = byStatus.get('Draft') ?? 0
+  const saved = byStatus.get('Saved') ?? 0
+  const presented = byStatus.get('Presented') ?? 0
+  const last = rows.at(-1)
+  return {
+    rows,
+    counts: { all: drafts + saved + presented, drafts, saved, presented },
+    next: found.length > HUB_PAGE_SIZE && last ? { updatedAt: last.updatedAt, id: last.id } : null,
+  }
 }
