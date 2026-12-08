@@ -492,8 +492,12 @@ loose object). Rolling back past this build after anyone has generated or saved 
 rolled forward, as section 18.12 does for its bullet counts. Deploy order: this PR's build may reach an environment
 before or after any migration; it needs `0026` to `0029` like the build before it.
 
-## AEO Opportunity Model saved versions (pending)
+## AEO Opportunity Model saved versions (applied on dev 2026-12-08, staging and production pending)
 
 `drizzle/0035_aeo_opportunity_versions.sql` adds two feature-owned tables for the prospect header and its frozen versions. The migration adds indexes and presentation metadata checks to those tables. Existing tables and rows are untouched. Save and history require this migration. Initial sample calculations can load independently of the new tables.
 
-Apply it in journal order to the receiving database before testing save and reopen. Use the guarded staging migration path for staging. Rolling back the app leaves saved versions intact. Shared environments have not been migrated by this PR.
+Apply it in journal order to the receiving database before testing save and reopen. Use the guarded staging migration path for staging. Rolling back the app leaves saved versions intact.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, given only the dev URL. Before the run, dev recorded every other migration on this branch, so only this one applied (`apply 0035_aeo_opportunity_versions (5 stmt) ... done`). After the run: both tables, the four indexes and the presentation check are present, the ledger went from 41 to 42 rows, and no existing table changed. Staging and production have not been migrated.
+
+Numbering note: `feat/paid-media-v2` also has a `0035` (`0035_paid_media`), already applied on dev. Whichever of the two merges into `dev` second must regenerate its migration as `0036`.
