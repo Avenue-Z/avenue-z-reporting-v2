@@ -74,8 +74,10 @@ trimming, case-insensitive. Values as of 2026-12-08, read through the Sheets con
 | LTV guidance | Revenue per converted customer ($) (20) | E20 | text | text, 1 to 600 characters |
 | CPC guidance | Equivalent search value per visit ($) (21) | E21 | text | text, 1 to 600 characters |
 
-- Source notes (column E on rows 16 to 19) are text, 1 to 300 characters each. They replace the source names in the
-  methodology text.
+- Source notes (column E on rows 16 to 19) are not read into the tool. The methodology text keeps its fixed sentences
+  (`presentation.ts:169-174`), which name each source. The notes are watched instead (section 6), so a changed source
+  raises an alert and a developer updates the sentence (my call: free text inside fixed sentences could exceed the
+  750-character limit on each methodology line, `presentation.ts:22,40`, and fail every save).
 - A leading `Note to new biz team:` is removed from guidance text before it is shown (my call: the prefix is written
   for the sheet, not for the tool).
 - Two values the tool cannot follow, because the model is built for them, are checked and never applied:
@@ -90,21 +92,34 @@ the whole set, and the last accepted set stays in use, so no result mixes old an
 ## 6. What the tool watches ("structure")
 
 A fingerprint of everything the math depends on, compared with a pinned copy committed in the repo
-(`lib/aeo-opportunity-model/sheet/structure.json`, plus its SHA-256):
-- The ordered list of tab titles.
-- Every formula in every tab, by cell address (`userEnteredValue.formulaValue`, rows 1 to 250, columns A to Z).
-- Header rows: `Inputs!A1:A30` labels and `Inputs!A14:E14`, and row 4 of Peec Snapshot, Profound Demand, Ahrefs
-  Context, Model Data, Monthly Model and Topic View.
+(`lib/aeo-opportunity-model/sheet/structure.json`, plus its SHA-256). It is read from the whole grid of every tab
+(one `spreadsheets.get` with a field mask, no range bound), so nothing past a fixed row or column is missed:
+- The ordered list of tab titles, each tab's column count, and the named ranges (none today).
+- Formulas, **by column, not by cell**: for each tab and column, the set of distinct formulas after the cell's own row
+  number is replaced with a placeholder. Dragging a formula further down (a prospect with more than 100 prompts needs
+  Model Data extended) changes nothing. A different formula in any one cell adds to the set and raises an alert.
+- Every typed value on `Inputs`, except the cells read live (section 5) and the per-prospect cells (B4:B10 and
+  B20:B21). This covers the source notes (E16:E19) and any value typed where a formula reads it, such as Base and High
+  rates in `Inputs!C16:D21`.
+- Every typed value on Model Data, Monthly Model and Topic View (labels, headers and any constant a formula uses).
+- Row 4 (the header row) of Peec Snapshot, Profound Demand and Ahrefs Context.
 
-Not watched: values typed into the evidence tabs (a new prospect's paste is normal use), project details on `Inputs`
-(B4:B10 apart from B7 and B9), `README`, and the text of `Method & Sources`.
+Measured 2026-12-08: Peec Snapshot, Profound Demand and Ahrefs Context hold no formulas, `Inputs` holds none, there are
+no named ranges, every tab is 1000 rows by 26 columns, Model Data has 1,800 formulas over rows 5 to 104 with one
+distinct formula per column, and the only quoted text inside any formula is `Low`, `Base`, `Missing`, `Profound`,
+`Ahrefs proxy`, `>0` and the empty string.
+
+Not watched: values typed into the evidence tabs below row 4 (a new prospect's paste is normal use), the per-prospect
+cells on `Inputs`, `Summary`'s typed values, `README`, and the text of `Method & Sources`. Data validation and
+formatting are not watched: they do not change a number.
 
 The pin is today's sheet, including its known faults: Base and High read blank cells (`Inputs!C16:D21`) and LTV and
 CPC hold text. The tool already does both correctly, so fixing them in the sheet raises a structure alert, and the
 developer re-pins with no math change.
 
 When the fingerprint differs, the check lists what changed: tabs added, removed or renamed, and up to 20 changed
-cells as `Tab!A1: old formula → new formula`.
+places as `Tab!D (formula)` or `Inputs!C16 (value)`. The full old and new text is kept in the stored problem for a
+developer. **Slack gets places only, never formula or cell text**, so nothing typed into the sheet reaches a channel.
 
 ## 7. The check
 
@@ -115,37 +130,52 @@ cells as `Tab!A1: old formula → new formula`.
 3. A **Check the sheet now** button on the Settings page (`/tools/new-business/settings`), for tool admins.
 
 **Steps**
-1. Take the lease: one database update succeeds only if no other check holds it (a 2-minute lease).
-2. Read the sheet (one values read for `Inputs`, one formula read for the structure). 20 s timeout per request, one
-   retry on 429 or 5xx after the `Retry-After` header or 2 s.
+1. Take the lease: one database update succeeds only if no other check holds it (a 2-minute lease). The lease is
+   released (`lease_until` set to now) when the check ends, success or failure.
+2. Read the sheet: the `Inputs` values read and the structure read run **in parallel**. Each has 15 s covering the
+   token fetch, the request and the body (as `underDeadline` does at `lib/organic-social/ytd-sheet.ts:93-106`), and one
+   retry on 429 or 5xx after `Retry-After` capped at 5 s (2 s if absent). The whole check, Slack included, runs under a
+   60 s deadline, well inside the lease.
 3. Parse and validate the model values (section 5) with a zod schema. Compute the structure fingerprint.
-4. Compare with the stored state and decide the outcome below. Write the new state. Post Slack messages for
-   transitions only (section 8).
+4. Compare with the stored state and decide the outcome below. Write the new state first, then post Slack (section 8),
+   then record what was posted.
+
+**Read failures are split.** A 400 from Google (a tab or range that no longer exists, such as a renamed `Inputs`) is a
+sheet problem and is posted at once, like a missing value. Auth failures, 403, 404, 429 and 5xx after the retry,
+timeouts, network errors and malformed answers count toward the three-in-a-row rule.
 
 **Outcomes**
 
 | Outcome | What happens | Slack |
 |---|---|---|
 | Values unchanged, structure matches | Record the check time | none |
-| Values changed and all valid | Store the new set as accepted. New results use it. | info: each changed value, old → new |
+| Values changed, all valid, structure matches | Store the new set as accepted. New results use it. | info: each changed value, old → new (guidance text: "Lift guidance changed", without the text) |
 | One or more values invalid, missing or duplicated | Refuse the set, keep the last accepted | problem: which value, what was found, what stays |
 | Horizon not 12 or market not US | Keep the last accepted set | problem |
-| Structure differs from the pin | Values still flow if valid. Staff see a notice. | problem: the change list |
-| Sheet unreadable (no access, deleted, timeout, malformed answer) | Keep the last accepted set, count failures | problem after 3 failed checks in a row, never before |
+| Structure differs from the pin | **Value changes are frozen**: the last accepted set stays, even if the sheet's values are valid, until a developer re-pins. Staff see a notice. | problem: the change list |
+| Tab or range missing (400) | Keep the last accepted set | problem, at once |
+| Sheet unreadable (auth, 403, 404, timeout, network, 429 or 5xx after retry, malformed answer) | Keep the last accepted set, count failures | problem after 3 failed checks in a row, never before |
 | A problem clears | Clear it | resolved |
 
 ## 8. Slack alerts
 
-- **Where:** a channel ID in `AEO_MODEL_SLACK_CHANNEL_ID`, posted with the existing `SLACK_BOT_TOKEN`. The bot must be
+- **Where:** `#automation-alerts` (D2), its ID `C0C0RTD0RHA` set in `AEO_MODEL_SLACK_CHANNEL_ID`, posted with the existing `SLACK_BOT_TOKEN`. The bot must be
   in that channel. Set on production only, so staging and dev never post a duplicate (they still show notices in the
   tool). If the variable is missing, the check logs once per run and carries on.
-- **Once per change.** The state stores the hash of the open problems last posted. A message goes out only when that
-  set changes (a new problem, a changed problem, or one that clears). An unchanged problem is never posted twice.
-- **Never in a message:** the service account key, tokens, or any prospect data. Sheet values and cell addresses only.
-- Posting failures are logged with a fixed reason and never fail the check, as in `lib/health/slack.ts`.
+- **Once per change.** The state stores the hash of the open problems last posted (`posted_problems_hash`) and the
+  model id last announced (`posted_model_id`). A message goes out only when the open problems or the accepted model
+  differ from what was posted. An unchanged problem is never posted twice.
+- **A post counts only when Slack confirms it.** A new poster (not `postHealthChanges`, which reads `SLACK_CHANNEL_ID`
+  and returns nothing, `lib/health/slack.ts:10-34`) takes the channel, has a 10 s timeout, and returns `ok` or
+  `failed`. `posted_problems_hash` and `posted_model_id` advance only on `ok`, so a failed post is retried on the next
+  check and is never lost. A post that fails every hour is logged every hour.
+- **Never in a message:** the service account key, tokens, or any prospect data. Model values, labels and cell
+  addresses only (section 6).
+- Posting failures are logged with a fixed reason (`slack-http-<status>`, `slack-<error>`, `slack-timeout`) and never
+  fail the check.
 
 Examples:
-> AEO Opportunity Model: the sheet changed in a way the tool can't follow yet. Monthly Model!D5 changed (and 11 more).
+> AEO Opportunity Model: the sheet changed in a way the tool can't follow yet. A formula in Monthly Model column D changed (and 11 more places).
 > The tool keeps using the model checked on Dec 8. A developer needs to update it. <sheet link>
 
 > AEO Opportunity Model: "Annual AI demand growth" in the sheet is 47.5, which isn't between 0% and 200%. The tool
@@ -159,30 +189,44 @@ Examples:
 
 ## 9. How the tool uses the accepted values
 
-- **Model config** = the accepted set plus its id. `MODEL_RATES` and `DEFAULT_LIFTS` stay in code as the built-in
-  config (id `builtin`), used when nothing has been accepted yet or the database can't be read.
-- `projectScenario`, `allocateDemand`, `baseTopicPriority` and `buildReport` take the config as an argument instead of
-  importing the constants. The methodology sentences are built from it, using the sheet's source notes.
+- **Model config** = the accepted set: the four rates, the three default lifts and the three guidance texts.
+  `MODEL_RATES` and `DEFAULT_LIFTS` stay in code as the built-in config, used when nothing has been accepted yet or the
+  database can't be read.
+- **Model id** = the SHA-256 of the four rates only, as a JSON array in a fixed order (growth, Ahrefs factor, visit
+  rate, conversion rate), each rounded to 6 decimals. The rates are the only values that change a result: lifts only
+  seed the form (a user's own lifts are already in the save fingerprint) and guidance is only hint text. So the
+  built-in config and a sheet with today's rates have the **same id**, and a text-only edit never refuses a save or
+  flags a saved version. Computed in code, never by Postgres, so jsonb key order cannot change it.
+- `projectScenario`, `allocateDemand`, `baseTopicPriority` and `buildReport` take the rates as an argument instead of
+  importing the constants. The methodology sentences format the rates from it and keep their fixed source names.
 - **Page:** the server reads the current config from the database and passes it to the preview as plain data. If the
   read fails, the page uses the built-in config and shows "Couldn't read the latest model settings. Showing the
   built-in values." The hints for lifts, LTV and CPC come from the config (the #710 copy becomes the built-in text).
-- **Save:** the request carries the config id the user reviewed. If the server's current id differs, the save is
-  refused with "The model was updated from the sheet while this page was open. Reload to see the new numbers." This
-  sits before the existing fingerprint check, which stays.
-- **Saved versions:** a new presentation version (3) stores the config id and its values. Versions 1 and 2 keep
-  parsing and were built on the built-in values. Reopening any version shows its own numbers. "Prepare another
-  version" uses the current config, and shows "The model has changed since this version was saved" when the ids
-  differ.
+- **Save:** the request carries the model id the user reviewed. The server reads the current config:
+  - Read fails: refused with "Couldn't read the model settings. Try again." Nothing is saved on a guess.
+  - Ids match (including a page that fell back to built-in while the sheet's rates equal the built-in ones): the save
+    goes on to the existing fingerprint check, which stays.
+  - Ids differ: refused with "The model was updated from the sheet while this page was open. Reload to see the new
+    numbers."
+- **Saved versions:** no new version number. Versions 1 and 2 gain one optional field, `modelRates: { id, rates }` (not `model`, which already holds `sample-v1` or `live-v1`, `presentation.ts:180-181`), written
+  on every new save. A version without it was built on the built-in rates. This keeps `version === 2` meaning "live"
+  everywhere it is read today (`presentationSourceKey`, `presentation.ts:92`, and the reopen at
+  `app/tools/new-business/aeo-opportunity-model/page.tsx:34`), so the pitch check on "Prepare another version"
+  (`app/actions/aeo-opportunity-model.ts:82-83`) is unchanged. Reopening any version shows its own stored numbers.
+  "Prepare another version" uses the current config and shows "The model has changed since this version was saved"
+  when the stored id (or the built-in id, if absent) differs from the current one.
 - **Notices in the tool:** while a structure or read problem is open, staff see one line above the results: "The
   model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the model checked on Dec 8."
 
 ## 10. Storage
 
-One migration (the next free number when built: `0037` unless another PR takes it first):
-- `aeo_model_configs`: `id` (text, a hash of the values), `values` (jsonb), `accepted_at`, `sheet_read_at`. Insert
-  only, never updated, so every saved version can name the exact values it used.
-- `aeo_model_sheet_state`: one row. `current_config_id`, `checked_at`, `ok_at`, `consecutive_failures`,
-  `lease_until`, `structure_hash`, `problems` (jsonb), `posted_problems_hash`.
+One migration (the next free number when built: `0037` unless another PR takes it first).
+
+One table, `aeo_model_sheet_state`, with one row: `config` (jsonb: the accepted rates, lifts and guidance),
+`model_id`, `accepted_at`, `checked_at`, `ok_at`, `consecutive_failures`, `lease_until`, `structure_hash`, `problems`
+(jsonb), `posted_problems_hash`, `posted_model_id`. No history table: each saved version already stores the rates it
+used (section 9), so nothing needs to look an old config up. A revert to earlier rates is just a new accepted config
+whose id happens to match an old one, and `accepted_at` is the time of the revert.
 
 ## 11. Edge cases
 
@@ -196,15 +240,20 @@ One migration (the next free number when built: `0037` unless another PR takes i
 | Lifts out of order (Base below Low) | Refused |
 | A cell blank, `#VALUE!`, `#REF!` or any error | Refused |
 | Formulas fixed for Base and High | Structure alert. The developer re-pins. No math change. |
-| Evidence tabs pasted with a new prospect | No alert |
+| Evidence tabs pasted with a new prospect | No alert (they hold no formulas, and their typed values are not watched) |
+| Model Data formulas dragged past row 104 for a bigger prospect | No alert: same formula per column |
+| A Base or High rate typed into `Inputs!C16:D21` | Structure alert (a typed value a formula reads) |
+| `Inputs` tab renamed | The values read returns 400: posted at once as a sheet problem |
+| A guidance text edited | Accepted, info post without the text. No save is refused, no saved version is flagged. |
+| A source note edited (E16:E19) | Structure alert: a developer updates the methodology sentence |
 | Model Data formulas overwritten with values | Structure alert |
 | Sheet unshared, deleted or moved | Read fails, alert after 3 in a row, last values kept |
 | Google returns 429 or 5xx | One retry, then a failed check |
 | Two checks at once (cron and page load) | Lease: the second skips |
 | Values change while a staff member has the page open | Their save is refused with the reload message. Nothing is saved on old values. |
-| The sheet is reverted to an earlier set | Accepted like any valid change. An info post goes out. |
-| Database unreadable on page load | Built-in values with a notice. The check skips that run. |
-| Slack down or the variable missing | Logged. The check and the tool carry on. Problems stay in state and notices. |
+| The sheet is reverted to an earlier set | Accepted like any valid change, `accepted_at` is now. An info post goes out. |
+| Database unreadable on page load | Built-in values with a notice. The check skips that run. A save then follows section 9. |
+| Slack down or the variable missing | Logged each check. The posted markers do not advance, so the message goes out once Slack answers. |
 | Kill switch | `AEO_MODEL_SHEET_SYNC=off` stops all reads. The last accepted config stays in use. |
 
 ## 12. Setup
@@ -215,21 +264,31 @@ One migration (the next free number when built: `0037` unless another PR takes i
    `AEO_MODEL_SLACK_CHANNEL_ID` to production. Add both to `.env.example`.
 3. Invite the bot to the alert channel.
 4. Apply the migration on dev, staging, then production, each on my written go.
-5. The first check accepts today's values (they equal the built-in ones, so nothing posts) and confirms the structure
-   matches the pin.
+5. The first check accepts today's values and confirms the structure matches the pin. The row starts with
+   `posted_model_id` set to the built-in id, and today's rates equal the built-in ones, so nothing posts. (The sheet's
+   guidance text differs from the #710 copy, so after this check the hints show the sheet's text.)
 
 ## 13. Tests (written before the code)
 
-- Parser: every row of section 11 that concerns values, plus a sheet identical to today giving exactly the built-in
-  config.
-- Structure: identical sheet matches the pin. A changed formula, an added tab, a renamed tab and a changed header each
-  produce the right change list. Pasted evidence values do not.
-- Outcomes: each row of the section 7 table, including posting only on transitions and the third-failure rule.
-- Lease: two concurrent checks, one runs.
-- Model: the Now Sports and Renaissance tests pass with the built-in config, and one test shows a changed rate moves
+One test per row of the section 7 outcomes table and the section 11 edge-case table, plus:
+- Parser: a sheet identical to today gives the built-in rates and the built-in model id. Horizon other than 12 and
+  market other than US are refused.
+- Structure: identical sheet matches the pin. A changed formula, an added tab, a renamed tab, a changed header, a
+  typed value in `Inputs!C16`, a new named range and a wider tab each produce the right change list. Pasted evidence
+  values and a Model Data formula dragged to row 300 do not. No Slack text contains formula or cell text.
+- Outcomes: a structure problem freezes a valid value change. A 400 posts at once. Other failures post on the third.
+- Slack: a failed post leaves the posted markers unchanged and is sent on the next check. A timeout counts as failed.
+- Lease: two concurrent checks, one runs. The lease is released after a success and after a thrown error. A check
+  that hits the 60 s deadline ends as a failed read.
+- Model id: same rates in any key order give the same id. A text-only change keeps the id. A revert gives the old id.
+- Model: the Now Sports and Renaissance tests pass with the built-in rates, and one test shows a changed rate moves
   the result.
-- Save: a config id mismatch is refused with the reload message. Version 3 round trips and versions 1 and 2 still
-  parse.
+- Save: the three outcomes in section 9 (read fails, ids match after a built-in fallback, ids differ). A save writes
+  `modelRates`. A version 2 with it still reopens on its pitch and "Prepare another version" still passes the pitch
+  check. Stored versions without it still parse. "The model has changed" shows only when the rates differ.
+- Page: a database read failure shows the built-in notice. An open structure or read problem shows the staff notice.
+  A stale last check schedules one check in `after()`.
+- Kill switch: `AEO_MODEL_SHEET_SYNC=off` makes no Google call and keeps the accepted config.
 - Route: the cron route refuses a missing or wrong `CRON_SECRET`.
 
 ## 14. Order of work
@@ -237,8 +296,8 @@ One migration (the next free number when built: `0037` unless another PR takes i
 This edits `preview.tsx`, which #710 also edits, so it is cut from `dev` after #710 merges (no stacked PRs). One
 feature PR into `dev`, then the normal path to staging.
 
-## 15. Open questions for me
+## 15. Decisions
 
-- Q1. Should a sheet edit reach production straight away, or reach staging first and need an approve click before
-  production uses it? Straight away is what this draft does.
-- Q2. Which Slack channel gets the alerts?
+- D1 (2026-12-08). A valid sheet edit reaches production straight away, with no staging step or approve click. The
+  info post in section 8 is how the team sees it happened.
+- D2 (2026-12-08). Alerts go to `#automation-alerts`, channel ID `C0C0RTD0RHA`.
