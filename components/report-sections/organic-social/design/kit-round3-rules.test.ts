@@ -87,9 +87,9 @@ test('no rule caps the analysis text width', () => {
   }
 })
 
-// 2026-12-08 (my call): a client sees the same branded analysis box as the team. `.commClient` stays on the client's box
-// (analysis.tsx) but no longer greys the frame or mutes the label, so the box keeps `.comm`'s yellow frame and `.lbl`'s
-// yellow. Themes, takeaways (`.commPlain`) and the Paid cards (`.commBare`) draw no frame, so they look as before.
+// 2026-12-08 (my call): a client sees the same branded analysis box as the team. `.commClient` is gone from the
+// stylesheet and from analysis.tsx, so the client's box is `.comm` with `.lbl`, the same yellow frame and label as the
+// team's. Themes, takeaways (`.commPlain`) and the Paid cards (`.commBare`) draw no frame, so they look as before.
 test('a client analysis box keeps the yellow frame and the yellow label', () => {
   expect(rule('.comm')['border']).toBe('1px solid rgba(255,252,96,0.22)')
   expect(rule('.comm')['background']).toBe('rgba(255,252,96,0.035)')
