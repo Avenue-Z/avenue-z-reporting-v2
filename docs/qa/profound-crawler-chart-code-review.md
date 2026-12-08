@@ -2,9 +2,9 @@
 
 **Scope.** PR [#683](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/683): *AI crawler chart reads Profound, follows the date picker* (`feat/profound-crawler-chart` → `dev`).
 
-**Diff range reviewed.** `dc245267..0278f0e0` (4 commits). No unrelated code.
+**Diff range reviewed.** `dc245267..21e11f7a` (5 commits). No unrelated code.
 - The feature: `53ea5128`, plus `3f02bcc0` (last-day fix).
-- Review fixes: `23acb8d3` (round 1) and `0278f0e0` (round 2).
+- Review fixes: `23acb8d3` (round 1), `0278f0e0` (round 2), and `21e11f7a` (the automated security review's byte bound on the cache).
 
 The diff covers:
 - the new `lib/profound/crawler-visits.ts` and its test
@@ -26,17 +26,18 @@ The Content Impact chart **"AI crawler visits vs. human visits, by page"** plots
 **Crawler visits (x-axis)**
 - Source: Profound `POST /v2/reports/bots`, grouped by `path`, metric `count`.
 - Bot types counted: Profound's three AI types, `ai_assistant`, `ai_training` and `ai_agent` (`crawler-visits.ts:20`). The `index` type (Googlebot, Bingbot, Meta's web indexer) is left out.
-- Site: the client's `clients.domain` (`:86`), the same field the Profound client already uses.
+- Site: the client's `clients.domain` (`:104`), the same field the Profound client already uses.
 - Date range: the page's selected range, clamped to the first day Profound has data for the site.
-  - The first day comes from a `date`-ordered query with limit 1 (`:97`).
+  - The first day comes from a `date`-ordered query with limit 1 (`:115`).
   - If the whole range is before that day, the chart says tracking starts on that date.
   - If the range only starts before it, both axes start on that day, and the chart notes it.
-  - The end date is sent as `23:59:59` (`:107`) so the last day is included.
-- Pages: one request for the busiest 50,000 paths (`:110`). After that:
-  - Non-pages are dropped: robots.txt, sitemaps, feeds, WordPress internals (including `wp-*.php` and `xmlrpc.php`), and static files (`:42`).
+  - The end date is sent as `23:59:59` (`:125`) so the last day is included.
+- Pages: one request for the busiest 50,000 paths (`:128`). After that:
+  - Non-pages are dropped: robots.txt, sitemaps, feeds, WordPress internals (including `wp-*.php` and `xmlrpc.php`), and static files (`:47`).
   - Paths are keyed by `urlJoinKey`, so `/page` and `/page/` count as one.
-  - The 15,000 busiest pages are kept (`:26`), which keeps the cached result under Next's 2 MB limit.
-- Cache: per (client, start, end), version `v3`. `healthCritical: false`, and a failure is cached for 60 s (`:123`).
+  - Paths over 512 characters are dropped as junk.
+  - The busiest pages are kept, up to 15,000 pages and 1.2 MB (`:26`, `:29`), which keeps the cached result under Next's 2 MB limit.
+- Cache: per (client, start, end), version `v3`. `healthCritical: false`, and a failure is cached for 60 s (`:141`).
 
 **Human visits (y-axis)**
 - Source: GA4 `pagePath` sessions, busiest first, up to 10,000 pages (`content-impact.tsx:149`).
@@ -60,9 +61,9 @@ Example, avenuez.com, Nov 8 – Dec 7:
 
 ## §2 Verification method
 
-- **Static:** every location above and below was read at the cited line on `0278f0e0`.
+- **Static:** every location above and below was read at the cited line on `21e11f7a`.
 - **Unit:**
-  - `crawler-visits.test.ts` (39 tests): request shapes, clamping, the not-tracked-yet state, the path cap, a cache-size bound, `.php` pages, and 403/401/503/missing data.
+  - `crawler-visits.test.ts` (40 tests): request shapes, clamping, the not-tracked-yet state, the path cap, a cache-size bound with worst-case-length paths, `.php` pages, and 403/401/503/missing data.
   - `bot-vs-human-scatter-draw.test.ts` (6): the point cap, the GA4 filter matching `isAiSource`, and the page wiring.
   - `bot-vs-human-scatter.test.tsx` (6): every message.
   - Full suite: 636 files, 8,567 tests passing. `tsc` is clean and `check:rsc` passes. ESLint on the touched files shows only the 6 pre-existing `prefer-const` errors in `content-impact.tsx`.
@@ -80,23 +81,23 @@ Sev: **●** correctness, **○** cleanup/convention. Status: CONFIRMED (proven 
 
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
-| 1 | ● | CONFIRMED · fixed `3f02bcc0` | `crawler-visits.ts:107` | A bare `end_date` is midnight UTC, so the range's last day was dropped |
+| 1 | ● | CONFIRMED · fixed `3f02bcc0` | `crawler-visits.ts:125` | A bare `end_date` is midnight UTC, so the range's last day was dropped |
 | 2 | ● | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:269` | The GA4 human axis was capped at 1,000 `pagePath × source` rows, so most pages read 0 humans and the human median was 0 |
-| 3 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:42` | robots.txt, sitemaps, feeds and asset paths were plotted as pages |
-| 4 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:97` | Days before Profound tracking began read as "no visits" |
+| 3 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:47` | robots.txt, sitemaps, feeds and asset paths were plotted as pages |
+| 4 | ● | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:115` | Days before Profound tracking began read as "no visits" |
 | 5 | ● | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:656` | The click-through link used a different domain from the one the data was read for |
 | 6 | ○ | CONFIRMED · fixed `23acb8d3` | `content-impact.tsx:147` | Thousands of SVG points on large ranges |
-| 7 | ○ | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:127` | `healthCritical` defaulted to true and there was no negative TTL |
+| 7 | ○ | CONFIRMED · fixed `23acb8d3` | `crawler-visits.ts:145` | `healthCritical` defaulted to true and there was no negative TTL |
 | 8 | ○ | CONFIRMED · fixed `23acb8d3` | `lib/peec/agent-analytics.ts` | Dead Peec per-path aggregation, and a `complete` flag nothing read |
-| 9 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:26` | A site with more than about 44k crawled paths exceeded the 2 MB cache limit, so it was never cached and was re-queried on every render |
+| 9 | ● | PLAUSIBLE · fixed `0278f0e0`, `21e11f7a` | `crawler-visits.ts:26` | A site with more than about 44k crawled paths exceeded the 2 MB cache limit, so it was never cached and was re-queried on every render |
 | 10 | ● | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.tsx` | A GA4 failure said "No human GA4 sessions" |
-| 11 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:43` | Dropping every `.php` path would erase a site whose pages are `.php` |
+| 11 | ● | PLAUSIBLE · fixed `0278f0e0` | `crawler-visits.ts:48` | Dropping every `.php` path would erase a site whose pages are `.php` |
 | 12 | ○ | CONFIRMED · fixed `0278f0e0` | `bot-vs-human-scatter.ts:31` | The page wiring (same days on both axes) wasn't tested |
-| 13 | ○ | CONFIRMED · declined | `crawler-visits.ts:107` | Profound days are UTC, GA4 days follow the property timezone |
+| 13 | ○ | CONFIRMED · declined | `crawler-visits.ts:125` | Profound days are UTC, GA4 days follow the property timezone |
 | 14 | ○ | CONFIRMED · decide together | `crawler-visits.ts:20` | `ai_agent` / `ai_assistant` include user-triggered fetches and dev tools (Claude-Code), likely including our own team |
 | 15 | ○ | CONFIRMED · follow-up | `content-impact.tsx:341`, `:974` | Peec agent analytics is still fetched every render, but its only remaining output is unused |
 | 16 | ○ | CONFIRMED · follow-up | `clients.domain` (DB) | Only avenue-z and renaissance have `domain` set on dev |
-| 17 | ○ | CONFIRMED · declined | `crawler-visits.ts:76` | A Profound 503 isn't retried |
+| 17 | ○ | CONFIRMED · declined | `crawler-visits.ts:94` | A Profound 503 isn't retried |
 
 ## §4 Detail
 
@@ -125,8 +126,13 @@ Live, the same range now returns 1,698 pages, and the human median is 3.
 
 **9. Cache size.** `cached()` writes to Next's data cache, which silently skips entries over 2 MB. The first version allowed up to 200,000 paths, which measured at about 9 MB. **Fixed:**
 - one request for the busiest 50,000 paths
-- keep the 15,000 busiest pages, about 0.8 MB at the measured 52 bytes a path (a test bounds it with longer paths)
+- keep the 15,000 busiest pages, about 0.8 MB at the measured 52 bytes a path
 - log when trimmed
+
+An automated security review then pointed out that a count cap doesn't bound bytes: paths come from bot requests, so a scanner's long junk URLs could still push 15,000 keys over 2 MB. `21e11f7a` closes that gap:
+- paths over 512 characters are dropped
+- kept pages stop at a 1.2 MB budget
+- a test with 50,000 worst-case-length paths stays under 2 MB
 
 On a site past 15,000 crawled pages, the least-crawled tail plots at 0 crawler visits. That's declined for now: no client is near it (avenue-z has about 4,000 pages in a year), and the log says when it happens.
 
