@@ -626,7 +626,7 @@ describe('messages', () => {
 
   it('has no dashes or semicolons in its fixed copy', () => {
     const all = [problemsMessage(problems, KEPT, SHEET_ID), changesMessage(BUILTIN_CONFIG, SHEET_CONFIG), resolvedMessage()].join('\n')
-    expect(all).not.toMatch(/[–—;]/)
+    expect(all).not.toMatch(/[\u2013\u2014;]/)
   })
 })
 
