@@ -2,13 +2,17 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { webcrypto } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildReport, makePresentation } from '@/lib/aeo-opportunity-model/presentation'
-import { PREVIEW_EXAMPLE } from '@/lib/aeo-opportunity-model/preview-example'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { OpportunityModelPreview, SavedOpportunityPresentation } from './preview'
 
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 const { push, save, mark } = vi.hoisted(() => ({ push: vi.fn(), save: vi.fn(), mark: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
-vi.mock('@/app/actions/aeo-opportunity-model', () => ({ saveOpportunityVersionAction: save, markOpportunityPresentedAction: mark }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({
+  saveOpportunityVersionAction: save, markOpportunityPresentedAction: mark,
+  listPitchesAction: async () => ({ ok: true, pitches: [] }), openPitchAction: vi.fn(), readPromptsAction: vi.fn(),
+  saveMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
+}))
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
@@ -21,7 +25,7 @@ function metricRow(metric: string) {
 }
 
 it('defaults to Base, changes the selected projection, and reveals the bounded evidence review', () => {
-  render(<OpportunityModelPreview example={PREVIEW_EXAMPLE} />)
+  render(<OpportunityModelPreview />)
   const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
   expect(projection.getByRole('radio', { name: 'Base' })).toBeChecked()
   expect(projection.getByText('34.39%')).toBeVisible()
@@ -42,7 +46,7 @@ it('defaults to Base, changes the selected projection, and reveals the bounded e
 })
 
 it('handles invalid, capped, and reset lifts without retaining a stale projection', () => {
-  render(<OpportunityModelPreview example={PREVIEW_EXAMPLE} />)
+  render(<OpportunityModelPreview />)
   const base = screen.getByRole('textbox', { name: 'Base' })
   const high = screen.getByRole('textbox', { name: 'High' })
   fireEvent.change(base, { target: { value: '40' } })
@@ -63,7 +67,7 @@ it('handles invalid, capped, and reset lifts without retaining a stale projectio
 })
 
 it('recalculates each commercial estimate independently and handles a legitimate zero', () => {
-  render(<OpportunityModelPreview example={PREVIEW_EXAMPLE} />)
+  render(<OpportunityModelPreview />)
   const ltv = screen.getByRole('textbox', { name: 'Lifetime revenue per customer' })
   const cpc = screen.getByRole('textbox', { name: 'Paid search cost per click' })
   const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
@@ -95,7 +99,7 @@ it('opens the saved version, reusing the same request after a lost response', as
   vi.stubGlobal('crypto', webcrypto)
   const id = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
   save.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce({ ok: true, id })
-  render(<OpportunityModelPreview example={PREVIEW_EXAMPLE} />)
+  render(<OpportunityModelPreview />)
   fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Sample meeting' } })
   fireEvent.change(screen.getByRole('textbox', { name: 'Brand name' }), { target: { value: 'Example' } })
   fireEvent.change(screen.getByRole('textbox', { name: 'Domain' }), { target: { value: 'example.test' } })
@@ -108,7 +112,7 @@ it('opens the saved version, reusing the same request after a lost response', as
 
 it('renders the stored figures and records that staff presented them', async () => {
   const inputs = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
-  const report = buildReport(PREVIEW_EXAMPLE, inputs)
+  const report = buildReport(SAMPLE_SOURCE, inputs)
   report.results!.High.values.visibility = '44.38%'
   const presentation = makePresentation({ project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' }, inputs, report)
   mark.mockResolvedValue({ ok: true })

@@ -1,10 +1,13 @@
 import type { ZodType } from 'zod'
 
-type EvidenceSource = 'Peec' | 'Profound' | 'Ahrefs'
+export type EvidenceSource = 'Peec' | 'Profound' | 'Ahrefs'
 type EvidenceErrorCode = 'configuration' | 'invalid_scope' | 'invalid_response' | 'incomplete' | 'rate_limited' | 'timeout' | 'request_failed'
 
 /** Safe to surface to the staff workflow. Vendor bodies, identifiers and credentials stay out of errors. */
 export class EvidenceError extends Error {
+  /** Set by the Ahrefs reader when it fails after sending requests, so the load log still reports the spend. */
+  usage?: { units: number | null; requests: { units: number | null; cache: string | null }[] }
+
   constructor(
     readonly source: EvidenceSource,
     readonly code: EvidenceErrorCode,

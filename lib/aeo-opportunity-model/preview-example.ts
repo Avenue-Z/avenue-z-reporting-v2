@@ -1,4 +1,5 @@
 import type { DemandGroup } from './model'
+import { sampleReportSource, type ReportSource } from './presentation'
 
 // Matched U.S. sports nutrition case in the PR #626 plan. Use the verified
 // rollups and generic mappings, with no vendor prompt text or project identifiers.
@@ -30,3 +31,5 @@ export const PREVIEW_EXAMPLE = {
 }
 
 export type PreviewExample = typeof PREVIEW_EXAMPLE
+
+export const SAMPLE_SOURCE: ReportSource = sampleReportSource(PREVIEW_EXAMPLE)
