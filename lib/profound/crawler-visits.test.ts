@@ -120,6 +120,18 @@ describe('getProfoundCrawlerVisits', () => {
     expect(JSON.stringify(stored).length).toBeLessThan(2 * 1024 * 1024)
   })
 
+  test('the 2 MB bound holds for multi-byte paths too (bytes, not characters)', () => {
+    // 3-byte characters: 170 of them is 510 bytes, just under MAX_PATH_LENGTH.
+    const rows = Array.from({ length: ROW_LIMIT }, (_, i) => ({
+      metrics: [9_999_999],
+      dimensions: [`/${'€'.repeat(168)}${String(i).padStart(6, '0')}`],
+    }))
+    const byPath = crawlerVisitsByPath(rows)
+    expect(Object.keys(byPath).length).toBeGreaterThan(0)
+    const stored = JSON.stringify({ status: 'ok', domain: 'acme.com', byPath, from: '2026-01-01' })
+    expect(Buffer.byteLength(stored)).toBeLessThan(2 * 1024 * 1024)
+  })
+
   test('over-long paths are dropped as junk', () => {
     expect(crawlerVisitsByPath([
       { metrics: [5], dimensions: [`/${'a'.repeat(MAX_PATH_LENGTH)}`] },

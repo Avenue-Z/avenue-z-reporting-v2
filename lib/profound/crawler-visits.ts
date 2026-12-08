@@ -27,7 +27,7 @@ export const MAX_PATHS = 15_000
 /** Byte budget for the kept paths. Paths come from bot requests, so a scanner can
  *  send long junk URLs; the budget bounds the size, not just the count. */
 export const MAX_PATH_BYTES = 1_200_000
-/** Longer paths are junk (probes, encoded payloads), not pages a person reads. */
+/** Longer paths (in UTF-8 bytes) are junk (probes, encoded payloads), not pages a person reads. */
 export const MAX_PATH_LENGTH = 512
 
 const AI_FILTER = [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES] }]
@@ -66,7 +66,7 @@ function busiestPages(rows: BotsRow[], maxPaths: number): { byPath: Record<strin
   for (const r of rows) {
     const key = urlJoinKey(r.dimensions[0])
     const count = r.metrics[0]
-    if (!key || key.length > MAX_PATH_LENGTH || isNonPagePath(key) || typeof count !== 'number' || !Number.isFinite(count)) continue
+    if (!key || Buffer.byteLength(key) > MAX_PATH_LENGTH || isNonPagePath(key) || typeof count !== 'number' || !Number.isFinite(count)) continue
     merged.set(key, (merged.get(key) ?? 0) + count)
   }
   const entries = [...merged].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
@@ -74,7 +74,7 @@ function busiestPages(rows: BotsRow[], maxPaths: number): { byPath: Record<strin
   let kept = 0
   let bytes = 0
   for (const [key, count] of entries) {
-    bytes += JSON.stringify(key).length + String(count).length + 2 // "key":count,
+    bytes += Buffer.byteLength(JSON.stringify(key)) + String(count).length + 2 // "key":count, in UTF-8 bytes
     if (kept >= maxPaths || bytes > MAX_PATH_BYTES) break
     out[key] = count
     kept++
