@@ -4,6 +4,7 @@ import { overviewCompare } from './compare'
 import { deriveCompareRange, parseDateRange } from '@/lib/ga4/client'
 import { AI_SOURCE_FILTER } from '@/lib/ga4/ai-kpis'
 import type { KpiInputs } from '../ctx'
+import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
 
 const getPeecOverview = vi.fn()
 const getProfoundOverview = vi.fn()
@@ -34,6 +35,9 @@ vi.mock('@/lib/ga4/client', async (importOriginal) => {
 })
 
 type Report = typeof import('../index').PeecAIReport
+/** The rank tile's wait limit and the rule that picks it, read from the report module in beforeAll. */
+let RANK_TILE_WAIT_MS: number
+let rankTileWaitMs: typeof import('../index').rankTileWaitMs
 
 // PR 532 review, finding 4: the report is imported once per layout, in beforeAll with its own limit, so no case pays
 // the cold import against the test timeout. Each case also uses its own client slug and reads only its own calls, so
@@ -56,7 +60,10 @@ beforeAll(async () => {
     const actual = await importOriginal<typeof import('./sections')>()
     return { ...actual, V2_PART_SECTIONS: { 'footer@1': '05', 'kpi-cards@2': '01' } }
   })
-  v2Kpi = (await import('../index')).PeecAIReport
+  const kpiModule = await import('../index')
+  v2Kpi = kpiModule.PeecAIReport
+  RANK_TILE_WAIT_MS = kpiModule.RANK_TILE_WAIT_MS
+  rankTileWaitMs = kpiModule.rankTileWaitMs
   vi.doUnmock('./sections')
 }, 90_000)
 
@@ -203,7 +210,8 @@ describe('PeecAIReport Profound sentiment KPI', () => {
 })
 
 // PR #642 review, round 5: the rank tile reads each provider's tracked-brand results, the ones section 02 shows, fetched
-// with section 02's exact arguments so the two share one request.
+// with section 02's exact arguments so the two share one request. Since #652 the report passes the pending fetch and never
+// awaits it; the tile waits behind its own Suspense boundary (kpi-cards-v2.test.tsx).
 describe('PeecAIReport rank KPI tracked brands', () => {
   type El = { props: { children?: unknown; sections?: Record<string, El>; kpi?: KpiInputs } }
   const kpiOf = (out: unknown, provider: 'peec' | 'profound'): KpiInputs => {
@@ -223,8 +231,106 @@ describe('PeecAIReport rank KPI tracked brands', () => {
       ['peec', 'r-both', 'last_30_days', 'previous_period'],
       ['profound', 'r-both', 'last_30_days', 'previous_period'],
     ])
-    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
-    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+    expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(await kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+  })
+
+  it('the report returns while the tracked-brand fetch is still pending, and hands the tile that fetch (#652)', async () => {
+    clients['r-hang'] = { section: RANK }
+    const answers: ((v: unknown) => void)[] = []
+    getVisibilityV2.mockImplementation(() => new Promise((r) => { answers.push(r) }))
+    const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-hang', dateRange: 'last_30_days' })
+    const pending = [kpiOf(out, 'peec').tracked, kpiOf(out, 'profound').tracked]
+    for (const p of pending) expect(p).toBeInstanceOf(Promise)
+    expect(answers).toHaveLength(2)
+    for (const a of answers) a({ tracked: 'late' })
+    for (const p of pending) expect(await p).toEqual({ status: 'ok', data: { tracked: 'late' } })
+  })
+
+  // #656 review: the export waits at most 40 s for ready (lib/export/render-pdf.ts), and a Peec pull may take up to its own
+  // 60 s deadline. With no section 02 or 04 part in the layout (RANK pins only kpi-cards@2 over the v1 template), the tile
+  // stops waiting at RANK_TILE_WAIT_MS and shows its unavailable state; the pull runs on.
+  it('a fetch still running at RANK_TILE_WAIT_MS settles the tile to its error state, and is logged', async () => {
+    clients['r-slow'] = { section: RANK }
+    getVisibilityV2.mockImplementation(() => new Promise(() => {}))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-slow', dateRange: 'last_30_days' })
+      const pending = kpiOf(out, 'peec').tracked as Promise<unknown>
+      let settled: unknown = 'pending'
+      void pending.then((v) => { settled = v })
+      await vi.advanceTimersByTimeAsync(RANK_TILE_WAIT_MS - 1)
+      expect(settled).toBe('pending')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toEqual({ status: 'error' })
+      expect(err).toHaveBeenCalledWith(`[aeo-kpis] peec tracked brands not in after ${RANK_TILE_WAIT_MS}ms slug=r-slow range=last_30_days`)
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
+  })
+
+  it('a fetch that answers in time clears the wait, so nothing fires later', async () => {
+    clients['r-quick'] = { section: RANK }
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-quick', dateRange: 'last_30_days' })
+      expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+      await vi.advanceTimersByTimeAsync(RANK_TILE_WAIT_MS)
+      expect(err).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
+  })
+
+  // #656 review, second pass: when section 02 or 04 awaits the same pull, the export waits for it anyway, so the tile
+  // follows the pull up to its deadline rather than dropping out of a PDF that does come out.
+  const SHARED = { ...RANK, versions: { 'kpi-cards': 2, 'brand-rankings': 2 } }
+
+  it('with section 02 in the layout, a pull that answers at 35 s fills the tile', async () => {
+    clients['r-shared-35'] = { section: SHARED }
+    getVisibilityV2.mockImplementation((provider: string) => new Promise((r) => setTimeout(() => r({ tracked: provider }), 35_000)))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-shared-35', dateRange: 'last_30_days' })
+      let settled: unknown = 'pending'
+      void (kpiOf(out, 'peec').tracked as Promise<unknown>).then((v) => { settled = v })
+      await vi.advanceTimersByTimeAsync(RANK_TILE_WAIT_MS)
+      expect(settled).toBe('pending')
+      await vi.advanceTimersByTimeAsync(35_000 - RANK_TILE_WAIT_MS)
+      expect(settled).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+      expect(await kpiOf(out, 'profound').tracked).toEqual({ status: 'ok', data: { tracked: 'profound' } })
+      await vi.advanceTimersByTimeAsync(PEEC_V2_DEADLINE_MS)
+      expect(err).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
+  })
+
+  it('with section 02 in the layout, a hung pull settles the tile at the pull deadline, logged with that wait', async () => {
+    clients['r-shared-hung'] = { section: SHARED }
+    getVisibilityV2.mockImplementation(() => new Promise(() => {}))
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-shared-hung', dateRange: 'last_30_days' })
+      let settled: unknown = 'pending'
+      void (kpiOf(out, 'profound').tracked as Promise<unknown>).then((v) => { settled = v })
+      await vi.advanceTimersByTimeAsync(PEEC_V2_DEADLINE_MS - 1)
+      expect(settled).toBe('pending')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toEqual({ status: 'error' })
+      // Profound's pull has no deadline of its own yet (#658), so this wait is the tile's only cap there.
+      expect(err).toHaveBeenCalledWith(`[aeo-kpis] profound tracked brands not in after ${PEEC_V2_DEADLINE_MS}ms slug=r-shared-hung range=last_30_days`)
+    } finally {
+      vi.useRealTimers()
+      err.mockRestore()
+    }
   })
 
   it('follows the compare window, and compare none uses previous_period as section 02 does', async () => {
@@ -258,8 +364,8 @@ describe('PeecAIReport rank KPI tracked brands', () => {
       return { tracked: provider }
     })
     const out = await v2Kpi({ audience: 'internal', clientSlug: 'r-reject', dateRange: 'last_30_days' })
-    expect(kpiOf(out, 'profound').tracked).toEqual({ status: 'error' })
-    expect(kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
+    expect(await kpiOf(out, 'profound').tracked).toEqual({ status: 'error' })
+    expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
     expect(err).toHaveBeenCalledWith('[aeo-kpis] profound tracked brands failed slug=r-reject range=last_30_days error=TypeError')
     err.mockRestore()
   })
@@ -274,5 +380,26 @@ describe('overviewCompare', () => {
   })
   it('v1 ignores both', () => {
     expect(overviewCompare(false, 'previous_year', 'off')).toEqual({ compare: 'previous_period', showDeltas: true, fetchMode: 'previous_period' })
+  })
+})
+
+describe('rankTileWaitMs', () => {
+  const part = (id: string, version: number) => ({ id, version })
+  const BASE = [part('overview-synopsis', 1), part('kpi-cards', 2), part('llm-breakdown', 2), part('prompt-performance', 1), part('footer', 1)]
+
+  it('a full v2 layout waits for the pull, to its deadline', () => {
+    const full = [...BASE, part('visibility-chart', 2), part('brand-rankings', 2), part('topic-matrix', 1)]
+    expect(rankTileWaitMs(full)).toBe(PEEC_V2_DEADLINE_MS)
+  })
+
+  it.each([['brand-rankings', 2], ['visibility-chart', 2], ['topic-matrix', 1]])('%s@%i alone is enough to wait for the pull', (id, v) => {
+    expect(rankTileWaitMs([...BASE, part(id, v)])).toBe(PEEC_V2_DEADLINE_MS)
+  })
+
+  it('a layout with no section 02 or 04 part that awaits the pull gives up at 30 s', () => {
+    expect(RANK_TILE_WAIT_MS).toBe(30_000)
+    expect(rankTileWaitMs(BASE)).toBe(RANK_TILE_WAIT_MS)
+    // The v1 chart and table read the overview, not the tracked-brand pull.
+    expect(rankTileWaitMs([...BASE, part('visibility-chart', 1), part('brand-rankings', 1)])).toBe(RANK_TILE_WAIT_MS)
   })
 })

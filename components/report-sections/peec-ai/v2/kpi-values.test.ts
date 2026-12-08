@@ -5,6 +5,7 @@ import type { BrandRanking, PeecOverview } from '@/lib/peec/client'
 import type { AiKpiWindow } from '@/lib/ga4/ai-kpis'
 import type { VisibilityV2 } from '@/lib/aeo/v2/types'
 import { computeKpiTile, trackedRank } from './kpi-values'
+import { rankBrands } from '@/lib/aeo/v2/rank'
 import { formatDelta, deltaTone } from './delta'
 
 const brand = (over: Partial<BrandRanking>): BrandRanking => ({
@@ -55,11 +56,12 @@ const ok: KpiInputs = {
 function trackedOf(rows: BrandRanking[], priorOnly?: VisibilityV2['priorOnly']): VisibilityV2 {
   return {
     roster: rows.map((b) => b.name),
-    brands: [...rows].sort((a, b) => b.visibility - a.visibility).map((b, i) => ({
-      name: b.name, isYou: !!b.isYou, rank: i + 1, visibility: b.visibility,
+    // Ranked as the builders rank section 02's table: competition ranking, tied brands share a rank (#651, #656 review).
+    brands: rankBrands(rows.map((b) => ({
+      name: b.name, isYou: !!b.isYou, visibility: b.visibility,
       visibilityPrior: b.hasPrior === false ? null : b.visibility - b.visibilityDelta,
       sov: b.sov, sovPrior: b.hasPrior === false ? null : b.sov - b.sovDelta, usedAsSource: null, usedAsSourcePrior: null,
-    })),
+    }))),
     trend: [],
     usedAsSourceBasis: 'answers',
     you: rows.find((b) => b.isYou)?.name ?? null,
@@ -220,6 +222,18 @@ describe('computeKpiTile', () => {
     const t = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [other, you] } as PeecOverview }))
     expect(t.value).toBe('#1 of 2')
     expect(formatDelta(t.delta, t.unit)).toBe('↑ 1 place')
+  })
+
+  // #656 review: the client's name must never decide its rank. The same data under any name reads the same tile.
+  it.each(['Acme', 'You', 'Zed', 'iPullRank'])('a tie reads the same whatever the client is called (%s)', (name) => {
+    const prior = brand({ rank: 2, name: 'Rival', visibility: (3 / 90) * 100, visibilityDelta: (3 / 90 - 7 / 90) * 100 })
+    const level = brand({ rank: 1, name, visibility: (7 / 90) * 100, visibilityDelta: 0, isYou: true })
+    const fell = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [level, prior] } as PeecOverview }))
+    expect([fell.value, fell.delta]).toEqual(['#1 of 2', 0])
+    const other = brand({ rank: 1, name: 'Other', visibility: 30, visibilityDelta: -10 })
+    const you = brand({ rank: 2, name, visibility: 30, visibilityDelta: 0, isYou: true })
+    const tied = computeKpiTile('visibility-rank', ctx({ d: { ...data, brandRankings: [other, you] } as PeecOverview }))
+    expect([tied.value, formatDelta(tied.delta, tied.unit)]).toEqual(['#1 of 2', '↑ 1 place'])
   })
 
   it('with a model filter and no identified brand, rank and sentiment stay unavailable (PR #583 review)', () => {

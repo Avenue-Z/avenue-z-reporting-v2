@@ -169,6 +169,67 @@ describe('the client is one exact match on the configured name (PR #624 review, 
   })
 })
 
+// #654 (Thomas, re-review of #624): in the fallback, the ranking that matched can be spelled differently from the
+// configured name. The model and prompt reports must filter on the matched row's own name, so they describe the row the
+// rankings marked, whatever Profound's `is` filter does with case. The fake here is case-sensitive, the worst case.
+describe('the model and prompt reports filter on the matched ranking\'s spelling (#654)', () => {
+  type Filtered = Body & { filters?: { value: string }[] }
+  const bodies = (dims: string) => vi.mocked(fetch).mock.calls
+    .map(([, init]) => JSON.parse((init as { body: string }).body) as Filtered)
+    .filter((b) => b.dimensions.join() === dims)
+  const caseSensitive = (path: string, b: Body) => {
+    const filtered = (b as Filtered).filters?.[0]?.value
+    if (filtered !== undefined && filtered !== 'Brand') return profoundAnswer(b, [])
+    return profoundAnswer(b, fixture(path, b))
+  }
+
+  it('"brand" configured against "Brand" ranked: both tables come from the request filtered on "Brand"', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ profoundCategoryId: 'cat_test', peecYourBrand: 'brand', domain: 'brand.example' } as never)
+    answer = caseSensitive
+    const o = await getProfoundOverview('c-lower', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou).map((b) => b.name)).toEqual(['Brand'])
+    // Sent first with the configured spelling, in parallel with the rankings, then again with the matched one.
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['brand', 'Brand'])
+    expect(bodies('prompt').map((b) => b.filters?.[0]?.value)).toEqual(['brand', 'Brand'])
+    expect(o.llmBreakdown.map((m) => m.model)).toEqual(['ChatGPT', 'Perplexity'])
+    expect(o.trackedPrompts.map((p) => p.text)).toEqual(['best aeo agency', 'seo tips'])
+  })
+
+  it('the literal spelling configured: one request each, no second round trip', async () => {
+    answer = caseSensitive
+    const o = await getProfoundOverview('c-literal', RANGE)
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+    expect(bodies('prompt').map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+    expect(o.llmBreakdown).toHaveLength(2)
+  })
+
+  it('no client identified: no second round trip', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ profoundCategoryId: 'cat_test', peecYourBrand: 'Nobody', domain: 'brand.example' } as never)
+    answer = caseSensitive
+    await getProfoundOverview('c-nobody', RANGE)
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['Nobody'])
+  })
+})
+
+// #656 review: the weekly and YTD trend lines picked the client by substring, so a tracked "Brand Labs" was drawn as the
+// client. They now use the tiles' rule.
+describe('the trend lines pick the client by the tiles\' rule (#656 review)', () => {
+  it('a tracked "Brand Labs" is a competitor on the trend lines, not the client', async () => {
+    answer = (path, b) => {
+      const rows = fixture(path, b)
+      const trend = b.dimensions.join() === 'date,asset_name'
+      return profoundAnswer(b, trend ? [...rows, day('Brand Labs', '2026-11-02', 0.9)] : rows)
+    }
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.dailyVisibility[0].visibility).toBeCloseTo(20)
+    expect(o.weeklyVisibility[0].visibility).toBeCloseTo(20)
+    // Brand Labs joins Rival among the competitors: (50 + 90) / 2.
+    expect(o.competitorDailyVisibility[0].visibility).toBeCloseTo(70)
+  })
+})
+
 describe('a brand with no row in the prior window (PR #624 review, round 3)', () => {
   // Each window is its own top 2,000 by visibility, so a brand in today's page can sit below the cap in the prior
   // window. Its changes are then unknown, not 0: hasPrior is false, and every consumer shows a dash.

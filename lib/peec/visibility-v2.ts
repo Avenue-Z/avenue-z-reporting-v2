@@ -4,6 +4,7 @@
 import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
+import { rankBrands } from '@/lib/aeo/v2/rank'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import {
@@ -38,7 +39,7 @@ export function buildPeecBrandRows(
 ): BrandRowV2[] {
   const currentAgg = aggregateBrandRows(current)
   const priorAgg = aggregateBrandRows(prior)
-  return Array.from(currentAgg.entries())
+  const rows = Array.from(currentAgg.entries())
     .map(([id, agg]) => {
       const curr = aggToMetrics(agg)
       const p = priorAgg.get(id)
@@ -55,8 +56,8 @@ export function buildPeecBrandRows(
         usedAsSourcePrior: p ? (usedPrior.get(agg.name) ?? null) : null,
       }
     })
-    .sort((a, b) => b.visibility - a.visibility)
-    .map((b, i) => ({ ...b, rank: i + 1 }))
+  // One rank rule with the rank tile (#651): tied brands share a rank (#656 review), listed by name.
+  return rankBrands(rows)
 }
 
 /** Brands with a comparison-window row and no selected-window row: their prior visibility, for the rank KPI's prior rank. */
@@ -95,6 +96,7 @@ async function usedForWindow(
   window: { start_date: string; end_date: string },
   pid: string,
   clientSlug: string,
+  signal: AbortSignal,
 ): Promise<Map<string, number | null>> {
   // Paged like the chat_id pull below, so a brand past the first 10,000 domains still gets its value. At the cap no brand is
   // measured (an empty map, so null), never a fabricated 0 or a partial figure: a brand's rows are its tracked domains and any
@@ -102,7 +104,7 @@ async function usedForWindow(
   const data: ApiDomainRow[] = []
   let domainsCapped = false
   for (let offset = 0; ; offset += DOMAIN_LIMIT) {
-    const page = await peecPost<{ data: ApiDomainRow[] }>('/reports/domains', { ...window, limit: DOMAIN_LIMIT, offset }, pid)
+    const page = await peecPost<{ data: ApiDomainRow[] }>('/reports/domains', { ...window, limit: DOMAIN_LIMIT, offset }, pid, signal)
     const batch = page.data ?? []
     data.push(...batch)
     if (batch.length < DOMAIN_LIMIT) break
@@ -126,7 +128,7 @@ async function usedForWindow(
         filters: [{ field: 'domain', operator: 'in', values }],
         limit: DOMAIN_LIMIT,
         offset,
-      }, pid)
+      }, pid, signal)
       const batch = page.data ?? []
       chatRows.push(...batch)
       if (batch.length < DOMAIN_LIMIT) break
@@ -138,7 +140,52 @@ async function usedForWindow(
   return usedAsSourceByBrand(roster, rows, distinct)
 }
 
+/** Raised when a Peec v2 pull passes PEEC_V2_DEADLINE_MS. The rank tile shows its unavailable state; section 02 its error card. */
+export class PeecDeadlineError extends Error {
+  constructor(clientSlug: string, ms: number) {
+    super(`[peec] visibility v2 for ${clientSlug} passed its ${ms / 1000}s deadline`)
+    this.name = 'PeecDeadlineError'
+  }
+}
+
+/**
+ * The whole v2 pull (brands, year-to-date pages, domains and chats pages, roster) must finish within this, or it is
+ * abandoned: one slow Peec call degrades the rank tile and section 02 instead of holding them open (#652). Cold pulls
+ * measured read-only on 4 Dec 2026 (year to date near its largest) took 15 to 35 s, so 60 s leaves room without letting
+ * a stuck request run for the platform's whole time limit. It is not lowered to the PDF export's 40 s ready budget (#656
+ * review): this pull is shared with section 02 on the live page, a rejected pull is not cached, and a cold 35 s pull cut
+ * at 30 s would fail every view. The rank tile waits this long when section 02 or 04 shares the pull, else 30 s
+ * (rankTileWaitMs, peec-ai/index.tsx).
+ */
+export const PEEC_V2_DEADLINE_MS = 60_000
+
+/** Rejects with the signal's reason once it aborts; for a call that takes no signal (the shared, cached roster). */
+function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    p.then(
+      (v) => { signal.removeEventListener('abort', onAbort); resolve(v) },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e) },
+    )
+  })
+}
+
 async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, compareMode: CompareMode): Promise<VisibilityV2> {
+  const deadline = new AbortController()
+  const timer = setTimeout(() => {
+    console.error(`[peec] visibility v2 deadline passed slug=${clientSlug} range=${dateRange} after=${PEEC_V2_DEADLINE_MS}ms`)
+    deadline.abort(new PeecDeadlineError(clientSlug, PEEC_V2_DEADLINE_MS))
+  }, PEEC_V2_DEADLINE_MS)
+  try {
+    return await pullPeecVisibilityV2(clientSlug, dateRange, compareMode, deadline.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compareMode: CompareMode, signal: AbortSignal): Promise<VisibilityV2> {
   const { getClientBySlug } = await import('@/lib/db/queries')
   const config = await getClientBySlug(clientSlug)
   const pid = config?.peecCustomerProjectId
@@ -153,12 +200,15 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
   const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
 
   const [roster, currentRes, priorRes, ytdRows] = await Promise.all([
-    getPeecRoster(pid),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid),
-    fetchAllRows({ ...ytd, dimensions: ['date'] }, pid, YTD_MAX_ROWS),
+    untilAborted(getPeecRoster(pid), signal),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid, signal),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid, signal),
+    fetchAllRows({ ...ytd, dimensions: ['date'] }, pid, YTD_MAX_ROWS, undefined, signal),
   ])
-  const [used, usedPrior] = await Promise.all([usedForWindow(roster, current, pid, clientSlug), usedForWindow(roster, prior, pid, clientSlug)])
+  const [used, usedPrior] = await Promise.all([
+    usedForWindow(roster, current, pid, clientSlug, signal),
+    usedForWindow(roster, prior, pid, clientSlug, signal),
+  ])
 
   if (ytdRows.length >= YTD_MAX_ROWS) console.warn(`[peec] YTD trend rows hit ${YTD_MAX_ROWS} for ${clientSlug}; the chart may be truncated`)
   // The client comes from every tracked brand (the roster, plus any brand the reports name that it lacks), never from the
@@ -184,7 +234,9 @@ async function getPeecVisibilityV2Impl(clientSlug: string, dateRange: string, co
 
 export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisibilityV2Impl, {
   // v4: priorOnly (brands with a comparison row and none this window), for the rank KPI's prior rank (PR #642 round 5).
-  version: 'v4',
+  // v5: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
+  // v6: tied brands share a rank (#656 review).
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

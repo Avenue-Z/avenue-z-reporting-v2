@@ -1,5 +1,6 @@
-import type { PartImpl } from '@/lib/report-sections/types'
-import type { PeecCtx } from '../ctx'
+import { Suspense, use } from 'react'
+import type { PartImpl, ResolvedPart } from '@/lib/report-sections/types'
+import type { PeecCtx, TrackedState } from '../ctx'
 import { KPI_CATALOG, effectiveKpis, unavailableReason } from '../v2/kpi-catalog'
 import { computeKpiTile, type KpiTileModel } from '../v2/kpi-values'
 import { KpiTile } from '../v2/kpi-tile'
@@ -9,15 +10,75 @@ import { AEO_KPI_IDS } from '@/lib/report-sections/aeo-kpis'
 // Static so Tailwind sees every class; index = tile count, so fewer tiles stretch.
 const LG_COLS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5']
 
-function tilesFor(ctx: PeecCtx): KpiTileModel[] {
+/** The rank tile while its tracked-brand fetch is pending (#652): it waits behind its own Suspense boundary. */
+type PendingRank = { id: 'visibility-rank'; pending: Promise<TrackedState> }
+type Slot = KpiTileModel | PendingRank
+
+function tilesFor(ctx: PeecCtx): Slot[] {
   const availability = { ga4Connected: ctx.kpi.ga4Connected, provider: ctx.provider }
-  const tiles = effectiveKpis(ctx.kpi.saved, availability).map((id) => computeKpiTile(id, ctx))
-  return ctx.audience === 'client' ? tiles.filter((t) => t.state === 'ok') : tiles
+  const t = ctx.kpi.tracked
+  const tiles = effectiveKpis(ctx.kpi.saved, availability).map((id): Slot =>
+    id === 'visibility-rank' && t instanceof Promise && !ctx.modelActive ? { id, pending: t } : computeKpiTile(id, ctx),
+  )
+  // A client never sees a tile that is not ok. A pending rank is kept here; the client strip waits for it (render, below).
+  return ctx.audience === 'client' ? tiles.filter((s) => 'pending' in s || s.state === 'ok') : tiles
 }
 
-/** True when a client would see no tile, so the whole section (and its nav entry) is dropped. */
+/** The pending tracked-brand fetch, when the rank tile is waiting on one. */
+function pendingRank(ctx: PeecCtx): Promise<TrackedState> | null {
+  return tilesFor(ctx).find((s): s is PendingRank => 'pending' in s)?.pending ?? null
+}
+
+/** The same ctx with the tracked brands settled. */
+export function withTracked(ctx: PeecCtx, tracked: TrackedState): PeecCtx {
+  return { ...ctx, kpi: { ...ctx.kpi, tracked } }
+}
+
+/** Staff: the rank tile once the tracked brands are in. Staff see every state, so its slot is always filled. */
+function RankKpiTile({ pending, ctx }: { pending: Promise<TrackedState>; ctx: PeecCtx }) {
+  const tile = computeKpiTile('visibility-rank', withTracked(ctx, use(pending)))
+  return <KpiTile tile={tile} showDeltas={ctx.showDeltas && !ctx.modelActive} compare={ctx.compare} />
+}
+
+/** Client: the whole strip once the tracked brands are in, laid out from the tiles a client actually sees, so a rank that
+ *  fails leaves no empty column (#656 review). The rest of the report still streams. */
+function SettledClientStrip({ pending, ctx, part }: { pending: Promise<TrackedState>; ctx: PeecCtx; part: ResolvedPart }) {
+  return kpiCardsV2.render(withTracked(ctx, use(pending)), part)
+}
+
+// Every fallback carries data-export-pending, so the PDF export waits for it rather than printing it (lib/export/readiness.ts).
+function RankKpiSkeleton() {
+  return (
+    <div className="rounded-lg border border-white/[0.08] bg-bg-surface px-6 py-5" aria-busy="true" data-export-pending="" data-kpi-pending="visibility-rank">
+      <p className="text-xs font-extrabold uppercase tracking-widest text-text-muted">{KPI_CATALOG['visibility-rank'].label}</p>
+      <div className="mt-3 h-8 w-24 animate-pulse rounded bg-white/[0.06]" />
+      <div className="mt-2 h-3 w-40 animate-pulse rounded bg-white/[0.06]" />
+    </div>
+  )
+}
+
+function ClientStripSkeleton({ count }: { count: number }) {
+  return (
+    <div className={`grid grid-cols-1 gap-5 ${count >= 2 ? 'sm:grid-cols-2' : ''} ${LG_COLS[count]}`} aria-busy="true" data-export-pending="" data-kpi-pending="strip">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="h-[118px] animate-pulse rounded-lg border border-white/[0.08] bg-bg-surface" />
+      ))}
+    </div>
+  )
+}
+
+/** True when a client would see no tile, so the whole section (and its nav entry) is dropped. A pending rank counts as a
+ *  tile here; when it is the client's only one, kpiStripWaitsOnRank says so and the section waits for it. */
 export function kpiStripHidden(ctx: PeecCtx): boolean {
   return ctx.audience === 'client' && tilesFor(ctx).length === 0
+}
+
+/** For a client, the pending rank fetch when it is the only tile left: whether the strip shows at all depends on it, so the
+ *  provider section waits for it before laying out (index.tsx). Null otherwise. */
+export function kpiStripWaitsOnRank(ctx: PeecCtx): Promise<TrackedState> | null {
+  if (ctx.audience !== 'client') return null
+  const tiles = tilesFor(ctx)
+  return tiles.length === 1 && 'pending' in tiles[0] ? tiles[0].pending : null
 }
 
 export const kpiCardsV2: PartImpl<PeecCtx> = {
@@ -25,7 +86,15 @@ export const kpiCardsV2: PartImpl<PeecCtx> = {
   version: 2,
   published: true,
   defaultLabel: 'Snapshot KPIs',
-  render: (ctx) => {
+  render: (ctx, part) => {
+    const pending = ctx.audience === 'client' ? pendingRank(ctx) : null
+    if (pending) {
+      return (
+        <Suspense fallback={<ClientStripSkeleton count={tilesFor(ctx).length} />}>
+          <SettledClientStrip pending={pending} ctx={ctx} part={part} />
+        </Suspense>
+      )
+    }
     const tiles = tilesFor(ctx)
     const staff = ctx.audience === 'internal'
     const availability = { ga4Connected: ctx.kpi.ga4Connected, provider: ctx.provider }
@@ -44,10 +113,16 @@ export const kpiCardsV2: PartImpl<PeecCtx> = {
           staff && <p className="text-sm text-text-muted">No KPIs selected. Use Edit KPIs to choose up to five.</p>
         ) : (
           <div className={`grid grid-cols-1 gap-5 ${tiles.length >= 2 ? 'sm:grid-cols-2' : ''} ${LG_COLS[tiles.length]}`}>
-            {tiles.map((t) => (
-              // A model filter hides every change line (spec 5.2/10: deltas are not split by model).
-              <KpiTile key={t.id} tile={t} showDeltas={ctx.showDeltas && !ctx.modelActive} compare={ctx.compare} />
-            ))}
+            {tiles.map((t) =>
+              'pending' in t ? (
+                <Suspense key={t.id} fallback={<RankKpiSkeleton />}>
+                  <RankKpiTile pending={t.pending} ctx={ctx} />
+                </Suspense>
+              ) : (
+                // A model filter hides every change line (spec 5.2/10: deltas are not split by model).
+                <KpiTile key={t.id} tile={t} showDeltas={ctx.showDeltas && !ctx.modelActive} compare={ctx.compare} />
+              ),
+            )}
           </div>
         )}
       </div>

@@ -7,14 +7,14 @@ import { ProviderTabs, type AeoProvider } from './provider-tabs'
 import { fetchAiKpiWindow, type Ga4KpiState } from '@/lib/ga4/ai-kpis'
 import { readSavedKpis } from '@/lib/report-sections/aeo-kpis'
 import { KPI_CATALOG, effectiveKpis } from './v2/kpi-catalog'
-import type { KpiInputs } from './ctx'
+import type { KpiInputs, TrackedState } from './ctx'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource, aiSourceModel } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import type { AEOModel } from '@/lib/peec/models'
 import { getClientBySlug } from '@/lib/db/queries'
-import { Suspense } from 'react'
+import { Suspense, use } from 'react'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { SectionHeader } from './section-header'
@@ -29,11 +29,12 @@ import type { SectionOverride } from '@/lib/report-sections/types'
 import { V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent } from './v2/sections'
 import { overviewCompare, fetchCompareMode, type AeoCompare } from './v2/compare'
 import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
+import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
 import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
-import { kpiStripHidden } from './parts/kpi-cards.v2'
+import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 
 // --- Per-provider section (shared markup; renders via parts registry) ---
@@ -70,6 +71,18 @@ export function ProviderSection({
   kpi?: KpiInputs
 }) {
   const ctx = buildPeecCtx({ data, provider, models: models ?? null, aiTraffic, clientSlug, dateRange, audience, compare, showDeltas, kpi })
+  // A client whose only Snapshot KPI is the pending rank: whether section 01 (and its nav entry) shows depends on it, so
+  // this provider's section waits for it rather than showing a heading over nothing (#656 review). Other providers and the
+  // rest of the page still stream; the wait is bounded by the rank tile's own limit (rankTileWaitMs).
+  const waitOn = kpiStripWaitsOnRank(ctx)
+  if (waitOn && kpi) {
+    const props = { data, provider, models, aiTraffic, clientSlug, dateRange, template, override, audience, compare, showDeltas }
+    return (
+      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" aria-busy="true" data-export-pending="" data-kpi-pending="section" />}>
+        <SettledProviderSection pending={waitOn} kpi={kpi} {...props} />
+      </Suspense>
+    )
+  }
   const resolvedAll = resolveSection(template, override)
   // The layout (v1 or v2) is decided from every part. A client whose Snapshot KPI strip would be empty only loses
   // section 01 and its nav entry; the page stays v2.
@@ -109,6 +122,31 @@ export function ProviderSection({
       {resolved.map(renderPart)}
     </div>
   )
+}
+
+function SettledProviderSection({ pending, kpi, ...props }: Parameters<typeof ProviderSection>[0] & { pending: Promise<TrackedState>; kpi: KpiInputs }) {
+  return <ProviderSection {...props} kpi={{ ...kpi, tracked: use(pending) }} />
+}
+
+/** How long the rank tile waits for the tracked brands before it shows its unavailable state, when nothing else in the
+ *  layout awaits that pull (rankTileWaitMs). Inside the PDF export's 40 s ready budget (lib/export/render-pdf.ts,
+ *  READY_TIMEOUT_MS), so a hung pull still lets that layout export, without the tile. The pull itself is not cut short:
+ *  it fills the cache for the next view. */
+export const RANK_TILE_WAIT_MS = 30_000
+
+/**
+ * How long the rank tile waits, from the resolved layout (#656 review, Thomas's second pass). Section 02's brand table and
+ * trend chart (brand-rankings@2, visibility-chart@2) and section 04's topic matrix await the same getVisibilityV2 pull,
+ * and the PDF export waits for every part. With one of them in the layout, giving up at 30 s cannot get the PDF out
+ * sooner; it only drops the rank (or all of section 01 for a client whose only KPI is the rank) from a PDF that does
+ * come out. So the tile follows the pull, up to the Peec pull's own deadline. Profound's pull has no deadline yet
+ * (#658), so for Profound this is the tile's only cap. With none of them, the tile keeps the 30 s limit.
+ */
+export function rankTileWaitMs(layout: readonly { id: string; version: number }[]): number {
+  const sharesPull = layout.some(
+    (r) => ((r.id === 'brand-rankings' || r.id === 'visibility-chart') && r.version === 2) || r.id === 'topic-matrix',
+  )
+  return sharesPull ? PEEC_V2_DEADLINE_MS : RANK_TILE_WAIT_MS
 }
 
 // --- Main report ---
@@ -166,19 +204,32 @@ export async function PeecAIReport({
 
   // The rank tile reads the tracked-brand results section 02 shows (PR #642 review, round 5), with section 02's exact
   // arguments, so the two share one request (getVisibilityV2 is per-render cached). Not fetched under a model filter, where
-  // the tile is blank. Settled at once, like the other KPI fetches, so a failure is never an unhandled rejection.
-  const trackedFetch = async (provider: AeoProvider, configured: boolean): Promise<KpiInputs['tracked']> => {
+  // the tile is blank. Never awaited here (#652): the pending fetch goes to the tile, which waits behind its own Suspense
+  // boundary, so a slow tracked-brand pull holds only that tile (and a client's KPI grid), for at most waitMs (#656
+  // review). Settled, so a failure is never an unhandled rejection.
+  const waitMs = rankTileWaitMs(resolvedLayout)
+  const trackedFetch = (provider: AeoProvider, configured: boolean): Promise<TrackedState> | null => {
     const wanted = effectiveKpis(saved, { ga4Connected: ga4Configured, provider }).includes('visibility-rank')
     if (!(hasKpiStrip && configured && clientSlug && wanted && !models)) return null
-    try {
-      return { status: 'ok', data: await getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)) }
-    } catch (e) {
-      const name = e instanceof Error ? e.name : 'unknown'
-      console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
-      return { status: 'error' }
-    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const settled = getVisibilityV2(provider, clientSlug, mainRange, fetchCompareMode(compare)).then(
+      (data): TrackedState => ({ status: 'ok', data }),
+      (e: unknown): TrackedState => {
+        const name = e instanceof Error ? e.name : 'unknown'
+        console.error(`[aeo-kpis] ${provider} tracked brands failed slug=${clientSlug} range=${mainRange} error=${name}`)
+        return { status: 'error' }
+      },
+    ).finally(() => clearTimeout(timer))
+    const waited = new Promise<TrackedState>((resolve) => {
+      timer = setTimeout(() => {
+        console.error(`[aeo-kpis] ${provider} tracked brands not in after ${waitMs}ms slug=${clientSlug} range=${mainRange}`)
+        resolve({ status: 'error' })
+      }, waitMs)
+    })
+    return Promise.race([settled, waited])
   }
-  const trackedFetches = Promise.all([trackedFetch('peec', peecConfigured), trackedFetch('profound', profoundConfigured)])
+  const peecTracked = trackedFetch('peec', peecConfigured)
+  const profoundTracked = trackedFetch('profound', profoundConfigured)
 
   // Only previous_year passes compareMode. Every other case (v1, and v2 on Previous Period or No Comparison) makes the
   // two-argument call on purpose, so its cache key (JSON.stringify(args)) is the one v1 has always used.
@@ -243,7 +294,6 @@ export async function PeecAIReport({
     }
     profoundSentiment = { now: settle(nowRes, mainIso), prior: settle(priorRes, kpiPriorIso) }
   }
-  const [peecTracked, profoundTracked] = await trackedFetches
   const kpi: KpiInputs = { saved, ga4Connected: ga4Configured, ga4: ga4Kpi, profoundSentiment, tracked: null }
 
   const availableProviders: AeoProvider[] = []
