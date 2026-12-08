@@ -165,6 +165,28 @@ describe('parseInputs on the 2026-12-08 sheet', () => {
     }
   })
 
+  it('reports a missing lift label once', () => {
+    const rows = base()
+    rowOf(rows, LIFT)[0] = 'Visibility lift'
+    const p = refused(rows)
+    expect(p).toHaveLength(1)
+    expect(p[0].key).toBe(LIFT)
+  })
+
+  it('reports a doubled lift label once', () => {
+    const rows = base()
+    rows.push([...rowOf(rows, LIFT)])
+    const p = refused(rows)
+    expect(p).toHaveLength(1)
+    expect(p[0].key).toBe(LIFT)
+  })
+
+  it('refuses a rate that rounds to zero under its own label', () => {
+    const p = refused(set(base(), VISIT, 1, 1e-9))
+    expect(p).toHaveLength(1)
+    expect(p[0].key).toBe(VISIT)
+  })
+
   it('returns every problem, not just the first', () => {
     const rows = set(set(base(), GROWTH, 1, 47.5), VISIT, 1, 0)
     const p = refused(rows)

@@ -81,7 +81,13 @@ export function parseInputs(
     if (id) found.set(id, [...(found.get(id) ?? []), row])
   }
 
+  // Each label is looked up once, so a missing or doubled label reports one problem.
+  const looked = new Map<LabelId, unknown[] | null>()
   const rowFor = (id: LabelId): unknown[] | null => {
+    if (!looked.has(id)) looked.set(id, lookup(id))
+    return looked.get(id) ?? null
+  }
+  const lookup = (id: LabelId): unknown[] | null => {
     const hits = found.get(id) ?? []
     if (hits.length === 0) {
       bad(LABELS[id], `"${LABELS[id]}" is missing from the Inputs tab.`)
@@ -103,13 +109,13 @@ export function parseInputs(
       bad(label, `"${label}" ${c.why}.`)
       return null
     }
-    const v = c.value
+    const v = roundRate(c.value)
     if (v > max || (lowOpen ? v <= 0 : v < 0)) {
       const range = lowOpen ? `above 0% and up to ${pct(max)}` : `between 0% and ${pct(max)}`
       bad(label, `"${label}" is ${v}, which isn't ${range}.`)
       return null
     }
-    return roundRate(v)
+    return v
   }
 
   const guidance = (id: 'lift' | 'ltv' | 'cpc'): string | null => {
