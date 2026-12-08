@@ -13,16 +13,19 @@
 // renders a delta, so there is no comparison-period path here.
 // See memory project-sentiment-insights-profound-source.
 //
-// Endpoint: POST /v1/reports/sentiment
-//   - group_by ['model']         -> per-model positive/negative -> pill % after
-//                                    summing the selected models
-//   - group_by ['model','theme'] -> per-(model,theme) counts -> collapse to the
-//                                    selected models, then normalize to
-//                                    Positive/Negative theme lists
-// Metric literals are 'positive' | 'negative' | 'occurrences' (verified live;
-// the *_sentiment names in the public docs are wrong for the v1 endpoint).
-// Model scoping is done client-side (see sentiment-normalize) because
-// Profound's server-side model filter keys on UUIDs and silently no-ops.
+// Endpoint: POST /v2/reports/sentiment (Profound answers 422 sentiment_v1_date_range_unsupported on the v1 report
+// for any window ending on or after 2026-07-09, which emptied this card for every client; reproduced 2026-12-08).
+// The v2 report covers Sentiment-type prompts only, and every metric is a percent:
+//   - group_by []        -> positive_sentiment / negative_sentiment shares   -> the pill
+//   - group_by ['claim'] -> each claim's polarity shares, `occurrence` (the share of answers making the claim) and
+//                           up to 5 `cited_websites`                            -> the Positive / Negative lists
+// Claims, not v2 themes, fill the lists: a claim is one polar statement ("Prohibitively Expensive Services"), while a
+// v2 theme ("Client Fit") groups positive and negative claims, so splitting themes by polarity leaves Negative empty.
+// v2 has no count metric, so the card shows each claim's share of answers instead of a mention count.
+// Model scoping uses the report's `model` filter with Profound's display names, which Profound echoes back and
+// applies (verified live: ChatGPT alone matches ChatGPT's row of a group_by ['model'] call).
+// v2 has no sentiment before PROFOUND_SENTIMENT_FROM (2026-07-14): a window wholly before it is not sent, and one that
+// starts before it is marked partial so the card can say what it covers.
 
 import { cached } from '@/lib/cache'
 import { parseDateRange } from '@/lib/ga4/client'
@@ -30,39 +33,26 @@ import { modelKeyOf, type AEOModel } from '@/lib/peec/models'
 import { profoundPost, getCategoryId } from './client'
 import {
   positiveShare,
-  sumModelRows,
-  collapseModelThemeRows,
-  normalizeThemes,
-  newThemeSourceState,
-  accumulateThemeSources,
-  finalizeThemeSources,
+  claimRowsToThemes,
   selectedProfoundModels,
-  type SentimentResp,
-  type AnswersResp,
+  sentimentCoverage,
+  type SentimentV2ClaimRow,
   type ProfoundSentimentTheme,
+  type SentimentCoverage,
 } from './sentiment-normalize'
 
-// The answers endpoint (which carries per-theme citations) ignores top-level
-// `limit` but honors `pagination.limit`/`offset`. The full set for a period is
-// ~40MB, so instead of one giant parse we page through it, folding each page
-// into the theme->sources accumulator and discarding the heavy `response` text
-// as we go. This keeps memory bounded while giving COMPLETE per-theme source
-// coverage (a bounded sample missed sources for lower-volume themes, especially
-// under a model filter). PAGE is the per-request row count; MAX_PAGES caps the
-// worst case so a runaway dataset can never loop forever.
-const ANSWERS_PAGE = 5000
-const ANSWERS_MAX_PAGES = 8
+const SENTIMENT_V2 = '/v2/reports/sentiment'
+/** Claims per page: the v2 report's maximum. */
+const CLAIM_PAGE = 50
+/** Page cap, so a cursor that never ends cannot loop: 500 claims (Avenue Z had 34 over 30 days, 2026-12-08). */
+export const CLAIM_MAX_PAGES = 10
+/** Claims per list on the card. */
+const THEMES_PER_SIDE = 8
 
-/** Pagination stop condition for the answers loop below (#138 P3). Profound
- *  can cap a page's row count below the requested `pagination.limit`, so a
- *  page shorter than ANSWERS_PAGE does NOT mean the last page: only a page
- *  with zero rows does. Stopping on "short" truncated sources to page 1
- *  whenever Profound's cap was below ANSWERS_PAGE. */
-export function shouldStopAnswerPaging(rows: unknown[]): boolean {
-  return rows.length === 0
-}
+type SentimentV2Resp<Row> = { info?: { next_cursor?: string | null } | null; data?: Row[] | null }
+type ShareRow = { positive_sentiment?: number | null; negative_sentiment?: number | null }
 
-export type { ProfoundSentimentTheme } from './sentiment-normalize'
+export type { ProfoundSentimentTheme }
 
 export type ProfoundSentiment = {
   /** Share of classified mentions that are positive, 0-100. null when the
@@ -73,8 +63,9 @@ export type ProfoundSentiment = {
   positivePctDelta: number | null
   positiveThemes: ProfoundSentimentTheme[]
   negativeThemes: ProfoundSentimentTheme[]
-  /** Total classified mentions in the period/model selection, for trust. */
-  occurrences: number
+  /** How much of the window Profound's v2 sentiment covers (it starts on PROFOUND_SENTIMENT_FROM): 'none' is never
+   *  asked about, 'partial' is shown with a note. */
+  coverage: SentimentCoverage
 }
 
 function resolveAsset(): string {
@@ -83,66 +74,28 @@ function resolveAsset(): string {
   return asset
 }
 
-/** One model-grouped sentiment call for a date window. */
-async function fetchByModel(
-  categoryId: string,
-  asset: string,
-  startDate: string,
-  endDate: string,
-): Promise<SentimentResp> {
-  return (await profoundPost('/v1/reports/sentiment', {
-    category_id: categoryId,
-    asset,
-    start_date: startDate,
-    end_date: endDate,
-    dimensions: ['model'],
-    metrics: ['positive', 'negative', 'occurrences'],
-    limit: 50,
-  })) as SentimentResp
-}
-
-/** Build the theme -> cited-sources map for a period by paging through ALL of
- *  the period's answers (each tagged with themes + citations + model), folding
- *  each page into the accumulator filtered to the selected models. Best-effort:
- *  on any failure we return whatever was accumulated so far (possibly empty) so
- *  the pill + themes still render rather than breaking the card. */
-async function buildSourcesMap(
-  categoryId: string,
-  asset: string,
-  startDate: string,
-  endDate: string,
-  selected: Set<string> | null,
-): Promise<Map<string, string[]>> {
-  const state = newThemeSourceState()
-  try {
-    for (let page = 0; page < ANSWERS_MAX_PAGES; page++) {
-      const resp = (await profoundPost(
-        '/v1/prompts/answers',
-        {
-          category_id: categoryId,
-          asset,
-          start_date: startDate,
-          end_date: endDate,
-          include: { sentiment_claims: true },
-          pagination: { limit: ANSWERS_PAGE, offset: page * ANSWERS_PAGE },
-        },
-        // #138 P9: skip the inert fetch-layer cache. The final theme->sources
-        // map is what getProfoundSentiment's outer cached() wrapper persists;
-        // this raw per-page answers payload is too large for Next's 2MB
-        // data-cache entry limit, so revalidate here never actually caches.
-        { revalidate: false },
-      )) as unknown as AnswersResp
-      const rows = resp?.data ?? []
-      accumulateThemeSources(state, { data: rows }, selected)
-      if (shouldStopAnswerPaging(rows)) break // last page reached (zero rows)
-    }
-  } catch (e) {
-    console.error('[profound] sentiment answers paging failed (themes render with partial/no sources):', e)
+/** Every claim row for the window, following the cursor up to CLAIM_MAX_PAGES. */
+async function fetchClaims(base: Record<string, unknown>, clientSlug: string | null | undefined): Promise<SentimentV2ClaimRow[]> {
+  const rows: SentimentV2ClaimRow[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < CLAIM_MAX_PAGES; page++) {
+    const resp = (await profoundPost(SENTIMENT_V2, {
+      ...base,
+      group_by: ['claim'],
+      metrics: ['positive_sentiment', 'negative_sentiment', 'occurrence'],
+      include_cited_websites: true,
+      limit: CLAIM_PAGE,
+      sort: { field: 'occurrence', dir: 'desc' },
+      ...(cursor ? { cursor } : {}),
+    })) as unknown as SentimentV2Resp<SentimentV2ClaimRow>
+    rows.push(...(resp.data ?? []))
+    cursor = resp.info?.next_cursor ?? null
+    // Rows come most frequent first, so once both lists are full a later page cannot change the card.
+    const { positiveThemes, negativeThemes } = claimRowsToThemes(rows, THEMES_PER_SIDE)
+    if (!cursor || (positiveThemes.length === THEMES_PER_SIDE && negativeThemes.length === THEMES_PER_SIDE)) return rows
   }
-  // Rank each theme's URLs by citation frequency and cap to the top 12. Runs
-  // over whatever was accumulated, so a mid-paging failure still yields the
-  // best-ranked sources from the pages that succeeded.
-  return finalizeThemeSources(state)
+  console.warn(`[profound] sentiment claims stopped at ${CLAIM_MAX_PAGES} pages slug=${clientSlug ?? 'default'}: lists show the most frequent claims fetched`)
+  return rows
 }
 
 /**
@@ -185,40 +138,36 @@ async function getProfoundSentimentImpl(
 ): Promise<ProfoundSentiment> {
   const { categoryId, asset } = await resolveProfoundConfig(clientSlug)
   const selected = selectedProfoundModels(models)
+  const { startDate, endDate } = parseDateRange(dateRange)
+  const coverage = sentimentCoverage(startDate, endDate)
+  // Wholly before Profound's v2 sentiment starts: it has nothing, so it is not asked, and the card says when it starts.
+  if (coverage === 'none') return { positivePct: null, positivePctDelta: null, positiveThemes: [], negativeThemes: [], coverage }
 
-  const main = parseDateRange(dateRange)
+  const base: Record<string, unknown> = {
+    category_id: categoryId,
+    asset,
+    start_date: startDate,
+    end_date: endDate,
+    ...(selected ? { filter: { field: 'model', op: 'in', value: [...selected] } } : {}),
+  }
 
-  const [pillMainResp, themeResp, themeSources] = await Promise.all([
-    fetchByModel(categoryId, asset, main.startDate, main.endDate),
-    profoundPost('/v1/reports/sentiment', {
-      category_id: categoryId,
-      asset,
-      start_date: main.startDate,
-      end_date: main.endDate,
-      dimensions: ['model', 'theme'],
-      metrics: ['positive', 'negative', 'occurrences'],
-      limit: 10000,
-    }) as Promise<SentimentResp>,
-    // Theme -> cited sources, model-filtered to match the pill/themes selection.
-    buildSourcesMap(categoryId, asset, main.startDate, main.endDate, selected),
+  const [overall, claims] = await Promise.all([
+    profoundPost(SENTIMENT_V2, { ...base, group_by: [], metrics: ['positive_sentiment', 'negative_sentiment'] }) as unknown as Promise<SentimentV2Resp<ShareRow>>,
+    fetchClaims(base, clientSlug),
   ])
 
-  const mainCounts = sumModelRows(pillMainResp, selected)
-  const positivePct = positiveShare(mainCounts.positive, mainCounts.negative)
-
-  const { positiveThemes, negativeThemes } = normalizeThemes(
-    collapseModelThemeRows(themeResp, selected),
-    8,
-    themeSources,
-  )
+  // A window with no classified answers comes back as `data: []`, which leaves the pill null, never 0%.
+  const row = overall.data?.[0]
+  const positive = row?.positive_sentiment
+  const negative = row?.negative_sentiment
+  const positivePct = Number.isFinite(positive) && Number.isFinite(negative) ? positiveShare(positive as number, negative as number) : null
 
   return {
     positivePct,
     // No prior-period comparison for this card (see param comment above).
     positivePctDelta: null,
-    positiveThemes,
-    negativeThemes,
-    occurrences: mainCounts.positive + mainCounts.negative,
+    ...claimRowsToThemes(claims, THEMES_PER_SIDE),
+    coverage,
   }
 }
 
@@ -258,13 +207,16 @@ export function sentimentCacheTags(
  * v2 -> v3 landed alongside the clientSlug parameter (#138 P6/P7): same
  * fetch/filter/mapping logic, but the cache key now carries a client
  * dimension so a second Profound client cannot collide with Avenue Z's key.
+ * v3 -> v4: the /v2/reports/sentiment report, claims with a share of answers
+ * instead of themes with a mention count (the result's shape changed).
+ * v4 -> v5: the result carries `coverage`, and Claude and Copilot are asked for.
  */
 export const getProfoundSentiment = cached(
   'profound',
   'getProfoundSentiment',
   getProfoundSentimentImpl,
   {
-    version: 'v3-profound-sentiment-client-scoped',
+    version: 'v5-profound-sentiment-v2-coverage',
     ttlSeconds: 3600,
     extractTags: sentimentCacheTags,
   },
