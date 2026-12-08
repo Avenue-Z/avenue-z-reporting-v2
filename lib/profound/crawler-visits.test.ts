@@ -51,7 +51,7 @@ describe('getProfoundCrawlerVisits', () => {
     expect(body).toMatchObject({
       domain: 'acme.com',
       start_date: '2026-09-15',
-      end_date: '2026-10-14',
+      end_date: '2026-10-14 23:59:59', // includes the last day; a bare date is midnight
       metrics: ['count'],
       dimensions: ['path'],
       filters: [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES] }],

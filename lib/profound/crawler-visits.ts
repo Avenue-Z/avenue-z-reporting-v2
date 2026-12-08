@@ -52,7 +52,8 @@ async function getProfoundCrawlerVisitsImpl(clientSlug: string, startDate: strin
       body: JSON.stringify({
         domain,
         start_date: startDate,
-        end_date: endDate,
+        // A bare date means midnight, which would drop the range's last day.
+        end_date: `${endDate} 23:59:59`,
         metrics: ['count'],
         dimensions: ['path'],
         filters: [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES] }],
