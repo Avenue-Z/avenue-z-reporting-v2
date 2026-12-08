@@ -24,7 +24,37 @@ function actualUnits(headers: Headers) {
   return Number.isSafeInteger(units) ? units : null
 }
 
-/** Receives only explicitly approved fallback keywords. Empty batches consume no units. */
+function batchUrl(terms: readonly string[]) {
+  const url = new URL(ENDPOINT)
+  url.search = new URLSearchParams({
+    country: COUNTRY,
+    keywords: terms.join(','),
+    select: 'keyword,country,volume',
+    limit: String(terms.length),
+  }).toString()
+  return url
+}
+
+/** Splits keywords, in order, into requests of at most 50 keywords and a 6,000-character URL. A keyword is at most 200
+ *  characters, so one keyword always fits a request on its own. */
+function batches(terms: readonly string[]) {
+  const out: string[][] = []
+  let current: string[] = []
+  for (const term of terms) {
+    const next = [...current, term]
+    if (current.length && (next.length > MAX_BATCH_SIZE || batchUrl(next).href.length > MAX_URL_LENGTH)) {
+      out.push(current)
+      current = [term]
+    } else {
+      current = next
+    }
+  }
+  if (current.length) out.push(current)
+  return out
+}
+
+/** Receives only explicitly approved fallback keywords. Empty batches consume no units. Requests run one at a time and the
+ *  first failure stops the read, so no later batch is charged. Total units are null when any request did not report them. */
 export async function readAhrefsVolumes(
   terms: readonly string[],
   { key = process.env.AHREFS_API_KEY, fetcher = fetch }: { key?: string; fetcher?: typeof fetch } = {},
@@ -33,31 +63,32 @@ export async function readAhrefsVolumes(
   if (!input.success) throw new EvidenceError(SOURCE, 'invalid_scope')
   const unique = new Map(input.data.map((term) => [keywordKey(term), term]))
   if (!unique.size) return { rows: [], usage: null, retrievedAt: null, country: COUNTRY }
-  const url = new URL(ENDPOINT)
-  url.search = new URLSearchParams({
-    country: COUNTRY,
-    keywords: [...unique.values()].join(','),
-    select: 'keyword,country,volume',
-    limit: String(unique.size),
-  }).toString()
-  if (unique.size > MAX_BATCH_SIZE || url.href.length > MAX_URL_LENGTH) throw new EvidenceError(SOURCE, 'invalid_scope')
-  const { data, headers } = await requestEvidence(SOURCE, url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${requireEvidenceKey(SOURCE, key)}`, Accept: 'application/json' },
-  }, fetcher)
-  const rows = decodeEvidence(SOURCE, responseSchema, data).keywords
+  const auth = `Bearer ${requireEvidenceKey(SOURCE, key)}`
   const volumes = new Map<string, number | null>()
-  for (const row of rows) {
-    const normalized = keywordKey(row.keyword)
-    if (row.country.toLowerCase() !== COUNTRY || !unique.has(normalized) || volumes.has(normalized)) {
-      throw new EvidenceError(SOURCE, 'invalid_response')
+  const requests: { units: number | null; cache: string | null }[] = []
+  for (const batch of batches([...unique.values()])) {
+    const url = batchUrl(batch)
+    const asked = new Set(batch.map(keywordKey))
+    const { data, headers } = await requestEvidence(SOURCE, url, {
+      method: 'GET',
+      headers: { Authorization: auth, Accept: 'application/json' },
+    }, fetcher)
+    requests.push({ units: actualUnits(headers), cache: headers.get('x-api-cache') })
+    for (const row of decodeEvidence(SOURCE, responseSchema, data).keywords) {
+      const normalized = keywordKey(row.keyword)
+      if (row.country.toLowerCase() !== COUNTRY || !asked.has(normalized) || volumes.has(normalized)) {
+        throw new EvidenceError(SOURCE, 'invalid_response')
+      }
+      volumes.set(normalized, row.volume)
     }
-    volumes.set(normalized, row.volume)
   }
+  const units = requests.every((request) => request.units !== null)
+    ? requests.reduce((sum, request) => sum + request.units!, 0)
+    : null
   return {
     country: COUNTRY,
     retrievedAt: new Date().toISOString(),
     rows: [...unique].map(([normalized, keyword]) => ({ keyword, volume: volumes.get(normalized) ?? null })),
-    usage: { units: actualUnits(headers), cache: headers.get('x-api-cache') },
+    usage: { units, requests },
   }
 }

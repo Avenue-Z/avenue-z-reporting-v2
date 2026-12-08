@@ -148,7 +148,7 @@ describe('Ahrefs evidence and demand fallback', () => {
     }, { headers: { 'x-api-units-cost-total-actual': '50', 'x-api-cache': 'no_cache' } }))
     const result = await readAhrefsVolumes(['test zero', 'TEST ZERO', 'test missing'], { key: 'test-key', fetcher })
     expect(result.rows.map((row) => row.volume)).toEqual([0, null])
-    expect(result.usage).toEqual({ units: 50, cache: 'no_cache' })
+    expect(result.usage).toEqual({ units: 50, requests: [{ units: 50, cache: 'no_cache' }] })
     const [called, init] = fetcher.mock.calls[0]
     const url = new URL(String(called))
     expect(url.pathname).toBe('/v3/keywords-explorer/overview')
@@ -158,6 +158,70 @@ describe('Ahrefs evidence and demand fallback', () => {
     await expect(readAhrefsVolumes([], { fetcher })).resolves.toMatchObject({ usage: null, rows: [] })
     await expect(readAhrefsVolumes(['bad,delimiter'], { fetcher })).rejects.toMatchObject({ code: 'invalid_scope' })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  // Answers each request with a volume for every keyword it asked for, so batching is the only thing under test.
+  const echoAhrefs = (headers: (call: number) => Record<string, string> = () => ({ 'x-api-units-cost-total-actual': '50', 'x-api-cache': 'no_cache' })) => {
+    let call = 0
+    return vi.fn<typeof fetch>(async (input) => {
+      const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
+      return Response.json({ keywords: keywords.map((keyword, i) => ({ keyword, country: 'us', volume: i })) }, { headers: headers(call++) })
+    })
+  }
+  const requested = (fetcher: ReturnType<typeof echoAhrefs>) => fetcher.mock.calls.map(([input]) => new URL(String(input)))
+
+  it('splits more than 50 distinct keywords into batches and merges them in order', async () => {
+    const terms = Array.from({ length: 120 }, (_, i) => `term ${i}`)
+    const fetcher = echoAhrefs()
+    const result = await readAhrefsVolumes([...terms, 'term 0'], { key: 'test-key', fetcher })
+    const urls = requested(fetcher)
+    expect(urls.map((url) => url.searchParams.get('keywords')!.split(',').length)).toEqual([50, 50, 20])
+    expect(urls.map((url) => url.searchParams.get('limit'))).toEqual(['50', '50', '20'])
+    expect(result.rows.map((row) => row.keyword)).toEqual(terms)
+    expect(result.rows.every((row) => typeof row.volume === 'number')).toBe(true)
+    expect(result.usage).toEqual({ units: 150, requests: Array(3).fill({ units: 50, cache: 'no_cache' }) })
+  })
+
+  it('keeps every request URL within 6,000 characters when keywords are long', async () => {
+    const terms = Array.from({ length: 40 }, (_, i) => `${String(i).padStart(2, '0')} ${'é'.repeat(197)}`)
+    const fetcher = echoAhrefs()
+    const result = await readAhrefsVolumes(terms, { key: 'test-key', fetcher })
+    const urls = requested(fetcher)
+    expect(urls.length).toBeGreaterThan(1)
+    expect(urls.every((url) => url.href.length <= 6_000)).toBe(true)
+    expect(urls.flatMap((url) => url.searchParams.get('keywords')!.split(','))).toEqual(terms)
+    expect(result.rows.map((row) => row.keyword)).toEqual(terms)
+  })
+
+  it('stops at the first failed batch and reports unknown total units', async () => {
+    const terms = Array.from({ length: 150 }, (_, i) => `term ${i}`)
+    const failing = echoAhrefs()
+    failing.mockResolvedValueOnce(Response.json({ keywords: [] })).mockResolvedValueOnce(new Response('busy', { status: 429 }))
+    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher: failing })).rejects.toMatchObject({ code: 'rate_limited' })
+    expect(failing).toHaveBeenCalledTimes(2)
+
+    const unmetered = echoAhrefs((call): Record<string, string> => (call === 1 ? {} : { 'x-api-units-cost-total-actual': '50' }))
+    const result = await readAhrefsVolumes(terms.slice(0, 60), { key: 'test-key', fetcher: unmetered })
+    expect(result.usage).toEqual({ units: null, requests: [{ units: 50, cache: null }, { units: null, cache: null }] })
+  })
+
+  it('rejects a keyword echoed back from a different batch', async () => {
+    const terms = Array.from({ length: 60 }, (_, i) => `term ${i}`)
+    const fetcher = echoAhrefs()
+    fetcher.mockResolvedValueOnce(Response.json({ keywords: [{ keyword: 'term 59', country: 'us', volume: 1 }] }))
+    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it('refreshes demand when a pitch has more fallback keywords than one Ahrefs batch holds', async () => {
+    const profound = (input: Parameters<typeof readProfoundVolume>[0]) =>
+      readProfoundVolume(input, { key: 'test-key', fetcher: async () => profoundResponse([]) })
+    const fetcher = echoAhrefs()
+    const mappings = Array.from({ length: 75 }, (_, i) => ({ promptId: String(i), profoundTerm: `gap ${i}`, ahrefsKeyword: `proxy ${i}` }))
+    const result = await readMappedDemand(mappings, { month: '2026-10' }, {
+      profound, ahrefs: (terms) => readAhrefsVolumes(terms, { key: 'test-key', fetcher }),
+    })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(result.rows.every((row) => row.ahrefsQueried && typeof row.ahrefsVolume === 'number')).toBe(true)
   })
 
   it('rejects an unexpected returned keyword or market', async () => {
