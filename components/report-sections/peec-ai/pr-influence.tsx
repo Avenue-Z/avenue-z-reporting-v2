@@ -139,12 +139,16 @@ function computeOpportunityRows(
 
 // ── Main RSC ─────────────────────────────────────────────────────────────────
 
-function PRInfluenceHeader() {
+/** sentimentOnly: a client with no Peec project sees only the Profound Sentiment Insights card, so the subtitle
+ *  describes just that card instead of the Peec tables it doesn't get. */
+function PRInfluenceHeader({ sentimentOnly = false }: { sentimentOnly?: boolean }) {
   return (
     <SectionHeader
       icon={Megaphone}
       title="How is AI-driven PR coverage performing?"
-      subtitle="Where earned media earns LLM citations, which publications carry the most AI authority, and the opportunities to grow share of voice."
+      subtitle={sentimentOnly
+        ? 'How AI answers talk about your brand: the share of positive mentions, and the themes and sources behind them.'
+        : 'Where earned media earns LLM citations, which publications carry the most AI authority, and the opportunities to grow share of voice.'}
     />
   )
 }
@@ -159,7 +163,7 @@ export async function PRInfluenceReport({ clientSlug, dateRange = 'last_30_days'
     return (
       <div className="space-y-8">
         <SharedPartsHeader viewKey="peec-ai:pr-influence" clientSlug={clientSlug} />
-        <PRInfluenceHeader />
+        <PRInfluenceHeader sentimentOnly />
         <Suspense fallback={<SentimentSkeleton />}>
           <SentimentInsightsSection clientSlug={clientSlug} dateRange={dateRange} models={models} />
         </Suspense>

@@ -28,6 +28,9 @@ describe('Peec AEO tabs for a client with no Peec project', () => {
     render(await PRInfluenceReport({ clientSlug: 'moved' }))
     expect(screen.getByText('sentiment card for moved')).toBeTruthy()
     expect(screen.getByText('How is AI-driven PR coverage performing?')).toBeTruthy()
+    // The subtitle describes only the sentiment card, not the Peec tables this client doesn't get.
+    expect(screen.getByText(/How AI answers talk about your brand/)).toBeTruthy()
+    expect(screen.queryByText(/publications carry the most AI authority/)).toBeNull()
     expect(screen.queryByText(NOTICE)).toBeNull()
     expect(peecCalls).not.toHaveBeenCalled()
   })
