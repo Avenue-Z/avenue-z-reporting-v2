@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type Scenario } from './model'
+import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type DemandGroup, type Scenario } from './model'
 import type { PreviewExample } from './preview-example'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
@@ -61,17 +61,39 @@ const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
 export const showDollars = (value: number | null) => show(value, dollars)
 
+/** What a report is built from: the built-in sample today, live vendor evidence in later tasks. */
+export interface ReportSource {
+  label: string
+  market: string
+  subject: 'this example' | 'this pitch'
+  sourcePeriods: { label: string; date: string; scope: string }[]
+  observed: { promptCount: number; zeroCount: number; meanVisibility: number; visibleChats: number; totalChats: number }
+  groups: DemandGroup[]
+}
+
+export function sampleReportSource(example: PreviewExample): ReportSource {
+  return {
+    label: example.label, market: example.market, subject: 'this example',
+    sourcePeriods: [
+      { label: 'Peec Instant Pitch', date: example.peecDate, scope: example.peecEngines },
+      { label: 'Profound Prompt Volumes', date: example.profoundPeriod, scope: 'ChatGPT · Phrase match' },
+      { label: 'Ahrefs Keywords Explorer', date: `Checked ${example.ahrefsDate}`, scope: 'U.S. average monthly search volume' },
+    ],
+    observed: example.observed, groups: example.groups,
+  }
+}
+
 /** The working preview and the saved view use the same numbers, labels and chart points. */
-export function buildReport(example: PreviewExample, inputs: Omit<Assumptions, 'scenario'> | null) {
-  const demand = allocateDemand(example.groups)
+export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null) {
+  const demand = allocateDemand(source.groups)
   const summary: StatValue[] = [
-    { label: 'Observed visibility', value: percent.format(example.observed.meanVisibility), detail: `Average across ${example.observed.promptCount} Peec prompts, including ${example.observed.zeroCount} measured zeros.` },
+    { label: 'Observed visibility', value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
     { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
     { label: 'Positive demand coverage', value: `${demand.positivePrompts} of ${demand.totalPrompts}`, detail: 'Prompts with usable demand above zero.' },
   ]
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
-      baseline: example.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
+      baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
       liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick,
     })
     const values = {
@@ -89,11 +111,7 @@ export function buildReport(example: PreviewExample, inputs: Omit<Assumptions, '
     })) }
   }
   const results = inputs ? { Low: project('Low', inputs), Base: project('Base', inputs), High: project('High', inputs) } : null
-  const sourcePeriods = [
-    { label: 'Peec Instant Pitch', date: example.peecDate, scope: example.peecEngines },
-    { label: 'Profound Prompt Volumes', date: example.profoundPeriod, scope: 'ChatGPT · Phrase match' },
-    { label: 'Ahrefs Keywords Explorer', date: `Checked ${example.ahrefsDate}`, scope: 'U.S. average monthly search volume' },
-  ]
+  const { sourcePeriods } = source
   const rows = demand.rows.map((row) => ({
     label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword,
     profoundVolume: row.profound.volume === null ? 'No observation' : whole.format(row.profound.volume),
@@ -105,12 +123,12 @@ export function buildReport(example: PreviewExample, inputs: Omit<Assumptions, '
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
   const methodology = [
-    `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${example.observed.visibleChats} visible chats out of ${example.observed.totalChats}, or ${percent.format(example.observed.visibleChats / example.observed.totalChats)} before dashboard rounding.`,
-    `Profound measures ChatGPT demand for this example. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
+    `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
+    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
     `Demand grows at ${percent.format(MODEL_RATES.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
     `The ${percent.format(MODEL_RATES.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(MODEL_RATES.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
   ]
-  return { label: example.label, market: example.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
+  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
 }
 
 export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>): Presentation {

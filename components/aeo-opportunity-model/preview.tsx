@@ -15,7 +15,7 @@ import {
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
-import type { PreviewExample } from '@/lib/aeo-opportunity-model/preview-example'
+import type { ReportSource } from '@/lib/aeo-opportunity-model/presentation'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
@@ -200,7 +200,7 @@ const numberInput = (value: number) => value.toLocaleString('en-US', { useGroupi
 const usdInput = (value: number | null | undefined) => value == null ? '' : value.toFixed(2)
 
 export function OpportunityModelPreview({ example, previous }: {
-  example: PreviewExample; previous?: { id: string; prospect: Prospect; inputs: Assumptions }
+  example: ReportSource; previous?: { id: string; prospect: Prospect; inputs: Assumptions }
 }) {
   const router = useRouter()
   const [prospect, setProspect] = useState<Prospect>(previous?.prospect ?? newProspect)

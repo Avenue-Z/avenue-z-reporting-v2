@@ -4,7 +4,7 @@ import { requireStaff } from '@/lib/auth/page-access'
 import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { NoAccess } from '@/components/aeo-outbound/no-access'
-import { PREVIEW_EXAMPLE } from '@/lib/aeo-opportunity-model/preview-example'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getSavedVersion } from '@/lib/aeo-opportunity-model/store'
 import { OpportunityModelPreview } from '@/components/aeo-opportunity-model/preview'
@@ -19,7 +19,7 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
   if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
 
   const { from } = await searchParams
-  if (from === undefined) return <OpportunityModelPreview example={PREVIEW_EXAMPLE} />
+  if (from === undefined) return <OpportunityModelPreview example={SAMPLE_SOURCE} />
   const id = versionIdSchema.safeParse(from)
   if (!id.success) notFound()
   const previous = await getSavedVersion(id.data).catch((error) => {
@@ -29,5 +29,5 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
   if (previous === undefined) return <p role="status">Could not open the saved version. Reload to try again.</p>
   if (!previous) notFound()
   const { prospect, inputs } = previous.presentation
-  return <OpportunityModelPreview key={previous.id} example={PREVIEW_EXAMPLE} previous={{ id: previous.id, prospect, inputs }} />
+  return <OpportunityModelPreview key={previous.id} example={SAMPLE_SOURCE} previous={{ id: previous.id, prospect, inputs }} />
 }

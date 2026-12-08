@@ -6,7 +6,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { auth } from '@/auth'
 import { buildReport, makePresentation, presentationFingerprint, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
-import { PREVIEW_EXAMPLE } from '@/lib/aeo-opportunity-model/preview-example'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
 import { markOpportunityPresentedAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
 
@@ -41,7 +41,7 @@ function signIn(role = 'INTERNAL_ANALYST', email = staff) {
 }
 
 async function request(inputs = initial, previousVersionId?: string) {
-  const presentation = makePresentation(prospect, inputs, buildReport(PREVIEW_EXAMPLE, inputs))
+  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs))
   return { requestId: randomUUID(), previousVersionId, prospect, inputs, reviewed: await presentationFingerprint(presentation) }
 }
 
@@ -77,7 +77,7 @@ it('saves and reopens the frozen report, and records the first presentation with
   const submitted = await request()
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   const saved = await getSavedVersion(submitted.requestId)
-  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(PREVIEW_EXAMPLE, initial)))
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial)))
   expect(saved?.presentation.report.results.High.values).toMatchObject({ visibility: '44.39%', search: '$0.00', revenue: '—' })
   expect(saved?.presentedAt).toBeNull()
 

@@ -7,7 +7,7 @@ import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, saveVersionSchema, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
-import { PREVIEW_EXAMPLE } from '@/lib/aeo-opportunity-model/preview-example'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 async function authorizeWrite() {
@@ -27,7 +27,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
   try {
     const previous = previousVersionId ? await getSavedVersion(previousVersionId) : null
     if (previousVersionId && !previous) return { ok: false, error: 'The earlier version is unavailable.' } as const
-    const presentation = makePresentation(previous?.presentation.prospect ?? prospect, inputs, buildReport(PREVIEW_EXAMPLE, inputs))
+    const presentation = makePresentation(previous?.presentation.prospect ?? prospect, inputs, buildReport(SAMPLE_SOURCE, inputs))
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
     const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email })
