@@ -147,8 +147,8 @@ What to do: "Set how much visibility could grow in each case, and the two dollar
   `lib/aeo-opportunity-model/model.ts:3-8` on dev, the accepted sheet config on #716, section 14).
 - Values save to the draft as typed (debounced 800 ms), so a half-typed value is never lost and never blocks. Saves go
   one at a time through a queue like Outbound's (`components/aeo-outbound/save-queue.ts`), and each save sends the
-  `updated_at` the previous answer returned, so the user's own saves never conflict with each other. Every action that
-  writes the draft returns the new `updatedAt` (the table in section 9), and the queue takes it from whichever answered last.
+  `revision` the previous answer returned, so the user's own saves never conflict with each other. Every action that
+  writes the draft returns the new `revision` (the table in section 9), and the queue takes it from whichever answered last.
 
 ### 5.5 Step 4, Results
 
