@@ -33,13 +33,16 @@ type ProfoundResponse = {
  * Profound refuses with 429 "Too many concurrent report requests for this credential. Retry after 5 seconds." when one
  * credential has too many requests in flight, and the AEO Overview v2 page sends several at once. So profoundPost keeps
  * at most PROFOUND_MAX_IN_FLIGHT in flight per server instance (others queue, first come first served), and retries a
- * 429 after Retry-After (default 5 s, the wait Profound names; capped at 10 s), up to PROFOUND_429_RETRIES times. Several
- * instances can still overlap, which the retry covers. The slot is held through the wait, so a refused credential gets
- * less traffic, not more.
+ * 429 after Retry-After (default 5 s, the wait Profound names; at least 1 s, at most 10 s), up to PROFOUND_429_RETRIES
+ * times. Several instances can still overlap, which the retry covers. A slot covers one attempt only: it is given back
+ * during the wait, so a slot never sits idle. Each attempt is cut off after PROFOUND_REQUEST_TIMEOUT_MS, so a hung
+ * request always gives its slot back instead of blocking every later Profound call on the instance.
  */
 export const PROFOUND_MAX_IN_FLIGHT = 3
 export const PROFOUND_429_RETRIES = 3
+export const PROFOUND_REQUEST_TIMEOUT_MS = 45_000
 const RETRY_AFTER_DEFAULT_S = 5
+const RETRY_AFTER_MIN_S = 1
 const RETRY_AFTER_MAX_S = 10
 
 let inFlight = 0
@@ -62,8 +65,11 @@ function retryAfterMs(res: Response): number {
   // Missing (Number(null) is 0) or an HTTP-date value falls back to the default.
   const raw = res.headers?.get('retry-after')
   const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
-  return (Number.isFinite(s) && s >= 0 ? Math.min(s, RETRY_AFTER_MAX_S) : RETRY_AFTER_DEFAULT_S) * 1000
+  const wait = Number.isFinite(s) && s >= 0 ? s : RETRY_AFTER_DEFAULT_S
+  return Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000
 }
+
+type Attempt = { retryInMs: number } | { data: ProfoundResponse }
 
 export async function profoundPost(
   path: string,
@@ -71,10 +77,11 @@ export async function profoundPost(
   options?: { revalidate?: number | false },
 ): Promise<ProfoundResponse> {
   const revalidate = options?.revalidate ?? 3600
-  return withProfoundSlot(async () => {
-    for (let attempt = 0; ; attempt++) {
+  for (let attempt = 0; ; attempt++) {
+    const outcome = await withProfoundSlot(async (): Promise<Attempt> => {
       const res = await fetch(`${BASE_URL}${path}`, {
         method: 'POST',
+        signal: AbortSignal.timeout(PROFOUND_REQUEST_TIMEOUT_MS),
         headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         // Pass { revalidate: false } to skip fetch-layer caching entirely (#138
@@ -86,20 +93,21 @@ export async function profoundPost(
         ...(revalidate === false ? {} : { next: { revalidate } }),
       })
       if (res.status === 429 && attempt < PROFOUND_429_RETRIES) {
-        const waitMs = retryAfterMs(res)
         await res.text().catch(() => '')
-        console.warn(`[profound] 429 ${path}: retry ${attempt + 1} of ${PROFOUND_429_RETRIES} in ${waitMs}ms`)
-        await new Promise((r) => setTimeout(r, waitMs))
-        continue
+        return { retryInMs: retryAfterMs(res) }
       }
       if (!res.ok) {
         const text = await res.text()
         console.error(`[profound] ${res.status} ${path}:`, text)
         throw new Error(`Profound API error ${res.status}: ${path}`)
       }
-      return (await res.json()) as ProfoundResponse
-    }
-  })
+      return { data: (await res.json()) as ProfoundResponse }
+    })
+    if ('data' in outcome) return outcome.data
+    // The wait happens outside the slot, so other requests keep going meanwhile.
+    console.warn(`[profound] 429 ${path}: retry ${attempt + 1} of ${PROFOUND_429_RETRIES} in ${outcome.retryInMs}ms`)
+    await new Promise((r) => setTimeout(r, outcome.retryInMs))
+  }
 }
 
 export async function profoundGet(path: string): Promise<unknown> {
