@@ -4,7 +4,7 @@ import { PREVIEW_EXAMPLE } from './preview-example'
 import { buildEvidence, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
 
 const row = (promptId: string, over: Partial<EvidenceRow> = {}): EvidenceRow => ({
-  promptId, topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, ...over,
+  promptId, topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null, ...over,
 })
 
 const COUNTS = [1, 6, 4, 1, 2, 1, 3, 1, 1]
@@ -93,7 +93,7 @@ function build(texts: string[], topic: string | null = 'T') {
     retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5,
   }
   const demand = { profound: [], ahrefs: null, rows: [] }
-  return buildEvidence({ pitch, visibility, demand, setupRevision: 3, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10' } as never)
+  return buildEvidence({ pitch, visibility, demand, setupRevision: 3, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10', matches: [] } as never)
 }
 
 describe('buildEvidence', () => {
@@ -123,7 +123,7 @@ describe('buildEvidence', () => {
       profound: [], ahrefs: null,
       rows: visibility.rows.map((r) => ({ promptId: r.promptId, profoundTerm: cjk, ahrefsKeyword: cjk, profoundVolume: 1, ahrefsVolume: 1, ahrefsQueried: true })),
     }
-    const { evidence } = buildEvidence({ pitch, visibility, demand, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never)
+    const { evidence } = buildEvidence({ pitch, visibility, demand, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10', matches: [] } as never)
     expect(Buffer.byteLength(JSON.stringify(evidence))).toBeLessThan(1_500_000)
   })
 })
@@ -142,7 +142,7 @@ describe('buildEvidence with long vendor strings', () => {
       profound: [], rows: [],
       ahrefs: { rows: [], retrievedAt: '2026-12-08T00:00:00.000Z', country: 'us', usage: { units: 50, requests: [{ units: 50, cache: 'c'.repeat(150) }] } },
     }
-    const { evidence } = buildEvidence({ pitch: longPitch, visibility, demand, setupRevision: 1, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10' } as never)
+    const { evidence } = buildEvidence({ pitch: longPitch, visibility, demand, setupRevision: 1, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10', matches: [] } as never)
     expect(evidenceSchema.safeParse(evidence).success).toBe(true)
     expect(evidence.pitch.name).toBe('n'.repeat(200))
     expect(evidence.brandName).toBe('n'.repeat(200))
@@ -158,7 +158,7 @@ describe('buildEvidence without observed prompts', () => {
       scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
       retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null,
     }
-    expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never))
+    expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10', matches: [] } as never))
       .toThrow('buildEvidence needs at least one observed prompt.')
   })
 })
@@ -185,5 +185,36 @@ describe('liveReportSource', () => {
   it('keys the source by pitch', () => {
     expect(evidenceSourceKey(null)).toBe('sample')
     expect(evidenceSourceKey(build(['q']).evidence)).toBe('pitch-1')
+  })
+})
+
+describe('evidence v2 match status', () => {
+  const visibility = (ids: string[]) => ({
+    source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+    scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
+    retrievedAt: 'x', observedCount: ids.length, zeroCount: 0, meanVisibility: 0.5,
+    rows: ids.map((promptId) => ({ promptId, text: 't', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
+  })
+  const demandRow = (promptId: string) => ({ promptId, profoundTerm: 'x', ahrefsKeyword: null, profoundVolume: 1, ahrefsVolume: null, ahrefsQueried: false })
+
+  it("copies each prompt's match status and gives null to a prompt with no match", () => {
+    const matches = [
+      { promptId: 'a', profoundTerm: 'x', ahrefsKeyword: null, status: 'suggested', checkedBy: null },
+      { promptId: 'b', profoundTerm: 'x', ahrefsKeyword: null, status: 'checked', checkedBy: 'me@avenuez.com' },
+    ]
+    const { evidence } = buildEvidence({
+      pitch, visibility: visibility(['a', 'b', 'c']), demand: { profound: [], ahrefs: null, rows: [demandRow('a'), demandRow('b')] },
+      matches, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10',
+    } as never)
+    expect(evidence.version).toBe(2)
+    expect(evidence.rows.map((r) => [r.promptId, r.matchStatus])).toEqual([['a', 'suggested'], ['b', 'checked'], ['c', null]])
+  })
+
+  it('a version 1 evidence fails evidenceSchema', () => {
+    const { evidence } = build(['one'])
+    expect(evidenceSchema.safeParse({ ...evidence, version: 1 }).success).toBe(false)
+    const noStatus: Record<string, unknown> = { ...evidence.rows[0] }
+    delete noStatus.matchStatus
+    expect(evidenceSchema.safeParse({ ...evidence, rows: [noStatus] }).success).toBe(false)
   })
 })

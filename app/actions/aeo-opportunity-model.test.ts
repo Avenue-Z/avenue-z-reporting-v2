@@ -191,7 +191,8 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
       { promptId: 'b', profoundTerm: 'protein powder', ahrefsKeyword: null, profoundVolume: 1200, ahrefsVolume: null, ahrefsQueried: false },
     ],
   }
-  return buildEvidence({ pitch, visibility, demand, setupRevision: 4, loadedAt: new Date(Date.now() - ageMs).toISOString(), profoundMonth: '2026-10' } as never).evidence
+  const matches = demand.rows.map((r) => ({ promptId: r.promptId, profoundTerm: r.profoundTerm, ahrefsKeyword: r.ahrefsKeyword, status: 'checked' as const, checkedBy: null }))
+  return buildEvidence({ pitch, visibility, demand, matches, setupRevision: 4, loadedAt: new Date(Date.now() - ageMs).toISOString(), profoundMonth: '2026-10' } as never).evidence
 }
 
 async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES } = {}) {

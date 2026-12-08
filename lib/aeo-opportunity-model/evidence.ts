@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { DemandGroup } from './model'
 import type { ReportSource } from './presentation'
 import { keywordKey } from './keyword-key'
+import type { Match } from './setup'
 import type { readMappedDemand } from './vendors/demand'
 import type { readPeecPitch, readPeecVisibility } from './vendors/peec'
 
@@ -32,11 +33,13 @@ const rowSchema = z.object({
   ahrefsKeyword: term.nullable(),
   ahrefsVolume: z.number().nonnegative().nullable(),
   ahrefsQueried: z.boolean(),
+  // The status of the prompt's kept match (spec 6.4). Null for a prompt with no match.
+  matchStatus: z.enum(['suggested', 'checked']).nullable(),
 })
 export type EvidenceRow = z.infer<typeof rowSchema>
 
 export const evidenceSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   pitch: z.object({ id: z.string().min(1).max(200), name: codePoints(NAME_LIMIT) }),
   brandName: codePoints(NAME_LIMIT),
   setupRevision: count,
@@ -68,16 +71,19 @@ export type Evidence = z.infer<typeof evidenceSchema>
  * Peec rows joined to the staff-confirmed demand rows by prompt ID. Prompt text goes into the second result only and
  * never into the evidence. profoundMonth is the setup's month, which the load also used to read Profound.
  */
-export function buildEvidence({ pitch, visibility, demand, setupRevision, loadedAt, profoundMonth }: {
+export function buildEvidence({ pitch, visibility, demand, matches, setupRevision, loadedAt, profoundMonth }: {
   pitch: PeecPitch
   visibility: PeecVisibility
   demand: MappedDemand
+  /** The kept matches (those whose prompt is in the rows). Only their status is read. */
+  matches: Match[]
   setupRevision: number
   loadedAt: string
   profoundMonth: string
 }): { evidence: Evidence; promptText: Record<string, string> } {
   if (visibility.meanVisibility === null) throw new Error('buildEvidence needs at least one observed prompt.')
   const mapped = new Map(demand.rows.map((row) => [row.promptId, row]))
+  const statusOf = new Map(matches.map((match) => [match.promptId, match.status]))
   const promptText: Record<string, string> = {}
   const rows: EvidenceRow[] = visibility.rows.map((row) => {
     promptText[row.promptId] = cut(row.text, PROMPT_TEXT_LIMIT)
@@ -91,12 +97,13 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
       ahrefsKeyword: match?.ahrefsKeyword ?? null,
       ahrefsVolume: match?.ahrefsVolume ?? null,
       ahrefsQueried: match?.ahrefsQueried ?? false,
+      matchStatus: statusOf.get(row.promptId) ?? null,
     }
   })
   const observedRows = visibility.rows.filter((row) => row.visibility !== null)
   const sum = (pick: (row: (typeof observedRows)[number]) => number | null) => observedRows.reduce((total, row) => total + (pick(row) ?? 0), 0)
   const evidence = evidenceSchema.parse({
-    version: 1,
+    version: 2,
     // Vendor strings are cut to the schema's caps here, so a long one never refuses a load that Ahrefs already charged.
     pitch: { id: pitch.id, name: cut(pitch.name, NAME_LIMIT) },
     brandName: cut(visibility.brand.name, NAME_LIMIT),

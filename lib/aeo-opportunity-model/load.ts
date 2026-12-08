@@ -106,7 +106,7 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     stats.ahrefsUnits = demand.ahrefs ? demand.ahrefs.usage?.units ?? 'unknown' : 0
 
     const { evidence, promptText } = buildEvidence({
-      pitch, visibility, demand,
+      pitch, visibility, demand, matches: kept,
       setupRevision: setup.revision,
       loadedAt: new Date(deps.now()).toISOString(),
       profoundMonth: setup.scope.profoundMonth,

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, type Assumptions, type Prospect } from './presentation'
+import { buildReport, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
 import { MODEL_RATES } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
+import { evidenceSchema, liveReportSource } from './evidence'
 import { SAMPLE_SOURCE } from './preview-example'
 
 const prospect: Prospect = { project: 'Pilot', brand: 'Acme', domain: 'acme.com', market: 'US' }
@@ -68,4 +69,38 @@ it('needs a well-formed model id on every save request', () => {
   expect(saveVersionSchema.safeParse(body).success).toBe(false)
   expect(saveVersionSchema.safeParse({ ...body, modelId: 'xyz' }).success).toBe(false)
   expect(saveVersionSchema.safeParse({ ...body, modelId: BUILTIN_MODEL_ID }).success).toBe(true)
+})
+
+const evidenceWith = (statuses: Array<'suggested' | 'checked' | null>) => evidenceSchema.parse({
+  version: 2, pitch: { id: 'pitch-1', name: 'Pitch' }, brandName: 'Brand', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
+  peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['ChatGPT'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requests: [] },
+  observed: { promptCount: statuses.length, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
+  rows: statuses.map((matchStatus, i) => ({
+    promptId: `p${i}`, topic: 'T', visibility: 0.5, profoundTerm: matchStatus ? `term ${i}` : null, profoundVolume: matchStatus ? 100 : null,
+    ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus,
+  })),
+})
+
+it('savedSource counts suggested rows', () => {
+  expect(savedSource(evidenceWith(['suggested', 'checked', 'suggested']), MODEL_RATES).suggestedCount).toBe(2)
+  expect(savedSource(evidenceWith(['checked', null]), MODEL_RATES).suggestedCount).toBe(0)
+})
+
+it('a saved presentation without suggestedCount parses', () => {
+  const evidence = evidenceWith(['checked'])
+  const source = savedSource(evidence, MODEL_RATES)
+  const older: Record<string, unknown> = { ...source }
+  delete older.suggestedCount
+  const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), older as typeof source)
+  expect(presentationSchema.safeParse(JSON.parse(JSON.stringify(presentation))).success).toBe(true)
+})
+
+it('browser and server fingerprints match with suggested rows', async () => {
+  const evidence = evidenceWith(['suggested', 'checked'])
+  const once = () => makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  const fromJson = evidenceSchema.parse(JSON.parse(JSON.stringify(evidence)))
+  const server = makePresentation(prospect, inputs, buildReport(liveReportSource(fromJson), reportInputs, MODEL_RATES), savedSource(fromJson, MODEL_RATES))
+  expect(await presentationFingerprint(once())).toBe(await presentationFingerprint(server))
 })

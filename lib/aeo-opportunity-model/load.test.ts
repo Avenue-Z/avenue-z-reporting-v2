@@ -84,6 +84,21 @@ describe('loadEvidence', () => {
     expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
   })
 
+  it("passes the kept matches to buildEvidence, so each row carries its match's status", async () => {
+    const setup: PitchSetup = {
+      ...setupWith([]),
+      matches: [
+        { promptId: 'p1', profoundTerm: 'x', ahrefsKeyword: null, status: 'suggested', checkedBy: null },
+        { promptId: 'gone', profoundTerm: 'y', ahrefsKeyword: null, status: 'checked', checkedBy: null },
+      ],
+    }
+    const result = await loadEvidence(input, deps({ setup }).d)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.evidence.version).toBe(2)
+    expect(result.evidence.rows.map((r) => [r.promptId, r.matchStatus])).toEqual([['p1', 'suggested'], ['p2', null]])
+  })
+
   it.each([null, setupWith([], 4)])('refuses a missing or stale setup', async (setup) => {
     const { d, lines } = deps({ setup })
     expect(await loadEvidence(input, d)).toEqual({ ok: false, error: 'These matches changed. Reload them.' })

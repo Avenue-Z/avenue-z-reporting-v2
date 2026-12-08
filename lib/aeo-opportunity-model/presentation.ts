@@ -56,6 +56,8 @@ const savedSourceSchema = z.object({
   peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
   profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
   ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
+  // Prompts whose match was a suggestion not yet checked. A version saved before this has none, which reads as 0.
+  suggestedCount: sourceCount.optional(),
   observed: z.object({ promptCount: sourceCount, zeroCount: sourceCount, meanVisibility: z.number().min(0).max(1), visibleChats: sourceCount, totalChats: sourceCount }),
   groups: z.array(z.object({
     label: sourceText, promptCount: z.number().int().positive(), profoundTerm: sourceText, profoundVolume: z.number().nonnegative().nullable(),
@@ -87,6 +89,7 @@ export function savedSource(evidence: Evidence, rates: ModelRates): SavedSource 
     profound: { ...evidence.profound },
     ahrefs: { retrievedAt: evidence.ahrefs.retrievedAt, units: evidence.ahrefs.units, requestCount: evidence.ahrefs.requests.length },
     observed: { ...evidence.observed },
+    suggestedCount: evidence.rows.filter((row) => row.matchStatus === 'suggested').length,
     groups: rows.map((row) => ({
       label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword, profoundVolume: row.profound.volume,
       ahrefsKeyword: row.ahrefs.keyword, ahrefsVolume: row.ahrefs.volume,

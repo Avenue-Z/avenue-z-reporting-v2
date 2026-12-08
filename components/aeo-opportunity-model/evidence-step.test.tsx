@@ -35,14 +35,14 @@ const setup = {
 
 function liveEvidence(meanVisibility = 0.25): Evidence {
   return evidenceSchema.parse({
-    version: 1, pitch: { id: 'p1', name: 'Acme pitch' }, brandName: 'Acme', setupRevision: 3, loadedAt: new Date().toISOString(),
+    version: 2, pitch: { id: 'p1', name: 'Acme pitch' }, brandName: 'Acme', setupRevision: 3, loadedAt: new Date().toISOString(),
     peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['ChatGPT'] },
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 2, zeroCount: 1, meanVisibility, visibleChats: 5, totalChats: 20 },
     rows: [
-      { promptId: 'pr1', topic: 'Protein', visibility: 0.5, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false },
-      { promptId: 'pr2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false },
+      { promptId: 'pr1', topic: 'Protein', visibility: 0.5, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+      { promptId: 'pr2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
     ],
   })
 }
