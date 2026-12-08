@@ -13,7 +13,7 @@ export const promptPerformanceV1: PartImpl<PeecCtx> = {
   defaultLabel: 'Prompt Performance',
   render: (ctx) => (
     <ReportErrorBoundary sectionName="prompt performance">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
+      <Suspense fallback={<div data-export-pending="" className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
         <PromptPerformanceSection
           ctx={{
             provider: ctx.provider,

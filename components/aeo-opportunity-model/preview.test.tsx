@@ -1,10 +1,19 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { webcrypto } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { buildReport, makePresentation } from '@/lib/aeo-opportunity-model/presentation'
 import { PREVIEW_EXAMPLE } from '@/lib/aeo-opportunity-model/preview-example'
-import { OpportunityModelPreview } from './preview'
+import { OpportunityModelPreview, SavedOpportunityPresentation } from './preview'
 
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
-afterEach(cleanup)
+const { push, save, mark } = vi.hoisted(() => ({ push: vi.fn(), save: vi.fn(), mark: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({ saveOpportunityVersionAction: save, markOpportunityPresentedAction: mark }))
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
 
 function metricRow(metric: string) {
   const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
@@ -29,7 +38,7 @@ it('defaults to Base, changes the selected projection, and reveals the bounded e
   expect(within(fallback).getByText('No observation')).toBeVisible()
   expect(within(fallback).getByText('Ahrefs fallback')).toBeVisible()
   expect(within(fallback).getByText('220')).toBeVisible()
-  expect(screen.queryByRole('button', { name: /share|publish|send|export|save/i })).toBeNull()
+  expect(screen.queryByRole('button', { name: /share|publish|send|export/i })).toBeNull()
 })
 
 it('handles invalid, capped, and reset lifts without retaining a stale projection', () => {
@@ -58,6 +67,9 @@ it('recalculates each commercial estimate independently and handles a legitimate
   const ltv = screen.getByRole('textbox', { name: 'Lifetime revenue per customer' })
   const cpc = screen.getByRole('textbox', { name: 'Paid search cost per click' })
   const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
+  expect(ltv).toHaveAccessibleDescription(/USD.*benchmark for their industry/)
+  expect(cpc).toHaveAccessibleDescription(/USD.*CPC benchmark for the prospect’s industry and market/)
+  expect(projection.getByText(/Actual visits, customers, and revenue may differ/)).toBeVisible()
   fireEvent.change(cpc, { target: { value: '4' } })
   expect(projection.getByText('$244,118.91')).toBeVisible()
   expect(within(metricRow('Equivalent search value')).getByText('$244,118.91')).toBeVisible()
@@ -68,6 +80,7 @@ it('recalculates each commercial estimate independently and handles a legitimate
   expect(within(metricRow('Modeled commercial value')).getByText('$6,957,388.93')).toBeVisible()
   fireEvent.change(cpc, { target: { value: '-1' } })
   expect(cpc).toHaveAttribute('aria-invalid', 'true')
+  expect(cpc).toHaveAccessibleDescription(/CPC benchmark.*Enter a non-negative USD amount/)
   expect(within(metricRow('Equivalent search value')).getAllByText('—')).toHaveLength(3)
   expect(within(metricRow('Modeled commercial value')).getByText('$6,957,388.93')).toBeVisible()
 
@@ -76,4 +89,36 @@ it('recalculates each commercial estimate independently and handles a legitimate
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   expect(ltv).toHaveValue('')
   expect(cpc).toHaveValue('')
+})
+
+it('opens the saved version, reusing the same request after a lost response', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const id = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
+  save.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce({ ok: true, id })
+  render(<OpportunityModelPreview example={PREVIEW_EXAMPLE} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Sample meeting' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Brand name' }), { target: { value: 'Example' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Domain' }), { target: { value: 'example.test' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the version')
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`/tools/new-business/aeo-opportunity-model/saved/${id}`))
+  expect(save.mock.calls[0][0]).toEqual(save.mock.calls[1][0])
+})
+
+it('renders the stored figures and records that staff presented them', async () => {
+  const inputs = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
+  const report = buildReport(PREVIEW_EXAMPLE, inputs)
+  report.results!.High.values.visibility = '44.38%'
+  const presentation = makePresentation({ project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' }, inputs, report)
+  mark.mockResolvedValue({ ok: true })
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented={false} />)
+  const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
+  expect(projection.getByText('44.38%')).toBeVisible()
+  expect(projection.getByText(/Actual visits, customers, and revenue may differ/)).toBeVisible()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(screen.queryByRole('radio')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Mark presented' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Presented')
+  expect(mark).toHaveBeenCalledWith('test-version')
 })

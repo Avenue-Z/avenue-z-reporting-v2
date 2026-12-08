@@ -179,7 +179,8 @@ async function getProfoundModelsV2Impl(clientSlug: string, dateRange: string, co
 }
 
 export const getProfoundModelsV2 = cached('profound', 'getModelsV2', getProfoundModelsV2Impl, {
-  version: 'v2',
+  // v3: the client by the shared exact-first rule (#653).
+  version: 'v3',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

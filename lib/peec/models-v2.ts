@@ -277,7 +277,8 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
 }
 
 export const getPeecModelsV2 = cached('peec', 'getModelsV2', getPeecModelsV2Impl, {
-  version: 'v4',
+  // v5: the client by the shared exact-first rule (#653).
+  version: 'v5',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

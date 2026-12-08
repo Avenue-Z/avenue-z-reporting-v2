@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { signOutAction } from '@/app/actions/auth'
-import { REPORT_NAMES, NAV_GROUPS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, PAID_MEDIA_SUBSECTIONS, TEAMS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
+import { REPORT_NAMES, NAV_GROUPS, aeoSubsections, GA4_SUBSECTIONS, PAID_MEDIA_SUBSECTIONS, TEAMS, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
 import type { Client } from '@/lib/db/schema'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { carriedCompareRange, carriesRange, isOrganicSocialView } from '@/lib/organic-social/section-range'
@@ -520,7 +520,7 @@ function ClientSidebar({
                               </Link>
                               {isActive && (
                                 <ul className="ml-3 mt-0.5 space-y-px border-l border-white/[0.08] pl-2.5">
-                                  {visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).map((sub) => {
+                                  {aeoSubsections(client).map((sub) => {
                                     if (sub.comingSoon) {
                                       return (
                                         <li key={sub.id ?? 'soon'}>
