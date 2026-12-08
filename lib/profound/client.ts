@@ -29,30 +29,77 @@ type ProfoundResponse = {
 
 // --- HTTP helpers ---
 
+/**
+ * Profound refuses with 429 "Too many concurrent report requests for this credential. Retry after 5 seconds." when one
+ * credential has too many requests in flight, and the AEO Overview v2 page sends several at once. So profoundPost keeps
+ * at most PROFOUND_MAX_IN_FLIGHT in flight per server instance (others queue, first come first served), and retries a
+ * 429 after Retry-After (default 5 s, the wait Profound names; capped at 10 s), up to PROFOUND_429_RETRIES times. Several
+ * instances can still overlap, which the retry covers. The slot is held through the wait, so a refused credential gets
+ * less traffic, not more.
+ */
+export const PROFOUND_MAX_IN_FLIGHT = 3
+export const PROFOUND_429_RETRIES = 3
+const RETRY_AFTER_DEFAULT_S = 5
+const RETRY_AFTER_MAX_S = 10
+
+let inFlight = 0
+const waiting: (() => void)[] = []
+
+async function withProfoundSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (inFlight >= PROFOUND_MAX_IN_FLIGHT) await new Promise<void>((resolve) => waiting.push(resolve))
+  else inFlight++
+  try {
+    return await run()
+  } finally {
+    // Hand the slot straight to the next caller, or give it back.
+    const next = waiting.shift()
+    if (next) next()
+    else inFlight--
+  }
+}
+
+function retryAfterMs(res: Response): number {
+  // Missing (Number(null) is 0) or an HTTP-date value falls back to the default.
+  const raw = res.headers?.get('retry-after')
+  const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
+  return (Number.isFinite(s) && s >= 0 ? Math.min(s, RETRY_AFTER_MAX_S) : RETRY_AFTER_DEFAULT_S) * 1000
+}
+
 export async function profoundPost(
   path: string,
   body: Record<string, unknown>,
   options?: { revalidate?: number | false },
 ): Promise<ProfoundResponse> {
   const revalidate = options?.revalidate ?? 3600
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    // Pass { revalidate: false } to skip fetch-layer caching entirely (#138
-    // P9): the outer cached() wrapper around the caller already persists the
-    // small final result, and for a payload like /v1/prompts/answers that
-    // exceeds Next's 2MB data-cache limit, this fetch-level revalidate never
-    // actually caches anyway, so leaving it on is misleading, not harmful.
-    // Smaller requests (visibility, citations, sentiment) keep the default.
-    ...(revalidate === false ? {} : { next: { revalidate } }),
+  return withProfoundSlot(async () => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        // Pass { revalidate: false } to skip fetch-layer caching entirely (#138
+        // P9): the outer cached() wrapper around the caller already persists the
+        // small final result, and for a payload like /v1/prompts/answers that
+        // exceeds Next's 2MB data-cache limit, this fetch-level revalidate never
+        // actually caches anyway, so leaving it on is misleading, not harmful.
+        // Smaller requests (visibility, citations, sentiment) keep the default.
+        ...(revalidate === false ? {} : { next: { revalidate } }),
+      })
+      if (res.status === 429 && attempt < PROFOUND_429_RETRIES) {
+        const waitMs = retryAfterMs(res)
+        await res.text().catch(() => '')
+        console.warn(`[profound] 429 ${path}: retry ${attempt + 1} of ${PROFOUND_429_RETRIES} in ${waitMs}ms`)
+        await new Promise((r) => setTimeout(r, waitMs))
+        continue
+      }
+      if (!res.ok) {
+        const text = await res.text()
+        console.error(`[profound] ${res.status} ${path}:`, text)
+        throw new Error(`Profound API error ${res.status}: ${path}`)
+      }
+      return (await res.json()) as ProfoundResponse
+    }
   })
-  if (!res.ok) {
-    const text = await res.text()
-    console.error(`[profound] ${res.status} ${path}:`, text)
-    throw new Error(`Profound API error ${res.status}: ${path}`)
-  }
-  return res.json()
 }
 
 export async function profoundGet(path: string): Promise<unknown> {
