@@ -13,7 +13,7 @@ export const topicMatrixV1: PartImpl<PeecCtx> = {
   defaultLabel: 'Visibility by topic',
   render: (ctx) => (
     <ReportErrorBoundary sectionName="the topic matrix">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
+      <Suspense fallback={<div data-export-pending="" className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
         <TopicMatrixSection
           ctx={{
             provider: ctx.provider,

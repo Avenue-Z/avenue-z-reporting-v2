@@ -13,7 +13,7 @@ export const llmBreakdownV2: PartImpl<PeecCtx> = {
   defaultLabel: 'Performance by AI model',
   render: (ctx) => (
     <ReportErrorBoundary sectionName="performance by AI model">
-      <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
+      <Suspense fallback={<div data-export-pending="" className="h-72 animate-pulse rounded-lg bg-white/[0.03]" />}>
         <ModelsSection
           ctx={{
             provider: ctx.provider,
