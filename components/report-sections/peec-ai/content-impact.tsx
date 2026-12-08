@@ -23,7 +23,7 @@ import {
   timingUniverse, timingAnchors, getFirstVisitDates, summariseTiming, timingStatus, EMPTY_TIMING, TIMING_EMPTY_COPY,
 } from '@/lib/ga4/first-visit'
 import { formatDaysToFirst } from '@/lib/ga4/format-speed'
-import { computeBotVsHumanScatter, humanSessionsFilter } from '@/lib/peec/bot-vs-human-scatter'
+import { computeBotVsHumanScatter, crawlerChartInputs, humanSessionsFilter } from '@/lib/peec/bot-vs-human-scatter'
 import { getProfoundCrawlerVisits } from '@/lib/profound/crawler-visits'
 import BotVsHumanScatter from '@/components/report-sections/peec-ai/bot-vs-human-scatter'
 import type { SlopeChartInput } from '@/lib/peec/slope-chart'
@@ -145,6 +145,8 @@ function deriveAction(row: ContentCalendarRow, hasBotVisits: boolean): string {
 // §D scatter: medians use every page; only the busiest pages are drawn, so the
 // client payload and the SVG stay small on large sites.
 const SCATTER_MAX_POINTS = 1000
+// §D human axis: GA4 pages, busiest first. Pages past this plot with 0 human sessions (logged).
+const GA4_SCATTER_LIMIT = 10000
 
 // ── Bot-ID → AEOModel mapping ─────────────────────────────────────────────────
 // Maps Peec agent-analytics bot_id values (from STATIC_BOT_NAMES in
@@ -265,17 +267,20 @@ export async function ContentImpactReport({
   // (clamped to Profound's first tracked day). The GA4 human side waits for it so
   // both axes cover the same days.
   const crawlerP = getProfoundCrawlerVisits(clientSlug, mainDates.startDate, mainDates.endDate)
-  const ga4ScatterP = crawlerP.catch(() => null).then((c) => c?.status === 'ok'
-    ? ga4Query({
-        clientSlug,
-        dateRange: `${c.from},${mainDates.endDate}`,
-        metrics: ['sessions'],
-        dimensions: ['pagePath'],
-        dimensionFilter: humanSessionsFilter(),
-        orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-        limit: 10000,
-      })
-    : null)
+  const ga4ScatterP = crawlerP.catch(() => null).then((c) => {
+    const { humanRange } = crawlerChartInputs(c, mainDates.startDate, mainDates.endDate)
+    return humanRange
+      ? ga4Query({
+          clientSlug,
+          dateRange: humanRange,
+          metrics: ['sessions'],
+          dimensions: ['pagePath'],
+          dimensionFilter: humanSessionsFilter(),
+          orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
+          limit: GA4_SCATTER_LIMIT,
+        })
+      : null
+  })
   const calendarP = getContentCalendarData(clientSlug)        // null when contentCalendarSheetId not configured
   const clientRowP = getClientBySlug(clientSlug)              // React.cache-memoized; prompt-gaps visibility + decline threshold + GA4 connected
   const peecOrNullP = peecP.catch(() => null)
@@ -491,6 +496,9 @@ export async function ContentImpactReport({
   // FB-037 §D: GA4 human (non-AI-referred) sessions per page for the scatter chart.
   const ga4ScatterRows = ga4ScatterResult.status === 'fulfilled' ? ga4ScatterResult.value?.rows ?? null : null
   if (ga4ScatterResult.status === 'rejected') console.error('[content-impact] GA4 §D scatter error:', ga4ScatterResult.reason)
+  if (ga4ScatterResult.status === 'fulfilled' && ga4ScatterResult.value && ga4ScatterResult.value.rowCount > ga4ScatterResult.value.rows.length) {
+    console.warn(`[content-impact] ${clientSlug}: §D GA4 human axis kept ${ga4ScatterResult.value.rows.length} of ${ga4ScatterResult.value.rowCount} pages`)
+  }
 
   if (peecResult.status         === 'rejected') console.error('[content-impact] Peec error:', peecResult.reason)
   if (agentResult.status        === 'rejected') console.error('[content-impact] Agent analytics error:', agentResult.reason)
@@ -645,11 +653,7 @@ export async function ContentImpactReport({
   // Human side: ga4ScatterRows (AI referrers filtered out in the query). Both cover
   // the same days and are keyed by urlJoinKey so a GA4 pagePath and a Profound path join.
   const crawler = crawlerResult.status === 'fulfilled' ? crawlerResult.value : null
-  const crawlerState = crawler === null ? 'error' : crawler.status
-  // Set when the chart can't cover the whole range: tracking started later.
-  const crawlerFrom = crawler?.status === 'not-tracked-yet' ? crawler.trackedFrom
-    : crawler?.status === 'ok' && crawler.from > mainDates.startDate ? crawler.from
-    : null
+  const crawlerChart = crawlerChartInputs(crawler, mainDates.startDate, mainDates.endDate)
   const pathBots = new Map<string, number>(crawler?.status === 'ok' ? Object.entries(crawler.byPath) : [])
   const pathHumans = new Map<string, number>()
   if (ga4ScatterRows) {
@@ -1153,9 +1157,10 @@ export async function ContentImpactReport({
       >
         <BotVsHumanScatter
           data={scatterData}
-          crawlerState={crawlerState}
-          crawlerFrom={crawlerFrom}
-          clientDomain={crawler?.status === 'ok' ? crawler.domain : ''}
+          crawlerState={crawlerChart.state}
+          crawlerFrom={crawlerChart.from}
+          humansError={ga4ScatterResult.status === 'rejected'}
+          clientDomain={crawlerChart.domain}
         />
       </SectionCard>
 

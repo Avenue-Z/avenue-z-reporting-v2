@@ -18,10 +18,12 @@ const REQUEST_TIMEOUT_MS = 15_000
 
 /** Profound bot types counted as AI crawlers. `index` (search engines) is left out. */
 export const AI_BOT_TYPES = ['ai_assistant', 'ai_training', 'ai_agent'] as const
-/** Rows per request (Profound's maximum is 50,000). */
-export const PAGE_LIMIT = 50_000
-/** Bounds the paging loop; past this many pages the least-crawled paths are left out (and logged). */
-export const MAX_PAGES = 4
+/** Rows requested, busiest paths first (Profound's maximum per request is 50,000). */
+export const ROW_LIMIT = 50_000
+/** Paths kept after filtering, busiest first. Keeps the cached result well under
+ *  Next's 2 MB data-cache limit (about 45 bytes a path); a bigger result isn't
+ *  cached at all and every render would re-query Profound. */
+export const MAX_PATHS = 15_000
 
 const AI_FILTER = [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES] }]
 
@@ -35,25 +37,31 @@ export type ProfoundCrawlerVisits =
   | { status: 'not-connected' }
 
 const NON_PAGE_PREFIXES = ['/sitemap', '/wp-json', '/wp-content', '/wp-includes', '/wp-admin', '/feed', '/xmlrpc.php']
-const NON_PAGE_EXTENSION = /\.(txt|xml|json|js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|pdf|zip|gz|php|env|ya?ml|ini|log|bak|sql|key)$/
+// `.php` isn't listed: some sites serve their pages as .php. WordPress's own
+// scripts (wp-login.php, wp-cron.php, ...) are matched by WP_SCRIPT instead.
+const NON_PAGE_EXTENSION = /\.(txt|xml|json|js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|pdf|zip|gz|env|ya?ml|ini|log|bak|sql|key)$/
+const WP_SCRIPT = /(^|\/)wp-[a-z-]+\.php$/
 
 /** True for paths that aren't pages a person reads: robots.txt, sitemaps, WordPress internals, feeds, static files. */
 export function isNonPagePath(key: string): boolean {
   if (NON_PAGE_PREFIXES.some((p) => key === p || key.startsWith(`${p}/`) || key.startsWith(p + '_') || key.startsWith(p + '.'))) return true
   if (key.endsWith('/feed')) return true
-  return NON_PAGE_EXTENSION.test(key)
+  return NON_PAGE_EXTENSION.test(key) || WP_SCRIPT.test(key)
 }
 
-/** Visits per page keyed by urlJoinKey, so `/page` and `/page/` count as one page. Non-page paths are dropped. */
-export function crawlerVisitsByPath(rows: BotsRow[]): Record<string, number> {
-  const out: Record<string, number> = {}
+/** Visits per page keyed by urlJoinKey, so `/page` and `/page/` count as one page.
+ *  Non-page paths are dropped; only the `maxPaths` busiest pages are kept. */
+export function crawlerVisitsByPath(rows: BotsRow[], maxPaths = MAX_PATHS): Record<string, number> {
+  const merged = new Map<string, number>()
   for (const r of rows) {
     const key = urlJoinKey(r.dimensions[0])
     const count = r.metrics[0]
     if (!key || isNonPagePath(key) || typeof count !== 'number' || !Number.isFinite(count)) continue
-    out[key] = (out[key] ?? 0) + count
+    merged.set(key, (merged.get(key) ?? 0) + count)
   }
-  return out
+  const entries = [...merged]
+  if (entries.length > maxPaths) entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).length = maxPaths
+  return Object.fromEntries(entries)
 }
 
 async function postBots(clientSlug: string, domain: string, key: string, body: Record<string, unknown>): Promise<{ info?: { total_rows?: number }; data: BotsRow[] } | 'forbidden'> {
@@ -61,7 +69,7 @@ async function postBots(clientSlug: string, domain: string, key: string, body: R
     method: 'POST',
     headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ domain, filters: AI_FILTER, ...body }),
-    cache: 'no-store', // the cached() wrapper below keeps the small per-page result
+    cache: 'no-store', // the cached() wrapper below keeps the trimmed per-page result
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   })
   if (res.status === 403) return 'forbidden'
@@ -94,29 +102,25 @@ async function getProfoundCrawlerVisitsImpl(clientSlug: string, startDate: strin
   if (trackedFrom && trackedFrom > endDate) return { status: 'not-tracked-yet', trackedFrom }
   const from = trackedFrom && trackedFrom > startDate ? trackedFrom : startDate
 
-  const rows: BotsRow[] = []
-  for (let pageNo = 0; pageNo < MAX_PAGES; pageNo++) {
-    const page = await postBots(clientSlug, domain, key, {
-      start_date: from,
-      end_date: `${endDate} 23:59:59`, // a bare date is midnight, which would drop the last day
-      metrics: ['count'],
-      dimensions: ['path'],
-      order_by: { count: 'desc', path: 'asc' }, // path breaks ties so offset paging is stable
-      pagination: { limit: PAGE_LIMIT, offset: pageNo * PAGE_LIMIT },
-    })
-    if (page === 'forbidden') return { status: 'not-connected' }
-    rows.push(...page.data)
-    const total = page.info?.total_rows
-    if (page.data.length < PAGE_LIMIT || (typeof total === 'number' && rows.length >= total)) {
-      return { status: 'ok', domain, byPath: crawlerVisitsByPath(rows), from }
-    }
+  const page = await postBots(clientSlug, domain, key, {
+    start_date: from,
+    end_date: `${endDate} 23:59:59`, // a bare date is midnight, which would drop the last day
+    metrics: ['count'],
+    dimensions: ['path'],
+    order_by: { count: 'desc', path: 'asc' }, // busiest first; path makes ties deterministic
+    pagination: { limit: ROW_LIMIT },
+  })
+  if (page === 'forbidden') return { status: 'not-connected' }
+  const byPath = crawlerVisitsByPath(page.data)
+  const total = page.info?.total_rows
+  if ((typeof total === 'number' && total > page.data.length) || Object.keys(byPath).length === MAX_PATHS) {
+    console.warn(`[profound] crawler visits ${clientSlug} (${domain}): ${total ?? page.data.length} paths, kept the ${MAX_PATHS} busiest pages`)
   }
-  console.warn(`[profound] crawler visits ${clientSlug}: stopped at ${MAX_PAGES * PAGE_LIMIT} paths; least-crawled paths left out`)
-  return { status: 'ok', domain, byPath: crawlerVisitsByPath(rows), from }
+  return { status: 'ok', domain, byPath, from }
 }
 
 export const getProfoundCrawlerVisits = cached('profound', 'getProfoundCrawlerVisits', getProfoundCrawlerVisitsImpl, {
-  version: 'v2',
+  version: 'v3',
   extractTags: ([slug]) => ({ client: slug }),
   // One chart on the page: a Profound outage shouldn't mark Content Impact down,
   // and a failure is replayed for a minute instead of re-sent on every render.

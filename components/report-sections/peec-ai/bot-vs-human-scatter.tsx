@@ -17,16 +17,18 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from 'recharts'
-import { type BotVsHumanScatterResult, type BotVsHumanState, botVsHumanState } from '@/lib/peec/bot-vs-human-scatter'
+import { type BotVsHumanScatterResult, type BotVsHumanState, type CrawlerChartState, botVsHumanState } from '@/lib/peec/bot-vs-human-scatter'
 import { useExportMode } from '@/components/export/export-mode'
 
 interface Props {
   data: BotVsHumanScatterResult
   /** Profound crawler fetch: 'not-connected' = no site in Profound; 'not-tracked-yet' =
    *  tracking starts after the range; 'error' = the fetch failed. */
-  crawlerState: 'ok' | 'not-connected' | 'not-tracked-yet' | 'error'
+  crawlerState: CrawlerChartState
   /** YYYY-MM-DD the crawler data starts on, when that is after the range start; else null. */
   crawlerFrom: string | null
+  /** The GA4 human-sessions query failed: say so rather than "no human sessions". */
+  humansError: boolean
   clientDomain: string
 }
 
@@ -79,15 +81,17 @@ function resolvePointUrl(path: string | undefined, clientDomain: string): string
   return `https://${clientDomain}${normalizedPath}`
 }
 
-export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, clientDomain }: Props) {
+export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, humansError, clientDomain }: Props) {
   // In the PDF export the points are drawn complete on first paint (no animation to catch half way).
   const exportMode = useExportMode()
   const state = botVsHumanState(data)
-  if (crawlerState !== 'ok' || state !== 'ok') {
+  if (crawlerState !== 'ok' || humansError || state !== 'ok') {
     return (
       <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
         <p className="max-w-md text-center text-xs text-text-muted">
-          {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom) : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
+          {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom)
+            : humansError ? "Human visit data (GA4) couldn't be loaded right now. Try again later."
+            : EMPTY_MESSAGE[state as Exclude<BotVsHumanState, 'ok'>]}
         </p>
       </div>
     )

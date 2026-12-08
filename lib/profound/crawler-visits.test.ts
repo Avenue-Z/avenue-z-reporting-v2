@@ -4,7 +4,7 @@ vi.mock('@/lib/cache', () => ({ cached: (_v: string, _n: string, fn: unknown) =>
 const getClientBySlug = vi.fn()
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBySlug(s) }))
 
-import { AI_BOT_TYPES, crawlerVisitsByPath, getProfoundCrawlerVisits, isNonPagePath, MAX_PAGES, PAGE_LIMIT } from './crawler-visits'
+import { AI_BOT_TYPES, crawlerVisitsByPath, getProfoundCrawlerVisits, isNonPagePath, MAX_PATHS, ROW_LIMIT } from './crawler-visits'
 
 type Row = { metrics: number[]; dimensions: (string | null)[] }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
@@ -36,10 +36,10 @@ describe('crawlerVisitsByPath', () => {
 describe('isNonPagePath', () => {
   test.each([
     '/robots.txt', '/sitemap_index.xml', '/sitemap.xml', '/post-sitemap.xml', '/wp-json/oembed/1.0/embed',
-    '/wp-content/uploads/a.png', '/wp-includes/js/x.js', '/wp-admin', '/feed', '/blog/feed', '/xmlrpc.php',
+    '/wp-content/uploads/a.png', '/wp-includes/js/x.js', '/wp-admin', '/feed', '/blog/feed', '/xmlrpc.php', '/wp-login.php', '/blog/wp-cron.php',
     '/.env', '/favicon.ico', '/llms.txt', '/assets/app.css', '/files/guide.pdf',
   ])('%s is not a page', (p) => expect(isNonPagePath(p)).toBe(true))
-  test.each(['/', '/blog/a', '/feedback', '/sitemap-guide-for-brokers', '/about.html', '/wp-guide'])(
+  test.each(['/', '/blog/a', '/feedback', '/sitemap-guide-for-brokers', '/about.html', '/wp-guide', '/index.php', '/products.php'])(
     '%s is a page', (p) => expect(isNonPagePath(p)).toBe(false),
   )
 })
@@ -70,9 +70,9 @@ describe('getProfoundCrawlerVisits', () => {
       end_date: '2026-10-14 23:59:59', // includes the last day; a bare date is midnight
       metrics: ['count'],
       dimensions: ['path'],
-      order_by: { count: 'desc', path: 'asc' }, // path breaks ties so offset paging is stable
+      order_by: { count: 'desc', path: 'asc' }, // busiest first, deterministic on ties
       filters,
-      pagination: { limit: PAGE_LIMIT, offset: 0 },
+      pagination: { limit: ROW_LIMIT },
     })
     expect(AI_BOT_TYPES).toEqual(['ai_assistant', 'ai_training', 'ai_agent'])
   })
@@ -95,29 +95,33 @@ describe('getProfoundCrawlerVisits', () => {
     expect(await getProfoundCrawlerVisits('acme', '2026-11-01', '2026-11-30')).toEqual({ status: 'ok', domain: 'acme.com', byPath: {}, from: '2026-11-01' })
   })
 
-  test('pages until it has every row', async () => {
-    fetchMock
-      .mockResolvedValueOnce(firstDay('2026-01-01'))
-      .mockResolvedValueOnce(page(Array.from({ length: PAGE_LIMIT }, (_, i) => ({ metrics: [1], dimensions: [`/p${i}`] })), PAGE_LIMIT + 1))
-      .mockResolvedValueOnce(page([{ metrics: [9], dimensions: ['/last'] }], PAGE_LIMIT + 1))
+  test('one per-page request; keeps only the MAX_PATHS busiest pages, and logs it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const rows = Array.from({ length: MAX_PATHS + 10 }, (_, i) => ({ metrics: [MAX_PATHS + 10 - i], dimensions: [`/p${i}`] }))
+    fetchMock.mockResolvedValueOnce(firstDay('2026-01-01')).mockResolvedValueOnce(page(rows, 80_000))
     const out = await getProfoundCrawlerVisits('acme', '2026-11-01', '2026-11-30')
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(bodyOf(fetchMock.mock.calls[2]).pagination).toEqual({ limit: PAGE_LIMIT, offset: PAGE_LIMIT })
-    expect(out.status === 'ok' && Object.keys(out.byPath).length).toBe(PAGE_LIMIT + 1)
-  })
-
-  test('stops after MAX_PAGES per-page requests', async () => {
-    fetchMock.mockResolvedValueOnce(firstDay('2026-01-01'))
-    fetchMock.mockImplementation(async () => page(Array.from({ length: PAGE_LIMIT }, () => ({ metrics: [1], dimensions: ['/same'] })), PAGE_LIMIT * (MAX_PAGES + 5)))
-    const out = await getProfoundCrawlerVisits('acme', '2026-01-01', '2026-11-30')
-    expect(fetchMock).toHaveBeenCalledTimes(1 + MAX_PAGES)
-    expect(out.status).toBe('ok')
-  })
-
-  test('stops when a page comes back short, whatever total_rows says', async () => {
-    fetchMock.mockResolvedValueOnce(firstDay('2026-01-01')).mockResolvedValueOnce(page([{ metrics: [1], dimensions: ['/a'] }], 999_999))
-    await getProfoundCrawlerVisits('acme', '2026-11-01', '2026-11-30')
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    if (out.status !== 'ok') throw new Error('expected ok')
+    expect(Object.keys(out.byPath)).toHaveLength(MAX_PATHS)
+    expect(out.byPath['/p0']).toBe(MAX_PATHS + 10) // busiest kept
+    expect(out.byPath[`/p${MAX_PATHS + 9}`]).toBeUndefined() // least crawled dropped
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('kept the'))
+    warn.mockRestore()
+  })
+
+  test('the cached result at MAX_PATHS stays under the 2 MB data-cache limit', () => {
+    // Long-ish 60-character paths, above the ~40 seen live.
+    const rows = Array.from({ length: MAX_PATHS }, (_, i) => ({ metrics: [123_456], dimensions: [`/blog/${'x'.repeat(48)}-${String(i).padStart(5, '0')}`] }))
+    const stored = { status: 'ok', domain: 'acme.com', byPath: crawlerVisitsByPath(rows), from: '2026-01-01' }
+    expect(JSON.stringify(stored).length).toBeLessThan(2 * 1024 * 1024)
+  })
+
+  test('a small site is not logged as trimmed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fetchMock.mockResolvedValueOnce(firstDay('2026-01-01')).mockResolvedValueOnce(page([{ metrics: [1], dimensions: ['/a'] }], 1))
+    await getProfoundCrawlerVisits('acme', '2026-11-01', '2026-11-30')
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 
   test('a client with no domain is not connected, with no API call', async () => {

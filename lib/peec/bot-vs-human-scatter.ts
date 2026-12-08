@@ -16,6 +16,34 @@
 // Pages with zero bot AND zero human traffic are dropped (not displayed).
 import { AI_REFERRER_DOMAINS } from '@/lib/constants'
 import type { GA4DimensionFilter } from '@/lib/ga4/types'
+import type { ProfoundCrawlerVisits } from '@/lib/profound/crawler-visits'
+
+export type CrawlerChartState = 'ok' | 'not-connected' | 'not-tracked-yet' | 'error'
+
+/**
+ * How the page feeds the Profound result (null = the fetch failed) into the chart.
+ * - `humanRange`: the GA4 range for the human axis. It starts where the crawler
+ *   data starts, so both axes cover the same days. Null = no human query (the
+ *   chart shows the crawler message instead).
+ * - `from`: the day the crawler data starts, when that is after the range start
+ *   (the chart notes it), else null.
+ */
+export function crawlerChartInputs(crawler: ProfoundCrawlerVisits | null, startDate: string, endDate: string): {
+  state: CrawlerChartState
+  from: string | null
+  humanRange: string | null
+  domain: string
+} {
+  if (crawler === null) return { state: 'error', from: null, humanRange: null, domain: '' }
+  if (crawler.status === 'not-connected') return { state: 'not-connected', from: null, humanRange: null, domain: '' }
+  if (crawler.status === 'not-tracked-yet') return { state: 'not-tracked-yet', from: crawler.trackedFrom, humanRange: null, domain: '' }
+  return {
+    state: 'ok',
+    from: crawler.from > startDate ? crawler.from : null,
+    humanRange: `${crawler.from},${endDate}`,
+    domain: crawler.domain,
+  }
+}
 
 /** GA4 filter for the human axis: sessions whose source isn't an AI referrer (same rule as `isAiSource`). */
 export function humanSessionsFilter(): GA4DimensionFilter {
@@ -59,8 +87,8 @@ export interface BotVsHumanScatterInput {
 /**
  * Renderability of the scatter:
  *   'ok'        — both axes have data; plot the chart.
- *   'no-bots'   — pages exist but zero AI bot crawls (e.g. Peec agent analytics
- *                 not yet tracking the site). Plotting would pin every point at
+ *   'no-bots'   — pages exist but zero AI crawler visits in the range (Profound
+ *                 tracks the site, no AI bots came). Plotting would pin every point at
  *                 x=0, so the caller should show an explanatory empty state.
  *   'no-humans' — bot crawls exist but no GA4 human sessions for those pages.
  *   'empty'     — no page-level data on either axis.

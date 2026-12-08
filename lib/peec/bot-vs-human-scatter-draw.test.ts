@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { computeBotVsHumanScatter, humanSessionsFilter } from './bot-vs-human-scatter'
+import { computeBotVsHumanScatter, crawlerChartInputs, humanSessionsFilter } from './bot-vs-human-scatter'
 import { AI_REFERRER_DOMAINS, isAiSource } from '@/lib/constants'
 
 describe('computeBotVsHumanScatter maxPoints', () => {
@@ -39,5 +39,26 @@ describe('humanSessionsFilter', () => {
     for (const s of ['chatgpt.com', 'ChatGPT.com', 'perplexity.ai', 'google', '(direct)', 'bing', 'news.ycombinator.com']) {
       expect(excluded(s)).toBe(isAiSource(s))
     }
+  })
+})
+
+describe('crawlerChartInputs (page wiring)', () => {
+  const ok = (from: string) => ({ status: 'ok' as const, domain: 'acme.com', byPath: { '/a': 1 }, from })
+
+  test('the GA4 human axis starts where the crawler data starts, so both axes cover the same days', () => {
+    expect(crawlerChartInputs(ok('2026-11-08'), '2026-11-08', '2026-12-07')).toEqual({
+      state: 'ok', from: null, humanRange: '2026-11-08,2026-12-07', domain: 'acme.com',
+    })
+    // Range opened before tracking began: both axes start at the tracked day, and the chart notes it.
+    expect(crawlerChartInputs(ok('2026-03-12'), '2026-01-01', '2026-06-30')).toEqual({
+      state: 'ok', from: '2026-03-12', humanRange: '2026-03-12,2026-06-30', domain: 'acme.com',
+    })
+  })
+
+  test('no crawler chart means no GA4 query and no link domain', () => {
+    expect(crawlerChartInputs(null, '2026-11-08', '2026-12-07')).toEqual({ state: 'error', from: null, humanRange: null, domain: '' })
+    expect(crawlerChartInputs({ status: 'not-connected' }, '2026-11-08', '2026-12-07')).toEqual({ state: 'not-connected', from: null, humanRange: null, domain: '' })
+    expect(crawlerChartInputs({ status: 'not-tracked-yet', trackedFrom: '2026-03-12' }, '2026-01-01', '2026-01-31'))
+      .toEqual({ state: 'not-tracked-yet', from: '2026-03-12', humanRange: null, domain: '' })
   })
 })
