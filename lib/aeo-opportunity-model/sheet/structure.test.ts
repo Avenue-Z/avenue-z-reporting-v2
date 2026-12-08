@@ -166,6 +166,11 @@ describe('normalizeFormula', () => {
     expect(normalizeFormula('=Q1!A5', 5, 'A')).toBe('=Q1!R[0]C[0]')
   })
 
+  it("reads a quoted sheet name with a doubled apostrophe as one name", () => {
+    expect(normalizeFormula("='It''s'!A5", 5, 'B')).toBe(normalizeFormula("='It''s'!A6", 6, 'B'))
+    expect(normalizeFormula("='It''s'!A5", 5, 'B')).toBe("='It''s'!R[0]C[-1]")
+  })
+
   it('leaves a formula with an unbalanced quote readable and stable', () => {
     expect(normalizeFormula('=IF(A5="B16', 5, 'C')).toBe('=IF(R[0]C[-2]="B16')
     expect(normalizeFormula("='Peec Snap!A5", 5, 'C')).toBe("='Peec Snap!A5")
@@ -284,6 +289,24 @@ describe('Inputs exclusions follow the labels', () => {
     if (parsed.ok) expect(parsed.config.rates).toEqual(MODEL_RATES)
   })
 
+  it('leaves an excluded Inputs cell out when it holds a formula', () => {
+    const withFormulas = () => edit(edit(tabs(), 'Inputs', 5, 'B', '="FAKE Acme"'), 'Inputs', 20, 'B', '=1200*3')
+    const s = fp(withFormulas())
+    const text = JSON.stringify(s)
+    expect(text).not.toContain('FAKE')
+    expect(text).not.toContain('1200')
+    expect(s.formulas['Inputs!B']).toBeUndefined()
+    const changed = edit(edit(withFormulas(), 'Inputs', 5, 'B', '="FAKE Other Co"'), 'Inputs', 20, 'B', '=999*2')
+    expect(diffStructure(s, fp(changed))).toEqual({ places: [], total: 0, problems: [] })
+    expect(diff(tabs(), withFormulas()).total).toBe(0)
+  })
+
+  it('still fingerprints a formula in a watched Inputs cell', () => {
+    const s = fp(edit(tabs(), 'Inputs', 16, 'C', '=B16*2'))
+    expect(s.formulas['Inputs!C']).toEqual(['=R[0]C[-1]*2'])
+    expect(diff(tabs(), edit(tabs(), 'Inputs', 16, 'C', '=B16*2')).places).toEqual(['Inputs!C (formula)'])
+  })
+
   it('reports a renamed label at its column A address', () => {
     const d = diff(tabs(), edit(tabs(), 'Inputs', 16, 'A', 'Annual AI demand growth rate'))
     expect(d.places).toContain('Inputs!A16 (value)')
@@ -340,6 +363,8 @@ describe('diffStructure on small grids', () => {
   it('names a changed header, a new named range and a wider tab', () => {
     expect(diff(tabs(), edit(tabs(), 'Model Data', 4, 'B', 'Visibility %')).places).toEqual(['Model Data!B4 (value)'])
     expect(diffStructure(fp(tabs()), fp(tabs(), ['Rates'])).places).toEqual(["Named range 'Rates' added"])
+    expect(fp(tabs(), ['', 'Rates']).namedRanges).toEqual(['Rates'])
+    expect(fingerprint({ namedRanges: [{}, { name: 7 }, null] } as unknown as SheetGrid).namedRanges).toEqual([])
     const wide = tabs()
     wide[2].columns = 27
     expect(diff(tabs(), wide).places).toEqual(["Tab 'Model Data' has 27 columns, was 26"])

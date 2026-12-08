@@ -210,12 +210,16 @@ function inputsExclusions(cells: Cell[]): Map<number, (col: number) => boolean> 
   return out
 }
 
-/** Whether a typed value at (row, col) on this tab is watched by value. */
-function valueWatcher(title: string, cells: Cell[]): (row: number, col: number) => boolean {
-  if (title === INPUTS) {
-    const ex = inputsExclusions(cells)
-    return (row, col) => col <= INPUTS_LAST_COLUMN && !(ex.get(row)?.(col) ?? false)
-  }
+/** Inputs cells left out of the watch entirely, formulas too: true for a cell on a label row's excluded columns. */
+function excludedCells(title: string, cells: Cell[]): (row: number, col: number) => boolean {
+  if (title !== INPUTS) return () => false
+  const ex = inputsExclusions(cells)
+  return (row, col) => ex.get(row)?.(col) ?? false
+}
+
+/** Whether a typed value at (row, col) on this tab, not excluded, is watched by value. */
+function valueWatcher(title: string): (row: number, col: number) => boolean {
+  if (title === INPUTS) return (_row, col) => col <= INPUTS_LAST_COLUMN
   if (title === MONTHLY_MODEL) return (row, col) => row <= 4 || (col <= 1 && row <= MONTHLY_LAST_ROW)
   if (CALC_TABS.has(title)) return (row) => row <= 4
   if (EVIDENCE_TABS.has(title)) return (row) => row === 4
@@ -235,10 +239,13 @@ export function fingerprint(grid: SheetGrid): Structure {
     tabs.push({ title, columns: Number.isInteger(columnCount) ? (columnCount as number) : 0 })
 
     const cells = cellsOf(sheet)
-    const watched = valueWatcher(title, cells)
+    const excluded = excludedCells(title, cells)
+    const watched = valueWatcher(title)
     const formulaColumnsBelow4 = new Set<number>()
 
     for (const c of cells) {
+      // A per-prospect or read-live Inputs cell is never fingerprinted, whether typed or a formula.
+      if (excluded(c.row, c.col)) continue
       const letter = columnLetter(c.col)
       if ('formula' in c.typed) {
         const key = `${title}!${letter}`
@@ -265,6 +272,7 @@ export function fingerprint(grid: SheetGrid): Structure {
 
   const namedRanges = (Array.isArray(grid?.namedRanges) ? grid.namedRanges : [])
     .map((n) => (n && typeof n.name === 'string' ? n.name : ''))
+    .filter((name) => name !== '')
     .sort()
 
   return { tabs, namedRanges, formulas, values, overwritten: overwritten.sort() }
