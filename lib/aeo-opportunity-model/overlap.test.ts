@@ -48,6 +48,37 @@ describe('collapseTerms', () => {
     expect(out.get('powder protein shake')).toBe('powder protein shake')
   })
 
+  it('two terms that differ only in inner spaces are one term', () => {
+    const out = collapseTerms(['protein  powder', 'protein powder'], [])
+    expect(out.get('protein  powder')).toBe('protein  powder')
+    expect(out.get('protein powder')).toBe('protein  powder')
+  })
+
+  it('a tab variant is the same term, and absorbs like it', () => {
+    const out = collapseTerms(['protein\tpowder', 'protein powder', 'protein powder\tbrands'], [])
+    expect(out.get('protein\tpowder')).toBe('protein\tpowder')
+    expect(out.get('protein powder')).toBe('protein\tpowder')
+    expect(out.get('protein powder\tbrands')).toBe('protein\tpowder')
+  })
+
+  it('a chain ends at the shortest term', () => {
+    const out = collapseTerms(['a b c d', 'b c d', 'b c'], [])
+    expect(out.get('a b c d')).toBe('b c')
+    expect(out.get('b c d')).toBe('b c')
+    expect(out.get('b c')).toBe('b c')
+  })
+
+  it('a fixed term matches on the same whitespace form', () => {
+    const out = collapseTerms(['protein powder', 'protein powder brands'], ['Protein  Powder'])
+    expect(out.get('protein powder')).toBe('Protein  Powder')
+    expect(out.get('protein powder brands')).toBe('Protein  Powder')
+  })
+
+  it('ends on whitespace variants from model output', () => {
+    const out = collapseTerms(['protein  powder', 'protein powder', 'protein powder', 'protein\tpowder', 'whey  protein powder'], [])
+    expect(new Set(out.values())).toEqual(new Set(['protein  powder']))
+  }, 1_000)
+
   it('keys by trimmed lowercase and splits on any whitespace', () => {
     const out = collapseTerms(['  Protein   Powder Brands ', 'protein powder'], [])
     expect(out.get('protein   powder brands')).toBe('protein powder')

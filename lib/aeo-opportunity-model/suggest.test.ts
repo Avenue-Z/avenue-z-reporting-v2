@@ -307,6 +307,26 @@ describe('suggestMatches', () => {
     expect(out).toEqual({ ok: true, revision: 5, suggested: 1, checked: 1, needsTerm: 0, failed: null })
   })
 
+  it.each([
+    ['dates', { ...SCOPE, startDate: '2026-10-01' }],
+    ['Profound month', { ...SCOPE, profoundMonth: '2026-10' }],
+    ['engines', { ...SCOPE, channelIds: ['c1', 'c2'] }],
+  ])('a conflict that changed the scope (%s) keeps their scope and saves nothing more', async (_what, theirScope) => {
+    const theirs: PitchSetup = { ...setupWith([checked('p9', 'their term')], 4), scope: theirScope }
+    const { d, chat, saveSetup } = deps({ setups: [setupWith([], 3), theirs], saves: [null, { revision: 5 }] })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT })
+    expect(saveSetup).toHaveBeenCalledTimes(1)
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('engines in another order are the same scope, so the retry saves', async () => {
+    const two = { ...INPUT, scope: { ...SCOPE, channelIds: ['c2', 'c1'] } }
+    const reordered: PitchSetup = { ...setupWith([], 4), scope: { ...SCOPE, channelIds: ['c1', 'c2'] } }
+    const { d, saveSetup } = deps({ setups: [setupWith([], 3), reordered], saves: [null, { revision: 5 }] })
+    expect(await suggestMatches(two, d)).toMatchObject({ ok: true, revision: 5 })
+    expect(saveSetup).toHaveBeenCalledTimes(2)
+  })
+
   it('a second conflict returns the conflict message', async () => {
     const { d, chat, saveSetup } = deps({ setups: [setupWith([], 3), setupWith([], 4)], saves: [null, null] })
     expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT })

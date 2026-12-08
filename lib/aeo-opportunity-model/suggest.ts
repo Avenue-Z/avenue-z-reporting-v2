@@ -82,6 +82,13 @@ function merge(setup: PitchSetup | null, rows: PitchPromptRow[], suggestions: Re
   return { matches, added: added.length, tooMany }
 }
 
+/** Same dates, Profound month and set of engines. */
+function sameScope(a: SetupScope, b: SetupScope): boolean {
+  const engines = new Set(a.channelIds)
+  return a.startDate === b.startDate && a.endDate === b.endDate && a.profoundMonth === b.profoundMonth
+    && engines.size === new Set(b.channelIds).size && b.channelIds.every((id) => engines.has(id))
+}
+
 function counts(rows: PitchPromptRow[], matches: Match[]) {
   const byPrompt = new Map(matches.map((match) => [match.promptId, match]))
   const needsTerm = rows.filter((row) => {
@@ -138,7 +145,12 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   const failedMessage = failed ? FAILED_MESSAGE : null
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt === 1) setup = await deps.readSetup(input.projectId)
+    if (attempt === 1) {
+      setup = await deps.readSetup(input.projectId)
+      // The conflicting save changed the scope (ruling R11): saving ours would revert it and drop matches checked under
+      // it, so their change wins and nothing is saved.
+      if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE }
+    }
     const merged = merge(setup, rows, suggestions)
     // Nothing new to write (every call failed, or someone matched the rest meanwhile): no save, so no revision bump.
     if (merged.added === 0) return { ok: true, revision: setup?.revision ?? null, ...counts(rows, merged.matches), failed: failedMessage }
