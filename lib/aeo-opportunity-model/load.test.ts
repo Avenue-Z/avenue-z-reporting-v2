@@ -15,7 +15,7 @@ const pitch = (name = 'Now Sports') => ({ id: 'proj', name, country: 'US', ownBr
 const visibilityOf = (rows: ReturnType<typeof peecRow>[], observedCount = rows.length) => ({
   source: 'Peec', projectId: 'proj', brand: { id: 'b', name: 'Brand', domains: [] },
   scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-30', channels: [{ id: 'c1', description: 'ChatGPT' }] },
-  retrievedAt: 'x', rows, observedCount, zeroCount: 0, meanVisibility: observedCount ? 0.5 : null,
+  retrievedAt: 'x', rows, observedCount, zeroCount: 0, meanVisibility: observedCount ? 0.5 : null, competitors: [],
 })
 const demandOf = (matches: Match[]) => ({
   profound: [], ahrefs: null,

@@ -20,19 +20,22 @@ const prompt = (id: string, extra = {}) => ({
   id, messages: [{ content: 'Synthetic prompt' }], topic: { id: 'topic-a' },
   user_location: { country: 'US' }, is_archived: false, ...extra,
 })
-const observation = (id: string, seen: number, total: number) => ({
-  brand: { id: brand.id }, prompt: { id }, visibility: total ? seen / total : null,
+const rivalA = { id: 'rival-a', name: 'Rival A', is_own: false, domains: [] }
+const rivalB = { id: 'rival-b', name: 'Rival B', is_own: false, domains: [] }
+const rivalC = { id: 'rival-c', name: 'Rival C', is_own: false, domains: [] }
+const observation = (id: string, seen: number, total: number, brandId = brand.id) => ({
+  brand: { id: brandId }, prompt: { id }, visibility: total ? seen / total : null,
   visibility_count: seen, visibility_total: total,
 })
 
-function peecFixture(report: unknown = { data: [observation('seen', 1, 2), observation('zero', 0, 3), observation('empty', 0, 0)] }) {
+function peecFixture(report: unknown = { data: [observation('seen', 1, 2), observation('zero', 0, 3), observation('empty', 0, 0)] }, brandList: unknown[] = [brand]) {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input))
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
     if (Number(body?.offset ?? url.searchParams.get('offset'))) return Response.json({ data: [] })
     switch (url.pathname.split('/').at(-1)) {
       case 'projects': return Response.json({ data: projects })
-      case 'brands': return Response.json(body ? report : { data: [brand] })
+      case 'brands': return Response.json(body ? report : { data: brandList })
       case 'model-channels': return Response.json({ data: [channel] })
       case 'topics': return Response.json({ data: [{ id: 'topic-a', name: 'Example topic' }] })
       case 'prompts': return Response.json({
@@ -66,12 +69,48 @@ describe('Peec evidence', () => {
         { field: 'country_code', operator: 'in', values: ['US'] },
         { field: 'model_channel_id', operator: 'in', values: [channel.id] },
       ],
-      having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }],
     })
+    expect(JSON.parse(String(reports[0][1]?.body))).not.toHaveProperty('having')
     expect(JSON.parse(String(reports[1][1]?.body)).offset).toBe(3)
     fetcher.mockClear()
     await expect(readPeecVisibility(client, pitch, { ...selection, channelIds: ['unknown'] })).rejects.toMatchObject({ code: 'invalid_scope' })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('returns own rows unchanged and a mean per competitor, with no names or ids', async () => {
+    const mixed = { data: [
+      observation('seen', 1, 2), observation('zero', 0, 3), observation('empty', 0, 0),
+      observation('seen', 1, 2, rivalA.id), observation('zero', 0, 2, rivalA.id), observation('foreign', 1, 1, rivalA.id),
+      observation('seen', 3, 10, rivalB.id), observation('empty', 0, 0, rivalB.id),
+      observation('empty', 0, 0, rivalC.id),
+    ] }
+    const { client } = peecFixture(mixed, [brand, rivalA, rivalB, rivalC])
+    const pitch = await readPeecPitch(client, 'pitch')
+    expect(pitch.competitorBrandIds).toEqual([rivalA.id, rivalB.id, rivalC.id])
+    const result = await readPeecVisibility(client, pitch, selection)
+    expect(result).toMatchObject({ observedCount: 2, zeroCount: 1, meanVisibility: 0.25 })
+    expect(result.rows.map((row) => [row.promptId, row.visibility])).toEqual([['seen', 0.5], ['missing', null], ['empty', null], ['zero', 0]])
+    // A: (0.5 + 0) / 2 = 0.25 (foreign is not in the rows). B: 0.3 (empty is null). C: no observed prompt, left out.
+    expect(result.competitors.map((row) => row.meanVisibility).sort()).toEqual([0.25, 0.3])
+    expect(result.competitors.every((row) => Object.keys(row).join() === 'meanVisibility')).toBe(true)
+  })
+
+  it('gives no competitors when the pitch tracks only the own brand', async () => {
+    const { client } = peecFixture()
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result.competitors).toEqual([])
+  })
+
+  it('an observation for a brand not in /brands is invalid_response', async () => {
+    const { client } = peecFixture({ data: [observation('seen', 1, 2), observation('seen', 1, 2, 'stranger')] }, [brand, rivalA])
+    const pitch = await readPeecPitch(client, 'pitch')
+    await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({ source: 'Peec', code: 'invalid_response' })
+  })
+
+  it('a competitor observation for an unknown prompt is invalid_response', async () => {
+    const { client } = peecFixture({ data: [observation('seen', 1, 2), observation('unlisted', 1, 2, rivalA.id)] }, [brand, rivalA])
+    const pitch = await readPeecPitch(client, 'pitch')
+    await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({ source: 'Peec', code: 'invalid_response' })
   })
 
   it.each([

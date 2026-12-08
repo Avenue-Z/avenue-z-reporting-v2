@@ -40,6 +40,7 @@ function liveEvidence(meanVisibility = 0.25): Evidence {
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 2, zeroCount: 1, meanVisibility, visibleChats: 5, totalChats: 20 },
+    competitors: { count: 0, topMeanVisibility: null },
     rows: [
       { promptId: 'pr1', topic: 'Protein', visibility: 0.5, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
       { promptId: 'pr2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },

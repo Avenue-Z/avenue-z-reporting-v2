@@ -88,7 +88,9 @@ export async function readPeecPitch(client: PeecClient, projectId: string) {
   const owned = brands.filter((row) => row.is_own)
   if (owned.length !== 1) throw new EvidenceError(SOURCE, 'invalid_response')
   const { id: brandId, name, domains } = owned[0]
-  return { ...pitch, ownBrand: { id: brandId, name, domains: domains ?? [] }, channels }
+  // Ids only. A competitor's name is never kept or shown (spec 5.5).
+  const competitorBrandIds = brands.filter((row) => !row.is_own).map(rowId)
+  return { ...pitch, ownBrand: { id: brandId, name, domains: domains ?? [] }, competitorBrandIds, channels }
 }
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
@@ -116,15 +118,17 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
         { field: 'country_code', operator: 'in', values: [COUNTRY] },
         { field: 'model_channel_id', operator: 'in', values: channelIds },
       ],
-      having: [{ field: 'brand_id', operator: 'in', values: [pitch.ownBrand.id] }],
     }, 'POST'),
   ])
   const prompts = [...active, ...archived]
   const promptIds = new Set(prompts.map(rowId))
-  if (promptIds.size !== prompts.length || observations.some((row) => row.brand.id !== pitch.ownBrand.id || !promptIds.has(row.prompt.id))) {
+  // The report is no longer filtered to the own brand, so every brand in it must be one /brands listed (own or competitor).
+  const brandIds = new Set([pitch.ownBrand.id, ...pitch.competitorBrandIds])
+  if (promptIds.size !== prompts.length || observations.some((row) => !brandIds.has(row.brand.id) || !promptIds.has(row.prompt.id))) {
     throw new EvidenceError(SOURCE, 'invalid_response')
   }
-  const byPrompt = new Map(observations.map((row) => [row.prompt.id, row]))
+  const own = observations.filter((row) => row.brand.id === pitch.ownBrand.id)
+  const byPrompt = new Map(own.map((row) => [row.prompt.id, row]))
   const topicNames = new Map(topics.map((row) => [row.id, row.name]))
   const rows = prompts.filter((row) => byPrompt.has(row.id) ||
     (row.user_location?.country === COUNTRY && (!row.created_at || row.created_at <= endDate)))
@@ -143,6 +147,16 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
       }
     })
   const observed = rows.flatMap((row) => row.visibility === null ? [] : [row.visibility])
+  // Per competitor brand: the mean of its observed prompts, over the same prompts the own brand's rows use.
+  const rowIds = new Set(rows.map((row) => row.promptId))
+  const perBrand = new Map<string, number[]>()
+  for (const row of observations) {
+    if (row.brand.id === pitch.ownBrand.id || !rowIds.has(row.prompt.id) || !row.visibility_total) continue
+    const list = perBrand.get(row.brand.id) ?? []
+    list.push(row.visibility_count / row.visibility_total)
+    perBrand.set(row.brand.id, list)
+  }
+  const competitors = [...perBrand.values()].map((values) => ({ meanVisibility: values.reduce((sum, value) => sum + value, 0) / values.length }))
   return {
     source: SOURCE,
     projectId: pitch.id,
@@ -153,5 +167,6 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
     observedCount: observed.length,
     zeroCount: observed.filter((visibility) => visibility === 0).length,
     meanVisibility: observed.length ? observed.reduce((sum, value) => sum + value, 0) / observed.length : null,
+    competitors,
   }
 }

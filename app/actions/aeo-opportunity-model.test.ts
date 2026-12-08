@@ -182,7 +182,7 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
   const visibility = {
     source: 'Peec', projectId: pitchId, brand: pitch.ownBrand,
     scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-    retrievedAt: 'x', rows, observedCount: 3, zeroCount: 0, meanVisibility: 0.5,
+    retrievedAt: 'x', rows, observedCount: 3, zeroCount: 0, meanVisibility: 0.5, competitors: [],
   }
   const demand = {
     profound: [], ahrefs: null,
@@ -341,7 +341,7 @@ const peecRow = (promptId: string) => ({ promptId, text: `PROMPT ${promptId}`, t
 const visibilityOf = (rows: ReturnType<typeof peecRow>[]) => ({
   source: 'Peec', projectId: 'proj', brand: peecPitch.ownBrand,
   scope: { country: 'US', startDate: SCOPE.startDate, endDate: SCOPE.endDate, channels: peecPitch.channels },
-  retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5,
+  retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5, competitors: [],
 })
 function peecReturns(rows: ReturnType<typeof peecRow>[]) {
   vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)

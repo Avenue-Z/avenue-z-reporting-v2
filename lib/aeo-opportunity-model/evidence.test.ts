@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { allocateDemand, MODEL_RATES, projectScenario } from './model'
 import { PREVIEW_EXAMPLE } from './preview-example'
-import { buildEvidence, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
+import { buildEvidence, competitorRoom, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
 
 const row = (promptId: string, over: Partial<EvidenceRow> = {}): EvidenceRow => ({
   promptId, topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null, ...over,
@@ -85,16 +85,53 @@ describe('groupEvidence', () => {
 })
 
 const pitch = { id: 'pitch-1', name: 'Pitch One', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }, { id: 'c2', description: 'Gemini' }] }
-function build(texts: string[], topic: string | null = 'T') {
+function build(texts: string[], topic: string | null = 'T', competitors: { meanVisibility: number }[] = []) {
   const rows = texts.map((text, i) => ({ promptId: `p${i}`, text, topic, archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }))
   const visibility = {
     source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
     scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-    retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5,
+    retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5, competitors,
   }
   const demand = { profound: [], ahrefs: null, rows: [] }
   return buildEvidence({ pitch, visibility, demand, setupRevision: 3, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10', matches: [] } as never)
 }
+
+describe('competitors in the evidence', () => {
+  it('counts the competitors and keeps the top mean, with no names', () => {
+    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2247 }, { meanVisibility: 0.2819 }])
+    expect(evidence.competitors).toEqual({ count: 2, topMeanVisibility: 0.2819 })
+  })
+
+  it('a pitch with no competitor has count 0 and a null top, never 0', () => {
+    expect(build(['a']).evidence.competitors).toEqual({ count: 0, topMeanVisibility: null })
+  })
+
+  it('competitorRoom gives none with no competitors', () => {
+    expect(competitorRoom(build(['a']).evidence)).toEqual({ kind: 'none' })
+  })
+
+  it('competitorRoom gives none when the own mean visibility is null (my reading, UNVERIFIED in the brief and sheet)', () => {
+    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.3 }])
+    expect(competitorRoom({ ...evidence, observed: { ...evidence.observed, meanVisibility: null as never } })).toEqual({ kind: 'none' })
+  })
+
+  it("competitorRoom gives 13.8 points for Now Sports' figures", () => {
+    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2819 }, { meanVisibility: 0.1283 }])
+    const own = { ...evidence, observed: { ...evidence.observed, meanVisibility: 0.1439 } }
+    expect(competitorRoom(own)).toEqual({ kind: 'room', top: 0.2819, points: 13.8 })
+  })
+
+  it('competitorRoom floors at 0 when the brand leads', () => {
+    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2 }])
+    expect(competitorRoom({ ...evidence, observed: { ...evidence.observed, meanVisibility: 0.5 } })).toEqual({ kind: 'room', top: 0.2, points: 0 })
+  })
+
+  it('the schema refuses a competitor count without a top, and a top without a count', () => {
+    const { evidence } = build(['a'])
+    expect(evidenceSchema.safeParse({ ...evidence, competitors: { count: 2, topMeanVisibility: null } }).success).toBe(false)
+    expect(evidenceSchema.safeParse({ ...evidence, competitors: { count: 0, topMeanVisibility: 0.3 } }).success).toBe(false)
+  })
+})
 
 describe('buildEvidence', () => {
   it('cuts prompt text at 2,000 code points without a lone surrogate', () => {
@@ -116,7 +153,7 @@ describe('buildEvidence', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-02', channels: pitch.channels },
-      retrievedAt: 'x', observedCount: 500, zeroCount: 0, meanVisibility: 0.5,
+      retrievedAt: 'x', observedCount: 500, zeroCount: 0, meanVisibility: 0.5, competitors: [],
       rows: Array.from({ length: 500 }, (_, i) => ({ promptId: `p${i}`.padEnd(30, 'x'), text: cjk, topic: cjk + 'extra', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
     }
     const demand = {
@@ -135,7 +172,7 @@ describe('buildEvidence with long vendor strings', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: longPitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: longPitch.channels },
-      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5,
+      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5, competitors: [],
       rows: [{ promptId: 'p0', text: 'q', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }],
     }
     const demand = {
@@ -156,7 +193,7 @@ describe('buildEvidence without observed prompts', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null,
+      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null, competitors: [],
     }
     expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10', matches: [] } as never))
       .toThrow('buildEvidence needs at least one observed prompt.')
@@ -192,7 +229,7 @@ describe('evidence v2 match status', () => {
   const visibility = (ids: string[]) => ({
     source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
     scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-    retrievedAt: 'x', observedCount: ids.length, zeroCount: 0, meanVisibility: 0.5,
+    retrievedAt: 'x', observedCount: ids.length, zeroCount: 0, meanVisibility: 0.5, competitors: [],
     rows: ids.map((promptId) => ({ promptId, text: 't', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
   })
   const demandRow = (promptId: string) => ({ promptId, profoundTerm: 'x', ahrefsKeyword: null, profoundVolume: 1, ahrefsVolume: null, ahrefsQueried: false })
