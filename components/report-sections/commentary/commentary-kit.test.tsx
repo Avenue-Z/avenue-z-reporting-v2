@@ -156,22 +156,23 @@ describe('with look="kit", a box with nothing written is only the dashed add but
   })
 })
 
-// The last look fixes, L4 (spec docs/superpowers/specs/2026-11-26-os-final-look.md): the team's box takes the artifact's
-// staff frame (index.html:217, the kit's .comm at kit.module.css:166); a client, a preview and the PDF keep the neutral
-// client frame (index.html:226-227), as Social Listening already does (social-listening/analysis.tsx:110).
-describe('with look="kit", the staff frame', () => {
+// The last look fixes, L4 (spec docs/superpowers/specs/2026-11-26-os-final-look.md) gave the team's box the artifact's
+// yellow staff frame (index.html:217) and left a client, a preview and the PDF on a neutral grey frame. Changed
+// 2026-12-08 (my call): the client sees the same branded box as the team, so the yellow frame and the yellow label are
+// the box's own, for every viewer and the PDF. The panel no longer puts `boxStaff` or `lblClient` on anything.
+describe('with look="kit", one branded frame for everyone', () => {
   const box = (c: Element) => c.querySelector('section')!
-  test('an editor (approver or not) gets the staff frame', () => {
-    for (const who of [APPROVER, EDITOR]) expect(box(draw(panel(who, { look: 'kit' }))).classList.contains(bx.boxStaff)).toBe(true)
-  })
-  test('a client and the PDF get the neutral frame only', () => {
-    expect(box(draw(panel(CLIENT, { look: 'kit' }))).classList.contains(bx.boxStaff)).toBe(false)
-    expect(box(draw(panel(APPROVER, { look: 'kit' }), true)).classList.contains(bx.boxStaff)).toBe(false)
+  const css = readFileSync(join(__dirname, 'commentary-kit.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  test('every viewer and the PDF draw the box with the .box class', () => {
+    for (const who of [APPROVER, EDITOR, CLIENT]) expect(box(draw(panel(who, { look: 'kit' }))).classList.contains(bx.box)).toBe(true)
     expect(box(draw(panel(APPROVER, { look: 'kit' }), true)).classList.contains(bx.box)).toBe(true)
   })
-  test('the staff frame is the artifact\'s yellow border and fill, on top of the neutral box', () => {
-    const css = readFileSync(join(__dirname, 'commentary-kit.module.css'), 'utf8')
-    expect(css).toMatch(/\.box\.boxStaff\s*\{\s*border-color:\s*rgba\(255,\s*252,\s*96,\s*0\.22\);\s*background:\s*rgba\(255,\s*252,\s*96,\s*0\.035\);\s*\}/)
+  test('.box itself carries the yellow border and fill', () => {
+    expect(css).toMatch(/\.box\s*\{[^}]*border:\s*1px solid rgba\(255,\s*252,\s*96,\s*0\.22\);[^}]*background:\s*rgba\(255,\s*252,\s*96,\s*0\.035\);[^}]*\}/)
+  })
+  test('nothing mutes the label or greys the frame for a client', () => {
+    expect(css).not.toMatch(/lblClient\s*\{/)
+    expect(css).not.toMatch(/var\(--border\)|var\(--surface\)|var\(--muted\)/)
   })
 })
 

@@ -86,3 +86,18 @@ test('no rule caps the analysis text width', () => {
     expect(m[2], m[1].trim()).not.toMatch(/max-width:(?!\s*none\b)/)
   }
 })
+
+// 2026-12-08 (my call): a client sees the same branded analysis box as the team. `.commClient` is gone from the
+// stylesheet and from analysis.tsx, so the client's box is `.comm` with `.lbl`, the same yellow frame and label as the
+// team's. Themes, takeaways (`.commPlain`) and the Paid cards (`.commBare`) draw no frame, so they look as before.
+test('a client analysis box keeps the yellow frame and the yellow label', () => {
+  expect(rule('.comm')['border']).toBe('1px solid rgba(255,252,96,0.22)')
+  expect(rule('.comm')['background']).toBe('rgba(255,252,96,0.035)')
+  expect(rule('.lbl')['color']).toBe('var(--yellow)')
+  for (const [, sel] of css.matchAll(/([^{}]+)\{[^}]*\}/g)) expect(sel, sel.trim()).not.toMatch(/\.commClient\b/)
+})
+
+test('themes, takeaways and the Paid cards still draw no frame', () => {
+  expect(rule('.commPlain')).toEqual({ border: '0', background: 'none', padding: '0' })
+  expect(rule('.commBare')).toEqual({ 'min-width': '0' })
+})
