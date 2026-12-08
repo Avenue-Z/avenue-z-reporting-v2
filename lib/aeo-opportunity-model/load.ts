@@ -118,6 +118,10 @@ export async function loadEvidence(input: { projectId: string; revision: number 
       finish(error.result)
       return { ok: false, error: error.message }
     }
+    if (error instanceof EvidenceError && error.usage) {
+      stats.ahrefsRequests = error.usage.requests.length
+      stats.ahrefsUnits = error.usage.units ?? 'unknown'
+    }
     finish(error instanceof EvidenceError ? `${error.source}:${error.code}` : 'unknown')
     return { ok: false, error: evidenceMessage(error) }
   }

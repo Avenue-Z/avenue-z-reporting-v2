@@ -116,7 +116,7 @@ it('disables Load while there are unsaved match edits, and saves the matches', a
   fireEvent.change(term, { target: { value: 'electrolyte drinks' } })
   expect(screen.getByRole('button', { name: 'Load evidence' })).toBeDisabled()
 
-  actions.saveMatches.mockResolvedValue({ ok: true, revision: 4, dropped: 0 })
+  actions.saveMatches.mockImplementation(async (request: { matches: unknown[] }) => ({ ok: true, revision: 4, dropped: 0, matches: request.matches }))
   fireEvent.click(screen.getByRole('button', { name: 'Save matches' }))
   await waitFor(() => expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled())
   expect(actions.saveMatches).toHaveBeenCalledWith({
@@ -127,6 +127,20 @@ it('disables Load while there are unsaved match edits, and saves the matches', a
     ],
   })
   expect(JSON.stringify(actions.saveMatches.mock.calls)).not.toContain(PROMPT_ONE)
+})
+
+it('shows the matches the server kept, not a guess from the rows on screen', async () => {
+  await pickPitch()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit matches' }))
+  const table = await screen.findByRole('table', { name: 'Prompt matches' })
+  fireEvent.change(within(table).getByRole('textbox', { name: `Profound term ${PROMPT_TWO}` }), { target: { value: 'electrolyte drinks' } })
+  // Between the two Peec reads pr2 dropped out, so the server kept pr1 only.
+  actions.saveMatches.mockResolvedValue({ ok: true, revision: 4, dropped: 1, matches: [{ promptId: 'pr1', profoundTerm: 'protein powder', ahrefsKeyword: null }] })
+  fireEvent.click(screen.getByRole('button', { name: 'Save matches' }))
+  expect(await screen.findByText('1 saved match belongs to prompts no longer in this pitch.')).toBeVisible()
+  expect(within(table).getByRole('textbox', { name: `Profound term ${PROMPT_TWO}` })).toHaveValue('')
+  expect(within(table).getByRole('textbox', { name: `Profound term ${PROMPT_ONE}` })).toHaveValue('protein powder')
+  expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled()
 })
 
 it('refuses an Ahrefs-only row before calling the action', async () => {
@@ -268,7 +282,10 @@ it('disables the scope, engines and terms while the matches save', async () => {
   const terms = within(table).getAllByRole('textbox')
   expect(terms).toHaveLength(4)
   for (const input of terms) expect(input).toBeDisabled()
-  await act(async () => finish({ ok: true, revision: 4, dropped: 0 }))
+  await act(async () => finish({ ok: true, revision: 4, dropped: 0, matches: [
+    { promptId: 'pr1', profoundTerm: 'protein powder', ahrefsKeyword: null },
+    { promptId: 'pr2', profoundTerm: 'electrolyte drinks', ahrefsKeyword: null },
+  ] }))
   expect(screen.getByLabelText('Peec start date')).toBeEnabled()
   for (const input of within(table).getAllByRole('textbox')) expect(input).toBeEnabled()
 })

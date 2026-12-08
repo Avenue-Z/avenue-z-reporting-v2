@@ -73,30 +73,39 @@ export async function readAhrefsVolumes(
   const auth = `Bearer ${requireEvidenceKey(SOURCE, key)}`
   const volumes = new Map<string, number | null>()
   const requests: { units: number | null; cache: string | null }[] = []
-  for (const batch of batches([...unique.values()])) {
-    if (deadline !== undefined && now() >= deadline) throw new EvidenceError(SOURCE, 'timeout')
-    const url = batchUrl(batch)
-    const asked = new Set(batch.map(keywordKey))
-    const { data, headers } = await requestEvidence(SOURCE, url, {
-      method: 'GET',
-      headers: { Authorization: auth, Accept: 'application/json' },
-    }, fetcher)
-    requests.push({ units: actualUnits(headers), cache: headers.get('x-api-cache') })
-    for (const row of decodeEvidence(SOURCE, responseSchema, data).keywords) {
-      const normalized = keywordKey(row.keyword)
-      if (row.country.toLowerCase() !== COUNTRY || !asked.has(normalized) || volumes.has(normalized)) {
-        throw new EvidenceError(SOURCE, 'invalid_response')
+  const usage = () => ({
+    units: requests.every((request) => request.units !== null) ? requests.reduce((sum, request) => sum + request.units!, 0) : null,
+    requests,
+  })
+  try {
+    for (const batch of batches([...unique.values()])) {
+      if (deadline !== undefined && now() >= deadline) throw new EvidenceError(SOURCE, 'timeout')
+      const url = batchUrl(batch)
+      const asked = new Set(batch.map(keywordKey))
+      // Counted before the call: a request that fails may still be charged, and its units are then unknown.
+      const sent = requests.push({ units: null, cache: null }) - 1
+      const { data, headers } = await requestEvidence(SOURCE, url, {
+        method: 'GET',
+        headers: { Authorization: auth, Accept: 'application/json' },
+      }, fetcher)
+      requests[sent] = { units: actualUnits(headers), cache: headers.get('x-api-cache') }
+      for (const row of decodeEvidence(SOURCE, responseSchema, data).keywords) {
+        const normalized = keywordKey(row.keyword)
+        if (row.country.toLowerCase() !== COUNTRY || !asked.has(normalized) || volumes.has(normalized)) {
+          throw new EvidenceError(SOURCE, 'invalid_response')
+        }
+        volumes.set(normalized, row.volume)
       }
-      volumes.set(normalized, row.volume)
     }
+  } catch (error) {
+    // The load log reconciles Ahrefs spend, so a failure after a charged batch still carries what was sent (Paul, #701).
+    if (error instanceof EvidenceError && requests.length) error.usage = usage()
+    throw error
   }
-  const units = requests.every((request) => request.units !== null)
-    ? requests.reduce((sum, request) => sum + request.units!, 0)
-    : null
   return {
     country: COUNTRY,
     retrievedAt: new Date().toISOString(),
     rows: [...unique].map(([normalized, keyword]) => ({ keyword, volume: volumes.get(normalized) ?? null })),
-    usage: { units, requests },
+    usage: usage(),
   }
 }

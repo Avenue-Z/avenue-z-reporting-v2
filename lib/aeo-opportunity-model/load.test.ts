@@ -126,6 +126,24 @@ describe('loadEvidence', () => {
     expect(lines[0]).toContain('result=Profound:timeout')
   })
 
+  it('logs the Ahrefs requests already charged when a later batch fails', async () => {
+    const error = Object.assign(new EvidenceError('Ahrefs', 'invalid_response'), {
+      usage: { units: 100, requests: [{ units: 50, cache: null }, { units: 50, cache: null }] },
+    })
+    const { d, lines } = deps({ demandError: error })
+    expect(await loadEvidence(input, d)).toMatchObject({ ok: false })
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=2 ahrefs_units=100 ms=0 result=Ahrefs:invalid_response'])
+  })
+
+  it('logs unknown units when the failed Ahrefs request reported none', async () => {
+    const error = Object.assign(new EvidenceError('Ahrefs', 'rate_limited', 429), {
+      usage: { units: null, requests: [{ units: 50, cache: null }, { units: null, cache: null }] },
+    })
+    const { d, lines } = deps({ demandError: error })
+    await loadEvidence(input, d)
+    expect(lines[0]).toContain('ahrefs_requests=2 ahrefs_units=unknown ms=0 result=Ahrefs:rate_limited')
+  })
+
   it('maps a Peec error and logs it', async () => {
     const { d, lines } = deps({ peecError: new EvidenceError('Peec', 'rate_limited', 429, '30') })
     expect(await loadEvidence(input, d)).toEqual({ ok: false, error: 'Peec is busy. Try again in 30 seconds.' })

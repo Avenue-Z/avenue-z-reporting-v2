@@ -205,6 +205,35 @@ describe('Ahrefs evidence and demand fallback', () => {
     expect(result.usage).toEqual({ units: null, requests: [{ units: 50, cache: null }, { units: null, cache: null }] })
   })
 
+  it('attaches the requests already sent to the error when a later batch fails', async () => {
+    const terms = Array.from({ length: 150 }, (_, i) => `term ${i}`)
+    const busy = echoAhrefs()
+    busy.mockImplementationOnce(async (input) => {
+      const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
+      return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50', 'x-api-cache': 'no_cache' } })
+    }).mockResolvedValueOnce(new Response('busy', { status: 429 }))
+    const sent = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: busy }).catch((error: unknown) => error)
+    expect(sent).toMatchObject({ code: 'rate_limited', usage: { units: null, requests: [{ units: 50, cache: 'no_cache' }, { units: null, cache: null }] } })
+
+    const wrong = echoAhrefs()
+    wrong.mockImplementationOnce(async (input) => {
+      const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
+      return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50' } })
+    }).mockResolvedValueOnce(Response.json({ keywords: [{ keyword: 'term 0', country: 'us', volume: 1 }] }, { headers: { 'x-api-units-cost-total-actual': '50' } }))
+    const decoded = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: wrong }).catch((error: unknown) => error)
+    expect(decoded).toMatchObject({ code: 'invalid_response', usage: { units: 100, requests: [{ units: 50, cache: null }, { units: 50, cache: null }] } })
+
+    let clock = 0
+    const late = echoAhrefs()
+    late.mockImplementationOnce(async (input) => {
+      clock = 2_000
+      const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
+      return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50' } })
+    })
+    const timedOut = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: late, deadline: 1_000, now: () => clock }).catch((error: unknown) => error)
+    expect(timedOut).toMatchObject({ code: 'timeout', usage: { units: 50, requests: [{ units: 50, cache: null }] } })
+  })
+
   it('rejects a keyword echoed back from a different batch', async () => {
     const terms = Array.from({ length: 60 }, (_, i) => `term ${i}`)
     const fetcher = echoAhrefs()

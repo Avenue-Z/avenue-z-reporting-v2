@@ -226,9 +226,8 @@ export function EvidenceStep({ lockedTo, onChange }: {
         setMatchError(result.error)
         return
       }
-      // The server keeps only matches for prompts in its own read, which is the read on screen.
-      const shown = new Set(rows.map((row) => row.promptId))
-      const kept = matches.filter((match) => shown.has(match.promptId))
+      // The server keeps only matches for prompts in its own fresh Peec read, so take what it stored.
+      const kept = result.matches
       setSetup({ scope, matches: kept, revision: result.revision, updatedBy: null, updatedAt: new Date().toISOString() })
       setDraft(toDraft(kept))
       if (result.dropped > 0) setMatchNote(droppedNote(result.dropped))

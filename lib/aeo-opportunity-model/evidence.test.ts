@@ -63,6 +63,16 @@ describe('groupEvidence', () => {
     expect(groups.map((g) => g.label)).toEqual(['Not Matched (2)', 'Not matched'])
   })
 
+  it('orders groups by code unit, never by the runtime collation', () => {
+    // localeCompare('en') would put éclair before zebra, and ICU can differ between the browser and Node.
+    const groups = groupEvidence([
+      row('1', { profoundTerm: 'éclair', profoundVolume: 1 }),
+      row('2', { profoundTerm: 'zebra', profoundVolume: 1 }),
+      row('3', { profoundTerm: 'Apple', profoundVolume: 1 }),
+    ])
+    expect(groups.map((g) => g.label)).toEqual(['Apple', 'zebra', 'éclair'])
+  })
+
   it('numbers repeated labels in sort order', () => {
     const groups = groupEvidence([
       row('1', { profoundTerm: 'x', profoundVolume: 1, ahrefsKeyword: 'a' }),

@@ -382,10 +382,10 @@ it('saves matches, drops IDs the server did not read, and conflicts on a stale r
     { promptId: 'gone1', profoundTerm: 'b', ahrefsKeyword: null },
     { promptId: 'gone2', profoundTerm: 'c', ahrefsKeyword: null },
   ]
-  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: true, revision: 1, dropped: 2 })
+  expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: true, revision: 1, dropped: 2, matches: [matches[0]] })
   expect((await readSetup('proj'))?.matches).toEqual([matches[0]])
   expect(await saveMatchesAction(saveRequest({ matches }))).toEqual({ ok: false, error: 'Someone else changed these matches. Reload them before saving.' })
-  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: [matches[0]] }))).toEqual({ ok: true, revision: 2, dropped: 0 })
+  expect(await saveMatchesAction(saveRequest({ expectedRevision: 1, matches: [matches[0]] }))).toEqual({ ok: true, revision: 2, dropped: 0, matches: [matches[0]] })
 })
 
 it('writes nothing when the Peec read fails or returns over 500 rows', async () => {

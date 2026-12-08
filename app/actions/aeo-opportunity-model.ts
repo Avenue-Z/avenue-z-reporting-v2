@@ -203,7 +203,8 @@ export async function saveMatchesAction(request: unknown) {
     const { kept, dropped } = keepCurrentMatches(matches.data, new Set(prompts.rows.map((row) => row.promptId)))
     const saved = await saveSetup({ projectId, expectedRevision, scope: scope.data, matches: kept, staff: access.email })
     if (!saved) return { ok: false, error: SETUP_CONFLICT_MESSAGE } as const
-    return { ok: true, revision: saved.revision, dropped } as const
+    // The stored matches go back to the screen: its rows can differ from this fresh Peec read (Paul, #701).
+    return { ok: true, revision: saved.revision, dropped, matches: kept } as const
   } catch (error) {
     failed('save matches', error)
     return { ok: false, error: SETUP_WRITE_MESSAGE } as const

@@ -149,7 +149,11 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
     label: (baseCounts.get(keywordKey(bucket.base)) ?? 0) > 1 ? `${bucket.base} / ${bucket.ahrefs ?? 'no Ahrefs keyword'}` : bucket.base,
   }))
   const ahrefsKey = (bucket: Bucket) => keywordKey(bucket.ahrefs ?? '')
-  labelled.sort((a, b) => a.label.localeCompare(b.label, 'en') || ahrefsKey(a.bucket).localeCompare(ahrefsKey(b.bucket), 'en'))
+  // A plain code-unit order, never localeCompare: the browser and Node each build this order into the fingerprint, and
+  // their ICU collations can disagree on accents and emoji (Paul, #701).
+  const byCodeUnit = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
+  labelled.sort((a, b) => byCodeUnit(keywordKey(a.label), keywordKey(b.label))
+    || byCodeUnit(ahrefsKey(a.bucket), ahrefsKey(b.bucket)) || byCodeUnit(a.label, b.label))
   const labelCounts = new Map<string, number>()
   for (const { label } of labelled) labelCounts.set(keywordKey(label), (labelCounts.get(keywordKey(label)) ?? 0) + 1)
   const used = new Map<string, number>()

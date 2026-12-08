@@ -5,6 +5,9 @@ type EvidenceErrorCode = 'configuration' | 'invalid_scope' | 'invalid_response' 
 
 /** Safe to surface to the staff workflow. Vendor bodies, identifiers and credentials stay out of errors. */
 export class EvidenceError extends Error {
+  /** Set by the Ahrefs reader when it fails after sending requests, so the load log still reports the spend. */
+  usage?: { units: number | null; requests: { units: number | null; cache: string | null }[] }
+
   constructor(
     readonly source: EvidenceSource,
     readonly code: EvidenceErrorCode,
