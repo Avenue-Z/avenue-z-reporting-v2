@@ -46,9 +46,9 @@ export async function SentimentInsightsSection({
   dateRange: string
   models: AEOModel[] | null
 }) {
-  // #697: a client missing its Profound setup gets a calm "not set up" card without calling the fetcher. The fetcher is
-  // cached(), which records a throw as a failed health source before the catch below runs, so a config gap would mark
-  // PR Influence down and page Slack. The checks match resolveProfoundConfig (lib/profound/sentiment.ts).
+  // #697: a client missing its Profound setup gets a "not set up" card, not the "try a wider date range" copy, and the
+  // fetcher is not called. The checks follow resolveProfoundConfig (lib/profound/sentiment.ts); a blank brand also counts
+  // as missing. This tab is not health checked: the sweep only renders each report's landing tab.
   const client = await getClientBySlug(clientSlug)
   if (!client?.profoundCategoryId || !client.peecYourBrand?.trim()) {
     console.warn(`[pr-influence] Profound sentiment not set up slug=${clientSlug} category=${client?.profoundCategoryId ? 'set' : 'missing'} brand=${client?.peecYourBrand?.trim() ? 'set' : 'missing'}`)

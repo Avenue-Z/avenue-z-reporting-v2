@@ -58,10 +58,9 @@ env category, and one with no `peec_your_brand` asked Profound about the env bra
    or no `peec_your_brand`, throws instead of using the env values.
    - `peec_your_brand` is also the brand Profound is asked about, so it has to stay set when a client leaves Peec.
    - The card only renders for a client with a Profound category, and `SentimentInsightsSection` catches the error,
-     logs it and shows the empty card. It never reaches the section error boundary. **Correction (#697):** it did reach
-     the health beacon, because `getProfoundSentiment` is `cached()` with `healthCritical` on, and `cached()` records the
-     failure before the section's catch. Since #697 the section checks the category and brand first and shows a "not set
-     up" card without calling the fetcher.
+     logs it and shows the empty card. It never reaches the section error boundary or the health beacon.
+     **Note (#697):** the health sweep only renders each report's landing tab, so PR Influence is not health checked.
+     Since #697 the section checks the category and brand first and shows a "not set up" card.
 3. **The tabs.** `aeoTabDropped()` (`constants.ts:199`) decides each AEO tab for a client with no Peec project:
    - **Content Impact** is dropped.
    - **PR Influence** is dropped only if the client has no Profound category either. With one, the tab stays and

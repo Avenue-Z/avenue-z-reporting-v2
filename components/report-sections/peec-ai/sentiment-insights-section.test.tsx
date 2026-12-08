@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-// #697: a client missing its Profound setup (category or brand name) must not call the cached sentiment fetcher. That
-// fetcher records any throw as a failed source in the health beacon before this section can catch it, which marks PR
-// Influence down and pages Slack. The card says the setup is missing instead of "try a wider date range".
+// #697: a client missing its Profound setup (category or brand name) must not call the sentiment fetcher, and the card
+// says the setup is missing instead of "try a wider date range".
 const getClientBySlug = vi.fn()
 const getProfoundSentiment = vi.fn()
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBySlug(s) }))
