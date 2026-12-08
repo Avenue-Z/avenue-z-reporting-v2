@@ -9,11 +9,12 @@ import { LineChart } from '@/components/charts/line-chart'
 import { Button } from '@/components/ui/button'
 import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { DEFAULT_LIFTS, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
+import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
   buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, savedSource, showDollars,
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
+import { type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
@@ -203,21 +204,27 @@ const usdInput = (value: number | null | undefined) => value == null ? '' : valu
 
 type EvidenceSource = 'sample' | { pitchId: string }
 
+/** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
+export type ToolModel = { config: ModelConfig; id: string; notice: string | null; fallback: boolean }
+
 /** Before the step reports in, a reopened live version is a pitch with nothing loaded, so Save starts disabled. */
 const initialEvidence = (source: EvidenceSource | undefined): EvidenceState => source === undefined || source === 'sample'
   ? { kind: 'sample' }
   : { kind: 'pitch', pitch: { id: source.pitchId, name: '', brand: { name: '', domains: [] } }, loaded: null, stale: false }
 
-export function OpportunityModelPreview({ previous }: {
-  previous?: { id: string; prospect: Prospect; inputs: Assumptions; source: EvidenceSource }
+export function OpportunityModelPreview({ model, previous }: {
+  model: ToolModel
+  /** `modelId` is the id of the rates the version was saved on, or the built-in id when it recorded none. */
+  previous?: { id: string; prospect: Prospect; inputs: Assumptions; source: EvidenceSource; modelId: string }
 }) {
+  const { rates, lifts: defaultLifts, guidance } = model.config
   const router = useRouter()
   const [prospect, setProspect] = useState<Prospect>(previous?.prospect ?? newProspect)
   const [evidence, setEvidence] = useState<EvidenceState>(() => initialEvidence(previous?.source))
   // The pitch whose brand and domain were filled in, and the values filled in, so a switch back to the sample clears only those.
   const prefilled = useRef<{ pitchId: string; brand: string; domain: string } | null>(null)
   const [scenario, setScenario] = useState<Scenario>(previous?.inputs.scenario ?? 'Base')
-  const initialLifts = previous?.inputs.lifts ?? DEFAULT_LIFTS
+  const initialLifts = previous?.inputs.lifts ?? defaultLifts
   const [lifts, setLifts] = useState({ Low: numberInput(initialLifts.Low), Base: numberInput(initialLifts.Base), High: numberInput(initialLifts.High) })
   const [lifetimeRevenue, setLifetimeRevenue] = useState(usdInput(previous?.inputs.lifetimeRevenue))
   const [costPerClick, setCostPerClick] = useState(usdInput(previous?.inputs.costPerClick))
@@ -236,7 +243,7 @@ export function OpportunityModelPreview({ previous }: {
     () => evidence.kind === 'sample' ? SAMPLE_SOURCE : live ? liveReportSource(live.evidence) : null,
     [evidence.kind, live],
   )
-  const report = source ? buildReport(source, inputs) : null
+  const report = source ? buildReport(source, inputs, rates) : null
   const moneyError = 'Enter a non-negative USD amount with up to two decimal places.'
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -254,12 +261,14 @@ export function OpportunityModelPreview({ previous }: {
     setSaveError('')
     setSaving(true)
     try {
-      // The server rebuilds this same presentation from the signed evidence (saveOpportunityVersionAction), so a live
-      // save hashes savedSource(evidence) too. Prompt text stays on screen and is never sent.
-      const reviewed = await presentationFingerprint(makePresentation(checkedProspect.data, inputs, report, live ? savedSource(live.evidence) : undefined))
+      // The server rebuilds this same presentation from the signed evidence and the model it reads
+      // (saveOpportunityVersionAction), so a live save hashes savedSource(evidence) and the rates too. Prompt text
+      // stays on screen and is never sent.
+      const presentation = makePresentation(checkedProspect.data, inputs, report, live ? savedSource(live.evidence, rates) : undefined, { id: model.id, rates })
+      const reviewed = await presentationFingerprint(presentation)
       if (request.current?.fingerprint !== reviewed) request.current = { fingerprint: reviewed, id: crypto.randomUUID() }
       const result = await saveOpportunityVersionAction({
-        requestId: request.current.id, previousVersionId: previous?.id, prospect: checkedProspect.data, inputs, reviewed,
+        requestId: request.current.id, previousVersionId: previous?.id, prospect: checkedProspect.data, inputs, reviewed, modelId: model.id,
         ...(live ? { evidence: live.evidence, token: live.token } : {}),
       })
       if (result.ok) {
@@ -299,7 +308,7 @@ export function OpportunityModelPreview({ previous }: {
 
   function reset() {
     setScenario('Base')
-    setLifts({ Low: String(DEFAULT_LIFTS.Low), Base: String(DEFAULT_LIFTS.Base), High: String(DEFAULT_LIFTS.High) })
+    setLifts({ Low: numberInput(defaultLifts.Low), Base: numberInput(defaultLifts.Base), High: numberInput(defaultLifts.High) })
     setLifetimeRevenue('')
     setCostPerClick('')
   }
@@ -314,6 +323,10 @@ export function OpportunityModelPreview({ previous }: {
         </div>
         <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved`}>Saved versions</Link>
       </header>
+
+      {model.fallback && <p className="text-sm text-brand-yellow">Couldn&apos;t read the latest model settings. Showing the built-in values.</p>}
+      {model.notice && <p className="text-sm text-brand-yellow">{model.notice}</p>}
+      {previous && previous.modelId !== model.id && <p className="text-sm text-brand-yellow">The model has changed since this version was saved.</p>}
 
       <EvidenceStep lockedTo={previous?.source} onChange={onEvidence} />
 
@@ -368,15 +381,15 @@ export function OpportunityModelPreview({ previous }: {
                   error={values[item] === null ? 'Enter 0–100.' : undefined} />
               ))}
             </div>
-            <p className="mt-2 text-xs text-white/65">Points added to current visibility by month 12. Keep them conservative and set them against the top competitor: if the brand is at 5% and the leader at 50%, High should be 45 or less.</p>
+            <p className="mt-2 text-xs text-white/65">{guidance.lift}</p>
             {invalidOrder && <p role="alert" className="mt-2 text-sm text-red-300">Keep the lifts in Low ≤ Base ≤ High order.</p>}
           </fieldset>
           <fieldset className="space-y-3 border-t border-white/10 pt-3">
             <legend className="sr-only">Optional commercial assumptions</legend>
             <NumberField id="lifetime-revenue" label="Lifetime revenue per customer" value={lifetimeRevenue} onChange={setLifetimeRevenue} unit="USD"
-              hint="Use the prospect’s own lifetime revenue per customer if known, otherwise an industry average from FirstPageSage or Shopify LTV benchmarks." error={ltv === undefined ? moneyError : undefined} />
+              hint={guidance.ltv} error={ltv === undefined ? moneyError : undefined} />
             <NumberField id="cost-per-click" label="Paid search cost per click" value={costPerClick} onChange={setCostPerClick} unit="USD"
-              hint="Use the industry average cost per click from WordStream’s Google Ads benchmarks." error={cpc === undefined ? moneyError : undefined} />
+              hint={guidance.cpc} error={cpc === undefined ? moneyError : undefined} />
             <p className="text-xs text-white/65">Optional. Add each assumption to see its value estimate.</p>
           </fieldset>
         </aside>

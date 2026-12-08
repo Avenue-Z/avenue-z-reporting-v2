@@ -1,11 +1,19 @@
 export const MODEL_MONTHS = 12
 
-export const MODEL_RATES = {
+export interface ModelRates {
+  annualDemandGrowth: number
+  ahrefsDemandFactor: number
+  visitRate: number
+  conversionRate: number
+}
+
+/** The built-in rates. Callers pass the rates the model should use. */
+export const MODEL_RATES: ModelRates = {
   annualDemandGrowth: 0.475,
   ahrefsDemandFactor: 0.2,
   visitRate: 0.064,
   conversionRate: 0.114,
-} as const
+}
 
 export const SCENARIOS = ['Low', 'Base', 'High'] as const
 export type Scenario = typeof SCENARIOS[number]
@@ -37,7 +45,7 @@ function selectDemand({ profound, ahrefs }: DemandGroup) {
 }
 
 /** A shared source and keyword contribute a single pool, split evenly across matching prompts. */
-export function allocateDemand(groups: readonly DemandGroup[]) {
+export function allocateDemand(groups: readonly DemandGroup[], rates: ModelRates) {
   const pools = new Map<string, { source: DemandSource; volume: number; promptCount: number }>()
   const evidence = groups.map((group) => {
     if (!Number.isSafeInteger(group.promptCount) || group.promptCount < 1) {
@@ -58,7 +66,7 @@ export function allocateDemand(groups: readonly DemandGroup[]) {
   })
 
   const rows = evidence.map(({ group, pool }) => {
-    const factor = pool?.source === 'Ahrefs' ? MODEL_RATES.ahrefsDemandFactor : 1
+    const factor = pool?.source === 'Ahrefs' ? rates.ahrefsDemandFactor : 1
     const demandPerPrompt = pool ? (pool.volume * factor) / pool.promptCount : null
     return {
       ...group,
@@ -73,16 +81,17 @@ export function allocateDemand(groups: readonly DemandGroup[]) {
     positivePrompts: rows.reduce((sum, row) => sum + ((row.monthlyDemand ?? 0) > 0 ? row.promptCount : 0), 0),
     zeroPrompts: rows.reduce((sum, row) => sum + (row.monthlyDemand === 0 ? row.promptCount : 0), 0),
     monthlyDemand: pools.size ? [...pools.values()].reduce((sum, pool) =>
-      sum + pool.volume * (pool.source === 'Ahrefs' ? MODEL_RATES.ahrefsDemandFactor : 1), 0) : null,
+      sum + pool.volume * (pool.source === 'Ahrefs' ? rates.ahrefsDemandFactor : 1), 0) : null,
   }
 }
 
-export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick }: {
+export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick, rates }: {
   baseline: number | null
   monthlyDemand: number | null
   liftPoints: number
   lifetimeRevenue: number | null
   costPerClick: number | null
+  rates: ModelRates
 }) {
   const validRate = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1
   const lift = liftPoints / 100
@@ -98,11 +107,11 @@ export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeR
   const finalVisibility = ramp.at(-1)?.visibility ?? null
   const visibilityCapped = baseline !== null && baseline + lift > 1
   const exposure = baseline === null || monthlyDemand === null ? null : ramp.slice(1).reduce((sum, point) => {
-    const growth = (1 + MODEL_RATES.annualDemandGrowth) ** (point.month / MODEL_MONTHS)
+    const growth = (1 + rates.annualDemandGrowth) ** (point.month / MODEL_MONTHS)
     return sum + monthlyDemand * growth * Math.max(0, point.visibility - baseline)
   }, 0)
-  const visits = exposure === null ? null : exposure * MODEL_RATES.visitRate
-  const customers = visits === null ? null : visits * MODEL_RATES.conversionRate
+  const visits = exposure === null ? null : exposure * rates.visitRate
+  const customers = visits === null ? null : visits * rates.conversionRate
 
   return {
     ramp,

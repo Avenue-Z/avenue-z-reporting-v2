@@ -3,6 +3,9 @@ import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { evidenceSchema, liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { buildReport, makePresentation, presentationFingerprint, savedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
+import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import { OpportunityModelPreview } from './preview'
 
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
@@ -20,6 +23,7 @@ vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   loadOpportunityEvidenceAction: actions.load,
 }))
 
+const BUILTIN_MODEL = { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }
 const PROMPT_ONE = 'Which protein powder is best for runners?'
 const PROMPT_TWO = 'Are electrolyte drinks worth it?'
 const scope = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['ch-1'], profoundMonth: '2026-11' }
@@ -60,8 +64,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function pickPitch() {
-  render(<OpportunityModelPreview />)
+async function pickPitch(model = BUILTIN_MODEL) {
+  render(<OpportunityModelPreview model={model} />)
   await screen.findByRole('option', { name: 'Acme pitch' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled())
@@ -76,7 +80,7 @@ async function loadOnce() {
 
 it('lists the sample first, keeps the sample usable when the pitch list fails, and shows the Peec message', async () => {
   actions.list.mockResolvedValue({ ok: false, error: 'Peec took too long. Try again.' })
-  render(<OpportunityModelPreview />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} />)
   expect(await screen.findByRole('alert')).toHaveTextContent('Peec took too long. Try again.')
   const select = screen.getByRole('combobox', { name: 'Evidence source' })
   expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['Sample: Sports nutrition example'])
@@ -95,7 +99,7 @@ it('prefills the prospect from the pitch, leaving a domain that fails the check 
 
 it('takes the scope from the setup, or the default scope when there is none', async () => {
   actions.open.mockResolvedValue({ ok: true, pitch, setup: null })
-  render(<OpportunityModelPreview />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} />)
   await screen.findByRole('option', { name: 'Acme pitch' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
   await screen.findByRole('checkbox', { name: 'ChatGPT' })
@@ -190,11 +194,14 @@ it('keeps the earlier evidence on screen when a later load fails', async () => {
   expect(screen.getByRole('button', { name: 'Save version' })).toBeEnabled()
 })
 
-it('saves a live version with the evidence and token, and the fingerprint the server rebuilds', async () => {
+const sheetRates = { ...MODEL_RATES, visitRate: 0.07 }
+const SHEET_MODEL = { config: { ...BUILTIN_CONFIG, rates: sheetRates }, id: modelId(sheetRates), notice: null, fallback: false }
+
+it.each([['built-in', BUILTIN_MODEL], ['accepted', SHEET_MODEL]])('saves a live version with the evidence and token, and the fingerprint the server rebuilds, on the %s rates', async (_name, model) => {
   vi.stubGlobal('crypto', webcrypto)
   const id = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
   actions.save.mockResolvedValue({ ok: true, id })
-  await pickPitch()
+  await pickPitch(model)
   await loadOnce()
   fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Acme meeting' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
@@ -206,14 +213,16 @@ it('saves a live version with the evidence and token, and the fingerprint the se
   expect(body).not.toHaveProperty('promptText')
   expect(JSON.stringify(body)).not.toContain(PROMPT_ONE)
   const prospect = { project: 'Acme meeting', brand: 'Acme', domain: 'acme.example', market: 'US' } as const
-  const server = makePresentation(prospect, body.inputs, buildReport(liveReportSource(body.evidence), body.inputs), savedSource(body.evidence))
+  const rates = model.config.rates
+  expect(body.modelId).toBe(modelId(rates))
+  const server = makePresentation(prospect, body.inputs, buildReport(liveReportSource(body.evidence), body.inputs, rates), savedSource(body.evidence, rates), { id: modelId(rates), rates })
   expect(body.reviewed).toBe(await presentationFingerprint(server))
 })
 
 it('reopens a live version on its pitch with Save disabled until a load', async () => {
   const inputs = { scenario: 'High', lifts: { Low: 5, Base: 15, High: 25 }, lifetimeRevenue: null, costPerClick: null } as const
   const prospect = { project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' } as const
-  render(<OpportunityModelPreview previous={{ id: 'v1', prospect, inputs, source: { pitchId: 'p1' } }} />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} previous={{ id: 'v1', prospect, inputs, source: { pitchId: 'p1' }, modelId: BUILTIN_MODEL_ID }} />)
   expect(screen.getByText('Load evidence to see results.')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Save version' })).toBeDisabled()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled())
@@ -228,7 +237,7 @@ it('keeps the prospect and assumptions and Save disabled when the locked pitch f
   actions.open.mockResolvedValue({ ok: false, error: "That Peec scope isn't valid for this pitch. Check the dates, engines and terms." })
   const inputs = { scenario: 'High', lifts: { Low: 5, Base: 15, High: 25 }, lifetimeRevenue: null, costPerClick: null } as const
   const prospect = { project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' } as const
-  render(<OpportunityModelPreview previous={{ id: 'v1', prospect, inputs, source: { pitchId: 'p1' } }} />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} previous={{ id: 'v1', prospect, inputs, source: { pitchId: 'p1' }, modelId: BUILTIN_MODEL_ID }} />)
   expect(await screen.findByRole('alert')).toHaveTextContent("That Peec scope isn't valid for this pitch. Check the dates, engines and terms.")
   expect(actions.open).toHaveBeenCalledWith('p1')
   expect(screen.getByRole('combobox', { name: 'Evidence source' })).toBeDisabled()
@@ -241,7 +250,7 @@ it('keeps the prospect and assumptions and Save disabled when the locked pitch f
 it('locks a version 1 reopen to the sample', () => {
   const inputs = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
   const prospect = { project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' } as const
-  render(<OpportunityModelPreview previous={{ id: 'v1', prospect, inputs, source: 'sample' }} />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} previous={{ id: 'v1', prospect, inputs, source: 'sample', modelId: BUILTIN_MODEL_ID }} />)
   expect(screen.getByRole('combobox', { name: 'Evidence source' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Save version' })).toBeEnabled()
   expect(actions.list).not.toHaveBeenCalled()
@@ -292,7 +301,7 @@ it('disables the scope, engines and terms while the matches save', async () => {
 
 it('names Edit matches until the matches are on screen, then Save matches', async () => {
   actions.open.mockResolvedValue({ ok: true, pitch, setup: null })
-  render(<OpportunityModelPreview />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} />)
   await screen.findByRole('option', { name: 'Acme pitch' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
   expect(await screen.findByText('Edit and save the matches for this scope before loading evidence.')).toBeVisible()
@@ -322,7 +331,7 @@ it('asks only for a load when a reload brought newer saved matches and nothing i
 it('checks no engine and asks for at most 20 when the pitch has 21', async () => {
   const channels = Array.from({ length: 21 }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
   actions.open.mockResolvedValue({ ok: true, pitch: { ...pitch, channels }, setup: null })
-  render(<OpportunityModelPreview />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} />)
   await screen.findByRole('option', { name: 'Acme pitch' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
   await screen.findByRole('checkbox', { name: 'Engine 20' })
@@ -355,7 +364,7 @@ it('clears only the prospect fields the pitch filled in when the source goes bac
 it('announces the pitch opening and labels the loaded prompts table', async () => {
   let finish: (value: unknown) => void = () => {}
   actions.open.mockReturnValue(new Promise((resolve) => { finish = resolve }))
-  render(<OpportunityModelPreview />)
+  render(<OpportunityModelPreview model={BUILTIN_MODEL} />)
   await screen.findByRole('option', { name: 'Acme pitch' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
   expect(screen.getByText('Opening the pitch.')).toHaveAttribute('role', 'status')
