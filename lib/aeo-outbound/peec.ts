@@ -192,14 +192,21 @@ export class PeecClient {
 
   /** Every row of a list (GET) or report (POST): limit/offset, stop on the first EMPTY page, abort when a
    *  natural key repeats, within a page or across pages, abort past MAX_ENDPOINT_ROWS (aivx peec_api_export.py:106-198). */
-  async all<T>(method: 'GET' | 'POST', path: string, base: Record<string, unknown>, naturalKey: (row: T) => string | null | undefined, limit: number): Promise<T[]> {
+  async all<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    base: Record<string, unknown>,
+    naturalKey: (row: T) => string | null | undefined,
+    limit: number,
+    decodePage: (payload: unknown) => T[] = rowsOf<T>,
+  ): Promise<T[]> {
     const rows: T[] = []
     const seen = new Set<string>()
     for (;;) {
       const payload = method === 'GET'
         ? await this.call('GET', path, { params: { ...(base as Params), limit, offset: rows.length } })
         : await this.call('POST', path, { body: { ...base, limit, offset: rows.length } })
-      const page = rowsOf<T>(payload)
+      const page = decodePage(payload)
       if (page.length === 0) return rows
       for (const row of page) {
         const k = naturalKey(row)
