@@ -1,0 +1,10 @@
+# match_rows: One row per live Peec prompt. matchStatus is null for a prompt with no match. The built-in sample has no matches, so no rows.
+# Brief p.2 class 2, p.3 step 2. Workbook none (closest is Ahrefs Context!E4, Mapping Status).
+# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.match_rows
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: profoundTerm, type: string, nullable: true}  # brief p.2 class 2, p.3 step 2, workbook Profound Demand!A4
+  - {name: ahrefsKeyword, type: string, nullable: true}  # brief p.2 class 2, p.3 step 2, workbook Ahrefs Context!C4
+  - {name: matchStatus, type: string, nullable: true, enum: ["suggested", "checked"]}  # brief p.2 class 2, p.3 step 2, workbook none (closest is Ahrefs Context!E4, Mapping Status)

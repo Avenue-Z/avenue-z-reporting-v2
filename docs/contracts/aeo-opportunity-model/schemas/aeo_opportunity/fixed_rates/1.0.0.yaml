@@ -1,0 +1,11 @@
+# fixed_rates: The four model-managed rates. Each source is RATE_SOURCES, word for word from Inputs!E16:E19.
+# Brief p.1-2 table. Workbook Inputs!B16:B19, Inputs!E16:E19.
+# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.fixed_rates
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: annualDemandGrowth, type: float}  # brief p.1-2 table, workbook Inputs!B16
+  - {name: ahrefsDemandFactor, type: float}  # brief p.1-2 table, workbook Inputs!B17
+  - {name: visitRate, type: float}  # brief p.1-2 table, workbook Inputs!B18
+  - {name: conversionRate, type: float}  # brief p.1-2 table, workbook Inputs!B19

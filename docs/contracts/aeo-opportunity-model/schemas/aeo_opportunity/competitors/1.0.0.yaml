@@ -1,0 +1,9 @@
+# competitors: Live evidence only (spec 5.5, H12). Counts only, never a brand name. topMeanVisibility is null exactly when count is 0.
+# Brief p.2 (lifts set with the competitive landscape in mind). Workbook Peec Snapshot!G4, Inputs!E15.
+# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.competitors
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: count, type: int, minimum: 0}  # brief p.2 (lifts set with the competitive landscape in mind), workbook Peec Snapshot!G4
+  - {name: topMeanVisibility, type: float, nullable: true, minimum: 0, maximum: 1}  # brief p.2 (lifts set with the competitive landscape in mind), workbook Peec Snapshot!G4, Inputs!E15

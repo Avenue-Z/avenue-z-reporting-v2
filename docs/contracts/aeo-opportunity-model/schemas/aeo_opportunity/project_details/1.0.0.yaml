@@ -1,0 +1,14 @@
+# project_details: The prospect, the selected scenario, the 12 month horizon and the Peec snapshot date as shown.
+# Brief p.2 class 1. Workbook Inputs!A4:B10.
+# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.project_details
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: project, type: string, min_length: 1}  # brief p.2 class 1, workbook Inputs!B4
+  - {name: brand, type: string, min_length: 1}  # brief p.2 class 1, workbook Inputs!B5
+  - {name: domain, type: string, min_length: 1}  # brief p.2 class 1, workbook Inputs!B6
+  - {name: market, type: string, enum: ["US"]}  # brief p.2 class 1, workbook Inputs!B7
+  - {name: scenario, type: string, enum: ["Low", "Base", "High"]}  # brief p.2 class 1, workbook Inputs!B8
+  - {name: horizonMonths, type: int, enum: [12]}  # brief p.2 class 1, workbook Inputs!B9
+  - {name: evidenceDate, type: string, min_length: 1}  # brief p.2 class 1, workbook Inputs!B10
