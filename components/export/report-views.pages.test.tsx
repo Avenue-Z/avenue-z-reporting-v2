@@ -8,7 +8,8 @@ import { findElements, runRoute } from '@/lib/test-utils/element-tree'
  * Report components are stubbed by name, so nothing fetches.
  */
 const { getClientBySlug } = vi.hoisted(() => ({ getClientBySlug: vi.fn() }))
-vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug }))
+// The AEO Overview reads its section template to know whether its layout is v2 (no row: the code default, v1).
+vi.mock('@/lib/db/queries', async (orig) => ({ ...(await orig<object>()), getClientBySlug, getSectionTemplate: vi.fn(async () => null) }))
 vi.mock('@/lib/auth/page-access', async (orig) => ({ ...(await orig<object>()), requireStaff: vi.fn(async () => undefined), requirePortalAccess: vi.fn(async () => undefined) }))
 // vi.mock factories are hoisted above the file, so the helper they call must be too.
 const { stub } = vi.hoisted(() => ({ stub: (name: string) => ({ [name]: { [name]: () => null }[name] }) }))
@@ -16,7 +17,7 @@ vi.mock('@/components/report-sections/organic-social', () => stub('OrganicSocial
 vi.mock('@/components/report-sections/peec-ai', () => stub('PeecAIReport'))
 vi.mock('@/components/report-sections/peec-ai/pr-influence', () => stub('PRInfluenceReport'))
 vi.mock('@/components/report-sections/peec-ai/content-impact', () => stub('ContentImpactReport'))
-vi.mock('@/components/report-sections/peec-ai/technical-audit', () => stub('TechnicalAuditReport'))
+vi.mock('@/components/report-sections/peec-ai/technical-audit', () => stub('TechnicalAuditPage'))
 vi.mock('@/components/report-sections/paid-media/overview', () => stub('PaidMediaOverviewReport'))
 vi.mock('@/components/report-sections/paid-search', () => stub('PaidSearchReport'))
 vi.mock('@/components/report-sections/meta-ads', () => stub('MetaAdsReport'))
@@ -33,7 +34,7 @@ import { exportablePages } from '@/lib/export/pages'
 import type { BulkExport } from '@/components/export-pdf-button'
 import { SERVER_EXPORT_SECTIONS, type ServerExportSection } from '@/lib/export/sections'
 
-const REPORTS = new Set(['OrganicSocialReport', 'PeecAIReport', 'PRInfluenceReport', 'ContentImpactReport', 'TechnicalAuditReport',
+const REPORTS = new Set(['OrganicSocialReport', 'PeecAIReport', 'PRInfluenceReport', 'ContentImpactReport', 'TechnicalAuditPage',
   'PaidMediaOverviewReport', 'PaidSearchReport', 'MetaAdsReport', 'LinkedInAdsReport', 'ExecutiveOverviewReport'])
 const CLIENT = {
   name: 'Client', slug: 'c', logoUrl: null, enabledReports: ['organic-social', 'peec-ai', 'paid-media', 'executive-overview'], hiddenReports: [] as string[],
@@ -85,12 +86,15 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
       const drift = routeName === 'dashboard' && nameOf(report.type) === 'PaidMediaOverviewReport'
       // The export always renders the client audience, whoever exports, so the dashboard's internal audience differs by design (spec R-14).
       const audience = routeName === 'dashboard' && ['PeecAIReport', 'ContentImpactReport'].includes(nameOf(report.type)) ? { audience: 'client' } : {}
-      expect(element.props).toEqual({ ...(drift ? { ...report.props, compareRange: Q.compareRange } : report.props), ...audience })
+      // Likewise Technical Audit: the export renders the client view whoever exports (exporting), on both routes.
+      const exporting = nameOf(report.type) === 'TechnicalAuditPage' ? { exporting: true } : {}
+      expect(element.props).toEqual({ ...(drift ? { ...report.props, compareRange: Q.compareRange } : report.props), ...audience, ...exporting })
       expect(view.pageTitle).toBe(button.props.pageTitle)
-      // Every resolved tab of these sections uses the page range, so the export always stamps a period.
+      // Every resolved tab of these sections uses the page range, so the export always stamps a period, except Technical
+      // Audit, a monthly snapshot with no date picker (spec 2026-11-23 §4).
       // Named drift (PR 1 review record #3): on AEO an unknown tab shows no period on the page (its date-picker rule), while
       // the export resolves it to Overview and stamps the period the Overview uses. Every other resolved tab stamps a period.
-      if (section === 'peec-ai' && subsection === 'not-a-tab') expect(button.props.periodLabel).toBeNull()
+      if (section === 'peec-ai' && (subsection === 'not-a-tab' || subsection === 'technical-audit')) expect(button.props.periodLabel).toBeNull()
       else if (subsection !== 'not-a-tab') expect(button.props.periodLabel).not.toBeNull()
     })
   }
@@ -111,6 +115,22 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     // stale ?compareRange= the request validator refuses would otherwise turn the export into a 400.
     expect(button.props.serverExport).toEqual({ clientSlug: 'c', section: 'executive-overview', subsection: null,
       dateRange: 'last_30_days', compareRange: null, models: null })
+  })
+
+  // Spec 2026-11-23 §4: the snapshot= the page shows reaches the export (single and bulk) and the export renders it alike.
+  test(`${routeName}: the Technical Audit tab carries its snapshot to the page, the export and the bulk export`, async () => {
+    getClientBySlug.mockResolvedValue(CLIENT)
+    const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
+      searchParams: Promise.resolve({ section: 'peec-ai', subsection: 'technical-audit', ...Q, snapshot: '2026-10-01' }) } as never))
+    if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+    const [report] = findElements(r.element, (e) => nameOf(e.type) === 'TechnicalAuditPage')
+    const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
+    expect(report.props).toEqual({ clientSlug: 'c', snapshot: '2026-10-01' })
+    const element = exportReportElement(resolveExportView(CLIENT as ExportViewClient, 'peec-ai', 'technical-audit'), { ...params, snapshot: '2026-10-01' })
+    expect(element.props).toEqual({ ...report.props, exporting: true })
+    expect(button.props.serverExport).toMatchObject({ subsection: 'technical-audit', snapshot: '2026-10-01' })
+    expect((button.props.bulk as BulkExport).snapshot).toBe('2026-10-01')
+    expect(findElements(r.element, (e) => nameOf(e.type) === 'GA4DatePicker')).toHaveLength(0)
   })
 
   test(`${routeName}: a tab the client has hidden exports its section's Overview, as the page renders it`, async () => {
@@ -158,7 +178,8 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     const view = resolveExportView(AEO_CLIENT as ExportViewClient, 'organic-social', 'organic-aeo-informed')
     expect(view.pageTitle).toBe(button.props.pageTitle)
     // Named drift: the export gives the tab its own 30 s limit, inside the export's 40 s ready budget; the page keeps its 120 s.
-    expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000 })
+    // The export's own limit, and the client's view of the graph notes (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md 4.5).
+    expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000, exporting: true })
   })
   test(`${routeName}: on the AEO tab the button sends the tab's range and min, for the single export and the bulk one`, async () => {
     getClientBySlug.mockResolvedValue(AEO_CLIENT)
@@ -203,10 +224,23 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     expect(button.props.serverExport).toMatchObject({ subsection: 'organic-social-listening', compareRange: report.props.compareRange })
     expect(exportReportElement(view, { ...params, compareRange: report.props.compareRange as string }).props).toEqual({ ...withoutSl, exporting: true })
   })
-  test(`${routeName}: slview=client turns on the preview on this tab only`, async () => {
+  test(`${routeName}: slview=client turns on the preview on every Organic Social tab (the last look fixes, L5), and only with it`, async () => {
     expect((await onPageWith(Route, 'organic-social-listening', { slview: 'client' })).report.props).toMatchObject({ slPreview: true })
     expect((await onPageWith(Route, 'organic-social-listening', {})).report.props).not.toHaveProperty('slPreview')
-    expect((await onPageWith(Route, 'organic-instagram', { slview: 'client' })).report.props).not.toHaveProperty('slPreview')
+    expect((await onPageWith(Route, 'organic-instagram', { slview: 'client' })).report.props).toMatchObject({ slPreview: true })
+    expect((await onPageWith(Route, 'organic-instagram', {})).report.props).not.toHaveProperty('slPreview')
+  })
+  test(`${routeName}: a preview remounts every Organic Social tab (its Suspense key carries it), so per-view chart state starts fresh`, async () => {
+    const keyOf = async (sub: string, extra: Record<string, string>) => {
+      getClientBySlug.mockResolvedValue(SL_CLIENT)
+      const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }), searchParams: Promise.resolve({ section: 'organic-social', subsection: sub, ...Q, ...extra }) } as never))
+      if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+      const [susp] = findElements(r.element, (e) => findElements(e, (x) => REPORTS.has(nameOf(x.type))).length > 0 && String(e.key ?? '').startsWith('organic-social:'))
+      return String(susp.key)
+    }
+    for (const sub of ['organic-instagram', 'organic-social-listening']) {
+      expect(await keyOf(sub, { slview: 'client' }), sub).not.toBe(await keyOf(sub, {}))
+    }
   })
   test(`${routeName}: anything but sl=industry is brand, and no other tab gets sl`, async () => {
     expect((await onPageWith(Route, 'organic-social-listening', { sl: 'nope' })).report.props).toMatchObject({ sl: 'brand' })
@@ -275,5 +309,80 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     expect(button.props.serverExport).toBeUndefined()
     expect(bulkOf(button).currentKey).toBeNull()
     expect(bulkOf(button).pages).toEqual(exportablePages(CLIENT as ExportViewClient & typeof CLIENT))
+  })
+}
+
+// AEO Overview v2 (slice 2): the trend chart's selection and the Show deltas switch reach the PDF through the export page's URL. On the
+// Overview only, and only a value the export request accepts, so a hand-edited param prints the default chart instead of failing the
+// export. The Overview's Export PDF opens the bulk picker (final review C1), so what the picker is given is asserted too, not only
+// serverExport.
+for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: DashboardSpa })) {
+  const onOverview = async (extra: Record<string, string>, subsection?: string) => {
+    getClientBySlug.mockResolvedValue(CLIENT)
+    const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
+      searchParams: Promise.resolve({ section: 'peec-ai', ...Q, ...extra, ...(subsection ? { subsection } : {}) }) } as never))
+    if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+    const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
+    return { single: button.props.serverExport as Record<string, unknown>, bulk: button.props.bulk as Record<string, unknown> }
+  }
+  const withTrend = (aeoTrend: string, subsection?: string) => onOverview({ aeoTrend }, subsection)
+
+  test(`${routeName}: the Overview's export carries aeoTrend, for the single export and the bulk one`, async () => {
+    for (const value of ['guardian,amwins', 'off']) {
+      const { single, bulk } = await withTrend(value)
+      expect(single.aeoTrend).toBe(value)
+      expect(bulk.aeoTrend).toBe(value)
+    }
+  })
+
+  test(`${routeName}: an unreadable aeoTrend, or another AEO tab, carries none`, async () => {
+    for (const { single, bulk } of [await withTrend('GUARDIAN'), await withTrend('guardian', 'pr-influence')]) {
+      expect('aeoTrend' in single).toBe(false)
+      expect('aeoTrend' in bulk).toBe(false)
+    }
+  })
+
+  test(`${routeName}: the Overview's export carries aeoMatrix, for the single export and the bulk one`, async () => {
+    for (const value of ['all', 'platforms']) {
+      const { single, bulk } = await onOverview({ aeoMatrix: value })
+      expect(single.aeoMatrix).toBe(value)
+      expect(bulk.aeoMatrix).toBe(value)
+    }
+  })
+
+  test(`${routeName}: the default or an unreadable aeoMatrix, or another AEO tab, carries none`, async () => {
+    for (const { single, bulk } of [
+      await onOverview({ aeoMatrix: 'competitors' }), await onOverview({ aeoMatrix: 'PLATFORMS' }), await onOverview({ aeoMatrix: 'all' }, 'pr-influence'),
+    ]) {
+      expect('aeoMatrix' in single).toBe(false)
+      expect('aeoMatrix' in bulk).toBe(false)
+    }
+  })
+
+  test(`${routeName}: the Overview's export carries aeoGauge, for the single export and the bulk one`, async () => {
+    for (const value of ['sov', 'source']) {
+      const { single, bulk } = await onOverview({ aeoGauge: value })
+      expect(single.aeoGauge).toBe(value)
+      expect(bulk.aeoGauge).toBe(value)
+    }
+  })
+
+  test(`${routeName}: the default or an unreadable aeoGauge, or another AEO tab, carries none`, async () => {
+    for (const { single, bulk } of [
+      await onOverview({ aeoGauge: 'visibility' }), await onOverview({ aeoGauge: 'SOV' }), await onOverview({ aeoGauge: 'sov' }, 'pr-influence'),
+    ]) {
+      expect('aeoGauge' in single).toBe(false)
+      expect('aeoGauge' in bulk).toBe(false)
+    }
+  })
+
+  test(`${routeName}: the Overview with Show deltas off sends deltas=off to the single export and the bulk one; another tab sends none`, async () => {
+    const overview = await onOverview({ deltas: 'off' })
+    expect(overview.single.deltas).toBe('off')
+    expect(overview.bulk.deltas).toBe('off')
+    for (const { single, bulk } of [await onOverview({}), await onOverview({ deltas: 'off' }, 'pr-influence')]) {
+      expect('deltas' in single).toBe(false)
+      expect('deltas' in bulk).toBe(false)
+    }
   })
 }

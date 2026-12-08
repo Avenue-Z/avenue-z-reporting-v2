@@ -491,3 +491,25 @@ lists only the kinds it knows), drafts and approved rows alike. The new data fie
 loose object). Rolling back past this build after anyone has generated or saved a row since breaks those rows until it is
 rolled forward, as section 18.12 does for its bullet counts. Deploy order: this PR's build may reach an environment
 before or after any migration; it needs `0026` to `0029` like the build before it.
+
+## AEO Opportunity Model saved versions (applied on dev and staging 2026-12-08, production pending)
+
+`drizzle/0035_aeo_opportunity_versions.sql` adds two feature-owned tables for the prospect header and its frozen versions. The migration adds indexes and presentation metadata checks to those tables. Existing tables and rows are untouched. Save and history require this migration. Initial sample calculations can load independently of the new tables.
+
+Apply it in journal order to the receiving database before testing save and reopen. Use the guarded staging migration path for staging. Rolling back the app leaves saved versions intact.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, given only the dev URL. Before the run, dev recorded every other migration on this branch, so only this one applied (`apply 0035_aeo_opportunity_versions (5 stmt) ... done`). After the run: both tables, the four indexes and the presentation check are present, the ledger went from 41 to 42 rows, and no existing table changed.
+
+Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db:migrate:staging`, run from `dev` at `bb71e46d`. Before the run, a read-only check showed staging's ledger at 35 rows ending at `0034_paid_ads_sentiment`, with neither table present, so `0035` was the only pending migration. After the run: the ledger is 36 rows ending at `0035`, both tables are present and empty, with their four indexes, the presentation check and the foreign key. Production has not been migrated. Apply it there before the build that includes #675 reaches production.
+
+Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 regenerates its migration as `0036`.
+
+## AEO Opportunity Model saved setup per pitch (applied on dev 2026-12-08, staging and production pending)
+
+`drizzle/0036_aeo_opportunity_pitch_setups.sql` adds one table, `aeo_opportunity_pitch_setups`, keyed by Peec project id. It holds the saved scope and the prompt matches (ids and terms only, never prompt text) with a revision for compare and swap saves. No existing table or row changes.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, on my written go. A read-only check first showed dev had recorded every other migration on this branch (42 ledger rows, the table absent), so only this one applied (`apply 0036_aeo_opportunity_pitch_setups (1 stmt) ... done`). After the run the ledger is 43 rows, the table is present, and nothing else changed.
+
+Not yet applied on staging or production. Apply it, in journal order after `0035`, to an environment before this build reaches that branch. Rolling back the app leaves the table in place and unused.
+
+Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.

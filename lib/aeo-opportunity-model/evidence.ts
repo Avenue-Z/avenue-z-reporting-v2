@@ -1,0 +1,205 @@
+import { z } from 'zod'
+import type { DemandGroup } from './model'
+import type { ReportSource } from './presentation'
+import { keywordKey } from './keyword-key'
+import type { readMappedDemand } from './vendors/demand'
+import type { readPeecPitch, readPeecVisibility } from './vendors/peec'
+
+type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
+type PeecVisibility = Awaited<ReturnType<typeof readPeecVisibility>>
+type MappedDemand = Awaited<ReturnType<typeof readMappedDemand>>
+
+const MAX_ROWS = 500
+const MAX_ENGINES = 20
+const MAX_REQUESTS = 8
+const TOPIC_LIMIT = 200
+const NAME_LIMIT = 200
+const CACHE_LIMIT = 100
+const PROMPT_TEXT_LIMIT = 2_000
+const NOT_MATCHED = 'Not matched'
+
+const cut = (text: string, limit: number) => Array.from(text).slice(0, limit).join('')
+const codePoints = (limit: number) => z.string().refine((text) => Array.from(text).length <= limit)
+const term = codePoints(200)
+const count = z.number().int().nonnegative()
+
+const rowSchema = z.object({
+  promptId: z.string().min(1).max(200),
+  topic: term.nullable(),
+  visibility: z.number().min(0).max(1).nullable(),
+  profoundTerm: term.nullable(),
+  profoundVolume: z.number().nonnegative().nullable(),
+  ahrefsKeyword: term.nullable(),
+  ahrefsVolume: z.number().nonnegative().nullable(),
+  ahrefsQueried: z.boolean(),
+})
+export type EvidenceRow = z.infer<typeof rowSchema>
+
+export const evidenceSchema = z.object({
+  version: z.literal(1),
+  pitch: z.object({ id: z.string().min(1).max(200), name: codePoints(NAME_LIMIT) }),
+  brandName: codePoints(NAME_LIMIT),
+  setupRevision: count,
+  loadedAt: z.string().max(40),
+  peec: z.object({
+    startDate: z.string().max(10),
+    endDate: z.string().max(10),
+    engines: z.array(codePoints(NAME_LIMIT)).max(MAX_ENGINES),
+  }),
+  profound: z.object({
+    month: z.string().regex(/^\d{4}-\d{2}$/),
+    region: z.literal('USA'),
+    platform: z.literal('chatgpt.com'),
+    matchType: z.literal('phrase_match'),
+  }),
+  ahrefs: z.object({
+    retrievedAt: z.string().max(40).nullable(),
+    units: count.nullable(),
+    requests: z.array(z.object({ units: count.nullable(), cache: codePoints(CACHE_LIMIT).nullable() })).max(MAX_REQUESTS),
+  }),
+  observed: z.object({
+    promptCount: count, zeroCount: count, meanVisibility: z.number().min(0).max(1), visibleChats: count, totalChats: count,
+  }),
+  rows: z.array(rowSchema).max(MAX_ROWS),
+})
+export type Evidence = z.infer<typeof evidenceSchema>
+
+/**
+ * Peec rows joined to the staff-confirmed demand rows by prompt ID. Prompt text goes into the second result only and
+ * never into the evidence. profoundMonth is the setup's month, which the load also used to read Profound.
+ */
+export function buildEvidence({ pitch, visibility, demand, setupRevision, loadedAt, profoundMonth }: {
+  pitch: PeecPitch
+  visibility: PeecVisibility
+  demand: MappedDemand
+  setupRevision: number
+  loadedAt: string
+  profoundMonth: string
+}): { evidence: Evidence; promptText: Record<string, string> } {
+  if (visibility.meanVisibility === null) throw new Error('buildEvidence needs at least one observed prompt.')
+  const mapped = new Map(demand.rows.map((row) => [row.promptId, row]))
+  const promptText: Record<string, string> = {}
+  const rows: EvidenceRow[] = visibility.rows.map((row) => {
+    promptText[row.promptId] = cut(row.text, PROMPT_TEXT_LIMIT)
+    const match = mapped.get(row.promptId)
+    return {
+      promptId: row.promptId,
+      topic: row.topic === null ? null : cut(row.topic, TOPIC_LIMIT),
+      visibility: row.visibility,
+      profoundTerm: match?.profoundTerm ?? null,
+      profoundVolume: match?.profoundVolume ?? null,
+      ahrefsKeyword: match?.ahrefsKeyword ?? null,
+      ahrefsVolume: match?.ahrefsVolume ?? null,
+      ahrefsQueried: match?.ahrefsQueried ?? false,
+    }
+  })
+  const observedRows = visibility.rows.filter((row) => row.visibility !== null)
+  const sum = (pick: (row: (typeof observedRows)[number]) => number | null) => observedRows.reduce((total, row) => total + (pick(row) ?? 0), 0)
+  const evidence = evidenceSchema.parse({
+    version: 1,
+    // Vendor strings are cut to the schema's caps here, so a long one never refuses a load that Ahrefs already charged.
+    pitch: { id: pitch.id, name: cut(pitch.name, NAME_LIMIT) },
+    brandName: cut(visibility.brand.name, NAME_LIMIT),
+    setupRevision,
+    loadedAt,
+    peec: {
+      startDate: visibility.scope.startDate,
+      endDate: visibility.scope.endDate,
+      engines: visibility.scope.channels.map((channel) => cut(channel.description, NAME_LIMIT)),
+    },
+    profound: { month: profoundMonth, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: {
+      retrievedAt: demand.ahrefs?.retrievedAt ?? null,
+      units: demand.ahrefs?.usage?.units ?? null,
+      requests: (demand.ahrefs?.usage?.requests ?? []).map(({ units, cache }) => ({ units, cache: cache === null ? null : cut(cache, CACHE_LIMIT) })),
+    },
+    observed: {
+      promptCount: visibility.observedCount,
+      zeroCount: visibility.zeroCount,
+      meanVisibility: visibility.meanVisibility,
+      visibleChats: sum((row) => row.visibleChats),
+      totalChats: sum((row) => row.totalChats),
+    },
+    rows,
+  })
+  return { evidence, promptText }
+}
+
+/** Groups by Profound term plus Ahrefs keyword (trimmed, lowercased), so the output never depends on row order. */
+export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
+  const ordered = [...rows].sort((a, b) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0))
+  type Bucket = { base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
+  const buckets = new Map<string, Bucket>()
+  let unmatched = 0
+  for (const row of ordered) {
+    if (row.profoundTerm === null && row.ahrefsKeyword === null) { unmatched += 1; continue }
+    const key = `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
+    const bucket = buckets.get(key)
+    if (bucket) { bucket.promptCount += 1; continue }
+    buckets.set(key, {
+      base: row.profoundTerm ?? row.ahrefsKeyword ?? '', term: row.profoundTerm, ahrefs: row.ahrefsKeyword,
+      profoundVolume: row.profoundVolume, ahrefsVolume: row.ahrefsVolume, promptCount: 1,
+    })
+  }
+  const list = [...buckets.values()]
+  const baseCounts = new Map<string, number>()
+  for (const { base } of list) baseCounts.set(keywordKey(base), (baseCounts.get(keywordKey(base)) ?? 0) + 1)
+  const labelled = list.map((bucket) => ({
+    bucket,
+    label: (baseCounts.get(keywordKey(bucket.base)) ?? 0) > 1 ? `${bucket.base} / ${bucket.ahrefs ?? 'no Ahrefs keyword'}` : bucket.base,
+  }))
+  const ahrefsKey = (bucket: Bucket) => keywordKey(bucket.ahrefs ?? '')
+  // A plain code-unit order, never localeCompare: the browser and Node each build this order into the fingerprint, and
+  // their ICU collations can disagree on accents and emoji (Paul, #701).
+  const byCodeUnit = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
+  labelled.sort((a, b) => byCodeUnit(keywordKey(a.label), keywordKey(b.label))
+    || byCodeUnit(ahrefsKey(a.bucket), ahrefsKey(b.bucket)) || byCodeUnit(a.label, b.label))
+  const labelCounts = new Map<string, number>()
+  for (const { label } of labelled) labelCounts.set(keywordKey(label), (labelCounts.get(keywordKey(label)) ?? 0) + 1)
+  const used = new Map<string, number>()
+  const groups: DemandGroup[] = labelled.map(({ bucket, label }) => {
+    const key = keywordKey(label)
+    const reserved = key === keywordKey(NOT_MATCHED)
+    let final = label
+    if (reserved || (labelCounts.get(key) ?? 0) > 1) {
+      const seen = (used.get(key) ?? (reserved ? 1 : 0)) + 1
+      used.set(key, seen)
+      if (seen > 1) final = `${label} (${seen})`
+    }
+    return {
+      label: final,
+      promptCount: bucket.promptCount,
+      profound: { keyword: bucket.term ?? '', volume: bucket.term === null ? null : bucket.profoundVolume },
+      ahrefs: { keyword: bucket.ahrefs ?? '', volume: bucket.ahrefs === null ? null : bucket.ahrefsVolume },
+    }
+  })
+  if (unmatched) {
+    groups.push({ label: NOT_MATCHED, promptCount: unmatched, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
+  }
+  return groups
+}
+
+const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
+  .toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
+  .toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
+
+export function liveReportSource(evidence: Evidence): ReportSource {
+  const { peec, profound, ahrefs } = evidence
+  const start = longDate(peec.startDate)
+  const end = longDate(peec.endDate)
+  return {
+    label: evidence.pitch.name,
+    market: 'United States',
+    subject: 'this pitch',
+    sourcePeriods: [
+      { label: 'Peec Instant Pitch', date: peec.startDate === peec.endDate ? start : `${start} to ${end}`, scope: peec.engines.join(', ') },
+      { label: 'Profound Prompt Volumes', date: monthName(profound.month), scope: 'ChatGPT · Phrase match' },
+      { label: 'Ahrefs Keywords Explorer', date: ahrefs.retrievedAt === null ? 'Not needed' : `Checked ${longDate(ahrefs.retrievedAt)}`, scope: 'U.S. average monthly search volume' },
+    ],
+    observed: evidence.observed,
+    groups: groupEvidence(evidence.rows),
+  }
+}
+
+export const evidenceSourceKey = (evidence: Evidence | null) => evidence?.pitch.id ?? 'sample'

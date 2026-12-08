@@ -81,6 +81,9 @@ export async function saveReportSectionConfig(slug: string, section: string, raw
   if (raw && typeof raw === 'object' && 'clientVisible' in raw) {
     return { ok: false, error: 'clientVisible is set with setClientVisible' }
   }
+  if (raw && typeof raw === 'object' && 'kpis' in raw) {
+    return { ok: false, error: 'kpis is set with setAeoKpis' }
+  }
   const template = await getSectionTemplate(section)
   const templateIds = (template?.order ?? []).map((p) => p.id)
   let parsedSection: ReportSectionConfig[string]

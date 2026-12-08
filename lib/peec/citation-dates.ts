@@ -170,7 +170,7 @@ async function getPlacementCitationDatesImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
   } else {
     pid = process.env.PEEC_AI_PROJECT_ID
   }

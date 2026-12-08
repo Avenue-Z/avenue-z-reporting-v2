@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { exportPagePath, parseExportRequest, type ExportRequest } from './request'
+import { exportPagePath, exportableAeoGauge, exportableAeoMatrix, exportableAeoTrend, parseExportRequest, type ExportRequest } from './request'
 
 const ok: ExportRequest = { clientSlug: 'renaissance', section: 'organic-social', subsection: null, dateRange: 'custom:2026-09-01,2026-09-30', compareRange: null, models: null, tz: 'America/New_York' }
 
@@ -92,4 +92,137 @@ test.each([['YTD'], ['year'], [3], [['ytd']], ['']])('an aeo of %j is refused', 
 })
 test.each([[0], [6], [2.5], ['3'], [Number.NaN]])('an aeoMin of %j is refused', (aeoMin) => {
   expect(parseExportRequest({ ...ok, aeoMin })).toBeNull()
+})
+
+// The Technical Audit tab's snapshot (spec 2026-11-23 §4): a YYYY-MM-DD date the page selects. Anything else is dropped, so
+// the export falls back to the latest snapshot the requester may see rather than failing.
+test('parseExportRequest keeps a valid snapshot and drops an invalid one', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', subsection: 'technical-audit', snapshot: '2026-11-01' })
+  expect(r?.snapshot).toBe('2026-11-01')
+  expect(exportPagePath(r!)).toBe('/export/renaissance/peec-ai?dateRange=custom%3A2026-09-01%2C2026-09-30&subsection=technical-audit&snapshot=2026-11-01&tz=America%2FNew_York')
+  for (const snapshot of ['2026-11-1', '2026-11-01&x=1', 'id-123', 20261101, null]) {
+    const dropped = parseExportRequest({ ...ok, snapshot })
+    expect(dropped).toEqual(ok)
+    expect('snapshot' in dropped!).toBe(false)
+  }
+})
+
+// The Social Listening toggle (plan 2026-11-24, Unit C): the charts set to columns travel to the export page.
+test('the Social Listening tab\'s slCols pass through, and the export path carries them', () => {
+  const r = parseExportRequest({ ...ok, subsection: 'organic-social-listening', slCols: 'b-ytd,i-sentday' })
+  expect(r).toEqual({ ...ok, subsection: 'organic-social-listening', slCols: 'b-ytd,i-sentday' })
+  expect(exportPagePath(r!)).toBe('/export/renaissance/organic-social?dateRange=custom%3A2026-09-01%2C2026-09-30&subsection=organic-social-listening&slcols=b-ytd%2Ci-sentday&tz=America%2FNew_York')
+})
+test('without slCols a request has no slCols key and its path is unchanged', () => {
+  const r = parseExportRequest(ok)!
+  expect('slCols' in r).toBe(false)
+  expect(parseExportRequest({ ...ok, slCols: null })).toEqual(ok)
+})
+test.each([['x'], ['b-ytd,b-ytd'], ['b-reddit,b-ytd'], [''], [3], [['b-ytd']]])('an slCols of %j is refused', (slCols) => {
+  expect(parseExportRequest({ ...ok, slCols })).toBeNull()
+})
+
+// Unit F (plan 2026-11-24, D7): the authors table's order.
+test("the Social Listening tab's slSort passes through, and the export path carries it", () => {
+  const r = parseExportRequest({ ...ok, subsection: 'organic-social-listening', slSort: 'reach' })
+  expect(r).toEqual({ ...ok, subsection: 'organic-social-listening', slSort: 'reach' })
+  expect(exportPagePath(r!)).toBe('/export/renaissance/organic-social?dateRange=custom%3A2026-09-01%2C2026-09-30&subsection=organic-social-listening&slsort=reach&tz=America%2FNew_York')
+  expect('slSort' in parseExportRequest(ok)!).toBe(false)
+})
+test.each([['posts'], ['REACH'], [''], [3], [['reach']]])('an slSort of %j is refused', (slSort) => {
+  expect(parseExportRequest({ ...ok, slSort })).toBeNull()
+})
+
+test('deltas=off is accepted and carried to the export path', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', deltas: 'off' })
+  expect(r?.deltas).toBe('off')
+  expect(exportPagePath(r as ExportRequest)).toContain('deltas=off')
+})
+
+test.each(['on', true, 1])('any other deltas (%s) is refused', (deltas) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', deltas })).toBeNull()
+})
+
+test('no deltas leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('deltas' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('deltas')
+})
+
+test('compareRange none is accepted', () => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', compareRange: 'none' })?.compareRange).toBe('none')
+})
+
+test.each(['off', 'guardian,amwins'])('aeoTrend %s is accepted and carried to the export path', (aeoTrend) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoTrend })
+  expect(r?.aeoTrend).toBe(aeoTrend)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoTrend')).toBe(aeoTrend)
+})
+
+test.each(['Guardian', 'a,b,c,d,e,f,g,h', 'a;b', '', 'a,,b', 'x'.repeat(49), 7])('aeoTrend %j is refused', (aeoTrend) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoTrend })).toBeNull()
+})
+
+test('no aeoTrend leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoTrend' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoTrend')
+})
+
+test('exportableAeoTrend keeps only a param the export would accept', () => {
+  expect(exportableAeoTrend('guardian,amwins')).toBe('guardian,amwins')
+  expect(exportableAeoTrend('off')).toBe('off')
+  expect(exportableAeoTrend('GUARDIAN')).toBeNull()
+  expect(exportableAeoTrend(undefined)).toBeNull()
+})
+
+// AEO Overview v2 (slice 3): the topic matrix's mode reaches the PDF through the export page's URL. Only a non-default mode is sent.
+test.each(['all', 'platforms'])('aeoMatrix %s is accepted and carried to the export path', (aeoMatrix) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoMatrix })
+  expect(r?.aeoMatrix).toBe(aeoMatrix)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoMatrix')).toBe(aeoMatrix)
+})
+
+test.each(['competitors', 'x', 'PLATFORMS', '', 1])('aeoMatrix %j is refused', (aeoMatrix) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoMatrix })).toBeNull()
+})
+
+test('no aeoMatrix leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoMatrix' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoMatrix')
+})
+
+test('exportableAeoMatrix keeps only a non-default mode the export would accept', () => {
+  expect(exportableAeoMatrix('all')).toBe('all')
+  expect(exportableAeoMatrix('platforms')).toBe('platforms')
+  expect(exportableAeoMatrix('competitors')).toBeNull()
+  expect(exportableAeoMatrix('x')).toBeNull()
+  expect(exportableAeoMatrix('PLATFORMS')).toBeNull()
+  expect(exportableAeoMatrix(undefined)).toBeNull()
+})
+
+// AEO Overview v2 (slice 5): the gauge grid's metric reaches the PDF through the export page's URL. Only a non-default metric is sent.
+test.each(['sov', 'source'])('aeoGauge %s is accepted and carried to the export path', (aeoGauge) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoGauge })
+  expect(r?.aeoGauge).toBe(aeoGauge)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoGauge')).toBe(aeoGauge)
+})
+
+test.each(['visibility', 'x', 'SOV', '', 1])('aeoGauge %j is refused', (aeoGauge) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoGauge })).toBeNull()
+})
+
+test('no aeoGauge leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoGauge' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoGauge')
+})
+
+test('exportableAeoGauge keeps only a non-default metric the export would accept', () => {
+  expect(exportableAeoGauge('sov')).toBe('sov')
+  expect(exportableAeoGauge('source')).toBe('source')
+  expect(exportableAeoGauge('visibility')).toBeNull()
+  expect(exportableAeoGauge('x')).toBeNull()
+  expect(exportableAeoGauge(undefined)).toBeNull()
 })

@@ -19,9 +19,14 @@ function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   )
 }
 
-export function BrandRankingsTable({ rankings }: { rankings: BrandRanking[] }) {
+/** A brand with no row in the comparison window: its change is unknown, never 0 (PR #624 review, round 3). */
+function NoPrior() {
+  return <span className="ml-1 text-xs font-semibold text-text-muted" title="No comparison data">–</span>
+}
+
+// showDeltas: the AEO Overview v2 Show deltas switch (PR 532 review, finding 3); on by default, as before.
+export function BrandRankingsTable({ rankings, showDeltas = true }: { rankings: BrandRanking[]; showDeltas?: boolean }) {
   const brands = rankings
-  const showDeltas = true
 
   const columns: SortableColumn<BrandRanking>[] = [
     {
@@ -52,7 +57,7 @@ export function BrandRankingsTable({ rankings }: { rankings: BrandRanking[] }) {
       render: (r) => (
         <span className="tabular-nums text-white">
           {fmtPct(r.visibility)}
-          {showDeltas && <Delta value={r.visibilityDelta} />}
+          {showDeltas && (r.hasPrior === false ? <NoPrior /> : <Delta value={r.visibilityDelta} />)}
         </span>
       ),
     },
@@ -65,7 +70,7 @@ export function BrandRankingsTable({ rankings }: { rankings: BrandRanking[] }) {
       render: (r) => (
         <span className="tabular-nums text-white">
           {fmtPct(r.sov)}
-          {showDeltas && <Delta value={r.sovDelta} />}
+          {showDeltas && (r.hasPrior === false ? <NoPrior /> : <Delta value={r.sovDelta} />)}
         </span>
       ),
     },
@@ -78,7 +83,7 @@ export function BrandRankingsTable({ rankings }: { rankings: BrandRanking[] }) {
       render: (r) => (
         <span className="tabular-nums text-white">
           #{r.position.toFixed(1)}
-          {showDeltas && <Delta value={r.positionDelta} invert />}
+          {showDeltas && (r.hasPrior === false ? <NoPrior /> : <Delta value={r.positionDelta} invert />)}
         </span>
       ),
     },

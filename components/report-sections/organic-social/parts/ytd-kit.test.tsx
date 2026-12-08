@@ -22,7 +22,12 @@ vi.mock('@/lib/organic-social/outline-headlines', async () => ({
   ...(await vi.importActual<typeof import('@/lib/organic-social/outline-headlines')>('@/lib/organic-social/outline-headlines')),
   getOutlineKpis,
 }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug }))
+const { getCommentaryForViewPrefix } = vi.hoisted(() => ({ getCommentaryForViewPrefix: vi.fn(async (): Promise<unknown[]> => []) }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug, getCommentaryForViewPrefix }))
+// The analysis box (#539): a stand-in that shows which key it is and which entries it was handed.
+vi.mock('../social-listening/analysis', () => ({
+  SlAnalysis: (p: { viewKey: string; entries: { id: string }[] }) => <div data-box={p.viewKey} data-entries={p.entries.map((e) => e.id).join(',')} />,
+}))
 vi.mock('@/lib/organic-social/ytd-sheet', async () => ({
   ...(await vi.importActual<typeof import('@/lib/organic-social/ytd-sheet')>('@/lib/organic-social/ytd-sheet')),
   readYtdTab,
@@ -36,11 +41,13 @@ vi.mock('@/app/actions/chart-notes', () => ({}))
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { ORGANIC_SOCIAL_PARTS } from './registry'
 import { ytdReviewV2 } from './ytd-review-sheet'
-import { ytdReviewV5 } from './ytd-kit'
+import { ytdReviewV5, ytdReviewV6 } from './ytd-kit'
 import { CountColumns } from '../design/charts'
 import { expectSameValues, visibleValues } from './version-parity'
 import { FIXTURE_ORGANIC_SOCIAL_CTX } from './__fixtures__/organic-social-ctx'
 import kit from '../design/kit.module.css'
+import f from '../design/frames.module.css'
+import cb from '../design/chart-box.module.css'
 
 // Made-up sheet id and numbers only, as ytd-review-sheet.test.tsx.
 const ID = 'TESTSHEETID_abcdefghij0123'
@@ -137,6 +144,17 @@ const COLUMN_CASES = [
   }],
 ] as const
 
+/** The one deliberate difference (the last look fixes, L3, #527): on the kit, Add annotation shows the artifact's "+ " before
+ *  its name, in a span hidden from screen readers. A copy of the kit render with exactly those spans removed (only inside an
+ *  Add annotation button) must still read like @2, value for value. */
+function withoutAddPlus(el: HTMLElement): HTMLElement {
+  const copy = el.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('button > span[aria-hidden="true"]').forEach((sp) => {
+    if (sp.textContent === '+ ' && sp.parentElement?.textContent === '+ Add annotation') sp.remove()
+  })
+  return copy
+}
+
 describe.each(VIEWS)('ytd-review@5 reads exactly as @2, for %s', (_who, view, exporting) => {
   test.each(CASES)('%s', async (_name, ctx, arrange, kind) => {
     arrange()
@@ -148,7 +166,7 @@ describe.each(VIEWS)('ytd-review@5 reads exactly as @2, for %s', (_who, view, ex
     // The same chart, handed the same data, series, notes and dots, plus the kit's two options.
     expect(kitCharts.map((c) => { const { shaded, frameless, ...rest } = c.props; return [c.name, rest, shaded, frameless] }))
       .toEqual(oldCharts.map((c) => [c.name, c.props, true, true]))
-    expectSameValues(draw(old, exporting), draw(kitted, exporting))
+    expectSameValues(draw(old, exporting), withoutAddPlus(draw(kitted, exporting)))
   })
   test.each(COLUMN_CASES)('%s', async (_name, ctx, arrange) => {
     arrange()
@@ -161,7 +179,7 @@ describe.each(VIEWS)('ytd-review@5 reads exactly as @2, for %s', (_who, view, ex
     // Each column card is handed the bar chart's own months and values.
     expect(kitCharts.map((c) => c.props.points)).toEqual(oldCharts.map((c) => dataOf(c).map((d) => ({ label: d.month, value: d[keyOf(c)] }))))
     // Every value and month is a label a viewer reads on the kit's columns.
-    const k = draw(kitted, exporting)
+    const k = withoutAddPlus(draw(kitted, exporting))
     for (const c of oldCharts) for (const d of dataOf(c)) {
       expect(visibleValues(k)).toContain(Number(d[keyOf(c)]).toLocaleString('en-US'))
       expect(visibleValues(k)).toContain(String(d.month))
@@ -172,10 +190,36 @@ describe.each(VIEWS)('ytd-review@5 reads exactly as @2, for %s', (_who, view, ex
 })
 
 describe('ytd-review@5', () => {
+  // Round 3 (plan docs/superpowers/plans/2026-11-24-os-design-round3.md, Task 4): the notes panel's controls take the kit's
+  // look under @5 only; @2 hands it none, so every client not on the kit keeps today's panel. @1 (the no-sheet fallback)
+  // draws no notes panel, so the sheet case is the one with panels.
+  test('hands every notes panel the kit look, and @2 none', async () => {
+    const [, ctx, arrange] = CASES[0]
+    const panels = (node: unknown, found: Record<string, unknown>[] = []): Record<string, unknown>[] => {
+      const el = node as ReactElement<Record<string, unknown>> | null
+      if (!el || typeof el !== 'object') return found
+      if (Array.isArray(el)) { for (const k of el) panels(k, found); return found }
+      if ((el.type as { name?: string } | undefined)?.name === 'YtdNotesPanel') found.push(el.props)
+      const kids = (el.props as { children?: unknown } | undefined)?.children
+      for (const k of Array.isArray(kids) ? kids : [kids]) panels(k, found)
+      return found
+    }
+    const staff = { ...ctx, role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com' }
+    arrange()
+    const old = panels(await resolveSection(ytdReviewV2.render(staff, r)))
+    arrange()
+    const kitted = panels(await resolveSection(ytdReviewV5.render(staff, r)))
+    expect(old.length).toBeGreaterThan(0)
+    expect(kitted.length).toBe(old.length)
+    for (const p of old) expect(p).not.toHaveProperty('look')
+    expect(kitted).toEqual(old.map((p) => ({ ...p, look: 'kit' })))
+  })
   test('draws the kit: the block inside the kit colours, each card a kit card, never the old chart card', async () => {
     CASES[0][2]()
     const c = draw(await resolveSection(ytdReviewV5.render(SEPT, r)), false)
     expect(c.firstElementChild?.classList.contains(kit.root)).toBe(true)
+    // Round 3, Task 6: line height normal, as the artifact (the class only Organic Social's kit wrappers carry).
+    expect(c.firstElementChild?.classList.contains(kit.tight)).toBe(true)
     expect(c.querySelectorAll(`.${kit.card}`)).toHaveLength(2)
     expect(c.querySelector('div.rounded-lg.px-6.py-5')).toBeNull()
   })
@@ -244,5 +288,101 @@ describe('CountColumns, the kit\'s count columns', () => {
     const empty = render(<CountColumns points={[{ label: 'Aug', value: null }]} aria="x" />).container
     expect(empty.querySelectorAll('rect')).toHaveLength(0)
     expect(visibleValues(empty)).toEqual(['aria-label=x', 'Aug'])
+  })
+})
+
+// #539 (spec 2026-11-30 section 4.4): on a kit month each YTD card gets its analysis box under it, card and box one PDF
+// block, and the row lines the two cards up.
+describe('the analysis box under each kit YTD graph', () => {
+  const STAFF = { role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com', chartBoxes: { role: 'INTERNAL_ADMIN', email: 'writer@avenuez.com', preview: false } }
+  const CLIENT = { role: 'CLIENT_VIEWER', chartBoxes: { role: 'CLIENT_VIEWER', email: null, preview: false } }
+  const KEY_F = 'organic-social:chart:instagram:ytd-followers'
+  const KEY_V = 'organic-social:chart:instagram:ytd-views'
+  const approved = (key: string) => ({
+    id: `a-${key.slice(-5)}`, viewKey: key, bodyHtml: '<p>a</p>', periodStart: '2026-09-01', periodEnd: '2026-09-30', status: 'approved',
+    updatedBy: 'x@avenuez.com', updatedAt: '2026-10-02T00:00:00.000Z', approvedBy: 'x@avenuez.com', approvedAt: '2026-10-03T00:00:00.000Z', deletedAt: null, deletedBy: null,
+  })
+  const kitDraw = async (ctx: object, exporting = false) => draw(await resolveSection(ytdReviewV5.render(ctx as never, r)), exporting)
+  const html = (c: Element) => c.innerHTML.replace(/recharts\d+-clip/g, 'recharts-clip').replace(/_r_[0-9a-z]+_/g, '_r_')
+  beforeEach(() => { getCommentaryForViewPrefix.mockReset(); getCommentaryForViewPrefix.mockResolvedValue([]) })
+
+  test('staff, from the sheet: each card then its box, one PDF block, the gap line and notes after it; the row lined up', async () => {
+    CASES[0][2]()
+    const c = await kitDraw({ ...SEPT, ...STAFF })
+    const items = [...c.querySelectorAll(`.${f.item}`)]
+    expect(items.map((i) => i.querySelector('[data-box]')!.getAttribute('data-box'))).toEqual([KEY_F, KEY_V])
+    for (const i of items) {
+      expect(i.getAttribute('data-export-block')).toBe('')
+      expect(i.parentElement!.classList.contains(cb.ytdBlock)).toBe(true)
+      expect(i.parentElement!.parentElement!.classList.contains(cb.ytdCol)).toBe(true)
+    }
+    expect(c.querySelector(`.${cb.ytdRow}`)!.querySelectorAll(`.${cb.ytdCol}`)).toHaveLength(2)
+    // The notes panel (the August note) stays after the card and its box.
+    const note = [...c.querySelectorAll('*')].find((e) => e.textContent === 'August note')!
+    expect(items[0].compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledWith('c1', 'organic-social:chart:instagram:')
+  })
+
+  test('no sheet for the year (the @1 fallback): the same two boxes; its blocks sit straight in the row', async () => {
+    CASES[1][2]()
+    const c = await kitDraw({ ...SEPT, ...STAFF })
+    expect([...c.querySelectorAll('[data-box]')].map((b) => b.getAttribute('data-box'))).toEqual([KEY_F, KEY_V])
+    const row = c.querySelector(`.${cb.ytdRow}`)!
+    expect([...row.children].every((b) => b.classList.contains(cb.ytdBlock))).toBe(true)
+    expect(c.querySelector(`.${cb.ytdCol}`)).toBeNull()
+  })
+
+  test('the @1 fallback reads its boxes once: the outer read is handed down, not repeated', async () => {
+    CASES[1][2]()
+    await kitDraw({ ...SEPT, ...STAFF })
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledTimes(1)
+  })
+
+  test('a line beside bars: both cards keep their boxes and the alignment classes', async () => {
+    getClientBySlug.mockResolvedValue(client(ENTRY))
+    readYtdTab.mockResolvedValue(sheet((i) => (i < 9 ? String(1000 + 37 * i) : ''), (i) => (i === 8 ? '450' : '')))
+    getOutlineKpis.mockResolvedValue(kpis(1400, 410))
+    const c = await kitDraw({ ...SEPT, ...STAFF })
+    expect(c.querySelectorAll(`.${cb.ytdBlock}`)).toHaveLength(2)
+    expect(c.querySelectorAll('[data-box]')).toHaveLength(2)
+  })
+
+  test('a client with one approved box: that card gets it, the other card has none and still fills its row', async () => {
+    CASES[0][2]()
+    getCommentaryForViewPrefix.mockResolvedValue([approved(KEY_F)])
+    const c = await kitDraw({ ...SEPT, ...CLIENT })
+    expect([...c.querySelectorAll('[data-box]')].map((b) => b.getAttribute('data-box'))).toEqual([KEY_F])
+    expect(c.querySelectorAll(`.${cb.ytdBlock}`)).toHaveLength(1)
+    const alone = c.querySelector(`.${cb.ytdBlockAlone}`)!
+    expect(alone.querySelector(`.${f.box}`)).toBeNull()
+    expect(alone.querySelector('[data-box]')).toBeNull()
+    // It prints: the cell is not hidden in the PDF.
+    expect(c.querySelector(`.${f.item} [data-export-hide]`)).toBeNull()
+  })
+
+  test('a client with nothing approved gets exactly the kit markup of a month without boxes', async () => {
+    CASES[0][2]()
+    const without = html(await kitDraw({ ...SEPT, role: 'CLIENT_VIEWER' }))
+    CASES[0][2]()
+    expect(html(await kitDraw({ ...SEPT, ...CLIENT }))).toBe(without)
+  })
+
+  test('staff with nothing a client sees: the box cell is hidden in the PDF', async () => {
+    CASES[0][2]()
+    const c = await kitDraw({ ...SEPT, ...STAFF })
+    expect(c.querySelectorAll(`.${f.item} [data-export-hide]`)).toHaveLength(2)
+  })
+
+  test('X under @5 (the sheet YTD, every client but Renaissance): no YTD graphs, so nothing drawn and no box shown', async () => {
+    CASES[0][2]()
+    expect(await resolveSection(ytdReviewV5.render({ ...SEPT, channel: 'TWITTER', ...STAFF } as never, r))).toBeNull()
+  })
+
+  test('X under @6 (Renaissance\'s locked-months YTD, which draws on X): each card then its X box', async () => {
+    CASES[0][2]()
+    const c = draw(await resolveSection(ytdReviewV6.render({ ...SEPT, channel: 'TWITTER', ...STAFF } as never, r)), false)
+    expect([...c.querySelectorAll(`.${f.item} [data-box]`)].map((b) => b.getAttribute('data-box')))
+      .toEqual(['organic-social:chart:twitter:ytd-followers', 'organic-social:chart:twitter:ytd-views'])
+    expect(getCommentaryForViewPrefix).toHaveBeenCalledWith('c1', 'organic-social:chart:twitter:')
   })
 })

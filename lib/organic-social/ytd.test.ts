@@ -259,3 +259,9 @@ test('ytdLockedMonths leaves off a month that has not ended in New York, even wh
   // Once New York reaches Oct 1, September is finished and shown.
   expect(ytdLockedMonths('custom:2026-09-01,2026-09-30', 'custom:2026-08-01,2026-08-31', cfg, '2026-10-01')!.at(-1)!.key).toBe('2026-09')
 })
+
+test('ytdConfig ignores clientFromMonth', () => {
+  expect(ytdConfig({ firstMonth: '2026-08', clientMonths: 2, clientFromMonth: '2026-09' })).toEqual(ytdConfig({ firstMonth: '2026-08' }))
+  expect(ytdConfig({ firstMonth: '2026-08', clientFromMonth: 'x' })).toEqual(ytdConfig({ firstMonth: '2026-08' }))
+})
+

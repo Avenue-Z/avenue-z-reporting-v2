@@ -237,6 +237,24 @@ describe('parseTalkwalkerExport: V2 to V9', () => {
     expect(r.ok).toBe(true)
   })
 
+  // Unit F (plan 2026-11-24, F11): the team picks from up to 25 authors, so the parser keeps 25, in the export's order.
+  it('keeps the first 25 Top influencers rows, in export order', () => {
+    const r = parseTalkwalkerExport(
+      build('brand', editSheets((s) => {
+        const i = sheetIndex(s, 'Top influencers')
+        const header = s[i].rows[3]
+        const idCol = header.indexOf('Authors')
+        const row = s[i].rows[4]
+        const many = Array.from({ length: 30 }, (_, n) => row.map((c, k) => (k === idCol ? `made-up:${n}` : c)))
+        s[i] = { ...s[i], rows: [...s[i].rows.slice(0, 4), ...many] }
+        return s
+      })),
+      expectFor('brand'),
+    )
+    if (!r.ok) throw new Error(JSON.stringify(r.failed))
+    expect(r.data.influencers!.map((x) => x.authorId)).toEqual(Array.from({ length: 25 }, (_, n) => `made-up:${n}`))
+  })
+
   it('finds Top influencers columns by header name, not position: two columns swapped still read right', () => {
     const swap = <T,>(row: T[], a: number, b: number) => { const c = [...row]; [c[a], c[b]] = [c[b], c[a]]; return c }
     const plain = parseTalkwalkerExport(build('brand'), expectFor('brand'))
@@ -444,5 +462,52 @@ describe('parseTalkwalkerExport: caller errors', () => {
     const file = build('brand')
     expect(() => parseTalkwalkerExport(file, { topic: 'brand', topicName: BRAND, month: '2026-13' })).toThrow()
     expect(() => parseTalkwalkerExport(file, { topic: 'brand', topicName: '  ', month: OCT })).toThrow()
+  })
+})
+
+// 2026-12-02: a November brand export on staging had the Without Brand Owned Channels widget come out equal to Share of
+// Sentiment, with the same filter line (its owned-channel exclusion was missing), so the page showed the totals as
+// "without brand-owned". The parser refuses that pair; either difference on its own is a real export.
+describe('parseTalkwalkerExport: the owned-channels widget must be filtered', () => {
+  const OWNED = 'Share of Sentiment - Without Brand Owned Channels'
+  const MISSING = `The ${OWNED} widget matches Share of Sentiment exactly, so its owned-channel filter is missing. Check that widget's filters in Talkwalker and export again.`
+  const sameAsTotal = () => defaultInput({ topic: 'brand', topicName: BRAND, month: OCT }).sentiment
+  /** Adds a source panel to the owned widget's filter line, before the date range, as Talkwalker writes it. */
+  const withPanel = editSheets((sheets) => sheets.map((s) => {
+    if (s.rows[0]?.[0] !== `Title: ${OWNED}`) return s
+    const line = String(s.rows[1][0]).replace(/, (\d{2}\/\d{2}\/\d{2} - )/, ', Test Owned Panel, $1')
+    return { ...s, rows: [s.rows[0], [line], ...s.rows.slice(2)] }
+  }))
+
+  it('refuses the widget when it has the same filter line and the same counts as Share of Sentiment', () => {
+    const r = parseTalkwalkerExport(build('brand', { owned: sameAsTotal() }), expectFor('brand'))
+    expect(rules(r)).toEqual(['V3'])
+    expect(messages(r, 'V3')).toEqual([MISSING])
+  })
+
+  it('keeps it when the counts match but the filter line differs (a month with no owned posts)', () => {
+    const r = parseTalkwalkerExport(build('brand', { owned: sameAsTotal(), ...withPanel }), expectFor('brand'))
+    if (!r.ok) throw new Error(JSON.stringify(r.failed))
+    const s = sameAsTotal()
+    expect(r.data.ownedExcluded).toEqual({ pos: s[0][1], neu: s[1][1], neg: s[2][1] })
+  })
+
+  it('keeps it when the filter line is the same but the counts differ (owned posts excluded another way)', () => {
+    const r = parseTalkwalkerExport(build('brand'), expectFor('brand'))
+    if (!r.ok) throw new Error(JSON.stringify(r.failed))
+    expect(r.data.ownedExcluded).toEqual({ pos: 7, neu: 5, neg: 3 })
+  })
+
+  it('compares counts by label, so a reordered owned widget with the same counts is still refused', () => {
+    const r = parseTalkwalkerExport(build('brand', { owned: [...sameAsTotal()].reverse() }), expectFor('brand'))
+    expect(messages(r, 'V3')).toEqual([MISSING])
+  })
+
+  it('adds nothing when the owned widget is missing or its labels are already refused', () => {
+    const none = parseTalkwalkerExport(build('brand', { owned: null }), expectFor('brand'))
+    expect(none.ok).toBe(true)
+    const s = sameAsTotal()
+    const badLabels = parseTalkwalkerExport(build('brand', { owned: [['Positive', s[0][1]], ['Neutral', s[1][1]], ['Mixed', s[2][1]]] }), expectFor('brand'))
+    expect(rules(badLabels)).toEqual(['V9'])
   })
 })

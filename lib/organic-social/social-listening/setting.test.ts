@@ -19,21 +19,21 @@ describe('parseSocialListeningSetting', () => {
   })
 
   it('a valid setting gives ok with the defaults filled', () => {
-    expect(parseSocialListeningSetting(valid)).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null } })
-    expect(parseSocialListeningSetting(withIndustry)).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: null } })
-    expect(parseSocialListeningSetting({ ...withIndustry, industrySample: 10 })).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: 10 } })
+    expect(parseSocialListeningSetting(valid)).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null, paid: null } })
+    expect(parseSocialListeningSetting(withIndustry)).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: null, paid: null } })
+    expect(parseSocialListeningSetting({ ...withIndustry, industrySample: 10 })).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: 10, paid: null } })
     expect(parseSocialListeningSetting({ ...withIndustry, industrySample: 1 }).kind).toBe('ok')
     expect(parseSocialListeningSetting({ ...withIndustry, industrySample: 100 }).kind).toBe('ok')
   })
 
   it('topics are kept without surrounding spaces, so they match the export title', () => {
     expect(parseSocialListeningSetting({ enabled: true, brandTopic: '  Topic A ', industryTopic: ' Topic B' }))
-      .toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: null } })
+      .toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: 'Topic B', industrySample: null, paid: null } })
   })
 
   it('a bad key or value gives malformed with a reason naming the key and never the value', () => {
     const cases: [unknown, string][] = [
-      // Unknown keys, including paidSheet: reserved for Phase 2 (paid sentiment) and refused until that build adds it.
+      // An unknown key, and a paidSheet that is not an object (spec 2026-12-02-paid-ads-sentiment-design.md, 3.1).
       [{ ...valid, paidSheet: 'SECRET-SHEET' }, 'paidSheet'],
       [{ ...valid, brandtopic: 'SECRET-TYPO' }, 'brandtopic'],
       // Topics: missing, not a string, empty or only spaces.
@@ -67,6 +67,58 @@ describe('parseSocialListeningSetting', () => {
       const reason = (r as { reason: string }).reason
       expect(reason, JSON.stringify(raw)).toContain(key)
       for (const v of ['SECRET', 'Topic A', 'Topic B', '10.5', '101']) expect(reason, JSON.stringify(raw)).not.toContain(v)
+    }
+  })
+})
+
+// Made-up values: the repo is public. A sheet id is any 20 to 100 letters, digits, - or _.
+const SHEET = 'SECRETsheetIdSECRETsheetId0123'
+const paidOk = { sheetId: SHEET, brandName: 'Acme Care', definitions: 'senior-care' }
+
+describe('paidSheet (Paid Ads Sentiment, spec 3.1)', () => {
+  it('absent gives paid null', () => {
+    const r = parseSocialListeningSetting(valid)
+    expect(r.kind === 'ok' && r.setting.paid).toBeNull()
+  })
+
+  it('a valid paidSheet gives paid with the New York zone by default, trimmed', () => {
+    const r = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, brandName: '  Acme Care ' } })
+    expect(r).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null,
+      paid: { sheetId: SHEET, brandName: 'Acme Care', definitions: 'senior-care', timeZone: 'America/New_York', layout: 'engagement' } } })
+    const z = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, timeZone: 'America/Chicago' } })
+    expect(z.kind === 'ok' && z.setting.paid?.timeZone).toBe('America/Chicago')
+  })
+
+  it('layout is engagement by default, or monthly-list (spec D23)', () => {
+    const d = parseSocialListeningSetting({ ...valid, paidSheet: paidOk })
+    expect(d.kind === 'ok' && d.setting.paid?.layout).toBe('engagement')
+    const l = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, layout: 'monthly-list' } })
+    expect(l.kind === 'ok' && l.setting.paid?.layout).toBe('monthly-list')
+    const e = parseSocialListeningSetting({ ...valid, paidSheet: { ...paidOk, layout: 'engagement' } })
+    expect(e.kind === 'ok' && e.setting.paid?.layout).toBe('engagement')
+  })
+
+  it('a bad paidSheet makes the whole setting malformed, naming the key and never the value', () => {
+    const cases: [unknown, string][] = [
+      [{ ...paidOk, sheetId: 'SECRET' }, 'paidSheet.sheetId'],
+      [{ ...paidOk, sheetId: 'SECRET has spaces in it ok' }, 'paidSheet.sheetId'],
+      [{ ...paidOk, brandName: '   ' }, 'paidSheet.brandName'],
+      [{ ...paidOk, brandName: 7 }, 'paidSheet.brandName'],
+      [{ ...paidOk, definitions: 'SECRET-retail' }, 'paidSheet.definitions'],
+      [{ sheetId: SHEET, brandName: 'Acme Care' }, 'paidSheet.definitions'],
+      [{ ...paidOk, timeZone: 'SECRET/NotAZone' }, 'paidSheet.timeZone'],
+      [{ ...paidOk, layout: 'SECRET-layout' }, 'paidSheet.layout'],
+      [{ ...paidOk, layout: 3 }, 'paidSheet.layout'],
+      [{ ...paidOk, sheet: 'SECRET' }, 'paidSheet'],
+      [['SECRET'], 'paidSheet'],
+      [null, 'paidSheet'],
+    ]
+    for (const [paidSheet, key] of cases) {
+      const r = parseSocialListeningSetting({ ...valid, paidSheet })
+      expect(r.kind, JSON.stringify(paidSheet)).toBe('malformed')
+      const reason = (r as { reason: string }).reason
+      expect(reason, JSON.stringify(paidSheet)).toContain(key)
+      for (const v of ['SECRET', 'Acme', 'Chicago']) expect(reason, JSON.stringify(paidSheet)).not.toContain(v)
     }
   })
 })
@@ -186,5 +238,21 @@ describe('the Organic Social tab list', () => {
 
   it('a hand-typed Social Listening subsection on a client without the tab resolves to the first tab, as any unknown tab does', () => {
     expect(resolveOrganicSubsection(RENAISSANCE_SHAPED, 'organic-social-listening').id).toBeNull()
+  })
+})
+
+describe('firstMonth (the tab starts after the client\'s first reporting month)', () => {
+  it('absent leaves the setting exactly as before', () => {
+    const p = parseSocialListeningSetting(valid)
+    expect(p.kind === 'ok' && 'firstMonth' in p.setting).toBe(false)
+  })
+  it('a YYYY-MM month is kept', () => {
+    expect(parseSocialListeningSetting({ ...valid, firstMonth: '2026-11' })).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null, paid: null, firstMonth: '2026-11' } })
+  })
+  it('anything else is malformed, naming the key and never the value', () => {
+    for (const v of ['2026-13', '2026-1', 'Nov', 202611, null, '2026-11-01', ' 2026-11']) {
+      const p = parseSocialListeningSetting({ ...valid, firstMonth: v })
+      expect(p).toEqual({ kind: 'malformed', reason: 'firstMonth is not a YYYY-MM month' })
+    }
   })
 })

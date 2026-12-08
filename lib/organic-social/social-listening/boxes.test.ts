@@ -1,19 +1,27 @@
 import { describe, expect, test } from 'vitest'
-import { SL_BOX_IDS, SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey } from './boxes'
+import { SL_BOX_IDS, SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_PAID_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey } from './boxes'
 import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
 import { COMMENTARY_VIEWS, isCommentaryViewKey, recommendationsViewKeyFor } from '@/lib/commentary/views'
 import { isOrganicSocialViewKey } from '@/lib/commentary/month'
 
 // Spec section 9, verbatim and in page order.
-const BRAND = 'b-kpis b-daily b-sent b-owned b-cross b-ytd b-posneu b-reddit b-media b-themes b-trends b-conv b-authors b-posts b-takeaways b-keywords'.split(' ')
+const BRAND = 'b-kpis b-daily b-sent b-owned b-cross b-ytd b-posneu b-reddit b-media b-mediasent b-themes b-trends b-conv b-authors b-posts b-takeaways b-keywords'.split(' ')
 const INDUSTRY = 'i-kpis i-daily i-sent i-ytd i-sentday i-cross i-themes i-conv i-takeaways i-keywords'.split(' ')
+// Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2), in page order.
+const PAID = 'p-data p-themes-pos p-themes-neu p-themes-neg p-examples-pos p-examples-neu p-examples-neg p-takeaways'.split(' ')
 
 describe('the box ids', () => {
-  test('are the spec section 9 list, 16 brand then 10 industry, 26 in all', () => {
+  test('are the spec section 9 list plus the media types by sentiment box (2026-11-24) and the 8 paid boxes, 17 brand, 10 industry, 8 paid, 35 in all', () => {
     expect([...SL_BRAND_BOX_IDS]).toEqual(BRAND)
     expect([...SL_INDUSTRY_BOX_IDS]).toEqual(INDUSTRY)
-    expect([...SL_BOX_IDS]).toEqual([...BRAND, ...INDUSTRY])
-    expect(new Set(SL_BOX_IDS).size).toBe(26)
+    expect([...SL_PAID_BOX_IDS]).toEqual(PAID)
+    expect([...SL_BOX_IDS]).toEqual([...BRAND, ...INDUSTRY, ...PAID])
+    expect(new Set(SL_BOX_IDS).size).toBe(35)
+  })
+
+  test('i-ytd stays a known box after its card was removed (2026-11-26), so any text written there keeps its view key', () => {
+    expect(SL_INDUSTRY_BOX_IDS).toContain('i-ytd')
+    expect(isCommentaryViewKey(slBoxViewKey('i-ytd'))).toBe(true)
   })
 
   test('each view key is the shared prefix plus the id, under Organic Social', () => {
@@ -32,7 +40,7 @@ describe('the registry', () => {
       const k = slBoxViewKey(id)
       expect(isCommentaryViewKey(k)).toBe(true)
       expect(COMMENTARY_VIEWS[k].owner).toBe('Savannah / Jasmine')
-      expect(COMMENTARY_VIEWS[k].label).toMatch(/^Social Listening, (Brand|Industry) \S/)
+      expect(COMMENTARY_VIEWS[k].label).toMatch(/^Social Listening, (Brand|Industry|Paid) \S/)
     }
   })
 

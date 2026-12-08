@@ -1,0 +1,188 @@
+import { z } from 'zod'
+import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type DemandGroup, type Scenario } from './model'
+import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
+import type { PreviewExample } from './preview-example'
+
+export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
+export const versionIdSchema = z.uuidv4()
+
+// The pilot uses the verified U.S. evidence. Capture a domain, rather than collecting URLs with paths or credentials.
+const domain = z.string().trim().toLowerCase().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/)
+const name = z.string().trim().min(1).max(120)
+export const prospectSchema = z.object({ project: name, brand: name, domain, market: z.literal('US') })
+export type Prospect = z.infer<typeof prospectSchema>
+
+const lift = z.number().min(0).max(100)
+const moneyInput = z.number().nonnegative().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value).nullable()
+const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
+export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)
+const assumptionsSchema = z.object({ scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput })
+export type Assumptions = z.infer<typeof assumptionsSchema>
+
+const displayText = z.string().max(750)
+const stat = z.object({ label: displayText, value: displayText, detail: displayText.optional() })
+export type StatValue = z.infer<typeof stat>
+const projection = z.object({
+  values: z.object({ visibility: displayText, exposure: displayText, visits: displayText, customers: displayText, revenue: displayText, search: displayText }),
+  headline: stat,
+  capped: z.boolean(),
+  points: z.array(z.object({ month: displayText, visibility: z.number().min(0).max(100) })).length(13),
+})
+export type DisplayProjection = z.infer<typeof projection>
+const evidence = z.object({
+  sourcePeriods: z.array(z.object({ label: displayText, date: displayText, scope: displayText })).length(3),
+  promptCount: z.number().int().nonnegative(),
+  rows: z.array(z.object({
+    label: displayText, promptCount: z.number().int().positive(), profoundTerm: displayText, profoundVolume: displayText,
+    ahrefsTerm: displayText, ahrefsVolume: displayText, monthlyDemand: displayText, source: displayText,
+  })).max(500),
+  priorities: z.array(z.object({ label: displayText, promptCount: z.number().int().positive(), score: displayText })).max(500),
+  methodology: z.array(displayText).length(4),
+})
+export type DisplayEvidence = z.infer<typeof evidence>
+
+const savedReport = z.object({
+  label: displayText, market: displayText, months: z.literal(12), summary: z.array(stat).length(3),
+  results: byScenario(projection), evidence,
+})
+const sourceText = z.string().max(1000)
+const sourceCount = z.number().int().nonnegative()
+// What a live save keeps of the evidence. No prompt text, only counts, terms and volumes.
+const savedSourceSchema = z.object({
+  pitch: z.object({ id: sourceText, name: sourceText }),
+  setupRevision: sourceCount,
+  loadedAt: sourceText,
+  peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
+  profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
+  ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
+  observed: z.object({ promptCount: sourceCount, zeroCount: sourceCount, meanVisibility: z.number().min(0).max(1), visibleChats: sourceCount, totalChats: sourceCount }),
+  groups: z.array(z.object({
+    label: sourceText, promptCount: z.number().int().positive(), profoundTerm: sourceText, profoundVolume: z.number().nonnegative().nullable(),
+    ahrefsKeyword: sourceText, ahrefsVolume: z.number().nonnegative().nullable(),
+  })).max(500),
+})
+export type SavedSource = z.infer<typeof savedSourceSchema>
+
+const presentationBase = { prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport }
+export const presentationSchema = z.discriminatedUnion('version', [
+  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase }),
+  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema }),
+])
+export type Presentation = z.infer<typeof presentationSchema>
+
+/** What a saved live version records about its evidence (spec section 9). Client-safe: the browser hashes this too. */
+export function savedSource(evidence: Evidence): SavedSource {
+  const { rows } = allocateDemand(groupEvidence(evidence.rows))
+  return {
+    pitch: { id: evidence.pitch.id, name: evidence.pitch.name },
+    setupRevision: evidence.setupRevision,
+    loadedAt: evidence.loadedAt,
+    peec: { startDate: evidence.peec.startDate, endDate: evidence.peec.endDate, engines: [...evidence.peec.engines] },
+    profound: { ...evidence.profound },
+    ahrefs: { retrievedAt: evidence.ahrefs.retrievedAt, units: evidence.ahrefs.units, requestCount: evidence.ahrefs.requests.length },
+    observed: { ...evidence.observed },
+    groups: rows.map((row) => ({
+      label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword, profoundVolume: row.profound.volume,
+      ahrefsKeyword: row.ahrefs.keyword, ahrefsVolume: row.ahrefs.volume,
+    })),
+  }
+}
+
+/** 'sample' for a version built on the built-in example, otherwise the Peec project ID it was built on. */
+export const presentationSourceKey = (p: Presentation): string => p.version === 2 ? p.source.pitch.id : 'sample'
+
+// Both or neither: evidence without its token, or a token without evidence, is not a valid request.
+export const saveVersionSchema = z.object({
+  requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
+  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/),
+  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).refine((value) => (value.evidence === undefined) === (value.token === undefined))
+
+const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
+const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
+export const showDollars = (value: number | null) => show(value, dollars)
+
+/** What a report is built from: the built-in sample today, live vendor evidence in later tasks. */
+export interface ReportSource {
+  label: string
+  market: string
+  subject: 'this example' | 'this pitch'
+  sourcePeriods: { label: string; date: string; scope: string }[]
+  observed: { promptCount: number; zeroCount: number; meanVisibility: number; visibleChats: number; totalChats: number }
+  groups: DemandGroup[]
+}
+
+export function sampleReportSource(example: PreviewExample): ReportSource {
+  return {
+    label: example.label, market: example.market, subject: 'this example',
+    sourcePeriods: [
+      { label: 'Peec Instant Pitch', date: example.peecDate, scope: example.peecEngines },
+      { label: 'Profound Prompt Volumes', date: example.profoundPeriod, scope: 'ChatGPT · Phrase match' },
+      { label: 'Ahrefs Keywords Explorer', date: `Checked ${example.ahrefsDate}`, scope: 'U.S. average monthly search volume' },
+    ],
+    observed: example.observed, groups: example.groups,
+  }
+}
+
+/** The working preview and the saved view use the same numbers, labels and chart points. */
+export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null) {
+  const demand = allocateDemand(source.groups)
+  const summary: StatValue[] = [
+    { label: 'Observed visibility', value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
+    { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
+    { label: 'Positive demand coverage', value: `${demand.positivePrompts} of ${demand.totalPrompts}`, detail: 'Prompts with usable demand above zero.' },
+  ]
+  function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
+    const result = projectScenario({
+      baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick,
+    })
+    const values = {
+      visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
+      visits: show(result.visits, whole), customers: show(result.customers, decimal),
+      revenue: showDollars(result.commercialValue), search: showDollars(result.equivalentSearchValue),
+    }
+    const headline = result.commercialValue !== null
+      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered lifetime revenue.' }
+      : result.equivalentSearchValue !== null
+        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered cost per click.' }
+        : { label: 'Modeled visits', value: values.visits }
+    return { values, headline, capped: result.visibilityCapped, points: result.ramp.map(({ month, visibility }) => ({
+      month: month === 0 ? 'Start' : `M${month}`, visibility: Number((100 * visibility).toFixed(2)),
+    })) }
+  }
+  const results = inputs ? { Low: project('Low', inputs), Base: project('Base', inputs), High: project('High', inputs) } : null
+  const { sourcePeriods } = source
+  const rows = demand.rows.map((row) => ({
+    label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword,
+    profoundVolume: row.profound.volume === null ? 'No observation' : whole.format(row.profound.volume),
+    ahrefsTerm: row.ahrefs.keyword, ahrefsVolume: show(row.ahrefs.volume, whole),
+    monthlyDemand: show(row.monthlyDemand, decimal), source: row.source === 'Ahrefs' ? 'Ahrefs fallback' : row.source ?? 'Unavailable',
+  }))
+  const priorities = demand.rows
+    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+    .map((row) => ({ ...row, score: show(row.score, whole) }))
+  const methodology = [
+    `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
+    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
+    `Demand grows at ${percent.format(MODEL_RATES.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
+    `The ${percent.format(MODEL_RATES.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(MODEL_RATES.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
+  ]
+  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
+}
+
+export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource): Presentation {
+  return presentationSchema.parse(source
+    ? { version: 2, model: 'live-v1', prospect, inputs, report, source }
+    : { version: 1, model: 'sample-v1', prospect, inputs, report })
+}
+
+export async function presentationFingerprint(value: Presentation): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(value))
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}

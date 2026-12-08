@@ -12,9 +12,13 @@
 
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import type { PromptDelta } from '@/lib/peec/winners-losers'
+import type { AeoCompare } from './v2/compare'
 
-const DELTA_TOOLTIP =
-  'Change in your brand\'s average rank position for each prompt over the period vs. the previous period of equal length. Positive means you moved up.'
+/** The Delta header's tooltip, by the comparison the ranks are against (PR 532 review, finding 3). */
+export function winnersLosersDeltaTooltip(compare: AeoCompare): string {
+  const vs = compare === 'previous_year' ? 'the same period last year' : 'the previous period of equal length'
+  return `Change in your brand's average rank position for each prompt over the period vs. ${vs}. Positive means you moved up.`
+}
 
 function PromptDeltaCard({
   title,
@@ -23,6 +27,8 @@ function PromptDeltaCard({
   rows,
   positive,
   emptyMessage,
+  compare,
+  showDeltas,
 }: {
   title: string
   emphasis: string
@@ -30,7 +36,11 @@ function PromptDeltaCard({
   rows: PromptDelta[]
   positive: boolean
   emptyMessage: string
+  compare: AeoCompare
+  showDeltas: boolean
 }) {
+  // Show deltas off drops the Delta column; the prompt and its rank stay.
+  const cols = showDeltas ? 'grid-cols-[1fr_72px_72px]' : 'grid-cols-[1fr_72px]'
   return (
     <div className="flex flex-col rounded-lg border border-white/[0.06] bg-bg-surface p-5 h-full" data-export-block="">
       <h3 className="text-lg font-bold text-white">{title}</h3>
@@ -44,13 +54,15 @@ function PromptDeltaCard({
         </div>
       ) : (
         <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-white/[0.06]">
-          <div className="grid grid-cols-[1fr_72px_72px] gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-text-muted">
+          <div className={`grid ${cols} gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest text-text-muted`}>
             <span>Prompt</span>
             <span className="text-right">Rank</span>
-            <span className="flex items-center justify-end gap-1">
-              Delta
-              <InfoTooltip text={DELTA_TOOLTIP} />
-            </span>
+            {showDeltas && (
+              <span className="flex items-center justify-end gap-1">
+                Delta
+                <InfoTooltip text={winnersLosersDeltaTooltip(compare)} />
+              </span>
+            )}
           </div>
           {/* In the PDF export every prompt prints in full: the scroll cap is lifted (data-export-scroll), each row is
               unbreakable and its ellipsis wraps (data-export-row, data-export-wrap; app/export/export-theme.css). */}
@@ -59,16 +71,18 @@ function PromptDeltaCard({
               <div
                 key={`${i}-${r.text}`}
                 data-export-row=""
-                className="grid grid-cols-[1fr_72px_72px] gap-3 border-b border-white/[0.04] px-4 py-2.5 text-sm last:border-b-0 hover:bg-white/[0.02]"
+                className={`grid ${cols} gap-3 border-b border-white/[0.04] px-4 py-2.5 text-sm last:border-b-0 hover:bg-white/[0.02]`}
               >
                 <span className="truncate text-white" title={r.text}>{r.text}</span>
                 <span className="text-right tabular-nums text-white">#{r.rank}</span>
-                <span
-                  className="text-right tabular-nums font-semibold"
-                  style={{ color: positive ? '#60FF80' : '#FF6B6B' }}
-                >
-                  {r.delta > 0 ? `+${r.delta}` : r.delta}
-                </span>
+                {showDeltas && (
+                  <span
+                    className="text-right tabular-nums font-semibold"
+                    style={{ color: positive ? '#60FF80' : '#FF6B6B' }}
+                  >
+                    {r.delta > 0 ? `+${r.delta}` : r.delta}
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -82,10 +96,16 @@ export function WinnersLosersCards({
   clientSlug: _clientSlug,
   winners,
   losers,
+  compare = 'previous_period',
+  showDeltas = true,
 }: {
   clientSlug?: string
   winners: PromptDelta[]
   losers: PromptDelta[]
+  /** AEO Overview v2: the comparison the rank changes are against. */
+  compare?: AeoCompare
+  /** AEO Overview v2: the Show deltas switch. Off drops the Delta column. */
+  showDeltas?: boolean
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2 items-stretch">
@@ -96,6 +116,8 @@ export function WinnersLosersCards({
         rows={winners}
         positive={true}
         emptyMessage="Not enough prompt-rank history yet for this date range or model selection. Try a wider date range or all-models view."
+        compare={compare}
+        showDeltas={showDeltas}
       />
       <PromptDeltaCard
         title="The Biggest Losers"
@@ -104,6 +126,8 @@ export function WinnersLosersCards({
         rows={losers}
         positive={false}
         emptyMessage="Not enough prompt-rank history yet for this date range or model selection. Try a wider date range or all-models view."
+        compare={compare}
+        showDeltas={showDeltas}
       />
     </div>
   )

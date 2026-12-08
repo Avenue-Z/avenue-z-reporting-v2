@@ -2,6 +2,29 @@
 
 > Canonical reference for Claude Code. Read this fully before writing any code.
 
+> ## 🚨🚨 ACTIVE TEMPORARY CHANGE: MUST BE REVERTED 🚨🚨
+>
+> **What.** A Place for Mom (`a-place-for-mom`) has `dash_social_config.reportingMonths.opensOnDay = 8` on
+> **staging and production**, plus a `temporaryChange` note on the same object saying so. The same write moves
+> `clientMonths` from 2 to 3, so clients keep September when November opens (Jasmine, 2026-12-04). It runs on or after
+> 2026-12-08 New York only, because 3 months before then would show August. Nothing else on the row changed.
+> `clientMonths` 3 is NOT part of the revert: it stays until the permanent "every month from September" setting replaces it,
+> which must be live before 2027-01-12 (December opens then, and with 3 months September would drop).
+>
+> **Why.** A one-month exception: November 2026 opens to APFM's clients on every Organic Social tab at 00:00 New York on
+> Tuesday 2026-12-08, instead of Monday 2026-12-14 (the default open day is the 12th, and Dec 12 is a Saturday). It is a
+> database setting, not code (`opensOn`, `lib/organic-social/reporting-months.ts`), so the repo does not show it anywhere
+> else. November's lock day is unchanged (Friday 2026-12-04, the earlier of the lock day and the open day, `lockOn` in
+> `lib/organic-social/lock-day.ts`).
+>
+> **Revert window: on or after Monday 2026-12-14, before Friday 2027-01-08.** Remove only `opensOnDay` and `temporaryChange` from
+> APFM's `reportingMonths` on both databases with the guarded script's `--rollback` (it lives with the other private
+> production scripts, `apfm-nov-open-day-2026-12.mts`). Reverting before Dec 14 hides November from APFM's clients again
+> until Dec 14. Leaving it past Jan 7 opens December on Jan 8 instead of Jan 12.
+>
+> **Tripwire.** `lib/organic-social/temporary-change-tripwire.test.ts` fails on purpose from 2026-12-14 (New York), in every
+> local test run and every CI run, until the revert is done. After the revert, delete that test and this banner in one PR.
+
 ---
 
 ## What This Is
@@ -558,7 +581,8 @@ merging, not a license to merge on your own.
 INTERNAL_ADMIN    → Full access: all clients, auth hub, all reports
 INTERNAL_ANALYST  → All clients + all reports; read-only on the Reports product & admin actions.
                     Exception: MAY edit configurable dashboards (all internal staff can —
-                    see canEditDashboard in lib/dashboard/permissions.ts).
+                    see canEditDashboard in lib/dashboard/permissions.ts), and MAY save a
+                    client's AEO Overview KPIs (setAeoKpis, app/actions/aeo-kpis.ts).
 CLIENT_ADMIN      → Full access to own client: auth hub + all enabled reports
 CLIENT_VIEWER     → Read-only: own client's enabled reports only
 ```
@@ -894,6 +918,40 @@ The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is
 - [x] **The data contract is enforced, not a design copy.** `contract.ts` is the source of truth; the YAML in `docs/contracts/aeo-informed-social/` is generated from it and a test fails on drift; `gate.ts` (50 rules as of 2026-11-13, recounted from the raw Peec rows) enforces it on every result and `contract.test.ts` proves the Peec parsers match it. Remaining: contract-core (Python) cannot run in the app, so its own `reconcile` check is not used.
 - [ ] **No URL carries the Organic Social source tag**, so a `url_tag_id` filter returns nothing; only the domain level works. Revisit if URLs get tagged.
 
+## Known Follow-ups: Paid Ads Sentiment pill (from PR #575)
+
+The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; no client has it on when this ships.
+
+- [x] **RESOLVED: the comment sheet stopped on 2026-11-17** (O1). On 2026-12-02 it held ad comments from November 1 through
+  November 30 (the coverage line on dev). The coverage panel still warns whenever a month's comments end early.
+- [x] **RESOLVED (O2): October's comment count.** Savannah's October slide gives it for October 1 to 31 (2026-12-02). October
+  is entered as a paid history row from her deck (spec D28): staging done 2026-12-02, production at launch.
+- [x] **RESOLVED (O8): OpenAI billing.** The account runs on my $100 a month of API credit, refreshed every month (2026-12-02).
+  A full month's run cost about $0.40 to $0.70 on dev. A call past the month's credit fails `openai-billing` and the run fails
+  with that code.
+- [ ] **`OPENAI_API_KEY` in Vercel Preview and Production** (O5), the same value as local; **Savannah on `COMMENTARY_APPROVERS`**
+  in each environment (O4). That list is app-wide, so she can approve every commentary view.
+- [ ] **Editing a model-drafted themes or examples box flattens its list** (whole-branch review, 13): the box editor
+  (`lib/organic-social/social-listening/analysis-text.ts`) saves list items back as paragraphs, so a one-word edit loses the
+  numbered list. Shared with the Social Listening boxes, so its own PR.
+- [ ] **Small spec items not built yet** (review, 15): no staff note when fewer than 5 examples survive (7.4); the ready state
+  does not show the run's comment count and cost (section 4); a `CheckFailed` call's tokens are not added to the run's cost.
+- [ ] **Vercel runs cron jobs on production deployments only**, so on staging a run left when a browser closed resumes only when
+  staff reopen the page (E16). Production is unaffected.
+- [ ] **Apply migrations in journal order: 0033 (Technical Audit, #534), then 0034 (Paid Ads Sentiment).** Ours was numbered 0033
+  until #534 took that number; its file and `when` are unchanged, so dev (which applied it as 0033) never re-runs it. Drizzle's
+  migrator applies only entries newer than the newest one a database recorded, so never apply 0034 by hand ahead of 0033 on
+  staging or production: 0033 would then be skipped as older. The normal migrate step does them in order.
+- [ ] **Last month's change prefers an approved paid run over the deck's history row** (`store.ts`, `previousFor`). Right
+  from the first live month on, since an approved run is what clients saw. So never approve a paid run for a month already
+  delivered as a deck (October 2026): enter that deck's figures as history instead, or the next month's change compares against
+  the re-labelled month, not what the client was shown.
+- [ ] **Takeaways shape is "about" 4 and 2** (D8): the check accepts 2 to 5 insights and 1 to 3 strategy points
+  (`jobs.ts`, `checkTakeaways`), so a draft can come out 4 and 3. Tighten to exactly 4 and 2 only if the team wants it.
+- [ ] **The section's paid branch has no render test**; the rules it calls (`view.ts`) are tested, and it is checked on dev.
+- [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
+  the page's month follows New York. Every client is New York today.
+
 ## Roadmap / Future Considerations
 
 - [ ] Scheduled PDF email delivery of reports
@@ -918,6 +976,35 @@ The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is
 - shadcn/ui: https://ui.shadcn.com
 - Tremor: https://tremor.so
 - Next.js App Router: https://nextjs.org/docs/app
+
+## Client months (Organic Social locked months)
+
+Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
+
+- **`clientMonths: N`** (all six locked-months clients ran N = 2 as written on 2026-11-13 and 2026-12-01): only the
+  newest N opened months. Older
+  months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
+- **`clientFromMonth: 'YYYY-MM'`** (built on `feat/client-months-from`, PR #664, spec
+  `docs/superpowers/specs/2026-12-06-client-months-from-design.md`; not written to any row yet): every opened month
+  from that month on, never capped (`clientStartOf`, `lib/organic-social/reporting-months.ts`). It wins over `clientMonths` when both are set,
+  so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
+  team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
+  key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
+  "Team only" means the month picker and the served month. A client still gets numbers from before the start in four
+  places, the same as for a month aged out under `clientMonths` (Paul's #664 review): YTD and AEO "All time"; the
+  start month's deltas against the month before, because every month compares with the month before it (`comparisonFor`,
+  `reporting-months.ts`); and Social Listening, whose page reads the month before the served month for its
+  "vs [previous month] report" changes and January to the served month for its YTD line (`servedMonths`,
+  `social-listening/view-model.ts`; `ytdSeries`, `social-listening/compare.ts`).
+- **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
+  shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
+
+Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
+nobody changing a setting each month. The key must be written in production before 2027-01-08 (target 2027-01-07),
+or September drops off under `clientMonths: 3` when December opens. December opens for APFM on 2027-01-08 while its
+temporary `opensOnDay: 8` is still on the row (due off between 2026-12-14 and 2027-01-07), and on 2027-01-12 for the
+other five.
+
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 
 From the review of the lock every number build. None blocks the October set.

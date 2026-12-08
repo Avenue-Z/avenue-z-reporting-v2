@@ -22,6 +22,20 @@ export interface ServerExport {
   /** The AEO Informed Social tab's range and min competitors, on that tab only. */
   aeo?: AeoRange
   aeoMin?: number
+  /** The Technical Audit tab's snapshot date, on that tab only. */
+  snapshot?: string
+  /** The Social Listening tab's charts set to columns (slcols), on that tab only, when a chart is on its columns. */
+  slCols?: string
+  /** The Social Listening authors table's order (slsort), on that tab only, when it is reach or engagement. */
+  slSort?: 'reach' | 'engagement'
+  /** AEO Overview with its Show deltas switch off. */
+  deltas?: 'off'
+  /** AEO Overview: the trend chart's selection (`?aeoTrend=`), when the page has one the export accepts. */
+  aeoTrend?: string
+  /** AEO Overview: the topic matrix's mode (`?aeoMatrix=`) when it is not the default. */
+  aeoMatrix?: 'platforms' | 'all'
+  /** AEO Overview: the model gauges' metric (`?aeoGauge=`) when it is not the default. */
+  aeoGauge?: 'sov' | 'source'
 }
 
 interface ExportPdfButtonProps {

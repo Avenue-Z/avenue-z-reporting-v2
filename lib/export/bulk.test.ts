@@ -121,3 +121,82 @@ test('only the AEO Informed Social page takes aeo and aeoMin; every other body i
   const fromElsewhere = bulkRequest(page('organic-social', 'organic-aeo-informed'), { ...RANGES, fromSection: 'organic-social' })
   expect('aeo' in fromElsewhere || 'aeoMin' in fromElsewhere).toBe(false)
 })
+
+// AEO Overview v2 (final review C1): the Overview exports through the bulk picker, so its Show deltas switch and trend selection
+// must reach its own request; every other page's body is unchanged.
+test('only the AEO Overview page takes deltas and aeoTrend', () => {
+  const fromOverview = { ...RANGES, fromSection: 'peec-ai', deltas: 'off' as const, aeoTrend: 'guardian,amwins' }
+  expect(bulkRequest(page('peec-ai'), fromOverview)).toEqual({
+    ...BODY, section: 'peec-ai', subsection: null, deltas: 'off', aeoTrend: 'guardian,amwins',
+  })
+  for (const p of [page('peec-ai', 'pr-influence'), page('peec-ai', 'content-impact'), page('paid-media', 'meta'), page('organic-social'), page('executive-overview')]) {
+    const body = bulkRequest(p, fromOverview)
+    expect('deltas' in body || 'aeoTrend' in body, p.key).toBe(false)
+  }
+})
+
+test('the AEO Overview page without deltas or aeoTrend in the ranges carries neither key', () => {
+  const body = bulkRequest(page('peec-ai'), { ...RANGES, fromSection: 'peec-ai' })
+  expect('deltas' in body || 'aeoTrend' in body).toBe(false)
+})
+
+// AEO Overview v2 (slice 3): the topic matrix's mode reaches the Overview's own request only.
+test('only the AEO Overview page takes aeoMatrix', () => {
+  const fromOverview = { ...RANGES, fromSection: 'peec-ai', aeoMatrix: 'platforms' as const }
+  expect(bulkRequest(page('peec-ai'), fromOverview)).toEqual({ ...BODY, section: 'peec-ai', subsection: null, aeoMatrix: 'platforms' })
+  for (const p of [page('peec-ai', 'pr-influence'), page('peec-ai', 'content-impact'), page('paid-media', 'meta'), page('organic-social'), page('executive-overview')]) {
+    expect('aeoMatrix' in bulkRequest(p, fromOverview), p.key).toBe(false)
+  }
+  expect('aeoMatrix' in bulkRequest(page('peec-ai'), { ...RANGES, fromSection: 'peec-ai' })).toBe(false)
+})
+
+// AEO Overview v2 (slice 5): the gauge grid's metric reaches the Overview's own request only.
+test('only the AEO Overview page takes aeoGauge', () => {
+  const fromOverview = { ...RANGES, fromSection: 'peec-ai', aeoGauge: 'source' as const }
+  expect(bulkRequest(page('peec-ai'), fromOverview)).toEqual({ ...BODY, section: 'peec-ai', subsection: null, aeoGauge: 'source' })
+  for (const p of [page('peec-ai', 'pr-influence'), page('peec-ai', 'content-impact'), page('paid-media', 'meta'), page('organic-social'), page('executive-overview')]) {
+    expect('aeoGauge' in bulkRequest(p, fromOverview), p.key).toBe(false)
+  }
+  expect('aeoGauge' in bulkRequest(page('peec-ai'), { ...RANGES, fromSection: 'peec-ai' })).toBe(false)
+})
+
+// The Technical Audit snapshot the export started from goes to that page only; every other body is as it was.
+test('the Technical Audit page takes the snapshot the export started from, and only it', () => {
+  const r = { ...RANGES, snapshot: '2026-10-01' }
+  expect(bulkRequest(page('peec-ai', 'technical-audit'), r)).toEqual({ ...BODY, section: 'peec-ai', subsection: 'technical-audit', snapshot: '2026-10-01' })
+  expect(bulkRequest(page('peec-ai', 'pr-influence'), r)).toEqual({ ...BODY, section: 'peec-ai', subsection: 'pr-influence' })
+  expect(bulkRequest(page('peec-ai', 'technical-audit'), RANGES)).toEqual({ ...BODY, section: 'peec-ai', subsection: 'technical-audit' })
+})
+
+test('only the Social Listening page takes slCols; every other body is unchanged', () => {
+  const withCols = { ...RANGES, fromSection: 'organic-social', slCols: 'b-ytd' }
+  expect(bulkRequest(page('organic-social', 'organic-social-listening'), withCols)).toMatchObject({ subsection: 'organic-social-listening', slCols: 'b-ytd' })
+  for (const p of [page('organic-social'), page('organic-social', 'organic-aeo-informed'), page('peec-ai'), page('paid-media', 'meta'), page('executive-overview')]) {
+    expect('slCols' in bulkRequest(p, withCols), p.key).toBe(false)
+  }
+  expect('slCols' in bulkRequest(page('organic-social', 'organic-social-listening'), { ...RANGES, fromSection: 'organic-social' })).toBe(false)
+})
+
+test('only the Social Listening page takes slSort; every other body is unchanged', () => {
+  const withSort = { ...RANGES, fromSection: 'organic-social', slSort: 'engagement' as const }
+  expect(bulkRequest(page('organic-social', 'organic-social-listening'), withSort)).toMatchObject({ subsection: 'organic-social-listening', slSort: 'engagement' })
+  for (const p of [page('organic-social'), page('organic-social', 'organic-aeo-informed'), page('peec-ai'), page('executive-overview')]) {
+    expect('slSort' in bulkRequest(p, withSort), p.key).toBe(false)
+  }
+})
+
+// PR 532 review, finding 1: a bulk export started on the AEO Overview with No Comparison keeps `none` on the AEO
+// pages only; every other page gets no comparison value, so it opens on its own default.
+test('compareRange none reaches the AEO pages only', () => {
+  const none = { ...RANGES, compareRange: 'none', fromSection: 'peec-ai' }
+  expect(bulkRequest(page('peec-ai'), none).compareRange).toBe('none')
+  expect(bulkRequest(page('peec-ai', 'content-impact'), none).compareRange).toBe('none')
+  for (const p of [page('paid-media'), page('paid-media', 'meta'), page('paid-media', 'linkedin'), page('paid-media', 'paid-search'), page('organic-social'), page('organic-social', 'organic-instagram')]) {
+    expect(bulkRequest(p, none), p.key).toMatchObject({ dateRange: RANGES.dateRange, compareRange: null })
+  }
+})
+
+test.each(['previous_year', 'previous_period', 'custom:2026-08-01,2026-08-31'])('compareRange %s is carried to every page unchanged', (compareRange) => {
+  const r = { ...RANGES, compareRange, fromSection: 'peec-ai' }
+  for (const p of [page('peec-ai'), page('paid-media', 'meta'), page('organic-social')]) expect(bulkRequest(p, r).compareRange).toBe(compareRange)
+})

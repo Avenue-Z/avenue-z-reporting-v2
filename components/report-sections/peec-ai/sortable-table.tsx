@@ -30,7 +30,12 @@ export interface SortableTableProps<T> {
   defaultSortDir?: 'asc' | 'desc'
   onRowClick?: (row: T) => void
   rowClassName?: (row: T) => string
+  /** Paginated tables only: when the first matching row of the sorted, filtered rows falls outside the visible page, it is
+   *  shown after the page as one extra row (`data-pinned`). Absent: the output is unchanged. */
+  pinnedRow?: (row: T) => boolean
   emptyMessage?: string
+  /** Export only: let the rows split between pages even when the table is short enough to be one block. */
+  exportBreakable?: boolean
 }
 
 type SortDir = 'asc' | 'desc' | null
@@ -62,7 +67,9 @@ export function SortableTable<T>({
   defaultSortDir,
   onRowClick,
   rowClassName,
+  pinnedRow,
   emptyMessage = 'No rows to display.',
+  exportBreakable = false,
 }: SortableTableProps<T>) {
   const [sortKey, setSortKey]   = useState<string | null>(defaultSortKey ?? null)
   const [sortDir, setSortDir]   = useState<SortDir>(defaultSortDir ?? null)
@@ -72,6 +79,18 @@ export function SortableTable<T>({
   // first page of rows, no sort, filter or "See all" controls, and a line saying how many rows there are. Rows are the
   // only places a long table may break between pages (app/export/export-theme.css).
   const exportMode = useExportMode()
+
+  // When the sorted column is no longer in `columns`, fall back to the default sort (if that column exists) without
+  // touching state, so the sort returns if the column comes back.
+  const effective = useMemo(() => {
+    if (sortKey && columns.some((c) => c.key === sortKey)) return { key: sortKey, dir: sortDir }
+    if (sortKey && defaultSortKey && columns.some((c) => c.key === defaultSortKey)) {
+      return { key: defaultSortKey, dir: defaultSortDir ?? null }
+    }
+    return { key: sortKey, dir: sortDir }
+  }, [columns, sortKey, sortDir, defaultSortKey, defaultSortDir])
+  const effectiveSortKey = effective.key
+  const effectiveSortDir = effective.dir
 
   const sortedRows = useMemo(() => {
     let result = rows
@@ -90,10 +109,10 @@ export function SortableTable<T>({
     }
 
     // Apply sort
-    if (sortKey && sortDir) {
-      const col = columns.find((c) => c.key === sortKey)
+    if (effectiveSortKey && effectiveSortDir) {
+      const col = columns.find((c) => c.key === effectiveSortKey)
       if (col) {
-        const accessor = col.accessor ?? ((r: T) => (r as Record<string, unknown>)[sortKey] as string | number)
+        const accessor = col.accessor ?? ((r: T) => (r as Record<string, unknown>)[effectiveSortKey] as string | number)
         result = [...result].sort((a, b) => {
           const av = accessor(a)
           const bv = accessor(b)
@@ -105,29 +124,52 @@ export function SortableTable<T>({
           if (av == null) return 1
           if (bv == null) return -1
           const cmp = compareValues(av, bv)
-          return sortDir === 'asc' ? cmp : -cmp
+          return effectiveSortDir === 'asc' ? cmp : -cmp
         })
       }
     }
 
     return result
-  }, [rows, columns, filters, sortKey, sortDir])
+  }, [rows, columns, filters, effectiveSortKey, effectiveSortDir])
 
   const visibleRows = initialPageSize && !showAll
     ? sortedRows.slice(0, initialPageSize)
     : sortedRows
 
+  const pinned = (() => {
+    if (!pinnedRow || !initialPageSize || showAll || sortedRows.length <= initialPageSize) return null
+    const i = sortedRows.findIndex(pinnedRow)
+    return i >= initialPageSize ? { row: sortedRows[i], index: i } : null
+  })()
+
+  // The pinned row's cells, the same on the page and in the export.
+  const pinnedCells = (p: { row: T; index: number }) => columns.map((col) => {
+    const align = col.align ?? 'left'
+    const cellContent = col.render
+      ? col.render(p.row, p.index)
+      : col.accessor
+        ? String(col.accessor(p.row) ?? '')
+        : String((p.row as Record<string, unknown>)[col.key] ?? '')
+    return (
+      <td key={col.key} className={cn('px-4 py-3', align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
+        {cellContent}
+      </td>
+    )
+  })
+
   const totalAfterFilter = sortedRows.length
   const activeFilterCount = Object.values(filters).filter((v) => v.trim() !== '').length
 
   function cycleSort(key: string) {
-    if (sortKey !== key) {
+    // Cycle from what the table is actually showing (the fallback sort included), not the raw state.
+    if (effectiveSortKey !== key) {
       setSortKey(key)
       setSortDir('asc')
       return
     }
-    if (sortDir === 'asc')  { setSortDir('desc'); return }
-    if (sortDir === 'desc') { setSortKey(null); setSortDir(null); return }
+    if (effectiveSortDir === 'asc')  { setSortKey(key); setSortDir('desc'); return }
+    if (effectiveSortDir === 'desc') { setSortKey(null); setSortDir(null); return }
+    setSortKey(key)
     setSortDir('asc')
   }
 
@@ -142,7 +184,7 @@ export function SortableTable<T>({
   if (exportMode) {
     return (
       // A table short enough for a page is one unbreakable block (spec 2026-10-08 §5); a longer one splits between rows.
-      <div data-export-table="" {...(visibleRows.length <= EXPORT_BLOCK_ROWS ? { 'data-export-block': '' } : {})}>
+      <div data-export-table="" {...(visibleRows.length <= EXPORT_BLOCK_ROWS && !exportBreakable ? { 'data-export-block': '' } : {})}>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-white/[0.04]">
@@ -186,6 +228,11 @@ export function SortableTable<T>({
                 })}
               </tr>
             ))}
+            {pinned && (
+              <tr key="pinned" data-export-row="" data-pinned="" className={cn('border-t border-dashed border-white/20', rowClassName ? rowClassName(pinned.row) : '')}>
+                {pinnedCells(pinned)}
+              </tr>
+            )}
           </tbody>
         </table>
         {initialPageSize && totalAfterFilter > initialPageSize && (
@@ -217,7 +264,7 @@ export function SortableTable<T>({
               {columns.map((col) => {
                 const isSortable = col.sortable !== false
                 const isFilterable = col.filterable !== false
-                const isSorted = sortKey === col.key && sortDir
+                const isSorted = effectiveSortKey === col.key && effectiveSortDir
                 const isFiltered = (filters[col.key] ?? '').trim() !== ''
                 const align = col.align ?? 'left'
 
@@ -347,6 +394,20 @@ export function SortableTable<T>({
                   </tr>
                 )
               })
+            )}
+            {pinned && (
+              <tr
+                key="pinned"
+                data-pinned=""
+                onClick={onRowClick ? () => onRowClick(pinned.row) : undefined}
+                className={cn(
+                  'border-t border-dashed border-white/20 transition-colors hover:bg-white/[0.02]',
+                  onRowClick && 'cursor-pointer',
+                  rowClassName ? rowClassName(pinned.row) : '',
+                )}
+              >
+                {pinnedCells(pinned)}
+              </tr>
             )}
           </tbody>
         </table>

@@ -242,7 +242,7 @@ export async function fetchDataSnapshot(
     enabled.has('ga4')                ? fetchGA4(clientSlug, days)      : Promise.resolve(undefined),
     enabled.has('inbound-funnel')     ? fetchInbound(clientSlug, days)  : Promise.resolve(undefined),
     enabled.has('hubspot-performance') ? fetchPipeline(clientSlug)      : Promise.resolve(undefined),
-    enabled.has('peec-ai')            ? fetchPeec(clientSlug)           : Promise.resolve(undefined),
+    enabled.has('peec-ai') && client.peecCustomerProjectId ? fetchPeec(clientSlug) : Promise.resolve(undefined),
   ])
 
   return {

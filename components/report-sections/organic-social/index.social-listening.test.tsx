@@ -76,11 +76,23 @@ describe('the body', () => {
     const exp = await OrganicSocialBody({ ctx, sl: { topic: 'brand', exporting: true, preview: true } }) as ReactElement
     expect(find(exp, SocialListeningSection).every((s) => !('preview' in s.props))).toBe(true)
   })
-  test('the export prints brand then industry, whichever pill was open (R2-5)', async () => {
+  // Unit F (plan 2026-11-24, D7): the authors order reaches the section on screen and in both halves of the export.
+  test('the report and the body hand the section the authors order; posts passes nothing', async () => {
+    as('INTERNAL_ADMIN')
+    expect(find(OrganicSocialReport({ clientSlug: 'c', channel: null, view: 'social-listening', slSort: 'reach' }), 'OrganicSocialBody')[0].props.sl)
+      .toEqual({ topic: 'brand', exporting: false, sort: 'reach' })
+    expect(find(OrganicSocialReport({ clientSlug: 'c', channel: null, view: 'social-listening', slSort: 'posts' }), 'OrganicSocialBody')[0].props.sl)
+      .toEqual({ topic: 'brand', exporting: false })
+    const ctx = buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange: OCT })
+    const exp = await OrganicSocialBody({ ctx, sl: { topic: 'brand', exporting: true, sort: 'engagement' } }) as ReactElement
+    // Three calls since Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 5): brand, industry, paid.
+    expect(find(exp, SocialListeningSection).map((s) => s.props.sort)).toEqual(['engagement', 'engagement', 'engagement'])
+  })
+  test('the export prints brand, industry, then paid, whichever pill was open (R2-5; Paid Ads Sentiment spec, 5)', async () => {
     as('INTERNAL_ADMIN')
     const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange: OCT }), sl: { topic: 'industry', exporting: true } }) as ReactElement
     const sections = find(out, SocialListeningSection)
-    expect(sections.map((s) => [s.props.topic, s.props.exporting])).toEqual([['brand', true], ['industry', true]])
+    expect(sections.map((s) => [s.props.topic, s.props.exporting])).toEqual([['brand', true], ['industry', true], ['paid', true]])
   })
   test('a client asking for the live month is served the locked month, as on every other tab', async () => {
     as('CLIENT_VIEWER', 'someone@client.test')
@@ -95,5 +107,26 @@ describe('the body', () => {
     const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange: OCT }), sl: { topic: 'brand', exporting: false } }) as ReactElement
     expect(out.type).toBe(NoMonths)
     expect(String(error.mock.calls[0][0])).toContain('slug=c key=firstMonth')
+  })
+  describe('socialListening.firstMonth (the tab starts in November 2026)', () => {
+    const NOV = 'custom:2026-11-01,2026-11-30'
+    const STARTS = { slug: 'c', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2 }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } } }
+    const body = (dateRange: string) => OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange }), sl: { topic: 'brand', exporting: false } }) as Promise<ReactElement>
+    beforeEach(() => { getClientBySlug.mockResolvedValue(STARTS); vi.setSystemTime(new Date('2026-12-04T15:00:00Z')) })
+    test('staff asking for October are served November', async () => {
+      as('INTERNAL_ADMIN')
+      expect((await body(OCT)).props).toMatchObject({ servedRange: NOV })
+    })
+    test('a client before November opens gets the open-day line, not October', async () => {
+      as('CLIENT_VIEWER', 'someone@client.test')
+      const out = await body(OCT)
+      expect(out.type).toBe(NoMonths)
+      expect(out.props).toEqual({ text: 'Your first report opens on Dec 14' })
+    })
+    test('a client is served November once it opens', async () => {
+      as('CLIENT_VIEWER', 'someone@client.test')
+      vi.setSystemTime(new Date('2026-12-14T15:00:00Z'))
+      expect((await body(OCT)).props).toMatchObject({ servedRange: NOV })
+    })
   })
 })

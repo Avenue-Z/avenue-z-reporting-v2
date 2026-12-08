@@ -22,7 +22,38 @@ test('0030 exists and holds its place in the journal', () => {
   expect(file).toBe('0030_social_listening.sql')
   const journal = JSON.parse(readFileSync(join(dir, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string }[] }
   expect(journal.entries[30]?.tag).toBe('0030_social_listening')
-  expect(journal.entries).toHaveLength(31)
+  // 0031 follows it (2026-11-24, Unit D: the report's media counts and top authors).
+  expect(journal.entries[31]?.tag).toBe('0031_sl_history_media_authors')
+  // 0032 follows that (Unit F: the month's author and card picks).
+  expect(journal.entries[32]?.tag).toBe('0032_sl_picks')
+  // 0033 is the Technical Audit's (#534). 0034 is Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 8),
+  // numbered 0033 until #534 took that number; its file and `when` are unchanged, so a database that applied it under the
+  // old number (dev) records it as applied and never runs it again.
+  expect(journal.entries[34]?.tag).toBe('0034_paid_ads_sentiment')
+  expect((journal.entries[34] as { when?: number } | undefined)?.when).toBe(1796231422645)
+  // Later migrations follow, so only the floor is pinned.
+  expect(journal.entries.length).toBeGreaterThanOrEqual(35)
+})
+
+test('0034 only creates the paid tables and widens the history topic check', () => {
+  const s0034 = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('0034_'))!), 'utf8')
+  const stmts = s0034.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)
+  for (const s of stmts) {
+    const touchesPaid = /"social_listening_paid_[a-z_]+"/.test(s)
+    const historyCheck = /^ALTER TABLE "social_listening_history" (DROP|ADD) CONSTRAINT "social_listening_history_topic"/.test(s)
+    expect(touchesPaid || historyCheck, s.slice(0, 80)).toBe(true)
+  }
+  expect(s0034).toContain(`CHECK ("social_listening_history"."topic" IN ('brand', 'industry', 'paid'))`)
+  expect(s0034).not.toMatch(/DROP TABLE|DROP COLUMN|ALTER COLUMN/)
+})
+
+test('0031 only adds two nullable jsonb columns to the history rows', () => {
+  const s0031 = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('0031_'))!), 'utf8')
+  const stmts = s0031.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)
+  expect(stmts).toEqual([
+    'ALTER TABLE "social_listening_history" ADD COLUMN "media" jsonb;',
+    'ALTER TABLE "social_listening_history" ADD COLUMN "authors" jsonb;',
+  ])
 })
 
 test('it creates exactly the five tables and touches no other table', () => {
@@ -95,4 +126,11 @@ test('bytea values round-trip through the hex text form and a driver Buffer', as
   expect(byteaFromDriver(Buffer.from(bytes))).toEqual(bytes)
   expect(() => byteaFromDriver('ffd8')).toThrow()
   expect(() => byteaFromDriver(42)).toThrow()
+})
+
+test('0032 only creates the picks table, its foreign key and its index', () => {
+  const s0032 = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('0032_'))!), 'utf8')
+  const stmts = s0032.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)
+  expect(stmts.map((s) => s.split('(')[0].trim().split(' ').slice(0, 3).join(' '))).toEqual(['CREATE TABLE "social_listening_picks"', 'ALTER TABLE "social_listening_picks"', 'CREATE INDEX "social_listening_picks_client_month_idx"'])
+  expect(s0032).not.toMatch(/DROP|ALTER TABLE "(?!social_listening_picks)/)
 })

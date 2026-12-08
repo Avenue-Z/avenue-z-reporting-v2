@@ -34,7 +34,9 @@ const INFLUENCER_HEADERS = {
   authorId: 'Authors', name: 'Influencer', network: 'Source Type', posts: 'Total',
   pos: 'Positive', neu: 'Neutral', neg: 'Negative', reach: 'Potential Reach', engagement: 'Engagement',
 } as const
-const MAX_INFLUENCERS = 5
+// The team picks which authors a month shows from up to 25 (plan 2026-11-24, Unit F); Talkwalker exports only the rows its widget
+// shows, so 25 needs the widget widened there first.
+const MAX_INFLUENCERS = 25
 // Overview: four cards on rows 5, 7, 9 and 11 (0-based 4, 6, 8, 10); each card's unit sits in column 4 of the row above.
 const OVERVIEW_ROWS = [4, 6, 8, 10]
 const OWNED_TITLE = 'Share of Sentiment - Without Brand Owned Channels'
@@ -315,6 +317,14 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
   if (brand) {
     const s = shape(OWNED_TITLE, one(OWNED_TITLE, byTitle(OWNED_TITLE), false), (w) => w === 2)
     if (s) ownedExcluded = sentimentRows(OWNED_TITLE, dataRows(s), 1) ?? undefined
+    // The same filter line and the same counts as Share of Sentiment means the widget's owned-channel exclusion was
+    // lost on export (a November 2026 file on staging): the page would show the totals as "without brand-owned".
+    // Either alone is a real export: a month with no owned posts keeps its own filter line, and an exclusion made some
+    // other way changes the counts.
+    const same = (a: SlSentimentCounts, b: SlSentimentCounts) => a.pos === b.pos && a.neu === b.neu && a.neg === b.neg
+    if (s && splitSheet && ownedExcluded && sentiment && s.filters === splitSheet.filters && same(ownedExcluded, sentiment)) {
+      f.add('V3', `The ${OWNED_TITLE} widget matches Share of Sentiment exactly, so its owned-channel filter is missing. Check that widget's filters in Talkwalker and export again.`)
+    }
   }
 
   // Themes: [rank, theme, share, colour]. The brand export has two widgets (three-word and two-word); the cloud uses
