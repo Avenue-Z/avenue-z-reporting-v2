@@ -153,10 +153,10 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     if (bare) return <div className={s.commBare}><Body html={shown.bodyHtml} columns={false} /></div>
     // Top conversation themes and Key takeaways print as page text: no box, and no label (the section heading names them).
     if (isSectionText(viewKey)) {
-      return <div className={`${s.comm} ${s.commClient} ${s.commPlain}`} data-export-block=""><Body html={shown.bodyHtml} columns={false} /></div>
+      return <div className={`${s.comm} ${s.commPlain}`} data-export-block=""><Body html={shown.bodyHtml} columns={false} /></div>
     }
     return (
-      <div className={`${s.comm} ${s.commClient}`} data-export-block="">
+      <div className={s.comm} data-export-block="">
         <div className={s.commHead}><span className={s.lbl}>{labels.title}</span></div>
         <Body html={shown.bodyHtml} columns={isKeywordAppendix(viewKey)} />
       </div>
@@ -234,7 +234,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   if (plain && !staff) {
     const note = entryNotes?.[selected.id]
     return (
-      <div className={`${s.comm} ${s.commClient} ${s.commPlain}`}>
+      <div className={`${s.comm} ${s.commPlain}`}>
         {note && <div className={s.commHead}><span className={s.by}>{note}</span></div>}
         <Body html={selected.bodyHtml} columns={false} />
       </div>
@@ -242,7 +242,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
   }
 
   return (
-    <div className={bare ? s.commBare : staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : `${s.comm} ${s.commClient}`}>
+    <div className={bare ? s.commBare : staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : s.comm}>
       <div className={s.commHead}>
         {!bare && <span className={s.lbl}>{labels.title}</span>}
         {staff && carriedFrom && <span className={s.by}>{`From ${carriedFrom}. Edit to write this month's.`}</span>}
