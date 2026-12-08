@@ -2,9 +2,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PeecClient } from '../../aeo-outbound/peec'
 import { allocateDemand } from '../model'
-import { readAhrefsVolumes } from './ahrefs'
+import { batches, readAhrefsVolumes } from './ahrefs'
 import { readMappedDemand } from './demand'
-import { listPeecPitches, readPeecPitch, readPeecVisibility } from './peec'
+import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from './peec'
 import { profoundMonthWindow, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
 
@@ -268,5 +268,59 @@ describe('Ahrefs evidence and demand fallback', () => {
     const mappings = [{ promptId: '1', profoundTerm: 'term', ahrefsKeyword: 'approved' }]
     await expect(readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })).rejects.toMatchObject({ code: 'timeout' })
     expect(ahrefs).not.toHaveBeenCalled()
+  })
+})
+
+describe('Deadline and configuration hooks', () => {
+  it('stops before the next Ahrefs batch once the deadline passes', async () => {
+    const terms = Array.from({ length: 120 }, (_, i) => `term ${i}`)
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
+      return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) })
+    })
+    const now = () => (fetcher.mock.calls.length >= 1 ? 2_000 : 0)
+    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher, deadline: 1_000, now }))
+      .rejects.toMatchObject({ source: 'Ahrefs', code: 'timeout' })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops before the next Profound lookup once the deadline passes', async () => {
+    const started: string[] = []
+    const profound = vi.fn(async (input: Parameters<typeof readProfoundVolume>[0]) => {
+      started.push(input.keyword)
+      return readProfoundVolume(input, { key: 'test-key', fetcher: async () => profoundResponse([]) })
+    })
+    const mappings = Array.from({ length: 10 }, (_, i) => ({ promptId: String(i), profoundTerm: `term ${i}`, ahrefsKeyword: null }))
+    const now = () => (started.length >= 1 ? 2_000 : 0)
+    await expect(readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now }))
+      .rejects.toMatchObject({ source: 'Profound', code: 'timeout' })
+    expect(started.length).toBeLessThanOrEqual(4)
+  })
+
+  it('passes the deadline and clock to the Ahrefs reader', async () => {
+    const profound = async (input: Parameters<typeof readProfoundVolume>[0]) =>
+      readProfoundVolume(input, { key: 'test-key', fetcher: async () => profoundResponse([]) })
+    const ahrefs = vi.fn(async () => ({ rows: [], usage: null, retrievedAt: null, country: 'us' }))
+    const now = () => 0
+    await readMappedDemand([{ promptId: '1', profoundTerm: 'gap', ahrefsKeyword: 'proxy' }], { month: '2026-10' },
+      { profound, ahrefs }, { deadline: 1_000, now })
+    expect(ahrefs).toHaveBeenCalledWith(['proxy'], { deadline: 1_000, now })
+  })
+
+  it('reports a missing Peec token as configuration', () => {
+    const saved = process.env.PEEC_AI_CUSTOMER_TOKEN
+    delete process.env.PEEC_AI_CUSTOMER_TOKEN
+    try {
+      expect(() => peecEvidenceClient({})).toThrow(EvidenceError)
+      expect(() => peecEvidenceClient({})).toThrow(expect.objectContaining({ source: 'Peec', code: 'configuration' }))
+    } finally {
+      if (saved !== undefined) process.env.PEEC_AI_CUSTOMER_TOKEN = saved
+    }
+  })
+
+  it('exports the batching the reader uses', () => {
+    const long = '語'.repeat(200)
+    expect(batches([long, long, long])).toHaveLength(1)
+    expect(batches(Array<string>(9).fill(long))).toHaveLength(3)
   })
 })

@@ -37,7 +37,7 @@ function batchUrl(terms: readonly string[]) {
 
 /** Splits keywords, in order, into requests of at most 50 keywords and a 6,000-character URL. A keyword is at most 200
  *  characters, so one keyword always fits a request on its own. */
-function batches(terms: readonly string[]) {
+export function batches(terms: readonly string[]) {
   const out: string[][] = []
   let current: string[] = []
   for (const term of terms) {
@@ -57,7 +57,13 @@ function batches(terms: readonly string[]) {
  *  first failure stops the read, so no later batch is charged. Total units are null when any request did not report them. */
 export async function readAhrefsVolumes(
   terms: readonly string[],
-  { key = process.env.AHREFS_API_KEY, fetcher = fetch }: { key?: string; fetcher?: typeof fetch } = {},
+  { key = process.env.AHREFS_API_KEY, fetcher = fetch, deadline, now = Date.now }: {
+    key?: string
+    fetcher?: typeof fetch
+    /** Epoch ms. No batch starts at or after it. */
+    deadline?: number
+    now?: () => number
+  } = {},
 ) {
   const input = z.array(keyword.refine((value) => !value.includes(','))).safeParse(terms)
   if (!input.success) throw new EvidenceError(SOURCE, 'invalid_scope')
@@ -67,6 +73,7 @@ export async function readAhrefsVolumes(
   const volumes = new Map<string, number | null>()
   const requests: { units: number | null; cache: string | null }[] = []
   for (const batch of batches([...unique.values()])) {
+    if (deadline !== undefined && now() >= deadline) throw new EvidenceError(SOURCE, 'timeout')
     const url = batchUrl(batch)
     const asked = new Set(batch.map(keywordKey))
     const { data, headers } = await requestEvidence(SOURCE, url, {
