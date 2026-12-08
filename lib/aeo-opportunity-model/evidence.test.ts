@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { allocateDemand, projectScenario } from './model'
 import { PREVIEW_EXAMPLE } from './preview-example'
-import { buildEvidence, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
+import { buildEvidence, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
 
 const row = (promptId: string, over: Partial<EvidenceRow> = {}): EvidenceRow => ({
   promptId, topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, ...over,
@@ -115,6 +115,29 @@ describe('buildEvidence', () => {
     }
     const { evidence } = buildEvidence({ pitch, visibility, demand, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10' } as never)
     expect(Buffer.byteLength(JSON.stringify(evidence))).toBeLessThan(1_500_000)
+  })
+})
+
+describe('buildEvidence with long vendor strings', () => {
+  it('cuts the pitch, brand and engine names to 200 and the cache header to 100, so the schema never refuses them', () => {
+    const long = 'n'.repeat(250)
+    const longPitch = { ...pitch, name: long, ownBrand: { ...pitch.ownBrand, name: long }, channels: [{ id: 'c1', description: long }] }
+    const visibility = {
+      source: 'Peec', projectId: 'pitch-1', brand: longPitch.ownBrand,
+      scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: longPitch.channels },
+      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5,
+      rows: [{ promptId: 'p0', text: 'q', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }],
+    }
+    const demand = {
+      profound: [], rows: [],
+      ahrefs: { rows: [], retrievedAt: '2026-12-08T00:00:00.000Z', country: 'us', usage: { units: 50, requests: [{ units: 50, cache: 'c'.repeat(150) }] } },
+    }
+    const { evidence } = buildEvidence({ pitch: longPitch, visibility, demand, setupRevision: 1, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10' } as never)
+    expect(evidenceSchema.safeParse(evidence).success).toBe(true)
+    expect(evidence.pitch.name).toBe('n'.repeat(200))
+    expect(evidence.brandName).toBe('n'.repeat(200))
+    expect(evidence.peec.engines).toEqual(['n'.repeat(200)])
+    expect(evidence.ahrefs.requests).toEqual([{ units: 50, cache: 'c'.repeat(100) }])
   })
 })
 

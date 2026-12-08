@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { AHREFS_ONLY_MESSAGE, defaultScope, type Match, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { AHREFS_ONLY_MESSAGE, defaultScope, MAX_CHANNELS, type Match, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 
 export type LoadedEvidence = { evidence: Evidence; token: string; promptText: Record<string, string> }
 export type EvidenceState =
   | { kind: 'sample' }
-  | { kind: 'pitch'; pitch: { id: string; name: string; brand: { name: string; domains: string[] } }; loaded: LoadedEvidence | null; stale: boolean; error: string }
+  | { kind: 'pitch'; pitch: { id: string; name: string; brand: { name: string; domains: string[] } }; loaded: LoadedEvidence | null; stale: boolean }
 
 type Opened = Extract<Awaited<ReturnType<typeof openPitchAction>>, { ok: true }>
 type PromptRow = Extract<Awaited<ReturnType<typeof readPromptsAction>>, { ok: true }>['rows'][number]
@@ -55,13 +55,13 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { m
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-function ScopeField({ id, label, type, value, onChange }: {
-  id: string; label: string; type: 'date' | 'month'; value: string; onChange: (value: string) => void
+function ScopeField({ id, label, type, value, disabled, onChange }: {
+  id: string; label: string; type: 'date' | 'month'; value: string; disabled: boolean; onChange: (value: string) => void
 }) {
   return (
     <div className="min-w-0 space-y-1.5">
       <label htmlFor={id} className="block text-sm font-semibold text-white/85">{label}</label>
-      <input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} className={field} />
+      <input id={id} type={type} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={field} />
     </div>
   )
 }
@@ -96,6 +96,13 @@ export function EvidenceStep({ lockedTo, onChange }: {
   const loadingRef = useRef(false)
   // Bumped whenever the pitch changes, so an answer for an earlier pitch is ignored.
   const pitchSeq = useRef(0)
+  // The scope on screen, kept beside the state so a prompt read can tell when it finishes whether the scope moved on.
+  const scopeKeyRef = useRef<string | null>(null)
+
+  function changeScope(next: SetupScope | null) {
+    scopeKeyRef.current = next && scopeKey(next)
+    setScope(next)
+  }
 
   async function open(projectId: string, keepLoaded = false) {
     const seq = ++pitchSeq.current
@@ -106,7 +113,7 @@ export function EvidenceStep({ lockedTo, onChange }: {
     if (!keepLoaded) {
       setOpened(null)
       setSetup(null)
-      setScope(null)
+      changeScope(null)
       setDraft({})
       setLoaded(null)
       setLoadDropped(0)
@@ -129,7 +136,7 @@ export function EvidenceStep({ lockedTo, onChange }: {
     setOpened(result.pitch)
     setSetup(saved ? { scope: saved.scope, matches: saved.matches, revision: saved.revision, updatedBy: saved.updatedBy, updatedAt: saved.updatedAt } : null)
     // An engine the pitch no longer has can't be loaded, so it leaves the scope and the matches need saving again.
-    setScope({ ...base, channelIds: base.channelIds.filter((id) => channels.has(id)) })
+    changeScope({ ...base, channelIds: base.channelIds.filter((id) => channels.has(id)) })
     setDraft(toDraft(saved?.matches ?? []))
   }
 
@@ -167,7 +174,8 @@ export function EvidenceStep({ lockedTo, onChange }: {
   }
 
   function editScope(change: Partial<SetupScope>) {
-    setScope((current) => current && { ...current, ...change })
+    if (!scope) return
+    changeScope({ ...scope, ...change })
     // The prompt list belongs to the scope it was read for.
     setRows(null)
     setMatchNote('')
@@ -183,15 +191,18 @@ export function EvidenceStep({ lockedTo, onChange }: {
   async function editMatches() {
     if (!opened || !scope || reading) return
     const seq = pitchSeq.current
+    const readFor = scopeKey(scope)
+    // An answer for another pitch or an earlier scope is dropped: its rows belong to a scope no longer on screen.
+    const current = () => seq === pitchSeq.current && scopeKeyRef.current === readFor
     setReading(true)
     setMatchError('')
     try {
       const result = await readPromptsAction({ projectId: opened.id, scope })
-      if (seq !== pitchSeq.current) return
+      if (!current()) return
       if (result.ok) setRows(result.rows)
       else setMatchError(result.error)
     } catch {
-      if (seq === pitchSeq.current) setMatchError(LOAD_FAILED)
+      if (current()) setMatchError(LOAD_FAILED)
     } finally {
       setReading(false)
     }
@@ -259,8 +270,7 @@ export function EvidenceStep({ lockedTo, onChange }: {
       : { id: selected, name: listedName ?? '', brand: { name: '', domains: [] } },
     loaded,
     stale,
-    error: openError || loadError,
-  }, [selected, opened, listedName, loaded, stale, openError, loadError])
+  }, [selected, opened, listedName, loaded, stale])
   useEffect(() => { onChange(state) }, [state, onChange])
 
   const options = selected === SAMPLE_VALUE || pitches.some((pitch) => pitch.id === selected)
@@ -282,7 +292,7 @@ export function EvidenceStep({ lockedTo, onChange }: {
       </div>
       {listError && <p role="alert" className="text-sm text-red-300">{listError}</p>}
       {openError && <p role="alert" className="text-sm text-red-300">{openError}</p>}
-      {selected !== SAMPLE_VALUE && !opened && !openError && <p className="text-sm text-white/70">Opening the pitch.</p>}
+      {selected !== SAMPLE_VALUE && !opened && !openError && <p role="status" className="text-sm text-white/70">Opening the pitch.</p>}
 
       {opened && scope && (
         <>
@@ -290,16 +300,17 @@ export function EvidenceStep({ lockedTo, onChange }: {
           <fieldset className="space-y-3">
             <legend className="mb-3 text-sm font-bold text-white">Scope</legend>
             <div className="grid gap-3 sm:grid-cols-3">
-              <ScopeField id={`${ids}-start`} label="Peec start date" type="date" value={scope.startDate} onChange={(startDate) => editScope({ startDate })} />
-              <ScopeField id={`${ids}-end`} label="Peec end date" type="date" value={scope.endDate} onChange={(endDate) => editScope({ endDate })} />
-              <ScopeField id={`${ids}-month`} label="Profound month" type="month" value={scope.profoundMonth} onChange={(profoundMonth) => editScope({ profoundMonth })} />
+              <ScopeField id={`${ids}-start`} label="Peec start date" type="date" value={scope.startDate} disabled={busy} onChange={(startDate) => editScope({ startDate })} />
+              <ScopeField id={`${ids}-end`} label="Peec end date" type="date" value={scope.endDate} disabled={busy} onChange={(endDate) => editScope({ endDate })} />
+              <ScopeField id={`${ids}-month`} label="Profound month" type="month" value={scope.profoundMonth} disabled={busy} onChange={(profoundMonth) => editScope({ profoundMonth })} />
             </div>
             <fieldset>
               <legend className="mb-1.5 text-sm font-semibold text-white/85">Engines</legend>
+              {scope.channelIds.length === 0 && <p className="mb-2 text-xs text-white/65">{`Pick up to ${MAX_CHANNELS} engines.`}</p>}
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {opened.channels.map((channel) => (
                   <label key={channel.id} className="inline-flex items-center gap-2 text-sm text-white/85">
-                    <input type="checkbox" className="accent-brand-cyan" checked={scope.channelIds.includes(channel.id)}
+                    <input type="checkbox" className="accent-brand-cyan" checked={scope.channelIds.includes(channel.id)} disabled={busy}
                       onChange={(event) => {
                         const next = new Set(scope.channelIds)
                         if (event.target.checked) next.add(channel.id)
@@ -351,12 +362,12 @@ export function EvidenceStep({ lockedTo, onChange }: {
                             <td className={cn(bodyCell, 'text-white/75')}>{row.topic}</td>
                             <td className={cn(bodyCell, 'text-right tabular-nums text-white/75')}>{showVisibility(row.visibility)}</td>
                             <td className={bodyCell}>
-                              <input className={field} maxLength={200} value={terms.profoundTerm}
+                              <input className={field} maxLength={200} value={terms.profoundTerm} disabled={busy}
                                 aria-labelledby={`${ids}-profound ${ids}-prompt-${index}`}
                                 onChange={(event) => setTerms({ profoundTerm: event.target.value })} />
                             </td>
                             <td className={bodyCell}>
-                              <input className={field} maxLength={200} value={terms.ahrefsKeyword}
+                              <input className={field} maxLength={200} value={terms.ahrefsKeyword} disabled={busy}
                                 aria-labelledby={`${ids}-ahrefs ${ids}-prompt-${index}`}
                                 onChange={(event) => setTerms({ ahrefsKeyword: event.target.value })} />
                             </td>
@@ -384,9 +395,13 @@ export function EvidenceStep({ lockedTo, onChange }: {
                 </p>
               )}
             </div>
-            {dirty && <p className="text-xs text-white/65">Save the matches for this scope before loading evidence.</p>}
+            {dirty && <p className="text-xs text-white/65">{rows
+              ? 'Save the matches for this scope before loading evidence.'
+              : 'Edit and save the matches for this scope before loading evidence.'}</p>}
             {loading && <p role="status" className="text-sm text-white/70">Loading the evidence. This can take up to three minutes.</p>}
-            {stale && <p role="status" className="text-sm text-brand-yellow">The loaded evidence is out of date. Save the matches and load it again.</p>}
+            {stale && <p role="status" className="text-sm text-brand-yellow">{dirty
+              ? 'The loaded evidence is out of date. Save the matches and load it again.'
+              : 'The loaded evidence is out of date. Load it again.'}</p>}
             {loadError && <p role="alert" className="text-sm text-red-300">{loadError}</p>}
             {loaded && loadDropped > 0 && <p className="text-sm text-white/75">{droppedNote(loadDropped)}</p>}
           </div>
@@ -398,7 +413,7 @@ export function EvidenceStep({ lockedTo, onChange }: {
                 <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-white/70 group-open:rotate-180" />
               </summary>
               <div className="overflow-x-auto border-t border-white/10">
-                <table className="w-full min-w-[52rem] text-left">
+                <table aria-label="Loaded prompts" className="w-full min-w-[52rem] text-left">
                   <thead>
                     <tr className="border-b border-white/10 bg-bg-subtle/70">
                       <th scope="col" className={headCell}>Prompt</th>

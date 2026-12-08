@@ -13,6 +13,8 @@ const MAX_ROWS = 500
 const MAX_ENGINES = 20
 const MAX_REQUESTS = 8
 const TOPIC_LIMIT = 200
+const NAME_LIMIT = 200
+const CACHE_LIMIT = 100
 const PROMPT_TEXT_LIMIT = 2_000
 const NOT_MATCHED = 'Not matched'
 
@@ -35,14 +37,14 @@ export type EvidenceRow = z.infer<typeof rowSchema>
 
 export const evidenceSchema = z.object({
   version: z.literal(1),
-  pitch: z.object({ id: z.string().min(1).max(200), name: codePoints(200) }),
-  brandName: codePoints(200),
+  pitch: z.object({ id: z.string().min(1).max(200), name: codePoints(NAME_LIMIT) }),
+  brandName: codePoints(NAME_LIMIT),
   setupRevision: count,
   loadedAt: z.string().max(40),
   peec: z.object({
     startDate: z.string().max(10),
     endDate: z.string().max(10),
-    engines: z.array(codePoints(200)).max(MAX_ENGINES),
+    engines: z.array(codePoints(NAME_LIMIT)).max(MAX_ENGINES),
   }),
   profound: z.object({
     month: z.string().regex(/^\d{4}-\d{2}$/),
@@ -53,7 +55,7 @@ export const evidenceSchema = z.object({
   ahrefs: z.object({
     retrievedAt: z.string().max(40).nullable(),
     units: count.nullable(),
-    requests: z.array(z.object({ units: count.nullable(), cache: z.string().max(100).nullable() })).max(MAX_REQUESTS),
+    requests: z.array(z.object({ units: count.nullable(), cache: codePoints(CACHE_LIMIT).nullable() })).max(MAX_REQUESTS),
   }),
   observed: z.object({
     promptCount: count, zeroCount: count, meanVisibility: z.number().min(0).max(1), visibleChats: count, totalChats: count,
@@ -95,20 +97,21 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
   const sum = (pick: (row: (typeof observedRows)[number]) => number | null) => observedRows.reduce((total, row) => total + (pick(row) ?? 0), 0)
   const evidence = evidenceSchema.parse({
     version: 1,
-    pitch: { id: pitch.id, name: pitch.name },
-    brandName: visibility.brand.name,
+    // Vendor strings are cut to the schema's caps here, so a long one never refuses a load that Ahrefs already charged.
+    pitch: { id: pitch.id, name: cut(pitch.name, NAME_LIMIT) },
+    brandName: cut(visibility.brand.name, NAME_LIMIT),
     setupRevision,
     loadedAt,
     peec: {
       startDate: visibility.scope.startDate,
       endDate: visibility.scope.endDate,
-      engines: visibility.scope.channels.map((channel) => channel.description),
+      engines: visibility.scope.channels.map((channel) => cut(channel.description, NAME_LIMIT)),
     },
     profound: { month: profoundMonth, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: {
       retrievedAt: demand.ahrefs?.retrievedAt ?? null,
       units: demand.ahrefs?.usage?.units ?? null,
-      requests: demand.ahrefs?.usage?.requests ?? [],
+      requests: (demand.ahrefs?.usage?.requests ?? []).map(({ units, cache }) => ({ units, cache: cache === null ? null : cut(cache, CACHE_LIMIT) })),
     },
     observed: {
       promptCount: visibility.observedCount,

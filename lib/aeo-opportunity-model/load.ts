@@ -124,9 +124,10 @@ export async function loadEvidence(input: { projectId: string; revision: number 
 }
 
 export type PitchPromptRow = { promptId: string; topic: string | null; text: string; visibility: number | null }
+/** `reason` is a fixed code for the caller's log line (the Peec error code, `over_rows` or `unknown`), never a message. */
 export type PitchPromptsResult =
-  | { ok: true; pitchName: string; rows: PitchPromptRow[] }
-  | { ok: false; error: string }
+  | { ok: true; rows: PitchPromptRow[] }
+  | { ok: false; error: string; reason: string }
 
 /** The Peec rows for the Edit matches screen. Peec calls only. Logs nothing. */
 export async function readPitchPrompts(
@@ -134,11 +135,10 @@ export async function readPitchPrompts(
   deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility' | 'now'>,
 ): Promise<PitchPromptsResult> {
   try {
-    const { pitch, visibility } = await readPeecRows(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
-    if (visibility.rows.length > MAX_ROWS) return { ok: false, error: OVER_ROWS_MESSAGE }
+    const { visibility } = await readPeecRows(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
+    if (visibility.rows.length > MAX_ROWS) return { ok: false, error: OVER_ROWS_MESSAGE, reason: 'over_rows' }
     return {
       ok: true,
-      pitchName: pitch.name,
       rows: visibility.rows.map((row) => ({
         promptId: row.promptId,
         topic: row.topic === null ? null : cut(row.topic, 200),
@@ -147,6 +147,6 @@ export async function readPitchPrompts(
       })),
     }
   } catch (error) {
-    return { ok: false, error: evidenceMessage(error) }
+    return { ok: false, error: evidenceMessage(error), reason: error instanceof EvidenceError ? error.code : 'unknown' }
   }
 }

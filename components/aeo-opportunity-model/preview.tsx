@@ -206,7 +206,7 @@ type EvidenceSource = 'sample' | { pitchId: string }
 /** Before the step reports in, a reopened live version is a pitch with nothing loaded, so Save starts disabled. */
 const initialEvidence = (source: EvidenceSource | undefined): EvidenceState => source === undefined || source === 'sample'
   ? { kind: 'sample' }
-  : { kind: 'pitch', pitch: { id: source.pitchId, name: '', brand: { name: '', domains: [] } }, loaded: null, stale: false, error: '' }
+  : { kind: 'pitch', pitch: { id: source.pitchId, name: '', brand: { name: '', domains: [] } }, loaded: null, stale: false }
 
 export function OpportunityModelPreview({ previous }: {
   previous?: { id: string; prospect: Prospect; inputs: Assumptions; source: EvidenceSource }
@@ -214,7 +214,8 @@ export function OpportunityModelPreview({ previous }: {
   const router = useRouter()
   const [prospect, setProspect] = useState<Prospect>(previous?.prospect ?? newProspect)
   const [evidence, setEvidence] = useState<EvidenceState>(() => initialEvidence(previous?.source))
-  const prefilledFor = useRef<string | null>(null)
+  // The pitch whose brand and domain were filled in, and the values filled in, so a switch back to the sample clears only those.
+  const prefilled = useRef<{ pitchId: string; brand: string; domain: string } | null>(null)
   const [scenario, setScenario] = useState<Scenario>(previous?.inputs.scenario ?? 'Base')
   const initialLifts = previous?.inputs.lifts ?? DEFAULT_LIFTS
   const [lifts, setLifts] = useState({ Low: numberInput(initialLifts.Low), Base: numberInput(initialLifts.Base), High: numberInput(initialLifts.High) })
@@ -274,12 +275,26 @@ export function OpportunityModelPreview({ previous }: {
   }
 
   // A newly opened pitch fills in its own brand and first usable domain, unless this is a version of an earlier save.
+  // Going back to the sample clears each of those two fields only if it still holds what the pitch filled in.
   const onEvidence = useCallback((next: EvidenceState) => {
     setEvidence(next)
-    if (previous || next.kind !== 'pitch' || !next.pitch.brand.name || prefilledFor.current === next.pitch.id) return
-    prefilledFor.current = next.pitch.id
+    if (previous) return
+    if (next.kind === 'sample') {
+      const filled = prefilled.current
+      if (!filled) return
+      prefilled.current = null
+      setProspect((current) => ({
+        ...current,
+        brand: current.brand === filled.brand ? '' : current.brand,
+        domain: current.domain === filled.domain ? '' : current.domain,
+      }))
+      return
+    }
+    if (!next.pitch.brand.name || prefilled.current?.pitchId === next.pitch.id) return
     const domain = next.pitch.brand.domains.map((value) => prospectSchema.shape.domain.safeParse(value)).find((parsed) => parsed.success)
-    setProspect((current) => ({ ...current, brand: next.pitch.brand.name, domain: domain?.data ?? '' }))
+    const filled = { pitchId: next.pitch.id, brand: next.pitch.brand.name, domain: domain?.data ?? '' }
+    prefilled.current = filled
+    setProspect((current) => ({ ...current, brand: filled.brand, domain: filled.domain }))
   }, [previous])
 
   function reset() {

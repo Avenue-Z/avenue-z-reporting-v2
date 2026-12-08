@@ -297,6 +297,50 @@ it('refuses malformed input on every new action with the one scope message', asy
   expect(vendorCalls()).toBe(0)
 })
 
+it('refuses a project ID with a newline or a space, with no vendor call', async () => {
+  for (const projectId of ['proj\nresult=ok', 'proj x']) {
+    expect(await loadOpportunityEvidenceAction({ projectId, revision: 1 })).toEqual({ ok: false, error: INVALID })
+    expect(await openPitchAction(projectId)).toEqual({ ok: false, error: INVALID })
+    expect(await readPromptsAction({ projectId, scope: SCOPE })).toEqual({ ok: false, error: INVALID })
+    expect(await saveMatchesAction(saveRequest({ projectId }))).toEqual({ ok: false, error: INVALID })
+  }
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
+})
+
+async function errorLines(run: () => Promise<unknown>) {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await run()
+    return spy.mock.calls.map((call) => call.map(String).join(' '))
+  } finally {
+    spy.mockRestore()
+  }
+}
+
+it('logs one fixed reason line for each silent refusal, never prompt text', async () => {
+  vi.stubEnv('AUTH_SECRET', '')
+  expect(await errorLines(() => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })))
+    .toEqual(['[aeo-opportunity-model] load evidence failed reason=signing'])
+  const submitted = await liveRequest(liveEvidence())
+  expect(await errorLines(() => saveOpportunityVersionAction(submitted)))
+    .toEqual(['[aeo-opportunity-model] save failed reason=signing'])
+  vi.stubEnv('AUTH_SECRET', 'test-secret')
+
+  vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
+  vi.mocked(readPeecVisibility).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  const read = await errorLines(() => readPromptsAction({ projectId: 'proj', scope: SCOPE }))
+  expect(read).toEqual(['[aeo-opportunity-model] read prompts failed reason=timeout'])
+  vi.mocked(readPeecVisibility).mockRejectedValue(new EvidenceError('Peec', 'rate_limited', 429, '30'))
+  const save = await errorLines(() => saveMatchesAction(saveRequest()))
+  expect(save).toEqual(['[aeo-opportunity-model] save matches failed reason=rate_limited'])
+
+  peecReturns(Array.from({ length: 501 }, (_, i) => peecRow(`p${i}`)))
+  const over = await errorLines(() => readPromptsAction({ projectId: 'proj', scope: SCOPE }))
+  expect(over).toEqual(['[aeo-opportunity-model] read prompts failed reason=over_rows'])
+  for (const line of [...read, ...save, ...over]) expect(line).not.toContain('PROMPT')
+})
+
 it('lists pitches sorted by name', async () => {
   vi.mocked(listPeecPitches).mockResolvedValue([{ id: 'b', name: 'Zed', country: 'US' }, { id: 'a', name: 'alpha', country: null }] as never)
   expect(await listPitchesAction()).toEqual({ ok: true, pitches: [{ id: 'a', name: 'alpha' }, { id: 'b', name: 'Zed' }] })

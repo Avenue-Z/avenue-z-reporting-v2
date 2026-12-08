@@ -76,6 +76,13 @@ describe('setup', () => {
     const d = defaultScope(['x'], new Date('2027-01-01T02:00:00Z'))
     expect(d).toEqual({ startDate: '2026-12-02', endDate: '2026-12-31', channelIds: ['x'], profoundMonth: '2026-12' })
   })
+  it('checks every engine up to the 20 the scope allows, and none past it', () => {
+    const now = new Date('2026-12-08T12:00:00Z')
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `ch-${i}`)
+    expect(defaultScope(ids(20), now).channelIds).toEqual(ids(20))
+    expect(defaultScope(ids(21), now).channelIds).toEqual([])
+    expect(scopeSchema(now).safeParse(defaultScope(ids(20), now)).success).toBe(true)
+  })
   it('refuses an end date after today and the current month', () => {
     const now = new Date('2026-12-08T12:00:00Z')
     const schema = scopeSchema(now)

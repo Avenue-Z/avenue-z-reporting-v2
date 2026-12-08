@@ -7,7 +7,8 @@ export type Match = { promptId: string; profoundTerm: string | null; ahrefsKeywo
 
 export const AHREFS_ONLY_MESSAGE = 'Add a Profound term, or remove the Ahrefs keyword.'
 const MAX_MATCHES = 500
-const MAX_CHANNELS = 20
+/** The most engines one scope may hold. */
+export const MAX_CHANNELS = 20
 const DAY_MS = 86_400_000
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((day) => {
@@ -41,12 +42,15 @@ export const matchesSchema = z.array(z.object({
   .max(MAX_MATCHES)
   .refine((rows) => new Set(rows.map((row) => row.promptId)).size === rows.length)
 
-/** Last 30 days ending yesterday (UTC), with the previous UTC month for Profound. */
+/**
+ * Last 30 days ending yesterday (UTC), with the previous UTC month for Profound. Every engine is checked when the pitch
+ * has no more than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
+ */
 export function defaultScope(channelIds: string[], now: Date = new Date()): SetupScope {
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAY_MS)
   const start = new Date(end.getTime() - 29 * DAY_MS)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-  return { startDate: dayOf(start), endDate: dayOf(end), channelIds, profoundMonth: monthOf(previousMonth) }
+  return { startDate: dayOf(start), endDate: dayOf(end), channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
 }
 
 /** Keep only matches whose prompt is still observed in the scope. */

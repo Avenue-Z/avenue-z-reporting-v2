@@ -26,11 +26,13 @@ const SETUP_WRITE_MESSAGE = 'Could not save the matches. Try again.'
 const SETUP_CONFLICT_MESSAGE = 'Someone else changed these matches. Reload them before saving.'
 const GENERIC_LOAD_MESSAGE = 'Could not load the evidence. Try again.'
 
-const projectIdSchema = z.string().trim().min(1).max(200)
+// Letters, digits, _ and - only, so nothing can break the load log line that carries it.
+const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
 const revisionSchema = z.number().int().min(1).max(2_147_483_647)
 const malformed = { ok: false, error: MALFORMED_MESSAGE } as const
-const failed = (action: string, error: unknown) =>
-  console.error(`[aeo-opportunity-model] ${action} failed reason=${errorLabel(error)}`)
+/** One log line per failure. `reason` is a fixed code, never prompt text, a secret or a raw error message. */
+const refused = (action: string, reason: string) => console.error(`[aeo-opportunity-model] ${action} failed reason=${reason}`)
+const failed = (action: string, error: unknown) => refused(action, errorLabel(error))
 
 const peecDeps = {
   peec: (deadline: number) => peecEvidenceClient({ deadline }),
@@ -67,7 +69,10 @@ export async function saveOpportunityVersionAction(request: unknown) {
       try {
         genuine = await verifyEvidence(evidence, token)
       } catch (error) {
-        if (error instanceof EvidenceSigningError) return { ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." } as const
+        if (error instanceof EvidenceSigningError) {
+          refused('save', 'signing')
+          return { ok: false, error: SIGNING_MESSAGE } as const
+        }
         throw error
       }
       if (!genuine) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
@@ -158,7 +163,10 @@ export async function readPromptsAction(request: unknown) {
   if (!scope.success) return malformed
   try {
     const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data }, peecDeps)
-    if (!result.ok) return result
+    if (!result.ok) {
+      refused('read prompts', result.reason)
+      return { ok: false, error: result.error } as const
+    }
     return { ok: true, rows: result.rows } as const
   } catch (error) {
     failed('read prompts', error)
@@ -188,7 +196,10 @@ export async function saveMatchesAction(request: unknown) {
   const { projectId, expectedRevision } = parsed.data
   try {
     const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)
-    if (!prompts.ok) return prompts
+    if (!prompts.ok) {
+      refused('save matches', prompts.reason)
+      return { ok: false, error: prompts.error } as const
+    }
     const { kept, dropped } = keepCurrentMatches(matches.data, new Set(prompts.rows.map((row) => row.promptId)))
     const saved = await saveSetup({ projectId, expectedRevision, scope: scope.data, matches: kept, staff: access.email })
     if (!saved) return { ok: false, error: SETUP_CONFLICT_MESSAGE } as const
@@ -206,14 +217,20 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
   if (!access.ok) return access
   const parsed = loadRequestSchema.safeParse(request)
   if (!parsed.success) return malformed
-  if (!process.env.AUTH_SECRET) return { ok: false, error: SIGNING_MESSAGE } as const
+  if (!process.env.AUTH_SECRET) {
+    refused('load evidence', 'signing')
+    return { ok: false, error: SIGNING_MESSAGE } as const
+  }
   try {
     const loaded = await loadEvidence(parsed.data, loadDeps)
     if (!loaded.ok) return loaded
     const token = await signEvidence(loaded.evidence)
     return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches } as const
   } catch (error) {
-    if (error instanceof EvidenceSigningError) return { ok: false, error: SIGNING_MESSAGE } as const
+    if (error instanceof EvidenceSigningError) {
+      refused('load evidence', 'signing')
+      return { ok: false, error: SIGNING_MESSAGE } as const
+    }
     failed('load evidence', error)
     return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
   }

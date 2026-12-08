@@ -22,7 +22,7 @@ const demandOf = (matches: Match[]) => ({
   rows: matches.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
 })
 
-function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; pitchName?: string; demandError?: unknown; peecError?: unknown; clock?: () => number } = {}) {
+function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; peecError?: unknown; clock?: () => number } = {}) {
   const lines: string[] = []
   const rows = over.rows ?? [peecRow('p1'), peecRow('p2')]
   const setup = over.setup === undefined ? setupWith([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }]) : over.setup
@@ -35,7 +35,7 @@ function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRo
     peec: vi.fn(() => ({}) as never),
     readPeecPitch: vi.fn(async () => {
       if (over.peecError) throw over.peecError
-      return pitch(over.pitchName)
+      return pitch()
     }),
     readPeecVisibility: vi.fn(async () => visibilityOf(rows, over.observed)),
     readMappedDemand,
@@ -133,7 +133,7 @@ describe('loadEvidence', () => {
   })
 
   it('never surfaces a ZodError from buildEvidence', async () => {
-    const { d, lines } = deps({ pitchName: 'x'.repeat(201) })
+    const { d, lines } = deps({ rows: [peecRow('p1', { visibility: 2 })] })
     expect(await loadEvidence(input, d)).toEqual({ ok: false, error: 'Could not load the evidence. Try again.' })
     expect(lines).toHaveLength(1)
     expect(lines[0]).toContain('result=unknown')
@@ -158,13 +158,13 @@ describe('loadEvidence', () => {
 })
 
 describe('readPitchPrompts', () => {
-  it('returns promptId, topic and cut text with the pitch name, using a 60 s deadline', async () => {
+  it('returns promptId, topic and cut text, using a 60 s deadline', async () => {
     const long = 'a'.repeat(2_500)
     const { d } = deps({ rows: [peecRow('p1', { text: long, topic: 't'.repeat(250) }), peecRow('p2', { topic: null })] })
     const result = await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, d)
     expect(d.peec).toHaveBeenCalledWith(1_060_000)
-    expect(result.ok && result.pitchName).toBe('Now Sports')
-    if (!result.ok) return
+    if (!result.ok) throw new Error(result.error)
+    expect(result).not.toHaveProperty('pitchName')
     expect(result.rows[0].text).toHaveLength(2_000)
     expect(result.rows[0].topic).toHaveLength(200)
     expect(result.rows[1]).toMatchObject({ promptId: 'p2', topic: null, visibility: 0.5 })
@@ -172,8 +172,10 @@ describe('readPitchPrompts', () => {
   it('refuses over 500 rows and maps errors', async () => {
     const rows = Array.from({ length: 501 }, (_, i) => peecRow(`p${i}`))
     expect(await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, deps({ rows }).d)).toEqual({
-      ok: false, error: 'This pitch has more than 500 prompts for that scope, which is more than this build can load.' })
+      ok: false, error: 'This pitch has more than 500 prompts for that scope, which is more than this build can load.', reason: 'over_rows' })
     expect(await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, deps({ peecError: new EvidenceError('Peec', 'configuration') }).d))
-      .toEqual({ ok: false, error: "Peec isn't set up on this server. Tell engineering." })
+      .toEqual({ ok: false, error: "Peec isn't set up on this server. Tell engineering.", reason: 'configuration' })
+    expect(await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, deps({ peecError: new Error('SECRET-PROMPT-TEXT') }).d))
+      .toEqual({ ok: false, error: 'Could not load the evidence. Try again.', reason: 'unknown' })
   })
 })

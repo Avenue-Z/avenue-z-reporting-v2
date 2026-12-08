@@ -232,3 +232,117 @@ it('locks a version 1 reopen to the sample', () => {
   expect(screen.getByRole('button', { name: 'Save version' })).toBeEnabled()
   expect(actions.list).not.toHaveBeenCalled()
 })
+
+const promptRows = { ok: true, rows: [
+  { promptId: 'pr1', text: PROMPT_ONE, topic: 'Protein', visibility: 0.5 },
+  { promptId: 'pr2', text: PROMPT_TWO, topic: null, visibility: null },
+] }
+
+it('disables the scope while the prompts are read, and drops a read whose scope changed', async () => {
+  await pickPitch()
+  let finish: (value: unknown) => void = () => {}
+  actions.prompts.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit matches' }))
+  await screen.findByText('Reading the prompts from Peec.')
+  for (const label of ['Peec start date', 'Peec end date', 'Profound month']) expect(screen.getByLabelText(label)).toBeDisabled()
+  expect(screen.getByRole('checkbox', { name: 'ChatGPT' })).toBeDisabled()
+  // A change that still reaches the scope (the field is disabled, but nothing else stops a change event) makes the read stale.
+  fireEvent.change(screen.getByLabelText('Peec start date'), { target: { value: '2026-11-02' } })
+  await act(async () => finish(promptRows))
+  expect(screen.queryByText('Reading the prompts from Peec.')).toBeNull()
+  expect(screen.queryByRole('table', { name: 'Prompt matches' })).toBeNull()
+  expect(screen.queryByText(PROMPT_ONE)).toBeNull()
+  expect(screen.getByLabelText('Peec start date')).toBeEnabled()
+})
+
+it('disables the scope, engines and terms while the matches save', async () => {
+  await pickPitch()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit matches' }))
+  const table = await screen.findByRole('table', { name: 'Prompt matches' })
+  fireEvent.change(within(table).getByRole('textbox', { name: `Profound term ${PROMPT_TWO}` }), { target: { value: 'electrolyte drinks' } })
+  let finish: (value: unknown) => void = () => {}
+  actions.saveMatches.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save matches' }))
+  for (const label of ['Peec start date', 'Peec end date', 'Profound month']) expect(screen.getByLabelText(label)).toBeDisabled()
+  expect(screen.getByRole('checkbox', { name: 'ChatGPT' })).toBeDisabled()
+  const terms = within(table).getAllByRole('textbox')
+  expect(terms).toHaveLength(4)
+  for (const input of terms) expect(input).toBeDisabled()
+  await act(async () => finish({ ok: true, revision: 4, dropped: 0 }))
+  expect(screen.getByLabelText('Peec start date')).toBeEnabled()
+  for (const input of within(table).getAllByRole('textbox')) expect(input).toBeEnabled()
+})
+
+it('names Edit matches until the matches are on screen, then Save matches', async () => {
+  actions.open.mockResolvedValue({ ok: true, pitch, setup: null })
+  render(<OpportunityModelPreview />)
+  await screen.findByRole('option', { name: 'Acme pitch' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
+  expect(await screen.findByText('Edit and save the matches for this scope before loading evidence.')).toBeVisible()
+  expect(screen.queryByText('Save the matches for this scope before loading evidence.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit matches' }))
+  await screen.findByRole('table', { name: 'Prompt matches' })
+  expect(screen.getByText('Save the matches for this scope before loading evidence.')).toBeVisible()
+  expect(screen.queryByText('Edit and save the matches for this scope before loading evidence.')).toBeNull()
+})
+
+it('asks only for a load when a reload brought newer saved matches and nothing is unsaved', async () => {
+  await pickPitch()
+  await loadOnce()
+  actions.load.mockResolvedValueOnce({ ok: false, error: 'These matches changed. Reload them.' })
+  fireEvent.click(screen.getByRole('button', { name: 'Load evidence' }))
+  await screen.findByRole('button', { name: 'Reload matches' })
+  actions.open.mockResolvedValue({ ok: true, pitch, setup: { ...setup, revision: 4 } })
+  fireEvent.click(screen.getByRole('button', { name: 'Reload matches' }))
+  expect(await screen.findByText('The loaded evidence is out of date. Load it again.')).toBeVisible()
+  expect(screen.queryByText('The loaded evidence is out of date. Save the matches and load it again.')).toBeNull()
+  expect(screen.queryByText(/before loading evidence\.$/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Save version' })).toBeDisabled()
+})
+
+it('checks no engine and asks for at most 20 when the pitch has 21', async () => {
+  const channels = Array.from({ length: 21 }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+  actions.open.mockResolvedValue({ ok: true, pitch: { ...pitch, channels }, setup: null })
+  render(<OpportunityModelPreview />)
+  await screen.findByRole('option', { name: 'Acme pitch' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
+  await screen.findByRole('checkbox', { name: 'Engine 20' })
+  expect(screen.getAllByRole('checkbox')).toHaveLength(21)
+  for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked()
+  expect(screen.getByText('Pick up to 20 engines.')).toBeVisible()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Engine 3' }))
+  expect(screen.queryByText('Pick up to 20 engines.')).toBeNull()
+})
+
+it('clears only the prospect fields the pitch filled in when the source goes back to the sample', async () => {
+  await pickPitch()
+  const brand = screen.getByRole('textbox', { name: 'Brand name' })
+  const domain = screen.getByRole('textbox', { name: 'Domain' })
+  await waitFor(() => expect(brand).toHaveValue('Acme'))
+  expect(domain).toHaveValue('acme.example')
+  fireEvent.change(brand, { target: { value: 'Acme Corp' } })
+  const source = screen.getByRole('combobox', { name: 'Evidence source' })
+  fireEvent.change(source, { target: { value: '' } })
+  await waitFor(() => expect(domain).toHaveValue(''))
+  expect(brand).toHaveValue('Acme Corp')
+
+  fireEvent.change(source, { target: { value: 'p1' } })
+  await waitFor(() => expect(brand).toHaveValue('Acme'))
+  fireEvent.change(source, { target: { value: '' } })
+  await waitFor(() => expect(brand).toHaveValue(''))
+  expect(domain).toHaveValue('')
+})
+
+it('announces the pitch opening and labels the loaded prompts table', async () => {
+  let finish: (value: unknown) => void = () => {}
+  actions.open.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+  render(<OpportunityModelPreview />)
+  await screen.findByRole('option', { name: 'Acme pitch' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Evidence source' }), { target: { value: 'p1' } })
+  expect(screen.getByText('Opening the pitch.')).toHaveAttribute('role', 'status')
+  await act(async () => finish({ ok: true, pitch, setup }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Load evidence' })).toBeEnabled())
+  await loadOnce()
+  expect(screen.getByRole('table', { name: 'Loaded prompts', hidden: true })).toBeInTheDocument()
+})
