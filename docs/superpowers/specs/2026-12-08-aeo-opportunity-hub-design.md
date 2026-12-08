@@ -319,11 +319,11 @@ The server actions this adds or changes (all in `app/actions/aeo-opportunity-mod
 
 | Action | Takes | Returns |
 | --- | --- | --- |
-| `createDraftAction` | `{ source: {kind:'sample'} or {kind:'pitch', pitchId}, prospect, runId? }` | `{ ok, draftId, updatedAt }`; with a `runId` that already has a draft, that draft's id |
-| `updateDraftAction` | `{ draftId, updatedAt, step?, prospect?, inputs? }` | `{ ok, updatedAt }` or `{ ok: false, error: 'conflict' }` |
+| `createDraftAction` | `{ source: {kind:'sample'} or {kind:'pitch', pitchId}, prospect, runId? }` | `{ ok, draftId, revision }`; with a `runId` that already has a draft, that draft's id |
+| `updateDraftAction` | `{ draftId, revision, step?, prospect?, inputs? }` | `{ ok, revision }` or `{ ok: false, error: 'conflict' }` |
 | `deleteDraftAction` | `{ draftId }` | `{ ok }`. Any staff member with access may delete, as any may save today |
 | `suggestMatchesAction` | `{ draftId, pitchId }` | `{ ok, revision, suggested, checked, needsTerm }` counts only, or `{ ok: false, error }` (section 6.3). `revision` feeds the load (`actions:214`) |
-| `loadOpportunityEvidenceAction` | today's request plus `draftId` | today's answer plus the draft's new `updatedAt`; on success it also writes evidence and token to the draft in the same call, so the browser never writes evidence |
+| `loadOpportunityEvidenceAction` | today's request plus `draftId` | today's answer plus the draft's new `revision`; on success it also writes evidence and token to the draft in the same call, so the browser never writes evidence |
 | `saveMatchesAction` | today's request; per-row status from the browser is ignored | today's answer (section 5.3) |
 | `saveOpportunityVersionAction` | today's request plus `draftId` (`saveVersionSchema`, `presentation.ts:95-99`) | today's answer |
 | `listOpportunitiesAction` | `{ tab: 'all'\|'drafts'\|'saved'\|'presented', q?, before?: {updatedAt, id} }` | `{ rows, counts, next }`, 50 a page, keyset on `updated_at desc, id desc` over drafts and runs together. Replaces the Outbound-style API route for Show older |
@@ -335,7 +335,7 @@ every write that changes them (today only `/saved` is, `actions:91,106`).
 - Evidence and its HMAC token are stored so Continue is instant. The token has no expiry and is checked on Save as today
   (`lib/aeo-opportunity-model/evidence-token.ts:42-54`); the one-day rule still applies. Prompt text is not stored (M9);
   opening Check matches re-reads it from Peec.
-- Writes compare `updated_at` the client last saw; a stale write gets "Someone else changed this draft. Reload it." and
+- Writes compare the integer `revision` the client last saw; a stale write gets "Someone else changed this draft. Reload it." and
   nothing is overwritten.
 - Saving a version deletes the draft in the same `db.batch` as the version insert. Today only the first save of an
   opportunity is a batch (`store.ts:17-19`); a later version is a single insert (`:21`). Both become batches: new

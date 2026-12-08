@@ -123,16 +123,44 @@ describe('drafts store', () => {
       expect(await createDraft({ id: A, source, prospect, runId: null, staff: 't@x' })).toEqual({ id: A, revision: 1 })
     })
   })
-  it('a stored draft that no longer parses reads null and logs only the id and a code', async () => {
+  it('a stored draft that no longer parses throws and logs only the id and a code', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await local.pg.exec(`insert into aeo_opportunity_drafts (id, source, prospect, step, inputs, created_by, updated_by)
       values ('${A}', '{"kind":"nope"}', '{"project":"SECRET PROSPECT"}', 'prospect', '{}', 'staff@secret.com', 'staff@secret.com')`)
-    expect(await getDraft(A)).toBeNull()
+    await expect(getDraft(A)).rejects.toThrow('draft-parse')
     expect(log).toHaveBeenCalledTimes(1)
     const line = String(log.mock.calls[0]?.[0])
     expect(line).toContain(A)
     expect(line).toContain('draft-parse')
     expect(line).not.toMatch(/SECRET|staff@/)
+  })
+  it('long typed inputs and a half-filled prospect are written and read back', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
+    const long = '1'.repeat(41)
+    const half = { project: '', brand: '', domain: 'brand', market: 'US' as const }
+    const typedInputs: DraftInputs = { lifts: { Low: long, Base: '', High: '' }, lifetimeRevenue: long, costPerClick: '', scenario: 'Base' }
+    expect(await updateDraft({ id: A, revision: 1, prospect: half, inputs: typedInputs, staff: 's@x' })).toEqual({ revision: 2 })
+    expect(await getDraft(A)).toMatchObject({ prospect: half, inputs: typedInputs })
+  })
+  it('a 201 character input string throws on write and changes nothing', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
+    await expect(updateDraft({ id: A, revision: 1, inputs: { ...inputs, lifetimeRevenue: '1'.repeat(201) }, staff: 's@x' })).rejects.toThrow()
+    expect((await getDraft(A))?.revision).toBe(1)
+  })
+  it('an invalid payload throws on every write path', async () => {
+    await expect(createDraft({ id: A, source: { kind: 'pitch', pitchId: '' }, prospect, runId: null, staff: 's@x' })).rejects.toThrow()
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
+    await expect(setDraftEvidence({ id: A, revision: 1, evidence: { ...evidence, version: 3 } as never, token: 't', staff: 's@x' })).rejects.toThrow()
+  })
+  it('an update with no optional field still bumps the revision', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
+    expect(await updateDraft({ id: A, revision: 1, staff: 't@x' })).toEqual({ revision: 2 })
+  })
+  it('when the id and the runId match different rows, the id wins', async () => {
+    await local.pg.exec(`insert into aeo_opportunity_runs (id, project, brand, domain, created_by) values ('${RUN}', 'p', 'b', 'b.com', 's')`)
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
+    await createDraft({ id: B, source, prospect, runId: RUN, staff: 's@x' })
+    for (let i = 0; i < 5; i++) expect(await createDraft({ id: A, source, prospect, runId: RUN, staff: 't@x' })).toMatchObject({ id: A })
   })
   it('deleteDraft removes it and a missing id is harmless', async () => {
     await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
