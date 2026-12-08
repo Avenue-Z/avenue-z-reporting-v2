@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { webcrypto } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildReport, makePresentation } from '@/lib/aeo-opportunity-model/presentation'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { OpportunityModelPreview, SavedOpportunityPresentation } from './preview'
 
@@ -113,7 +114,7 @@ it('opens the saved version, reusing the same request after a lost response', as
 
 it('renders the stored figures and records that staff presented them', async () => {
   const inputs = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
-  const report = buildReport(SAMPLE_SOURCE, inputs)
+  const report = buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES)
   report.results!.High.values.visibility = '44.38%'
   const presentation = makePresentation({ project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' }, inputs, report)
   mark.mockResolvedValue({ ok: true })

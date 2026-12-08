@@ -15,6 +15,7 @@ import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
@@ -83,7 +84,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
       return { ok: false, error: 'This version was built on a different pitch. Start a new opportunity instead.' } as const
     }
     const source = evidence ? liveReportSource(evidence) : SAMPLE_SOURCE
-    const presentation = makePresentation(previous?.presentation.prospect ?? prospect, inputs, buildReport(source, inputs), evidence ? savedSource(evidence) : undefined)
+    const presentation = makePresentation(previous?.presentation.prospect ?? prospect, inputs, buildReport(source, inputs, MODEL_RATES), evidence ? savedSource(evidence, MODEL_RATES) : undefined)
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
     const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email })

@@ -9,7 +9,7 @@ import { LineChart } from '@/components/charts/line-chart'
 import { Button } from '@/components/ui/button'
 import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { DEFAULT_LIFTS, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
+import { DEFAULT_LIFTS, MODEL_RATES, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
   buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, savedSource, showDollars,
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
@@ -236,7 +236,7 @@ export function OpportunityModelPreview({ previous }: {
     () => evidence.kind === 'sample' ? SAMPLE_SOURCE : live ? liveReportSource(live.evidence) : null,
     [evidence.kind, live],
   )
-  const report = source ? buildReport(source, inputs) : null
+  const report = source ? buildReport(source, inputs, MODEL_RATES) : null
   const moneyError = 'Enter a non-negative USD amount with up to two decimal places.'
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -256,7 +256,7 @@ export function OpportunityModelPreview({ previous }: {
     try {
       // The server rebuilds this same presentation from the signed evidence (saveOpportunityVersionAction), so a live
       // save hashes savedSource(evidence) too. Prompt text stays on screen and is never sent.
-      const reviewed = await presentationFingerprint(makePresentation(checkedProspect.data, inputs, report, live ? savedSource(live.evidence) : undefined))
+      const reviewed = await presentationFingerprint(makePresentation(checkedProspect.data, inputs, report, live ? savedSource(live.evidence, MODEL_RATES) : undefined))
       if (request.current?.fingerprint !== reviewed) request.current = { fingerprint: reviewed, id: crypto.randomUUID() }
       const result = await saveOpportunityVersionAction({
         requestId: request.current.id, previousVersionId: previous?.id, prospect: checkedProspect.data, inputs, reviewed,

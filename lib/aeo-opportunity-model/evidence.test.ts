@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allocateDemand, projectScenario } from './model'
+import { allocateDemand, MODEL_RATES, projectScenario } from './model'
 import { PREVIEW_EXAMPLE } from './preview-example'
 import { buildEvidence, evidenceSchema, evidenceSourceKey, groupEvidence, liveReportSource, type EvidenceRow } from './evidence'
 
@@ -30,9 +30,9 @@ describe('groupEvidence', () => {
     expect(rows).toHaveLength(20)
     const groups = groupEvidence(rows)
     expect(groups.map((g) => g.promptCount).sort()).toEqual([...COUNTS].sort())
-    const demand = allocateDemand(groups)
+    const demand = allocateDemand(groups, MODEL_RATES)
     expect(demand.monthlyDemand).toBe(557556)
-    const project = (liftPoints: number) => projectScenario({ baseline: 0.14386106549899652, monthlyDemand: demand.monthlyDemand, liftPoints, lifetimeRevenue: 1, costPerClick: 1 })
+    const project = (liftPoints: number) => projectScenario({ baseline: 0.14386106549899652, monthlyDemand: demand.monthlyDemand, liftPoints, lifetimeRevenue: 1, costPerClick: 1, rates: MODEL_RATES })
     expect(project(10).exposure!).toBeCloseTo(476794.75, 2)
     expect(project(20).exposure!).toBeCloseTo(953589.49, 2)
     expect(project(30).exposure!).toBeCloseTo(1430384.24, 2)
@@ -47,7 +47,7 @@ describe('groupEvidence', () => {
     const groups = groupEvidence(rows)
     expect(groups.map((g) => g.label)).toEqual(['x / k1', 'x / k2', 'Not matched'])
     expect(groups[2]).toEqual({ label: 'Not matched', promptCount: 2, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
-    expect(allocateDemand(groups).monthlyDemand).toBe(100)
+    expect(allocateDemand(groups, MODEL_RATES).monthlyDemand).toBe(100)
     expect(groupEvidence([...rows].reverse())).toEqual(groups)
   })
 

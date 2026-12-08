@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type DemandGroup, type Scenario } from './model'
+import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 
@@ -71,8 +71,8 @@ export const presentationSchema = z.discriminatedUnion('version', [
 export type Presentation = z.infer<typeof presentationSchema>
 
 /** What a saved live version records about its evidence (spec section 9). Client-safe: the browser hashes this too. */
-export function savedSource(evidence: Evidence): SavedSource {
-  const { rows } = allocateDemand(groupEvidence(evidence.rows))
+export function savedSource(evidence: Evidence, rates: ModelRates): SavedSource {
+  const { rows } = allocateDemand(groupEvidence(evidence.rows), rates)
   return {
     pitch: { id: evidence.pitch.id, name: evidence.pitch.name },
     setupRevision: evidence.setupRevision,
@@ -128,8 +128,8 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
 }
 
 /** The working preview and the saved view use the same numbers, labels and chart points. */
-export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null) {
-  const demand = allocateDemand(source.groups)
+export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates) {
+  const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
     { label: 'Observed visibility', value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
     { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
@@ -138,7 +138,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
-      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates,
     })
     const values = {
       visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
@@ -168,9 +168,9 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     .map((row) => ({ ...row, score: show(row.score, whole) }))
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
-    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
-    `Demand grows at ${percent.format(MODEL_RATES.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
-    `The ${percent.format(MODEL_RATES.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(MODEL_RATES.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
+    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(rates.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
+    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
+    `The ${percent.format(rates.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(rates.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
   ]
   return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
 }

@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { evidenceSchema, liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { buildReport, makePresentation, presentationFingerprint, savedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { OpportunityModelPreview } from './preview'
 
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
@@ -206,7 +207,7 @@ it('saves a live version with the evidence and token, and the fingerprint the se
   expect(body).not.toHaveProperty('promptText')
   expect(JSON.stringify(body)).not.toContain(PROMPT_ONE)
   const prospect = { project: 'Acme meeting', brand: 'Acme', domain: 'acme.example', market: 'US' } as const
-  const server = makePresentation(prospect, body.inputs, buildReport(liveReportSource(body.evidence), body.inputs), savedSource(body.evidence))
+  const server = makePresentation(prospect, body.inputs, buildReport(liveReportSource(body.evidence), body.inputs, MODEL_RATES), savedSource(body.evidence, MODEL_RATES))
   expect(body.reviewed).toBe(await presentationFingerprint(server))
 })
 

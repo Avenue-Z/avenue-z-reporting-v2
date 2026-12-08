@@ -12,6 +12,7 @@ import { listPeecPitches, readPeecPitch, readPeecVisibility } from '@/lib/aeo-op
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
 import { listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction, openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
@@ -54,7 +55,7 @@ function signIn(role = 'INTERNAL_ANALYST', email = staff) {
 }
 
 async function request(inputs = initial, previousVersionId?: string) {
-  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs))
+  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
   return { requestId: randomUUID(), previousVersionId, prospect, inputs, reviewed: await presentationFingerprint(presentation) }
 }
 
@@ -96,7 +97,7 @@ it('saves and reopens the frozen report, and records the first presentation with
   const submitted = await request()
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   const saved = await getSavedVersion(submitted.requestId)
-  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial)))
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES)))
   expect(saved?.presentation.report.results.High.values).toMatchObject({ visibility: '44.39%', search: '$0.00', revenue: '—' })
   expect(saved?.presentedAt).toBeNull()
 
@@ -180,7 +181,7 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
 
 async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions } = {}) {
   const inputs = over.inputs ?? initial
-  const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs), savedSource(evidence))
+  const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
   return {
     requestId: randomUUID(), previousVersionId: over.previousVersionId, prospect, inputs,
     reviewed: await presentationFingerprint(presentation), evidence, token: over.token ?? await signEvidence(evidence, 'test-secret'),
@@ -194,7 +195,7 @@ it('saves a live version as version 2 with no prompt text, reopens it and lists 
   expect(raw).not.toContain(SECRET_TEXT)
   const saved = await getSavedVersion(submitted.requestId)
   expect(saved?.presentation).toMatchObject({ version: 2, model: 'live-v1', source: { pitch: { id: 'pitch-1', name: 'Pitch One' }, setupRevision: 4, ahrefs: { requestCount: 0 } } })
-  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(liveReportSource(submitted.evidence), initial), savedSource(submitted.evidence)))
+  expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(liveReportSource(submitted.evidence), initial, MODEL_RATES), savedSource(submitted.evidence, MODEL_RATES)))
   const history = await listSavedVersions(undefined)
   expect(history.rows).toEqual([expect.objectContaining({ id: submitted.requestId, scenario: 'High', resultLabel: 'Equivalent search value' })])
 })
@@ -236,7 +237,7 @@ it('keeps a run on one source', async () => {
 
 it('still opens and lists a version 1 row inserted as raw JSON', async () => {
   const id = randomUUID()
-  const presentation = makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial))
+  const presentation = makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES))
   await local.pg.query("insert into aeo_opportunity_runs (id, project, brand, domain, created_by) values ($1, 'p', 'b', 'example.test', $2)", [id, staff])
   await local.pg.query("insert into aeo_opportunity_versions (id, run_id, payload, fingerprint, saved_by, saved_at) values ($1, $1, $2::jsonb, 'f', $3, now())", [id, JSON.stringify(presentation), staff])
   expect((await getSavedVersion(id))?.presentation).toMatchObject({ version: 1, model: 'sample-v1' })
