@@ -1,6 +1,7 @@
 # AEO Opportunity Model: live evidence
 
-**Status** Draft, 2026-12-08. Review log goes in a separate file.
+**Status** Draft, 2026-12-08, after review round 1. Review log and the MINOR list for the plan:
+`docs/superpowers/specs/2026-12-08-aeo-opportunity-live-evidence-review-log.md`.
 **Builds on** the tool plan (`docs/superpowers/plans/2026-12-03-aeo-opportunity-model-tool.md`, cited as "plan §N"), the
 staff save flow (#675) and the vendor adapters (#676), all on `dev`.
 
@@ -11,8 +12,8 @@ staff pick a finished Peec pitch, match its prompts to search terms once, load l
 and run, save and reopen the model on it. The first user to see it is Tina on staging, on the Now Sports pitch, which we
 already checked against all three vendor dashboards (plan §9, "Matched prospect API and dashboard check").
 
-**Done means:** on staging, a tool user picks the Now Sports pitch, sets the November 24 scope and the nine matches from
-plan §9, loads evidence, and sees 20 prompts, 10 measured zeros, 14.39% observed visibility and starting monthly demand
+**Done means:** on staging, a tool user picks the Now Sports pitch, sets the November 24 scope and matches its 20 prompts into the nine
+groups from plan §9 (section 12), loads evidence, and sees 20 prompts, 10 measured zeros, 14.39% observed visibility and starting monthly demand
 from current Profound and Ahrefs numbers. They save, reopen, and the saved view matches what they saw.
 
 ## 2. Decisions already made
@@ -100,21 +101,46 @@ New table `aeo_opportunity_pitch_setups`, in the next free migration number afte
   decision D2.
 - A prompt with neither term is allowed. It counts in observed visibility and in coverage, with no demand.
 
+## 5a. Actions
+
+Every action is a server action in `app/actions/aeo-opportunity-model.ts`, runs the origin and access check from
+`authorizeWrite` (`:13-19`) first, and returns `{ ok: true, ... } | { ok: false, error: string }`. Peec failures use the
+section 6 message table.
+
+| Action | Input (zod) | Vendor calls | Output | Failure |
+| --- | --- | --- | --- | --- |
+| `listPitchesAction` | none | `listPeecPitches` | `[{ id, name }]`, sorted by name | Section 6 Peec message |
+| `openPitchAction` | `{ projectId: string 1-200 }` | `readPeecPitch` | `{ pitch: { id, name, brand: { name, domains }, channels: [{ id, description }] }, setup: row or null }` | Peec message. A setup read failure returns "Could not read the saved matches. Try again." |
+| `readPromptsAction` | `{ projectId, scope }` (scope schema below) | `readPeecPitch`, `readPeecVisibility` | `{ rows: [{ promptId, text, topic, visibility }] }`, refused over 500 rows (section 6 step 3) | Peec message |
+| `saveMatchesAction` | `{ projectId, expectedRevision: int >= 1 or null, scope, matches }` | `readPeecPitch`, `readPeecVisibility` (the server reads the prompt IDs itself, it never trusts the browser's list) | `{ revision, dropped: int }` | Peec failure: its message, nothing written. Conflict: section 5 message |
+| `loadOpportunityEvidenceAction` | `{ projectId, revision: int >= 1 }` | section 6 | `{ evidence, token }` (sections 7, 8) | Section 6 |
+| `saveOpportunityVersionAction` | today's fields plus optional `{ evidence, token }` | none | today's | Today's, plus sections 8 and 9 |
+
+Scope schema: `{ startDate, endDate: ISO dates, start <= end, end <= today UTC; channelIds: 1-20 unique strings;
+profoundMonth: YYYY-MM before the current UTC month }`.
+
 ## 6. Load evidence
 
 One server action, `loadOpportunityEvidenceAction({ projectId, revision })`:
 
 1. Check access (M4). Read the setup row. Refuse if it is missing or its revision differs ("These matches changed. Reload
    them.").
-2. `readPeecPitch` then `readPeecVisibility` with the saved scope. Refuse with "This pitch has no observed prompts for
-   that scope." when `observedCount` is 0.
-3. `readMappedDemand` with the saved matches whose `promptId` is in the Peec rows, and `{ month: scope.profoundMonth }`.
-4. **Overall deadline 120 s.** Stop starting new Profound or Ahrefs requests once 120 s have passed and fail the load as
-   `timeout`. This needs a deadline argument on `readMappedDemand`, checked before each lookup. The page sets
-   `export const maxDuration = 300` so the platform never cuts the action first.
-5. **Cap: 200 distinct Profound terms per load.** More fails as `invalid_scope` before any paid call, with "This pitch has
-   more than 200 terms. Split it before loading." (Bounds Profound to 50 rounds of 4 and Ahrefs to at most 4 requests.)
-6. Build the evidence object (section 7), sign it (section 8), and return it.
+2. Start the clock. `readPeecPitch` then `readPeecVisibility` with the saved scope. Refuse with "This pitch has no
+   observed prompts for that scope." when `observedCount` is 0.
+3. **Cap: 500 prompt rows.** More fails before any paid call with "This pitch has more than 500 prompts for that
+   scope. Narrow the dates." Every later limit (groups, evidence rows, payload size) follows from this one.
+4. `readMappedDemand` with the saved matches whose `promptId` is in the Peec rows, and `{ month: scope.profoundMonth }`.
+5. **Deadline: 180 s from the start of the action.** `readMappedDemand` and `readAhrefsVolumes` both take the deadline
+   and check it before each Profound lookup and before each Ahrefs batch. Past it, no new request starts and the load
+   fails as `timeout` for the source that was next. A request already started can still take its own 20 s, so the
+   worst case ends near 200 s. Peec is bounded separately by its 30 s budget per call (three calls, `peec.ts:64,72,94`).
+   The page sets `export const maxDuration = 300`. Whether that also limits a server action called from the page is
+   unverified (every `maxDuration` in the repo is on an API route) and is checked in staging (section 12).
+6. **Cap: 200 distinct Profound terms and 200 distinct Ahrefs keywords per load**, counted from the saved matches before
+   any paid call. More fails with "This pitch has more than 200 {Profound terms | Ahrefs keywords}. Narrow it before
+   loading.", which replaces the `invalid_scope` message in the table. Ahrefs batches split on 50 keywords and a
+   6,000-character URL (`ahrefs.ts:40-54`), so 200 keywords of up to 200 characters is at most 8 requests.
+7. Build the evidence object (section 7), sign it (section 8), and return it.
 
 **Every failure leaves the last loaded evidence on screen** (client state is only replaced on success) and shows one
 message per source and code:
@@ -140,9 +166,13 @@ region, platform, match type), Ahrefs `retrievedAt` and usage, setup revision, `
 
 **Groups.** Prompts that share the same Profound term and Ahrefs keyword (compared trimmed and lowercased, as
 `keywordKey` does, `ahrefs.ts:18`) form one `DemandGroup`, labeled with the Profound term as staff typed it on the first
-such prompt. Prompts with neither term form one group labeled "Not matched" with `volume: null` on both sides.
-`allocateDemand` then pools by source and keyword exactly as today, so two groups with the same Profound term share one
-pool. Groups are ordered by label for a stable fingerprint.
+such prompt. When two groups would share a label, both become `{Profound term} / {Ahrefs keyword}` (the Ahrefs part is
+"no Ahrefs keyword" when empty), so every label is unique. The preview keys rows by label (`preview.tsx:124,144`).
+Prompts with neither term form one group labeled "Not matched" with `keyword: ''` and `volume: null` on both sides, which
+`allocateDemand` accepts (`model.ts:30` only checks a keyword when the volume is set). `allocateDemand` then pools by
+source and keyword exactly as today, so two groups with the same Profound term share one pool. Groups are sorted by
+label, then by Ahrefs keyword key, so the order and the fingerprint never depend on Peec's row order. Groups can't pass
+500 because prompts can't (section 6 step 3).
 
 **Baseline.** `meanVisibility` from Peec, the unrounded per-prompt mean (plan §5). `null` never reaches the model because
 step 2 of section 6 refuses a load with no observed prompts.
@@ -164,6 +194,13 @@ The methodology's first line uses the live visible and total chat counts, as it 
 
 The browser holds the evidence between Load and Save. To stop a changed copy from being saved:
 
+- **One `evidenceSchema`** defines the object in section 7. Every field is required. Values are strings, finite numbers,
+  booleans or `null`, never `undefined` and never `Date` objects. Every timestamp is an ISO string. Arrays are capped:
+  rows 500, engines 20, Ahrefs requests 8. Prompt text is cut to 2,000 characters when the evidence is built. Load builds
+  the object through this schema, and Save parses the received object with it before anything else, so the bytes that
+  were signed and the bytes that are checked come from the same shape. At the caps that is about 1.2 MB, under the
+  3 MB action limit (computed, not measured, see section 12).
+
 - Load returns `{ evidence, token }`. `token` is HMAC-SHA-256 over the canonical JSON of `{ purpose:
   'aeo-opportunity-evidence', version: 1, evidence }`, keyed with `AUTH_SECRET`, using Web Crypto as `lib/auth/log-id.ts`
   does. Canonical JSON means keys sorted at every level.
@@ -173,6 +210,10 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 - No `AUTH_SECRET` means Load and Save both refuse with the `configuration` message for "the server". Never sign with an
   empty key.
 - Saving the sample is unchanged: no token, rebuilt from `PREVIEW_EXAMPLE`.
+- **A version keeps one source.** When `previousVersionId` is set, the server refuses evidence whose source differs from
+  the earlier version's (the sample, or a different Peec project ID) with "This version was built on a different pitch.
+  Start a new opportunity instead." Today the earlier version's prospect and run are reused (`actions:28-33`), so without
+  this one run could mix pitches.
 
 ## 9. Saved versions
 
@@ -181,8 +222,11 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
   `{ label, promptCount, profoundTerm, profoundVolume, ahrefsKeyword, ahrefsVolume }`. **No prompt text** in the payload.
 - `presentationSchema` becomes a union on `version`, so every existing `version: 1` row still opens. History keeps working
   because both versions keep `inputs.scenario` and `report.results` (`store.ts:53-54`).
-- Reopening never calls a vendor (plan §6 "Staff-only save and reopen follow-up"). "Start a new version" from a live
-  version reopens the page on the same pitch with that version's prospect and assumptions, and requires a fresh Load.
+- Reopening never calls a vendor (plan §6 "Staff-only save and reopen follow-up").
+- **Start a new version.** `page.tsx` today passes `PREVIEW_EXAMPLE` for every `from` (`page.tsx:22,32`). It changes to:
+  a `version: 1` row opens on the sample as today. A `version: 2` row passes `source.pitch` to the page, which opens the
+  evidence step on that pitch with its current saved setup and the version's prospect and assumptions. Evidence starts
+  empty and Save version stays disabled until a Load succeeds.
 
 ## 10. Edge cases
 
@@ -199,14 +243,16 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 | Two tabs save matches at once | The second gets the revision conflict message. |
 | Two loads at once | Both run and both are charged. Logged. Not prevented in this build (see section 13). |
 | Evidence older than 24 h | Save refuses, Load again. |
-| Evidence over 3 MB | Cannot happen inside the 500-prompt cap at the measured size. Measured in staging (section 12). |
+| More than 500 prompts | Load and Edit matches refuse before any paid call. |
+| Evidence near 3 MB | Bounded by the caps in section 8. Real size measured in staging (section 12). |
 
 ## 11. Tests (written before the code)
 
 1. Setup store: insert, update at the right revision, conflict on a stale revision, conflict on a double insert, matches
    for unknown prompts dropped, Ahrefs-only row refused, 501 matches refused.
-2. Grouping: the nine Now Sports matches from plan §9 with the pinned volumes give nine groups, 20 prompts, 557,556
-   starting monthly demand and the Low/Base/High exposure in plan §9's diagnostic table.
+2. Grouping: 20 synthetic prompt IDs matched into the nine plan §9 groups (prompt counts 1, 6, 4, 1, 2, 1, 3, 1, 1)
+   with the pinned volumes give nine groups, 557,556 starting monthly demand and the Low/Base/High exposure in plan §9's
+   diagnostic table. Real prompt IDs and text stay out of the repo (plan line 365).
 3. Grouping: shared Profound term across two keyword pairs pools once. Unmatched prompts form "Not matched". Order is
    stable when input rows are shuffled.
 4. `buildReport` on the converted sample is byte-identical to today's output (fingerprint pinned).
@@ -219,17 +265,26 @@ The browser holds the evidence between Load and Save. To stop a changed copy fro
 9. Log line: contains no prompt text, term, email or key (asserted on a fixture with a recognizable prompt string).
 10. Component: Load disabled with unsaved matches, out-of-date marking after a scope edit, failure keeps the last
     evidence on screen.
+11. Actions in section 5a: each input refused when malformed, `saveMatchesAction` writes nothing when its Peec read fails
+    and drops prompt IDs the server's own read doesn't return, `openPitchAction` returns `setup: null` for a new pitch.
+12. Limits: 501 Peec rows refused before any paid call, 201 Ahrefs keywords refused, the deadline stops the next
+    Ahrefs batch inside `readAhrefsVolumes`, an `evidenceSchema` round trip through JSON keeps the token valid.
+13. Labels: two groups with one Profound term get unique labels, "Not matched" has an empty keyword and no demand.
+14. One source per version: a live save on a sample run, a sample save on a live run, and a save from another pitch are
+    each refused. A `version: 2` row reopens on its pitch with Save version disabled until Load.
 
 ## 12. Staging acceptance
 
 Run after the build is promoted to staging through the normal gates (plan §6 "Staging acceptance for live intake").
 
 1. Apply the migration with `scripts/migrate-staging.sh`.
-2. On Now Sports, scope November 24 to November 24, the three engines, October 2026, the nine matches from plan §9.
+2. On Now Sports, scope November 24 to November 24, the three engines, October 2026. Match the 20 prompts into the nine
+   plan §9 groups with the same prompt counts, from the per-prompt mapping in the restricted evidence location (D5).
    Expect 20 prompts, 10 zeros, 14.39%. Profound and Ahrefs numbers are compared to their dashboards on the day, since
    both can change after December 3.
 3. Save, reopen, mark presented, sign out, sign in, reopen. Every figure matches.
-4. Record latency, Profound request count, Ahrefs units and evidence bytes in `docs/findings/`.
+4. Record latency, Profound request count, Ahrefs units and evidence bytes in `docs/findings/`, and confirm whether the
+   page's `maxDuration` applies to the Load action (section 6 step 5).
 5. Then hand Tina the link.
 
 ## 13. Out of scope
@@ -245,3 +300,4 @@ suggested terms, editing matches inside a saved version, prospect share links an
 | D2 | Ahrefs-only prompts | Keep the merged rule (needs a Profound term), or let Ahrefs run for rows with no Profound term (changes `demand.ts`) | Keep the rule |
 | D3 | Tina on the staging access list | Check the staging `AEO_OUTBOUND_USERS` value or settings row before handing her the link | Check before section 12 step 5 |
 | D4 | Production Ahrefs key | Add `AHREFS_API_KEY` to production before this reaches `main` | Required before promotion |
+| D5 | Now Sports per-prompt mapping | Find the December 3 mapping of the 20 prompts in the restricted evidence location, or have the mapping owner redo it from the nine groups | Find it first |
