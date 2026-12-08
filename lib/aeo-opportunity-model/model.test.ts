@@ -39,6 +39,28 @@ describe('pilot calculation contract', () => {
     })
   })
 
+  // The AEO Opportunity Model workbook's Renaissance demo, as totals only (no prompt text): the average of
+  // Model Data!E5:E104 and the sum of Model Data!Q5:Q104, the allocated Low demand after the 20% Ahrefs factor.
+  // Low reconciles to the workbook's own Monthly Model row 17. Base and High read blank rate cells there (C16:D21),
+  // so they reconcile to the same formulas with the shared rates, as the plan worked out
+  // (docs/superpowers/plans/2026-12-03-aeo-opportunity-model-tool.md, "Renaissance workbook diagnostic").
+  // $1,000 LTV and $4 CPC are illustrative: the workbook holds instruction text in both cells.
+  it('reconciles to the Renaissance workbook across all three scenarios', () => {
+    const workbook = { baseline: 0.311845, monthlyDemand: 1652, lifetimeRevenue: 1000, costPerClick: 4 }
+    const low = projectScenario({ ...workbook, liftPoints: DEFAULT_LIFTS.Low })
+    expect(low.finalVisibility).toBeCloseTo(0.411845, 9)
+    expect(low.exposure).toBeCloseTo(1412.7099690529185, 9)
+    expect(low.visits).toBeCloseTo(90.41343801938677, 9)
+    expect(low.customers).toBeCloseTo(10.307131934210094, 9)
+
+    const expected = { Low: [10307.13, 361.65], Base: [20614.26, 723.31], High: [30921.40, 1084.96] }
+    SCENARIOS.forEach((scenario) => {
+      const result = projectScenario({ ...workbook, liftPoints: DEFAULT_LIFTS[scenario] })
+      expect(result.commercialValue).toBeCloseTo(expected[scenario][0], 2)
+      expect(result.equivalentSearchValue).toBeCloseTo(expected[scenario][1], 2)
+    })
+  })
+
   it('counts shared terms once and separates measured zero, fallback, and missing evidence', () => {
     const zero = { ...group('C', 1, 0, 190), profound: { keyword: 'Zero term', volume: 0 } }
     const evidence = allocateDemand([group('A', 1, 1000, 20), group('A shared', 1, 1000, 40), group('B', 2, null, 500), zero, group('D', 1, null, null)])
