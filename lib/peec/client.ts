@@ -447,8 +447,8 @@ export function peecPromptTopic(
  * Fetches full Peec brand visibility overview for a given client.
  *
  * @param clientSlug  Optional. When provided, resolves the Peec project ID from
- *                    clients.config.ts (peecCustomerProjectId). Falls back to the
- *                    PEEC_AI_PROJECT_ID env var when omitted (backward-compatible).
+ *                    clients.config.ts (peecCustomerProjectId), and throws when the client has
+ *                    none. Only a call with no clientSlug uses the PEEC_AI_PROJECT_ID env var.
  * @param dateRange   Optional page date range (e.g. 'last_30_days', 'this_month').
  *                    All metrics are scoped to this range; deltas compare against
  *                    the previous period of equal length by default (or the same
@@ -468,11 +468,14 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    resolvedProjectId = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    // Never the env project for a named client: PEEC_AI_PROJECT_ID belongs to another client's Peec project,
+    // so a client without its own (e.g. Profound-only) would be shown someone else's data.
+    resolvedProjectId = config?.peecCustomerProjectId ?? undefined
+    if (!resolvedProjectId) throw new Error(`[peec] no Peec project configured for ${clientSlug}`)
     resolvedYourBrand = config?.peecYourBrand ?? undefined
     resolvedYourDomain = config?.domain
   }
-  // resolvedProjectId undefined = use env var inside peecPost/peecGet
+  // resolvedProjectId undefined only for slugless legacy callers = use env var inside peecPost/peecGet
 
   const yourBrand = resolvedYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   // Scope every metric to the page date range; compare deltas against the

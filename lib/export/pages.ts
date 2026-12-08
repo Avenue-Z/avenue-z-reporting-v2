@@ -2,7 +2,7 @@
 // sidebar order (ALL_REPORT_SLUGS), enabled and not hidden, each with the tabs its sidebar shows. A hidden tab is left
 // out: the page and resolveExportView show it as the section's Overview, so it would export the Overview twice.
 // Paid Media's sidebar lists every tab, but the page renders a hidden one as its Overview, so the same rule applies.
-import { AEO_SUBSECTIONS, ALL_REPORT_SLUGS, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, organicSocialSubsections, visibleSubsections } from '@/lib/constants'
+import { aeoSubsections, ALL_REPORT_SLUGS, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, organicSocialSubsections, visibleSubsections } from '@/lib/constants'
 import type { ExportViewClient } from './report-view'
 import { isServerExportSection, type ServerExportSection } from './sections'
 
@@ -21,7 +21,7 @@ export interface ExportPage {
 export type ExportPagesClient = ExportViewClient & { enabledReports: readonly string[] }
 
 function tabs(client: ExportPagesClient, section: ServerExportSection): { id: string | null; label: string }[] {
-  if (section === 'peec-ai') return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports)
+  if (section === 'peec-ai') return aeoSubsections(client)
   if (section === 'paid-media') return visibleSubsections(PAID_MEDIA_SUBSECTIONS, client.hiddenReports)
   if (section === 'organic-social') return organicSocialSubsections(client)
   return [{ id: null, label: REPORT_NAMES[section] ?? section }]

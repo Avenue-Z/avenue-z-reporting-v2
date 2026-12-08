@@ -26,6 +26,7 @@ export default defineConfig({
       'lib/peec/topics-prompts-v2.test.ts',
       'lib/pr-proof/matchback.test.ts',
       'lib/peec/citation-dates.test.ts',
+      'lib/peec/no-peec-project.test.ts',
       'lib/peec/models.test.ts',
       'lib/peec/scatter-window.test.ts',
       'lib/peec/overview-compare.test.ts',

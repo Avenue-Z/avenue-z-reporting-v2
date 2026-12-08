@@ -151,22 +151,21 @@ async function buildSourcesMap(
  * source of truth (#138 P6/P7: the card used to be gated on a hardcoded
  * 'avenue-z' slug and always read Avenue Z's env vars, which would silently
  * cross-leak into a second Profound client's report). Falls back to the
- * legacy env vars when no clientSlug is given or the client row has no
- * profoundCategoryId, same fallback shape as getProfoundOverviewImpl in
- * lib/profound/client.ts.
+ * legacy env vars only when no clientSlug is given. A named client with no
+ * profoundCategoryId or peecYourBrand throws: the env values belong to another
+ * client.
  */
 async function resolveProfoundConfig(
   clientSlug: string | null | undefined,
 ): Promise<{ categoryId: string; asset: string }> {
   if (clientSlug) {
+    // A named client uses only its own row: the env category and brand belong to another client. peec_your_brand is the
+    // brand name Profound is asked about as well as Peec's, so it must stay set when a client moves off Peec.
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    if (config?.profoundCategoryId) {
-      return {
-        categoryId: config.profoundCategoryId,
-        asset: config.peecYourBrand || resolveAsset(),
-      }
-    }
+    if (!config?.profoundCategoryId) throw new Error(`[profound] no Profound category configured for ${clientSlug}`)
+    if (!config.peecYourBrand) throw new Error(`[profound] no brand name (peec_your_brand) configured for ${clientSlug}`)
+    return { categoryId: config.profoundCategoryId, asset: config.peecYourBrand }
   }
   return { categoryId: await getCategoryId(), asset: resolveAsset() }
 }

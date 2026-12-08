@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { toPortalSidebarClient } from './sidebar-client'
-import { organicSocialSubsections } from '@/lib/constants'
+import { aeoSubsections, aeoTabDropped, organicSocialSubsections } from '@/lib/constants'
 import type { Client } from '@/lib/db/schema'
 
 // A full row with a planted value in every field that must never reach a browser. Made up.
@@ -116,4 +116,45 @@ test('a malformed Social Listening setting, or the setting without reporting mon
   expect(warn.mock.calls[0][0]).toMatch(/^\[social-listening\] .*slug=a-client: .*paidSheet/)
   expect(warn.mock.calls[1][0]).toMatch(/^\[social-listening\] .*slug=a-client: .*reportingMonths/)
   for (const [m] of warn.mock.calls) expect(String(m)).not.toContain('SECRET')
+})
+
+// A client moved off Peec (e.g. Profound only) has no data for the Peec-only AEO tabs, and their fetches used to fall
+// back to another client's Peec project. The tabs are dropped, from the trimmed record exactly as from the full row.
+test('a client with no Peec project loses PR Influence and Content Impact, and only a boolean says so', () => {
+  const noPeec = { ...FULL, peecCustomerProjectId: null } as unknown as Client
+  const peec = { ...FULL, peecCustomerProjectId: 'SECRET-PEEC-PROJECT' } as unknown as Client
+  const ids = (c: Parameters<typeof aeoSubsections>[0]) => aeoSubsections(c).map((s) => s.id)
+  expect(ids(noPeec)).toEqual([null, 'technical-audit'])
+  expect(ids(peec)).toEqual([null, 'pr-influence', 'content-impact', 'technical-audit'])
+  for (const c of [noPeec, peec]) expect(ids(toPortalSidebarClient(c))).toEqual(ids(c))
+  expect(toPortalSidebarClient(noPeec).noPeecProject).toBe(true)
+  expect('noPeecProject' in toPortalSidebarClient(peec)).toBe(false)
+  expect(JSON.stringify(toPortalSidebarClient(peec))).not.toContain('SECRET-PEEC-PROJECT')
+})
+
+// PR Influence's Sentiment Insights card comes from Profound, so a client moved from Peec to Profound keeps the tab.
+test('a client with Profound but no Peec project keeps PR Influence and loses Content Impact, and only booleans say so', () => {
+  const moved = { ...FULL, peecCustomerProjectId: null, profoundCategoryId: 'SECRET-PROFOUND-CATEGORY' } as unknown as Client
+  const ids = (c: Parameters<typeof aeoSubsections>[0]) => aeoSubsections(c).map((s) => s.id)
+  expect(ids(moved)).toEqual([null, 'pr-influence', 'technical-audit'])
+  expect(ids(toPortalSidebarClient(moved))).toEqual(ids(moved))
+  expect(toPortalSidebarClient(moved)).toMatchObject({ noPeecProject: true, hasProfound: true })
+  expect(JSON.stringify(toPortalSidebarClient(moved))).not.toContain('SECRET-PROFOUND-CATEGORY')
+  // A Peec client's record never carries the Profound flag, so it stays exactly as before.
+  const both = { ...FULL, peecCustomerProjectId: 'p', profoundCategoryId: 'c' } as unknown as Client
+  expect('hasProfound' in toPortalSidebarClient(both)).toBe(false)
+})
+
+test('a direct URL to a dropped tab is dropped too', () => {
+  const noPeec = { ...FULL, peecCustomerProjectId: null, profoundCategoryId: null } as unknown as Client
+  const moved = { ...FULL, peecCustomerProjectId: null, profoundCategoryId: 'c' } as unknown as Client
+  const peec = { ...FULL, peecCustomerProjectId: 'p' } as unknown as Client
+  expect(['pr-influence', 'content-impact', 'technical-audit'].map((id) => aeoTabDropped(noPeec, id))).toEqual([true, true, false])
+  expect(['pr-influence', 'content-impact', 'technical-audit'].map((id) => aeoTabDropped(moved, id))).toEqual([false, true, false])
+  expect(['pr-influence', 'content-impact', 'technical-audit'].map((id) => aeoTabDropped(peec, id))).toEqual([false, false, false])
+})
+
+test('hidden AEO tabs stay hidden alongside the Peec rule', () => {
+  const c = { ...FULL, peecCustomerProjectId: 'p', hiddenReports: ['content-impact'] } as unknown as Client
+  expect(aeoSubsections(c).map((s) => s.id)).toEqual([null, 'pr-influence', 'technical-audit'])
 })

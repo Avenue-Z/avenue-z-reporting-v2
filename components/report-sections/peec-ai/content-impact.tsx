@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { FileText, Clock, TrendingUp, TrendingDown } from 'lucide-react'
 import { SectionHeader } from './section-header'
+import { PeecOnlyTabNotice } from './peec-only-notice'
 import { ContentImpactSynopsis } from './content-impact-synopsis'
 import type { ContentImpactSynopsisContext } from '@/lib/peec/content-impact-synopsis'
 import { cn } from '@/lib/utils'
@@ -18,7 +19,7 @@ import { sumByModel, filterDomainRowsByModel } from '@/lib/peec/by-model'
 import { getContentCalendarData } from '@/lib/content-calendar/client'
 import type { ContentCalendarRow } from '@/lib/content-calendar/types'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import { isAiSource, SHOW_AI_NARRATIVE } from '@/lib/constants'
+import { isAiSource, lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import {
   timingUniverse, timingAnchors, getFirstVisitDates, summariseTiming, timingStatus, EMPTY_TIMING, TIMING_EMPTY_COPY,
 } from '@/lib/ga4/first-visit'
@@ -232,6 +233,9 @@ export async function ContentImpactReport({
   /** Who the report is for. Required so every caller states it; gates the internal-only prompt gaps block. */
   audience: ReportAudience
 }) {
+  // A client with no Peec project has no data for this tab; render nothing that could fetch.
+  if (lacksPeecProject((await getClientBySlug(clientSlug)) ?? {})) return <PeecOnlyTabNotice />
+
   const effectiveRange = dateRange ?? 'last_30_days'
 
   // FB-034: derive compare-period ISO ranges. compareRange is passed by
