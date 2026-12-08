@@ -1,6 +1,6 @@
 // lib/aeo-opportunity-model/contract.test.ts
 import { describe, it, expect } from 'vitest'
-import { GROUPS, RATE_SOURCES, RATE_CELLS, CONTRACT_VERSION } from './contract'
+import { GROUPS, RATE_SOURCES, RATE_CELLS, CONTRACT_VERSION, showsSuggestedLabel } from './contract'
 import { allocateDemand, MODEL_RATES, projectScenario } from './model'
 import { reportTopics } from './presentation'
 import { SAMPLE_SOURCE } from './preview-example'
@@ -94,5 +94,13 @@ describe('the contract groups (spec 10)', () => {
     for (const group of Object.values(GROUPS)) {
       for (const text of [group.brief, group.workbook, ...group.fields.flatMap((f) => [f.brief, f.workbook])]) expect(text).not.toMatch(/[\u2013\u2014]/)
     }
+  })
+})
+
+describe('showsSuggestedLabel (ruling R12)', () => {
+  it('is true exactly when a row is a suggestion not yet checked', () => {
+    expect(showsSuggestedLabel([])).toBe(false)
+    expect(showsSuggestedLabel([{ matchStatus: null }, { matchStatus: 'checked' }])).toBe(false)
+    expect(showsSuggestedLabel([{ matchStatus: 'checked' }, { matchStatus: 'suggested' }])).toBe(true)
   })
 })

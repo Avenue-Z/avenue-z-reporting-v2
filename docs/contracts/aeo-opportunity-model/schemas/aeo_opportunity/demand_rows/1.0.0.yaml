@@ -1,6 +1,6 @@
 # demand_rows: One row per demand group as allocateDemand returns it. source is none when no Profound or Ahrefs volume was found. monthlyDemand is null then, never 0.
 # Brief p.2 class 2, p.3 step 2. Workbook Model Data!H4:P4.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.demand_rows
 version: 1.0.0
 kind: tabular

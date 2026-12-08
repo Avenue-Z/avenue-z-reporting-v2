@@ -1,6 +1,6 @@
 # outputs: One row per scenario, the raw numbers from projectScenario (model.ts). A missing number is null, never 0.
 # Brief p.4 step 4. Workbook Summary!A10:B15, Summary!A19:F22, Monthly Model!A4:W4.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.outputs
 version: 1.0.0
 kind: tabular

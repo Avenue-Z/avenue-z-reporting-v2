@@ -1,6 +1,6 @@
 # presentation: The selected scenario marked in the comparison, and the caveat shown near the results.
 # Brief p.4 steps 4-5, p.4 Caveat-forward. Workbook Summary!A19:F22, Summary!A26:B26.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.presentation
 version: 1.0.0
 kind: tabular

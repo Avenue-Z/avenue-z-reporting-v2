@@ -1,6 +1,6 @@
 # match_rows: One row per live Peec prompt. matchStatus is null for a prompt with no match. The built-in sample has no matches, so no rows.
 # Brief p.2 class 2, p.3 step 2. Workbook none (closest is Ahrefs Context!E4, Mapping Status).
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.match_rows
 version: 1.0.0
 kind: tabular

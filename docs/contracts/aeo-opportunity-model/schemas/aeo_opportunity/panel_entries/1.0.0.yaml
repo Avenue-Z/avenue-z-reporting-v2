@@ -1,6 +1,6 @@
 # panel_entries: One row per line of the assumptions and sources panel (PanelEntry). Every line is classed and names its source.
 # Brief p.4 step 4 (assumptions and sources panel), p.2-3 three input classes. Workbook Method & Sources!A4:B11, Inputs!E16:E19.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.panel_entries
 version: 1.0.0
 kind: tabular

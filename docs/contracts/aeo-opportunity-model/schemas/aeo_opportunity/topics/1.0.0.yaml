@@ -1,6 +1,6 @@
 # topics: One row per Peec topic from reportTopics. Exposure is null exactly when demand is, value exactly when exposure or LTV is.
 # Brief p.4 step 4 (topics contributing most). Workbook Topic View!A4:F4.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.topics
 version: 1.0.0
 kind: tabular

@@ -5,7 +5,7 @@
 import { CONTRACT_VERSION, GROUPS, type ContractField, type GroupName } from './contract'
 
 export const CONTRACT_DIR = 'docs/contracts/aeo-opportunity-model'
-const GENERATED = '# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.'
+const GENERATED = '# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.'
 
 function unsupported(s: ContractField, what: string): never {
   throw new Error(`contract-yaml: unsupported attribute for ${s.name} (${s.kind}): ${what}`)

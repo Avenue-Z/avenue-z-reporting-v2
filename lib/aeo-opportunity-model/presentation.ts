@@ -15,7 +15,9 @@ export const prospectSchema = z.object({ project: name, brand: name, domain, mar
 export type Prospect = z.infer<typeof prospectSchema>
 
 const lift = z.number().min(0).max(100)
-const moneyInput = z.number().nonnegative().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value).nullable()
+/** A money amount with at most 2 decimals. The assumptions schema and the data gate share it. */
+export const hasCents = (value: number) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value
+const moneyInput = z.number().nonnegative().refine(hasCents).nullable()
 const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
 export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)
 const assumptionsSchema = z.object({ scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput })

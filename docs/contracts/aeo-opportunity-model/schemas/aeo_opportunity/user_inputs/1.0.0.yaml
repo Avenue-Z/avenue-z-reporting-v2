@@ -1,6 +1,6 @@
 # user_inputs: Lifts are points from 0 to 100 with Low no more than Base and Base no more than High. LTV and CPC are null or at least 0 with 2 decimals.
 # Brief p.3 class 3. Workbook Inputs!B15:D15, Inputs!B20, Inputs!B21.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.user_inputs
 version: 1.0.0
 kind: tabular

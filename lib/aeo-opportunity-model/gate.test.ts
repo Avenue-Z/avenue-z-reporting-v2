@@ -3,7 +3,7 @@
 // evidence fixture, corrupt it one rule at a time, and assert that exact rule fires. A catalog test fails if a rule has no test.
 import { describe, it, expect } from 'vitest'
 import { runGate, GATE_RULES, type GateInput } from './gate'
-import { RATE_SOURCES, type PanelEntry } from './contract'
+import { RATE_SOURCES, showsSuggestedLabel, type PanelEntry } from './contract'
 import { allocateDemand, MODEL_RATES, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
 import { reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
 import { evidenceSchema, liveReportSource, type Evidence } from './evidence'
@@ -23,7 +23,7 @@ const liveEvidence = (over: Partial<Evidence> = {}): Evidence => evidenceSchema.
   competitors: { count: 2, topMeanVisibility: 0.6 },
   rows: [
     { promptId: 'p1', topic: 'Benefits', visibility: 0.4, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
-    { promptId: 'p2', topic: 'Health', visibility: 0.5, profoundTerm: null, profoundVolume: null, ahrefsKeyword: 'whey', ahrefsVolume: 500, ahrefsQueried: true, matchStatus: 'suggested' },
+    { promptId: 'p2', topic: 'Health', visibility: null, profoundTerm: null, profoundVolume: null, ahrefsKeyword: 'whey', ahrefsVolume: 500, ahrefsQueried: true, matchStatus: 'suggested' },
     { promptId: 'p3', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
   ],
   ...over,
@@ -35,7 +35,9 @@ const panelFor = (): PanelEntry[] => [
   ...(Object.keys(RATE_SOURCES) as (keyof ModelRates)[]).map((rate): PanelEntry => ({ group: 'fixed', label: rate, value: String(MODEL_RATES[rate]), source: RATE_SOURCES[rate] })),
 ]
 
-function build(evidence: Evidence | 'sample', assumptions: Assumptions = inputs): GateInput {
+// Every input is a fresh copy, so a test that changes one never leaks into the next.
+function build(evidence: Evidence | 'sample', shared: Assumptions = inputs): GateInput {
+  const assumptions = structuredClone(shared)
   const source: ReportSource = evidence === 'sample' ? SAMPLE_SOURCE : liveReportSource(evidence)
   const { monthlyDemand } = allocateDemand(source.groups, MODEL_RATES)
   const results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
@@ -43,8 +45,9 @@ function build(evidence: Evidence | 'sample', assumptions: Assumptions = inputs)
     lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates: MODEL_RATES,
   })])) as GateInput['results']
   return {
-    prospect, evidence, inputs: assumptions, rates: { ...MODEL_RATES }, results,
+    prospect: { ...prospect }, evidence, inputs: assumptions, rates: { ...MODEL_RATES }, results,
     topics: reportTopics(source, assumptions, MODEL_RATES), panel: panelFor(), caveat: CAVEAT,
+    suggestedLabel: showsSuggestedLabel(evidence === 'sample' ? [] : evidence.rows),
   }
 }
 
@@ -82,12 +85,19 @@ type Mut = (g: GateInput) => void
 // code -> corruptions; each must make exactly that rule fire.
 const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
   missing_field: [
+    { base: sample, mutate: (g) => { delete anyRecord(g).topics } },
+    { base: sample, mutate: (g) => { delete anyRecord(g).panel } },
+    { base: sample, mutate: (g) => { delete anyRecord(g).inputs } },
+    { base: sample, mutate: (g) => { delete anyRecord(g).prospect } },
+    { base: sample, mutate: (g) => { delete anyRecord(g).suggestedLabel } },
+    { base: sample, mutate: (g) => { g.topics = [] } },
     { base: sample, mutate: (g) => { delete anyRecord(g.results.Base).visits } },
     { base: sample, mutate: (g) => { delete anyRecord(g.results).High } },
     { base: sample, mutate: (g) => { delete anyRecord(g.prospect).brand } },
     { base: sample, mutate: (g) => { delete anyRecord(g.topics[0]).value } },
   ],
   contract_field: [
+    { base: sample, mutate: (g) => { anyRecord(g.results).Medium = g.results.Base } },
     { base: sample, mutate: (g) => { g.results.Base.visits = NaN } },
     { base: sample, mutate: (g) => { g.results.Base.finalVisibility = 1.5 } },
     { base: sample, mutate: (g) => { anyRecord(g.rates).visitRate = '0.064' } },
@@ -138,6 +148,11 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
     { base: sample, mutate: (g) => { g.inputs.costPerClick = 1.234 } },
   ],
   panel_entry: [
+    { base: sample, mutate: (g) => { g.panel = [] } },
+    { base: sample, mutate: (g) => { g.panel = g.panel.filter((e) => e.group !== 'observed') } },
+    { base: sample, mutate: (g) => { g.panel = g.panel.filter((e) => e.group !== 'entered') } },
+    { base: sample, mutate: (g) => { g.panel.find((e) => e.source === RATE_SOURCES.visitRate)!.source = "Profound's study" } },
+    { base: sample, mutate: (g) => { g.panel = g.panel.filter((e) => e.source !== RATE_SOURCES.conversionRate) } },
     { base: sample, mutate: (g) => { g.panel[0].source = '' } },
     { base: sample, mutate: (g) => { g.panel[1].source = '   ' } },
     { base: sample, mutate: (g) => { anyRecord(g.panel[2]).group = 'assumed' } },
@@ -148,10 +163,34 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
     { base: sample, mutate: (g) => { g.caveat = '  ' } },
     { base: sample, mutate: (g) => { delete anyRecord(g).caveat } },
   ],
-  suggested_label: [
+  match_status: [
     { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence).rows[1]).matchStatus = 'pending' } },
-    // a matched row (it has a term) with no status: the label cannot be decided
+    // a matched row (it has a term) with no status
     { base: live, mutate: (g) => { liveOnly(g.evidence).rows[0].matchStatus = null } },
+  ],
+  suggested_label: [
+    // a suggested row with no label
+    { base: live, mutate: (g) => { g.suggestedLabel = false } },
+    // a label with no suggested row
+    { base: live, mutate: (g) => { liveOnly(g.evidence).rows[1].matchStatus = 'checked'; g.suggestedLabel = true } },
+    // the sample has no matches, so never a label
+    { base: sample, mutate: (g) => { g.suggestedLabel = true } },
+  ],
+  topics_source: [
+    // a topic with no demand shown as 0 (Topic View!D5 SUMIF gives 0, spec 5.5 says never)
+    { base: live, mutate: (g) => { const t = g.topics.find((x) => x.demand === null)!; t.demand = 0; t.exposure = 0; t.value = 0 } },
+    // a topic with no observed prompt shown as 0 (Topic View!C5 IFERROR gives 0, spec 5.5 says never)
+    { base: live, mutate: (g) => { g.topics.find((x) => x.visibility === null)!.visibility = 0 } },
+    { base: live, mutate: (g) => { g.topics[0].promptCount = 99 } },
+    { base: live, mutate: (g) => { g.topics.pop() } },
+    { base: live, mutate: (g) => { g.topics[0].topic = 'Renamed' } },
+    { base: sample, mutate: (g) => { g.topics[0].exposure = g.topics[0].exposure! * 2 } },
+  ],
+  results_source: [
+    { base: sample, mutate: (g) => { g.results.Base.visits = 0; g.results.Base.customers = 0; g.results.Base.commercialValue = 0; g.results.Base.equivalentSearchValue = 0 } },
+    { base: sample, mutate: (g) => { g.results.High.visibilityCapped = !g.results.High.visibilityCapped } },
+    { base: sample, mutate: (g) => { g.results.Low.exposure = g.results.Low.exposure! * 2 } },
+    { base: () => build('sample', { ...inputs, lifetimeRevenue: null }), mutate: (g) => { g.results.Base.commercialValue = 1 } },
   ],
   coverage: [
     { base: () => build(liveEvidence({ rows: liveEvidence().rows.map((r, i) => i === 0 ? r : { ...r, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, matchStatus: null }) })), mutate: () => {} },
@@ -183,6 +222,35 @@ describe('every rule passes on the sample and on the live fixture', () => {
       expect(codes(live())).not.toContain(rule.code)
     })
   }
+})
+
+describe('it never throws', () => {
+  it('an empty input reports every missing part as missing_field', () => {
+    const v = runGate({} as GateInput)
+    expect(v.map((x) => x.where)).toEqual(['prospect', 'evidence', 'inputs', 'rates', 'results', 'topics', 'panel', 'caveat', 'suggestedLabel'])
+    expect(new Set(v.map((x) => x.code))).toEqual(new Set(['missing_field']))
+  })
+  it('missing topics, panel, inputs or prospect is missing_field, not a crash', () => {
+    for (const k of ['topics', 'panel', 'inputs', 'prospect'] as const) {
+      const g = sample()
+      delete anyRecord(g)[k]
+      expect(() => runGate(g), k).not.toThrow()
+      expect(runGate(g), k).toContainEqual({ code: 'missing_field', severity: 'error', where: k })
+    }
+  })
+  it('a lift the model refuses is reported, not thrown', () => {
+    const g = sample()
+    g.inputs.lifts.High = 101
+    expect(() => runGate(g)).not.toThrow()
+    expect(codes(g)).toContain('contract_field')
+  })
+  it('evidence the model refuses (two volumes for one shared term) is reported, not thrown', () => {
+    const e = liveEvidence()
+    const g = build(e)
+    liveOnly(g.evidence).rows[1] = { ...e.rows[0], promptId: 'p2', ahrefsKeyword: 'other', profoundVolume: 5 }
+    expect(() => runGate(g)).not.toThrow()
+    expect(runGate(g)).toContainEqual({ code: 'contract_field', severity: 'error', where: 'evidence' })
+  })
 })
 
 describe('where a violation points', () => {

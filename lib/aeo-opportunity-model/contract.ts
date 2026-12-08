@@ -18,6 +18,14 @@ export type ContractGroup = { brief: string; workbook: string; note: string; fie
 export type PanelEntry = { group: 'observed' | 'entered' | 'fixed'; label: string; value: string; source: string }
 export const PANEL_GROUPS = ['observed', 'entered', 'fixed'] as const satisfies readonly PanelEntry['group'][]
 
+/**
+ * Whether Results shows "Based on suggested matches, not yet checked." (spec H3, 5.5): true when any row's match is a
+ * suggestion not yet checked. Task 16 renders the label from this and passes the same value to the gate (ruling R12).
+ */
+export function showsSuggestedLabel(rows: readonly { matchStatus: 'suggested' | 'checked' | null }[]): boolean {
+  return rows.some((row) => row.matchStatus === 'suggested')
+}
+
 /** Where each fixed rate sits on Inputs: its row (label in column A, value in B, source in E). Read Inputs!A16:E19 2026-12-08. */
 export const RATE_CELLS: Record<keyof ModelRates, { row: number; label: string }> = {
   annualDemandGrowth: { row: 16, label: 'Annual AI demand growth' },
@@ -64,7 +72,7 @@ export const GROUPS = {
       f('zeroCount', 'int', P2_CLASS_2, 'Peec Snapshot!E4 (Current Visibility of 0)', { min: 0 }),
       f('meanVisibility', 'float', P2_CLASS_2, 'Peec Snapshot!E4, averaged in Summary!B8', { min: 0, max: 1 }),
       f('peecDates', 'string', P2_CLASS_2, 'Peec Snapshot!H4', { minLength: 1 }),
-      f('peecEngines', 'string', P2_CLASS_2, 'none (Peec Snapshot!A4:I4 has no engines column)'),
+      f('peecEngines', 'string', P2_CLASS_2, 'none (Peec Snapshot!A4:I4 has no engines column)', { minLength: 1 }),
       f('profoundMonth', 'string', P2_CLASS_2, 'Profound Demand!D4', { minLength: 1 }),
       f('ahrefsRetrieval', 'string', P2_CLASS_2, 'none (Ahrefs Context!A4:H4 has no retrieval date column)', { minLength: 1 }),
     ],

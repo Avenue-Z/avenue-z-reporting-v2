@@ -1,5 +1,5 @@
 # AEO Opportunity Model: what a result carries, from the inputs it was built on to what Results shows. Every boundary is in observe mode.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 # The runtime enforcement is lib/aeo-opportunity-model/gate.ts (runGate). See README.md in this folder.
 system: aeo-opportunity-model
 version: 1.0.0

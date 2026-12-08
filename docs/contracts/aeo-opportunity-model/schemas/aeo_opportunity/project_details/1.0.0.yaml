@@ -1,6 +1,6 @@
 # project_details: The prospect, the selected scenario, the 12 month horizon and the Peec snapshot date as shown.
 # Brief p.2 class 1. Workbook Inputs!A4:B10.
-# Generated from lib/aeo-opportunity-model/contract.ts by renderContractFiles() in contract-yaml.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.project_details
 version: 1.0.0
 kind: tabular
