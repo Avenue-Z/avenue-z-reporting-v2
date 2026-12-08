@@ -1,7 +1,7 @@
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, modelConfigSchema, type ModelConfig } from './config'
 import { shortDate } from './messages'
 import { modelId } from './model-id'
-import type { SheetProblem } from './problems'
+import { isOpenProblem, type SheetProblem } from './problems'
 import { readSheetState } from './state-store'
 
 /** Server only. The model the tool computes with now: the accepted config, or the built-in one (spec section 9). */
@@ -11,16 +11,20 @@ export type CurrentModel =
   | { ok: false }
 
 // The problems the tool cannot follow: the values stay frozen until a developer or the sheet fixes them.
+// An unreadable sheet counts only from the third failed check in a row, the same rule as the Slack post.
 const NOTICE_KINDS: ReadonlySet<SheetProblem['kind']> = new Set(['structure', 'range', 'unreadable'])
 
 const keptModel = (acceptedAt: Date | null) => acceptedAt ? `the model checked on ${shortDate(acceptedAt)}` : 'the built-in model'
 
-function noticeFor(problems: SheetProblem[], acceptedAt: Date | null, checkedAt: Date | null): string | null {
+function noticeFor(problems: SheetProblem[], failures: number, acceptedAt: Date | null): string | null {
   if (process.env.AEO_MODEL_SHEET_SYNC?.trim().toLowerCase() === 'off') {
     return `Model sync is switched off. Results use ${keptModel(acceptedAt)}.`
   }
-  if (!problems.some((p) => NOTICE_KINDS.has(p.kind))) return null
-  const changed = checkedAt ? ` on ${shortDate(checkedAt)}` : ''
+  const counted = problems.filter((p) => NOTICE_KINDS.has(p.kind) && isOpenProblem(p, failures))
+  if (counted.length === 0) return null
+  // Dated from the earliest problem that counts, never from the last check (which moves every hour).
+  const times = counted.map((p) => (p.since ? Date.parse(p.since) : Number.NaN)).filter((t) => !Number.isNaN(t))
+  const changed = times.length > 0 ? ` on ${shortDate(new Date(Math.min(...times)))}` : ''
   return `The model sheet changed${changed} in a way the tool can't follow yet. Results still use ${keptModel(acceptedAt)}.`
 }
 
@@ -50,7 +54,7 @@ export async function readCurrentModel(): Promise<CurrentModel> {
     ok: true,
     config: config ?? BUILTIN_CONFIG,
     id: config ? modelId(config.rates) : BUILTIN_MODEL_ID,
-    notice: noticeFor(state?.problems ?? [], acceptedAt, checkedAt),
+    notice: noticeFor(state?.problems ?? [], state?.consecutiveFailures ?? 0, acceptedAt),
     checkedAt,
   }
 }

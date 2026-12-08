@@ -64,3 +64,17 @@ test('a state read that throws shows the fallback line and the button still show
   expect(screen.getByRole('button', { name: 'Check the sheet now' })).toBeInTheDocument()
   spy.mockRestore()
 })
+
+test('an unreadable problem is listed only from the third failed check in a row', async () => {
+  m.access.mockResolvedValue(admin)
+  m.log.mockResolvedValue([])
+  const problems = [{ kind: 'unreadable', key: 'read', message: "the tool couldn't read the sheet in the last 3 checks (Google error)." }]
+  sheet.state.mockResolvedValue({ checkedAt: new Date('2026-12-08T15:00:00Z'), consecutiveFailures: 1, problems })
+  await page()
+  expect(screen.queryByText(/couldn't read the sheet in the last 3 checks/)).toBeNull()
+  cleanup()
+  sheet.state.mockResolvedValue({ checkedAt: new Date('2026-12-08T15:00:00Z'), consecutiveFailures: 3, problems })
+  await page()
+  // The first letter is capitalised on display only.
+  expect(screen.getByText("The tool couldn't read the sheet in the last 3 checks (Google error).")).toBeInTheDocument()
+})

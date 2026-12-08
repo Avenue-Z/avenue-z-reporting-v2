@@ -22,6 +22,7 @@ const row = (over: Partial<SheetState> = {}): SheetState => ({
   ...over,
 })
 const NOTICE = "The model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the model checked on Dec 8."
+const SINCE = '2026-12-09T15:00:00.000Z'
 
 beforeEach(() => vi.stubEnv('AEO_MODEL_SHEET_SYNC', ''))
 afterEach(() => {
@@ -56,17 +57,54 @@ it('fails the read, with one fixed log line, when the store throws or holds a co
 
 it('shows the staff notice for an open structure, range or unreadable problem, and none for a value problem', async () => {
   for (const kind of ['structure', 'range', 'unreadable'] as const) {
-    m.read.mockResolvedValue(row({ problems: [{ kind, key: 'k', message: 'm', detail: 'DEV-ONLY' }] }))
+    m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems: [{ kind, key: 'k', message: 'm', detail: 'DEV-ONLY', since: SINCE }] }))
     expect(await readCurrentModel()).toMatchObject({ ok: true, notice: NOTICE })
   }
   m.read.mockResolvedValue(row({ problems: [{ kind: 'value', key: 'k', message: 'm' }] }))
   expect(await readCurrentModel()).toMatchObject({ ok: true, notice: null })
 })
 
+it('gives no notice for an unreadable problem until the third failed check in a row', async () => {
+  const problems = [{ kind: 'unreadable' as const, key: 'read', message: 'm', since: SINCE }]
+  for (const consecutiveFailures of [1, 2]) {
+    m.read.mockResolvedValue(row({ consecutiveFailures, problems }))
+    expect(await readCurrentModel()).toMatchObject({ ok: true, notice: null })
+  }
+  m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems }))
+  expect(await readCurrentModel()).toMatchObject({ ok: true, notice: NOTICE })
+})
+
+it('dates the notice from when the problem opened, not from the last check', async () => {
+  m.read.mockResolvedValue(row({
+    checkedAt: new Date('2026-12-13T15:00:00Z'),
+    problems: [{ kind: 'structure', key: 'pin', message: 'm', since: '2026-12-09T15:00:00.000Z' }],
+  }))
+  expect(await readCurrentModel()).toMatchObject({ notice: NOTICE })
+})
+
+it('dates the notice from the earliest problem that counts', async () => {
+  m.read.mockResolvedValue(row({
+    consecutiveFailures: 1,
+    problems: [
+      { kind: 'range', key: 'read', message: 'm', since: '2026-12-11T15:00:00.000Z' },
+      { kind: 'structure', key: 'pin', message: 'm', since: '2026-12-09T15:00:00.000Z' },
+      { kind: 'unreadable', key: 'read', message: 'm', since: '2026-12-01T15:00:00.000Z' },
+    ],
+  }))
+  expect(await readCurrentModel()).toMatchObject({ notice: NOTICE })
+})
+
+it('keeps the dateless wording for a stored problem without since', async () => {
+  m.read.mockResolvedValue(row({ problems: [{ kind: 'structure', key: 'pin', message: 'm' }] }))
+  expect(await readCurrentModel()).toMatchObject({
+    notice: "The model sheet changed in a way the tool can't follow yet. Results still use the model checked on Dec 8.",
+  })
+})
+
 it('dates the notice on the New York calendar', async () => {
   m.read.mockResolvedValue(row({
     checkedAt: new Date('2026-12-10T03:00:00Z'), acceptedAt: new Date('2026-12-09T04:30:00Z'),
-    problems: [{ kind: 'structure', key: 'pin', message: 'm' }],
+    problems: [{ kind: 'structure', key: 'pin', message: 'm', since: '2026-12-10T03:00:00Z' }],
   }))
   expect(await readCurrentModel()).toMatchObject({
     notice: "The model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the model checked on Dec 8.",
@@ -74,7 +112,7 @@ it('dates the notice on the New York calendar', async () => {
 })
 
 it('names the built-in model when nothing was accepted yet', async () => {
-  m.read.mockResolvedValue(row({ config: null, modelId: null, acceptedAt: null, problems: [{ kind: 'structure', key: 'pin', message: 'm' }] }))
+  m.read.mockResolvedValue(row({ config: null, modelId: null, acceptedAt: null, problems: [{ kind: 'structure', key: 'pin', message: 'm', since: SINCE }] }))
   expect(await readCurrentModel()).toMatchObject({
     notice: "The model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the built-in model.",
   })

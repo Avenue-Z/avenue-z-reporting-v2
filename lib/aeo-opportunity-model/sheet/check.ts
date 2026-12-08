@@ -3,7 +3,7 @@ import type { ModelConfig } from './config'
 import { changesMessage, problemsMessage, resolvedMessage } from './messages'
 import { modelId } from './model-id'
 import { parseInputs } from './parse-inputs'
-import type { SheetProblem } from './problems'
+import { FAILURES_TO_POST, isOpenProblem, type SheetProblem } from './problems'
 import { SheetReadError, type readModelSheet, type SheetReadReason } from './read'
 import type { postSlack, SlackResult } from './slack'
 import type { CheckWrite, markPosted, readSheetState, releaseLease, SheetState, takeLease, writeCheck } from './state-store'
@@ -39,7 +39,6 @@ export type CheckDeps = {
 
 const TAG = '[aeo-model-sheet]'
 const READ_DEADLINE_MS = 60_000
-const FAILURES_TO_POST = 3
 
 export const PIN_PROBLEM: SheetProblem = {
   kind: 'structure',
@@ -78,7 +77,17 @@ export const EMPTY_PROBLEMS_HASH = problemsHash([])
 
 /** An unreadable sheet is posted only on the third failed check in a row. Everything else at once. */
 function postable(problems: SheetProblem[], failures: number): SheetProblem[] {
-  return problems.filter((p) => p.kind !== 'unreadable' || failures >= FAILURES_TO_POST)
+  return problems.filter((p) => isOpenProblem(p, failures))
+}
+
+/**
+ * Stamps `since` on every problem. One whose `kind|key` was already open keeps its date (a row written before
+ * `since` existed has none, so it is dated now the first time it is carried). A new one is dated now.
+ */
+function stamp(problems: SheetProblem[], prev: SheetProblem[], now: Date): SheetProblem[] {
+  const iso = now.toISOString()
+  const opened = new Map(prev.map((p) => [`${p.kind}|${p.key}`, p.since]))
+  return problems.map((p) => ({ ...p, since: opened.get(`${p.kind}|${p.key}`) ?? iso }))
 }
 
 /** JSON with every object's keys sorted, so key order never matters and no field can be left out. */
@@ -146,10 +155,10 @@ async function decide(deps: CheckDeps, prev: SheetState | null, sheetId: string 
         ...kept,
         checkedAt: now,
         okAt: prev?.okAt ?? null,
-        // A 400 is a sheet problem, not a failed check (spec section 7), so it leaves the count alone.
-        consecutiveFailures: (prev?.consecutiveFailures ?? 0) + (isRange ? 0 : 1),
+        // A 400 means Google answered, so the sheet is reachable: it resets the count of failed reads in a row.
+        consecutiveFailures: isRange ? 0 : (prev?.consecutiveFailures ?? 0) + 1,
         structureHash: prev?.structureHash ?? null,
-        problems: [...stillOpen, readProblem],
+        problems: stamp([...stillOpen, readProblem], prev?.problems ?? [], now),
       },
       outcome: isRange ? 'range' : 'unreadable',
       reason,
@@ -169,7 +178,7 @@ async function decide(deps: CheckDeps, prev: SheetState | null, sheetId: string 
     outcome = 'accepted'
   }
   return {
-    next: { ...next, checkedAt: now, okAt: now, consecutiveFailures: 0, structureHash: sheet.hash, problems },
+    next: { ...next, checkedAt: now, okAt: now, consecutiveFailures: 0, structureHash: sheet.hash, problems: stamp(problems, prev?.problems ?? [], now) },
     outcome,
   }
 }

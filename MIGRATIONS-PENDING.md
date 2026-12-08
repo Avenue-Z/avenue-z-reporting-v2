@@ -522,6 +522,6 @@ Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-ht
 
 A read-only dev check then ran against the live sheet with the Slack channel unset: outcome `accepted`, no problems, nothing posted, the accepted rates and model id equal to the built-in values, and the workbook matching the pinned structure. That check wrote the single state row on dev.
 
-Not yet applied on staging or production. Apply it, in journal order after `0036`, to an environment before this build reaches that branch. Until it is applied there the check logs `reason=state-read` and stops, and the tool shows the built-in values. Rolling back the app leaves the table in place and unused.
+Not yet applied on staging or production. Apply it, in journal order after `0036`, to an environment before this build reaches that branch. Until it is applied there the check logs `reason=state-read` and stops, and the tool shows the built-in values. Every save is also refused with "Couldn't read the model settings. Try again." until it is applied, because the save action reads the model first. Rolling back the app leaves the table in place and unused.
 
 Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.

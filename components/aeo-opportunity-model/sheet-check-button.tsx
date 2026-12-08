@@ -55,7 +55,7 @@ export function SheetCheckButton({ checkedAt, problems, statusFailed }: SheetChe
           </p>
           {problems.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-[#FF6B6B]">
-              {problems.map((p, i) => <li key={i}>{p}</li>)}
+              {problems.map((p, i) => <li key={i}>{p.charAt(0).toUpperCase() + p.slice(1)}</li>)}
             </ul>
           )}
         </>

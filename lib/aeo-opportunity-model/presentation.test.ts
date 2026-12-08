@@ -23,8 +23,17 @@ it('formats the methodology rates from the rates it is given', () => {
   expect(methodology).toContain('uses 25% of the matched Ahrefs volume')
   expect(methodology).toContain('Demand grows at 50% annually')
   expect(methodology).toContain('The 10% modeled visit rate')
-  expect(methodology).toContain('an 12.3% conversion rate')
+  expect(methodology).toContain('a 12.3% conversion rate')
   expect(methodology).not.toContain('6.4%')
+})
+
+it('picks the article for the conversion rate from how the number is read', () => {
+  const line = (conversionRate: number) => buildReport(SAMPLE_SOURCE, reportInputs, { ...sheetRates, conversionRate }).evidence.methodology.join(' ')
+  expect(line(0.08)).toContain('use an 8% conversion rate')
+  expect(line(0.182)).toContain('use an 18.2% conversion rate')
+  expect(line(0.011)).toContain('use a 1.1% conversion rate')
+  expect(line(0.114)).toContain('use an 11.4% conversion rate')
+  expect(line(0.825)).toContain('use an 82.5% conversion rate')
 })
 
 it('records the rates a version used, and leaves a presentation without them byte-identical', async () => {

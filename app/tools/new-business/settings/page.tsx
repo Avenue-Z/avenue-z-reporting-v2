@@ -4,6 +4,7 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { outboundUsers } from '@/lib/aeo-outbound/permissions'
 import { recentSettingsLogQuery } from '@/lib/aeo-outbound/settings-store'
 import { SheetCheckButton } from '@/components/aeo-opportunity-model/sheet-check-button'
+import { isOpenProblem } from '@/lib/aeo-opportunity-model/sheet/problems'
 import { readSheetState } from '@/lib/aeo-opportunity-model/sheet/state-store'
 import { NoAccess, NotAdmin } from '@/components/aeo-outbound/no-access'
 import { SettingsForm, type SettingsLogEntry } from '@/components/aeo-outbound/settings-form'
@@ -28,7 +29,7 @@ export default async function NewBusinessSettingsPage() {
   try {
     const state = await readSheetState()
     checkedAt = state?.checkedAt?.toISOString() ?? null
-    problems = (state?.problems ?? []).map((p) => p.message)
+    problems = (state?.problems ?? []).filter((p) => isOpenProblem(p, state?.consecutiveFailures ?? 0)).map((p) => p.message)
   } catch (e) {
     statusFailed = true
     console.error(`[aeo-model-sheet] status read failed reason=${errorLabel(e)}`)

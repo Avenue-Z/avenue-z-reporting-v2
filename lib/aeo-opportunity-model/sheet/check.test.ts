@@ -213,6 +213,7 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
       kind: 'structure',
       key: 'pin',
       message: "The tool has no pinned copy of the sheet's structure yet. A developer needs to run the pin script.",
+      since: at(1).toISOString(),
     }])
     expect(s.state.config).toEqual(SHEET_CONFIG)
     const second = deps(s, { pinned: null })
@@ -225,7 +226,7 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     const { d, post } = deps(s, { read: fail('range') })
     const report = await runSheetCheck(d, at(1))
     expect(report).toEqual({ outcome: 'range', problems: 1, posted: 'ok' })
-    // A 400 is a sheet problem, not a counted failure.
+    // A 400 means Google answered, so it resets the count.
     expect(s.state).toMatchObject({ config: SHEET_CONFIG, acceptedAt: T0, okAt: T0, consecutiveFailures: 0, checkedAt: at(1) })
     expect(s.state.problems).toMatchObject([{ kind: 'range', key: 'read' }])
     expect(post).toHaveBeenCalledTimes(1)
@@ -240,7 +241,7 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(s.state.problems.map((p) => p.kind)).toEqual(['range', 'unreadable'])
     expect(s.state.consecutiveFailures).toBe(1)
     expect(await runSheetCheck(deps(s, { read: fail('range'), post }).d, at(3))).toEqual({ outcome: 'range', problems: 1, posted: 'none' })
-    expect(s.state.consecutiveFailures).toBe(1)
+    expect(s.state.consecutiveFailures).toBe(0)
     expect(posts).toHaveLength(1)
     expect(posts[0]).toContain('missing a tab or range')
     expect(posts.some((p) => p === resolvedMessage())).toBe(false)
@@ -262,6 +263,53 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(posts[1]).toContain('the sheet has 2 problems')
     expect(posts[1]).toContain('missing a tab or range')
     expect(posts[1]).toContain("couldn't read the sheet in the last 3 checks (Google error)")
+  })
+
+  it('three failures, a 400, then one failure does not make the unreadable problem postable', async () => {
+    const s = fakeStore(settled())
+    const posts: string[] = []
+    const post = async (text: string) => { posts.push(text); return 'ok' as const }
+    for (const i of [1, 2, 3]) await runSheetCheck(deps(s, { read: fail('server'), post }).d, at(i))
+    expect(posts).toHaveLength(1)
+    await runSheetCheck(deps(s, { read: fail('range'), post }).d, at(4))
+    expect(s.state.consecutiveFailures).toBe(0)
+    expect(posts).toHaveLength(2)
+    expect(await runSheetCheck(deps(s, { read: fail('server'), post }).d, at(5))).toMatchObject({ outcome: 'unreadable', posted: 'none' })
+    expect(s.state.consecutiveFailures).toBe(1)
+    expect(posts).toHaveLength(2)
+  })
+
+  describe('since', () => {
+    it('dates a new problem now and keeps the date while it stays open', async () => {
+      const s = fakeStore(settled())
+      await runSheetCheck(deps(s, { grid: CHANGED_GRID }).d, at(1))
+      expect(s.state.problems.map((p) => p.since)).toEqual([at(1).toISOString()])
+      await runSheetCheck(deps(s, { grid: CHANGED_GRID }).d, at(5))
+      expect(s.state.problems.map((p) => p.since)).toEqual([at(1).toISOString()])
+    })
+
+    it('a problem that clears and reopens gets the new date', async () => {
+      const s = fakeStore(settled())
+      await runSheetCheck(deps(s, { grid: CHANGED_GRID }).d, at(1))
+      await runSheetCheck(deps(s, { grid: grid() }).d, at(2))
+      expect(s.state.problems).toEqual([])
+      await runSheetCheck(deps(s, { grid: CHANGED_GRID }).d, at(6))
+      expect(s.state.problems.map((p) => p.since)).toEqual([at(6).toISOString()])
+    })
+
+    it('carries the date through failed reads and dates a stored problem without one now', async () => {
+      const s = fakeStore(settled({ problems: [{ kind: 'structure', key: 'pin', message: 'm' }] }))
+      await runSheetCheck(deps(s, { read: fail('server') }).d, at(2))
+      expect(s.state.problems.find((p) => p.kind === 'structure')?.since).toBe(at(2).toISOString())
+      await runSheetCheck(deps(s, { read: fail('server') }).d, at(3))
+      expect(s.state.problems.find((p) => p.kind === 'structure')?.since).toBe(at(2).toISOString())
+      expect(s.state.problems.find((p) => p.kind === 'unreadable')?.since).toBe(at(2).toISOString())
+    })
+
+    it('never changes the problems hash', () => {
+      const p: SheetProblem = { kind: 'structure', key: 'k', message: 'm' }
+      expect(problemsHash([{ ...p, since: at(1).toISOString() }])).toBe(problemsHash([p]))
+    })
   })
 
   it('an unreadable sheet posts nothing on the first two failures and posts on the third', async () => {

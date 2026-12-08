@@ -40,6 +40,7 @@ const problemSchema = z.object({
   key: z.string(),
   message: z.string(),
   detail: z.string().optional(),
+  since: z.string().optional(),
 }) satisfies z.ZodType<SheetProblem>
 const problemsSchema = z.array(problemSchema)
 
