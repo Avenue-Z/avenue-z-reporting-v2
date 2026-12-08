@@ -203,7 +203,7 @@
 /* The bare analysis box (paid-card.tsx holds it): no frame, the card around it is the frame. */
 .commBare { min-width: 0; }
 .commBare > .commBody:first-child { margin-top: 0; }
-/* A Paid card's text uses the card's full width (spec D25); every other analysis box keeps the 80ch cap. */
+/* A Paid card's text uses the card's full width (spec D25). Since 2026-12-08 every analysis box does (.commBody below). */
 .commBare .commBody { max-width: none; }
 /* Rows in one card (Paid, spec D24), staff only: each item's own Edit and Remove after its text, an Add under each list. */
 .rowTools { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
@@ -221,7 +221,8 @@
 .flag { border-radius: 999px; background: rgba(255,68,68,0.14); color: #FF8A8A; padding: 2px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
 .edited { border-radius: 999px; background: rgba(96,253,255,0.12); color: var(--cyan); padding: 2px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
 .approved { border-radius: 999px; background: rgba(96,255,128,0.12); color: var(--green); padding: 2px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; }
-.commBody { margin-top: 10px; font-size: 14px; line-height: 1.6; color: rgba(255,255,255,0.88); max-width: 80ch; }
+/* The text fills its box (Jasmine, 2026-12-08): no width cap. Every analysis box draws its text with this class. */
+.commBody { margin-top: 10px; font-size: 14px; line-height: 1.6; color: rgba(255,255,255,0.88); }
 .commBody p { margin: 0 0 8px; }
 .commBody p:last-child { margin-bottom: 0; }
 .commBody h3, .commBody h5 { margin: 12px 0 2px; font-size: 14px; font-weight: 800; color: var(--fg); }
