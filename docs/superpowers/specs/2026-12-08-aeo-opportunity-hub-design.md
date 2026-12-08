@@ -1,6 +1,6 @@
 # AEO Opportunity Model: hub, guided flow, auto matching and data contract
 
-Status: draft for review, 2026-12-08. Branch `feat/aeo-opportunity-hub` off `dev`. Brief: Tina's "AEO Opportunity Model:
+Status: draft for review, 2026-12-08. Spec branch `feat/aeo-opportunity-hub`. The build targets the deliverable branch `aeo-opportunity-model-v2` (O2). Brief: Tina's "AEO Opportunity Model:
 Product & Build Brief" (PDF, 6 pages; cited as Brief p.N). Workbook: the AEO Opportunity Model sheet
 (`1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w`, read-only, cited as Tab!Cell). Mockups: `.superpowers/mockups/opportunity-hub-v1.html`
 (approved for layout and words, 2026-12-08). Matching trial: `docs/findings/2026-12-08-aeo-opportunity-auto-matching-trial.md`.
@@ -142,7 +142,8 @@ What to do: "Set how much visibility could grow in each case, and the two dollar
   `lib/aeo-opportunity-model/model.ts:3-8` on dev, the accepted sheet config on #716, section 14).
 - Values save to the draft as typed (debounced 800 ms), so a half-typed value is never lost and never blocks. Saves go
   one at a time through a queue like Outbound's (`components/aeo-outbound/save-queue.ts`), and each save sends the
-  `updated_at` the previous answer returned, so the user's own saves never conflict with each other.
+  `updated_at` the previous answer returned, so the user's own saves never conflict with each other. Every action that
+  writes the draft returns the new `updatedAt` (the table in section 9), and the queue takes it from whichever answered last.
 
 ### 5.5 Step 4, Results
 
@@ -287,7 +288,7 @@ The server actions this adds or changes (all in `app/actions/aeo-opportunity-mod
 | `updateDraftAction` | `{ draftId, updatedAt, step?, prospect?, inputs? }` | `{ ok, updatedAt }` or `{ ok: false, error: 'conflict' }` |
 | `deleteDraftAction` | `{ draftId }` | `{ ok }`. Any staff member with access may delete, as any may save today |
 | `suggestMatchesAction` | `{ draftId, pitchId }` | `{ ok, revision, suggested, checked, needsTerm }` counts only, or `{ ok: false, error }` (section 6.3). `revision` feeds the load (`actions:214`) |
-| `loadOpportunityEvidenceAction` | today's request plus `draftId` | today's answer; on success it also writes evidence and token to the draft in the same call, so the browser never writes evidence |
+| `loadOpportunityEvidenceAction` | today's request plus `draftId` | today's answer plus the draft's new `updatedAt`; on success it also writes evidence and token to the draft in the same call, so the browser never writes evidence |
 | `saveMatchesAction` | today's request; per-row status from the browser is ignored | today's answer (section 5.3) |
 | `saveOpportunityVersionAction` | today's request plus `draftId` (`saveVersionSchema`, `presentation.ts:95-99`) | today's answer |
 | `listOpportunitiesAction` | `{ tab: 'all'\|'drafts'\|'saved'\|'presented', q?, before?: {updatedAt, id} }` | `{ rows, counts, next }`, 50 a page, keyset on `updated_at desc, id desc` over drafts and runs together. Replaces the Outbound-style API route for Show older |
@@ -382,11 +383,12 @@ insert (a failure refuses the save). Codes only in logs.
 | # | Question | My lean |
 | --- | --- | --- |
 | O1 | May prompt text go to OpenAI for one call (6.5)? | Yes, after checking the account's retention terms. |
-| O2 | Build order with PR #716 (sheet link). It edits 14 of the files this work touches (section 14) and holds migration 0037. | Merge #716 into `dev` first, then cut the build branch from `dev`. No code until Thomas decides. The drafts migration then takes 0038 (check `_journal.json` on `dev` first). |
+| O2 | Build order with PR #716 (sheet link). It edits 14 of the files this work touches (section 14) and holds migration 0037. | Settled by Thomas: deliverable branch `aeo-opportunity-model-v2` (cut from `dev` at `4607c78a`). #716 merges into it first, on Thomas's call; then the build branch is cut from it, its PR targets it, every line #716 changed is re-cited against it, and the drafts migration takes the next number after 0037. |
 | O3 | Where the brief, code and workbook map lives. | Settled: copied into this branch from `1b5c8836`; this PR keeps it current. |
 | O4 | Show the competitor gap (G2)? Peec returns it for 58 of 72 pitches through the request the tool already makes, without the own-brand filter (probe). It would show "Top tracked competitor: X%. Room to catch up: Y points." beside the lifts and flag a High above Y (decisions doc line 12). | Yes, in this build, as one more Peec read inside the load. Not built until Thomas says. |
 | O5 | Use a suggested term as the Ahrefs fallback keyword too (6.2 step 5)? It spends Ahrefs units only on Profound misses. | Yes. Without it a suggested row with no Profound data is unknown even when Google volume exists. |
 | O6 | G3: allow a match with only an Ahrefs keyword (`setup.ts:41`)? | Not mine to call; left as is until Thomas answers. |
+| O7 | Round 2 MAJOR: is one OpenAI call enough for a large pitch? The trial logged only a total, 1,750 tokens for 20 prompts (about 87 each), with no output or reasoning split. At 500 prompts that is about 44,000, over the 16,000 cap in 6.2 step 3, and a cut-off answer throws `truncated` (`chat.ts:107`), leaving every new prompt Needs a term. Each attempt is also capped at 75 s (`chat.ts:9`). | Split into calls of 50 prompts, run together, then apply the overlap rule across all of them. Measured cost per call stays near the trial's. The other option, one call with a cap set from a 500-prompt measurement, needs a new paid trial. |
 
 ## 14. Lines PR #716 moves
 
