@@ -154,17 +154,24 @@ export function competitorRoom(evidence: Evidence): { kind: 'none' } | { kind: '
 
 /** Groups by Profound term plus Ahrefs keyword (trimmed, lowercased), so the output never depends on row order. */
 export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
+  return groupEvidenceWithLabels(rows).groups
+}
+
+const bucketKey = (row: EvidenceRow) => `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
+
+/** The same groups, plus the label of the group each prompt landed in (a prompt with no match has none). */
+function groupEvidenceWithLabels(rows: EvidenceRow[]): { groups: DemandGroup[]; labelOf: Map<string, string> } {
   const ordered = [...rows].sort((a, b) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0))
-  type Bucket = { base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
+  type Bucket = { key: string; base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
   const buckets = new Map<string, Bucket>()
   let unmatched = 0
   for (const row of ordered) {
     if (row.profoundTerm === null && row.ahrefsKeyword === null) { unmatched += 1; continue }
-    const key = `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
+    const key = bucketKey(row)
     const bucket = buckets.get(key)
     if (bucket) { bucket.promptCount += 1; continue }
     buckets.set(key, {
-      base: row.profoundTerm ?? row.ahrefsKeyword ?? '', term: row.profoundTerm, ahrefs: row.ahrefsKeyword,
+      key, base: row.profoundTerm ?? row.ahrefsKeyword ?? '', term: row.profoundTerm, ahrefs: row.ahrefsKeyword,
       profoundVolume: row.profoundVolume, ahrefsVolume: row.ahrefsVolume, promptCount: 1,
     })
   }
@@ -184,6 +191,7 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
   const labelCounts = new Map<string, number>()
   for (const { label } of labelled) labelCounts.set(keywordKey(label), (labelCounts.get(keywordKey(label)) ?? 0) + 1)
   const used = new Map<string, number>()
+  const finalLabel = new Map<string, string>()
   const groups: DemandGroup[] = labelled.map(({ bucket, label }) => {
     const key = keywordKey(label)
     const reserved = key === keywordKey(NOT_MATCHED)
@@ -193,6 +201,7 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
       used.set(key, seen)
       if (seen > 1) final = `${label} (${seen})`
     }
+    finalLabel.set(bucket.key, final)
     return {
       label: final,
       promptCount: bucket.promptCount,
@@ -203,7 +212,12 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
   if (unmatched) {
     groups.push({ label: NOT_MATCHED, promptCount: unmatched, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
   }
-  return groups
+  const labelOf = new Map<string, string>()
+  for (const row of ordered) {
+    const label = finalLabel.get(bucketKey(row))
+    if (label !== undefined && !(row.profoundTerm === null && row.ahrefsKeyword === null)) labelOf.set(row.promptId, label)
+  }
+  return { groups, labelOf }
 }
 
 const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
@@ -212,6 +226,7 @@ const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
 
 export function liveReportSource(evidence: Evidence): ReportSource {
+  const { groups, labelOf } = groupEvidenceWithLabels(evidence.rows)
   const { peec, profound, ahrefs } = evidence
   const start = longDate(peec.startDate)
   const end = longDate(peec.endDate)
@@ -225,7 +240,8 @@ export function liveReportSource(evidence: Evidence): ReportSource {
       { label: 'Ahrefs Keywords Explorer', date: ahrefs.retrievedAt === null ? 'Not needed' : `Checked ${longDate(ahrefs.retrievedAt)}`, scope: 'U.S. average monthly search volume' },
     ],
     observed: evidence.observed,
-    groups: groupEvidence(evidence.rows),
+    groups,
+    prompts: evidence.rows.map((row) => ({ topic: row.topic, visibility: row.visibility, group: labelOf.get(row.promptId) ?? null })),
   }
 }
 

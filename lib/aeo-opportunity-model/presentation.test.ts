@@ -10,11 +10,19 @@ const prospect: Prospect = { project: 'Pilot', brand: 'Acme', domain: 'acme.com'
 const inputs: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
 const { scenario: _scenario, ...reportInputs } = inputs
 
-it('keeps the sample presentation byte-identical', async () => {
-  const fingerprint = await presentationFingerprint(makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)))
-  expect(fingerprint).toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
-  const reportOnly = createHash('sha256').update(JSON.stringify(buildReport(SAMPLE_SOURCE, null, MODEL_RATES))).digest('hex')
-  expect(reportOnly).toBe('1e57aa299fc89dc10ed1f8b64db8f5c94d52b76c74407ca6a2ad8e8c7fd1bcc2')
+// G1 added evidence.topics, so the sample's bytes changed on purpose. Without `topics` they are the old bytes exactly.
+const withoutTopics = (report: ReturnType<typeof buildReport>) => {
+  const { topics: _topics, ...evidence } = report.evidence
+  return { ...report, evidence }
+}
+
+it('keeps the sample presentation byte-identical apart from the new topics', async () => {
+  const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, withoutTopics(report) as typeof report)))
+    .toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
+  expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
+    .toBe('1e57aa299fc89dc10ed1f8b64db8f5c94d52b76c74407ca6a2ad8e8c7fd1bcc2')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('d9b77fd6d8b665729f28c3ac295ba59f5ebe3cc4547bf276eba1d66937339f87')
 })
 
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
@@ -44,7 +52,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('d9b77fd6d8b665729f28c3ac295ba59f5ebe3cc4547bf276eba1d66937339f87')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
@@ -100,6 +108,51 @@ it('a saved presentation without suggestedCount parses', () => {
 
 it('browser and server fingerprints match with suggested rows', async () => {
   const evidence = evidenceWith(['suggested', 'checked'])
+  const once = () => makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  const fromJson = evidenceSchema.parse(JSON.parse(JSON.stringify(evidence)))
+  const server = makePresentation(prospect, inputs, buildReport(liveReportSource(fromJson), reportInputs, MODEL_RATES), savedSource(fromJson, MODEL_RATES))
+  expect(await presentationFingerprint(once())).toBe(await presentationFingerprint(server))
+})
+
+const evidenceTopics = () => evidenceSchema.parse({
+  version: 2, pitch: { id: 'pitch-1', name: 'Pitch' }, brandName: 'Brand', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
+  peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['ChatGPT'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requests: [] },
+  observed: { promptCount: 3, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
+  competitors: { count: 0, topMeanVisibility: null },
+  rows: [
+    { promptId: 'p1', topic: 'Benefits', visibility: 0.4, profoundTerm: 'shared term', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+    { promptId: 'p2', topic: 'Health', visibility: null, profoundTerm: 'shared term', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+    { promptId: 'p3', topic: null, visibility: 0.6, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
+  ],
+})
+
+it('live topics split a shared pool across topics and show missing as a dash', () => {
+  const topics = buildReport(liveReportSource(evidenceTopics()), reportInputs, MODEL_RATES).evidence.topics
+  expect(topics.map((row) => row.topic)).toEqual(['Benefits', 'Health', 'Uncategorized'])
+  expect(topics[0]).toMatchObject({ promptCount: 1, visibility: '40%', demand: '500', exposure: '54', value: '$98.80' })
+  expect(topics[1]).toMatchObject({ promptCount: 1, visibility: '—', demand: '500' })
+  expect(topics[2]).toMatchObject({ promptCount: 1, visibility: '60%', demand: '—', exposure: '—', value: '—' })
+})
+
+it('the sample gets one Uncategorized row from observed', () => {
+  const topics = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.topics
+  expect(topics).toHaveLength(1)
+  expect(topics[0]).toMatchObject({ topic: 'Uncategorized', promptCount: SAMPLE_SOURCE.observed.promptCount })
+})
+
+it('an old saved presentation with only priorities still parses and renders its priorities', () => {
+  const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES))
+  const old = JSON.parse(JSON.stringify(presentation))
+  delete old.report.evidence.topics
+  const parsed = presentationSchema.parse(old)
+  expect(parsed.report.evidence.topics).toBeUndefined()
+  expect(parsed.report.evidence.priorities.length).toBeGreaterThan(0)
+})
+
+it('browser and server fingerprints match with topics', async () => {
+  const evidence = evidenceTopics()
   const once = () => makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
   const fromJson = evidenceSchema.parse(JSON.parse(JSON.stringify(evidence)))
   const server = makePresentation(prospect, inputs, buildReport(liveReportSource(fromJson), reportInputs, MODEL_RATES), savedSource(fromJson, MODEL_RATES))

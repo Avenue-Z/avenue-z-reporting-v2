@@ -3,6 +3,7 @@ import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENA
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
+import { buildTopics, UNCATEGORIZED, type TopicPrompt } from './topics'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -38,6 +39,10 @@ const evidence = z.object({
     ahrefsTerm: displayText, ahrefsVolume: displayText, monthlyDemand: displayText, source: displayText,
   })).max(500),
   priorities: z.array(z.object({ label: displayText, promptCount: z.number().int().positive(), score: displayText })).max(500),
+  // One row per Peec topic (G1). A version saved before this has none and keeps showing its priorities.
+  topics: z.array(z.object({
+    topic: displayText, promptCount: z.number().int().positive(), visibility: displayText, demand: displayText, exposure: displayText, value: displayText,
+  })).max(500).optional(),
   methodology: z.array(displayText).length(4),
 })
 export type DisplayEvidence = z.infer<typeof evidence>
@@ -127,6 +132,11 @@ export interface ReportSource {
   sourcePeriods: { label: string; date: string; scope: string }[]
   observed: { promptCount: number; zeroCount: number; meanVisibility: number; visibleChats: number; totalChats: number }
   groups: DemandGroup[]
+  /**
+   * Live only. Each Peec prompt with the label of the demand group it landed in (null when it has no match).
+   * buildReport turns the group into the prompt's demand share, since only it knows the rates. The sample has none.
+   */
+  prompts?: { topic: string | null; visibility: number | null; group: string | null }[]
 }
 
 export function sampleReportSource(example: PreviewExample): ReportSource {
@@ -139,6 +149,12 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
     ],
     observed: example.observed, groups: example.groups,
   }
+}
+
+/** The built-in sample has no Peec prompts: one Uncategorized row from the observed totals. */
+function sampleTopics(source: ReportSource, demand: number | null, baseLift: number | null, rates: ModelRates, ltv: number | null) {
+  const [row] = buildTopics([{ topic: null, visibility: source.observed.meanVisibility, demandShare: demand }], baseLift, rates, ltv)
+  return [{ ...row, topic: UNCATEGORIZED, promptCount: source.observed.promptCount }]
 }
 
 /** The working preview and the saved view use the same numbers, labels and chart points. */
@@ -180,13 +196,25 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
+  const baseLift = inputs?.lifts.Base ?? null
+  const ltv = inputs?.lifetimeRevenue ?? null
+  const shareOf = new Map(demand.rows.map((row) => [row.label, row.demandPerPrompt]))
+  // The sample has no prompts, so its one row comes from the observed totals, with all of its demand.
+  const topicPrompts: TopicPrompt[] = source.prompts
+    ? source.prompts.map(({ topic, visibility, group }) => ({ topic, visibility, demandShare: group === null ? null : shareOf.get(group) ?? null }))
+    : []
+  const topics = (source.prompts ? buildTopics(topicPrompts, baseLift, rates, ltv) : sampleTopics(source, demand.monthlyDemand, baseLift, rates, ltv))
+    .map((row) => ({
+      topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
+      exposure: show(row.exposure, whole), value: showDollars(row.value),
+    }))
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(rates.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
     `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
     `The ${percent.format(rates.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use ${withArticle(percent.format(rates.conversionRate))} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
   ]
-  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
+  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }
 
 /**
