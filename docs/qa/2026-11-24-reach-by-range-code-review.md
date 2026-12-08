@@ -1,13 +1,17 @@
 # Reach and Frequency by Range (C4): Code Review Record
 
-**Scope.** PR #513, branch `feat/reach-by-range`. The feature diff is `04a45945^..e31570ea`
-(`git diff origin/dev...e31570ea`), five commits:
-- `04a45945` the plan, `docs/superpowers/plans/2026-11-24-reach-by-range.md`;
-- `1c8fb4f5` the shared reach lookup, `lib/bq/reach.ts`. Its body carries the edge-case table;
-- `7d4e17af` Meta: reach moves out of the sums cache; one tile and one page notice per reach state;
-- `4af9029b` LinkedIn: reach from `mart_linkedin_reach_by_range`, never live;
-- `e31570ea` the fixes from Thomas's review: reach failures stay off the page-down alert, equal-date presets take
-  the freshest row, and the per-ad `min(pulled_on)` rule is pinned by a test.
+**Scope.** PR #513, branch `feat/reach-by-range`, rebased on 2026-12-08 onto #643's `7d967750` and merged into
+`dev` as `4607c78a`. The feature diff is `7d967750..824fceb1` (`git diff 7d967750 824fceb1`), six commits:
+- `c34324ac` the plan, `docs/superpowers/plans/2026-11-24-reach-by-range.md`;
+- `ec331102` the shared reach lookup, `lib/bq/reach.ts`. Its body carries the edge-case table;
+- `11b06b30` Meta: reach moves out of the sums cache; one tile and one page notice per reach state;
+- `fc38cfeb` LinkedIn: reach from `mart_linkedin_reach_by_range`, never live;
+- `e6003347` the fixes from Thomas's review: reach failures stay off the page-down alert, equal-date presets take
+  the freshest row, and the per-ad `min(pulled_on)` rule is pinned by a test;
+- `824fceb1` Thomas's replacement for one test, which #643's LinkedIn health change broke (§1.2).
+
+The first five are the rebased `04a45945`, `1c8fb4f5`, `7d4e17af`, `4af9029b` and `e31570ea`. This record names
+them by their rebased hashes throughout, including for runs made before the rebase.
 
 That is 24 files under `lib/bq/`, `lib/meta/`, `lib/linkedin/`, `lib/paid-search/types.ts`, the Meta and LinkedIn
 pages, `DataDelayedNotice`, their tests and `vitest.config.ts`. No unrelated code.
@@ -50,8 +54,10 @@ The marts keep the latest snapshot:
 |---|---|---|
 | Equals a stored preset's dates, snapshot fresh | the platform's own reach for exactly that window | none |
 | Anything else (a custom range, a window a day short) | "—", tooltip "shown for the preset date ranges only" | none |
+| …including a preset selection, on Meta, from 00:00 UTC until the nightly lands: Last 30 Days (the page default) and Last 90 Days. `metaWindow` moves the end back a day to the creative mart's newest day but not the start, so the window is a day short of the stored one (finding 10) | "—", the same tooltip, although the reader chose a preset | none |
 | Snapshot stale | "—", tooltip "waiting on today's snapshot" | "Data delayed — {Meta/LinkedIn} reach and frequency are waiting on today's snapshot…" |
 | BigQuery failed on the reach read | "—", tooltip "can't be loaded right now" | "Data delayed — … can't be loaded right now. Try again shortly." |
+| …except a failure of the Meta per-ad read alone: the tiles show reach, the creative table's Reach and Frequency show "—" | as above, in the table | **none** (finding 11) |
 
 - **Matching.** The lookup reads the account row (`CAMPAIGN_ID is null`) whose `start_date` and `end_date` equal
   the window. Presets that share dates (`this_year`, `year_to_date`) carry equal values, so it takes one row and
@@ -59,7 +65,7 @@ The marts keep the latest snapshot:
   from different pulls. The lookup therefore takes the freshest (`order by pulled_on desc, range_key limit 1`,
   `reach.ts:68`), not the alphabetical first (Thomas, #513). The Meta creative table reads the per-ad mart the
   same way, but keeps each ad's **oldest** pull (`min(pulled_on)`, `:67`), so any stale copy reads as delayed
-  rather than being hidden by a fresh one. Tests pin both directions. A creative row takes its ad's reach only when the row groups exactly one ad (`meta.ts:147`).
+  rather than being hidden by a fresh one. Tests pin both directions. A creative row takes its ad's reach only when the row groups exactly one ad (`meta.ts:150`).
 - **Stale** (`snapshotStale`, `reach.ts:37`) uses the same clock as `metaWindow`. A pull dated yesterday is normal
   until 10:00 UTC (the nightly lands around 08:00) and stale after that. Anything older, or unreadable, is always
   stale. It is checked twice:
@@ -79,11 +85,11 @@ The marts keep the latest snapshot:
   from `reachPulledOn`, which is cached for an hour (`:56`). So after a render that cached yesterday's date, the
   page keeps saying "delayed" until that entry expires, even if the nightly has landed meanwhile. This is the
   plan's edge 7, accepted: every mart's freshness read (`martFreshThrough`) has the same hour.
-- **Not health-critical** (Paul's decision on Thomas's recommendation, `e31570ea`). `reachPulledOn` and
+- **Not health-critical** (Paul's decision on Thomas's recommendation, `e6003347`). `reachPulledOn` and
   `reachRows` (`:56`, `:73`) pass `healthCritical: false`. So a reach failure (a BigQuery error, or an empty or
   unreadable pull date) blanks the tile, shows the notice and logs `bq_fallback`, but never raises the beacon's
-  page-down alert. The sums fetchers (`readMetaMarts`, `readLinkedInMarts`) stay critical.
-  `lib/bq/reach.cache.test.ts` pins both.
+  page-down alert. Meta's sums (`readMetaMarts`) stay critical. LinkedIn's don't, because a miss is served live
+  (#643). `lib/bq/reach.cache.test.ts` pins both (`824fceb1`).
 - **How the state reaches the page.** A BigQuery row that asked for reach either carries the reach keys or carries
   `_reach` = the state and no reach keys. The KPI transforms (`lib/meta/kpis.ts:27`, `lib/linkedin/kpis.ts:33`)
   turn the state into "—" plus the matching tooltip. For `delayed` and `unavailable` they also set
@@ -103,25 +109,25 @@ custom comparisons that land on a preset.
 
 ### 1.4 Where each platform reads it
 
-- **Meta** (`lib/bq/meta.ts:117`):
+- **Meta** (`lib/bq/meta.ts:120`):
   - The sums read is cached as before. Reach is no longer inside that cache (version `v2`).
-  - Totals call `accountReach('meta')`, and the creative read calls `adReach` (`:140`).
+  - Totals call `accountReach('meta')`, and the creative read calls `adReach` (`:147`).
   - **Changed from C2:** a reach failure used to fail the whole read. Now the sums are served and reach shows "—"
     plus a notice.
   - The page window still comes from `metaWindow`, which clips This Month to the creative mart's newest day.
     That clip is what makes the window equal the snapshot's `this_month` (§2, near-miss test).
-- **LinkedIn** (`lib/bq/linkedin.ts:86`):
+- **LinkedIn** (`lib/bq/linkedin.ts:88`):
   - `approximateUniqueImpressions` for totals comes from `accountReach('linkedin')`. Frequency is still impressions
     over reach, with impressions from the sums mart (`lib/linkedin/kpis.ts:14`).
   - **Changed from C1:** reach is no longer fetched live on BigQuery. The live-merge branch in `linkedinQuery` and
     `LI_LIVE_ONLY` are removed, since only `memberRegion` was left and it is routed live before the try
     (`lib/linkedin/base.ts:37`).
-  - Reach with a dimension is `unsupported` (`linkedin.ts:88`), so that query takes C1's live fallback as before.
+  - Reach with a dimension is `unsupported` (`linkedin.ts:90`), so that query takes C1's live fallback as before.
     No caller asks for it today.
   - Unchanged C1 behaviour: LinkedIn has no window clip. A preset ending today (This Week, Month, Quarter or Year)
     fails `assertCovers`, and the whole query, reach included, goes live. So on LinkedIn the reach marts serve the
     presets that end yesterday or earlier.
-- **Paid Media Overview** shows no reach. It calls `getMetaKpis` and `getLinkedInKpis` (`lib/paid-media/overview.ts:128`),
+- **Paid Media Overview** shows no reach. It calls `getMetaKpis` and `getLinkedInKpis` (`lib/paid-media/overview.ts:130`),
   so the lookup runs and is logged there too, but nothing renders from it. Recorded as finding 5.
 
 ### 1.5 Shared code instead of C2's Meta-only version
@@ -156,11 +162,18 @@ C2's `reachSql` in `lib/bq/meta.ts` is replaced by `lib/bq/reach.ts`. The reason
   - His own clone with `npm ci`: typecheck passes, `check:rsc` passes, and the whole suite runs 459 files and
     5,882 tests, all of them loading.
   - A mutation pass of 32 mutants: 28 killed and 4 survived. Two of the survivors are equivalent. The other two
-    were real gaps: `order by range_key desc`, and `min` to `max` on the per-ad pull. `e31570ea` adds tests that
+    were real gaps: `order by range_key desc`, and `min` to `max` on the per-ad pull. `e6003347` adds tests that
     kill both. Each was checked by applying the mutant: 2 and 1 tests fail respectively.
+- **Thomas's re-review (#513, 2026-12-08), approved at `824fceb1`.** `git range-diff` against the pre-rebase head
+  differs only in the lines it was rebased over, plus the test commit. On today's `dev`: 663 files and 8,888 tests,
+  typecheck, `check:rsc`, lint on the changed files and a secret scan pass. A production build in headless Chrome
+  against a stand-in warehouse: flags off, 18 views with the same page text as `dev`; flags on, Last 30 Days and
+  Last Month match the stand-in's live reach and frequency on both platforms, a custom range shows dashes, and a
+  late snapshot shows the note on both pages. He saw findings 10 and 11 again on that build.
 - **Runs.**
-  - After `e31570ea`, the whole suite: 5,722 tests pass. The same 10 files as below do not load.
-  - Affected folders at `4af9029b`: 34 files and 316 tests pass.
+  - After the rebase onto #643 (`824fceb1`): typecheck clean; vitest 582 files and 7,622 tests pass.
+  - After `e6003347`, the whole suite: 5,722 tests pass. The same 10 files as below do not load.
+  - Affected folders at `fc38cfeb`: 34 files and 316 tests pass.
   - Whole suite: 5717 tests pass. 10 files fail to load because `xlsx` and `@electric-sql/pglite` are missing from
     this worktree's `node_modules` (local only; CI installs them).
   - `tsc`: clean apart from those two modules.
@@ -228,14 +241,16 @@ assumption confirmed, external trigger unverified).
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
 | 1 | ● | CONFIRMED | warehouse | No reach mart is in prod `marts` yet, Meta's included. Switched on today, both platforms would show "—" and the "can't be loaded" notice. |
-| 2 | ● | RESOLVED in `e31570ea` | `lib/cache.ts:117`, `reach.ts:47`, `:56`, `:73` | A failed reach read, including an empty or unreadable pull date (the throw in `pulledOnImpl`), went through `cached` with `healthCritical` on. So it counted as a failed fetch in the health beacon, although the page renders "—" and a notice. |
+| 2 | ● | RESOLVED in `e6003347` | `lib/cache.ts:117`, `reach.ts:47`, `:56`, `:73` | A failed reach read, including an empty or unreadable pull date (the throw in `pulledOnImpl`), went through `cached` with `healthCritical` on. So it counted as a failed fetch in the health beacon, although the page renders "—" and a notice. |
 | 3 | ○ | CONFIRMED | `reach.ts:81` | A stale snapshot also shows the delayed notice on a custom range. The lookup cannot tell a custom range from a preset of a newer pull. |
 | 4 | ○ | CONFIRMED | `reach.ts:56` | Freshness is per table across all accounts, not per account. A second account's late pull is hidden by Renaissance's. |
-| 5 | ○ | CONFIRMED | `lib/paid-media/overview.ts:128` | The Overview triggers the reach lookups, and their `bq_fallback` lines, but shows no reach. |
-| 6 | ○ | CONFIRMED | `lib/bq/linkedin.ts:86` | LinkedIn presets ending today go live entirely (C1 has no LinkedIn window clip), so the reach marts serve LinkedIn only for ranges ending yesterday or earlier. |
+| 5 | ○ | CONFIRMED | `lib/paid-media/overview.ts:130` | The Overview triggers the reach lookups, and their `bq_fallback` lines, but shows no reach. |
+| 6 | ○ | CONFIRMED | `lib/bq/linkedin.ts:88` | LinkedIn presets ending today go live entirely (C1 has no LinkedIn window clip), so the reach marts serve LinkedIn only for ranges ending yesterday or earlier. |
 | 7 | ○ | CONFIRMED | `reach.ts:56` | Meta's freshness is the older of its two reach tables, so the account-level tiles go "delayed" or "unavailable" when only the per-ad mart is late. |
 | 8 | ○ | CONFIRMED | `lib/meta/kpis.ts:27` | With the flags off, a live Meta row that has other keys but no `reach` now reads 0, where it read "—" before. |
-| 9 | ○ | RESOLVED in `e31570ea` | `reach.ts:68`, `:67` | Among equal-date presets the account lookup took the alphabetical first row, not the freshest; neither that order nor the per-ad `min(pulled_on)` was pinned by a test. |
+| 9 | ○ | RESOLVED in `e6003347` | `reach.ts:68`, `:67` | Among equal-date presets the account lookup took the alphabetical first row, not the freshest; neither that order nor the per-ad `min(pulled_on)` was pinned by a test. |
+| 10 | ● | CONFIRMED | `lib/bq/reach.ts:86` | From 00:00 UTC until the nightly lands, Meta's Last 30 Days (the page default) and Last 90 Days show a reach dash with the "preset date ranges only" tooltip, while the reader is on a preset. This Month and This Year are served. Not new here: `dev` before C4 gave the same (Thomas, 2026-12-08). |
+| 11 | ○ | CONFIRMED | `components/report-sections/meta-ads/index.tsx:58` | If only the Meta per-ad reach read fails, the creative table's Reach and Frequency go blank with no page notice: the notice comes from the KPI tile, which uses the account lookup. Plan rule 5 says a failed reach read shows a notice. |
 
 ## 4. Detail
 
@@ -250,12 +265,13 @@ assumption confirmed, external trigger unverified).
    date (`reach.ts:47`) runs inside the cached function too. So switching a flag on before the marts exist, or the
    first night after a rename, would have raised the alert for a page that had already degraded correctly.
    *Decision (Paul, on Thomas's recommendation):* `healthCritical: false` on `reachRows` and `reachPulledOn`.
-   The `bq_fallback` line stays the signal. Applied in `e31570ea`.
+   The `bq_fallback` line stays the signal. Applied in `e6003347`.
 3. **The notice on a custom range during a stale snapshot.** Telling a custom range apart would need the
    connector's preset definitions mirrored in TypeScript, and that copy could drift. The notice is true (the reach
    data is late) and lasts until the nightly lands. Declined, and recorded in the plan (edge 12).
-4. **Per-table freshness.** `martFreshThrough` makes the same choice for every mart. Matched rows are also
-   checked against their own `pulled_on`, so a stale row is never served. The cost is only a notice that is
+4. **Per-table freshness.** Since #643 a sums mart read takes the older of the table's newest day and the
+   account's own (`freshThrough`, `lib/bq/freshness.ts:55`); the reach tables are still judged per table. Matched
+   rows are also checked against their own `pulled_on`, so a stale row is never served. The cost is only a notice that is
    missing or wrong for a second account. Revisit when a second client is added to `BQ_CLIENTS`.
 5. **The Overview.** One extra cached BigQuery read per page, plus a log line when reach is late. *Fix:* a
    `fields` option on `getMetaKpis`/`getLinkedInKpis` so the Overview skips reach. Cleanup.
@@ -272,7 +288,18 @@ assumption confirmed, external trigger unverified).
    Supermetrics always returns `reach` when it is asked for, so no real response takes this path. Thomas treats it
    as nil, and so does this record. It is noted because it is a behaviour change on the path that is live today.
 9. **Equal-date presets. Resolved.** See §1.2: the freshest account row, and the per-ad oldest pull, both pinned
-   (`e31570ea`).
+   (`e6003347`).
+10. **A preset's reach is a dash for part of every day** (Thomas, #513, 2026-12-08). He ran the real chain
+   (`metaWindow`, `getMetaKpis`, the lookup) with `TZ=UTC` at 02:00 UTC on Dec 8, snapshot pulled Dec 7: Last 30
+   Days showed Nov 8 to Dec 6 and Last 90 Days Sep 9 to Dec 6, both a dash; This Month and This Year were served.
+   The clip moves the end back to the creative mart's newest day but not the start, so the window is one day
+   shorter than the stored preset and matches no row (`reach.ts:86` returns `preset-only`). It lasts until the
+   nightly lands; at 12:00 UTC all were served. *Fix, before the Meta flag:* either a tooltip that does not
+   blame the date choice, or a rolling window whose start moves with its clipped end (which changes the sums
+   window too). Neither is tested yet.
+11. **A failed per-ad read has no notice** (Thomas, #513). Probed at `824fceb1`: no page note, creative reach
+   null, `bq_fallback` logged. *Fix:* carry the reach state out of `getCreativeTree`, or record the exception in
+   the plan. Minor.
 
 ## 5. Follow-ups (none applied in this PR)
 
@@ -281,9 +308,18 @@ assumption confirmed, external trigger unverified).
   confirm the three marts can be read as `dashboard-reader@`.
 
 **Decided (Paul and Thomas, 2026-11-24):**
-- Finding 2: reach failures are not health-critical (`e31570ea`).
+- Finding 2: reach failures are not health-critical (`e6003347`).
 - The notice and tooltip wording stays: "waiting on today's snapshot" and "can't be loaded right now" (Thomas:
   reads fine).
+
+**Before the Meta flag:**
+- Finding 10: Last 30 and Last 90 Days show no reach from 00:00 UTC until the nightly lands.
+
+**Expected differences, not data problems (Thomas, #513, 2026-12-08):**
+- With reach from the mart, `bq-shadow-compare` reports LinkedIn reach differences by design: 20 mismatch lines
+  on Thomas's stand-in data, where #643 alone prints none. There is no arrow when the prior window is not a
+  stored preset (§1.3), and a dash on custom ranges where live has a number (§1.2). Meta already does the same.
+  Read these as the rule working, not as a data problem.
 
 **Highest value after the flip:**
 - Finding 6: a LinkedIn window clip, so This Week, Month, Quarter and Year stop depending on Supermetrics
@@ -293,3 +329,4 @@ assumption confirmed, external trigger unverified).
 - Finding 5: the Overview skips reach.
 - Finding 4: per-account freshness, when a second client is on BigQuery.
 - Finding 7: judge the account lookup on the account table alone, if the two Meta reach marts ever arrive apart.
+- Finding 11: a page notice when only the per-ad reach read fails.
