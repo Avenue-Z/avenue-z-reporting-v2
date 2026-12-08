@@ -504,12 +504,14 @@ Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db
 
 Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 regenerates its migration as `0036`.
 
-## AEO Opportunity Model saved setup per pitch (applied on dev 2026-12-08, staging and production pending)
+## AEO Opportunity Model saved setup per pitch (applied on dev and staging 2026-12-08, production pending)
 
 `drizzle/0036_aeo_opportunity_pitch_setups.sql` adds one table, `aeo_opportunity_pitch_setups`, keyed by Peec project id. It holds the saved scope and the prompt matches (ids and terms only, never prompt text) with a revision for compare and swap saves. No existing table or row changes.
 
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, on my written go. A read-only check first showed dev had recorded every other migration on this branch (42 ledger rows, the table absent), so only this one applied (`apply 0036_aeo_opportunity_pitch_setups (1 stmt) ... done`). After the run the ledger is 43 rows, the table is present, and nothing else changed.
 
-Not yet applied on staging or production. Apply it, in journal order after `0035`, to an environment before this build reaches that branch. Rolling back the app leaves the table in place and unused.
+Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db:migrate:staging`, on my written go, right after the `dev` to `staging` release #706 merged (staging at `99037ba4`). The migrations folder in the checkout matched `staging` exactly. A read-only check first showed staging's ledger at 36 rows with only `0036` missing and the table absent. After the run: the ledger is 37 rows with nothing missing, and the table is present and empty, with the six columns and the `peec_project_id` primary key from the migration file.
 
-Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
+Not yet applied on production. Apply it, in journal order after `0035`, before the build that includes #701 reaches `main`. Rolling back the app leaves the table in place and unused.
+
+Numbering note: #701 merged into `dev` with `0036`, so `feat/paid-media-v2` (#646) now needs to regenerate its migration as `0037`.
