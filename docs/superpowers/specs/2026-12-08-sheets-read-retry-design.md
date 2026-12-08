@@ -82,8 +82,9 @@ Nothing else in the file changes. The four cached readers (`readYtdTab` `:143`, 
 10. `503` then the retry hangs: `timeout` at 10 s, exactly 2 fetches.
 11. Titles read (`readSheetTabTitlesImpl`): `503` then `200` returns the titles; `403` makes 1 fetch.
 12. Two reads of one tab in flight, `503` then `200`: 2 fetches in total and both callers get the grid.
-13. The existing tests in the file still pass. The existing 429 test (`:87-92`) keeps its assertions (it now makes 2
-    fetches before throwing `429`).
+13. The existing tests in the file still pass, with two deliberate changes, both moved to fake timers so neither waits
+    a real second: the 429 test (`:87-92`) keeps its assertions and now makes 2 fetches before throwing `429`; the 500
+    test (`:146-164`) changes its `toHaveBeenCalledTimes(1)` at `:154` to 2, because a 500 is now retried (R1).
 
 ## Out of scope
 
