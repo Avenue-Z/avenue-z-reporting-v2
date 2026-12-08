@@ -16,6 +16,8 @@ import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
+import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
@@ -25,6 +27,8 @@ const SETUP_READ_MESSAGE = 'Could not read the saved matches. Try again.'
 const SETUP_WRITE_MESSAGE = 'Could not save the matches. Try again.'
 const SETUP_CONFLICT_MESSAGE = 'Someone else changed these matches. Reload them before saving.'
 const GENERIC_LOAD_MESSAGE = 'Could not load the evidence. Try again.'
+const MODEL_READ_MESSAGE = "Couldn't read the model settings. Try again."
+const MODEL_CHANGED_MESSAGE = 'The model was updated from the sheet while this page was open. Reload to see the new numbers.'
 
 // Letters, digits, _ and - only, so nothing can break the load log line that carries it.
 const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
@@ -52,7 +56,7 @@ async function authorizeWrite() {
   if (!originAllowed(h.get('origin'), h.get('host'))) return { ok: false, error: 'Access denied.' } as const
   const access = await outboundAccess((await auth())?.user)
   if (!access.ok) return { ok: false, error: access.reason === 'unavailable' ? 'Could not verify access. Try again.' : 'Access denied.' } as const
-  return { ok: true, email: access.email } as const
+  return { ok: true, email: access.email, admin: access.admin } as const
 }
 
 export async function saveOpportunityVersionAction(request: unknown) {
@@ -60,8 +64,20 @@ export async function saveOpportunityVersionAction(request: unknown) {
   if (!access.ok) return access
   const parsed = saveVersionSchema.safeParse(request)
   if (!parsed.success) return { ok: false, error: 'Check the prospect details and assumptions before saving.' } as const
-  const { requestId, previousVersionId, prospect, inputs, reviewed, evidence, token } = parsed.data
+  const { requestId, previousVersionId, prospect, inputs, reviewed, modelId, evidence, token } = parsed.data
   try {
+    // One read of the model for the whole save: the rates it builds with are the rates it records. Only the rates'
+    // id is compared, so a lift or guidance edit in the sheet never refuses a save (spec sections 9 and 11).
+    const current = await readCurrentModel()
+    if (!current.ok) {
+      refused('save', 'model-read')
+      return { ok: false, error: MODEL_READ_MESSAGE } as const
+    }
+    if (current.id !== modelId) {
+      refused('save', 'model-changed')
+      return { ok: false, error: MODEL_CHANGED_MESSAGE } as const
+    }
+    const { rates } = current.config
     const previous = previousVersionId ? await getSavedVersion(previousVersionId) : null
     if (previousVersionId && !previous) return { ok: false, error: 'The earlier version is unavailable.' } as const
     if (evidence && token) {
@@ -83,7 +99,10 @@ export async function saveOpportunityVersionAction(request: unknown) {
       return { ok: false, error: 'This version was built on a different pitch. Start a new opportunity instead.' } as const
     }
     const source = evidence ? liveReportSource(evidence) : SAMPLE_SOURCE
-    const presentation = makePresentation(previous?.presentation.prospect ?? prospect, inputs, buildReport(source, inputs), evidence ? savedSource(evidence) : undefined)
+    const presentation = makePresentation(
+      previous?.presentation.prospect ?? prospect, inputs, buildReport(source, inputs, rates),
+      evidence ? savedSource(evidence, rates) : undefined, { id: current.id, rates },
+    )
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
     const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email })
@@ -234,5 +253,24 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     }
     failed('load evidence', error)
     return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
+  }
+}
+
+const SETTINGS_PATH = '/tools/new-business/settings'
+
+/** Admin only. Runs one sheet check now. The outcome is a fixed code: no detail or error text reaches the page. */
+export async function checkModelSheetNowAction() {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  if (!access.admin) return { ok: false, error: 'Access denied.' } as const
+  try {
+    const report = await checkModelSheet(new Date())
+    revalidatePath(SETTINGS_PATH)
+    if (report.outcome === 'skipped-lease') return { ok: false, error: 'A check is already running.' } as const
+    return { ok: true, outcome: report.outcome } as const
+  } catch {
+    // Fixed line only: a store error carries SQL and params.
+    console.error('[aeo-model-sheet] manual check failed')
+    return { ok: false, error: "Couldn't check the sheet. Try again." } as const
   }
 }

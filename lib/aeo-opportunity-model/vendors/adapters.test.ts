@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import { PeecClient } from '../../aeo-outbound/peec'
-import { allocateDemand } from '../model'
+import { allocateDemand, MODEL_RATES } from '../model'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import { readMappedDemand } from './demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from './peec'
@@ -286,7 +286,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       label: row.promptId, promptCount: 1,
       profound: { keyword: row.profoundTerm ?? '', volume: row.profoundVolume },
       ahrefs: { keyword: row.ahrefsKeyword ?? '', volume: row.ahrefsVolume },
-    })))
+    })), MODEL_RATES)
     expect(demand.monthlyDemand).toBe(220)
     expect(demand.rows.map((row) => row.demandPerPrompt)).toEqual([0, 110, 110, null])
   })

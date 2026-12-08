@@ -1056,3 +1056,22 @@ export const aeoOpportunityPitchSetups = pgTable('aeo_opportunity_pitch_setups',
   updatedBy: text('updated_by').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 })
+
+// The model sheet check's state: one row (id 1), created by the first check's lease. `config` is the accepted rates,
+// lifts and guidance (null until the first accepted read). The posted markers advance only when Slack confirms a post.
+export const aeoModelSheetState = pgTable('aeo_model_sheet_state', {
+  id: integer('id').primaryKey(),
+  config: jsonb('config'),
+  modelId: text('model_id'),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  checkedAt: timestamp('checked_at', { withTimezone: true }),
+  okAt: timestamp('ok_at', { withTimezone: true }),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  structureHash: text('structure_hash'),
+  problems: jsonb('problems').notNull().default(sql`'[]'::jsonb`),
+  postedProblemsHash: text('posted_problems_hash'),
+  postedConfig: jsonb('posted_config'),
+}, (t) => [
+  check('aeo_model_sheet_state_single_row', sql`${t.id} = 1`),
+])
