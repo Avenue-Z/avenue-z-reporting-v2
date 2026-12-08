@@ -492,12 +492,14 @@ loose object). Rolling back past this build after anyone has generated or saved 
 rolled forward, as section 18.12 does for its bullet counts. Deploy order: this PR's build may reach an environment
 before or after any migration; it needs `0026` to `0029` like the build before it.
 
-## AEO Opportunity Model saved versions (applied on dev 2026-12-08, staging and production pending)
+## AEO Opportunity Model saved versions (applied on dev and staging 2026-12-08, production pending)
 
 `drizzle/0035_aeo_opportunity_versions.sql` adds two feature-owned tables for the prospect header and its frozen versions. The migration adds indexes and presentation metadata checks to those tables. Existing tables and rows are untouched. Save and history require this migration. Initial sample calculations can load independently of the new tables.
 
 Apply it in journal order to the receiving database before testing save and reopen. Use the guarded staging migration path for staging. Rolling back the app leaves saved versions intact.
 
-Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, given only the dev URL. Before the run, dev recorded every other migration on this branch, so only this one applied (`apply 0035_aeo_opportunity_versions (5 stmt) ... done`). After the run: both tables, the four indexes and the presentation check are present, the ledger went from 41 to 42 rows, and no existing table changed. Staging and production have not been migrated.
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, given only the dev URL. Before the run, dev recorded every other migration on this branch, so only this one applied (`apply 0035_aeo_opportunity_versions (5 stmt) ... done`). After the run: both tables, the four indexes and the presentation check are present, the ledger went from 41 to 42 rows, and no existing table changed.
 
-Numbering note: `feat/paid-media-v2` also has a `0035` (`0035_paid_media`), already applied on dev. Whichever of the two merges into `dev` second must regenerate its migration as `0036`.
+Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db:migrate:staging`, run from `dev` at `bb71e46d`. Before the run, a read-only check showed staging's ledger at 35 rows ending at `0034_paid_ads_sentiment`, with neither table present, so `0035` was the only pending migration. After the run: the ledger is 36 rows ending at `0035`, both tables are present and empty, with their four indexes, the presentation check and the foreign key. Production has not been migrated. Apply it there before the build that includes #675 reaches production.
+
+Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 regenerates its migration as `0036`.
