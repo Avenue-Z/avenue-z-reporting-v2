@@ -128,6 +128,48 @@ describe('scanPin', () => {
   })
 })
 
+describe('scanPin on formulas', () => {
+  const withFormula = (key: string, formulas: string[]): Structure => {
+    const s = clean()
+    s.formulas[key] = formulas
+    return s
+  }
+
+  it('passes formulas whose quoted text is all on the allowlist', () => {
+    const s = withFormula('Model Data!L', ['=IF(ISNUMBER(R[0]C[-3]),"Profound",IF(ISNUMBER(R[0]C[-1]),"Ahrefs proxy","Missing"))'])
+    s.formulas['Summary!B'] = ['=IF(Inputs!$B$8="Low",1,IF(Inputs!$B$8="Base",2,3))', '=COUNTIF(A1:A9,">0")', '=IF(A1="","",A1)']
+    expect(scanPin(s)).toEqual([])
+  })
+
+  it('fails any formula on an evidence tab, by key only', () => {
+    for (const tab of ['Peec Snapshot', 'Profound Demand', 'Ahrefs Context']) {
+      const out = scanPin(withFormula(`${tab}!C`, ['=R[0]C[-1]']))
+      expect(out, tab).toEqual([`${tab}!C`])
+    }
+  })
+
+  it('fails a formula holding a quoted literal not on the allowlist, by key only', () => {
+    const out = scanPin(withFormula('Topic View!B', ['="FAKE Acme"']))
+    expect(out).toEqual(['Topic View!B'])
+    expect(out.join(' ')).not.toContain('Acme')
+    expect(scanPin(withFormula('Model Data!L', ['=IF(A1="High","x","")']))).toEqual(['Model Data!L'])
+  })
+
+  it('reads a doubled quote inside a literal as part of it', () => {
+    expect(scanPin(withFormula('Summary!C', ['="Low"""']))).toEqual(['Summary!C'])
+    expect(scanPin(withFormula('Summary!C', ['=""""']))).toEqual(['Summary!C'])
+  })
+
+  it('ignores a quoted sheet name and fails an unbalanced literal', () => {
+    expect(scanPin(withFormula('Summary!C', ["='Peec Snapshot'!R[0]C[0]"]))).toEqual([])
+    expect(scanPin(withFormula('Summary!C', ['="FAKE']))).toEqual(['Summary!C'])
+  })
+
+  it('refuses the pin through pinRefusal too', () => {
+    expect(pinRefusal(inputs(), withFormula('Peec Snapshot!A', ['=1']))).toBe(PIN_REFUSALS.scan)
+  })
+})
+
 describe('labelsNotFoundOnce', () => {
   it('is empty when every label is on exactly one row', () => {
     expect(labelsNotFoundOnce(inputs().map((r) => r[0]))).toEqual([])
