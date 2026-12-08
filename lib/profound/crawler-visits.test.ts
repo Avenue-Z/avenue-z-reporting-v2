@@ -4,7 +4,7 @@ vi.mock('@/lib/cache', () => ({ cached: (_v: string, _n: string, fn: unknown) =>
 const getClientBySlug = vi.fn()
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: (s: string) => getClientBySlug(s) }))
 
-import { AI_BOT_TYPES, crawlerVisitsByPath, getProfoundCrawlerVisits, isNonPagePath, MAX_PATHS, ROW_LIMIT } from './crawler-visits'
+import { AI_BOT_TYPES, crawlerVisitsByPath, getProfoundCrawlerVisits, isNonPagePath, MAX_PATH_LENGTH, MAX_PATHS, ROW_LIMIT } from './crawler-visits'
 
 type Row = { metrics: number[]; dimensions: (string | null)[] }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
@@ -109,11 +109,22 @@ describe('getProfoundCrawlerVisits', () => {
     warn.mockRestore()
   })
 
-  test('the cached result at MAX_PATHS stays under the 2 MB data-cache limit', () => {
-    // Long-ish 60-character paths, above the ~40 seen live.
-    const rows = Array.from({ length: MAX_PATHS }, (_, i) => ({ metrics: [123_456], dimensions: [`/blog/${'x'.repeat(48)}-${String(i).padStart(5, '0')}`] }))
-    const stored = { status: 'ok', domain: 'acme.com', byPath: crawlerVisitsByPath(rows), from: '2026-01-01' }
+  test('the cached result stays under the 2 MB data-cache limit, even with worst-case-length paths', () => {
+    const rows = Array.from({ length: ROW_LIMIT }, (_, i) => ({
+      metrics: [9_999_999],
+      dimensions: [`/${'x'.repeat(MAX_PATH_LENGTH - 7)}${String(i).padStart(6, '0')}`], // exactly MAX_PATH_LENGTH
+    }))
+    const byPath = crawlerVisitsByPath(rows)
+    expect(Object.keys(byPath).length).toBeGreaterThan(0)
+    const stored = { status: 'ok', domain: 'acme.com', byPath, from: '2026-01-01' }
     expect(JSON.stringify(stored).length).toBeLessThan(2 * 1024 * 1024)
+  })
+
+  test('over-long paths are dropped as junk', () => {
+    expect(crawlerVisitsByPath([
+      { metrics: [5], dimensions: [`/${'a'.repeat(MAX_PATH_LENGTH)}`] },
+      { metrics: [1], dimensions: ['/real-page'] },
+    ])).toEqual({ '/real-page': 1 })
   })
 
   test('a small site is not logged as trimmed', async () => {

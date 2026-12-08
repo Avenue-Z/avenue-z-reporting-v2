@@ -20,10 +20,15 @@ const REQUEST_TIMEOUT_MS = 15_000
 export const AI_BOT_TYPES = ['ai_assistant', 'ai_training', 'ai_agent'] as const
 /** Rows requested, busiest paths first (Profound's maximum per request is 50,000). */
 export const ROW_LIMIT = 50_000
-/** Paths kept after filtering, busiest first. Keeps the cached result well under
- *  Next's 2 MB data-cache limit (about 45 bytes a path); a bigger result isn't
- *  cached at all and every render would re-query Profound. */
+/** Paths kept after filtering, busiest first. Together with MAX_PATH_BYTES this keeps
+ *  the cached result under Next's 2 MB data-cache limit (real paths average about 52
+ *  bytes); a bigger result isn't cached at all and every render would re-query Profound. */
 export const MAX_PATHS = 15_000
+/** Byte budget for the kept paths. Paths come from bot requests, so a scanner can
+ *  send long junk URLs; the budget bounds the size, not just the count. */
+export const MAX_PATH_BYTES = 1_200_000
+/** Longer paths are junk (probes, encoded payloads), not pages a person reads. */
+export const MAX_PATH_LENGTH = 512
 
 const AI_FILTER = [{ field: 'bot_type', operator: 'in', value: [...AI_BOT_TYPES] }]
 
@@ -50,18 +55,31 @@ export function isNonPagePath(key: string): boolean {
 }
 
 /** Visits per page keyed by urlJoinKey, so `/page` and `/page/` count as one page.
- *  Non-page paths are dropped; only the `maxPaths` busiest pages are kept. */
+ *  Non-page and over-long paths are dropped; the busiest pages are kept, up to
+ *  `maxPaths` pages and MAX_PATH_BYTES of JSON. */
 export function crawlerVisitsByPath(rows: BotsRow[], maxPaths = MAX_PATHS): Record<string, number> {
+  return busiestPages(rows, maxPaths).byPath
+}
+
+function busiestPages(rows: BotsRow[], maxPaths: number): { byPath: Record<string, number>; trimmed: boolean } {
   const merged = new Map<string, number>()
   for (const r of rows) {
     const key = urlJoinKey(r.dimensions[0])
     const count = r.metrics[0]
-    if (!key || isNonPagePath(key) || typeof count !== 'number' || !Number.isFinite(count)) continue
+    if (!key || key.length > MAX_PATH_LENGTH || isNonPagePath(key) || typeof count !== 'number' || !Number.isFinite(count)) continue
     merged.set(key, (merged.get(key) ?? 0) + count)
   }
-  const entries = [...merged]
-  if (entries.length > maxPaths) entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).length = maxPaths
-  return Object.fromEntries(entries)
+  const entries = [...merged].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+  const out: Record<string, number> = {}
+  let kept = 0
+  let bytes = 0
+  for (const [key, count] of entries) {
+    bytes += JSON.stringify(key).length + String(count).length + 2 // "key":count,
+    if (kept >= maxPaths || bytes > MAX_PATH_BYTES) break
+    out[key] = count
+    kept++
+  }
+  return { byPath: out, trimmed: kept < entries.length }
 }
 
 async function postBots(clientSlug: string, domain: string, key: string, body: Record<string, unknown>): Promise<{ info?: { total_rows?: number }; data: BotsRow[] } | 'forbidden'> {
@@ -111,10 +129,10 @@ async function getProfoundCrawlerVisitsImpl(clientSlug: string, startDate: strin
     pagination: { limit: ROW_LIMIT },
   })
   if (page === 'forbidden') return { status: 'not-connected' }
-  const byPath = crawlerVisitsByPath(page.data)
+  const { byPath, trimmed } = busiestPages(page.data, MAX_PATHS)
   const total = page.info?.total_rows
-  if ((typeof total === 'number' && total > page.data.length) || Object.keys(byPath).length === MAX_PATHS) {
-    console.warn(`[profound] crawler visits ${clientSlug} (${domain}): ${total ?? page.data.length} paths, kept the ${MAX_PATHS} busiest pages`)
+  if (trimmed || (typeof total === 'number' && total > page.data.length)) {
+    console.warn(`[profound] crawler visits ${clientSlug} (${domain}): ${total ?? page.data.length} paths, kept the ${Object.keys(byPath).length} busiest pages`)
   }
   return { status: 'ok', domain, byPath, from }
 }
