@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixtures/inputs-2026-12-08.json'
 import { MODEL_RATES } from '../model'
-import { parseInputs } from './parse-inputs'
+import { findInputRows, INPUT_ROWS, normalizeLabel, parseInputs } from './parse-inputs'
 
 type Rows = unknown[][]
 const base = (): Rows => JSON.parse(JSON.stringify(fixture)) as Rows
@@ -191,5 +191,41 @@ describe('parseInputs on the 2026-12-08 sheet', () => {
     const rows = set(set(base(), GROWTH, 1, 47.5), VISIT, 1, 0)
     const p = refused(rows)
     expect(p.map((x) => x.key).sort()).toEqual([GROWTH, VISIT].sort())
+  })
+})
+
+describe('the Inputs label table the parser and the watch share', () => {
+  it('normalizes labels the Task 3 way and gives an empty string for anything else', () => {
+    expect(normalizeLabel('Annual AI demand growth\u00a0: ')).toBe('annual ai demand growth')
+    expect(normalizeLabel(12)).toBe('')
+    expect(normalizeLabel(undefined)).toBe('')
+  })
+
+  it('lists every row of the exclusions table, each found once on the 2026-12-08 sheet', () => {
+    const where = findInputRows(base().map((r) => r[0]))
+    expect(INPUT_ROWS.map((r) => [r.label, r.excluded])).toEqual([
+      ['Project Name', 'B:Z'],
+      ['Brand Name', 'B:Z'],
+      ['Brand Domain', 'B:Z'],
+      ['Selected Scenario', 'B:Z'],
+      ['Peec Snapshot Date', 'B:Z'],
+      [MARKET, 'B'],
+      [HORIZON, 'B'],
+      [LIFT, 'B:E'],
+      [GROWTH, 'B'],
+      [AHREFS, 'B'],
+      [VISIT, 'B'],
+      [CONV, 'B'],
+      [LTV, 'B,E'],
+      [CPC, 'B,E'],
+    ])
+    const rowsOf = INPUT_ROWS.map((r) => where.get(normalizeLabel(r.label)))
+    expect(rowsOf).toEqual([[4], [5], [6], [8], [10], [7], [9], [15], [16], [17], [18], [19], [20], [21]])
+  })
+
+  it('finds a label on every row it appears on, 1-based', () => {
+    const where = findInputRows(['x', undefined, 'Brand Name:', 7, 'brand name'])
+    expect(where.get('brand name')).toEqual([3, 5])
+    expect(where.get('')).toBeUndefined()
   })
 })

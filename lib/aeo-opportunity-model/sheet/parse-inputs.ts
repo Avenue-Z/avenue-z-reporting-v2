@@ -4,6 +4,30 @@ import type { SheetProblem } from './problems'
 
 /** Reads the `values` of 'Inputs'!A1:E1000 (UNFORMATTED_VALUE). Pure: no network, no database. */
 
+/**
+ * Every Inputs row found by its column A label, and the cells the structure watch leaves out on that row.
+ * The parser and the watch both find rows through `findInputRows`, so they never disagree about which row is which.
+ */
+export const INPUT_ROWS = [
+  { label: 'Project Name', excluded: 'B:Z' },
+  { label: 'Brand Name', excluded: 'B:Z' },
+  { label: 'Brand Domain', excluded: 'B:Z' },
+  { label: 'Selected Scenario', excluded: 'B:Z' },
+  { label: 'Peec Snapshot Date', excluded: 'B:Z' },
+  { label: 'Market / Country', excluded: 'B' },
+  { label: 'Forecast Horizon (months)', excluded: 'B' },
+  { label: 'Visibility lift to target (percentage points)', excluded: 'B:E' },
+  { label: 'Annual AI demand growth', excluded: 'B' },
+  { label: 'Ahrefs-to-AI demand factor', excluded: 'B' },
+  { label: 'AI recommendation visit rate', excluded: 'B' },
+  { label: 'AI referral traffic conversion rate', excluded: 'B' },
+  { label: 'Revenue per converted customer ($)', excluded: 'B,E' },
+  { label: 'Equivalent search value per visit ($)', excluded: 'B,E' },
+] as const satisfies readonly { label: string; excluded: 'B:Z' | 'B' | 'B:E' | 'B,E' }[]
+
+type InputLabel = (typeof INPUT_ROWS)[number]['label']
+
+// The labels the parser reads. Each must be a row of INPUT_ROWS (checked by the compiler).
 const LABELS = {
   lift: 'Visibility lift to target (percentage points)',
   growth: 'Annual AI demand growth',
@@ -14,22 +38,31 @@ const LABELS = {
   cpc: 'Equivalent search value per visit ($)',
   horizon: 'Forecast Horizon (months)',
   market: 'Market / Country',
-} as const
+} as const satisfies Record<string, InputLabel>
 type LabelId = keyof typeof LABELS
 
 const ERROR_CELLS = new Set(['#VALUE!', '#REF!', '#N/A', '#DIV/0!', '#ERROR!', '#NAME?', '#NUM!', '#NULL!'])
 const PREFIX = /^\s*note to new biz team:/i
 const GUIDANCE_MAX = 600
 
-/** Non-breaking space to a space, trim, drop one trailing colon, trim, lower case. */
-function normalizeLabel(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null
-  return raw.replace(/ /g, ' ').trim().replace(/:$/, '').trim().toLowerCase()
+/** Non-breaking space to a space, trim, drop one trailing colon, trim, lower case. Anything but text is "". */
+export function normalizeLabel(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  return raw.replace(/\u00a0/g, ' ').trim().replace(/:$/, '').trim().toLowerCase()
 }
 
-const LABEL_BY_NORMAL = new Map<string, LabelId>(
-  (Object.keys(LABELS) as LabelId[]).map((id) => [LABELS[id].toLowerCase(), id]),
-)
+/** Normalized label to the 1-based rows it appears on. A blank label is left out. */
+export function findInputRows(columnA: unknown[]): Map<string, number[]> {
+  const where = new Map<string, number[]>()
+  for (let i = 0; i < columnA.length; i++) {
+    const n = normalizeLabel(columnA[i])
+    if (n === '') continue
+    const rows = where.get(n)
+    if (rows) rows.push(i + 1)
+    else where.set(n, [i + 1])
+  }
+  return where
+}
 
 function isBlank(cell: unknown): boolean {
   return cell === undefined || cell === null || (typeof cell === 'string' && cell.trim() === '')
@@ -73,13 +106,7 @@ export function parseInputs(
   const bad = (key: string, message: string, detail?: string) =>
     problems.push({ kind: 'value', key, message, ...(detail ? { detail } : {}) })
 
-  const found = new Map<LabelId, unknown[][]>()
-  for (const row of rows) {
-    if (!Array.isArray(row)) continue
-    const n = normalizeLabel(row[0])
-    const id = n === null ? undefined : LABEL_BY_NORMAL.get(n)
-    if (id) found.set(id, [...(found.get(id) ?? []), row])
-  }
+  const where = findInputRows(rows.map((row) => (Array.isArray(row) ? row[0] : undefined)))
 
   // Each label is looked up once, so a missing or doubled label reports one problem.
   const looked = new Map<LabelId, unknown[] | null>()
@@ -88,7 +115,7 @@ export function parseInputs(
     return looked.get(id) ?? null
   }
   const lookup = (id: LabelId): unknown[] | null => {
-    const hits = found.get(id) ?? []
+    const hits = (where.get(normalizeLabel(LABELS[id])) ?? []).map((n) => rows[n - 1])
     if (hits.length === 0) {
       bad(LABELS[id], `"${LABELS[id]}" is missing from the Inputs tab.`)
       return null
