@@ -514,4 +514,4 @@ Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db
 
 Not yet applied on production. Apply it, in journal order after `0035`, before the build that includes #701 reaches `main`. Rolling back the app leaves the table in place and unused.
 
-Numbering note: #701 merged into `dev` with `0036`, so `feat/paid-media-v2` (#646) now needs to regenerate its migration as `0037`.
+Numbering note: #701 merged into `dev` with `0036`. The AEO Opportunity Model delivery branch (`feat/aeo-opportunity-model-v2`) already holds `0037_aeo_model_sheet_state`, and #720 adds `0038_aeo_opportunity_drafts`, so `feat/paid-media-v2` (#646) can't take `0037` either. Whichever of the two reaches `dev` second regenerates its migrations after the other.
