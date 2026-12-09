@@ -17,7 +17,7 @@ import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import {
   cappedLine, COMMERCIAL_VALUE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, LIFETIME_REVENUE, liftLabel, MODELED_CUSTOMERS, MODELED_VISITS,
-  RESULTS_CAVEAT, SEARCH_VALUE,
+  NOT_ENTERED, RESULTS_CAVEAT, SEARCH_VALUE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { SuggestedLabel } from './suggested-label'
@@ -26,6 +26,9 @@ import { savedTopicRows, TopicsTable } from './topics-table'
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
 const bodyCell = 'px-4 py-3 text-sm tabular-nums'
+
+/** A blank amount on an older version reads Not entered, the rule sources-panel.tsx:28 uses (brief p.5). */
+const enteredDollars = (value: number | null) => (value === null ? NOT_ENTERED : showDollars(value))
 
 function Stat({ label, value, detail }: StatValue) {
   return (
@@ -251,8 +254,8 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
         <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {SCENARIOS.map((item) => <Stat key={item} label={liftLabel(item)} value={`${numberInput(inputs.lifts[item])} pp`} />)}
-          <Stat label={LIFETIME_REVENUE} value={showDollars(inputs.lifetimeRevenue)} />
-          <Stat label={COST_PER_CLICK} value={showDollars(inputs.costPerClick)} />
+          <Stat label={LIFETIME_REVENUE} value={enteredDollars(inputs.lifetimeRevenue)} />
+          <Stat label={COST_PER_CLICK} value={enteredDollars(inputs.costPerClick)} />
         </dl>
       </section>
       <Evidence evidence={report.evidence} suggested={suggested} panel={panel} />

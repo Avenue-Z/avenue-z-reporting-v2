@@ -243,4 +243,9 @@ it('audit finding 4: a version saved before LTV and CPC were required, with both
   expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getByText('Not entered')).toBeVisible()
   expect(within(panel.getByRole('row', { name: /Industry average CPC/ })).getByText('Not entered')).toBeVisible()
   expect(panel.queryByText('$0.00')).toBeNull()
+  // Saved assumptions reads the same as the panel: a blank amount is Not entered, never a dash or $0.00 (brief p.5).
+  const assumptions = within(screen.getByRole('region', { name: 'Saved assumptions' }))
+  expect(assumptions.getAllByText('Not entered')).toHaveLength(2)
+  expect(assumptions.queryByText('—')).toBeNull()
+  expect(assumptions.queryByText('$0.00')).toBeNull()
 })
