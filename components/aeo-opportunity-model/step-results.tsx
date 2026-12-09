@@ -37,11 +37,12 @@ import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, kpiUnknown, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
   MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
-  SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, SUGGESTED_LABEL, TERMS_CHANGED,
+  SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, TERMS_CHANGED,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { BEHIND, Field, initialInputs, sendResultOf, stoppedLine, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
 import { TopicsTable } from './topics-table'
+import { SuggestedLabel } from './suggested-label'
 import { draftHref } from './step-prospect'
 
 type Values = Omit<Assumptions, 'scenario'>
@@ -155,6 +156,8 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
       return
     }
     busyRef.current = true
+    // R28: marked before the first await, so a Back clicked during the flush or the fingerprint waits for this save.
+    const leave = markDraftLeaving(draft.id)
     setBusy(true)
     setSaveError('')
     let moved = false
@@ -177,14 +180,10 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
           onBehind(latest)
           return BEHIND
         }
-        const saved = await saveOpportunityVersionAction({
+        return saveOpportunityVersionAction({
           requestId, ...(draft.runId ? { previousVersionId: draft.runId } : {}), prospect: checked.data, inputs: assumptions, reviewed,
           modelId: model.id, draftId: draft.id, ...(live ?? {}),
         })
-        // R28: marked inside this write, before it answers, so the header's Back (which waits for this tab's writes on the
-        // draft) always sees it and never opens a step of a draft the save has just deleted.
-        if (saved.ok) markDraftLeaving(draft.id)
-        return saved
       })
       if (!answer.ok && answer.error === BEHIND.error) return
       // Round A (C1): the draft is gone. Saving stops and the stopped line says so, once.
@@ -201,6 +200,8 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
     } catch {
       setSaveError(SAVE_FAILED)
     } finally {
+      // R28: only a save that moved the user keeps the mark. A refused, failed or thrown save clears it, so Back works.
+      leave(moved)
       // After a success the step stays busy while the saved page loads, so nothing writes twice.
       if (!moved) {
         busyRef.current = false
@@ -231,10 +232,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
           {draft.source.kind === 'sample' ? (
             <p className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>
           ) : suggested && (
-            <p className="rounded-md border border-[#FFFC60]/25 bg-[#FFFC60]/[0.08] px-3 py-2 text-sm font-bold text-[#FFFC60]">
-              <span>{SUGGESTED_LABEL}</span>{' '}
-              <Link href={evidenceHref} className="underline">{CHECK_MATCHES}</Link>
-            </p>
+            <SuggestedLabel><Link href={evidenceHref} className="underline">{CHECK_MATCHES}</Link></SuggestedLabel>
           )}
 
           {result && result.errors.length > 0 && (

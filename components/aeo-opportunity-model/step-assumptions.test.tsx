@@ -598,3 +598,30 @@ test('R29: a second mount held on the same revision does not get a second retry'
   expect(refresh).toHaveBeenCalledTimes(2)
   expect(screen.getByText(HELD_RELOAD)).toBeVisible()
 })
+
+test('R29: unmounting while held clears the timers, so no refresh comes after', async () => {
+  recordDraftRevision(ID, 5)
+  const view = show()
+  await wait(0)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  await wait(HELD_WAIT - 1)
+  view.unmount()
+  await wait(HELD_WAIT * 10)
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+test('R29: the newer row arriving just before the retry clears the timers, so no refresh or line comes after', async () => {
+  serverDraft(5)
+  recordDraftRevision(ID, 5)
+  const view = show()
+  await wait(0)
+  await wait(HELD_WAIT - 1)
+  view.rerender(<StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} />)
+  expect(screen.queryByText(HELD_LOADING)).toBeNull()
+  for (let i = 0; i < 10; i += 1) {
+    await wait(HELD_WAIT)
+    expect(screen.queryByText(HELD_LOADING)).toBeNull()
+    expect(screen.queryByText(HELD_RELOAD)).toBeNull()
+  }
+  expect(refresh).toHaveBeenCalledTimes(1)
+})

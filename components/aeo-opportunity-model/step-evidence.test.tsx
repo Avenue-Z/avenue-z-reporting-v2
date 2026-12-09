@@ -555,3 +555,35 @@ test('a sample draft shows Sample data and the sample figures, and makes no Peec
   expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
   expect(actions.readPromptsAction).not.toHaveBeenCalled()
 })
+
+// ---- Round A minors ----
+
+test('R27: in What came back, Check matches comes before Continue (mockup opportunity-hub-v1.html:116, spec 5.3)', async () => {
+  step(loadedDraft())
+  await opens()
+  const names = within(screen.getByRole('region', { name: 'What came back' })).getAllByRole('button').map((b) => b.textContent)
+  expect(names.indexOf('Check matches (3)')).toBeGreaterThanOrEqual(0)
+  expect(names.indexOf('Check matches (3)')).toBeLessThan(names.indexOf('Continue'))
+})
+
+const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+
+test('C1: Continue on a draft deleted under the page says so and stays', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: DRAFT_DELETED })
+  step(loadedDraft())
+  await opens()
+  fireEvent.click(continueButton())
+  expect(await screen.findByText(DRAFT_DELETED)).toBeVisible()
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(push).not.toHaveBeenCalled()
+})
+
+test('C1: a load that finds the draft deleted says so, not the conflict line', async () => {
+  actions.loadOpportunityEvidenceAction.mockResolvedValue({ ok: false, error: DRAFT_DELETED })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(DRAFT_DELETED)).toBeVisible()
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(push).not.toHaveBeenCalled()
+})

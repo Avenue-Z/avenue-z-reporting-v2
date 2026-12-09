@@ -25,8 +25,9 @@ import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
 import {
   CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, KPI_LABELS, NOT_AVAILABLE, PICK_ENGINES,
-  SAMPLE_DATA, SUGGESTED_LABEL, TERMS_CHANGED,
+  SAMPLE_DATA, TERMS_CHANGED,
 } from './messages'
+import { SuggestedLabel } from './suggested-label'
 import { ScopeEditor } from './scope-editor'
 import { draftHref } from './step-prospect'
 
@@ -388,15 +389,14 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
                 </div>
               ))}
             </dl>
-            {evidence && pitchId !== null && showsSuggestedLabel(evidence.rows) && (
-              <p className="rounded-md border border-[#FFFC60]/25 bg-[#FFFC60]/[0.08] px-3 py-2 text-sm font-bold text-[#FFFC60]">{SUGGESTED_LABEL}</p>
-            )}
+            {evidence && pitchId !== null && showsSuggestedLabel(evidence.rows) && <SuggestedLabel />}
             {came.noDemand > 0 && <p className="text-xs text-text-muted">{noDemand(came.noDemand)}</p>}
             {stale && <p role="status" className="text-sm text-[#FFFC60]">{TERMS_CHANGED}</p>}
             {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
+              {/* Check matches first, then Continue (mockup opportunity-hub-v1.html:116, spec 5.3). */}
               {evidence !== null && pitchId !== null && checkMatchesButton}
+              <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
             </div>
             {moveError && !(stale && moveError === TERMS_CHANGED) && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
           </section>

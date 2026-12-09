@@ -8,7 +8,7 @@ import { btnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { isDraftLeaving, settleDraftWrites } from './draft-save-queue'
+import { draftLeaveOutcome, settleDraftWrites } from './draft-save-queue'
 import { DRAFT_CORRUPT, MODEL_CHANGED, MODEL_FALLBACK, NEW_OPPORTUNITY, STEP_LABELS } from './messages'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
@@ -86,17 +86,19 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   // Ruling R26: on Assumptions and Results, Back first sends the edit still waiting and waits for this tab's writes on the
   // draft, so the step before is rendered from the newest row. A click with a modifier keeps the browser's own handling.
   // Only these two steps: Evidence's writes can take minutes (the load), and Back must not wait on them.
-  // R28: a Save version that answered ok marks the draft as leaving inside its write, which this waits for. The save has
-  // deleted the draft and is opening the saved page, so Back stands down instead of opening a step of a deleted draft.
+  // R28: Save version marks the draft as leaving when it starts. Back then waits for the save's outcome: a save that
+  // moved the user has deleted the draft and is opening the saved page, so Back stands down. Any other outcome goes back.
   function onBack(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (leaving.current || back === undefined) return
     leaving.current = true
-    void settleDraftWrites(draft.id).finally(() => {
-      leaving.current = false
-      if (!isDraftLeaving(draft.id)) router.push(back)
-    })
+    void settleDraftWrites(draft.id)
+      .then(() => draftLeaveOutcome(draft.id), () => draftLeaveOutcome(draft.id))
+      .then((left) => {
+        leaving.current = false
+        if (!left) router.push(back)
+      })
   }
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />

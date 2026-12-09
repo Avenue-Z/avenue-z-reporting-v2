@@ -14,7 +14,8 @@ import {
   OPPORTUNITY_PATH, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
-import { cappedLine, liftLabel, RESULTS_CAVEAT, SUGGESTED_LABEL } from './messages'
+import { cappedLine, liftLabel, RESULTS_CAVEAT } from './messages'
+import { SuggestedLabel } from './suggested-label'
 import { savedTopicRows, TopicsTable } from './topics-table'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
@@ -122,9 +123,7 @@ function Evidence({ evidence, suggested }: { evidence: DisplayEvidence; suggeste
           saved before topics existed has none and shows its priorities as it always did (spec 5.5). */}
       {evidence.topics ? (
         <>
-          {suggested && (
-            <p className="rounded-md border border-[#FFFC60]/25 bg-[#FFFC60]/[0.08] px-3 py-2 text-sm font-bold text-[#FFFC60]">{SUGGESTED_LABEL}</p>
-          )}
+          {suggested && <SuggestedLabel />}
           <TopicsTable rows={savedTopicRows(evidence.topics)} />
         </>
       ) : (

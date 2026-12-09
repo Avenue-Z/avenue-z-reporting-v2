@@ -217,18 +217,34 @@ export function refreshRetryOnce(draftId: string, revision: number): boolean {
   return true
 }
 
-// Round A, R28: drafts whose Save version answered ok in this tab. The save deletes the draft and opens the saved page,
-// so the header's Back must not open a step of it after (the draft route answers notFound, draft/[draftId]/page.tsx:42).
-const leaving = new Set<string>()
+// Round A, R28: drafts whose Save version is running or has moved the user, each with the save's outcome. A save that
+// lands deletes the draft and opens the saved page, so the header's Back must not open a step of it after (the draft
+// route answers notFound, draft/[draftId]/page.tsx:42).
+const leaving = new Map<string, Promise<boolean>>()
 
-/** Called by Save version inside its draft write, before that write answers, so settleDraftWrites never returns first. */
-export function markDraftLeaving(draftId: string) {
-  leaving.add(draftId)
+/**
+ * Called by Save version as it starts, before its first await, so a Back clicked at any point of the save sees it.
+ * Returns the call that settles it: true when the save moved the user, false otherwise, which also clears the mark so
+ * Back works again.
+ */
+export function markDraftLeaving(draftId: string): (left: boolean) => void {
+  let settle: (left: boolean) => void = () => {}
+  const outcome = new Promise<boolean>((done) => { settle = done })
+  leaving.set(draftId, outcome)
+  return (left) => {
+    if (!left && leaving.get(draftId) === outcome) leaving.delete(draftId)
+    settle(left)
+  }
 }
 
-/** Whether Save version is moving the user off this draft. */
+/** Whether a Save version is running on this draft, or has moved the user off it. */
 export function isDraftLeaving(draftId: string): boolean {
   return leaving.has(draftId)
+}
+
+/** Resolves once the draft's Save version has answered: true when it moved the user. False at once with no save. */
+export function draftLeaveOutcome(draftId: string): Promise<boolean> {
+  return leaving.get(draftId) ?? Promise.resolve(false)
 }
 
 /** Tests only: forget every draft's record, so one test's answers never reach the next. */

@@ -191,3 +191,47 @@ test('R28: Back during a save that is refused still goes back', async () => {
   await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
   expect(push).toHaveBeenCalledTimes(1)
 })
+
+// ---- Round A minors, R28: the leaving mark is set when Save version starts ----
+
+test('R28: Back clicked at once with Save version, before the save registers its write, ends only on the saved page', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const SAVED = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
+  let answer: (value: unknown) => void = () => {}
+  saveOpportunityVersionAction.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  // Same tick: the save is still in its flush, so it has no draft write for Back to wait on.
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  expect(saveOpportunityVersionAction).not.toHaveBeenCalled()
+  await waitFor(() => expect(saveOpportunityVersionAction).toHaveBeenCalledTimes(1))
+  expect(push).not.toHaveBeenCalled()
+  await act(async () => { answer({ ok: true, id: SAVED }) })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/saved/${SAVED}`))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('R28: Back clicked after a refused save still goes back', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  saveOpportunityVersionAction.mockResolvedValue({ ok: false, error: 'Could not save the version. Try again.' })
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  expect(await screen.findByText('Could not save the version. Try again.')).toBeVisible()
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('R28: Back clicked at once with a save that throws still goes back', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  let fail: (error: Error) => void = () => {}
+  saveOpportunityVersionAction.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject }))
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await waitFor(() => expect(saveOpportunityVersionAction).toHaveBeenCalledTimes(1))
+  await act(async () => { fail(new Error('network')) })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  expect(push).toHaveBeenCalledTimes(1)
+})

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
-  clearDraftWrites, DEBOUNCE_MS, DraftSaveQueue, isDraftLeaving, knownDraftRevision, markDraftLeaving, recordDraftRevision, refreshOnce,
+  clearDraftWrites, DEBOUNCE_MS, DraftSaveQueue, draftLeaveOutcome, isDraftLeaving, knownDraftRevision, markDraftLeaving, recordDraftRevision, refreshOnce,
   refreshRetryOnce, writeDraft, type DraftSaveState, type SendResult,
 } from './draft-save-queue'
 
@@ -289,6 +289,23 @@ test('a draft is leaving only once marked, per draft, and the test reset forgets
   expect(isDraftLeaving(B)).toBe(false)
   clearDraftWrites()
   expect(isDraftLeaving(A)).toBe(false)
+})
+
+test('the leave outcome waits for the save: true when it moved the user, false and cleared when it did not', async () => {
+  await expect(draftLeaveOutcome(A)).resolves.toBe(false)
+  const done = markDraftLeaving(A)
+  const outcome = draftLeaveOutcome(A)
+  let settled = false
+  void outcome.then(() => { settled = true })
+  await Promise.resolve()
+  expect(settled).toBe(false)
+  done(false)
+  await expect(outcome).resolves.toBe(false)
+  expect(isDraftLeaving(A)).toBe(false)
+  const second = markDraftLeaving(A)
+  second(true)
+  await expect(draftLeaveOutcome(A)).resolves.toBe(true)
+  expect(isDraftLeaving(A)).toBe(true)
 })
 
 // ---- Round A, R29: one more refresh per newer revision, never a loop ----
