@@ -150,7 +150,7 @@ test('Get evidence runs suggest then the load, and ticks the checklist lines in 
   expect(screen.getByRole('heading', { name: 'What came back' })).toBeVisible()
   expect(screen.getByText('14.39%')).toBeVisible()
   expect(screen.getByText('336,993')).toBeVisible()
-  expect(screen.getByText('1 of 3')).toBeVisible()
+  expect(screen.getByText('33.33%')).toBeVisible() // Demand coverage, 1 of 3 as a percent (Summary!B9, audit finding 5)
   expect(screen.getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
 })
 
@@ -309,9 +309,11 @@ test('questions without demand are counted as unknown, not zero', async () => {
   step(loadedDraft())
   await opens()
   expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
-  expect(screen.getByText('Visibility today')).toBeVisible()
+  expect(screen.getByText('Current AI visibility')).toBeVisible()
   expect(screen.getByText('Monthly AI demand')).toBeVisible()
-  expect(screen.getByText('Questions with demand')).toBeVisible()
+  expect(screen.getByText('Demand coverage')).toBeVisible()
+  expect(screen.queryByText('Visibility today')).toBeNull()
+  expect(screen.queryByText('Questions with demand')).toBeNull()
 })
 
 test('evidence over a day old says so', async () => {

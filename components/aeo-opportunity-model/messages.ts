@@ -66,8 +66,10 @@ export const FIXED_RATES = 'Fixed rates'
 export const FIXED_NOTE = 'Same for every prospect. Changed centrally, not here.'
 export const SEE_RESULTS = 'See results'
 // Today's labels and checks (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:375-388, :243, :381).
-export const LIFETIME_REVENUE = 'Lifetime revenue per customer'
-export const COST_PER_CLICK = 'Paid search cost per click'
+/** Brief p.2 input table and p.3 class 3 (audit finding 5). */
+export const LIFETIME_REVENUE = 'Industry average LTV'
+/** Brief p.2 input table and p.3 class 3 (audit finding 5). */
+export const COST_PER_CLICK = 'Industry average CPC'
 export const LIFT_UNIT = 'pp'
 export const MONEY_UNIT = 'USD'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
@@ -101,7 +103,8 @@ export const SAVE_VERSION = 'Save version'
 /** Spec 5.5: the lift line's control. */
 export const EDIT = 'Edit'
 // The approved mockup, step 4 (.superpowers/mockups/opportunity-hub-v1.html:167-185).
-export const KPI_LABELS = ['Visibility today', 'Monthly AI demand', 'Questions with demand'] as const
+/** Audit finding 5: brief p.4 step 4 ("Current AI visibility") and Summary!A9 ("Demand coverage"). */
+export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
 /** Mockup :167, with its 20 as the prompt count. */
 export const kpiQuestions = (n: number) => `${n} AI questions, Peec`
 /** Mockup :168. */
@@ -111,8 +114,10 @@ export const kpiUnknown = (n: number) => `${n} unknown, not counted as zero`
 export const PROJECTION_TITLE = 'Where visibility could go'
 /** Mockup :171, with its numbers as today's visibility and the three lifts. */
 export const liftSummary = (today: string, low: string, base: string, high: string) => `From ${today} today. Lift: Low ${low} · Base ${base} · High ${high} points`
-export const FINAL_VISIBILITY = 'Visibility at month 12'
-export const EXTRA_EXPOSURE = 'Extra AI exposure'
+/** Brief p.4 step 4 and Summary!A15 (audit finding 5). */
+export const FINAL_VISIBILITY = 'Final target visibility'
+/** Brief p.4 step 4 and Summary!A10 (audit finding 5). */
+export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
 export const COMPARE_TITLE = 'Low, Base and High side by side'
 export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
@@ -129,7 +134,7 @@ export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered'
 export const HOW_CALCULATED = "How it's calculated"
 /** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
 export const OBSERVED_LABELS = {
-  visibility: 'Visibility today', prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
+  visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
   profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
 } as const
 /** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */

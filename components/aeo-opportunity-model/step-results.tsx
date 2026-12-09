@@ -34,7 +34,7 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import {
-  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
+  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, kpiUnknown, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
   MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, TERMS_CHANGED,
@@ -60,7 +60,7 @@ const or = (raw: number | null, shown: string) => (raw === null ? NOT_AVAILABLE 
 // The brand gradient, only as the 2px top accent of the three KPI cards (plan global constraint, mockup :34).
 const ACCENT = 'linear-gradient(135deg, #FFFC60, #60FF80, #60FDFF, #39A0FF, #6034FF)'
 const COMPARE_ROWS: [string, keyof DisplayProjection['values']][] = [
-  [FINAL_VISIBILITY, 'visibility'], [EXTRA_EXPOSURE, 'exposure'], [MODELED_VISITS, 'visits'],
+  [FINAL_VISIBILITY, 'visibility'], [INCREMENTAL_EXPOSURE, 'exposure'], [MODELED_VISITS, 'visits'],
   [MODELED_CUSTOMERS, 'customers'], [COMMERCIAL_VALUE, 'revenue'], [SEARCH_VALUE, 'search'],
 ]
 const headCell = 'px-3 py-2 text-xs font-semibold text-text-muted'
@@ -299,7 +299,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                 <>
                   <dl aria-live="polite" className="grid gap-4 sm:grid-cols-3">
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{FINAL_VISIBILITY}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.finalVisibility, selected.values.visibility)}</dd></div>
-                    <div className="min-w-0"><dt className="text-xs text-text-muted">{EXTRA_EXPOSURE}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.exposure, selected.values.exposure)}</dd></div>
+                    <div className="min-w-0"><dt className="text-xs text-text-muted">{INCREMENTAL_EXPOSURE}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.exposure, selected.values.exposure)}</dd></div>
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{selected.headline.label}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.commercialValue ?? raw.equivalentSearchValue ?? raw.visits, selected.headline.value)}</dd></div>
                   </dl>
                   <figure className="min-w-0" aria-label={`${scenario} visibility by month`}>

@@ -14,7 +14,10 @@ import {
   OPPORTUNITY_PATH, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
-import { cappedLine, liftLabel, RESULTS_CAVEAT } from './messages'
+import {
+  cappedLine, COMMERCIAL_VALUE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, LIFETIME_REVENUE, liftLabel, MODELED_CUSTOMERS, MODELED_VISITS,
+  RESULTS_CAVEAT, SEARCH_VALUE,
+} from './messages'
 import { SuggestedLabel } from './suggested-label'
 import { savedTopicRows, TopicsTable } from './topics-table'
 
@@ -48,8 +51,8 @@ function Details({ title, summary, children }: { title: string; summary: string;
 }
 
 const compareMetrics = {
-  visibility: 'Final visibility', exposure: 'Incremental AI exposure', visits: 'Modeled visits',
-  customers: 'Modeled customers', revenue: 'Modeled commercial value', search: 'Equivalent search value',
+  visibility: FINAL_VISIBILITY, exposure: INCREMENTAL_EXPOSURE, visits: MODELED_VISITS,
+  customers: MODELED_CUSTOMERS, revenue: COMMERCIAL_VALUE, search: SEARCH_VALUE,
 } satisfies Record<keyof DisplayProjection['values'], string>
 
 function Comparison({ results, selected }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario }) {
@@ -165,8 +168,8 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
       {selected ? (
         <div>
           <dl aria-live="polite" className="grid gap-4 border-b border-white/10 pb-4 sm:grid-cols-3">
-            <Stat label="Final visibility" value={selected.values.visibility} detail={`${scenario} scenario`} />
-            <Stat label="Incremental AI exposure" value={selected.values.exposure} />
+            <Stat label={FINAL_VISIBILITY} value={selected.values.visibility} detail={`${scenario} scenario`} />
+            <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
             <Stat {...selected.headline} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
@@ -232,8 +235,8 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
         <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {SCENARIOS.map((item) => <Stat key={item} label={liftLabel(item)} value={`${numberInput(inputs.lifts[item])} pp`} />)}
-          <Stat label="Lifetime revenue per customer" value={showDollars(inputs.lifetimeRevenue)} />
-          <Stat label="Paid search cost per click" value={showDollars(inputs.costPerClick)} />
+          <Stat label={LIFETIME_REVENUE} value={showDollars(inputs.lifetimeRevenue)} />
+          <Stat label={COST_PER_CLICK} value={showDollars(inputs.costPerClick)} />
         </dl>
       </section>
       <Evidence evidence={report.evidence} suggested={suggested} />

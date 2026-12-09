@@ -228,8 +228,11 @@ test('a draft resumes with its values as typed, half typed included', () => {
   show({ inputs: { lifts: { Low: '1', Base: '2.', High: '30' }, lifetimeRevenue: '12.5', costPerClick: '$1,200', scenario: 'High' } })
   expect(screen.getByLabelText('Low')).toHaveValue('1')
   expect(screen.getByLabelText('Base')).toHaveValue('2.')
-  expect(screen.getByLabelText('Lifetime revenue per customer')).toHaveValue('12.5')
-  expect(screen.getByLabelText('Paid search cost per click')).toHaveValue('$1,200')
+  expect(screen.getByLabelText('Industry average LTV')).toHaveValue('12.5')
+  expect(screen.getByLabelText('Industry average CPC')).toHaveValue('$1,200')
+  // Audit finding 5: the brief's labels (p.2, p.3), the old ones gone.
+  expect(screen.queryByText('Lifetime revenue per customer')).toBeNull()
+  expect(screen.queryByText('Paid search cost per click')).toBeNull()
 })
 
 test('a draft with no lifts yet shows the model lifts (Inputs!B15:D15, today\'s preview)', () => {
@@ -255,9 +258,9 @@ test('typing saves once after 800 ms, inputs only, never the step', async () => 
 test('two quick edits send in order, the second carrying the revision the first answered', async () => {
   serverDraft(3)
   show()
-  type('Lifetime revenue per customer', '1200')
+  type('Industry average LTV', '1200')
   await wait(800)
-  type('Paid search cost per click', '2.5')
+  type('Industry average CPC', '2.5')
   await wait(800)
   const calls = actions.updateDraftAction.mock.calls.map(([r]) => r)
   expect(calls).toEqual([
@@ -433,10 +436,10 @@ test("See results is off while any input is invalid, with today's rules and word
   expect(screen.getByText('Keep the lifts in Low ≤ Base ≤ High order.')).toBeVisible()
   expect(see()).toBeDisabled()
   type('Base', '20')
-  type('Lifetime revenue per customer', '1.234')
+  type('Industry average LTV', '1.234')
   expect(screen.getByText('Enter a non-negative USD amount with up to two decimal places.')).toBeVisible()
   expect(see()).toBeDisabled()
-  type('Lifetime revenue per customer', '')
+  type('Industry average LTV', '')
   expect(see()).toBeEnabled()
 })
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { buildReport, reportTopics, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
-import { MODEL_RATES } from './model'
+import { allocateDemand, MODEL_RATES } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
 import { SAMPLE_SOURCE } from './preview-example'
@@ -21,10 +21,10 @@ const withoutTopics = (report: ReturnType<typeof buildReport>) => {
 it('keeps the sample presentation byte-identical apart from the new topics', async () => {
   const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
   expect(await presentationFingerprint(makePresentation(prospect, inputs, withoutTopics(report) as typeof report)))
-    .toBe('5bed805860d5520985137d06d4805f76d5669d8a1e95d978e3c2ee9541388c4b')
+    .toBe('a1a30ea49f2f063c259533ebcb6fccdbb38985fdfc9b887286a23e910e25078d')
   expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
-    .toBe('ddf12abca30814648fdf4de8fc7c3853fe0066e07b6e775952508b9c3fa7e5b6')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('6dc26d65d44d97132aee85cf027d463eeac0ddeafcc4738917835d5f58d6cb3b')
+    .toBe('c5e6160c667503655a98c6b1d2ec3523f2f891af4d7344d30ae50b54dd22a52a')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('0b6855cb1fa47b9794b0144d7d35e5e33d9447a480347ba5321d27c9bc5a4839')
 })
 
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
@@ -55,7 +55,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('6dc26d65d44d97132aee85cf027d463eeac0ddeafcc4738917835d5f58d6cb3b')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('0b6855cb1fa47b9794b0144d7d35e5e33d9447a480347ba5321d27c9bc5a4839')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
@@ -173,4 +173,31 @@ it('reportTopics joins a prompt to its group by identity, so colliding labels ne
   }
   const rows = reportTopics(source, reportInputs, MODEL_RATES)
   expect(Object.fromEntries(rows.map((row) => [row.topic, row.demand]))).toEqual({ A: 100, B: 900, C: 300, D: null })
+})
+
+// ---- Audit finding 5: the summary and headline labels (brief p.2, p.4 step 4, Summary!A9:B9) ----
+
+it('audit finding 5: the summary reads Current AI visibility and Demand coverage, with coverage as a percent', () => {
+  const { summary } = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
+  expect(summary.map((s) => s.label)).toEqual(['Current AI visibility', 'Starting monthly AI demand', 'Demand coverage'])
+  expect(summary[0].value).toBe('14.39%')
+  const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL_RATES)
+  expect(demand.positivePrompts).toBe(20)
+  expect(demand.totalPrompts).toBe(20)
+  expect(summary[2].value).toBe('100%')
+  expect(summary[2].value).not.toContain(' of ')
+  for (const old of ['Observed visibility', 'Positive demand coverage']) expect(summary.map((s) => s.label)).not.toContain(old)
+})
+
+it('audit finding 5: coverage with no prompts at all shows Not available, never 0% or NaN', () => {
+  const empty = { ...SAMPLE_SOURCE, groups: [] }
+  const { summary } = buildReport(empty, reportInputs, MODEL_RATES)
+  expect(summary[2].value).toBe('Not available')
+})
+
+it('audit finding 5: the headline detail names the industry average LTV or CPC', () => {
+  const value = buildReport(SAMPLE_SOURCE, { ...reportInputs, lifetimeRevenue: 250, costPerClick: null }, MODEL_RATES).results!.Base.headline
+  expect(value.detail).toBe('Scenario estimate using the entered industry average LTV.')
+  const search = buildReport(SAMPLE_SOURCE, { ...reportInputs, lifetimeRevenue: null, costPerClick: 1.5 }, MODEL_RATES).results!.Base.headline
+  expect(search.detail).toBe('Scenario estimate using the entered industry average CPC.')
 })

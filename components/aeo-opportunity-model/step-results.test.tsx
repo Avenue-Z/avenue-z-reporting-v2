@@ -68,6 +68,8 @@ const MODEL: ToolModel = { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice:
 const SHOWING_LAST_VALID = 'Showing the last valid lifts'
 const SUGGESTED = 'Based on suggested matches, not yet checked.'
 const NOT_ENTERED = 'Not entered'
+/** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
+const COVERAGE = '100%'
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)']
 const SOURCES = [
   "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
@@ -131,9 +133,12 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(card.getByRole('radio', { name: 'Base' })).toBeChecked()
     expect(card.getByText('From 14.39% today. Lift: Low 10 · Base 20 · High 30 points')).toBeVisible()
     expect(card.getByRole('button', { name: 'Edit' })).toBeVisible()
-    expect(card.getByText('Visibility at month 12')).toBeVisible()
+    expect(card.getByText('Final target visibility')).toBeVisible()
     expect(card.getByText('34.39%')).toBeVisible()
-    expect(card.getByText('Extra AI exposure')).toBeVisible()
+    expect(card.getByText('Incremental AI exposure')).toBeVisible()
+    // Audit finding 5: the old labels are gone.
+    expect(card.queryByText('Visibility at month 12')).toBeNull()
+    expect(card.queryByText('Extra AI exposure')).toBeNull()
     expect(card.getByText('Modeled visits')).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -142,7 +147,11 @@ describe('layout (spec 5.5, bug 1)', () => {
   test('the three KPI cards carry the mockup labels, with unknown demand counted apart from measured zeros', () => {
     show()
     const kpis = within(screen.getByRole('region', { name: 'Key figures' }))
-    for (const label of ['Visibility today', 'Monthly AI demand', 'Questions with demand']) expect(kpis.getByText(label)).toBeVisible()
+    for (const label of ['Current AI visibility', 'Monthly AI demand', 'Demand coverage']) expect(kpis.getByText(label)).toBeVisible()
+    for (const old of ['Visibility today', 'Questions with demand']) expect(kpis.queryByText(old)).toBeNull()
+    // Audit finding 5: Demand coverage is a percent (Summary!B9), the same value the summary stores.
+    expect(kpis.getByText(buildReport(SAMPLE_SOURCE, null, MODEL.config.rates).summary[2].value)).toBeVisible()
+    expect(kpis.getByText(COVERAGE)).toBeVisible()
     expect(kpis.getByText('20 AI questions, Peec')).toBeVisible()
     const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL.config.rates)
     const unknown = demand.totalPrompts - demand.positivePrompts
@@ -160,6 +169,10 @@ describe('layout (spec 5.5, bug 1)', () => {
     const table = within(screen.getByRole('region', { name: 'Low, Base and High side by side' }))
     expect(table.getByRole('columnheader', { name: 'High ◂' })).toBeVisible()
     expect(table.getByRole('columnheader', { name: 'Base' })).toBeVisible()
+    // Audit finding 5: one label per figure, the same constants as the projection card.
+    expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
+      'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Modeled commercial value', 'Equivalent search value',
+    ])
   })
 
   test('the topics table has the six Topic View columns, and the sample is one Uncategorized row', () => {

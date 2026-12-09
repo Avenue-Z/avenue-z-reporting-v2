@@ -21,7 +21,7 @@ test('every entry is classed and sourced, the three groups are there, and the fi
 test('observed lists what spec 5.5 names, from the evidence', () => {
   const observed = panelEntries(SAMPLE_SOURCE, none, MODEL_RATES).filter((e) => e.group === 'observed')
   expect(observed.map((e) => [e.label, e.value])).toEqual([
-    ['Visibility today', '14.39%'], ['Prompt count', '20'], ['Zero count', '10'],
+    ['Current AI visibility', '14.39%'], ['Prompt count', '20'], ['Zero count', '10'],
     ['Peec dates', 'November 24, 2026'], ['Peec engines', 'ChatGPT, Gemini, Google AI Overview'],
     ['Profound month', 'October 2026'], ['Ahrefs retrieval time', 'Checked December 3, 2026'],
   ])
@@ -32,9 +32,9 @@ test('entered shows the lifts, and Not entered for a missing dollar figure, neve
     .filter((e) => e.group === 'entered').map((e) => [e.label, e.value])
   expect(entered(null, null)).toEqual([
     ['Low visibility lift', '10 pp'], ['Base visibility lift', '20 pp'], ['High visibility lift', '30 pp'],
-    ['Lifetime revenue per customer', 'Not entered'], ['Paid search cost per click', 'Not entered'],
+    ['Industry average LTV', 'Not entered'], ['Industry average CPC', 'Not entered'],
   ])
-  expect(entered(250, 0).slice(3)).toEqual([['Lifetime revenue per customer', '$250.00'], ['Paid search cost per click', '$0.00']])
+  expect(entered(250, 0).slice(3)).toEqual([['Industry average LTV', '$250.00'], ['Industry average CPC', '$0.00']])
 })
 
 test('a live pitch with no Ahrefs call says so for the retrieval time', () => {

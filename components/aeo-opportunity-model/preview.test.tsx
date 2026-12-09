@@ -157,3 +157,23 @@ it('R33: a sample version shows no label', () => {
   expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
   expect(screen.queryByText(LABEL)).toBeNull()
 })
+
+// ---- Audit finding 5: the saved view uses the same labels as Results ----
+
+it('audit finding 5: the saved view shows the brief and sheet labels, and none of the old ones', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 })
+  const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
+  expect(projection.getByText('Final target visibility')).toBeVisible()
+  expect(projection.getByText('Incremental AI exposure')).toBeVisible()
+  expect(projection.getByText('Scenario estimate using the entered industry average LTV.')).toBeVisible()
+  expect(metricRow('Final target visibility')).toBeVisible()
+  expect(metricRow('Incremental AI exposure')).toBeVisible()
+  const assumptions = within(screen.getByRole('region', { name: 'Saved assumptions' }))
+  expect(assumptions.getByText('Industry average LTV')).toBeVisible()
+  expect(assumptions.getByText('Industry average CPC')).toBeVisible()
+  expect(screen.getByText('Current AI visibility')).toBeVisible()
+  expect(screen.getByText('Demand coverage')).toBeVisible()
+  for (const old of ['Final visibility', 'Visibility at month 12', 'Extra AI exposure', 'Lifetime revenue per customer', 'Paid search cost per click', 'Observed visibility', 'Positive demand coverage']) {
+    expect(screen.queryByText(old)).toBeNull()
+  }
+})

@@ -5,6 +5,7 @@ import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
 import { RATE_SOURCES } from './contract'
+import { KPI_LABELS, NOT_AVAILABLE } from '@/components/aeo-opportunity-model/messages'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -181,9 +182,10 @@ export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'sc
 export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates) {
   const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
-    { label: 'Observed visibility', value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
+    { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
     { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
-    { label: 'Positive demand coverage', value: `${demand.positivePrompts} of ${demand.totalPrompts}`, detail: 'Prompts with usable demand above zero.' },
+    // Audit finding 5: Summary!B9 is a percent. No prompt at all has no coverage to show, never 0% or NaN.
+    { label: KPI_LABELS[2], value: demand.totalPrompts === 0 ? NOT_AVAILABLE : percent.format(demand.positivePrompts / demand.totalPrompts), detail: 'Prompts with usable demand above zero.' },
   ]
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
@@ -196,9 +198,9 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
       revenue: showDollars(result.commercialValue), search: showDollars(result.equivalentSearchValue),
     }
     const headline = result.commercialValue !== null
-      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered lifetime revenue.' }
+      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered industry average LTV.' }
       : result.equivalentSearchValue !== null
-        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered cost per click.' }
+        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered industry average CPC.' }
         : { label: 'Modeled visits', value: values.visits }
     return { values, headline, capped: result.visibilityCapped, points: result.ramp.map(({ month, visibility }) => ({
       month: month === 0 ? 'Start' : `M${month}`, visibility: Number((100 * visibility).toFixed(2)),

@@ -121,9 +121,10 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
   under "Change what's included (dates, AI engines, demand month)", closed by default. Scope is stored once per pitch
   (`schema.ts:1052`), so a change here applies to every draft on that pitch; the section says so. A pitch with more than 20 engines,
   where `defaultScope` picks none, opens that section with "Pick up to 20 AI engines, then Get evidence."
-- After loading, "What came back": visibility today, monthly AI demand, questions with demand (today's three summary stats,
-  `presentation.ts:132-136`), the suggested label when any match is suggested (H3), and "N questions found no demand. They
+- After loading, "What came back": current AI visibility, monthly AI demand, demand coverage (today's three summary stats,
+  `presentation.ts:132-136`; coverage shows as a percent, Summary!B9), the suggested label when any match is suggested (H3), and "N questions found no demand. They
   count as unknown, not zero." Buttons: "Check matches (N)" and Continue.
+  Audit round (finding 5): wording pending Thomas's OK.
 - Check matches opens the match table: question text, search term (editable), monthly AI demand, status
   (Suggested, Checked, Needs a term), and a "Looks right" box per row. "Save checks" saves through `saveMatchesAction`
   (`:184-214`). Rows the user edited or ticked become Checked; the rest keep their status. The server sets `status` and
@@ -142,8 +143,9 @@ What to do: "Set how much visibility could grow in each case, and the two dollar
 
 - "You set these": Low, Base, High lift in points (Inputs!B15:D15), with "Points added to today's X%. Room to grow: up to
   Y points." where Y = 100 minus today's visibility, plus the workbook's guidance (Inputs!E15, today's text `preview.tsx:371`).
-  Lifetime revenue per customer (Inputs!B20, guidance Inputs!E20) and paid search cost per click (Inputs!B21, Inputs!E21),
+  Industry average LTV (Inputs!B20, guidance Inputs!E20) and industry average CPC (Inputs!B21, Inputs!E21),
   both optional (`preview.tsx:376-380`).
+  Audit round (finding 5): wording pending Thomas's OK.
 - "Set by the model": the four rates read-only with their sources (Inputs!B16:B19 and E16:E19; `MODEL_RATES` in
   `lib/aeo-opportunity-model/model.ts:3-8` on dev, the accepted sheet config on #716, section 14).
 - Values save to the draft as typed (debounced 800 ms), so a half-typed value is never lost and never blocks. Saves go
@@ -156,12 +158,13 @@ What to do: "Set how much visibility could grow in each case, and the two dollar
 What to do: "Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if."
 
 Order: suggested label (if any) with a "Check matches" link; three KPI cards (Summary!A8:B9 and coverage); the projection
-card full width with the scenario switch, the lift line with Edit, final visibility, extra AI exposure and the headline
+card full width with the scenario switch, the lift line with Edit, final target visibility, incremental AI exposure and the headline
 (Summary!A10:B15), the chart, and the caveat directly under it; the comparison table with the selected case marked
 (Summary!A19:F22); top topics; the assumptions and sources panel; then Save version. Save version is today's action
 (`app/actions/aeo-opportunity-model.ts:58-97`); it stays disabled while any input is invalid (bug 3 keeps the last valid
 numbers on screen, and those must never be what gets saved). On success it deletes the draft and opens the saved
 presentation.
+Audit round (finding 5): wording pending Thomas's OK.
 
 **Top topics (G1).** Today ranks matched demand terms (`presentation.ts:165-168`). It becomes one row per Peec topic, the
 columns of Topic View!A4:F4: Topic, Prompt count, Current visibility, Base addressable demand, Base incremental exposure
@@ -184,8 +187,9 @@ old list.
 **Assumptions and sources panel (G4).** Replaces the single Methodology block (`preview.tsx:154`) as the first thing in that
 section; the methodology text stays under it as "How it's calculated". Three labelled groups (Brief p.2-3, three input
 classes; p.4 step 4):
-- Observed: visibility today, prompt and zero counts, Peec dates and engines, Profound month, Ahrefs retrieval time.
-- You entered: the three lifts, lifetime revenue and cost per click, or "Not entered" (never 0, Brief p.5).
+- Observed: current AI visibility, prompt and zero counts, Peec dates and engines, Profound month, Ahrefs retrieval time.
+- You entered: the three lifts, industry average LTV and industry average CPC, or "Not entered" (never 0, Brief p.5).
+  Audit round (finding 5): wording pending Thomas's OK.
 - Fixed by the model: the four rates and their sources word for word as Inputs!E16:E19 hold them. On dev the code carries
   the source names only inside the methodology prose (`presentation.ts:171-173`), and it said "Profound's study" where the
   sheet cites two sources for the visit rate (Inputs!E18). The panel uses the sheet's text. #716 watches those four cells

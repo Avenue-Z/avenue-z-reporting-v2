@@ -30,7 +30,7 @@ const liveEvidence = (over: Partial<Evidence> = {}): Evidence => evidenceSchema.
 })
 
 const panelFor = (): PanelEntry[] => [
-  { group: 'observed', label: 'Visibility today', value: '30%', source: 'Peec Instant Pitch' },
+  { group: 'observed', label: 'Current AI visibility', value: '30%', source: 'Peec Instant Pitch' },
   { group: 'entered', label: 'Lifetime revenue', value: '$250.00', source: 'You entered' },
   ...(Object.keys(RATE_SOURCES) as (keyof ModelRates)[]).map((rate): PanelEntry => ({ group: 'fixed', label: rate, value: String(MODEL_RATES[rate]), source: RATE_SOURCES[rate] })),
 ]
