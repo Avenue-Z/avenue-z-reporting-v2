@@ -44,3 +44,71 @@ export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
 /** Today's range line (preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
 export const LIFT_RANGE = 'Enter 0 to 100.'
+
+// Shared by the Evidence and Results steps and the save action.
+/** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */
+export const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+/** Spec H3, word for word. Results shows it from showsSuggestedLabel, the value the gate checks (ruling R12). */
+export const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
+/** Spec 11 ("Sample data" instead of the checklist) and 5.1. */
+export const SAMPLE_DATA = 'Sample data'
+/** Today's save failure copy (the old preview's save and the save action's own catch). */
+export const SAVE_FAILED = 'Could not save the version. Try again.'
+
+// Step 4, Results (spec 5.5, 8, 10).
+/** The caveat under the chart, today's text (preview.tsx:188 before Task 16). Results, the saved view and the gate in the save use this one constant. */
+export const RESULTS_CAVEAT = 'These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.'
+/** Spec 8 (bug 3), word for word: under the chart while a lift is invalid. */
+export const SHOWING_LAST_VALID = 'Showing the last valid lifts'
+/** Spec 10, word for word: in place of the numbers when the gate finds an error. `items` are the rule codes. */
+export const gateMissing = (items: string) => `This result is missing ${items}. Tell engineering.`
+/** Spec 5.5 (:187), word for word: a dollar figure the user left blank. Never $0.00 (Brief p.5). */
+export const NOT_ENTERED = 'Not entered'
+/** Spec 5.5 and the mockup (:165): the link beside the suggested label. */
+export const CHECK_MATCHES = 'Check matches'
+/** Spec 5.5: the step's last control, today's action. */
+export const SAVE_VERSION = 'Save version'
+/** Spec 5.5: the lift line's control. */
+export const EDIT = 'Edit'
+// The approved mockup, step 4 (.superpowers/mockups/opportunity-hub-v1.html:167-185).
+export const KPI_LABELS = ['Visibility today', 'Monthly AI demand', 'Questions with demand'] as const
+/** Mockup :167, with its 20 as the prompt count. */
+export const kpiQuestions = (n: number) => `${n} AI questions, Peec`
+/** Mockup :168. */
+export const KPI_DEMAND_DETAIL = 'Profound, Ahrefs where missing'
+/** Mockup :169, with its 2 as the prompts without demand above zero. */
+export const kpiUnknown = (n: number) => `${n} unknown, not counted as zero`
+export const PROJECTION_TITLE = 'Where visibility could go'
+/** Mockup :171, with its numbers as today's visibility and the three lifts. */
+export const liftSummary = (today: string, low: string, base: string, high: string) => `From ${today} today. Lift: Low ${low} · Base ${base} · High ${high} points`
+export const FINAL_VISIBILITY = 'Visibility at month 12'
+export const EXTRA_EXPOSURE = 'Extra AI exposure'
+export const COMPARE_TITLE = 'Low, Base and High side by side'
+export const COMPARE_HEAD = '12 months'
+/** Mockup :179: the selected case's column ("Base ◂"). */
+export const SELECTED_MARK = '◂'
+export const TOPICS_TITLE = 'Topics with the most opportunity'
+export const PANEL_TITLE = 'Assumptions and sources'
+/** Spec 5.5 (:166-167), word for word: the columns of Topic View!A4:F4. */
+export const TOPIC_COLUMNS = [
+  'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)',
+] as const
+/** Spec 5.5 (:186-188): the panel's three groups. */
+export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
+/** Spec 5.5 (:184), word for word: the methodology text under the panel. */
+export const HOW_CALCULATED = "How it's calculated"
+/** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
+export const OBSERVED_LABELS = {
+  visibility: 'Visibility today', prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
+  profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
+} as const
+/** Today's saved view label for a lift (preview.tsx:445). */
+export const liftLabel = (scenario: string) => `${scenario} visibility lift`
+// Today's copy from the retired preview (preview.tsx:73-76, :189, :323, :354), kept for the same things.
+export const MODELED_VISITS = 'Modeled visits'
+export const MODELED_CUSTOMERS = 'Modeled customers'
+export const COMMERCIAL_VALUE = 'Modeled commercial value'
+export const SEARCH_VALUE = 'Equivalent search value'
+export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
+export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
+export const SCENARIO_LEGEND = 'Displayed scenario'

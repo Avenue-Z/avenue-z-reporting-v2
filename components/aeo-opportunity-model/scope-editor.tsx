@@ -3,8 +3,8 @@
 import { useId } from 'react'
 import type { SetupScope } from '@/lib/aeo-opportunity-model/setup'
 
-/** Today's field class (evidence-step.tsx at 885794ec, :33). The old EvidenceStep imports it until Task 16 retires it. */
-export const fieldCls = 'w-full rounded-lg border border-white/15 bg-bg-subtle px-3 py-2 text-sm text-white focus-visible:outline-brand-cyan disabled:opacity-60'
+/** Today's field class (evidence-step.tsx at 885794ec, :33). */
+const fieldCls = 'w-full rounded-lg border border-white/15 bg-bg-subtle px-3 py-2 text-sm text-white focus-visible:outline-brand-cyan disabled:opacity-60'
 
 function ScopeField({ id, label, type, value, disabled, onChange }: {
   id: string; label: string; type: 'date' | 'month'; value: string; disabled: boolean; onChange: (value: string) => void
@@ -19,7 +19,7 @@ function ScopeField({ id, label, type, value, disabled, onChange }: {
 
 /**
  * The scope fields: Peec dates, the Profound month and the engines. Step 2 shows it under "Change what's included"
- * (spec 5.3). The old EvidenceStep (evidence-step.tsx) uses it too until the old long page is retired (plan Task 16).
+ * (spec 5.3).
  * `emptyHint` shows above the engines when none is picked.
  */
 export function ScopeEditor({ scope, channels, disabled, emptyHint, onChange }: {

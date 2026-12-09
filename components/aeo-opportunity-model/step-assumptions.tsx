@@ -36,7 +36,7 @@ const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
  * The inputs as the draft holds them. A draft whose three lifts were never set shows the model's lifts
  * (Inputs!B15:D15, the values today's preview starts from, preview.tsx:223-224). Anything typed is kept as typed.
  */
-function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): DraftInputs {
+export function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): DraftInputs {
   const untouched = SCENARIOS.every((s) => stored.lifts[s] === '')
   if (!untouched) return stored
   return { ...stored, lifts: { Low: numberInput(lifts.Low), Base: numberInput(lifts.Base), High: numberInput(lifts.High) } }
@@ -45,7 +45,7 @@ function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): Dr
 /** Points to one decimal, the rounding competitorRoom uses (evidence.ts:152), so 14.39% today leaves 85.6 (mockup :140). */
 const roomToGrow = (today: number) => Math.round(Math.max(0, 1 - today) * 1000) / 10
 
-function Field({ id, label, value, unit, onChange, error, mark, describedBy, readOnly, after, maxLength }: {
+export function Field({ id, label, value, unit, onChange, error, mark, describedBy, readOnly, after, maxLength }: {
   id: string; label: string; value: string; unit: string; onChange: (value: string) => void; error?: string
   mark?: Mark; describedBy?: string; readOnly: boolean; after?: string; maxLength: number
 }) {
@@ -69,7 +69,7 @@ function Field({ id, label, value, unit, onChange, error, mark, describedBy, rea
 }
 
 /** inputsSchema's limit for each typed string (drafts-store.ts:19), so nothing typed can be refused for its length. */
-const TYPED_MAX = 200
+export const TYPED_MAX = 200
 
 export function StepAssumptions({ draft, config }: { draft: Draft; config: ModelConfig }) {
   const router = useRouter()

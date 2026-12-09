@@ -8,6 +8,7 @@ import { clearDraftWrites } from './draft-save-queue'
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(),
   createDraftAction: vi.fn(), updateDraftAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
@@ -90,7 +91,7 @@ test('Back goes to the step before in the URL, and from step 1 to the hub', () =
   }
 })
 
-test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 3 the assumptions step; step 4 has no body yet', () => {
+test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 3 the assumptions step, step 4 the results step', () => {
   flow('prospect')
   expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible()
   cleanup()
@@ -103,10 +104,14 @@ test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
   cleanup()
-  flow('results')
+  // A sample draft, so Results has numbers to show (a pitch draft with no evidence shows only the way back, step-results.test.tsx).
+  flow('results', { source: { kind: 'sample' }, inputs: { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } })
+  expect(screen.getByRole('button', { name: 'Save version' })).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'See results' })).toBeNull()
+  // The lifts are edited behind Edit (spec 5.5), so no field shows until it is clicked.
   expect(screen.queryByRole('textbox')).toBeNull()
 })
 

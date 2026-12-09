@@ -42,6 +42,18 @@ vi.mock('@/lib/aeo-opportunity-model/vendors/demand', () => ({ readMappedDemand:
 // No test reaches OpenAI: chatJson is a stub, and OPENAI_API_KEY is empty in every test as a second guard (chat.ts:64).
 vi.mock('@/lib/openai/chat', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/openai/chat')>(), chatJson: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+// The real gate unless a test sets an answer, and the last input it saw (spec 10: the save runs it before the insert).
+const gate = vi.hoisted(() => ({ override: null as null | (() => unknown[]), last: null as unknown }))
+vi.mock('@/lib/aeo-opportunity-model/gate', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/aeo-opportunity-model/gate')>()
+  return {
+    ...real,
+    runGate: (input: Parameters<typeof real.runGate>[0]) => {
+      gate.last = input
+      return gate.override ? gate.override() : real.runGate(input)
+    },
+  }
+})
 vi.mock('@/lib/aeo-outbound/settings-store', () => ({ readSettingsRow: async () => null }))
 vi.mock('@/lib/db/client', () => ({
   db: new Proxy({}, {
@@ -97,6 +109,8 @@ beforeEach(async () => {
   vi.stubEnv('OPENAI_API_KEY', '')
   vi.mocked(chatJson).mockReset()
   vi.mocked(revalidatePath).mockClear()
+  gate.override = null
+  gate.last = null
   local.origin = 'https://staff.example.test'
   vi.mocked(listPeecPitches).mockReset()
   vi.mocked(readPeecPitch).mockReset()
@@ -252,7 +266,7 @@ it('refuses a tampered volume with the old token, and a missing signing secret',
 })
 
 it('refuses evidence 25 hours old and accepts 23 hours', async () => {
-  expect(await saveOpportunityVersionAction(await liveRequest(liveEvidence('pitch-1', 25 * HOUR)))).toEqual({ ok: false, error: 'This evidence is more than a day old. Load it again.' })
+  expect(await saveOpportunityVersionAction(await liveRequest(liveEvidence('pitch-1', 25 * HOUR)))).toEqual({ ok: false, error: 'This evidence is more than a day old. Get it again.' })
   expect(await saveOpportunityVersionAction(await liveRequest(liveEvidence('pitch-1', 23 * HOUR)))).toMatchObject({ ok: true })
 })
 
@@ -1041,4 +1055,47 @@ it('a draft stored with a pitch source still reads under the shared source rule,
   await local.pg.query(`update aeo_opportunity_drafts set source = '{"kind":"pitch","pitchId":"pitch 1"}' where id = $1`, [id])
   await errorLines(async () => { await expect(getDraft(id)).rejects.toThrow('draft-parse') })
   expect(await createDraftAction({ source: { kind: 'pitch', pitchId: 'pitch 1' }, prospect: typedProspect })).toEqual({ ok: false, error: DRAFT_INPUT })
+})
+
+// ---- the result gate in the save (spec 10, Task 16) ----
+const CAVEAT = 'These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.'
+
+it('runs the gate on what it is about to save, with the caveat, the three panel groups and the suggested label', async () => {
+  const submitted = await liveRequest(liveEvidence())
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  const input = gate.last as { caveat: string; panel: { group: string }[]; suggestedLabel: boolean; evidence: unknown; inputs: unknown; prospect: unknown }
+  expect(input.caveat).toBe(CAVEAT)
+  expect(new Set(input.panel.map((e) => e.group))).toEqual(new Set(['observed', 'entered', 'fixed']))
+  expect(input.suggestedLabel).toBe(false)
+  expect(input.evidence).toEqual(submitted.evidence)
+  expect(input.inputs).toEqual(initial)
+  expect(input.prospect).toEqual(prospect)
+  const sample = await request()
+  expect(await saveOpportunityVersionAction(sample)).toMatchObject({ ok: true })
+  expect((gate.last as { evidence: unknown }).evidence).toBe('sample')
+})
+
+it('refuses a save the gate fails with the missing line, logs codes only and inserts nothing, but a warning alone saves', async () => {
+  const draftId = await sampleDraft()
+  gate.override = () => [{ code: 'caveat', severity: 'error', where: 'presentation.caveat' }, { code: 'coverage', severity: 'warning', where: 'evidence.coverage' }, { code: 'caveat', severity: 'error', where: 'x' }]
+  const submitted = { ...await request(), draftId }
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
+    .toEqual({ ok: false, error: 'This result is missing caveat. Tell engineering.' }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=gate codes=caveat'])
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await getDraft(draftId)).not.toBeNull()
+
+  gate.override = () => [{ code: 'coverage', severity: 'warning', where: 'evidence.coverage' }]
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  expect(await getDraft(draftId)).toBeNull()
+})
+
+it('refuses to save a pitch draft with no evidence as the sample, keeps the draft and logs the code', async () => {
+  const draftId = await pitchDraft('pitch-1')
+  const submitted = { ...await request(), draftId }
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
+    .toEqual({ ok: false, error: 'Check the prospect details and assumptions before saving.' }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=draft-no-evidence'])
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await getDraft(draftId)).not.toBeNull()
 })

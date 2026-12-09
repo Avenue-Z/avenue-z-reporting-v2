@@ -2,7 +2,7 @@
 // The gate runs on the raw numbers behind a result (spec 10). These tests build a good input from the sample and from a live
 // evidence fixture, corrupt it one rule at a time, and assert that exact rule fires. A catalog test fails if a rule has no test.
 import { describe, it, expect } from 'vitest'
-import { runGate, GATE_RULES, type GateInput } from './gate'
+import { resultGateInput, runGate, GATE_RULES, type GateInput } from './gate'
 import { RATE_SOURCES, showsSuggestedLabel, type PanelEntry } from './contract'
 import { allocateDemand, MODEL_RATES, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
 import { reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
@@ -318,5 +318,25 @@ describe('the catalog', () => {
       g.results[s].exposure = null
       expect(runGate(g).some((v) => v.where === `results.${s}.exposure`), s).toBe(true)
     }
+  })
+})
+
+describe('resultGateInput (Task 16: Results and the save build the input this way)', () => {
+  it('builds the same input as the hand-built fixture, so the sample and a live result pass', () => {
+    for (const evidence of ['sample', liveEvidence()] as const) {
+      const hand = build(evidence)
+      const built = resultGateInput({ prospect: hand.prospect, evidence, inputs: hand.inputs, rates: hand.rates, panel: hand.panel, caveat: hand.caveat })
+      expect(built).toEqual(hand)
+      expect(errors(built)).toEqual([])
+    }
+  })
+
+  it('never throws on evidence the model refuses, and the gate reports it', () => {
+    const broken = liveEvidence()
+    broken.rows[0].profoundVolume = -1
+    const hand = build('sample')
+    const built = resultGateInput({ prospect: hand.prospect, evidence: broken, inputs: hand.inputs, rates: hand.rates, panel: hand.panel, caveat: hand.caveat })
+    expect(built.topics).toEqual([])
+    expect(errors(built).length).toBeGreaterThan(0)
   })
 })

@@ -1,0 +1,357 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { webcrypto } from 'node:crypto'
+import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
+import { evidenceSchema, liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
+import { buildReport, makePresentation, presentationFingerprint, savedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import { allocateDemand } from '@/lib/aeo-opportunity-model/model'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
+import type { GateViolation } from '@/lib/aeo-opportunity-model/gate'
+import { clearDraftWrites } from './draft-save-queue'
+import type { ToolModel } from './flow'
+import { StepResults } from './step-results'
+
+const { push, actions, chart, gate } = vi.hoisted(() => ({
+  push: vi.fn(),
+  actions: { updateDraftAction: vi.fn(), saveOpportunityVersionAction: vi.fn() },
+  chart: { props: [] as Record<string, unknown>[], mounts: 0, unmounts: 0 },
+  gate: { override: null as null | (() => GateViolation[]) },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
+// Records every render's props and every mount and unmount, so a test can prove the chart stays mounted (spec 8, bug 3).
+vi.mock('@/components/charts/line-chart', async () => {
+  const { useEffect } = await import('react')
+  return {
+    LineChart: (props: Record<string, unknown>) => {
+      chart.props.push(props)
+      useEffect(() => {
+        chart.mounts += 1
+        return () => { chart.unmounts += 1 }
+      }, [])
+      return <div data-testid="chart" />
+    },
+  }
+})
+// The real gate unless a test sets an answer (spec 10: block only on severity error).
+vi.mock('@/lib/aeo-opportunity-model/gate', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/aeo-opportunity-model/gate')>()
+  return { ...real, runGate: (input: Parameters<typeof real.runGate>[0]) => (gate.override ? gate.override() : real.runGate(input)) }
+})
+
+beforeEach(() => {
+  chart.props.length = 0
+  chart.mounts = 0
+  chart.unmounts = 0
+  gate.override = null
+  actions.updateDraftAction.mockImplementation(async (request: { revision: number }) => ({ ok: true, revision: request.revision + 1 }))
+})
+afterEach(async () => {
+  cleanup()
+  await act(async () => { await Promise.resolve() })
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+  clearDraftWrites()
+})
+
+const PATH = '/tools/new-business/aeo-opportunity-model'
+const ID = '99999999-8888-4777-8666-555555555555'
+const RUN = '11111111-2222-4333-8444-555555555555'
+const SAVED = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
+const MODEL: ToolModel = { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }
+
+// Spec 5.5, 7, 8 and 10, and the approved mockup, word for word. Written out so a change to the constants cannot pass by changing both.
+const SHOWING_LAST_VALID = 'Showing the last valid lifts'
+const SUGGESTED = 'Based on suggested matches, not yet checked.'
+const NOT_ENTERED = 'Not entered'
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)']
+const SOURCES = [
+  "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
+  "SimilarWeb's 2026 Generative AI Landscape",
+  "Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility",
+  "SimilarWeb's 2025 Global Ecommerce Report",
+]
+
+const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
+const draft = (over: Partial<Draft> = {}): Draft => ({
+  id: ID, runId: null, source: { kind: 'sample' },
+  prospect: { project: 'Sample meeting', brand: 'Example', domain: 'example.test', market: 'US' }, step: 'results',
+  inputs: INPUTS, evidence: null, token: null, revision: 3,
+  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+})
+
+function evidence(status: 'suggested' | 'checked' = 'suggested'): Evidence {
+  return evidenceSchema.parse({
+    version: 2, pitch: { id: 'or_now', name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: 5,
+    loadedAt: new Date().toISOString(),
+    peec: { startDate: '2026-11-08', endDate: '2026-12-07', engines: ['ChatGPT'] },
+    profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: null, units: null, requests: [] },
+    observed: { promptCount: 2, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
+    competitors: { count: 0, topMeanVisibility: null },
+    rows: [
+      { promptId: 'p1', topic: 'Protein', visibility: 0.2, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: status },
+      { promptId: 'p2', topic: null, visibility: 0.2, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
+    ],
+  })
+}
+const pitchDraft = (over: Partial<Draft> = {}) => draft({ source: { kind: 'pitch', pitchId: 'or_now' }, evidence: evidence(), token: 'a'.repeat(64), ...over })
+
+const show = (over: Partial<Draft> = {}) => render(<StepResults draft={draft(over)} model={MODEL} />)
+const projection = () => within(screen.getByRole('region', { name: 'Where visibility could go' }))
+const saveButton = () => screen.getByRole('button', { name: 'Save version' })
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
+
+describe('layout (spec 5.5, bug 1)', () => {
+  test('the sections come in the order spec 5.5 gives, with no side column', () => {
+    const { container } = show({ source: { kind: 'pitch', pitchId: 'or_now' }, evidence: evidence(), token: 'a'.repeat(64) })
+    const marks = [
+      screen.getByText(SUGGESTED),
+      screen.getByRole('region', { name: 'Key figures' }),
+      screen.getByRole('region', { name: 'Where visibility could go' }),
+      screen.getByRole('region', { name: 'Low, Base and High side by side' }),
+      screen.getByRole('region', { name: 'Topics with the most opportunity' }),
+      screen.getByRole('region', { name: 'Assumptions and sources' }),
+      saveButton(),
+    ]
+    for (let i = 1; i < marks.length; i += 1) {
+      expect(marks[i - 1].compareDocumentPosition(marks[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    // Bug 1: no two-column row anywhere on Results.
+    expect(container.querySelector('[class*="grid-cols-2"], [class*="grid-cols-["]')).toBeNull()
+  })
+
+  test('the projection card holds the scenario switch, the lift line with Edit, the three figures, the chart and the caveat under it', () => {
+    show()
+    const card = projection()
+    expect(card.getByRole('radio', { name: 'Base' })).toBeChecked()
+    expect(card.getByText('From 14.39% today. Lift: Low 10 · Base 20 · High 30 points')).toBeVisible()
+    expect(card.getByRole('button', { name: 'Edit' })).toBeVisible()
+    expect(card.getByText('Visibility at month 12')).toBeVisible()
+    expect(card.getByText('34.39%')).toBeVisible()
+    expect(card.getByText('Extra AI exposure')).toBeVisible()
+    expect(card.getByText('Modeled visits')).toBeVisible()
+    const caveat = card.getByText('These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.')
+    expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('the three KPI cards carry the mockup labels, with unknown demand counted apart from measured zeros', () => {
+    show()
+    const kpis = within(screen.getByRole('region', { name: 'Key figures' }))
+    for (const label of ['Visibility today', 'Monthly AI demand', 'Questions with demand']) expect(kpis.getByText(label)).toBeVisible()
+    expect(kpis.getByText('20 AI questions, Peec')).toBeVisible()
+    const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL.config.rates)
+    const unknown = demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts
+    expect(kpis.getByText(`${unknown} unknown, not counted as zero`)).toBeVisible()
+  })
+
+  test('the chart draws with its line animation off', () => {
+    show()
+    expect(chart.props.length).toBeGreaterThan(0)
+    expect(chart.props.every((p) => p.animate === false)).toBe(true)
+  })
+
+  test('the comparison marks the selected case', () => {
+    show({ inputs: { ...INPUTS, scenario: 'High' } })
+    const table = within(screen.getByRole('region', { name: 'Low, Base and High side by side' }))
+    expect(table.getByRole('columnheader', { name: 'High ◂' })).toBeVisible()
+    expect(table.getByRole('columnheader', { name: 'Base' })).toBeVisible()
+  })
+
+  test('the topics table has the six Topic View columns, and the sample is one Uncategorized row', () => {
+    show()
+    const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
+    expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
+    expect(topics.getAllByRole('row')).toHaveLength(2)
+    expect(topics.getByRole('rowheader', { name: 'Uncategorized' })).toBeVisible()
+    // No lifetime revenue: the value column says Not available, never $0.00 (Brief p.5).
+    expect(topics.getByText('Not available')).toBeVisible()
+  })
+
+  test('the panel has the three groups, Not entered for a missing dollar figure, and the four sheet sources', () => {
+    show()
+    const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+    for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
+    expect(panel.getAllByText(NOT_ENTERED)).toHaveLength(2)
+    expect(panel.queryByText('$0.00')).toBeNull()
+    for (const source of SOURCES) expect(panel.getByText(source)).toBeVisible()
+    expect(panel.getByText("How it's calculated")).toBeVisible()
+  })
+
+  test('a sample draft says Sample data and shows no suggested label', () => {
+    show()
+    expect(screen.getByText('Sample data')).toBeVisible()
+    expect(screen.queryByText(SUGGESTED)).toBeNull()
+  })
+
+  test('suggested matches show the label with a Check matches link to Evidence, checked ones do not', () => {
+    render(<StepResults draft={pitchDraft()} model={MODEL} />)
+    expect(screen.getByText(SUGGESTED)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Check matches' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+    cleanup()
+    render(<StepResults draft={pitchDraft({ evidence: evidence('checked') })} model={MODEL} />)
+    expect(screen.queryByText(SUGGESTED)).toBeNull()
+  })
+
+  test('a pitch draft with no evidence shows no numbers and no Save, only the way back to Evidence', () => {
+    show({ source: { kind: 'pitch', pitchId: 'or_now' } })
+    expect(screen.queryByRole('button', { name: 'Save version' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Where visibility could go' })).toBeNull()
+    expect(screen.queryByText(/%/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+  })
+})
+
+describe('the gate (spec 10)', () => {
+  test('an error replaces the numbers with the missing line and keeps Save off', () => {
+    gate.override = () => [{ code: 'caveat', severity: 'error', where: 'presentation.caveat' }, { code: 'panel_entry', severity: 'error', where: 'panel' }]
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    show()
+    expect(screen.getByText('This result is missing caveat, panel_entry. Tell engineering.')).toBeVisible()
+    expect(screen.queryByText('34.39%')).toBeNull()
+    expect(screen.queryByTestId('chart')).toBeNull()
+    expect(saveButton()).toBeDisabled()
+    expect(errors.mock.calls.map((c) => c.join(' '))).toEqual(['[aeo-opportunity-model] result gate failed codes=caveat,panel_entry'])
+    errors.mockRestore()
+  })
+
+  test('a warning alone blocks nothing', () => {
+    gate.override = () => [{ code: 'coverage', severity: 'warning', where: 'evidence.coverage' }]
+    show()
+    expect(projection().getByText('34.39%')).toBeVisible()
+    expect(saveButton()).toBeEnabled()
+  })
+})
+
+describe('editing on Results (bug 3, Review Focus 3)', () => {
+  test('clearing Base keeps the chart mounted with the last valid numbers, typing 25 updates them, and Save is off meanwhile', async () => {
+    vi.useFakeTimers()
+    show()
+    fireEvent.click(projection().getByRole('button', { name: 'Edit' }))
+    const base = projection().getByRole('textbox', { name: 'Base' })
+    fireEvent.change(base, { target: { value: '' } })
+    expect(base).toHaveAttribute('aria-invalid', 'true')
+    expect(projection().getByText('Enter 0 to 100.')).toBeVisible()
+    expect(projection().getByText(SHOWING_LAST_VALID)).toBeVisible()
+    expect(projection().getByText('34.39%')).toBeVisible()
+    expect(screen.getByTestId('chart')).toBeInTheDocument()
+    expect(saveButton()).toBeDisabled()
+    // Review Focus 3: a click on the disabled Save sends nothing.
+    fireEvent.click(saveButton())
+    await settle()
+    expect(actions.saveOpportunityVersionAction).not.toHaveBeenCalled()
+
+    fireEvent.change(base, { target: { value: '25' } })
+    expect(projection().getByText('39.39%')).toBeVisible()
+    expect(projection().queryByText(SHOWING_LAST_VALID)).toBeNull()
+    expect(saveButton()).toBeEnabled()
+    expect(chart.mounts).toBe(1)
+    expect(chart.unmounts).toBe(0)
+  })
+
+  test('lifts edited here save through the queue as inputs, never a step', async () => {
+    vi.useFakeTimers()
+    show()
+    fireEvent.click(projection().getByRole('button', { name: 'Edit' }))
+    fireEvent.change(projection().getByRole('textbox', { name: 'High' }), { target: { value: '40' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+    const sent = actions.updateDraftAction.mock.calls[0][0]
+    expect(sent).toEqual({ draftId: ID, revision: 3, inputs: { ...INPUTS, lifts: { ...INPUTS.lifts, High: '40' } } })
+    expect(sent).not.toHaveProperty('step')
+  })
+
+  test('Low above Base shows the order line and keeps the last valid numbers', () => {
+    show()
+    fireEvent.click(projection().getByRole('button', { name: 'Edit' }))
+    fireEvent.change(projection().getByRole('textbox', { name: 'Low' }), { target: { value: '25' } })
+    expect(screen.getByText('Keep the lifts in Low ≤ Base ≤ High order.')).toBeVisible()
+    expect(projection().getByText(SHOWING_LAST_VALID)).toBeVisible()
+    expect(saveButton()).toBeDisabled()
+  })
+
+  test('switching the scenario updates the numbers and saves the scenario as inputs only', async () => {
+    vi.useFakeTimers()
+    show()
+    fireEvent.click(projection().getByRole('radio', { name: 'High' }))
+    expect(projection().getByText('44.39%')).toBeVisible()
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...INPUTS, scenario: 'High' } })
+  })
+})
+
+describe('Save version (spec 5.5, 9)', () => {
+  test('flushes the queue, saves with the draft id and the fingerprint the server rebuilds, then opens the saved page', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
+    show()
+    fireEvent.click(projection().getByRole('radio', { name: 'Low' }))
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/saved/${SAVED}`))
+    // The scenario change was written before the save went out.
+    expect(actions.updateDraftAction.mock.invocationCallOrder[0]).toBeLessThan(actions.saveOpportunityVersionAction.mock.invocationCallOrder[0])
+    const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
+    const inputs = { scenario: 'Low', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null }
+    expect(body).toMatchObject({ draftId: ID, modelId: BUILTIN_MODEL_ID, inputs, prospect: draft().prospect })
+    expect(body.previousVersionId).toBeUndefined()
+    expect(body.evidence).toBeUndefined()
+    const server = makePresentation(body.prospect, body.inputs, buildReport(SAMPLE_SOURCE, body.inputs, MODEL.config.rates), undefined, { id: BUILTIN_MODEL_ID, rates: MODEL.config.rates })
+    expect(body.reviewed).toBe(await presentationFingerprint(server))
+  })
+
+  test('a live draft sends its evidence and token, and a new version of a saved opportunity names it by its run id', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
+    const live = pitchDraft({ runId: RUN })
+    render(<StepResults draft={live} model={MODEL} />)
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(push).toHaveBeenCalled())
+    const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
+    expect(body).toMatchObject({ draftId: ID, previousVersionId: RUN, token: 'a'.repeat(64), evidence: live.evidence })
+    const rates = MODEL.config.rates
+    const server = makePresentation(body.prospect, body.inputs, buildReport(liveReportSource(live.evidence!), body.inputs, rates), savedSource(live.evidence!, rates), { id: BUILTIN_MODEL_ID, rates })
+    expect(body.reviewed).toBe(await presentationFingerprint(server))
+  })
+
+  test('a refusal shows the error and keeps everything on screen, and a second try reuses the request', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValueOnce({ ok: false, error: 'This evidence is more than a day old. Get it again.' })
+    show()
+    fireEvent.click(saveButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('This evidence is more than a day old. Get it again.')
+    expect(projection().getByText('34.39%')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+    expect(push).not.toHaveBeenCalled()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+    actions.saveOpportunityVersionAction.mockResolvedValueOnce({ ok: true, id: SAVED })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/saved/${SAVED}`))
+    const [first, second] = actions.saveOpportunityVersionAction.mock.calls.map((c) => c[0])
+    expect(second.requestId).toBe(first.requestId)
+  })
+
+  test('a second click while saving sends one save', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    let answer: (value: unknown) => void = () => {}
+    actions.saveOpportunityVersionAction.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    show()
+    fireEvent.click(saveButton())
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(actions.saveOpportunityVersionAction).toHaveBeenCalledTimes(1))
+    await act(async () => { answer({ ok: true, id: SAVED }) })
+    await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
+    expect(actions.saveOpportunityVersionAction).toHaveBeenCalledTimes(1)
+  })
+
+  test('a draft conflict on the flush stops the save and says so', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
+    show()
+    fireEvent.click(projection().getByRole('radio', { name: 'High' }))
+    fireEvent.click(saveButton())
+    expect(await screen.findByText('Someone else changed this draft. Reload it.')).toBeVisible()
+    expect(actions.saveOpportunityVersionAction).not.toHaveBeenCalled()
+  })
+})

@@ -10,6 +10,7 @@ import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DRAFT_CORRUPT } from './messages'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
+import { StepResults } from './step-results'
 import { draftHref, StepProspect } from './step-prospect'
 
 /** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
@@ -79,7 +80,7 @@ export function Flow({ draft, step, model }: { draft: Draft; step: Step; model: 
   if (step === 'prospect') body = <StepProspect draft={draft} />
   if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} />
   if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} />
-  // TODO(task 16): the Results step body (spec 5.5).
+  if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">
       <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back} />

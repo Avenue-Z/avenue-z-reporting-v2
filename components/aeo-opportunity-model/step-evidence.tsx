@@ -23,7 +23,9 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
-import { DRAFT_CONFLICT, droppedNote, GET_EVIDENCE, NOT_AVAILABLE, PICK_ENGINES, TERMS_CHANGED } from './messages'
+import {
+  DAY_OLD, DRAFT_CONFLICT, droppedNote, GET_EVIDENCE, KPI_LABELS, NOT_AVAILABLE, PICK_ENGINES, SAMPLE_DATA, SUGGESTED_LABEL, TERMS_CHANGED,
+} from './messages'
 import { ScopeEditor } from './scope-editor'
 import { CONTINUE, draftHref } from './step-prospect'
 
@@ -35,16 +37,10 @@ export const CHECKLIST = [
   'Google search volume where AI demand is missing',
 ] as const
 export const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
-export const DAY_OLD = 'This evidence is more than a day old. Get it again.'
 const noDemand = (n: number) => `${n} questions found no demand. They count as unknown, not zero.`
 const checkMatches = (n: number) => `Check matches (${n})`
-// Spec H3.
-export const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
-// Spec 11 ("Sample data" instead of the checklist) and 5.1.
-export const SAMPLE_DATA = 'Sample data'
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:109-113).
 export const WHAT_CAME_BACK = 'What came back'
-const STAT_LABELS = ['Visibility today', 'Monthly AI demand', 'Questions with demand'] as const
 // Spec 5.3 asks the section to say a scope change applies to every draft on the pitch, without giving the words.
 // UNVERIFIED copy: Thomas decides the final words.
 export const SCOPE_NOTE = 'This applies to every draft on this pitch.'
@@ -370,7 +366,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
           <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-came`}>
             <h2 id={`${ids}-came`} className="text-lg font-bold text-white">{WHAT_CAME_BACK}</h2>
             <dl className="grid gap-3 sm:grid-cols-3">
-              {STAT_LABELS.map((label, index) => (
+              {KPI_LABELS.map((label, index) => (
                 <div key={label} className="min-w-0">
                   <dt className="text-xs text-text-muted">{label}</dt>
                   <dd className="text-xl font-bold tabular-nums text-white">{came.stats[index]}</dd>

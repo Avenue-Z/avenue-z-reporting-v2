@@ -79,6 +79,28 @@ const TOP_LEVEL = ['prospect', 'evidence', 'inputs', 'rates', 'results', 'topics
 const TOPIC_FIELDS = ['topic', 'promptCount', 'visibility', 'demand', 'exposure', 'value'] as const
 const OUTPUT_FIELDS = ['finalVisibility', 'visibilityCapped', 'exposure', 'visits', 'customers', 'commercialValue', 'equivalentSearchValue'] as const
 
+/**
+ * The gate input for one result, built the same way by Results and by the save action (spec 10): the raw numbers from
+ * projectScenario and reportTopics, and the suggested label from showsSuggestedLabel (ruling R12). Evidence or inputs the
+ * model refuses leave the results and topics empty, which the gate reports, so this never throws.
+ */
+export function resultGateInput({ prospect, evidence, inputs, rates, panel, caveat }: Omit<GateInput, 'results' | 'topics' | 'suggestedLabel'>): GateInput {
+  let results = {} as GateInput['results']
+  let topics: TopicRow[] = []
+  try {
+    const source = evidence === 'sample' ? SAMPLE_SOURCE : liveReportSource(evidence)
+    const { monthlyDemand } = allocateDemand(source.groups, rates)
+    results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
+      baseline: source.observed.meanVisibility, monthlyDemand, liftPoints: inputs.lifts[s],
+      lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick, rates,
+    })])) as GateInput['results']
+    topics = reportTopics(source, inputs, rates)
+  } catch {
+    // Reported by runGate (contract_field on the evidence, missing_field on the results), never thrown.
+  }
+  return { prospect, evidence, inputs, rates, results, topics, panel, caveat, suggestedLabel: showsSuggestedLabel(evidence === 'sample' ? [] : evidence.rows) }
+}
+
 export function runGate(input: GateInput): GateViolation[] {
   const out: GateViolation[] = []
   const err = (code: string, where: string) => out.push({ code, severity: 'error', where })

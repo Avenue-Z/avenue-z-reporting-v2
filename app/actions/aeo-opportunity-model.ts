@@ -23,7 +23,9 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
-import { DRAFT_CORRUPT, PICK_ENGINES, PROSPECT_INVALID, TERMS_CHANGED } from '@/components/aeo-opportunity-model/messages'
+import { DAY_OLD, DRAFT_CORRUPT, gateMissing, PICK_ENGINES, PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, TERMS_CHANGED } from '@/components/aeo-opportunity-model/messages'
+import { panelEntries } from '@/components/aeo-opportunity-model/sources-panel'
+import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
@@ -135,6 +137,12 @@ export async function saveOpportunityVersionAction(request: unknown) {
     const { rates } = current.config
     const previous = previousVersionId ? await getSavedVersion(previousVersionId) : null
     if (previousVersionId && !previous) return { ok: false, error: 'The earlier version is unavailable.' } as const
+    // A pitch draft that sends no evidence would otherwise save as the sample and clear the draft (spec 5.5, Task 16).
+    // A draft that can't be read is left to ownDraft, which keeps it and logs why.
+    if (draftId !== undefined && !evidence && (await getDraft(draftId).catch(() => null))?.source.kind === 'pitch') {
+      refused('save', 'draft-no-evidence')
+      return { ok: false, error: INPUTS_MESSAGE } as const
+    }
     if (evidence && token) {
       let genuine: boolean
       try {
@@ -148,7 +156,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
       }
       if (!genuine) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
       const loadedAt = Date.parse(evidence.loadedAt)
-      if (!Number.isFinite(loadedAt) || Date.now() - loadedAt > EVIDENCE_MAX_AGE_MS) return { ok: false, error: 'This evidence is more than a day old. Load it again.' } as const
+      if (!Number.isFinite(loadedAt) || Date.now() - loadedAt > EVIDENCE_MAX_AGE_MS) return { ok: false, error: DAY_OLD } as const
       // Spec 5.3: matches changed since this evidence was loaded (or the setup is gone) make it out of date.
       if ((await readSetup(evidence.pitch.id))?.revision !== evidence.setupRevision) {
         refused('save', 'setup-changed')
@@ -165,6 +173,17 @@ export async function saveOpportunityVersionAction(request: unknown) {
     )
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
+    // The runtime gate on exactly what is about to be stored (spec 10). Errors refuse with the rule codes and nothing is
+    // inserted. Only codes reach the log. Warnings never block.
+    const gate = runGate(resultGateInput({
+      prospect: presentation.prospect, evidence: evidence ?? 'sample', inputs, rates,
+      panel: panelEntries(source, inputs, rates), caveat: RESULTS_CAVEAT,
+    }))
+    const codes = [...new Set(gate.filter((v) => v.severity === 'error').map((v) => v.code))]
+    if (codes.length) {
+      refused('save', `gate codes=${codes.join(',')}`)
+      return { ok: false, error: gateMissing(codes.join(', ')) } as const
+    }
     const runId = previous?.runId ?? null
     const id = await saveVersion({ id: requestId, runId, presentation, fingerprint, staff: access.email, draftId: await ownDraft(draftId, runId) })
     if (!id) return { ok: false, error: 'This save could not be confirmed. Open Saved versions or reload before trying again.' } as const
@@ -172,7 +191,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
     return { ok: true, id } as const
   } catch (error) {
     console.error(`[aeo-opportunity-model] save failed reason=${errorLabel(error)}`)
-    return { ok: false, error: 'Could not save the version. Try again.' } as const
+    return { ok: false, error: SAVE_FAILED } as const
   }
 }
 
