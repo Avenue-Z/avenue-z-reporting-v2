@@ -31,17 +31,17 @@ import {
   type Assumptions, type DisplayProjection, type Prospect, type ReportSource,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { DraftSaveQueue, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
+import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import {
-  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_CONFLICT, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
+  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, kpiUnknown, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
   MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, SUGGESTED_LABEL, TERMS_CHANGED,
-  TOPIC_COLUMNS, TOPICS_TITLE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
-import { BEHIND, Field, initialInputs, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
+import { BEHIND, Field, initialInputs, sendResultOf, stoppedLine, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
+import { TopicsTable } from './topics-table'
 import { draftHref } from './step-prospect'
 
 type Values = Omit<Assumptions, 'scenario'>
@@ -71,7 +71,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
   return <ResultsBody key={key} draft={draft} model={model} {...freshness} />
 }
 
-function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: ToolModel } & Freshness) {
+function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft; model: ToolModel } & Freshness) {
   const { rates, lifts: modelLifts } = model.config
   const router = useRouter()
   const ids = useId()
@@ -80,7 +80,7 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
   // The newest valid values, kept while a field is invalid (bug 3). Set where an edit lands, never during render.
   const [lastValid, setLastValid] = useState<Values | null>(current)
   const [editing, setEditing] = useState(current === null)
-  const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
+  const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false, deleted: false })
   // One queue for the life of the step, as step 3's (step-assumptions.tsx): every write goes through writeDraft (R24), and
   // a write that finds the draft moved on by another write in this tab sends nothing (R26).
   const [queue] = useState(() => new DraftSaveQueue<DraftInputs>(async (value, revision): Promise<SendResult> => {
@@ -89,8 +89,7 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
       onBehind(latest)
       return BEHIND
     })
-    if (result.ok) return { kind: 'ok', revision: result.revision }
-    return result.error === 'conflict' || result.error === BEHIND.error ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+    return sendResultOf(result)
   }, draft.revision, setSave, ACTION_FAILED))
   const [saveError, setSaveError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -178,12 +177,21 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
           onBehind(latest)
           return BEHIND
         }
-        return saveOpportunityVersionAction({
+        const saved = await saveOpportunityVersionAction({
           requestId, ...(draft.runId ? { previousVersionId: draft.runId } : {}), prospect: checked.data, inputs: assumptions, reviewed,
           modelId: model.id, draftId: draft.id, ...(live ?? {}),
         })
+        // R28: marked inside this write, before it answers, so the header's Back (which waits for this tab's writes on the
+        // draft) always sees it and never opens a step of a draft the save has just deleted.
+        if (saved.ok) markDraftLeaving(draft.id)
+        return saved
       })
       if (!answer.ok && answer.error === BEHIND.error) return
+      // Round A (C1): the draft is gone. Saving stops and the stopped line says so, once.
+      if (!answer.ok && answer.error === DRAFT_DELETED) {
+        queue.stop(true)
+        return
+      }
       if (answer.ok) {
         moved = true
         router.push(`${OPPORTUNITY_PATH}/saved/${answer.id}`)
@@ -208,8 +216,8 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
   const lifts = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const invalidOrder = SCENARIOS.every((s) => lifts[s] !== null) && !liftsSchema.safeParse(lifts).success
   const moneyInvalid = parseMoney(inputs.lifetimeRevenue) === undefined || parseMoney(inputs.costPerClick) === undefined
-  // While held for a newer row the stopped queue is not a conflict (R26).
-  const conflict = stopped && !held ? DRAFT_CONFLICT : ''
+  // While held for a newer row the stopped queue is not a conflict (R26). A deleted draft says so (Round A, C1).
+  const conflict = stopped && !held ? stoppedLine(save) : ''
 
   return (
     <div className="min-w-0 space-y-4">
@@ -340,36 +348,15 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
           )}
 
           {view && result && (
-            <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${ids}-topics`}>
-              <h2 id={`${ids}-topics`} className="px-5 pb-2 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-y border-white/[0.06]">
-                      {TOPIC_COLUMNS.map((column, index) => (
-                        <th key={column} scope="col" className={cn(headCell, index > 0 && 'text-right')}>{column}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.gate.topics.map((row, index) => {
-                      // The display strings of the same rows, in the same order (both from reportTopics, presentation.ts).
-                      const shownRow = view.report.evidence.topics?.[index]
-                      return (
-                        <tr key={row.topic} className="border-b border-white/[0.06] last:border-0">
-                          <th scope="row" className={cn(bodyCell, 'font-semibold text-white')}>{row.topic}</th>
-                          <td className={cn(bodyCell, 'text-right text-white')}>{row.promptCount}</td>
-                          <td className={cn(bodyCell, 'text-right text-white')}>{or(row.visibility, shownRow?.visibility ?? '')}</td>
-                          <td className={cn(bodyCell, 'text-right text-white')}>{or(row.demand, shownRow?.demand ?? '')}</td>
-                          <td className={cn(bodyCell, 'text-right text-white')}>{or(row.exposure, shownRow?.exposure ?? '')}</td>
-                          <td className={cn(bodyCell, 'text-right text-white')}>{or(row.value, shownRow?.value ?? '')}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <TopicsTable rows={result.gate.topics.map((row, index) => {
+              // The display strings of the same rows, in the same order (both from reportTopics, presentation.ts).
+              const shownRow = view.report.evidence.topics?.[index]
+              return {
+                topic: row.topic, promptCount: row.promptCount,
+                visibility: or(row.visibility, shownRow?.visibility ?? ''), demand: or(row.demand, shownRow?.demand ?? ''),
+                exposure: or(row.exposure, shownRow?.exposure ?? ''), value: or(row.value, shownRow?.value ?? ''),
+              }
+            })} />
           )}
 
           {view && <SourcesPanel entries={view.panel} methodology={view.report.evidence.methodology} />}
@@ -377,6 +364,7 @@ function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: To
           <div className="space-y-2">
             <button type="button" className={primaryBtnCls} disabled={!canSave} onClick={() => void saveVersion()}>{SAVE_VERSION}</button>
             {conflict && <p role="alert" className="text-sm text-[#FF6B6B]">{conflict}</p>}
+            {held && heldLine && <p role="status" className="text-sm text-[#FFFC60]">{heldLine}</p>}
             {!conflict && !held && save.error && <p role="alert" className="text-sm text-[#FF6B6B]">{save.error}</p>}
             {saveError && (
               <p role="alert" className="text-sm text-[#FF6B6B]">

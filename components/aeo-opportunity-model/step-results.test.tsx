@@ -366,6 +366,28 @@ describe('Save version (spec 5.5, 9)', () => {
     expect(actions.saveOpportunityVersionAction).toHaveBeenCalledTimes(1)
   })
 
+  test('C1: a save that finds the draft deleted says so once, stops saving and opens nothing', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: false, error: 'This draft was deleted. Start a new one from the hub.' })
+    show()
+    fireEvent.click(saveButton())
+    expect(await screen.findByText('This draft was deleted. Start a new one from the hub.')).toBeVisible()
+    expect(screen.getAllByText('This draft was deleted. Start a new one from the hub.')).toHaveLength(1)
+    expect(screen.queryByText('Someone else changed this draft. Reload it.')).toBeNull()
+    expect(saveButton()).toBeDisabled()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  test('C1: an autosave that finds the draft deleted says so, not the conflict line', async () => {
+    actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'This draft was deleted. Start a new one from the hub.' })
+    show()
+    fireEvent.click(projection().getByRole('radio', { name: 'High' }))
+    // The 800 ms debounce runs on real timers here.
+    expect(await screen.findByText('This draft was deleted. Start a new one from the hub.', undefined, { timeout: 3000 })).toBeVisible()
+    expect(screen.queryByText('Someone else changed this draft. Reload it.')).toBeNull()
+    expect(saveButton()).toBeDisabled()
+  })
+
   test('a draft conflict on the flush stops the save and says so', async () => {
     vi.stubGlobal('crypto', webcrypto)
     actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
@@ -393,4 +415,13 @@ test('R26: Results on an older row than this tab knows is held, refreshed once, 
   expect(projection().getByRole('radio', { name: 'High' })).toBeChecked()
   expect(saveButton()).toBeEnabled()
   expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+test('R29: Results held for a newer row says it is loading the latest changes, in place of an empty error', async () => {
+  recordDraftRevision(ID, 5)
+  const view = show()
+  await act(async () => { await Promise.resolve() })
+  expect(screen.getByText('Loading your latest changes.')).toBeVisible()
+  view.rerender(<StepResults draft={draft({ revision: 5 })} model={MODEL} />)
+  expect(screen.queryByText('Loading your latest changes.')).toBeNull()
 })

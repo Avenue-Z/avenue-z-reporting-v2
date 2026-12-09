@@ -24,8 +24,8 @@ import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 import {
-  DAY_OLD, DRAFT_CORRUPT, EVIDENCE_MAX_AGE_MS, gateMissing, LIST_FAILED, PICK_ENGINES, PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, SETTINGS_PATH,
-  TERMS_CHANGED,
+  DAY_OLD, DRAFT_CORRUPT, DRAFT_DELETED, DRAFT_INPUTS_INVALID, EVIDENCE_MAX_AGE_MS, gateMissing, GET_EVIDENCE_FIRST, LIST_FAILED, PICK_ENGINES,
+  PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, SETTINGS_PATH, TERMS_CHANGED,
 } from '@/components/aeo-opportunity-model/messages'
 import { panelEntries } from '@/components/aeo-opportunity-model/sources-panel'
 import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
@@ -47,6 +47,8 @@ const DRAFT_WRITE_MESSAGE = 'Could not save the draft. Try again.'
 const DRAFT_DELETE_MESSAGE = 'Could not delete the draft. Try again.'
 /** Spec 9's answer to a stale draft write. The page shows "Someone else changed this draft. Reload it." */
 const conflict = { ok: false, error: 'conflict' } as const
+/** Round A (C1): the answer when the draft no longer exists. The page shows the copy as it is. */
+const deleted = { ok: false, error: DRAFT_DELETED } as const
 
 const revisionSchema = z.number().int().min(1).max(2_147_483_647)
 const malformed = { ok: false, error: MALFORMED_MESSAGE } as const
@@ -78,13 +80,27 @@ function revalidateHub() {
 const isDraftParse = (error: unknown) => error instanceof Error && error.message === 'draft-parse'
 
 /**
- * A missing draft answers conflict: the draft write this call would make finds no row and answers the same
- * (drafts-store.ts, compare and swap). A stored draft that fails to parse answers the corrupt copy. Anything else throws.
+ * Round A (C1). A compare and swap that wrote nothing (updateDraft, setDraftEvidence in drafts-store.ts) can't tell a
+ * stale revision from a draft that is gone, so one read tells them apart: no row is deleted, a row is a stale revision.
+ * A read that fails answers conflict (nothing was written either way, and a reload shows what is there) and logs a code.
+ */
+async function missedWrite(action: string, id: string): Promise<typeof conflict | typeof deleted> {
+  try {
+    return (await getDraft(id)) === null ? deleted : conflict
+  } catch (error) {
+    refused(action, `draft-recheck code=${isDraftParse(error) ? 'draft-parse' : errorLabel(error)}`)
+    return conflict
+  }
+}
+
+/**
+ * A missing draft answers deleted (Round A, C1: getDraft is null only when no row exists, drafts-store.ts). A stored
+ * draft that fails to parse answers the corrupt copy. Anything else throws.
  */
 async function readDraft(action: string, id: string): Promise<{ ok: true; draft: Draft } | { ok: false; error: string }> {
   try {
     const draft = await getDraft(id)
-    return draft ? { ok: true, draft } : conflict
+    return draft ? { ok: true, draft } : deleted
   } catch (error) {
     if (!isDraftParse(error)) throw error
     refused(action, 'draft-parse')
@@ -140,17 +156,22 @@ export async function saveOpportunityVersionAction(request: unknown) {
     if (previousVersionId && !previous) return { ok: false, error: 'The earlier version is unavailable.' } as const
     // A pitch draft that sends no evidence would otherwise save as the sample and clear the draft (spec 5.5, Task 16).
     // A draft that can't be read here fails closed: the save is refused with a code in the log, and the draft is kept.
+    // Round A (C1): a draft that is gone answers deleted, since its kind can't be read. C3: a pitch draft is told to get evidence.
     if (draftId !== undefined && !evidence) {
-      let kind: string | undefined
+      let draft: Draft | null
       try {
-        kind = (await getDraft(draftId))?.source.kind
+        draft = await getDraft(draftId)
       } catch (error) {
         refused('save', `draft-read code=${isDraftParse(error) ? 'draft-parse' : errorLabel(error)}`)
         return { ok: false, error: DRAFT_WRITE_MESSAGE } as const
       }
-      if (kind === 'pitch') {
+      if (!draft) {
+        refused('save', 'draft-deleted')
+        return deleted
+      }
+      if (draft.source.kind === 'pitch') {
         refused('save', 'draft-no-evidence')
-        return { ok: false, error: INPUTS_MESSAGE } as const
+        return { ok: false, error: GET_EVIDENCE_FIRST } as const
       }
     }
     if (evidence && token) {
@@ -347,9 +368,11 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     // answers conflict and keeps what it had.
     const written = await setDraftEvidence({ id: draftId, revision: read.draft.revision, evidence: loaded.evidence, token, staff: access.email })
     if (written === 'conflict') {
-      // Vendor units were spent on this load, so the refusal is logged, with the draft id only.
-      refused('load evidence', `draft-conflict draft=${draftId}`)
-      return conflict
+      // Vendor units were spent on this load, so the refusal is logged, with the draft id only. One read tells a draft
+      // deleted during the load from one changed meanwhile (Round A, C1).
+      const missed = await missedWrite('load evidence', draftId)
+      refused('load evidence', `${missed === deleted ? 'draft-deleted' : 'draft-conflict'} draft=${draftId}`)
+      return missed
     }
     revalidateHub()
     return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches, revision: written.revision } as const
@@ -444,7 +467,8 @@ export async function updateDraftAction(request: unknown) {
   const access = await authorizeWrite()
   if (!access.ok) return access
   const parsed = updateDraftSchema.safeParse(request)
-  if (!parsed.success) return { ok: false, error: INPUTS_MESSAGE } as const
+  // Round A (C2): the autosave's own words. Create and save keep INPUTS_MESSAGE.
+  if (!parsed.success) return { ok: false, error: DRAFT_INPUTS_INVALID } as const
   const { draftId, revision, step, inputs } = parsed.data
   let { prospect } = parsed.data
   try {
@@ -470,7 +494,7 @@ export async function updateDraftAction(request: unknown) {
       }
     }
     const updated = await updateDraft({ id: draftId, revision, step, prospect, inputs, staff: access.email })
-    if (updated === 'conflict') return conflict
+    if (updated === 'conflict') return await missedWrite('update draft', draftId)
     revalidateHub()
     return { ok: true, revision: updated.revision } as const
   } catch (error) {

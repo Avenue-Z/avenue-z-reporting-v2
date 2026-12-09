@@ -125,3 +125,37 @@ test('everything is disabled while the step is busy', () => {
   fireEvent.click(screen.getByRole('checkbox', { name: `Looks right ${Q2}` }))
   expect(save()).toBeDisabled()
 })
+
+// ---- Round A, H14 (spec 6.6): a hand-made Ahrefs-only match is read only ----
+
+const Q4 = 'Which protein powders are third-party tested?'
+const AHREFS_ONLY: Match = { promptId: 'p4', profoundTerm: null, ahrefsKeyword: 'third party tested protein', status: 'checked', checkedBy: 'tina@avenuez.com' }
+
+test('H14: an Ahrefs-only row shows its keyword with no term field, and every other row keeps its field', () => {
+  render(<MatchTable rows={[...ROWS, { promptId: 'p4', text: Q4 }]} matches={[...MATCHES, AHREFS_ONLY]} demand={DEMAND} disabled={false} onSave={saved()} />)
+  const row = screen.getAllByRole('row').slice(1)[3]
+  expect(within(row).queryByRole('textbox')).toBeNull()
+  expect(within(row).getByText('third party tested protein')).toBeVisible()
+  expect(within(row).getByText('Checked')).toBeVisible()
+  expect(screen.getAllByRole('textbox')).toHaveLength(3)
+})
+
+test('H14: Save checks sends an Ahrefs-only match unchanged, and a tick on it still confirms it', async () => {
+  const onSave = saved()
+  render(<MatchTable rows={[...ROWS, { promptId: 'p4', text: Q4 }]} matches={[...MATCHES, AHREFS_ONLY]} demand={DEMAND} disabled={false} onSave={onSave} />)
+  fireEvent.click(looksRight(Q4))
+  fireEvent.change(term(Q1), { target: { value: 'whey protein' } })
+  fireEvent.click(save())
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+  expect(onSave).toHaveBeenCalledWith([
+    { promptId: 'p1', profoundTerm: 'whey protein', ahrefsKeyword: 'whey protein' },
+    { promptId: 'p2', profoundTerm: 'certified sports supplements', ahrefsKeyword: 'nsf certified' },
+    { promptId: 'p4', profoundTerm: null, ahrefsKeyword: 'third party tested protein' },
+  ], ['p4'])
+})
+
+test('H14: an Ahrefs-only row is read only whatever its status', () => {
+  render(<MatchTable rows={[{ promptId: 'p4', text: Q4 }]} matches={[{ ...AHREFS_ONLY, status: 'suggested', checkedBy: null }]} demand={DEMAND} disabled={false} onSave={saved()} />)
+  expect(screen.queryByRole('textbox')).toBeNull()
+  expect(looksRight(Q4)).toBeEnabled()
+})

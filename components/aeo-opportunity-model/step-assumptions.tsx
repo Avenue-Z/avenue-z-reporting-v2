@@ -22,12 +22,13 @@ import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import {
-  DraftSaveQueue, draftWritesSettled, knownDraftRevision, refreshOnce, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult,
+  DraftSaveQueue, draftWritesSettled, knownDraftRevision, refreshOnce, refreshRetryOnce, registerDraftFlush, writeDraft, type DraftSaveState,
+  type SendResult,
 } from './draft-save-queue'
 import {
-  competitorLine, COST_PER_CLICK, DRAFT_CONFLICT, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, LIFETIME_REVENUE, LIFT_HEADING, LIFT_ORDER,
-  LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL, TERMS_CHANGED,
-  YOU_SET,
+  competitorLine, COST_PER_CLICK, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
+  LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL,
+  TERMS_CHANGED, YOU_SET,
 } from './messages'
 import { draftHref } from './step-prospect'
 
@@ -76,8 +77,27 @@ export const TYPED_MAX = 200
 /** What a step's draft write answers, without sending anything, when the step has fallen behind the draft (ruling R26). */
 export const BEHIND = { ok: false, error: 'behind' } as const
 
-/** The step body's props from useFreshDraft: `held` while the step waits for a newer row, `onBehind` to ask for one. */
-export type Freshness = { held: boolean; onBehind: (revision: number) => void }
+/** A step's draft write answer as the save queue reads it: a conflict or BEHIND stops it, and so does a deleted draft (C1). */
+export function sendResultOf(result: { ok: true; revision: number } | { ok: false; error: string }): SendResult {
+  if (result.ok) return { kind: 'ok', revision: result.revision }
+  if (result.error === DRAFT_DELETED) return { kind: 'deleted' }
+  return result.error === 'conflict' || result.error === BEHIND.error ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+}
+
+/** The line a stopped queue shows: the draft is gone, or someone else changed it. */
+export const stoppedLine = (save: DraftSaveState) => (save.deleted ? DRAFT_DELETED : DRAFT_CONFLICT)
+
+/**
+ * The step body's props from useFreshDraft: `held` while the step waits for a newer row, `onBehind` to ask for one, and
+ * `heldLine`, the one line a held step shows (R29), null when not held.
+ */
+export type Freshness = { held: boolean; onBehind: (revision: number) => void; heldLine: string | null }
+
+/**
+ * R29: how long a held step waits for the refresh to bring the newer row before it refreshes once more, and again before
+ * it asks for a reload. UNVERIFIED value: neither the spec nor Thomas names one.
+ */
+export const HELD_WAIT_MS = 5_000
 
 /**
  * Ruling R26 (final review I1). A step left inside its save window (Results, say, by the browser's Back) sends what was
@@ -87,6 +107,10 @@ export type Freshness = { held: boolean; onBehind: (revision: number) => void }
  * and the page is refreshed, at most once per newer revision. The refreshed draft starts the body again from the newer
  * row. A revision that rises from the body's own saves (each action's revalidation renders the page again) never
  * restarts it: only a revision this hook waits for does.
+ *
+ * Round A, R29. While held the step shows HELD_LOADING. A refresh can fail or not bring the row (router.refresh gives
+ * no answer), so after HELD_WAIT_MS still held it refreshes once more (refreshRetryOnce, once per newer revision, so
+ * never a loop), and after another HELD_WAIT_MS still held it shows HELD_RELOAD and stops trying.
  */
 export function useFreshDraft(draft: Draft): Freshness & { key: string } {
   const router = useRouter()
@@ -99,7 +123,7 @@ export function useFreshDraft(draft: Draft): Freshness & { key: string } {
     setFresh((now) => (now.waiting !== null && now.waiting >= revision ? now : { ...now, waiting: revision }))
     if (refreshOnce(draft.id, revision)) nav.refresh()
   }, [draft.id, nav])
-  const { base } = fresh
+  const { base, waiting } = fresh
   useEffect(() => {
     let live = true
     // Registered before any write the body makes, so it runs before them and sees only writes made before it started.
@@ -109,7 +133,22 @@ export function useFreshDraft(draft: Draft): Freshness & { key: string } {
     })
     return () => { live = false }
   }, [draft.id, base, onBehind])
-  return { key: `${draft.id}:${base}`, held: fresh.waiting !== null, onBehind }
+  // R29: the revision whose refresh and retry both ran out, so the line asks for a reload. Two timers at most per revision.
+  const [late, setLate] = useState<number | null>(null)
+  useEffect(() => {
+    if (waiting === null) return
+    let timer = setTimeout(() => {
+      if (!refreshRetryOnce(draft.id, waiting)) {
+        setLate(waiting)
+        return
+      }
+      nav.refresh()
+      timer = setTimeout(() => setLate(waiting), HELD_WAIT_MS)
+    }, HELD_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [draft.id, waiting, nav])
+  const heldLine = waiting === null ? null : late !== null && late >= waiting ? HELD_RELOAD : HELD_LOADING
+  return { key: `${draft.id}:${base}`, held: waiting !== null, onBehind, heldLine }
 }
 
 export function StepAssumptions({ draft, config }: { draft: Draft; config: ModelConfig }) {
@@ -117,11 +156,11 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
   return <AssumptionsBody key={key} draft={draft} config={config} {...freshness} />
 }
 
-function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; config: ModelConfig } & Freshness) {
+function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: Draft; config: ModelConfig } & Freshness) {
   const router = useRouter()
   const ids = useId()
   const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, config.lifts))
-  const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
+  const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false, deleted: false })
   // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
   // Each save goes through this tab's record of the draft's writes (writeDraft), which sends the newest revision known.
   // A newer revision than the queue's own means another write in this tab changed the draft since this step rendered
@@ -132,8 +171,7 @@ function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; conf
       onBehind(latest)
       return BEHIND
     })
-    if (result.ok) return { kind: 'ok', revision: result.revision }
-    return result.error === 'conflict' || result.error === BEHIND.error ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+    return sendResultOf(result)
   }, draft.revision, setSave, ACTION_FAILED))
   const [moveError, setMoveError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -165,8 +203,8 @@ function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; conf
   )
   const today = source?.observed.meanVisibility ?? null
   const room = today === null ? null : roomToGrow(today)
-  // The sample tracks no competitors, so it reads as none. A pitch reads its evidence (spec 5.5).
-  const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : source ? { kind: 'none' as const } : null
+  // A pitch reads its evidence (spec 5.5). The sample tracks no competitors, so it shows no competitor line (Round A, C5).
+  const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : null
 
   const values = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const ltv = parseMoney(inputs.lifetimeRevenue)
@@ -202,8 +240,9 @@ function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; conf
       if (!result.ok && result.error === BEHIND.error) return
       if (!result.ok) {
         // A stale write answers 'conflict' and nothing is overwritten (spec 9). Saving stops, as for an autosave
-        // conflict, so nothing typed afterwards can look saved. Nothing on screen is cleared.
-        if (result.error === 'conflict') queue.stop()
+        // conflict, so nothing typed afterwards can look saved. A deleted draft stops it the same way (Round A, C1).
+        // Nothing on screen is cleared.
+        if (result.error === 'conflict' || result.error === DRAFT_DELETED) queue.stop(result.error === DRAFT_DELETED)
         setMoveError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
         return
       }
@@ -221,8 +260,8 @@ function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; conf
 
   const lineId = `${ids}-room`
   const rivalId = `${ids}-rival`
-  // While held for a newer row the stopped queue is not a conflict, so no line shows (R26).
-  const saveError = held ? null : stopped ? DRAFT_CONFLICT : save.error
+  // While held for a newer row the stopped queue is not a conflict, so no error shows (R26), only the held line (R29).
+  const saveError = held ? null : stopped ? stoppedLine(save) : save.error
   const locked = stopped || busy || held
 
   return (
@@ -269,6 +308,7 @@ function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; conf
           </div>
         </div>
         {saveError && <p role="alert" className="text-sm text-[#FF6B6B]">{saveError}</p>}
+        {held && heldLine && <p role="status" className="text-sm text-[#FFFC60]">{heldLine}</p>}
       </section>
 
       <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-fixed`}>

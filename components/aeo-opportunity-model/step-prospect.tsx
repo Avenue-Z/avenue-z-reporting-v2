@@ -227,7 +227,8 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={primaryBtnCls} disabled={!canContinue} onClick={onContinue}>{CONTINUE}</button>
-        {!readOnly && <span className="text-xs text-text-muted">{SAVED_AS_DRAFT}</span>}
+        {/* Round A (C7): only once a draft exists. On …/new there is none until Continue or the sample link makes one. */}
+        {!readOnly && !isNew && <span className="text-xs text-text-muted">{SAVED_AS_DRAFT}</span>}
         {isNew && (
           <button type="button" className="text-xs font-semibold text-[#60FDFF] hover:underline disabled:opacity-50" disabled={busy} onClick={onSample}>
             {TRY_SAMPLE}

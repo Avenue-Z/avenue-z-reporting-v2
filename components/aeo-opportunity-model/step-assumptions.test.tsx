@@ -41,6 +41,11 @@ const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
 // Spec 5.5, word for word.
 const NO_COMPETITORS = 'No competitors tracked in this pitch'
+// Round A (Thomas, 2026-12-08), word for word.
+const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+// Round A, R29. UNVERIFIED wording (Thomas has not seen it yet), written out so a change to the constants cannot pass by changing both.
+const HELD_LOADING = 'Loading your latest changes.'
+const HELD_RELOAD = 'Reload the page to see your latest changes.'
 // Inputs!E16:E19, read 2026-12-08, word for word (spec 5.4, contract.ts RATE_SOURCES).
 const SOURCES = [
   "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
@@ -118,6 +123,15 @@ test('the top tracked competitor line, Y = top minus today; no competitor name i
 test('a competitor behind the brand leaves no room to catch up, floored at 0', () => {
   show({ evidence: evidence({ top: 0.1 }) })
   expect(screen.getByText('Top tracked competitor: 10%. Room to catch up: 0 points.')).toBeVisible()
+})
+
+test('C5: a sample draft shows no competitor line at all, and a pitch draft still does', () => {
+  show({ source: { kind: 'sample' }, evidence: null, token: null })
+  expect(screen.queryByText(NO_COMPETITORS)).toBeNull()
+  expect(screen.queryByText(/Top tracked competitor/)).toBeNull()
+  cleanup()
+  show({ evidence: evidence({ top: null }) })
+  expect(screen.getByText(NO_COMPETITORS)).toBeVisible()
 })
 
 test('Review Focus 1: no competitors tracked says so, and nothing reads 0', () => {
@@ -458,4 +472,84 @@ test("R26: the step's own saves raising the draft's revision never restart it or
   expect(refresh).not.toHaveBeenCalled()
   expect(actions.updateDraftAction.mock.calls.map(([r]) => r.revision)).toEqual([3, 4])
   expect(screen.getByLabelText('Base')).toHaveValue('23')
+})
+
+// ---- Round A, C1: a deleted draft says so, and saving stops as for a conflict ----
+
+test('C1: an autosave that finds the draft deleted says so, not the conflict line, and stops saving', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: DRAFT_DELETED })
+  show()
+  type('Base', '24')
+  await wait(800)
+  expect(screen.getAllByText(DRAFT_DELETED)).toHaveLength(1)
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
+  type('Base', '25')
+  await wait(1600)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+test('C1: See results on a deleted draft says so once and stops saving', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: DRAFT_DELETED })
+  show()
+  await click('See results')
+  expect(screen.getAllByText(DRAFT_DELETED)).toHaveLength(1)
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
+  expect(push).not.toHaveBeenCalled()
+})
+
+// ---- Round A, R29: the held state says what it is doing, retries the refresh once, and never loops ----
+
+const HELD_WAIT = 5_000
+
+test('R29: held shows the loading line, retries the refresh once after the wait, then asks for a reload and never refreshes again', async () => {
+  // This tab wrote revision 5 after the page was rendered from 3, and the refresh never brings it.
+  recordDraftRevision(ID, 5)
+  show()
+  await wait(0)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(HELD_LOADING)).toBeVisible()
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  await wait(HELD_WAIT - 1)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  await wait(1)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  expect(screen.getByText(HELD_LOADING)).toBeVisible()
+  await wait(HELD_WAIT)
+  expect(screen.getByText(HELD_RELOAD)).toBeVisible()
+  expect(screen.queryByText(HELD_LOADING)).toBeNull()
+  await wait(HELD_WAIT * 10)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  expect(screen.getAllByText(HELD_RELOAD)).toHaveLength(1)
+})
+
+test('R29: a refresh that delivers within the wait shows no reload line and makes no second refresh', async () => {
+  serverDraft(5)
+  recordDraftRevision(ID, 5)
+  const view = show()
+  await wait(0)
+  expect(screen.getByText(HELD_LOADING)).toBeVisible()
+  await wait(1_000)
+  view.rerender(<StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} />)
+  expect(screen.queryByText(HELD_LOADING)).toBeNull()
+  await wait(HELD_WAIT * 4)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText(HELD_RELOAD)).toBeNull()
+})
+
+test('R29: a second mount held on the same revision does not get a second retry', async () => {
+  recordDraftRevision(ID, 5)
+  const first = show()
+  await wait(0)
+  await wait(HELD_WAIT * 2)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  first.unmount()
+  show()
+  await wait(0)
+  // refreshOnce and the retry are both spent for revision 5: the line goes to the reload copy after one wait.
+  await wait(HELD_WAIT)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  expect(screen.getByText(HELD_RELOAD)).toBeVisible()
 })

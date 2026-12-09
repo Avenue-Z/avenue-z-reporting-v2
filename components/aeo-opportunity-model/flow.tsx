@@ -8,7 +8,7 @@ import { btnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { settleDraftWrites } from './draft-save-queue'
+import { isDraftLeaving, settleDraftWrites } from './draft-save-queue'
 import { DRAFT_CORRUPT, MODEL_CHANGED, MODEL_FALLBACK, NEW_OPPORTUNITY, STEP_LABELS } from './messages'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
@@ -34,8 +34,9 @@ export const WHAT_TO_DO = 'What to do:'
 // The plan's word for the step header's back control (task 13 brief). Not in the spec or the mockup.
 export const BACK = 'Back'
 
+/** `back` is the step before. Step 1 has none: its only way back is All opportunities (Round A, C6). */
 function Header({ step, title, back, onBack }: {
-  step: Step; title: string; back: string; onBack?: (event: MouseEvent<HTMLAnchorElement>) => void
+  step: Step; title: string; back?: string; onBack?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   const at = STEPS.findIndex((s) => s.id === step)
   return (
@@ -53,7 +54,7 @@ function Header({ step, title, back, onBack }: {
             </li>
           ))}
         </ol>
-        <Link href={back} className={btnCls} onClick={onBack}>{BACK}</Link>
+        {back !== undefined && <Link href={back} className={btnCls} onClick={onBack}>{BACK}</Link>}
       </div>
       <p className="rounded-md border-l-[3px] border-[#60FDFF] bg-[#60FDFF]/[0.06] px-3.5 py-2.5 text-sm text-white">
         <b>{WHAT_TO_DO}</b> <span>{STEP_HELP[step]}</span>
@@ -62,17 +63,17 @@ function Header({ step, title, back, onBack }: {
   )
 }
 
-/** Step 1 of a new opportunity (…/new): no draft yet. Back is the hub. */
+/** Step 1 of a new opportunity (…/new): no draft yet. All opportunities is the way back (C6). */
 export function NewOpportunityFlow() {
   return (
     <div className="min-w-0 text-white">
-      <Header step="prospect" title={NEW_OPPORTUNITY} back={OPPORTUNITY_PATH} />
+      <Header step="prospect" title={NEW_OPPORTUNITY} />
       <StepProspect draft={null} />
     </div>
   )
 }
 
-/** Any step of a draft. Back is the step before, or the hub from step 1. */
+/** Any step of a draft. Back is the step before. Step 1 has no Back (C6). */
 export function Flow({ draft, step, model, modelChanged = false }: {
   draft: Draft; step: Step; model: ToolModel; admin: boolean
   /** The draft's run was last saved on other rates than `model` (the draft route works it out, ruling R25). */
@@ -81,18 +82,20 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   const router = useRouter()
   const leaving = useRef(false)
   const at = STEPS.findIndex((s) => s.id === step)
-  const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : OPPORTUNITY_PATH
+  const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : undefined
   // Ruling R26: on Assumptions and Results, Back first sends the edit still waiting and waits for this tab's writes on the
   // draft, so the step before is rendered from the newest row. A click with a modifier keeps the browser's own handling.
   // Only these two steps: Evidence's writes can take minutes (the load), and Back must not wait on them.
+  // R28: a Save version that answered ok marks the draft as leaving inside its write, which this waits for. The save has
+  // deleted the draft and is opening the saved page, so Back stands down instead of opening a step of a deleted draft.
   function onBack(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    if (leaving.current) return
+    if (leaving.current || back === undefined) return
     leaving.current = true
     void settleDraftWrites(draft.id).finally(() => {
       leaving.current = false
-      router.push(back)
+      if (!isDraftLeaving(draft.id)) router.push(back)
     })
   }
   let body: ReactNode = null

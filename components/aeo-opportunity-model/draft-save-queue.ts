@@ -1,7 +1,7 @@
 // The Assumptions step's save queue (spec 5.4). It follows the Outbound editor's queue (components/aeo-outbound/save-queue.ts):
 // one save at a time, the newest value wins, and each save carries the revision the previous answer returned, so the
 // user's own saves never conflict with each other. On top of that it waits DEBOUNCE_MS after the last edit before it
-// sends. A conflict (someone else wrote the draft, spec 9) stops it for good. Any other failure is shown, the value is
+// sends. A conflict (someone else wrote the draft, spec 9) or a deleted draft (Round A, C1) stops it for good. Any other failure is shown, the value is
 // kept as unsaved, and the next edit or flush sends it again. The queue never holds or changes what is on screen: the
 // step keeps its own text.
 //
@@ -9,9 +9,12 @@
 // goes through it, so the user's own saves never conflict with each other across steps either (spec 5.4).
 
 /** One draft write's answer, as the step maps updateDraftAction's result. */
-export type SendResult = { kind: 'ok'; revision: number } | { kind: 'conflict' } | { kind: 'bad'; error: string }
-/** `unsaved`: a value typed and not yet saved (waiting, in flight, or refused). `stopped`: a conflict ended saving. */
-export interface DraftSaveState { saving: boolean; unsaved: boolean; revision: number; error: string | null; stopped: boolean }
+export type SendResult = { kind: 'ok'; revision: number } | { kind: 'conflict' } | { kind: 'deleted' } | { kind: 'bad'; error: string }
+/**
+ * `unsaved`: a value typed and not yet saved (waiting, in flight, or refused). `stopped`: a conflict or a deleted draft
+ * ended saving. `deleted`: it was a deleted draft (Round A, C1), so the step says so instead of the conflict line.
+ */
+export interface DraftSaveState { saving: boolean; unsaved: boolean; revision: number; error: string | null; stopped: boolean; deleted: boolean }
 /** Spec 5.4: values save as typed, debounced 800 ms. */
 export const DEBOUNCE_MS = 800
 
@@ -29,7 +32,7 @@ export class DraftSaveQueue<T> {
     private readonly onState: (state: DraftSaveState) => void,
     private readonly failed: string,
   ) {
-    this.state = { saving: false, unsaved: false, revision, error: null, stopped: false }
+    this.state = { saving: false, unsaved: false, revision, error: null, stopped: false, deleted: false }
   }
 
   private set(change: Partial<DraftSaveState>) {
@@ -63,11 +66,14 @@ export class DraftSaveQueue<T> {
     return this.state
   }
 
-  /** Stops saving for good, as a conflict does. A conflict on the step's own move to Results calls it (spec 9). */
-  stop() {
+  /**
+   * Stops saving for good, as a conflict does. A conflict on the step's own move to Results calls it (spec 9).
+   * `deleted` records that the draft is gone (Round A, C1). Once recorded it stays.
+   */
+  stop(deleted = false) {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
-    this.set({ stopped: true })
+    this.set({ stopped: true, deleted: this.state.deleted || deleted })
   }
 
   private run(): Promise<void> {
@@ -90,10 +96,11 @@ export class DraftSaveQueue<T> {
       }
       if (result.kind === 'ok') {
         this.set({ saving: false, revision: result.revision, error: null })
-      } else if (result.kind === 'conflict') {
-        // Nothing was written. Saving stops for good: the draft must be reloaded (spec 9). What is on screen stays.
+      } else if (result.kind === 'conflict' || result.kind === 'deleted') {
+        // Nothing was written. Saving stops for good: the draft must be reloaded (spec 9), or it is gone (Round A, C1).
+        // What is on screen stays.
         this.set({ saving: false })
-        this.stop()
+        this.stop(result.kind === 'deleted')
       } else {
         // The refused value is kept (unless a newer one is already waiting), not due: the next edit replaces it and the
         // next flush, leaving the step included, sends it again. Nothing typed is lost (spec 5.4).
@@ -199,9 +206,36 @@ export function refreshOnce(draftId: string, revision: number): boolean {
   return true
 }
 
+// Round A, R29: the newest revision each draft had its one extra refresh for, so a held page retries once and never loops.
+const retried = new Map<string, number>()
+
+/** True the first time it is asked for a revision above every one the draft had its retry for (refreshOnce's rule). */
+export function refreshRetryOnce(draftId: string, revision: number): boolean {
+  const done = retried.get(draftId)
+  if (done !== undefined && done >= revision) return false
+  retried.set(draftId, revision)
+  return true
+}
+
+// Round A, R28: drafts whose Save version answered ok in this tab. The save deletes the draft and opens the saved page,
+// so the header's Back must not open a step of it after (the draft route answers notFound, draft/[draftId]/page.tsx:42).
+const leaving = new Set<string>()
+
+/** Called by Save version inside its draft write, before that write answers, so settleDraftWrites never returns first. */
+export function markDraftLeaving(draftId: string) {
+  leaving.add(draftId)
+}
+
+/** Whether Save version is moving the user off this draft. */
+export function isDraftLeaving(draftId: string): boolean {
+  return leaving.has(draftId)
+}
+
 /** Tests only: forget every draft's record, so one test's answers never reach the next. */
 export function clearDraftWrites() {
   drafts.clear()
   flushers.clear()
   refreshed.clear()
+  retried.clear()
+  leaving.clear()
 }

@@ -1,20 +1,21 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { webcrypto } from 'node:crypto'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
 import { DRAFT_CORRUPT } from './messages'
 import { clearDraftWrites } from './draft-save-queue'
 
-const { push, updateDraftAction } = vi.hoisted(() => ({ push: vi.fn(), updateDraftAction: vi.fn() }))
+const { push, updateDraftAction, saveOpportunityVersionAction } = vi.hoisted(() => ({ push: vi.fn(), updateDraftAction: vi.fn(), saveOpportunityVersionAction: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(),
   createDraftAction: vi.fn(), updateDraftAction, suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
-  readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
+  readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(), saveOpportunityVersionAction,
 }))
-afterEach(() => { cleanup(); vi.clearAllMocks(); clearDraftWrites() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); clearDraftWrites() })
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const ID = '99999999-8888-4777-8666-555555555555'
@@ -77,18 +78,27 @@ test('every step links back to all opportunities', () => {
   }
 })
 
-test('Back goes to the step before in the URL, and from step 1 to the hub', () => {
-  const back: Record<DraftStep, string> = {
-    prospect: PATH,
+test('Back goes to the step before in the URL on steps 2 to 4', () => {
+  const back: Record<Exclude<DraftStep, 'prospect'>, string> = {
     evidence: `${PATH}/draft/${ID}?step=prospect`,
     assumptions: `${PATH}/draft/${ID}?step=evidence`,
     results: `${PATH}/draft/${ID}?step=assumptions`,
   }
-  for (const step of STEPS) {
+  for (const step of ['evidence', 'assumptions', 'results'] as const) {
     flow(step)
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', back[step])
     cleanup()
   }
+})
+
+test('C6: step 1 has one way back to the hub, All opportunities, and no Back, on a draft and on a new opportunity', () => {
+  flow('prospect')
+  expect(screen.queryByRole('link', { name: 'Back' })).toBeNull()
+  expect(screen.getAllByRole('link', { name: '‹ All opportunities' })).toHaveLength(1)
+  cleanup()
+  render(<NewOpportunityFlow />)
+  expect(screen.queryByRole('link', { name: 'Back' })).toBeNull()
+  expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
 })
 
 test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 3 the assumptions step, step 4 the results step', () => {
@@ -148,4 +158,36 @@ test('Back with nothing waiting opens the step before at once and writes nothing
   fireEvent.click(screen.getByRole('link', { name: 'Back' }))
   await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
   expect(updateDraftAction).not.toHaveBeenCalled()
+})
+
+// ---- Round A, R28: Back clicked while Save version is moving the user ----
+
+test('R28: Back clicked during a pending save stands down once the save lands, so only the saved page opens', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const SAVED = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
+  let answer: (value: unknown) => void = () => {}
+  saveOpportunityVersionAction.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  await waitFor(() => expect(saveOpportunityVersionAction).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await act(async () => { await Promise.resolve() })
+  expect(push).not.toHaveBeenCalled()
+  await act(async () => { answer({ ok: true, id: SAVED }) })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/saved/${SAVED}`))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('R28: Back during a save that is refused still goes back', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  let answer: (value: unknown) => void = () => {}
+  saveOpportunityVersionAction.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  fireEvent.click(screen.getByRole('button', { name: 'Save version' }))
+  await waitFor(() => expect(saveOpportunityVersionAction).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await act(async () => { answer({ ok: false, error: 'Could not save the version. Try again.' }) })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  expect(push).toHaveBeenCalledTimes(1)
 })

@@ -38,7 +38,8 @@ export const CHECKLIST = [
   'Google search volume where AI demand is missing',
 ] as const
 export const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
-const noDemand = (n: number) => `${n} questions found no demand. They count as unknown, not zero.`
+// Round A (C4, Thomas): one question reads in the singular. Other counts are unchanged.
+const noDemand = (n: number) => `${n === 1 ? '1 question' : `${n} questions`} found no demand. They count as unknown, not zero.`
 const checkMatches = (n: number) => `Check matches (${n})`
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:109-113).
 export const WHAT_CAME_BACK = 'What came back'
@@ -306,6 +307,13 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
 
   // Check matches counts the questions: the ones read for the table, else the evidence's. Before either there is no count.
   const promptCount = table?.rows.length ?? evidence?.rows.length ?? null
+  // R27 (spec 5.3 :125, mockup :116): one Check matches, in the Get evidence card while the draft has no evidence, then
+  // beside Continue in What came back.
+  const checkMatchesButton = (
+    <button type="button" className={btnCls} disabled={busy} onClick={() => void openMatches()}>
+      {promptCount === null ? CHECK_MATCHES : checkMatches(promptCount)}
+    </button>
+  )
   const stale = evidence !== null && setupRevision !== undefined && setupRevision !== evidence.setupRevision
   const loadedAt = evidence ? Date.parse(evidence.loadedAt) : null
   const dayOld = loadedAt !== null && (!Number.isFinite(loadedAt) || openedAt - loadedAt > EVIDENCE_MAX_AGE_MS)
@@ -342,9 +350,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void getEvidence()}>{GET_EVIDENCE}</button>
                 {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
-                <button type="button" className={btnCls} disabled={busy} onClick={() => void openMatches()}>
-                  {promptCount === null ? CHECK_MATCHES : checkMatches(promptCount)}
-                </button>
+                {evidence === null && checkMatchesButton}
               </div>
               {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
@@ -390,6 +396,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
             {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
+              {evidence !== null && pitchId !== null && checkMatchesButton}
             </div>
             {moveError && !(stale && moveError === TERMS_CHANGED) && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
           </section>

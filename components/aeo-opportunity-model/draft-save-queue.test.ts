@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import {
-  clearDraftWrites, DEBOUNCE_MS, DraftSaveQueue, knownDraftRevision, recordDraftRevision, writeDraft, type DraftSaveState, type SendResult,
+  clearDraftWrites, DEBOUNCE_MS, DraftSaveQueue, isDraftLeaving, knownDraftRevision, markDraftLeaving, recordDraftRevision, refreshOnce,
+  refreshRetryOnce, writeDraft, type DraftSaveState, type SendResult,
 } from './draft-save-queue'
 
 const FAILED = 'Lost connection. Try again.'
@@ -247,4 +248,58 @@ test('a failed or thrown write records nothing and still lets the next write run
   const next = vi.fn(async (revision: number) => ({ ok: true as const, revision: revision + 1 }))
   await writeDraft(A, 3, next)
   expect(next).toHaveBeenCalledWith(3)
+})
+
+// ---- Round A, C1: a draft that is gone answers its own error, and the queue stops on it as on a conflict ----
+
+test('a deleted draft stops the queue for good and says deleted, and a conflict says not deleted', async () => {
+  const states: DraftSaveState[] = []
+  const send = vi.fn<(v: string, r: number) => Promise<SendResult>>().mockResolvedValue({ kind: 'deleted' })
+  const q = new DraftSaveQueue(send, 3, (s) => states.push(s), FAILED)
+  q.edit('25')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+  expect(q.state).toMatchObject({ stopped: true, deleted: true, saving: false, error: null })
+  q.edit('26')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2)
+  await q.flush()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(states.at(-1)).toMatchObject({ stopped: true, deleted: true })
+
+  const conflicted = new DraftSaveQueue(vi.fn(async (): Promise<SendResult> => ({ kind: 'conflict' })), 3, () => {}, FAILED)
+  conflicted.edit('25')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+  expect(conflicted.state).toMatchObject({ stopped: true, deleted: false })
+})
+
+test('stop(true) records a deleted draft, stop() alone does not', () => {
+  const q = new DraftSaveQueue<string>(vi.fn(), 3, () => {}, FAILED)
+  expect(q.state.deleted).toBe(false)
+  q.stop()
+  expect(q.state).toMatchObject({ stopped: true, deleted: false })
+  q.stop(true)
+  expect(q.state).toMatchObject({ stopped: true, deleted: true })
+})
+
+// ---- Round A, R28: the save marks the draft as leaving, so the header's Back can stand down ----
+
+test('a draft is leaving only once marked, per draft, and the test reset forgets it', () => {
+  expect(isDraftLeaving(A)).toBe(false)
+  markDraftLeaving(A)
+  expect(isDraftLeaving(A)).toBe(true)
+  expect(isDraftLeaving(B)).toBe(false)
+  clearDraftWrites()
+  expect(isDraftLeaving(A)).toBe(false)
+})
+
+// ---- Round A, R29: one more refresh per newer revision, never a loop ----
+
+test('refreshRetryOnce allows one retry per newer revision, apart from refreshOnce, and never a second', () => {
+  expect(refreshOnce(A, 5)).toBe(true)
+  expect(refreshRetryOnce(A, 5)).toBe(true)
+  expect(refreshRetryOnce(A, 5)).toBe(false)
+  expect(refreshRetryOnce(A, 4)).toBe(false)
+  expect(refreshRetryOnce(B, 5)).toBe(true)
+  expect(refreshRetryOnce(A, 6)).toBe(true)
+  clearDraftWrites()
+  expect(refreshRetryOnce(A, 5)).toBe(true)
 })

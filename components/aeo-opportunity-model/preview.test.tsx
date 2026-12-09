@@ -74,3 +74,33 @@ it('the comparison shows a dash for a figure that was not entered and $0.00 for 
   expect(within(metricRow('Equivalent search value')).getByText('$244,118.91')).toBeVisible()
   expect(within(metricRow('Modeled commercial value')).getByText('$6,957,388.93')).toBeVisible()
 })
+
+// ---- Round A, item 2 (Thomas: option A): the saved page shows the topics table Results shows ----
+
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)']
+const base = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
+
+it('a version saved with topics shows the topics table in place of the priorities, with Results columns and Not available for a missing number', () => {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  expect(report.evidence.topics).toHaveLength(1)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
+  expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
+  const [row] = topics.getAllByRole('row').slice(1)
+  const [shown] = report.evidence.topics!
+  expect(within(row).getByRole('rowheader').textContent).toBe('Uncategorized')
+  expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+    String(shown.promptCount), shown.visibility, shown.demand, shown.exposure, 'Not available',
+  ])
+  // No lifetime revenue: Results shows Not available there too, never a dash or $0.00 (step-results.test.tsx, Brief p.5).
+  expect(shown.value).toBe('\u2014')
+  expect(screen.queryByText('Base topic priorities')).toBeNull()
+})
+
+it('a version saved before topics existed is unchanged: it shows its priorities and no topics table', () => {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  delete (report.evidence as { topics?: unknown }).topics
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  expect(screen.getByText('Base topic priorities')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Topics with the most opportunity' })).toBeNull()
+})

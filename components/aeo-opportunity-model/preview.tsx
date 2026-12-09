@@ -15,6 +15,7 @@ import {
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import { cappedLine, liftLabel, RESULTS_CAVEAT } from './messages'
+import { savedTopicRows, TopicsTable } from './topics-table'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
@@ -116,17 +117,21 @@ function Evidence({ evidence }: { evidence: DisplayEvidence }) {
         </div>
       </Details>
 
-      <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
-        <p className="px-5 pt-4 text-sm text-white/70">Starting demand × Base lift × average ramp across months 1–12.</p>
-        <ol className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
-          {evidence.priorities.map(({ label, promptCount, score }) => (
-            <li key={label} className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-white/10 bg-bg-subtle px-3 py-2.5">
-              <div><span className="block text-sm font-bold text-white">{label}</span><span className="text-xs text-white/65">{promptCount} {promptCount === 1 ? 'prompt' : 'prompts'}</span></div>
-              <span className="shrink-0 text-sm font-bold tabular-nums text-white">{score}</span>
-            </li>
-          ))}
-        </ol>
-      </Details>
+      {/* Round A item 2: a version saved with topics shows Results' topics table in place of its priorities. A version
+          saved before topics existed has none and shows its priorities as it always did (spec 5.5). */}
+      {evidence.topics ? <TopicsTable rows={savedTopicRows(evidence.topics)} /> : (
+        <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
+          <p className="px-5 pt-4 text-sm text-white/70">Starting demand × Base lift × average ramp across months 1–12.</p>
+          <ol className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
+            {evidence.priorities.map(({ label, promptCount, score }) => (
+              <li key={label} className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-white/10 bg-bg-subtle px-3 py-2.5">
+                <div><span className="block text-sm font-bold text-white">{label}</span><span className="text-xs text-white/65">{promptCount} {promptCount === 1 ? 'prompt' : 'prompts'}</span></div>
+                <span className="shrink-0 text-sm font-bold tabular-nums text-white">{score}</span>
+              </li>
+            ))}
+          </ol>
+        </Details>
+      )}
 
       <Details title="Methodology" summary="Source scope, fixed rates, and model formulas">
         <div className="grid gap-4 px-5 py-4 text-sm leading-relaxed text-white/75 md:grid-cols-2">

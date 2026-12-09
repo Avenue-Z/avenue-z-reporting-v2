@@ -491,6 +491,53 @@ test('two tabs: the second tab gets the conflict message and its typed text stay
   expect(continueButton()).toBeEnabled()
 })
 
+// ---- Round A ----
+
+test('C4: one question with no demand reads in the singular, two in the plural, each with the same second sentence', async () => {
+  const one = evidence()
+  // p2 now has demand, so only p3 (no match) is without it.
+  one.rows[1] = { ...one.rows[1], profoundVolume: 1000 }
+  step(loadedDraft(one))
+  await opens()
+  expect(screen.getByText('1 question found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.queryByText(/1 questions/)).toBeNull()
+  cleanup()
+  step(loadedDraft())
+  await opens()
+  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+})
+
+const card = (name: string) => within(screen.getByRole('region', { name }))
+
+test('R27: with no evidence Check matches sits in the Get evidence card, once', async () => {
+  step()
+  await opens()
+  expect(card('Get evidence').getByRole('button', { name: 'Check matches' })).toBeEnabled()
+  expect(screen.getAllByRole('button', { name: /^Check matches/ })).toHaveLength(1)
+})
+
+test('R27: with evidence Check matches (N) sits beside Continue in What came back, and not in the Get evidence card', async () => {
+  step(loadedDraft())
+  await opens()
+  const came = card('What came back')
+  expect(came.getByRole('button', { name: 'Check matches (3)' })).toBeEnabled()
+  expect(came.getByRole('button', { name: 'Continue' })).toBeVisible()
+  expect(card('Get evidence').queryByRole('button', { name: /^Check matches/ })).toBeNull()
+  expect(screen.getAllByRole('button', { name: /^Check matches/ })).toHaveLength(1)
+  fireEvent.click(came.getByRole('button', { name: 'Check matches (3)' }))
+  expect(await screen.findByRole('heading', { name: 'Matches' })).toBeVisible()
+})
+
+test('R27: once Get evidence loads, Check matches moves to What came back and is still shown once', async () => {
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByRole('heading', { name: 'What came back' })).toBeVisible()
+  expect(card('What came back').getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
+  expect(card('Get evidence').queryByRole('button', { name: /^Check matches/ })).toBeNull()
+  expect(screen.getAllByRole('button', { name: /^Check matches/ })).toHaveLength(1)
+})
+
 // ---- the sample (spec 11) ----
 
 test('a sample draft shows Sample data and the sample figures, and makes no Peec, suggest or load call', async () => {

@@ -570,6 +570,10 @@ const LIST_FAILED = 'Could not load the list. Try again.'
 const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
 const NO_TERMS = 'No search terms yet. Add some under Check matches, then Get evidence.'
 const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+// Round A (Thomas, 2026-12-08), word for word.
+const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+const AUTOSAVE_INPUT = 'Check the prospect details and assumptions.'
+const GET_EVIDENCE_FIRST = 'Get evidence before saving.'
 const SUGGEST_FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
 const GENERIC_LOAD = 'Could not load the evidence. Try again.'
 const OPPORTUNITY = '/tools/new-business/aeo-opportunity-model'
@@ -646,7 +650,7 @@ it('refuses a malformed create with the assumptions copy and writes nothing', as
   expect((await local.pg.query('select id from aeo_opportunity_drafts')).rows).toHaveLength(0)
 })
 
-it('updates a draft on its revision, and answers conflict for a stale revision or a missing draft with nothing changed', async () => {
+it('updates a draft on its revision, answers conflict for a stale revision and deleted for a missing draft, with nothing changed', async () => {
   const draftId = await pitchDraft()
   vi.mocked(revalidatePath).mockClear()
   expect(await updateDraftAction({ draftId, revision: 1, inputs: typedInputs })).toEqual({ ok: true, revision: 2 })
@@ -654,11 +658,28 @@ it('updates a draft on its revision, and answers conflict for a stale revision o
   expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`])
   expect(await updateDraftAction({ draftId, revision: 1, inputs: { ...typedInputs, costPerClick: '9' } })).toEqual({ ok: false, error: 'conflict' })
   expect(await getDraft(draftId)).toMatchObject({ inputs: typedInputs, revision: 2 })
-  expect(await updateDraftAction({ draftId: randomUUID(), revision: 1, inputs: typedInputs })).toEqual({ ok: false, error: 'conflict' })
-  expect(await updateDraftAction({ draftId, revision: 2, inputs: { ...typedInputs, scenario: 'Mid' } })).toEqual({ ok: false, error: DRAFT_INPUT })
-  expect(await updateDraftAction({ draftId, revision: 0, inputs: typedInputs })).toEqual({ ok: false, error: DRAFT_INPUT })
-  expect(await updateDraftAction({ draftId, revision: 2, step: 'done' })).toEqual({ ok: false, error: DRAFT_INPUT })
+  // C1: a draft that no longer exists answers its own copy, on the inputs path and on the step path.
+  expect(await updateDraftAction({ draftId: randomUUID(), revision: 1, inputs: typedInputs })).toEqual({ ok: false, error: DRAFT_DELETED })
+  expect(await updateDraftAction({ draftId: randomUUID(), revision: 1, step: 'evidence' })).toEqual({ ok: false, error: DRAFT_DELETED })
+  // C2: the autosave's refusal of a malformed write.
+  expect(await updateDraftAction({ draftId, revision: 2, inputs: { ...typedInputs, scenario: 'Mid' } })).toEqual({ ok: false, error: AUTOSAVE_INPUT })
+  expect(await updateDraftAction({ draftId, revision: 0, inputs: typedInputs })).toEqual({ ok: false, error: AUTOSAVE_INPUT })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'done' })).toEqual({ ok: false, error: AUTOSAVE_INPUT })
   expect((await getDraft(draftId))?.revision).toBe(2)
+  // A draft deleted after the page loaded: the same stale-looking write now answers deleted.
+  await deleteDraftAction({ draftId })
+  expect(await updateDraftAction({ draftId, revision: 2, inputs: typedInputs })).toEqual({ ok: false, error: DRAFT_DELETED })
+})
+
+it('C1: a missed write whose recheck read fails answers conflict, writes nothing and logs a code only', async () => {
+  const draftId = await pitchDraft()
+  await corrupt(draftId)
+  const lines = await errorLines(async () => {
+    expect(await updateDraftAction({ draftId, revision: 7, inputs: typedInputs })).toEqual({ ok: false, error: 'conflict' })
+  })
+  expect(lines).toContain('[aeo-opportunity-model] update draft failed reason=draft-recheck code=draft-parse')
+  for (const line of lines) expect(line).not.toMatch(/Pitch One|Brand|example|@/)
+  expect((await local.pg.query<{ revision: number }>('select revision from aeo_opportunity_drafts where id = $1', [draftId])).rows).toEqual([{ revision: 1 }])
 })
 
 it('checks the whole prospect only when the draft leaves step 1, and stores it trimmed', async () => {
@@ -769,7 +790,7 @@ it('refuses suggest for a sample draft or a draft of another pitch, with no Peec
   expect(await suggestMatchesAction({ draftId: await pitchDraft('other'), pitchId: 'proj' })).toEqual({ ok: false, error: INVALID })
   expect(await suggestMatchesAction({ draftId: 'x', pitchId: 'proj' })).toEqual({ ok: false, error: INVALID })
   expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj x' })).toEqual({ ok: false, error: INVALID })
-  expect(await suggestMatchesAction({ draftId: randomUUID(), pitchId: 'proj' })).toEqual({ ok: false, error: 'conflict' })
+  expect(await suggestMatchesAction({ draftId: randomUUID(), pitchId: 'proj' })).toEqual({ ok: false, error: DRAFT_DELETED })
   expect(vendorCalls()).toBe(0)
   expect(chatJson).not.toHaveBeenCalled()
   expect(await readSetup('proj')).toBeNull()
@@ -880,7 +901,7 @@ it("a sample draft's load, a draft of another pitch and a missing draft make no 
   const sample = await sampleDraft()
   expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: sample })).toEqual({ ok: false, error: INVALID })
   expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft('other') })).toEqual({ ok: false, error: INVALID })
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })).toEqual({ ok: false, error: 'conflict' })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })).toEqual({ ok: false, error: DRAFT_DELETED })
   expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: 'x' })).toEqual({ ok: false, error: INVALID })
   expect(vendorCalls()).toBe(0)
   expect(await getDraft(sample)).toMatchObject({ evidence: null, token: null, revision: 1 })
@@ -902,6 +923,24 @@ it('answers conflict and writes no evidence when the draft changed during the lo
     info.mockRestore()
   }
   expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 2 })
+})
+
+it('C1: a draft deleted during the load answers deleted, writes no evidence and logs the code with the draft id', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  const draftId = await pitchDraft()
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
+    await local.pg.query('delete from aeo_opportunity_drafts where id = $1', [draftId])
+    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+  }) as never)
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: DRAFT_DELETED }))
+    expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-deleted draft=${draftId}`])
+  } finally {
+    info.mockRestore()
+  }
+  expect(await getDraft(draftId)).toBeNull()
 })
 
 // save
@@ -1076,8 +1115,9 @@ it('refuses a save the gate fails with the missing line, logs codes only and ins
 it('refuses to save a pitch draft with no evidence as the sample, keeps the draft and logs the code', async () => {
   const draftId = await pitchDraft('pitch-1')
   const submitted = { ...await request(), draftId }
+  // C3: the refusal says what to do.
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
-    .toEqual({ ok: false, error: 'Check the prospect details and assumptions before saving.' }))
+    .toEqual({ ok: false, error: GET_EVIDENCE_FIRST }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=draft-no-evidence'])
   expect(await savedVersionIds()).toHaveLength(0)
   expect(await getDraft(draftId)).not.toBeNull()
@@ -1092,4 +1132,19 @@ it('refuses a no-evidence save when the draft cannot be read, logs a code only, 
   expect(lines.filter((l) => l.startsWith('[aeo-opportunity-model] save failed'))).toEqual(['[aeo-opportunity-model] save failed reason=draft-read code=draft-parse'])
   expect(await savedVersionIds()).toHaveLength(0)
   expect((await local.pg.query('select 1 from aeo_opportunity_drafts where id = $1', [draftId])).rows).toHaveLength(1)
+})
+
+it('C1: a no-evidence save whose draft is gone answers deleted, logs the code and inserts nothing', async () => {
+  const draftId = await sampleDraft()
+  await deleteDraftAction({ draftId })
+  const submitted = { ...await request(), draftId }
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: DRAFT_DELETED }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=draft-deleted'])
+  expect(await savedVersionIds()).toHaveLength(0)
+})
+
+it('C2: only the autosave refusal changes, create and save keep the before saving copy', async () => {
+  expect(await createDraftAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await saveOpportunityVersionAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await updateDraftAction(null)).toEqual({ ok: false, error: AUTOSAVE_INPUT })
 })

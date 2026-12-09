@@ -233,7 +233,27 @@ test('the sample draft drops the brand and domain a pitch filled in, and keeps w
   })
 })
 
+test('C7: …/new shows no Saved as a draft line, since no draft exists yet, before or after a pick', async () => {
+  render(<StepProspect draft={null} />)
+  expect(screen.queryByText('Saved as a draft')).toBeNull()
+  await pickNowSports()
+  expect(screen.queryByText('Saved as a draft')).toBeNull()
+})
+
 // ---- a draft on step 1 ----
+
+test('C7: once a draft exists, step 1 says Saved as a draft', () => {
+  render(<StepProspect draft={draft()} />)
+  expect(screen.getByText('Saved as a draft')).toBeVisible()
+})
+
+test('C1: a draft deleted under the page says so on Continue and stays', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'This draft was deleted. Start a new one from the hub.' })
+  render(<StepProspect draft={draft()} />)
+  fireEvent.click(continueButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('This draft was deleted. Start a new one from the hub.')
+  expect(push).not.toHaveBeenCalled()
+})
 
 test('a draft opens with its prospect, no pitch search and no sample link', () => {
   render(<StepProspect draft={draft()} />)

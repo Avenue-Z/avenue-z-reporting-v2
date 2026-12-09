@@ -35,6 +35,13 @@ const cell = 'px-3 py-2.5 align-top text-sm'
 const shown = (match: Match | undefined) => match?.profoundTerm ?? match?.ahrefsKeyword ?? ''
 const statusOf = (match: Match | undefined): Status => (!match ? 'Needs a term' : match.status === 'suggested' ? 'Suggested' : 'Checked')
 const input = (match: Match): MatchInput => ({ promptId: match.promptId, profoundTerm: match.profoundTerm, ahrefsKeyword: match.ahrefsKeyword })
+/**
+ * Spec 6.6 (H14): a hand-made match with an Ahrefs keyword and no Profound term. Editing it here would write the term into
+ * both fields and turn it into a Profound match, so the row is read only (Round A). Only stampChecks
+ * (lib/aeo-opportunity-model/setup.ts:79-88) and suggest (suggest.ts:79) write a status, and suggest always sets a Profound
+ * term, so such a row is never suggested in practice. Its Looks right box stays either way.
+ */
+const ahrefsOnly = (match: Match | undefined) => !!match && match.profoundTerm === null && match.ahrefsKeyword !== null
 
 /**
  * What Save checks sends: every stored match, with each edited row's term as both its Profound term and its Ahrefs
@@ -45,7 +52,7 @@ function outgoing(matches: Match[], edits: Record<string, string>): MatchInput[]
   const out: MatchInput[] = []
   for (const match of matches) {
     const term = edits[match.promptId]?.trim()
-    if (term === undefined || term === shown(match)) out.push(input(match))
+    if (ahrefsOnly(match) || term === undefined || term === shown(match)) out.push(input(match))
     else if (term !== '') out.push({ promptId: match.promptId, profoundTerm: term, ahrefsKeyword: term })
   }
   const stored = new Set(matches.map((match) => match.promptId))
@@ -120,9 +127,11 @@ export function MatchTable({ rows, matches, demand, disabled, onSave }: {
                 <tr key={row.promptId} className="border-b border-white/[0.06] last:border-0">
                   <th scope="row" id={question} className={`${cell} max-w-md font-normal text-white`}>{row.text}</th>
                   <td className={cell}>
-                    <input className={cn(inputCls, 'w-full min-w-[10rem]', status === 'Needs a term' && value === '' && 'border-[#FF6B6B]')}
-                      value={value} maxLength={200} placeholder={ADD_A_TERM} disabled={locked} aria-labelledby={`${ids}-term ${question}`}
-                      onChange={(event) => setEdits((current) => ({ ...current, [row.promptId]: event.target.value }))} />
+                    {ahrefsOnly(match) ? <span className="text-white">{shown(match)}</span> : (
+                      <input className={cn(inputCls, 'w-full min-w-[10rem]', status === 'Needs a term' && value === '' && 'border-[#FF6B6B]')}
+                        value={value} maxLength={200} placeholder={ADD_A_TERM} disabled={locked} aria-labelledby={`${ids}-term ${question}`}
+                        onChange={(event) => setEdits((current) => ({ ...current, [row.promptId]: event.target.value }))} />
+                    )}
                   </td>
                   <td className={`${cell} tabular-nums text-white`}>
                     {rowDemand?.value == null

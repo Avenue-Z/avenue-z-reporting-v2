@@ -1,0 +1,58 @@
+// The topics table (spec 5.5 G1, Topic View!A4:F4), one rendering for Results (step-results.tsx) and the saved page
+// (preview.tsx, Round A item 2), so both show the same columns, order and formatting. Each caller hands over the rows as
+// they are shown, with a missing number already written as Not available.
+import { useId } from 'react'
+import { cardCls } from '@/components/aeo-outbound/ui'
+import { cn } from '@/lib/utils'
+import type { DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
+import { NOT_AVAILABLE, TOPIC_COLUMNS, TOPICS_TITLE } from './messages'
+
+/** One topic row as shown: the five figures are display strings. */
+export type TopicCells = { topic: string; promptCount: number; visibility: string; demand: string; exposure: string; value: string }
+
+const headCell = 'px-3 py-2 text-xs font-semibold text-text-muted'
+const bodyCell = 'px-3 py-2 text-sm tabular-nums'
+// What buildReport stores for a null figure: show() and showDollars() write it for null and only for null
+// (lib/aeo-opportunity-model/presentation.ts:131-132), so it reads back as the missing number Results shows as Not available.
+const STORED_MISSING = '\u2014'
+const shownOf = (cell: string) => (cell === STORED_MISSING ? NOT_AVAILABLE : cell)
+
+/** A saved version's stored topic rows, in their stored order (reportTopics' order), with a missing figure as Not available. */
+export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): TopicCells[] {
+  return topics.map((row) => ({
+    topic: row.topic, promptCount: row.promptCount,
+    visibility: shownOf(row.visibility), demand: shownOf(row.demand), exposure: shownOf(row.exposure), value: shownOf(row.value),
+  }))
+}
+
+export function TopicsTable({ rows }: { rows: TopicCells[] }) {
+  const id = useId()
+  return (
+    <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
+      <h2 id={`${id}-topics`} className="px-5 pb-2 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr className="border-y border-white/[0.06]">
+              {TOPIC_COLUMNS.map((column, index) => (
+                <th key={column} scope="col" className={cn(headCell, index > 0 && 'text-right')}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0">
+                <th scope="row" className={cn(bodyCell, 'font-semibold text-white')}>{row.topic}</th>
+                <td className={cn(bodyCell, 'text-right text-white')}>{row.promptCount}</td>
+                <td className={cn(bodyCell, 'text-right text-white')}>{row.visibility}</td>
+                <td className={cn(bodyCell, 'text-right text-white')}>{row.demand}</td>
+                <td className={cn(bodyCell, 'text-right text-white')}>{row.exposure}</td>
+                <td className={cn(bodyCell, 'text-right text-white')}>{row.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}

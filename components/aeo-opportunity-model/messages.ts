@@ -20,6 +20,16 @@ export const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 
 /** Spec 9: the answer to a stale draft write. */
 export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+/** Round A (Thomas, 2026-12-08), word for word: a draft write or read that finds no draft. The actions answer it as the error. */
+export const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+/** Round A (Thomas, 2026-12-08), word for word: the autosave's refusal of a malformed draft write (updateDraftAction only). */
+export const DRAFT_INPUTS_INVALID = 'Check the prospect details and assumptions.'
+/** Round A (Thomas, 2026-12-08), word for word: a pitch draft's save with no evidence. */
+export const GET_EVIDENCE_FIRST = 'Get evidence before saving.'
+/** Round A, R29: a step held for a newer row while the refresh brings it. UNVERIFIED wording: Thomas has not seen it yet. */
+export const HELD_LOADING = 'Loading your latest changes.'
+/** Round A, R29: the refresh and its one retry did not bring the newer row. UNVERIFIED wording: Thomas has not seen it yet. */
+export const HELD_RELOAD = 'Reload the page to see your latest changes.'
 /** Spec 5.3: the Evidence step's button, and the way back to it. */
 export const GET_EVIDENCE = 'Get evidence'
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
