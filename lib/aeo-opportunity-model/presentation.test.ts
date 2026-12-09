@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
+import { buildReport, customersShown, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, savedSource, tableFigure, type Assumptions, type Prospect } from './presentation'
 import { allocateDemand, MODEL_RATES } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
@@ -255,6 +255,27 @@ it('clarity round 2: roundShown shows a stored dollar or count figure whole, and
   expect(roundShown('30,515')).toBe('30,515')
   expect(roundShown('12.5')).toBe('13')
   for (const kept of ['24.39%', '\u2014', 'Not available', '$412K', '', 'abc']) expect(roundShown(kept)).toBe(kept)
+})
+
+it('Paul review fix 5: customers show one decimal with grouping, like the sheet\'s #,##0.0, from the stored string', () => {
+  expect(customersShown('0.4')).toBe('0.4')
+  expect(customersShown('10.27')).toBe('10.3')
+  expect(customersShown('12')).toBe('12.0')
+  expect(customersShown('1234.5')).toBe('1,234.5')
+  expect(customersShown('3,478.69')).toBe('3,478.7')
+  expect(customersShown('0.04')).toBe('0.0')
+  // Halves round up, also where binary floats would round 10.35 down.
+  expect(customersShown('10.25')).toBe('10.3')
+  expect(customersShown('10.35')).toBe('10.4')
+  for (const kept of ['24.39%', '\u2014', 'Not available', '$412K', '$5', '', 'abc']) expect(customersShown(kept)).toBe(kept)
+})
+
+it('Paul review fix 5: the scenario tables round customers to one decimal and every other row as before', () => {
+  expect(tableFigure('customers', '3,478.69')).toBe('3,478.7')
+  expect(tableFigure('visits', '30,515.4')).toBe('30,515')
+  expect(tableFigure('revenue', '$869,673.62')).toBe('$869,674')
+  expect(tableFigure('exposure', '12.5')).toBe('13')
+  expect(tableFigure('visibility', '24.39%')).toBe('24.39%')
 })
 
 it('clarity round 2: the stored presentation keeps its exact strings, so saved data and its fingerprint do not move', () => {

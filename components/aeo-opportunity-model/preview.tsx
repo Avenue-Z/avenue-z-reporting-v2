@@ -11,7 +11,7 @@ import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, roundShown, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
+  OPPORTUNITY_PATH, roundShown, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
@@ -78,8 +78,8 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
                 <th scope="row" className={cn(bodyCell, 'font-semibold text-white/80')}>{compareMetrics[key]}</th>
                 {SCENARIOS.map((scenario) => (
                   <td key={scenario} className={cn(bodyCell, 'text-right text-white', scenario === selected && 'bg-brand-cyan/5 font-bold')}>
-                    {/* Clarity round 2: dollars and counts whole on screen (roundShown leaves the percents). */}
-                    {roundShown(results?.[scenario].values[key] ?? '—')}
+                    {/* Dollars and counts whole (clarity round 2), customers one decimal (Paul review fix 5). */}
+                    {tableFigure(key, results?.[scenario].values[key] ?? '—')}
                   </td>
                 ))}
               </tr>

@@ -237,7 +237,8 @@ describe('layout (spec 5.5, bug 1)', () => {
     const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)
     expect(row('Modeled commercial value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
     expect(row('Equivalent search value')).toEqual(['$45,772', '$91,545', '$137,317'])
-    expect(row('Modeled customers')).toEqual(['3,479', '6,957', '10,436'])
+    // Paul review fix 5: customers keep one decimal, as the sheet shows them (stored 3,478.69, 6,957.39, 10,436.08).
+    expect(row('Modeled customers')).toEqual(['3,478.7', '6,957.4', '10,436.1'])
     expect(row('Modeled visits')).toEqual(['30,515', '61,030', '91,545'])
     expect(row('Final target visibility')).toEqual(['24.39%', '34.39%', '44.39%'])
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))

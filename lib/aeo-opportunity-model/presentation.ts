@@ -149,6 +149,28 @@ export function roundShown(text: string): string {
   return `${match[1]}${whole.format(Math.round(Number(`${match[2].replace(/,/g, '')}${match[3] ?? ''}`)))}`
 }
 
+const tenths = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+/**
+ * Paul review fix 5: a stored customers figure as the screen shows it, with one decimal and grouping, as the sheet
+ * formats customers (#,##0.0, Summary!B12 and B20:D22). Customers can be below 1, so a whole number read "0" next to a
+ * real dollar value. Display only, as roundShown: saved data and fingerprints never move. The digits are read as an
+ * integer and scaled by a power of ten, so a half always rounds up (10.35 is 10.4, where a binary float would give
+ * 10.3). A stored figure has at most two decimals, so one ending in 5 can round up once more: at most 0.1 customer.
+ * Any string that is not a plain figure is returned as it is.
+ */
+export function customersShown(text: string): string {
+  const match = /^(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d+))?$/.exec(text)
+  if (!match) return text
+  const fraction = match[2] ?? ''
+  const digits = Number(`${match[1].replace(/,/g, '')}${fraction}`)
+  return tenths.format(Math.round((digits * 10) / 10 ** fraction.length) / 10)
+}
+
+/** A scenario table cell: customers with one decimal (fix 5), every other figure through roundShown. */
+export const tableFigure = (key: keyof DisplayProjection['values'], text: string): string =>
+  key === 'customers' ? customersShown(text) : roundShown(text)
+
 /** What a report is built from: the built-in sample today, live vendor evidence in later tasks. */
 export interface ReportSource {
   label: string

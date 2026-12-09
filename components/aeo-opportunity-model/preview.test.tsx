@@ -99,8 +99,10 @@ it('clarity round 2: a saved version stored with cents shows whole dollars and w
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 })
   const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('$1,739,347')).toBeVisible()
-  expect(within(metricRow('Modeled customers')).getByText('6,957')).toBeVisible()
-  expect(within(metricRow('Modeled customers')).getByText('3,479')).toBeVisible()
+  // Paul review fix 5: customers keep one decimal, as the sheet shows them (stored 6,957.39 and 3,478.69).
+  expect(within(metricRow('Modeled customers')).getByText('6,957.4')).toBeVisible()
+  expect(within(metricRow('Modeled customers')).getByText('3,478.7')).toBeVisible()
+  expect(within(metricRow('Modeled visits')).getByText('61,030')).toBeVisible()
   expect(screen.queryByText('$1,739,347.23')).toBeNull()
   expect(within(screen.getByRole('region', { name: 'Topics with the most opportunity' })).getByText('$110,173')).toBeVisible()
   expect(screen.getAllByText('$250.00').length).toBeGreaterThan(0)

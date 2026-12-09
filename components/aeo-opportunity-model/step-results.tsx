@@ -27,7 +27,7 @@ import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
 import { blankDollars, numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { allocateDemand, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, percent, presentationFingerprint, prospectSchema, roundShown, savedSource,
+  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, percent, presentationFingerprint, prospectSchema, roundShown, savedSource, tableFigure,
   type Assumptions, type DisplayProjection, type Prospect, type ReportSource,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
@@ -349,8 +349,8 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                         <th scope="row" className={cn(bodyCell, 'font-normal text-white/80')}>{label}</th>
                         {SCENARIOS.map((item) => (
                           <td key={item} className={cn(bodyCell, 'text-right text-white', item === scenario && 'font-bold')}>
-                            {/* Clarity round 2: dollars and counts whole on screen (roundShown leaves the percents). */}
-                            {roundShown(view.report.results?.[item].values[key] ?? '—')}
+                            {/* Dollars and counts whole (clarity round 2), customers one decimal (Paul review fix 5). */}
+                            {tableFigure(key, view.report.results?.[item].values[key] ?? '—')}
                           </td>
                         ))}
                       </tr>
