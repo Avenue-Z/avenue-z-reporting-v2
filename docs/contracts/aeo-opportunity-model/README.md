@@ -8,3 +8,15 @@ This is the data contract for an AEO Opportunity Model result (spec section 10, 
 - **Not checked with contract-core yet.** I haven't run `contract lint` on these files. The layout copies the AEO Informed Social contract, which was linted with contract-core v0.7.0.
 
 Every boundary is in `observe` mode. The gate is what refuses a bad result.
+
+## Checking the app against the workbook
+
+`scripts/aeo-model-sheet-parity.mts` reads the workbook's 100 Model Data rows and its expected cells read-only, runs the rows through the app's own code (`liveReportSource`, `allocateDemand`, `projectScenario` and `reportTopics`, with `MODEL_RATES` and `DEFAULT_LIFTS`), and prints pass or fail for each cell. It checks every row of Model Data!Q5:Q104, Summary!B8:B9, Monthly Model!D17:G17, K17:N17 and R17:U17, and Topic View!B5:C7. The cell list is `PARITY_RANGES` in `lib/aeo-opportunity-model/sheet/parity.ts`. Neither file holds a figure from the workbook, and the output never prints a row, a term, a topic name or a visibility that matched.
+
+It runs on request, never in CI. From the repo root, with `GOOGLE_SERVICE_ACCOUNT_KEY` in `.env.local`:
+
+```bash
+AEO_MODEL_SHEET_ID=<model workbook id> npx tsx --env-file=.env.local scripts/aeo-model-sheet-parity.mts
+```
+
+Exit 0 means every counted cell matched. Exit 1 means a cell failed, the read failed, or a cell was blank or not a number; the message names the cell. While the workbook's Inputs!C16:D19 are blank, Base and High exposure, visits and customers read 0 in the sheet, so a mismatch there prints as `gap` and is left out of the exit code.

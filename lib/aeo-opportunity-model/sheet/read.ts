@@ -1,7 +1,8 @@
 import { GoogleAuth } from 'google-auth-library'
 import type { SheetGrid } from './structure'
 
-// The only code that talks to Google. Read-only: two GETs, nothing else (spec D3).
+// The only code that talks to Google. Read-only: GETs only, nothing else (spec D3). The hourly check sends two, and the
+// parity script (scripts/aeo-model-sheet-parity.mts) one batchGet.
 
 export type SheetReadReason =
   | 'range' | 'auth' | 'no-key' | 'bad-key' | '403' | '404' | 'rate' | 'server' | 'timeout' | 'network' | 'malformed'
@@ -135,4 +136,19 @@ export async function readModelSheet(sheetId: string, deps: ReadDeps = {}): Prom
   const errors = [inputs, grid].flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
   const range = errors.find((e) => e instanceof SheetReadError && e.reason === 'range')
   throw range ?? errors[0]
+}
+
+/** The parity script's read (audit finding 8): the given A1 ranges in one values:batchGet GET, unformatted, under the
+ *  same 15 second deadline and retry as the reads above. Each range comes back in order, an empty range as []. */
+export async function readValueRanges(sheetId: string, ranges: readonly string[], deps: ReadDeps = {}): Promise<unknown[][][]> {
+  const query = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&')
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet?${query}&valueRenderOption=UNFORMATTED_VALUE`
+  const body = await readJson(url, deps)
+  if (!isObj(body) || !Array.isArray(body.valueRanges) || body.valueRanges.length !== ranges.length) throw new SheetReadError('malformed')
+  return body.valueRanges.map((range: unknown) => {
+    if (!isObj(range)) throw new SheetReadError('malformed')
+    if (range.values === undefined) return []
+    if (!Array.isArray(range.values) || !range.values.every(Array.isArray)) throw new SheetReadError('malformed')
+    return range.values as unknown[][]
+  })
 }
