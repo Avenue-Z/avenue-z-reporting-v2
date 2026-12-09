@@ -1099,7 +1099,7 @@ it('a draft stored with a pitch source still reads under the shared source rule,
 })
 
 // ---- the result gate in the save (spec 10, Task 16) ----
-const CAVEAT = 'These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.'
+const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 
 it('runs the gate on what it is about to save, with the caveat, the three panel groups and the suggested label', async () => {
   const submitted = await liveRequest(liveEvidence())

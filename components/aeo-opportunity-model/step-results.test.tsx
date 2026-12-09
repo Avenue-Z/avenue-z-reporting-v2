@@ -135,7 +135,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(card.getByText('34.39%')).toBeVisible()
     expect(card.getByText('Extra AI exposure')).toBeVisible()
     expect(card.getByText('Modeled visits')).toBeVisible()
-    const caveat = card.getByText('These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.')
+    const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 

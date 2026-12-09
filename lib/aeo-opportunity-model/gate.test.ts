@@ -11,8 +11,8 @@ import { SAMPLE_SOURCE } from './preview-example'
 
 const prospect: Prospect = { project: 'Pilot', brand: 'SecretBrand', domain: 'acme.com', market: 'US' }
 const inputs: Assumptions = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
-// The caveat under the chart today (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:188).
-const CAVEAT = 'These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.'
+// The caveat under the chart (brief p.4 Caveat-forward, audit finding 6).
+const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 
 const liveEvidence = (over: Partial<Evidence> = {}): Evidence => evidenceSchema.parse({
   version: 2, pitch: { id: 'pitch-1', name: 'Pitch' }, brandName: 'Brand', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
