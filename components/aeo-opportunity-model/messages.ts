@@ -171,7 +171,7 @@ export const TOPICS_TITLE = 'Topics with the most opportunity'
 /**
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
  * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
- * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:128-131).
+ * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:133-136).
  * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
  * in place of "one month at the Base lift".
  */
@@ -179,7 +179,7 @@ export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for t
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
- * baseTopicPriority, model.ts:128-131), so their labels say monthly. My wording, approved 2026-12-09.
+ * baseTopicPriority, model.ts:133-136), so their labels say monthly. My wording, approved 2026-12-09.
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
