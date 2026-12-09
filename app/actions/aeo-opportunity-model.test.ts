@@ -969,7 +969,7 @@ it('answers conflict and writes no evidence when the draft changed during the lo
   expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 2 })
 })
 
-it('Paul review fix 3: the evidence is written at the draft revision the tab sends, so a tab behind the draft gets a conflict', async () => {
+it('Paul review fix 3 and #728: a tab behind the draft gets a conflict before any vendor call, and the current tab writes at its revision', async () => {
   peecReturns([peecRow('p1')])
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
@@ -981,7 +981,9 @@ it('Paul review fix 3: the evidence is written at the draft revision the tab sen
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
     const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 4 })).toEqual({ ok: false, error: 'conflict' }))
-    expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-conflict draft=${draftId}`])
+    // #728: refused on the revision read with the draft, before loadEvidence, so no Peec, Profound or Ahrefs read ran.
+    expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-behind draft=${draftId}`])
+    expect(vendorCalls()).toBe(0)
     expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 5 })
     const current = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 5 })
     expect(current).toMatchObject({ ok: true, revision: 6 })

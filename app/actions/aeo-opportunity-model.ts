@@ -366,6 +366,13 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     const read = await readDraft('load evidence', draftId)
     if (!read.ok) return read
     if (!ownPitch(read.draft, projectId)) return malformed
+    // #728: a tab already behind the draft is refused here, before any Peec, Profound or Ahrefs read. Revisions only go
+    // up (drafts-store.ts, every write sets revision + 1), so this refuses nothing the write below would accept. The
+    // write still compares too, for a draft that moves during the load.
+    if (read.draft.revision !== draftRevision) {
+      refused('load evidence', `draft-behind draft=${draftId}`)
+      return conflict
+    }
     const loaded = await loadEvidence({ projectId, revision }, loadDeps)
     if (!loaded.ok) return loaded
     // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
