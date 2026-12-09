@@ -95,6 +95,16 @@ it('needs a well-formed model id on every save request', () => {
   expect(saveVersionSchema.safeParse({ ...body, modelId: BUILTIN_MODEL_ID }).success).toBe(true)
 })
 
+it('Paul review fix 2: a save names its draft and the draft revision it holds together, or neither', () => {
+  const body = { requestId: '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee', prospect, inputs, reviewed: 'a'.repeat(64), modelId: BUILTIN_MODEL_ID }
+  const draftId = '33333333-3333-4333-8333-333333333333'
+  expect(saveVersionSchema.safeParse({ ...body, draftId, draftRevision: 7 }).success).toBe(true)
+  expect(saveVersionSchema.safeParse({ ...body, draftId }).success).toBe(false)
+  expect(saveVersionSchema.safeParse({ ...body, draftRevision: 7 }).success).toBe(false)
+  expect(saveVersionSchema.safeParse({ ...body, draftId, draftRevision: 0 }).success).toBe(false)
+  expect(saveVersionSchema.safeParse({ ...body, draftId, draftRevision: 1.5 }).success).toBe(false)
+})
+
 const evidenceWith = (statuses: Array<'suggested' | 'checked' | null>) => evidenceSchema.parse({
   version: 2, pitch: { id: 'pitch-1', name: 'Pitch' }, brandName: 'Brand', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
   peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['ChatGPT'] },

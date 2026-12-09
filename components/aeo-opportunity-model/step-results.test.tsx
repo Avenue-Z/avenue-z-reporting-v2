@@ -390,6 +390,8 @@ describe('Save version (spec 5.5, 9)', () => {
     const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
     const inputs = { scenario: 'Low', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
     expect(body).toMatchObject({ draftId: ID, modelId: BUILTIN_MODEL_ID, inputs, prospect: draft().prospect })
+    // Paul review fix 2: the newest draft revision this tab knows, here the one the scenario write answered (3 + 1).
+    expect(body.draftRevision).toBe(4)
     expect(body.previousVersionId).toBeUndefined()
     expect(body.evidence).toBeUndefined()
     const server = makePresentation(body.prospect, body.inputs, buildReport(SAMPLE_SOURCE, body.inputs, MODEL.config.rates), undefined, { id: BUILTIN_MODEL_ID, rates: MODEL.config.rates })
@@ -404,7 +406,7 @@ describe('Save version (spec 5.5, 9)', () => {
     fireEvent.click(saveButton())
     await waitFor(() => expect(push).toHaveBeenCalled())
     const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
-    expect(body).toMatchObject({ draftId: ID, previousVersionId: RUN, token: 'a'.repeat(64), evidence: live.evidence })
+    expect(body).toMatchObject({ draftId: ID, draftRevision: live.revision, previousVersionId: RUN, token: 'a'.repeat(64), evidence: live.evidence })
     const rates = MODEL.config.rates
     const server = makePresentation(body.prospect, body.inputs, buildReport(liveReportSource(live.evidence!), body.inputs, rates), savedSource(live.evidence!, rates), { id: BUILTIN_MODEL_ID, rates })
     expect(body.reviewed).toBe(await presentationFingerprint(server))

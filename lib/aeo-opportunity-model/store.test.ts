@@ -22,11 +22,14 @@ vi.mock('@/lib/db/client', () => ({
     get: (_target, key) => key === 'batch'
       ? async (statements: { toSQL: () => { sql: string; params: unknown[] } }[]) => {
         local.batches.push(statements.map((s) => s.toSQL().sql))
+        // Each statement's rows, in order, as drizzle's neon-http batch answers (session.js:131-132).
         return local.pg.transaction(async (tx) => {
+          const results: unknown[] = []
           for (const statement of statements) {
             const { sql, params } = statement.toSQL()
-            await tx.query(sql, params)
+            results.push((await tx.query(sql, params)).rows)
           }
+          return results
         })
       }
       : Reflect.get(local.db, key),
@@ -64,7 +67,7 @@ describe('saveVersion deletes the draft in the same batch', () => {
   it('a new opportunity batches run, version and draft delete', async () => {
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
     await createDraft({ id: OTHER_DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
-    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(RUN)
     expect(local.batches).toHaveLength(1)
     expect(local.batches[0]).toEqual([
       expect.stringMatching(/^insert into "aeo_opportunity_runs"/),
@@ -76,10 +79,10 @@ describe('saveVersion deletes the draft in the same batch', () => {
     expect(await count('aeo_opportunity_versions')).toBe(1)
   })
   it('a new version batches version and draft delete', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
     local.batches = []
-    expect(await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draftId: DRAFT })).toBe(V2)
+    expect(await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(V2)
     expect(local.batches).toEqual([[
       expect.stringMatching(/^insert into "aeo_opportunity_versions"/),
       expect.stringMatching(/^delete from "aeo_opportunity_drafts"/),
@@ -89,52 +92,83 @@ describe('saveVersion deletes the draft in the same batch', () => {
   })
   it('with no draft id there is no delete in either batch', async () => {
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
-    await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
+    await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draft: null })
     expect(local.batches.flat().some((s) => s.startsWith('delete'))).toBe(false)
     expect(local.batches.map((b) => b.length)).toEqual([2, 1])
     expect(await draftExists(DRAFT)).toBe(true)
   })
   it('a collision that is not a replay rolls the batch back and keeps the draft', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
-    expect(await saveVersion({ id: RUN, runId: RUN, presentation, fingerprint: 'other', staff: 's@x', draftId: DRAFT })).toBeNull()
+    expect(await saveVersion({ id: RUN, runId: RUN, presentation, fingerprint: 'other', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBeNull()
     expect(await draftExists(DRAFT)).toBe(true)
   })
   it('the duplicate id replay returns the id and deletes the draft', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
-    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(RUN)
     expect(await draftExists(DRAFT)).toBe(false)
     expect(await count('aeo_opportunity_versions')).toBe(1)
   })
   it('a new version with the draft id of another run saves and leaves that draft in place', async () => {
     const OTHER_RUN = '55555555-5555-4555-8555-555555555555'
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
-    await saveVersion({ id: OTHER_RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
+    await saveVersion({ id: OTHER_RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: OTHER_RUN, staff: 's@x' })
     await createDraft({ id: OTHER_DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
-    expect(await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draftId: DRAFT })).toBe(V2)
-    expect(await saveVersion({ id: uuidV(6), runId: RUN, presentation, fingerprint: 'f3', staff: 's@x', draftId: OTHER_DRAFT })).toBe(uuidV(6))
+    expect(await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(V2)
+    expect(await saveVersion({ id: uuidV(6), runId: RUN, presentation, fingerprint: 'f3', staff: 's@x', draft: { id: OTHER_DRAFT, revision: 1 } })).toBe(uuidV(6))
     expect(await draftExists(DRAFT)).toBe(true)
     expect(await draftExists(OTHER_DRAFT)).toBe(true)
     expect(await count('aeo_opportunity_versions')).toBe(4)
   })
   it('a first save with the draft id of a draft on a run saves and leaves that draft in place', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
-    expect(await saveVersion({ id: V2, runId: null, presentation, fingerprint: 'f2', staff: 's@x', draftId: DRAFT })).toBe(V2)
+    expect(await saveVersion({ id: V2, runId: null, presentation, fingerprint: 'f2', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(V2)
     expect(await draftExists(DRAFT)).toBe(true)
   })
   it('a replay with the draft id of another opportunity leaves that draft in place', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
-    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(RUN)
     expect(await draftExists(DRAFT)).toBe(true)
   })
+  // Paul review fix 2: the delete matches the revision the saving tab holds, so another tab's newer edits are never lost.
+  const setRevision = (id: string, revision: number) => local.pg.query('update aeo_opportunity_drafts set revision = $2 where id = $1', [id, revision])
+  const revisionOf = async (id: string) => (await local.pg.query<{ revision: number }>('select revision from aeo_opportunity_drafts where id = $1', [id])).rows[0]?.revision
+  const KEPT = `[aeo-opportunity-model] save kept its draft reason=draft-moved draft=${DRAFT} run=none`
+  it('Paul review fix 2: a draft that moved past the saved revision is kept, the version saves, and one line says so', async () => {
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
+    await setRevision(DRAFT, 7)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 6 } })).toBe(RUN)
+    expect(await count('aeo_opportunity_versions')).toBe(1)
+    expect(await revisionOf(DRAFT)).toBe(7)
+    expect(log.mock.calls.map((c) => c.join(' '))).toEqual([KEPT])
+  })
+  it('Paul review fix 2: a draft still at the saved revision is deleted, with no line', async () => {
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
+    await setRevision(DRAFT, 7)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 7 } })).toBe(RUN)
+    expect(await draftExists(DRAFT)).toBe(false)
+    expect(log).not.toHaveBeenCalled()
+  })
+  it('Paul review fix 2: the replay deletes only at the saved revision too', async () => {
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
+    await setRevision(DRAFT, 7)
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 6 } })).toBe(RUN)
+    expect(await revisionOf(DRAFT)).toBe(7)
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 7 } })).toBe(RUN)
+    expect(await draftExists(DRAFT)).toBe(false)
+    expect(await count('aeo_opportunity_versions')).toBe(1)
+  })
   it('a replay whose draft is already gone is harmless', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })
-    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 1 } })
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: { id: DRAFT, revision: 1 } })).toBe(RUN)
   })
 })
 
@@ -170,7 +204,7 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 
 describe('listOpportunities', () => {
   it('reads the real saved headline through the scenario that was shown', async () => {
-    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draft: null })
     const { rows: [row] } = await listOpportunities({ tab: 'all' })
     expect(row).toMatchObject({
       kind: 'run', id: RUN, runId: RUN, brand: 'Example Brand', domain: 'example.test', status: 'Saved', versionCount: 1,
@@ -368,12 +402,12 @@ describe('latestRunModelId (Task 16 fix round 1, ruling R25)', () => {
   it('reads the rates id of the run\'s latest version, the built-in id when it recorded none, and null for no version', async () => {
     expect(await latestRunModelId(RUN)).toBeNull()
     const old = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
-    await saveVersion({ id: RUN, runId: null, presentation: old, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: RUN, runId: null, presentation: old, fingerprint: 'f1', staff: 's@x', draft: null })
     expect(await latestRunModelId(RUN)).toBe(BUILTIN_MODEL_ID)
     const newer = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES), undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(Date.now() + 60_000))
-    await saveVersion({ id: V2, runId: RUN, presentation: newer, fingerprint: 'f2', staff: 's@x', draftId: null })
+    await saveVersion({ id: V2, runId: RUN, presentation: newer, fingerprint: 'f2', staff: 's@x', draft: null })
     vi.useRealTimers()
     expect(await latestRunModelId(RUN)).toBe('b'.repeat(64))
   })

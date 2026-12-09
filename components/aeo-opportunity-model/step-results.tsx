@@ -188,7 +188,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
         }
         return saveOpportunityVersionAction({
           requestId, ...(draft.runId ? { previousVersionId: draft.runId } : {}), prospect: checked.data, inputs: assumptions, reviewed,
-          modelId: model.id, draftId: draft.id, ...(live ?? {}),
+          modelId: model.id, draftId: draft.id, draftRevision: latest, ...(live ?? {}),
         })
       })
       if (!answer.ok && answer.error === BEHIND.error) return

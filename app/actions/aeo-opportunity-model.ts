@@ -138,7 +138,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
   if (!access.ok) return access
   const parsed = saveVersionSchema.safeParse(request)
   if (!parsed.success) return { ok: false, error: INPUTS_MESSAGE } as const
-  const { requestId, previousVersionId, prospect, inputs, reviewed, modelId, evidence, token, draftId } = parsed.data
+  const { requestId, previousVersionId, prospect, inputs, reviewed, modelId, evidence, token, draftId, draftRevision } = parsed.data
   try {
     // One read of the model for the whole save: the rates it builds with are the rates it records. Only the rates'
     // id is compared, so a lift or guidance edit in the sheet never refuses a save (spec sections 9 and 11).
@@ -217,7 +217,10 @@ export async function saveOpportunityVersionAction(request: unknown) {
       return { ok: false, error: gateMissing(codes.join(', ')) } as const
     }
     const runId = previous?.runId ?? null
-    const id = await saveVersion({ id: requestId, runId, presentation, fingerprint, staff: access.email, draftId: await ownDraft(draftId, runId) })
+    const own = await ownDraft(draftId, runId)
+    // The schema makes draftRevision present whenever draftId is, so `own` always has its revision here.
+    const draft = own === null || draftRevision === undefined ? null : { id: own, revision: draftRevision }
+    const id = await saveVersion({ id: requestId, runId, presentation, fingerprint, staff: access.email, draft })
     if (!id) return { ok: false, error: 'This save could not be confirmed. Open Saved versions or reload before trying again.' } as const
     revalidateHub()
     return { ok: true, id } as const

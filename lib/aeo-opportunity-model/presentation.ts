@@ -116,11 +116,15 @@ export const draftIdSchema = z.uuidv4()
 
 // Both or neither: evidence without its token, or a token without evidence, is not a valid request.
 // draftId names the draft this save came from, so the save can clear it (spec 9). Absent for a save with no draft.
+// draftRevision is the newest draft revision the saving tab knows, so the clear never takes another tab's newer edits
+// (Paul review fix 2). Both or neither, as for evidence and token.
 export const saveVersionSchema = z.object({
   requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
   prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/), modelId: modelIdSchema,
   evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(), draftId: draftIdSchema.optional(),
+  draftRevision: z.number().int().positive().optional(),
 }).refine((value) => (value.evidence === undefined) === (value.token === undefined))
+  .refine((value) => (value.draftId === undefined) === (value.draftRevision === undefined))
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })

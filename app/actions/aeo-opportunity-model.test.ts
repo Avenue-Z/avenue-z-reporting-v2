@@ -58,11 +58,14 @@ vi.mock('@/lib/aeo-outbound/settings-store', () => ({ readSettingsRow: async () 
 vi.mock('@/lib/db/client', () => ({
   db: new Proxy({}, {
     get: (_target, key) => key === 'batch'
+      // Each statement's rows, in order, as drizzle's neon-http batch answers (session.js:131-132).
       ? async (statements: { toSQL: () => { sql: string; params: unknown[] } }[]) => local.pg.transaction(async (tx) => {
+        const results: unknown[] = []
         for (const statement of statements) {
           const { sql, params } = statement.toSQL()
-          await tx.query(sql, params)
+          results.push((await tx.query(sql, params)).rows)
         }
+        return results
       })
       : Reflect.get(local.db, key),
   }),
@@ -219,7 +222,7 @@ async function seedSetup(pitchId: string, revision: number) {
   )
 }
 
-async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES; draftId?: string } = {}) {
+async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES; draftId?: string; draftRevision?: number } = {}) {
   await seedSetup(evidence.pitch.id, evidence.setupRevision)
   const inputs = over.inputs ?? initial
   const model = over.model ?? BUILTIN_RATES
@@ -227,7 +230,7 @@ async function liveRequest(evidence: Evidence, over: { previousVersionId?: strin
   return {
     requestId: randomUUID(), previousVersionId: over.previousVersionId, prospect, inputs,
     reviewed: await presentationFingerprint(presentation), evidence, token: over.token ?? await signEvidence(evidence, 'test-secret'),
-    modelId: model.id, ...(over.draftId ? { draftId: over.draftId } : {}),
+    modelId: model.id, ...(over.draftId ? { draftId: over.draftId, draftRevision: over.draftRevision ?? 1 } : {}),
   }
 }
 
@@ -1038,7 +1041,20 @@ it("a save never clears a draft that is not its own, still saves, and logs ids o
   expect(lastLines).toEqual([`[aeo-opportunity-model] save kept its draft reason=draft-mismatch draft=${gone} run=${first.requestId}`])
 
   expect((await local.pg.query('select id from aeo_opportunity_drafts order by id')).rows.map((r) => (r as { id: string }).id).sort()).toEqual([ofRun, newOne].sort())
-  expect(await saveOpportunityVersionAction({ ...await request(), draftId: 'x' })).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await saveOpportunityVersionAction({ ...await request(), draftId: 'x', draftRevision: 1 })).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await saveOpportunityVersionAction({ ...await request(), draftId: newOne })).toEqual({ ok: false, error: DRAFT_INPUT })
+})
+
+it('Paul review fix 2: a save keeps its own draft when another tab moved it on, still saves, and logs ids only', async () => {
+  const draftId = await pitchDraft('pitch-1')
+  await local.pg.query('update aeo_opportunity_drafts set revision = 2 where id = $1', [draftId])
+  const stale = await liveRequest(liveEvidence(), { draftId, draftRevision: 1 })
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(stale)).toEqual({ ok: true, id: stale.requestId }))
+  expect(lines).toEqual([`[aeo-opportunity-model] save kept its draft reason=draft-moved draft=${draftId} run=none`])
+  expect((await getDraft(draftId))?.revision).toBe(2)
+  const current = await liveRequest(liveEvidence(), { draftId, draftRevision: 2 })
+  expect(await saveOpportunityVersionAction(current)).toEqual({ ok: true, id: current.requestId })
+  expect(await getDraft(draftId)).toBeNull()
 })
 
 it('marking a version presented revalidates the hub as well as the saved pages', async () => {
@@ -1141,7 +1157,7 @@ it('runs the gate on what it is about to save, with the caveat, the three panel 
 it('refuses a save the gate fails with the missing line, logs codes only and inserts nothing, but a warning alone saves', async () => {
   const draftId = await sampleDraft()
   gate.override = () => [{ code: 'caveat', severity: 'error', where: 'presentation.caveat' }, { code: 'coverage', severity: 'warning', where: 'evidence.coverage' }, { code: 'caveat', severity: 'error', where: 'x' }]
-  const submitted = { ...await request(), draftId }
+  const submitted = { ...await request(), draftId, draftRevision: 1 }
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: 'This result is missing caveat. Tell engineering.' }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=gate codes=caveat'])
@@ -1167,7 +1183,7 @@ it.each([
 
 it('refuses to save a pitch draft with no evidence as the sample, keeps the draft and logs the code', async () => {
   const draftId = await pitchDraft('pitch-1')
-  const submitted = { ...await request(), draftId }
+  const submitted = { ...await request(), draftId, draftRevision: 1 }
   // C3: the refusal says what to do.
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: GET_EVIDENCE_FIRST }))
@@ -1179,7 +1195,7 @@ it('refuses to save a pitch draft with no evidence as the sample, keeps the draf
 it('refuses a no-evidence save when the draft cannot be read, logs a code only, inserts nothing and keeps the draft', async () => {
   const draftId = await sampleDraft()
   await corrupt(draftId)
-  const submitted = { ...await request(), draftId }
+  const submitted = { ...await request(), draftId, draftRevision: 1 }
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: 'Could not save the draft. Try again.' }))
   expect(lines.filter((l) => l.startsWith('[aeo-opportunity-model] save failed'))).toEqual(['[aeo-opportunity-model] save failed reason=draft-read code=draft-parse'])
@@ -1190,7 +1206,7 @@ it('refuses a no-evidence save when the draft cannot be read, logs a code only, 
 it('C1: a no-evidence save whose draft is gone answers deleted, logs the code and inserts nothing', async () => {
   const draftId = await sampleDraft()
   await deleteDraftAction({ draftId })
-  const submitted = { ...await request(), draftId }
+  const submitted = { ...await request(), draftId, draftRevision: 1 }
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: DRAFT_DELETED }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=draft-deleted'])
   expect(await savedVersionIds()).toHaveLength(0)

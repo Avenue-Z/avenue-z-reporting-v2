@@ -8,26 +8,33 @@ import { presentationSchema, type Presentation } from './presentation'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 
 /**
- * Saving a version deletes the draft it came from in the same batch (spec 9). With no draft id nothing is deleted.
+ * Saving a version deletes the draft it came from in the same batch (spec 9). With no draft nothing is deleted.
  * The delete is scoped to the opportunity being saved: a new opportunity's draft has no run, a new version's draft has
  * that run. So a stray draft id from another opportunity deletes nothing.
+ * It also matches the draft revision the saving tab holds (Paul review fix 2). When another tab moved the draft on, the
+ * version still saves and the draft is kept with its newer edits (ruling R15), and one line says so, ids only.
  */
-export async function saveVersion({ id, runId, presentation, fingerprint, staff, draftId }: {
-  id: string; runId: string | null; presentation: Presentation; fingerprint: string; staff: string; draftId: string | null
+export async function saveVersion({ id, runId, presentation, fingerprint, staff, draft }: {
+  id: string; runId: string | null; presentation: Presentation; fingerprint: string; staff: string
+  draft: { id: string; revision: number } | null
 }): Promise<string | null> {
   const opportunityId = runId ?? id
   const { project, brand, domain } = presentation.prospect
   const savedAt = new Date()
   const write = db.insert(versions).values({ id, runId: opportunityId, payload: presentation, fingerprint, savedAt, savedBy: staff })
-  const ownDraft = (draft: string) => db.delete(drafts)
-    .where(and(eq(drafts.id, draft), runId === null ? isNull(drafts.runId) : eq(drafts.runId, runId)))
-  const clear = draftId === null ? [] : [ownDraft(draftId)]
+  const ownDraft = (own: { id: string; revision: number }) => db.delete(drafts)
+    .where(and(eq(drafts.id, own.id), runId === null ? isNull(drafts.runId) : eq(drafts.runId, runId), eq(drafts.revision, own.revision)))
+    .returning({ id: drafts.id })
+  const clear = draft === null ? [] : [ownDraft(draft)]
   try {
-    // Neon HTTP executes each batch in one transaction, including on a duplicate version ID.
-    if (runId === null) {
-      await db.batch([db.insert(runs).values({ id, project, brand, domain, createdAt: savedAt, createdBy: staff }), write, ...clear])
-    } else {
-      await db.batch([write, ...clear])
+    // Neon HTTP executes each batch in one transaction, including on a duplicate version ID. The batch answers each
+    // statement's result in order (drizzle-orm neon-http session.js:131-132), so the delete's rows come last.
+    const results: unknown[] = runId === null
+      ? await db.batch([db.insert(runs).values({ id, project, brand, domain, createdAt: savedAt, createdBy: staff }), write, ...clear])
+      : await db.batch([write, ...clear])
+    const deleted = results.at(-1)
+    if (draft !== null && Array.isArray(deleted) && deleted.length === 0) {
+      console.error(`[aeo-opportunity-model] save kept its draft reason=draft-moved draft=${draft.id} run=${runId ?? 'none'}`)
     }
     return id
   } catch (error) {
@@ -35,8 +42,9 @@ export async function saveVersion({ id, runId, presentation, fingerprint, staff,
     const [previous] = await db.select({ runId: versions.runId, fingerprint: versions.fingerprint, savedBy: versions.savedBy })
       .from(versions).where(eq(versions.id, id)).limit(1)
     if (!(previous?.runId === opportunityId && previous.fingerprint === fingerprint && previous.savedBy === staff)) return null
-    // The replay of a save that landed: the draft goes too. Harmless if it is already gone.
-    if (draftId !== null) await ownDraft(draftId)
+    // The replay of a save that landed: the draft goes too, at the same revision. Harmless if it is already gone, so
+    // nothing is logged here: the save that landed already said whether it kept the draft.
+    if (draft !== null) await ownDraft(draft)
     return id
   }
 }
