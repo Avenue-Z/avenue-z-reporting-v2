@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { buildReport, makePresentation, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, makePresentation, savedSource, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { SavedOpportunityPresentation } from './preview'
+import { panelEntries } from './sources-panel'
 
 // The old long working page's tests (OpportunityModelPreview) were retired with it in Task 16. Its behaviour now lives in
 // the four steps and their tests (step-*.test.tsx, flow.test.tsx).
@@ -176,4 +178,56 @@ it('audit finding 5: the saved view shows the brief and sheet labels, and none o
   for (const old of ['Final visibility', 'Visibility at month 12', 'Extra AI exposure', 'Lifetime revenue per customer', 'Paid search cost per click', 'Observed visibility', 'Positive demand coverage']) {
     expect(screen.queryByText(old)).toBeNull()
   }
+})
+
+// ---- Audit finding 2: the saved view shows the panel Results shows, built from what the version stores ----
+
+const panelEvidence = evidenceSchema.parse({
+  version: 2, pitch: { id: 'or_now', name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: 5, loadedAt: '2026-12-08T10:00:00.000Z',
+  peec: { startDate: '2026-11-08', endDate: '2026-12-07', engines: ['ChatGPT', 'Gemini'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requests: [] },
+  observed: { promptCount: 2, zeroCount: 1, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
+  competitors: { status: 'none-tracked' },
+  rows: [
+    { promptId: 'p1', topic: 'Protein', visibility: 0.4, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+    { promptId: 'p2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
+  ],
+})
+const panelInputs = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: null } as const
+const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.07, conversionRate: 0.12 }
+function liveVersion(modelRates: boolean) {
+  const source = liveReportSource(panelEvidence)
+  const report = buildReport(source, panelInputs, sheetRates)
+  return makePresentation(savedProspect, panelInputs, report, savedSource(panelEvidence, sheetRates), modelRates ? { id: 'a'.repeat(64), rates: sheetRates } : undefined)
+}
+
+it('audit finding 2: a live version with its rates shows the panel Results shows, with the methodology once, under How it\'s calculated', () => {
+  const presentation = liveVersion(true)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+  for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
+  // Every line equals a fresh build from the same evidence, inputs and rates: what Results showed (step-results.tsx).
+  const expected = panelEntries(liveReportSource(panelEvidence), panelInputs, sheetRates)
+  const rows = panel.getAllByRole('row').map((row) => [within(row).getByRole('rowheader').textContent, ...within(row).getAllByRole('cell').map((c) => c.textContent)])
+  expect(rows).toEqual(expected.map((e) => [e.label, e.value, e.source]))
+  expect(panel.getByText('Not entered')).toBeVisible()
+  expect(panel.getByText("How it's calculated")).toBeInTheDocument()
+  for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
+  expect(screen.queryByText('Methodology')).toBeNull()
+})
+
+it('audit finding 2: a version saved without its rates shows no panel and keeps the Methodology details', () => {
+  const presentation = liveVersion(false)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  expect(screen.queryByRole('region', { name: 'Assumptions and sources' })).toBeNull()
+  expect(screen.getByText('Methodology')).toBeInTheDocument()
+  for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
+})
+
+it('audit finding 2: a sample version shows no panel, even with its rates, and keeps the Methodology details', () => {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })} isPresented />)
+  expect(screen.queryByRole('region', { name: 'Assumptions and sources' })).toBeNull()
+  expect(screen.getByText('Methodology')).toBeInTheDocument()
 })

@@ -14,10 +14,12 @@ import {
   OPPORTUNITY_PATH, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
+import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import {
   cappedLine, COMMERCIAL_VALUE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, LIFETIME_REVENUE, liftLabel, MODELED_CUSTOMERS, MODELED_VISITS,
   RESULTS_CAVEAT, SEARCH_VALUE,
 } from './messages'
+import { panelEntries, SourcesPanel } from './sources-panel'
 import { SuggestedLabel } from './suggested-label'
 import { savedTopicRows, TopicsTable } from './topics-table'
 
@@ -85,8 +87,11 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
   )
 }
 
-/** `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only. */
-function Evidence({ evidence, suggested }: { evidence: DisplayEvidence; suggested: boolean }) {
+/**
+ * `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only.
+ * `panel`: the assumptions and sources panel, or null for a version that stores no panel data (audit finding 2).
+ */
+function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null }) {
   return (
     <div className="grid gap-4">
       <Details title="Evidence and demand mappings" summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
@@ -143,11 +148,15 @@ function Evidence({ evidence, suggested }: { evidence: DisplayEvidence; suggeste
         </Details>
       )}
 
-      <Details title="Methodology" summary="Source scope, fixed rates, and model formulas">
-        <div className="grid gap-4 px-5 py-4 text-sm leading-relaxed text-white/75 md:grid-cols-2">
-          {evidence.methodology.map((note) => <p key={note}>{note}</p>)}
-        </div>
-      </Details>
+      {/* Audit finding 2: the panel carries the methodology as "How it's calculated", so it never shows twice. A version
+          without panel data keeps the Methodology details, the same pattern as the topics fallback above. */}
+      {panel ? <SourcesPanel entries={panel} methodology={evidence.methodology} /> : (
+        <Details title="Methodology" summary="Source scope, fixed rates, and model formulas">
+          <div className="grid gap-4 px-5 py-4 text-sm leading-relaxed text-white/75 md:grid-cols-2">
+            {evidence.methodology.map((note) => <p key={note}>{note}</p>)}
+          </div>
+        </Details>
+      )}
     </div>
   )
 }
@@ -196,6 +205,13 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
   // (presentation.ts:99), so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved
   // before the field existed has none and shows no label. A sample (version 1) has no source and never shows it.
   const suggested = presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0
+  // Audit finding 2: the panel Results showed, from what the version stores. A live version keeps the source periods
+  // (report.evidence.sourcePeriods, from buildReport), the observed counts (savedSource, presentation.ts) and the rates it
+  // was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
+  // panel: nothing is filled in by guess.
+  const panel = presentation.version === 2 && presentation.modelRates
+    ? panelEntries({ sourcePeriods: report.evidence.sourcePeriods, observed: presentation.source.observed }, inputs, presentation.modelRates.rates)
+    : null
 
   async function markPresented() {
     setMarking(true)
@@ -239,7 +255,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           <Stat label={COST_PER_CLICK} value={showDollars(inputs.costPerClick)} />
         </dl>
       </section>
-      <Evidence evidence={report.evidence} suggested={suggested} />
+      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} />
     </div>
   )
 }

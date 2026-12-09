@@ -17,9 +17,10 @@ const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
  * One entry per line of the panel. Observed lines take their source from the evidence's own source periods
  * (presentation.ts sampleReportSource, evidence.ts liveReportSource). Entered lines are sourced "You entered", and a blank
  * dollar figure reads "Not entered", never $0.00 (spec 5.5, Brief p.5). Fixed lines carry RATE_SOURCES, the words of
- * Inputs!E16:E19.
+ * Inputs!E16:E19. It reads only the source periods and the observed counts, so the saved view builds the same entries from
+ * what a live version stores (audit finding 2, preview.tsx).
  */
-export function panelEntries(source: ReportSource, inputs: Omit<Assumptions, 'scenario'>, rates: ModelRates): PanelEntry[] {
+export function panelEntries(source: Pick<ReportSource, 'sourcePeriods' | 'observed'>, inputs: Omit<Assumptions, 'scenario'>, rates: ModelRates): PanelEntry[] {
   const [peec, profound, ahrefs] = source.sourcePeriods
   const { observed } = source
   const seen = (label: string, value: string, from: string): PanelEntry => ({ group: 'observed', label, value, source: from })
