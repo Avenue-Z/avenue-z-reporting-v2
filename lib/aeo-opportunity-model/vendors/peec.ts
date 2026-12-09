@@ -107,11 +107,27 @@ export type PeecCompetitors =
   | { status: 'unavailable'; code: FailureCode }
   | { status: 'observed'; brands: { meanVisibility: number }[] }
 type FailureCode = EvidenceError['code'] | 'unknown'
-/** The competitor report as it settled: its rows, its failure code, or null when no call was made. */
+/** The competitor report as it settled: its rows, its failure code, or null when the pitch lists no competitor. */
 type RivalRead = { ok: true; rows: Observation[] } | { ok: false; code: FailureCode } | null
 
-/** Pass the pitch and own-brand roster resolved server-side by readPeecPitch. */
-export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope) {
+/** The own brand's rows and counts, and no competitor field: what the prompts and suggest paths get. */
+export type PeecOwnVisibility = Awaited<ReturnType<typeof readVisibility>>['own']
+/** The own result plus the competitor state: what the evidence load gets. */
+export type PeecVisibility = PeecOwnVisibility & { competitors: PeecCompetitors }
+
+/**
+ * Pass the pitch and own-brand roster resolved server-side by readPeecPitch. Only the evidence load reads competitors
+ * (H16). `{ competitors: false }` makes no competitor request and returns a result with no competitor field at all, so
+ * it can never be mistaken for none-tracked.
+ */
+export function readPeecVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope, opts: { competitors: false }): Promise<PeecOwnVisibility>
+export function readPeecVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope, opts?: { competitors?: true }): Promise<PeecVisibility>
+export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope, opts: { competitors?: boolean } = {}) {
+  const { own, competitors } = await readVisibility(client, pitch, selection, opts.competitors !== false)
+  return competitors === undefined ? own : { ...own, competitors }
+}
+
+async function readVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope, withCompetitors: boolean) {
   const scope = scopeSchema.safeParse(selection)
   if (!scope.success || scope.data.channelIds.some((key) => !pitch.channels.some((row) => row.id === key))) {
     throw new EvidenceError(SOURCE, 'invalid_scope')
@@ -132,9 +148,10 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
   const brandReport = (brandIds: string[]) => pages(scoped, observation, (row) => `${row.brand.id}:${row.prompt.id}`, '/reports/brands',
     { ...report, having: [{ field: 'brand_id', operator: 'in', values: brandIds }] }, 'POST')
   // The competitor call is its own report (Thomas, option B): it runs beside the others on the same budget and row cap,
-  // and its failure is caught here, so it never fails the load. A pitch with no competitor brand makes no call.
-  const rivalRead: Promise<RivalRead> =
-    pitch.competitorBrandIds.length === 0 ? Promise.resolve(null) : brandReport(pitch.competitorBrandIds).then(
+  // and its failure is caught here, so it never fails the load. A pitch with no competitor brand makes no call, and
+  // neither does a caller that does not read competitors (undefined).
+  const rivalRead: Promise<RivalRead | undefined> = !withCompetitors ? Promise.resolve(undefined)
+    : pitch.competitorBrandIds.length === 0 ? Promise.resolve(null) : brandReport(pitch.competitorBrandIds).then(
       (rows) => ({ ok: true as const, rows }),
       (error: unknown) => ({ ok: false as const, code: error instanceof EvidenceError ? error.code : 'unknown' as const }),
     )
@@ -169,7 +186,7 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
       }
     })
   const observed = rows.flatMap((row) => row.visibility === null ? [] : [row.visibility])
-  return {
+  const own = {
     source: SOURCE,
     projectId: pitch.id,
     brand: pitch.ownBrand,
@@ -179,8 +196,9 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
     observedCount: observed.length,
     zeroCount: observed.filter((visibility) => visibility === 0).length,
     meanVisibility: observed.length ? observed.reduce((sum, value) => sum + value, 0) / observed.length : null,
-    competitors: competitorsOf(pitch, rivalRows, promptIds, new Set(rows.map((row) => row.promptId))),
   }
+  const competitors = rivalRows === undefined ? undefined : competitorsOf(pitch, rivalRows, promptIds, new Set(rows.map((row) => row.promptId)))
+  return { own, competitors }
 }
 
 function competitorsOf(

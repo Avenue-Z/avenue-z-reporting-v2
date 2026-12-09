@@ -54,13 +54,11 @@ class Refusal extends Error {
   constructor(message: string, readonly result: string) { super(message) }
 }
 
-async function readPeecRows(deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility'>, projectId: string, scope: SetupScope, deadline: number) {
+/** The pitch and the client its reads share. Each caller then asks readPeecVisibility for what it reads (H16). */
+async function readPeecScope(deps: Pick<LoadDeps, 'peec' | 'readPeecPitch'>, projectId: string, scope: SetupScope, deadline: number) {
   const client = deps.peec(deadline)
   const pitch = await deps.readPeecPitch(client, projectId)
-  const visibility = await deps.readPeecVisibility(client, pitch, {
-    startDate: scope.startDate, endDate: scope.endDate, channelIds: scope.channelIds,
-  })
-  return { pitch, visibility }
+  return { client, pitch, selection: { startDate: scope.startDate, endDate: scope.endDate, channelIds: scope.channelIds } }
 }
 
 /**
@@ -83,7 +81,9 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     if (!setup || setup.revision !== input.revision) throw new Refusal(STALE_MESSAGE, 'stale_setup')
 
     const deadline = started + LOAD_DEADLINE_MS
-    const { pitch, visibility } = await readPeecRows(deps, input.projectId, setup.scope, deadline)
+    const { client, pitch, selection } = await readPeecScope(deps, input.projectId, setup.scope, deadline)
+    // The evidence load is the only reader of competitors (H16).
+    const visibility = await deps.readPeecVisibility(client, pitch, selection)
     stats.prompts = visibility.rows.length
     if (visibility.rows.length > MAX_ROWS) throw new Refusal(OVER_ROWS_MESSAGE, 'over_rows')
     if (visibility.observedCount === 0) throw new Refusal(NO_PROMPTS_MESSAGE, 'no_prompts')
@@ -144,7 +144,9 @@ export async function readPitchPrompts(
   deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility' | 'now'>,
 ): Promise<PitchPromptsResult> {
   try {
-    const { visibility } = await readPeecRows(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
+    const { client, pitch, selection } = await readPeecScope(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
+    // Edit matches and suggest read the own rows only, so no competitor request is made (H16).
+    const visibility = await deps.readPeecVisibility(client, pitch, selection, { competitors: false })
     if (visibility.rows.length > MAX_ROWS) return { ok: false, error: OVER_ROWS_MESSAGE, reason: 'over_rows' }
     return {
       ok: true,

@@ -4,10 +4,9 @@ import type { ReportSource } from './presentation'
 import { keywordKey } from './keyword-key'
 import type { Match } from './setup'
 import type { readMappedDemand } from './vendors/demand'
-import type { readPeecPitch, readPeecVisibility } from './vendors/peec'
+import type { PeecVisibility, readPeecPitch } from './vendors/peec'
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
-type PeecVisibility = Awaited<ReturnType<typeof readPeecVisibility>>
 type MappedDemand = Awaited<ReturnType<typeof readMappedDemand>>
 
 const MAX_ROWS = 500

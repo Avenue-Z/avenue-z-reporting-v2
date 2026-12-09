@@ -200,8 +200,8 @@ Any failure of that report alone leaves the load standing. Step 3 shows "Top tra
 X%. Room to catch up: Y points." beside the lifts, Y = top competitor minus today's visibility (floored at 0), and marks
 any lift above Y, the rule in `Inputs!E15`. Brand names are not shown. A pitch with no competitor brand shows "No
 competitors tracked in this pitch", never 0. A failed competitor report shows "Competitor visibility isn't available
-for this pitch." One that answers with no competitor shows "No competitors showed up on these prompts in these dates." The competitor means ride in the signed evidence and the contract's
-Evidence group.
+for this pitch." One that answers with no competitor shows "No competitors showed up on these prompts in these
+dates." The competitor means ride in the signed evidence and the contract's Evidence group.
 
 ## 6. Auto matching
 

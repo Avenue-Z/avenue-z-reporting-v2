@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PeecClient } from '../../aeo-outbound/peec'
+import { PeecClient, type PeecClientOptions } from '../../aeo-outbound/peec'
+import { loadEvidence, readPitchPrompts, type LoadDeps } from '../load'
 import { allocateDemand, MODEL_RATES } from '../model'
+import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import { readMappedDemand } from './demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from './peec'
@@ -38,7 +40,7 @@ const havingOf = (body: unknown) => (body as { having?: { values: string[] }[] }
  * `report` answers the own-brand report (its `having` lists the own brand), `rivals` the competitor report. A function
  * answer gets the request body. Every page after the first is empty.
  */
-function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand], rivals: Answer = { data: [] }) {
+function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand], rivals: Answer = { data: [] }, clientOpts: Omit<PeecClientOptions, 'fetch'> = {}) {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input))
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
@@ -59,7 +61,7 @@ function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand],
       default: throw new Error('Unexpected fixture request')
     }
   })
-  return { client: new PeecClient('test-key', { fetch: fetcher, sleep: async () => {} }), fetcher }
+  return { client: new PeecClient('test-key', { fetch: fetcher, sleep: async () => {}, ...clientOpts }), fetcher }
 }
 
 const reportBodies = (fetcher: ReturnType<typeof peecFixture>['fetcher']) => fetcher.mock.calls
@@ -202,6 +204,78 @@ describe('Peec evidence', () => {
     await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({
       source: 'Peec', code: 'invalid_response',
     })
+  })
+})
+
+/** Competitor report requests: a POST to /reports/brands whose brand filter is not the own brand. */
+const rivalRequests = (fetcher: ReturnType<typeof peecFixture>['fetcher']) => reportBodies(fetcher).filter((body) => !havingOf(body)?.includes(brand.id))
+const SETUP_SCOPE = { ...selection, profoundMonth: '2026-10' }
+
+describe('only the evidence load makes the competitor request (Task 4 fix round 1, H16)', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('{ competitors: false } makes no competitor request and its result has no competitor field', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection, { competitors: false })
+    expect(rivalRequests(fetcher)).toEqual([])
+    expect(result).not.toHaveProperty('competitors')
+    expect(result.rows.map((row) => row.promptId)).toEqual(['seen', 'missing', 'empty', 'zero'])
+  })
+
+  it('the prompts path (Edit matches) makes no competitor request', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = { peec: () => client, readPeecPitch, readPeecVisibility, now: () => 0 } as Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility' | 'now'>
+    const result = await readPitchPrompts({ projectId: 'pitch', scope: SETUP_SCOPE }, deps)
+    expect(result.ok).toBe(true)
+    expect(reportBodies(fetcher).length).toBeGreaterThan(0)
+    expect(rivalRequests(fetcher)).toEqual([])
+  })
+
+  it('the suggest path makes no competitor request', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = {
+      peec: () => client, readPeecPitch, readPeecVisibility, now: () => 0, log: () => {},
+      readSetup: vi.fn(async () => null), saveSetup: vi.fn(async () => null),
+      chat: vi.fn(async () => { throw new Error('no model in this test') }),
+    } as unknown as SuggestDeps
+    await suggestMatches({ projectId: 'pitch', scope: SETUP_SCOPE, staff: 'staff@avenuez.com' }, deps)
+    expect(reportBodies(fetcher).length).toBeGreaterThan(0)
+    expect(rivalRequests(fetcher)).toEqual([])
+  })
+
+  it('the evidence load still makes it, and reads its answer', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = {
+      readSetup: vi.fn(async () => ({ projectId: 'pitch', scope: SETUP_SCOPE, matches: [], revision: 1, updatedBy: 'staff@avenuez.com', updatedAt: '2026-12-01T00:00:00.000Z' })),
+      peec: () => client, readPeecPitch, readPeecVisibility,
+      readMappedDemand: vi.fn(async () => ({ profound: [], ahrefs: null, rows: [] })),
+      now: () => 1_000_000, log: () => {},
+    } as unknown as LoadDeps
+    const result = await loadEvidence({ projectId: 'pitch', revision: 1 }, deps)
+    if (!result.ok) throw new Error(result.error)
+    expect(rivalRequests(fetcher).filter((body) => body.offset === 0)).toEqual([
+      { ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [rivalA.id, rivalB.id, rivalC.id] }], limit: 500, offset: 0 },
+    ])
+    expect(result.evidence.competitors).toEqual({ status: 'observed', count: 2, topMeanVisibility: 0.3 })
+  })
+
+  it('a competitor call that reaches the shared deadline of the limited client reads unavailable, and the own rows stand', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(OWN_RESULT.retrievedAt))
+    // The clock the client reads. The competitor report answers its first page only after the own reads have settled
+    // (a real 30 ms wait), then moves the clock past the limited client's 30 s deadline, so the request for its next
+    // page meets the shared deadline itself (PeecDeadlineError before any fetch), not a per-call AbortError.
+    let clock = 0
+    const rivalReply = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      clock = 31_000
+      return Response.json(rivalAnswer)
+    }
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalReply, { now: () => clock })
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result).toEqual({ ...OWN_RESULT, competitors: { status: 'unavailable', code: 'timeout' } })
+    // One competitor page was fetched, and the second never went out.
+    expect(rivalRequests(fetcher).map((body) => body.offset)).toEqual([0])
   })
 })
 

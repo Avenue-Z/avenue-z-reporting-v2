@@ -211,6 +211,15 @@ describe('loadEvidence', () => {
 })
 
 describe('readPitchPrompts', () => {
+  it('asks Peec for the own rows only, and the evidence load asks for competitors (H16)', async () => {
+    const prompts = deps()
+    await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, prompts.d)
+    expect(vi.mocked(prompts.d.readPeecVisibility).mock.calls[0][3]).toEqual({ competitors: false })
+    const load = deps()
+    await loadEvidence(input, load.d)
+    expect(vi.mocked(load.d.readPeecVisibility).mock.calls[0]).toHaveLength(3)
+  })
+
   it('returns promptId, topic and cut text, using a 60 s deadline', async () => {
     const long = 'a'.repeat(2_500)
     const { d } = deps({ rows: [peecRow('p1', { text: long, topic: 't'.repeat(250) }), peecRow('p2', { topic: null })] })
