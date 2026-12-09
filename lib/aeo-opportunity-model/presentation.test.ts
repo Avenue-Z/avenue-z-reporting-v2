@@ -28,6 +28,18 @@ it('keeps the sample presentation byte-identical apart from the new topics', asy
   expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('b3d615f14c64a7b8495b8bbb4f2a71fecd53830c24cad30efd906ed4860a1f1e')
 })
 
+it('item B4: the saved visibility detail names its count against the total when a prompt has no reading, and is unchanged otherwise', () => {
+  const total = allocateDemand(SAMPLE_SOURCE.groups, MODEL_RATES).totalPrompts
+  expect(buildReport(SAMPLE_SOURCE, null, MODEL_RATES).summary[0].detail)
+    .toBe(`Average across ${SAMPLE_SOURCE.observed.promptCount} Peec prompts, including ${SAMPLE_SOURCE.observed.zeroCount} measured zeros.`)
+  const partial = { ...SAMPLE_SOURCE, observed: { ...SAMPLE_SOURCE.observed, promptCount: total - 2 } }
+  const [visibility, , coverage] = buildReport(partial, null, MODEL_RATES).summary
+  expect(visibility.detail).toBe(`Average across the ${total - 2} of ${total} Peec prompts with a reading, including ${SAMPLE_SOURCE.observed.zeroCount} measured zeros.`)
+  expect(coverage.detail).toMatch(new RegExp(`^\\d+ of ${total} questions`))
+  // No math change: the value is still Summary!B8's average of the observed prompts.
+  expect(visibility.value).toBe(buildReport(SAMPLE_SOURCE, null, MODEL_RATES).summary[0].value)
+})
+
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
 
 // Audit finding 7: lines 2 to 4 keep only what Method & Sources!B4:B5, Inputs!A16:A19, E16:E19 and brief p.2 support.

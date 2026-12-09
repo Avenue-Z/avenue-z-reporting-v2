@@ -191,6 +191,21 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(screen.queryByText(/unknown/)).toBeNull()
   })
 
+  test('item B4: when a question has no Peec reading, both cards count against the same total and say which questions they mean', () => {
+    // p2 has no visibility reading, so Summary!B8 averages p1 alone, while coverage counts both questions (model.ts:80).
+    const partial = evidenceSchema.parse({
+      ...evidence(), observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
+      rows: evidence().rows.map((row) => (row.promptId === 'p2' ? { ...row, visibility: null } : row)),
+    })
+    render(<StepResults draft={pitchDraft({ evidence: partial })} model={MODEL} />)
+    const kpis = within(screen.getByRole('region', { name: 'Key figures' }))
+    expect(kpis.getByText('1 of 2 AI questions with a reading, Peec')).toBeVisible()
+    expect(kpis.getByText('1 of 2 questions, 1 missing')).toBeVisible()
+    expect(kpis.queryByText('1 AI questions, Peec')).toBeNull()
+    // No math change: the card still shows the average of the observed prompt.
+    expect(kpis.getByText('20%')).toBeVisible()
+  })
+
   test('the chart draws with its line animation off', () => {
     show()
     expect(chart.props.length).toBeGreaterThan(0)

@@ -116,8 +116,21 @@ export const EDIT = 'Edit'
 // The approved mockup, step 4 (.superpowers/mockups/opportunity-hub-v1.html:167-185).
 /** Audit finding 5: brief p.4 step 4 ("Current AI visibility") and Summary!A9 ("Demand coverage"). */
 export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
-/** Mockup :167, with its 20 as the prompt count. */
-export const kpiQuestions = (n: number) => `${n} AI questions, Peec`
+/**
+ * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
+ * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
+ * names its count against the same total coverage uses. The "of" form is my wording, pending approval.
+ */
+export const kpiQuestions = (observed: number, total: number) =>
+  observed === total ? `${observed} AI questions, Peec` : `${observed} of ${total} AI questions with a reading, Peec`
+/**
+ * The saved summary's visibility detail (buildReport, presentation.ts), unchanged when every prompt has a reading. Item B4:
+ * otherwise it names the count against the total, as the card does. The "of" form is my wording, pending approval.
+ */
+export const visibilityDetail = (observed: number, total: number, zeros: number) =>
+  observed === total
+    ? `Average across ${observed} Peec prompts, including ${zeros} measured zeros.`
+    : `Average across the ${observed} of ${total} Peec prompts with a reading, including ${zeros} measured zeros.`
 /** Mockup :168. */
 export const KPI_DEMAND_DETAIL = 'Profound, Ahrefs where missing'
 /**

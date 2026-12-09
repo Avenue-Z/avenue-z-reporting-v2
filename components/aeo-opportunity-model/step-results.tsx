@@ -259,7 +259,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                 const value = index === 1 && demand.monthlyDemand === null ? NOT_AVAILABLE : report.summary[index].value
                 // Audit finding 3: the same text as the saved summary's coverage detail (presentation.ts buildReport).
                 const missing = demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts
-                const detail = [kpiQuestions(source.observed.promptCount), KPI_DEMAND_DETAIL, coverageDetail(demand.positivePrompts, demand.totalPrompts, missing, demand.zeroPrompts)][index]
+                const detail = [kpiQuestions(source.observed.promptCount, demand.totalPrompts), KPI_DEMAND_DETAIL, coverageDetail(demand.positivePrompts, demand.totalPrompts, missing, demand.zeroPrompts)][index]
                 return (
                   <div key={label} className={cn(cardCls, 'relative min-w-0 overflow-hidden')}>
                     <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px]" style={{ backgroundImage: ACCENT }} />

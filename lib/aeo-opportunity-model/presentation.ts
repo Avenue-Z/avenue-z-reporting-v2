@@ -5,7 +5,7 @@ import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
 import { RATE_SOURCES } from './contract'
-import { coverageDetail, KPI_LABELS, NOT_AVAILABLE } from '@/components/aeo-opportunity-model/messages'
+import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/components/aeo-opportunity-model/messages'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -184,7 +184,7 @@ export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'sc
 export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates) {
   const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
-    { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
+    { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: visibilityDetail(source.observed.promptCount, demand.totalPrompts, source.observed.zeroCount) },
     // Item B1: Results' name for the card (KPI_LABELS). The Summary tab has no label for this figure.
     { label: KPI_LABELS[1], value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
     // Audit finding 5: Summary!B9 is a percent. No prompt at all has no coverage to show, never 0% or NaN.
