@@ -54,7 +54,7 @@ The marts keep the latest snapshot:
 |---|---|---|
 | Equals a stored preset's dates, snapshot fresh | the platform's own reach for exactly that window | none |
 | Anything else (a custom range, a window a day short) | "—", tooltip "shown for the preset date ranges only" | none |
-| …including a preset selection, on Meta, from 00:00 UTC until the nightly lands: Last 30 Days (the page default) and Last 90 Days. `metaWindow` moves the end back a day to the creative mart's newest day but not the start, so the window is a day short of the stored one (finding 10) | "—", the same tooltip, although the reader chose a preset | none |
+| …including a preset selection, on Meta, from 00:00 UTC until the nightly lands: the rolling presets (Last 7, 14, 30, 60 and 90 Days, the page default among them). `metaWindow` moves the end back a day to the creative mart's newest day but not the start, so the window is a day short of the stored one (finding 10) | "—", the same tooltip, although the reader chose a preset | none |
 | Snapshot stale | "—", tooltip "waiting on today's snapshot" | "Data delayed — {Meta/LinkedIn} reach and frequency are waiting on today's snapshot…" |
 | BigQuery failed on the reach read | "—", tooltip "can't be loaded right now" | "Data delayed — … can't be loaded right now. Try again shortly." |
 | …except a failure of the Meta per-ad read alone: the tiles show reach, the creative table's Reach and Frequency show "—" | as above, in the table | **none** (finding 11) |
@@ -169,7 +169,7 @@ C2's `reachSql` in `lib/bq/meta.ts` is replaced by `lib/bq/reach.ts`. The reason
   typecheck, `check:rsc`, lint on the changed files and a secret scan pass. A production build in headless Chrome
   against a stand-in warehouse: flags off, 18 views with the same page text as `dev`; flags on, Last 30 Days and
   Last Month match the stand-in's live reach and frequency on both platforms, a custom range shows dashes, and a
-  late snapshot shows the note on both pages. He saw findings 10 and 11 again on that build.
+  late snapshot shows the note on both pages. He saw finding 11 again on that build.
 - **Runs.**
   - After the rebase onto #643 (`824fceb1`): typecheck clean; vitest 582 files and 7,622 tests pass.
   - After `e6003347`, the whole suite: 5,722 tests pass. The same 10 files as below do not load.
@@ -249,7 +249,7 @@ assumption confirmed, external trigger unverified).
 | 7 | ○ | CONFIRMED | `reach.ts:56` | Meta's freshness is the older of its two reach tables, so the account-level tiles go "delayed" or "unavailable" when only the per-ad mart is late. |
 | 8 | ○ | CONFIRMED | `lib/meta/kpis.ts:27` | With the flags off, a live Meta row that has other keys but no `reach` now reads 0, where it read "—" before. |
 | 9 | ○ | RESOLVED in `e6003347` | `reach.ts:68`, `:67` | Among equal-date presets the account lookup took the alphabetical first row, not the freshest; neither that order nor the per-ad `min(pulled_on)` was pinned by a test. |
-| 10 | ● | CONFIRMED | `lib/bq/reach.ts:86` | From 00:00 UTC until the nightly lands, Meta's Last 30 Days (the page default) and Last 90 Days show a reach dash with the "preset date ranges only" tooltip, while the reader is on a preset. This Month and This Year are served. Not new here: `dev` before C4 gave the same (Thomas, 2026-12-08). |
+| 10 | ● | CONFIRMED | `lib/bq/reach.ts:86` | From 00:00 UTC until the nightly lands, Meta's rolling presets (Last 7, 14, 30, 60 and 90 Days, the page default among them) show a reach dash with the "preset date ranges only" tooltip, while the reader is on a preset. This Month and Year to Date are served. Not new here: `dev` before C4 gave the same (Thomas, 2026-12-08). He later saw all five dashes on a production build of `dev` with the server clock at 02:00 UTC, and none at 12:00 UTC. |
 | 11 | ○ | CONFIRMED | `components/report-sections/meta-ads/index.tsx:58` | If only the Meta per-ad reach read fails, the creative table's Reach and Frequency go blank with no page notice: the notice comes from the KPI tile, which uses the account lookup. Plan rule 5 says a failed reach read shows a notice. |
 
 ## 4. Detail
@@ -294,7 +294,8 @@ assumption confirmed, external trigger unverified).
    Days showed Nov 8 to Dec 6 and Last 90 Days Sep 9 to Dec 6, both a dash; This Month and This Year were served.
    The clip moves the end back to the creative mart's newest day but not the start, so the window is one day
    shorter than the stored preset and matches no row (`reach.ts:86` returns `preset-only`). It lasts until the
-   nightly lands; at 12:00 UTC all were served. *Fix, before the Meta flag:* either a tooltip that does not
+   nightly lands; at 12:00 UTC all were served. His later run (#514, 2026-12-08) found the same dash on all
+   five rolling presets: Last 7, 14, 30, 60 and 90 Days. *Fix, before the Meta flag:* either a tooltip that does not
    blame the date choice, or a rolling window whose start moves with its clipped end (which changes the sums
    window too). Neither is tested yet.
 11. **A failed per-ad read has no notice** (Thomas, #513). Probed at `824fceb1`: no page note, creative reach
@@ -313,7 +314,7 @@ assumption confirmed, external trigger unverified).
   reads fine).
 
 **Before the Meta flag:**
-- Finding 10: Last 30 and Last 90 Days show no reach from 00:00 UTC until the nightly lands.
+- Finding 10: Meta's rolling presets (Last 7, 14, 30, 60 and 90 Days) show no reach from 00:00 UTC until the nightly lands.
 
 **Expected differences, not data problems (Thomas, #513, 2026-12-08):**
 - With reach from the mart, `bq-shadow-compare` reports LinkedIn reach differences by design: 20 mismatch lines
