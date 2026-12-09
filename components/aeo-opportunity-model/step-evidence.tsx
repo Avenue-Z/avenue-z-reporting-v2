@@ -24,7 +24,7 @@ import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScop
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
 import {
-  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
+  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, GET_EVIDENCE_AI, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
   SAMPLE_DATA, TERMS_CHANGED,
 } from './messages'
 import { SuggestedLabel } from './suggested-label'
@@ -352,6 +352,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
                 {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
                 {evidence === null && checkMatchesButton}
               </div>
+              <p className="text-xs text-text-muted">{GET_EVIDENCE_AI}</p>
               {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
               {scopeDropped > 0 && <p className="text-sm text-white/75">{droppedNote(scopeDropped)}</p>}

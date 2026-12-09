@@ -126,6 +126,18 @@ test('a draft with no evidence shows Get evidence and Check matches (C1), and no
   expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
 })
 
+test('clarity round 4: the Get evidence card says it suggests missing search terms with AI, with or without evidence', async () => {
+  const line = 'Get evidence first uses AI to suggest a search term for any question without one.'
+  step()
+  await opens()
+  expect(screen.getByText(line)).toBeVisible()
+  expect(getEvidence().closest('section')).toContainElement(screen.getByText(line))
+  cleanup()
+  step(loadedDraft())
+  await opens()
+  expect(screen.getByText(line)).toBeVisible()
+})
+
 test('Get evidence runs suggest then the load, and ticks the checklist lines in order with the spec words', async () => {
   const suggest = deferred<unknown>()
   const load = deferred<unknown>()

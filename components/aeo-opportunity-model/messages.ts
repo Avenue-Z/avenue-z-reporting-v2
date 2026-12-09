@@ -32,6 +32,8 @@ export const HELD_LOADING = 'Loading your latest changes.'
 export const HELD_RELOAD = 'Reload the page to see your latest changes.'
 /** Spec 5.3: the Evidence step's button, and the way back to it. */
 export const GET_EVIDENCE = 'Get evidence'
+/** Clarity round 4: Get evidence runs suggest first, which sends questions without a term to OpenAI (suggest.ts:121). */
+export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search term for any question without one.'
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
