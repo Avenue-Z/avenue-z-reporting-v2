@@ -43,6 +43,12 @@ describe('drafts store', () => {
       inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' },
     })
   })
+  it('creates with the inputs given, checked by the same input rule (ruling R17)', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x', inputs })
+    expect(await getDraft(A)).toMatchObject({ step: 'prospect', revision: 1, inputs })
+    await expect(createDraft({ id: B, source, prospect, runId: null, staff: 's@x', inputs: { ...inputs, costPerClick: 'x'.repeat(201) } })).rejects.toThrow()
+    expect(await getDraft(B)).toBeNull()
+  })
   it('reads null for an unknown id', async () => {
     expect(await getDraft(B)).toBeNull()
   })
@@ -105,6 +111,11 @@ describe('drafts store', () => {
       expect(await createDraft({ id: B, source, prospect, runId: RUN, staff: 't@x' })).toEqual({ id: A, revision: 2 })
       expect(await getDraft(B)).toBeNull()
       expect(await getDraft(A)).toMatchObject({ runId: RUN, step: 'results', updatedBy: 's@x' })
+    })
+    it('a second create with inputs for the same runId leaves the open draft and its inputs alone', async () => {
+      await createDraft({ id: A, source, prospect, runId: RUN, staff: 's@x' })
+      expect(await createDraft({ id: B, source, prospect, runId: RUN, staff: 't@x', inputs })).toEqual({ id: A, revision: 1 })
+      expect(await getDraft(A)).toMatchObject({ inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } })
     })
     it('two creates racing for one runId leave one draft', async () => {
       const [x, y] = await Promise.all([

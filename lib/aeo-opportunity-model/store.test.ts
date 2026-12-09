@@ -223,7 +223,7 @@ describe('listOpportunities', () => {
     expect(first).toEqual({
       kind: 'draft', id: DRAFT, runId: null, brand: 'Acme', domain: 'acme.com', status: 'Draft', draftInProgress: false,
       step: 'assumptions', evidenceLoaded: true, headline: null, versionCount: 0, matches: 'Checked',
-      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x',
+      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x', latestVersionId: null, draftId: DRAFT,
     })
     expect(second).toMatchObject({ step: 'prospect', evidenceLoaded: false, matches: 'None yet' })
   })
@@ -258,6 +258,15 @@ describe('listOpportunities', () => {
     expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({
       headline: { label: 'New', value: '2' }, draftInProgress: true, updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'drafter@x',
     })
+  })
+
+  it('a run carries its newest version id to open, and its open draft id when it has one (ruling R17)', async () => {
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: live('Base', { label: 'Old', value: '1' }) })
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: live('Base', { label: 'New', value: '2' }) })
+    expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({ id: RUN, latestVersionId: uuid(2), draftId: null })
+    await draft({ id: DRAFT, runId: RUN, updatedAt: '2026-12-01T09:00:00Z' })
+    expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({ id: RUN, latestVersionId: uuid(2), draftId: DRAFT, draftInProgress: true })
   })
 
   it('an older version presented and a newer one not reads Presented', async () => {

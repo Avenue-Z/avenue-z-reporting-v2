@@ -15,7 +15,7 @@ import {
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
+import { numberInput, parseLift, parseMoney, usdInput } from '@/lib/aeo-opportunity-model/inputs'
 import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { EvidenceStep, type EvidenceState } from './evidence-step'
@@ -199,8 +199,6 @@ function Projection({ selected, scenario, months, children }: {
 
 const prospectFields = { project: 'Project name', brand: 'Brand name', domain: 'Domain' } as const
 const newProspect: Prospect = { project: '', brand: '', domain: '', market: 'US' }
-const numberInput = (value: number) => value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 17 })
-const usdInput = (value: number | null | undefined) => value == null ? '' : value.toFixed(2)
 
 type EvidenceSource = 'sample' | { pitchId: string }
 

@@ -10,6 +10,7 @@ import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { OPPORTUNITY_PATH, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { HUB_TABS, getSavedVersion, hubCursorSchema, listOpportunities, type HubCursor, type HubTab } from '@/lib/aeo-opportunity-model/store'
 import { createDraft, type DraftSource } from '@/lib/aeo-opportunity-model/drafts-store'
+import { draftInputsOf } from '@/lib/aeo-opportunity-model/inputs'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkIfStale, checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { Hub } from '@/components/aeo-opportunity-model/hub'
@@ -47,7 +48,10 @@ const cursorOf = (before: string | string[] | undefined, beforeId: string | stri
   return parsed.success ? parsed.data : undefined
 }
 
-/** `?from=<versionId>` (spec 4): a draft made from that version, opened on Evidence. A version with an open draft opens that one. */
+/**
+ * `?from=<versionId>` (spec 4): a draft made from that version (its run id, prospect, inputs and pitch), opened on
+ * Evidence. A version whose opportunity already has a draft opens that one, its inputs left as they are.
+ */
 async function draftFromVersion(from: string | string[], staff: string) {
   const id = versionIdSchema.safeParse(from)
   if (!id.success) notFound()
@@ -60,7 +64,9 @@ async function draftFromVersion(from: string | string[], staff: string) {
   const { presentation } = version
   // A version keeps one source: a live version reopens on its own pitch, a sample one on the sample.
   const source: DraftSource = presentation.version === 2 ? { kind: 'pitch', pitchId: presentation.source.pitch.id } : { kind: 'sample' }
-  const draft = await createDraft({ id: randomUUID(), source, prospect: presentation.prospect, runId: version.runId, staff })
+  const draft = await createDraft({
+    id: randomUUID(), source, prospect: presentation.prospect, inputs: draftInputsOf(presentation.inputs), runId: version.runId, staff,
+  })
     .catch((error) => {
       console.error(`[aeo-opportunity-model] draft from version failed reason=${errorLabel(error)} version=${version.id}`)
       return null

@@ -159,10 +159,15 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
     setBusy(true)
     setDialogError(null)
     try {
-      const r = await deleteDraftAction({ draftId: row.id })
+      if (!row.draftId) return
+      const r = await deleteDraftAction({ draftId: row.draftId })
       if (!r.ok) { setDialogError(r.error); return }
       setDialog(null)
-      setOlder((o) => (o ? { ...o, rows: o.rows.filter((x) => x.id !== row.id) } : o))
+      // A draft-only row leaves the list. A saved row stays, without its draft. The refresh does the same for the first page.
+      setOlder((o) => (o ? {
+        ...o,
+        rows: o.rows.flatMap((x) => (x.id !== row.id ? [x] : x.kind === 'draft' ? [] : [{ ...x, draftId: null, draftInProgress: false }])),
+      } : o))
       router.refresh()
     } catch {
       setDialogError(ACTION_FAILED)
@@ -250,15 +255,13 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5 whitespace-nowrap">
-                      {r.kind === 'draft' ? (
-                        <>
-                          <Link href={`${OPPORTUNITY_PATH}/draft/${r.id}?step=${r.step ?? 'prospect'}`} className={btnCls}>{CONTINUE}</Link>
-                          <RowMenu label={brandOf(r)} items={[{ label: DELETE_DRAFT, disabled: busy, onSelect: () => askDelete(r) }]} />
-                        </>
-                      ) : (
-                        // HubRow carries the run id, which is the opportunity's first version id (store.ts saveVersion).
-                        <Link href={`${OPPORTUNITY_PATH}/saved/${r.id}`} className={btnCls}>{OPEN}</Link>
-                      )}
+                      {r.kind === 'draft' && <Link href={`${OPPORTUNITY_PATH}/draft/${r.id}?step=${r.step ?? 'prospect'}`} className={btnCls}>{CONTINUE}</Link>}
+                      {/* A run row has no draft step (store.ts hubSql), so its open draft opens at the step the draft page picks. */}
+                      {r.kind === 'run' && r.draftId && <Link href={`${OPPORTUNITY_PATH}/draft/${r.draftId}`} className={btnCls}>{CONTINUE}</Link>}
+                      {/* Open shows the newest version, whose headline the row shows. */}
+                      {r.kind === 'run' && r.latestVersionId && <Link href={`${OPPORTUNITY_PATH}/saved/${r.latestVersionId}`} className={btnCls}>{OPEN}</Link>}
+                      {/* Only a draft can be deleted. Saved versions are append-only (spec 5.1). */}
+                      {r.draftId && <RowMenu label={brandOf(r)} items={[{ label: DELETE_DRAFT, disabled: busy, onSelect: () => askDelete(r) }]} />}
                     </div>
                   </td>
                 </tr>

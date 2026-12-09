@@ -36,16 +36,20 @@ export const stepSchema = z.enum(['prospect', 'evidence', 'assumptions', 'result
 
 export const EMPTY_INPUTS: DraftInputs = { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
 
-/** A new draft starts at the prospect step. A runId that already has a draft returns that draft and changes nothing. */
+/**
+ * A new draft starts at the prospect step, with the inputs given (a new version of a saved opportunity carries its
+ * version's) or empty ones. A runId that already has a draft returns that draft and changes nothing, its inputs included.
+ */
 export async function createDraft(input: {
-  id: string; source: DraftSource; prospect: DraftProspect; runId: string | null; staff: string
+  id: string; source: DraftSource; prospect: DraftProspect; runId: string | null; staff: string; inputs?: DraftInputs
 }): Promise<{ id: string; revision: number }> {
   const { id, runId, staff } = input
   const source = draftSourceSchema.parse(input.source)
   const prospect = draftProspectSchema.parse(input.prospect)
+  const inputs = input.inputs === undefined ? EMPTY_INPUTS : inputsSchema.parse(input.inputs)
   const now = new Date()
   const inserted = await db.insert(drafts)
-    .values({ id, runId, source, prospect, step: 'prospect', inputs: EMPTY_INPUTS, revision: 1, createdBy: staff, updatedBy: staff, createdAt: now, updatedAt: now })
+    .values({ id, runId, source, prospect, step: 'prospect', inputs, revision: 1, createdBy: staff, updatedBy: staff, createdAt: now, updatedAt: now })
     .onConflictDoNothing()
     .returning({ id: drafts.id, revision: drafts.revision })
   if (inserted[0]) return inserted[0]

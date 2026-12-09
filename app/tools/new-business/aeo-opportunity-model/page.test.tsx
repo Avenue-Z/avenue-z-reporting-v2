@@ -135,6 +135,22 @@ it('?from=<version> makes a draft from that version and redirects to it on Evide
   expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, source: { kind: 'pitch', pitchId: 'pitch-1' }, prospect }))
 })
 
+it('?from= carries the version inputs as the form strings the old reopen used (ruling R17)', async () => {
+  const saved = { scenario: 'High', lifts: { Low: 2.5, Base: 7, High: 12.25 }, lifetimeRevenue: 1200.5, costPerClick: null } as const
+  m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: makePresentation(prospect, saved, buildReport(SAMPLE_SOURCE, saved, MODEL_RATES)) })
+  await thrown({ from: VERSION })
+  expect(m.create).toHaveBeenCalledWith(expect.objectContaining({
+    inputs: { scenario: 'High', lifts: { Low: '2.5', Base: '7', High: '12.25' }, lifetimeRevenue: '1200.50', costPerClick: '' },
+  }))
+})
+
+it('?from= on a version whose opportunity already has a draft opens that draft', async () => {
+  const OPEN_DRAFT = '77777777-6666-4555-8444-333333333333'
+  m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES)) })
+  m.create.mockResolvedValue({ id: OPEN_DRAFT, revision: 4 })
+  expect(await thrown({ from: VERSION })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${OPEN_DRAFT}?step=evidence`)
+})
+
 it('?from= with an invalid or unknown id is not found, and makes no draft', async () => {
   expect(await thrown({ from: 'not-a-uuid' })).toBe('not found')
   m.saved.mockResolvedValue(null)
