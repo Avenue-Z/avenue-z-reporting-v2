@@ -158,12 +158,18 @@ export function useFreshDraft(draft: Draft): Freshness & { key: string } {
   return { key: `${draft.id}:${base}`, held: waiting !== null, onBehind, heldLine }
 }
 
-export function StepAssumptions({ draft, config }: { draft: Draft; config: ModelConfig }) {
+/**
+ * `fromResults`: the page sent this draft back from Results because a required figure is blank (audit finding 4), the
+ * same as clicking See results with it blank, so every blank field asks for its value at once (clarity round 1).
+ */
+export function StepAssumptions({ draft, config, fromResults = false }: { draft: Draft; config: ModelConfig; fromResults?: boolean }) {
   const { key, ...freshness } = useFreshDraft(draft)
-  return <AssumptionsBody key={key} draft={draft} config={config} {...freshness} />
+  return <AssumptionsBody key={key} draft={draft} config={config} fromResults={fromResults} {...freshness} />
 }
 
-function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: Draft; config: ModelConfig } & Freshness) {
+const ALL_FIELDS = [...SCENARIOS, 'ltv', 'cpc']
+
+function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine }: { draft: Draft; config: ModelConfig; fromResults: boolean } & Freshness) {
   const router = useRouter()
   const ids = useId()
   // Item A: the draft's inputs as typed. Blank lifts stay blank: the model's lifts show only as a suggestion.
@@ -183,7 +189,7 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
   }, draft.revision, setSave, ACTION_FAILED))
   // Clarity round 1: the fields left at least once. A blank field's required line waits for this, so a fresh draft does
   // not open in red. An invalid value still shows its line as it is typed. See results stays off while anything is blank.
-  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set())
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set(fromResults ? ALL_FIELDS : []))
   const leave = (field: string) => setLeft((now) => (now.has(field) ? now : new Set(now).add(field)))
   const [moveError, setMoveError] = useState('')
   const [busy, setBusy] = useState(false)

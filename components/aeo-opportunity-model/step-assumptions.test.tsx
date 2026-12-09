@@ -593,6 +593,14 @@ test('clarity round 1: typing a value and clearing it waits for the field to be 
   expect(screen.getByText('Enter the Low lift.')).toBeVisible()
 })
 
+test('clarity round 1: sent back from Results with a blank figure, every blank field asks for its value at once', () => {
+  render(<StepAssumptions draft={draft({ inputs: { ...INPUTS, lifts: { ...INPUTS.lifts, Base: '' }, costPerClick: '' } })} config={BUILTIN_CONFIG} fromResults />)
+  expect(screen.getByText('Enter the Base lift.')).toBeVisible()
+  expect(screen.getByText(CPC_REQUIRED)).toBeVisible()
+  expect(screen.queryByText('Enter the Low lift.')).toBeNull()
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
+})
+
 test('clarity round 1: an invalid value shows its line as soon as it is typed, before the field is left', () => {
   show({ inputs: BLANK_ALL })
   type('Low', '101')

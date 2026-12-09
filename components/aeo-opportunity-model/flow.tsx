@@ -89,8 +89,10 @@ export function NewOpportunityFlow() {
 }
 
 /** Any step of a draft. Back is the step before. Step 1 has no Back (C6). */
-export function Flow({ draft, step, model, modelChanged = false }: {
+export function Flow({ draft, step, model, modelChanged = false, fromResults = false }: {
   draft: Draft; step: Step; model: ToolModel; admin: boolean
+  /** The page sent the draft back from Results to Assumptions because LTV or CPC is blank (audit finding 4). */
+  fromResults?: boolean
   /** The draft's run was last saved on other rates than `model` (the draft route works it out, ruling R25). */
   modelChanged?: boolean
 }) {
@@ -118,7 +120,7 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
   if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} />
-  if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} />
+  if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} fromResults={fromResults} />
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">

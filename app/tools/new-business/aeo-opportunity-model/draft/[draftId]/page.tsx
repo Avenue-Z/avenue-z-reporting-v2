@@ -61,5 +61,5 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
     return null
   })
   const modelChanged = saved !== null && saved !== model.id
-  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} />
+  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} fromResults={step !== wanted} />
 }
