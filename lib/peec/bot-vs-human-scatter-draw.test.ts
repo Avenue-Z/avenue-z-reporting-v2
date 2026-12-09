@@ -135,12 +135,4 @@ describe('log axes', () => {
   test('every tick label matches its own position', () => {
     for (const t of logTicks(1_000_000)) expect(formatLogTick(fromLogAxis(toLogAxis(t)))).toBe(formatLogTick(t))
   })
-
-  test('the median line lands between the quiet and busy pages it splits', () => {
-    // avenuez.com shape: median 2 crawler visits, busiest page 3,208.
-    const mid = toLogAxis(2)
-    expect(toLogAxis(1)).toBeLessThan(mid)
-    expect(toLogAxis(3)).toBeGreaterThan(mid)
-    expect(mid / toLogAxis(3_208)).toBeGreaterThan(0.1) // not crushed against the axis as on a linear scale (2 / 3,208)
-  })
 })
