@@ -11,7 +11,8 @@ const inputs: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High
 const reportInputs: Omit<Assumptions, 'scenario'> = { lifts: inputs.lifts, lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick }
 
 // G1 added evidence.topics, so the sample's bytes changed on purpose. The audit round (findings 7, 5 and 3) changed the
-// report's copy on purpose too, so these pins moved with each of those commits.
+// report's copy on purpose too, so these pins moved with each of those commits. Review item B1 renamed the demand card
+// "Monthly AI demand", Results' name, and moved them again.
 const withoutTopics = (report: ReturnType<typeof buildReport>) => {
   const evidence: Record<string, unknown> = { ...report.evidence }
   delete evidence.topics
@@ -21,10 +22,10 @@ const withoutTopics = (report: ReturnType<typeof buildReport>) => {
 it('keeps the sample presentation byte-identical apart from the new topics', async () => {
   const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
   expect(await presentationFingerprint(makePresentation(prospect, inputs, withoutTopics(report) as typeof report)))
-    .toBe('16babfcf074351bd0a6c7be04256c72fc49f43e7a83a07f72f224b7f86517df1')
+    .toBe('bfd0f8f5440c1d7563ad5591f742ee4ad472d6383d8667e37c8331ef08de0fbf')
   expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
-    .toBe('39b2ddb6c6f0b6cd6a8b22078eac8d6a1820c3f14bbaa56cd0b54dd590c573d1')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('db2ea75b9815a5263c82c41c2ba41203256e8fd173ac6c2a1af5fbab0bca91d3')
+    .toBe('0de7d233cd9425be31019b2e8bd471f1e5e0d87cee2d669f488c80c9a5299a1b')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('b3d615f14c64a7b8495b8bbb4f2a71fecd53830c24cad30efd906ed4860a1f1e')
 })
 
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
@@ -55,7 +56,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('db2ea75b9815a5263c82c41c2ba41203256e8fd173ac6c2a1af5fbab0bca91d3')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('b3d615f14c64a7b8495b8bbb4f2a71fecd53830c24cad30efd906ed4860a1f1e')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
@@ -179,7 +180,7 @@ it('reportTopics joins a prompt to its group by identity, so colliding labels ne
 
 it('audit finding 5: the summary reads Current AI visibility and Demand coverage, with coverage as a percent', () => {
   const { summary } = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
-  expect(summary.map((s) => s.label)).toEqual(['Current AI visibility', 'Starting monthly AI demand', 'Demand coverage'])
+  expect(summary.map((s) => s.label)).toEqual(['Current AI visibility', 'Monthly AI demand', 'Demand coverage'])
   expect(summary[0].value).toBe('14.39%')
   const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL_RATES)
   expect(demand.positivePrompts).toBe(20)

@@ -25,7 +25,7 @@ it('renders the stored figures and records that staff presented them', async () 
   const presentation = makePresentation({ project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' }, inputs, report)
   mark.mockResolvedValue({ ok: true })
   render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented={false} />)
-  const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
+  const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('44.38%')).toBeVisible()
   expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
   expect(screen.queryByRole('textbox')).toBeNull()
@@ -33,6 +33,23 @@ it('renders the stored figures and records that staff presented them', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Mark presented' }))
   expect(await screen.findByRole('status')).toHaveTextContent('Presented')
   expect(mark).toHaveBeenCalledWith('test-version')
+})
+
+// ---- Item B1 (review of e4675af1): one name per figure across Results and the saved view ----
+it('item B1: the saved view uses the names Results uses, for a version stored with the older labels too', () => {
+  const inputs = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
+  const report = buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES)
+  // The labels a version saved at 2101eb88 stores, in the same three places.
+  const older = ['Observed visibility', 'Starting monthly AI demand', 'Positive demand coverage']
+  report.summary = report.summary.map((stat, index) => ({ ...stat, label: older[index] }))
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, inputs, report)} isPresented />)
+  expect(screen.getAllByRole('term').slice(0, 3).map((term) => term.textContent)).toEqual(['Current AI visibility', 'Monthly AI demand', 'Demand coverage'])
+  for (const label of older) expect(screen.queryByText(label)).toBeNull()
+  expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Visibility projection' })).toBeNull()
+  // Summary!A18 names the table "Scenario comparison"; Results uses it too.
+  const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
+  expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('12 months')
 })
 
 // ---- the saved view's helpers, restored from the retired preview tests (1ed7ce0a, Task 16 fix round 1) ----
@@ -164,7 +181,7 @@ it('R33: a sample version shows no label', () => {
 
 it('audit finding 5: the saved view shows the brief and sheet labels, and none of the old ones', () => {
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 })
-  const projection = within(screen.getByRole('region', { name: 'Visibility projection' }))
+  const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('Final target visibility')).toBeVisible()
   expect(projection.getByText('Incremental AI exposure')).toBeVisible()
   expect(projection.getByText('Scenario estimate using the entered industry average LTV.')).toBeVisible()

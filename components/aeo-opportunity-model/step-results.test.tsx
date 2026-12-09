@@ -137,7 +137,7 @@ describe('layout (spec 5.5, bug 1)', () => {
       screen.getByText(SUGGESTED),
       screen.getByRole('region', { name: 'Key figures' }),
       screen.getByRole('region', { name: 'Where visibility could go' }),
-      screen.getByRole('region', { name: 'Low, Base and High side by side' }),
+      screen.getByRole('region', { name: 'Scenario comparison' }),
       screen.getByRole('region', { name: 'Topics with the most opportunity' }),
       screen.getByRole('region', { name: 'Assumptions and sources' }),
       saveButton(),
@@ -196,7 +196,7 @@ describe('layout (spec 5.5, bug 1)', () => {
 
   test('the comparison marks the selected case', () => {
     show({ inputs: { ...INPUTS, scenario: 'High' } })
-    const table = within(screen.getByRole('region', { name: 'Low, Base and High side by side' }))
+    const table = within(screen.getByRole('region', { name: 'Scenario comparison' }))
     expect(table.getByRole('columnheader', { name: 'High ◂' })).toBeVisible()
     expect(table.getByRole('columnheader', { name: 'Base' })).toBeVisible()
     // Audit finding 5: one label per figure, the same constants as the projection card.

@@ -185,7 +185,8 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
     { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
-    { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
+    // Item B1: Results' name for the card (KPI_LABELS). The Summary tab has no label for this figure.
+    { label: KPI_LABELS[1], value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
     // Audit finding 5: Summary!B9 is a percent. No prompt at all has no coverage to show, never 0% or NaN.
     { label: KPI_LABELS[2], value: demand.totalPrompts === 0 ? NOT_AVAILABLE : percent.format(demand.positivePrompts / demand.totalPrompts),
       detail: coverageDetail(demand.positivePrompts, demand.totalPrompts, demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts, demand.zeroPrompts) },

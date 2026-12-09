@@ -134,6 +134,7 @@ export function noDemandLine(missing: number, zero: number): string | null {
   if (zero > 0) return `${zero === 1 ? '1 question has' : `${zero} questions have`} zero volume. ${zero === 1 ? 'It adds' : 'They add'} nothing to the demand total.`
   return null
 }
+/** Item B1: Results' name, on the saved view too (the sheet has no label for the projection card). */
 export const PROJECTION_TITLE = 'Where visibility could go'
 /** Mockup :171, with its numbers as today's visibility and the three lifts. */
 export const liftSummary = (today: string, low: string, base: string, high: string) => `From ${today} today. Lift: Low ${low} · Base ${base} · High ${high} points`
@@ -141,7 +142,9 @@ export const liftSummary = (today: string, low: string, base: string, high: stri
 export const FINAL_VISIBILITY = 'Final target visibility'
 /** Brief p.4 step 4 and Summary!A10 (audit finding 5). */
 export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
-export const COMPARE_TITLE = 'Low, Base and High side by side'
+/** Item B1: Summary!A18's name for the table, on Results and the saved view. Was the mockup's "Low, Base and High side by side". */
+export const COMPARE_TITLE = 'Scenario comparison'
+/** Item B1: Results' column head, on the saved view too (Summary!A19 heads it "Scenario", the case names). */
 export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
 export const SELECTED_MARK = '◂'

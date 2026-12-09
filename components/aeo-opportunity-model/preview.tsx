@@ -16,8 +16,8 @@ import {
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import {
-  cappedLine, COMMERCIAL_VALUE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, LIFETIME_REVENUE, liftLabel, MODELED_CUSTOMERS, MODELED_VISITS,
-  NOT_ENTERED, RESULTS_CAVEAT, SEARCH_VALUE,
+  cappedLine, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
+  MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, SEARCH_VALUE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { SuggestedLabel } from './suggested-label'
@@ -63,12 +63,12 @@ const compareMetrics = {
 function Comparison({ results, selected }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario }) {
   return (
     <section className={box} aria-labelledby="comparison-heading">
-      <h2 id="comparison-heading" className="px-5 pb-3 pt-4 text-lg font-extrabold text-white">Scenario comparison</h2>
+      <h2 id="comparison-heading" className="px-5 pb-3 pt-4 text-lg font-extrabold text-white">{COMPARE_TITLE}</h2>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[26rem] text-left">
           <thead>
             <tr className="border-y border-white/10 bg-bg-subtle/70">
-              <th scope="col" className={headCell}>12-month result</th>
+              <th scope="col" className={headCell}>{COMPARE_HEAD}</th>
               {SCENARIOS.map((scenario) => <th key={scenario} scope="col" className={cn(headCell, 'text-right', scenario === selected && 'text-brand-cyan')}>{scenario}</th>)}
             </tr>
           </thead>
@@ -164,8 +164,13 @@ function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; s
   )
 }
 
+/**
+ * Item B1: the three cards carry Results' names (KPI_LABELS). Every version stores these three figures in this order
+ * (presentationSchema's summary, length 3, since 2101eb88), and older ones store older labels, so the name comes from
+ * the place, never from what was stored.
+ */
 function Summary({ stats }: { stats: StatValue[] }) {
-  return <dl className={cn(box, 'grid gap-4 p-5 sm:grid-cols-3')}>{stats.map((stat) => <Stat key={stat.label} {...stat} />)}</dl>
+  return <dl className={cn(box, 'grid gap-4 p-5 sm:grid-cols-3')}>{stats.map((stat, index) => <Stat key={index} {...stat} label={KPI_LABELS[index] ?? stat.label} />)}</dl>
 }
 
 function Projection({ selected, scenario, months }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number }) {
@@ -173,7 +178,7 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
     <section className={cn(box, 'space-y-4 p-5')} aria-labelledby="results-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="results-heading" className="text-lg font-extrabold">Visibility projection</h2>
+          <h2 id="results-heading" className="text-lg font-extrabold">{PROJECTION_TITLE}</h2>
           <p className="mt-0.5 text-xs text-white/70">{months}-month ramp from observed visibility.</p>
         </div>
       </div>
