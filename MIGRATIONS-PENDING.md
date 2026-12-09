@@ -502,7 +502,7 @@ Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-ht
 
 Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db:migrate:staging`, run from `dev` at `bb71e46d`. Before the run, a read-only check showed staging's ledger at 35 rows ending at `0034_paid_ads_sentiment`, with neither table present, so `0035` was the only pending migration. After the run: the ledger is 36 rows ending at `0035`, both tables are present and empty, with their four indexes, the presentation check and the foreign key. Production has not been migrated. Apply it there before the build that includes #675 reaches production.
 
-Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 regenerates its migration as `0036`.
+Numbering note: `feat/paid-media-v2` (#646) also has a `0035` (`0035_paid_media`), already applied on dev. #675 merged into `dev` first, so #646 has to renumber. See the numbering note under the `0036` entry below for the number it should take.
 
 ## AEO Opportunity Model saved setup per pitch (applied on dev and staging 2026-12-08, production pending)
 
