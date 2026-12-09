@@ -29,6 +29,7 @@
 
 import { getClientBySlug } from '@/lib/db/queries'
 import { cached } from '@/lib/cache'
+import { peecFetch } from '@/lib/peec/client'
 
 // ── Config / auth ─────────────────────────────────────────────────────────────
 
@@ -136,17 +137,12 @@ async function agentGet<T>(
   const url   = new URL(`${BASE_URL}${path}`)
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
 
-  const res = await fetch(url.toString(), {
+  // Through the shared Peec request (lib/peec/client.ts, peecFetch): its slot cap, per-attempt timeout and 429 retry
+  // (#722). A failure throws the shared `Peec.AI API error <status>: <path>`; the body goes to the `[peec]` log line.
+  return peecFetch<T>(path, url.toString(), {
     headers: { 'X-API-Key': token },
     next:    { revalidate: 3600 },
   })
-
-  if (!res.ok) {
-    const txt = await res.text()
-    throw new Error(`Peec ${res.status} ${path}: ${txt.slice(0, 300)}`)
-  }
-
-  return res.json() as Promise<T>
 }
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
