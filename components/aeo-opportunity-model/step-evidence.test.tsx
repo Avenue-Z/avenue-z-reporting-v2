@@ -1,0 +1,398 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { evidenceSchema, type Evidence, type EvidenceRow } from '@/lib/aeo-opportunity-model/evidence'
+import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import type { Match } from '@/lib/aeo-opportunity-model/setup'
+import { StepEvidence } from './step-evidence'
+
+const { push, actions } = vi.hoisted(() => ({
+  push: vi.fn(),
+  actions: {
+    openPitchAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
+    updateDraftAction: vi.fn(), readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(), listPitchesAction: vi.fn(),
+  },
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
+
+const PATH = '/tools/new-business/aeo-opportunity-model'
+const ID = '99999999-8888-4777-8666-555555555555'
+const PITCH = 'or_now'
+const Q1 = 'Which protein brands offer both dairy-based and plant-based options?'
+const Q2 = 'Which supplements have certification or testing programs for athletes?'
+const Q3 = 'Which sports nutrition brands offer products designed for endurance training?'
+const SCOPE = { startDate: '2026-11-08', endDate: '2026-12-07', channelIds: ['ch-1'], profoundMonth: '2026-11' }
+const CHANNELS = [{ id: 'ch-1', description: 'ChatGPT' }]
+
+// Spec 5.3, word for word.
+const CHECKLIST = ['How often AI mentions them', 'A search term for each question', 'How many people ask AI about it', 'Google search volume where AI demand is missing']
+const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
+const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
+// Spec 9.
+const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+// Spec 6.3.
+const SUGGEST_FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
+
+const row = (promptId: string, over: Partial<EvidenceRow>): EvidenceRow => ({
+  promptId, topic: null, visibility: 0.2, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null,
+  ahrefsQueried: false, matchStatus: null, ...over,
+})
+function evidence(over: { setupRevision?: number; loadedAt?: string; statuses?: ('suggested' | 'checked')[] } = {}): Evidence {
+  const [s1, s2] = over.statuses ?? ['suggested', 'checked']
+  return evidenceSchema.parse({
+    version: 2, pitch: { id: PITCH, name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: over.setupRevision ?? 5,
+    loadedAt: over.loadedAt ?? new Date().toISOString(),
+    peec: { startDate: SCOPE.startDate, endDate: SCOPE.endDate, engines: ['ChatGPT'] },
+    profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: null, units: null, requests: [] },
+    observed: { promptCount: 3, zeroCount: 1, meanVisibility: 0.1439, visibleChats: 5, totalChats: 20 },
+    competitors: { count: 0, topMeanVisibility: null },
+    rows: [
+      row('p1', { profoundTerm: 'protein powder', profoundVolume: 336_993, ahrefsKeyword: 'protein powder', matchStatus: s1 }),
+      // Measured zero demand: counts as no demand.
+      row('p2', { profoundTerm: 'certified sports supplements', profoundVolume: 0, ahrefsKeyword: 'certified sports supplements', matchStatus: s2 }),
+      // No match: Needs a term.
+      row('p3', { visibility: 0 }),
+    ],
+  })
+}
+const MATCHES: Match[] = [
+  { promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder', status: 'suggested', checkedBy: null },
+  { promptId: 'p2', profoundTerm: 'certified sports supplements', ahrefsKeyword: 'certified sports supplements', status: 'checked', checkedBy: 'tina@avenuez.com' },
+]
+const setup = (revision = 5, matches = MATCHES, scope = SCOPE) => ({ projectId: PITCH, scope, matches, revision, updatedBy: 'tina@avenuez.com', updatedAt: '2026-12-08T15:00:00.000Z' })
+const opened = (over: { setup?: ReturnType<typeof setup> | null; channels?: typeof CHANNELS } = {}) => ({
+  ok: true, pitch: { id: PITCH, name: 'Now Sports', brand: { name: 'Now Sports', domains: ['nowsports.com'] }, channels: over.channels ?? CHANNELS },
+  setup: over.setup === undefined ? setup() : over.setup,
+})
+const loadAnswer = (e = evidence({ setupRevision: 7 }), revision = 9) => ({
+  ok: true, evidence: e, token: 'a'.repeat(64), promptText: { p1: Q1, p2: Q2, p3: Q3 }, droppedMatches: 0, revision,
+})
+const draft = (over: Partial<Draft> = {}): Draft => ({
+  id: ID, runId: null, source: { kind: 'pitch', pitchId: PITCH },
+  prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'evidence',
+  inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' },
+  evidence: null, token: null, revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+})
+const loadedDraft = (e = evidence()) => draft({ evidence: e, token: 'b'.repeat(64) })
+const step = (d: Draft = draft()) => render(<StepEvidence draft={d} rates={MODEL_RATES} />)
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+const getEvidence = () => screen.getByRole('button', { name: 'Get evidence' })
+const continueButton = () => screen.getByRole('button', { name: 'Continue' })
+const checklist = () => within(screen.getByRole('list', { name: 'Get evidence' })).getAllByRole('listitem')
+const states = () => checklist().map((item) => item.getAttribute('data-state'))
+const scopeSection = () => screen.getByText(SCOPE_SUMMARY).closest('details') as HTMLDetailsElement
+const opens = () => waitFor(() => expect(actions.openPitchAction).toHaveBeenCalled())
+
+beforeEach(() => {
+  actions.openPitchAction.mockResolvedValue(opened())
+  actions.suggestMatchesAction.mockResolvedValue({ ok: true, revision: 7, suggested: 1, checked: 1, needsTerm: 1, failed: null })
+  actions.loadOpportunityEvidenceAction.mockResolvedValue(loadAnswer())
+  actions.updateDraftAction.mockResolvedValue({ ok: true, revision: 10 })
+  actions.readPromptsAction.mockResolvedValue({ ok: true, rows: [
+    { promptId: 'p1', text: Q1, topic: null, visibility: 0.2 }, { promptId: 'p2', text: Q2, topic: null, visibility: 0.2 },
+    { promptId: 'p3', text: Q3, topic: null, visibility: 0 },
+  ] })
+  actions.saveMatchesAction.mockResolvedValue({ ok: true, revision: 6, dropped: 0, matches: MATCHES.map((m) => ({ ...m, status: 'checked', checkedBy: 'tina@avenuez.com' })) })
+})
+afterEach(() => { cleanup(); vi.resetAllMocks() })
+
+// ---- Get evidence ----
+
+test('a draft with no evidence shows one button, Get evidence, and nothing came back yet', async () => {
+  step()
+  await opens()
+  expect(getEvidence()).toBeEnabled()
+  expect(screen.queryByRole('heading', { name: 'What came back' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+})
+
+test('Get evidence runs suggest then the load, and ticks the checklist lines in order with the spec words', async () => {
+  const suggest = deferred<unknown>()
+  const load = deferred<unknown>()
+  actions.suggestMatchesAction.mockReturnValue(suggest.promise)
+  actions.loadOpportunityEvidenceAction.mockReturnValue(load.promise)
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  // Each line is its state glyph (hidden from screen readers) then the spec words.
+  expect(checklist().map((item) => item.textContent?.replace(/^[✓●○]/, ''))).toEqual(CHECKLIST)
+  expect(states()).toEqual(['running', 'running', 'waiting', 'waiting'])
+  expect(actions.suggestMatchesAction).toHaveBeenCalledWith({ draftId: ID, pitchId: PITCH })
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+
+  await act(async () => { suggest.resolve({ ok: true, revision: 7, suggested: 2, checked: 0, needsTerm: 1, failed: null }) })
+  expect(states()).toEqual(['done', 'done', 'running', 'running'])
+  // The load takes the SETUP revision suggest answered, never the draft's.
+  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID })
+
+  await act(async () => { load.resolve(loadAnswer()) })
+  expect(states()).toEqual(['done', 'done', 'done', 'done'])
+  expect(screen.getByRole('heading', { name: 'What came back' })).toBeVisible()
+  expect(screen.getByText('14.39%')).toBeVisible()
+  expect(screen.getByText('336,993')).toBeVisible()
+  expect(screen.getByText('1 of 3')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
+})
+
+test('no draft write goes out while Get evidence runs, and Continue then carries the revision the load answered', async () => {
+  const suggest = deferred<unknown>()
+  const load = deferred<unknown>()
+  actions.suggestMatchesAction.mockReturnValue(suggest.promise)
+  actions.loadOpportunityEvidenceAction.mockReturnValue(load.promise)
+  // The pitch's setup now matches the new evidence (setupRevision 7).
+  actions.openPitchAction.mockResolvedValue(opened({ setup: setup(7) }))
+  step(loadedDraft(evidence({ setupRevision: 7 })))
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(continueButton()).toBeDisabled()
+  fireEvent.click(continueButton())
+  await act(async () => { suggest.resolve({ ok: true, revision: 7, suggested: 2, checked: 0, needsTerm: 1, failed: null }) })
+  fireEvent.click(continueButton())
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  await act(async () => { load.resolve(loadAnswer(evidence({ setupRevision: 7 }), 9)) })
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 9, step: 'assumptions' }))
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+})
+
+test('a second click on Get evidence while it runs starts nothing more', async () => {
+  const suggest = deferred<unknown>()
+  actions.suggestMatchesAction.mockReturnValue(suggest.promise)
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  fireEvent.click(getEvidence())
+  expect(getEvidence()).toBeDisabled()
+  await act(async () => { suggest.resolve({ ok: true, revision: 7, suggested: 2, checked: 0, needsTerm: 1, failed: null }) })
+  await waitFor(() => expect(states()).toEqual(['done', 'done', 'done', 'done']))
+  expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1)
+  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1)
+})
+
+test('a suggest that failed for some questions shows the spec 6.3 line, and the load still runs', async () => {
+  actions.suggestMatchesAction.mockResolvedValue({ ok: true, revision: 7, suggested: 0, checked: 1, needsTerm: 2, failed: SUGGEST_FAILED })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(SUGGEST_FAILED)).toBeVisible()
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+})
+
+test('a suggest refusal shows its message and makes no load call', async () => {
+  const refusal = 'No search terms yet. Add some under Check matches, then Get evidence.'
+  actions.suggestMatchesAction.mockResolvedValue({ ok: false, error: refusal })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(refusal)).toBeVisible()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+  expect(getEvidence()).toBeEnabled()
+})
+
+test('a load that answers conflict says so, and the evidence on screen stays', async () => {
+  actions.loadOpportunityEvidenceAction.mockResolvedValue({ ok: false, error: 'conflict' })
+  step(loadedDraft())
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(DRAFT_CONFLICT)).toBeVisible()
+  expect(screen.getByText('14.39%')).toBeVisible()
+  expect(continueButton()).toBeVisible()
+})
+
+// ---- What came back ----
+
+test('the suggested label shows when any match is suggested, and not when all are checked (H3)', async () => {
+  step(loadedDraft(evidence({ statuses: ['suggested', 'checked'] })))
+  await opens()
+  expect(screen.getByText(SUGGESTED_LABEL)).toBeVisible()
+  cleanup()
+  step(loadedDraft(evidence({ statuses: ['checked', 'checked'] })))
+  await opens()
+  expect(screen.queryByText(SUGGESTED_LABEL)).toBeNull()
+})
+
+test('questions without demand are counted as unknown, not zero', async () => {
+  step(loadedDraft())
+  await opens()
+  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.getByText('Visibility today')).toBeVisible()
+  expect(screen.getByText('Monthly AI demand')).toBeVisible()
+  expect(screen.getByText('Questions with demand')).toBeVisible()
+})
+
+test('evidence over a day old says so', async () => {
+  step(loadedDraft(evidence({ loadedAt: new Date(Date.now() - 25 * 3_600_000).toISOString() })))
+  await opens()
+  expect(screen.getByText(DAY_OLD)).toBeVisible()
+  cleanup()
+  step(loadedDraft(evidence({ loadedAt: new Date(Date.now() - 23 * 3_600_000).toISOString() })))
+  await opens()
+  expect(screen.queryByText(DAY_OLD)).toBeNull()
+})
+
+// ---- the setup revision check (spec 5.3) ----
+
+test('matches changed since the evidence was loaded block Continue with the spec line', async () => {
+  actions.openPitchAction.mockResolvedValue(opened({ setup: setup(6) }))
+  step(loadedDraft(evidence({ setupRevision: 5 })))
+  expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
+  expect(continueButton()).toBeDisabled()
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+})
+
+test('Continue re-reads the pitch revision first: a change since then blocks it and writes nothing', async () => {
+  actions.openPitchAction.mockResolvedValueOnce(opened({ setup: setup(5) })).mockResolvedValueOnce(opened({ setup: setup(6) }))
+  step(loadedDraft(evidence({ setupRevision: 5 })))
+  await opens()
+  expect(screen.queryByText(TERMS_CHANGED)).toBeNull()
+  fireEvent.click(continueButton())
+  expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(2)
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  expect(push).not.toHaveBeenCalled()
+})
+
+test('Continue with current evidence moves the draft to Assumptions on its own revision', async () => {
+  step(loadedDraft())
+  await opens()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, step: 'assumptions' }))
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  // Busy until the next page loads: a second click writes nothing more.
+  fireEvent.click(continueButton())
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+})
+
+// ---- Change what's included ----
+
+test("Change what's included is closed by default and says it applies to every draft on the pitch", async () => {
+  step()
+  await opens()
+  expect(scopeSection()).not.toHaveAttribute('open')
+  expect(within(scopeSection()).getByText('This applies to every draft on this pitch.')).toBeInTheDocument()
+  expect(await within(scopeSection()).findByLabelText('Peec start date')).toHaveValue(SCOPE.startDate)
+  expect(screen.queryByText(PICK_ENGINES)).toBeNull()
+})
+
+test('a pitch with more than 20 engines and no saved scope opens the section with the spec line', async () => {
+  const many = Array.from({ length: 21 }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+  actions.openPitchAction.mockResolvedValue(opened({ setup: null, channels: many }))
+  step()
+  expect(await screen.findByText(PICK_ENGINES)).toBeVisible()
+  expect(scopeSection()).toHaveAttribute('open')
+  // Ticking the first engine clears the line and leaves the section open.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Engine 0' }))
+  expect(screen.queryByText(PICK_ENGINES)).toBeNull()
+  expect(scopeSection()).toHaveAttribute('open')
+})
+
+test('a Peec failure when the step opens is shown outside the closed section', async () => {
+  actions.openPitchAction.mockResolvedValue({ ok: false, error: 'Peec is unavailable.' })
+  step()
+  expect(await screen.findByText('Peec is unavailable.')).toBeVisible()
+  expect(scopeSection()).not.toHaveAttribute('open')
+})
+
+test('a suggest that answers "pick engines" opens the section with that line and makes no load call', async () => {
+  actions.suggestMatchesAction.mockResolvedValue({ ok: false, error: PICK_ENGINES })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(PICK_ENGINES)).toBeVisible()
+  expect(scopeSection()).toHaveAttribute('open')
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+})
+
+test('a changed scope is saved to the pitch before suggest, with the pitch matches as they are', async () => {
+  step()
+  await opens()
+  fireEvent.change(await screen.findByLabelText('Peec start date'), { target: { value: '2026-11-15' } })
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).toHaveBeenCalledWith({
+    projectId: PITCH, expectedRevision: 5, scope: { ...SCOPE, startDate: '2026-11-15' }, confirmedPromptIds: [],
+    matches: MATCHES.map(({ promptId, profoundTerm, ahrefsKeyword }) => ({ promptId, profoundTerm, ahrefsKeyword })),
+  })
+  expect(actions.saveMatchesAction.mock.invocationCallOrder[0]).toBeLessThan(actions.suggestMatchesAction.mock.invocationCallOrder[0])
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+})
+
+test('an unchanged scope is not saved', async () => {
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+})
+
+// ---- Check matches ----
+
+test('Check matches re-reads the matches and the questions, and Save checks sends confirmedPromptIds, then asks to get evidence again', async () => {
+  step(loadedDraft())
+  await opens()
+  fireEvent.click(screen.getByRole('button', { name: 'Check matches (3)' }))
+  const box = await screen.findByRole('checkbox', { name: `Looks right ${Q1}` })
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
+  fireEvent.click(box)
+  fireEvent.click(screen.getByRole('button', { name: 'Save checks' }))
+  await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).toHaveBeenCalledWith({
+    projectId: PITCH, expectedRevision: 5, scope: SCOPE, confirmedPromptIds: ['p1'],
+    matches: MATCHES.map(({ promptId, profoundTerm, ahrefsKeyword }) => ({ promptId, profoundTerm, ahrefsKeyword })),
+  })
+  // The setup moved to revision 6, so the evidence (revision 5) is out of date.
+  expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
+  expect(continueButton()).toBeDisabled()
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+})
+
+// ---- two tabs on one draft (plan Review Focus 2) ----
+
+test('two tabs: the second tab gets the conflict message and its typed text stays on screen', async () => {
+  // Tab A moved the draft on (revision 3 is now stale), so tab B's write answers conflict.
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
+  step(loadedDraft())
+  await opens()
+  fireEvent.click(screen.getByRole('button', { name: 'Check matches (3)' }))
+  const typed = await screen.findByRole('textbox', { name: `Search term ${Q3}` }) as HTMLInputElement
+  fireEvent.change(typed, { target: { value: 'endurance supplements' } })
+  fireEvent.click(continueButton())
+  expect(await screen.findByText(DRAFT_CONFLICT)).toBeVisible()
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, step: 'assumptions' })
+  expect((screen.getByRole('textbox', { name: `Search term ${Q3}` }) as HTMLInputElement).value).toBe('endurance supplements')
+  expect(screen.getByText('14.39%')).toBeVisible()
+  expect(push).not.toHaveBeenCalled()
+  expect(continueButton()).toBeEnabled()
+})
+
+// ---- the sample (spec 11) ----
+
+test('a sample draft shows Sample data and the sample figures, and makes no Peec, suggest or load call', async () => {
+  step(draft({ source: { kind: 'sample' } }))
+  expect(screen.getByText('Sample data')).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'What came back' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
+  expect(screen.queryByText(SCOPE_SUMMARY)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Check matches/ })).toBeNull()
+  expect(screen.queryByText(SUGGESTED_LABEL)).toBeNull()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, step: 'assumptions' }))
+  expect(actions.openPitchAction).not.toHaveBeenCalled()
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+})

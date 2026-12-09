@@ -9,7 +9,8 @@ const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(),
-  createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
+  createDraftAction: vi.fn(), updateDraftAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
+  readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
 }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
@@ -88,13 +89,17 @@ test('Back goes to the step before in the URL, and from step 1 to the hub', () =
   }
 })
 
-test('step 1 of a draft shows the prospect step; steps 2 to 4 have no body yet', () => {
+test('step 1 of a draft shows the prospect step, step 2 the evidence step; steps 3 and 4 have no body yet', () => {
   flow('prospect')
   expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible()
-  for (const step of STEPS.slice(1)) {
+  cleanup()
+  flow('evidence')
+  expect(screen.getByRole('button', { name: 'Get evidence' })).toBeVisible()
+  for (const step of STEPS.slice(2)) {
     cleanup()
     flow(step)
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
   }
 })

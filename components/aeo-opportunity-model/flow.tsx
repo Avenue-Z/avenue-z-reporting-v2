@@ -8,6 +8,7 @@ import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DRAFT_CORRUPT } from './messages'
+import { StepEvidence } from './step-evidence'
 import { draftHref, StepProspect } from './step-prospect'
 
 /** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
@@ -70,12 +71,12 @@ export function NewOpportunityFlow() {
 }
 
 /** Any step of a draft. Back is the step before, or the hub from step 1. */
-export function Flow({ draft, step }: { draft: Draft; step: Step; model: ToolModel; admin: boolean }) {
+export function Flow({ draft, step, model }: { draft: Draft; step: Step; model: ToolModel; admin: boolean }) {
   const at = STEPS.findIndex((s) => s.id === step)
   const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : OPPORTUNITY_PATH
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
-  // TODO(task 14): the Evidence step body (spec 5.3).
+  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} />
   // TODO(task 15): the Assumptions step body (spec 5.4).
   // TODO(task 16): the Results step body (spec 5.5).
   return (

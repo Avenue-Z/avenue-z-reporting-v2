@@ -6,3 +6,9 @@
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
 export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
+/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it. */
+export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+/** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
+export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+/** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
+export const NOT_AVAILABLE = 'Not available'
