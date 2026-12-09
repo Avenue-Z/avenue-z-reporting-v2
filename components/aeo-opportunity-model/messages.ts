@@ -82,10 +82,10 @@ export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two dec
 export const LIFT_RANGE = 'Enter 0 to 100.'
 /**
  * Item A: the lifts are user-entered (brief p.2) and required (brief p.4 step 3), so a blank lift blocks See results and
- * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, pending approval.
+ * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, approved 2026-12-09.
  */
 export const liftRequired = (scenario: string) => `Enter the ${scenario} lift.`
-/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, pending approval. */
+/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, approved 2026-12-09. */
 export const liftSuggestion = (low: string, base: string, high: string) => `Suggested from the model: Low ${low}, Base ${base}, High ${high}.`
 
 // Shared by the Evidence and Results steps and the save action.
@@ -119,13 +119,13 @@ export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand
 /**
  * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
  * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
- * names its count against the same total coverage uses. The "of" form is my wording, pending approval.
+ * names its count against the same total coverage uses. The "of" form is my wording, approved 2026-12-09.
  */
 export const kpiQuestions = (observed: number, total: number) =>
   observed === total ? `${observed} AI questions, Peec` : `${observed} of ${total} AI questions with a reading, Peec`
 /**
  * The saved summary's visibility detail (buildReport, presentation.ts), unchanged when every prompt has a reading. Item B4:
- * otherwise it names the count against the total, as the card does. The "of" form is my wording, pending approval.
+ * otherwise it names the count against the total, as the card does. The "of" form is my wording, approved 2026-12-09.
  */
 export const visibilityDetail = (observed: number, total: number, zeros: number) =>
   observed === total
@@ -164,14 +164,16 @@ export const SELECTED_MARK = '◂'
 export const TOPICS_TITLE = 'Topics with the most opportunity'
 /**
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
- * for the Summary total", and each figure is one month of starting demand at the Base lift's 12-month average
- * (baseTopicPriority, model.ts:129-131), so the rows never sum to the 12-month figures. My wording, pending approval.
+ * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
+ * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:128-131).
+ * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
+ * in place of "one month at the Base lift".
  */
-export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure covers one month at the Base lift, so the rows do not add up to those totals.'
+export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
- * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are one month each (buildTopics, topics.ts;
- * baseTopicPriority, model.ts:129-131), so their labels say monthly. Pending approval.
+ * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
+ * baseTopicPriority, model.ts:128-131), so their labels say monthly. My wording, approved 2026-12-09.
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',

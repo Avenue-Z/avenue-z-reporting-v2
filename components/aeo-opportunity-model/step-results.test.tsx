@@ -70,9 +70,9 @@ const SUGGESTED = 'Based on suggested matches, not yet checked.'
 const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
-// Item B2: Topic View!A4:F4 with each one-month column marked monthly (baseTopicPriority, model.ts:129-131).
+// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts:128-131).
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
-const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure covers one month at the Base lift, so the rows do not add up to those totals.'
+const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const SOURCES = [
   "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
@@ -223,7 +223,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     ])
   })
 
-  test('item B2 and B3: the topics table says it is one month and directional, and carries the caveat', () => {
+  test('item B2 and B3: the topics table says it is an average month and directional, and carries the caveat', () => {
     show()
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
     expect(topics.getByText(TOPICS_NOTE)).toBeVisible()

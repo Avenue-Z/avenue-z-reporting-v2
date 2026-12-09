@@ -30,7 +30,7 @@ export function TopicsTable({ rows }: { rows: TopicCells[] }) {
   return (
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
       <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
-      {/* Item B2: the rows are one month and directional (Topic View!A2). */}
+      {/* Item B2: each row is an average month and directional (Topic View!A2). */}
       <p className="px-5 pb-3 pt-1 text-xs text-text-muted">{TOPICS_NOTE}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-left">

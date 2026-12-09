@@ -96,13 +96,13 @@ it('the comparison shows a dash for a figure that was not entered and $0.00 for 
 
 // ---- Round A, item 2 (Thomas: option A): the saved page shows the topics table Results shows ----
 
-// Item B2: Topic View!A4:F4 with each one-month column marked monthly (baseTopicPriority, model.ts:129-131).
+// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts:128-131).
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
-const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure covers one month at the Base lift, so the rows do not add up to those totals.'
+const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const base = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
 
-it('item B2 and B3: the saved view says the topics are one month and directional, and puts the caveat with both tables', () => {
+it('item B2 and B3: the saved view says the topics are an average month and directional, and puts the caveat with both tables', () => {
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null })
   const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
   expect(topics.getByText(TOPICS_NOTE)).toBeVisible()
