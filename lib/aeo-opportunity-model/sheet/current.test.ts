@@ -22,6 +22,7 @@ const row = (over: Partial<SheetState> = {}): SheetState => ({
   ...over,
 })
 const NOTICE = "The model sheet changed on Dec 9 in a way the tool can't follow yet. Results still use the model checked on Dec 8."
+const UNREADABLE = "The tool hasn't been able to read the model sheet since Dec 9. Results still use the model checked on Dec 8."
 const SINCE = '2026-12-09T15:00:00.000Z'
 
 beforeEach(() => vi.stubEnv('AEO_MODEL_SHEET_SYNC', ''))
@@ -56,10 +57,12 @@ it('fails the read, with one fixed log line, when the store throws or holds a co
 })
 
 it('shows the staff notice for an open structure, range or unreadable problem, and none for a value problem', async () => {
-  for (const kind of ['structure', 'range', 'unreadable'] as const) {
+  for (const kind of ['structure', 'range'] as const) {
     m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems: [{ kind, key: 'k', message: 'm', detail: 'DEV-ONLY', since: SINCE }] }))
     expect(await readCurrentModel()).toMatchObject({ ok: true, notice: NOTICE })
   }
+  m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems: [{ kind: 'unreadable', key: 'k', message: 'm', since: SINCE }] }))
+  expect(await readCurrentModel()).toMatchObject({ ok: true, notice: UNREADABLE })
   m.read.mockResolvedValue(row({ problems: [{ kind: 'value', key: 'k', message: 'm' }] }))
   expect(await readCurrentModel()).toMatchObject({ ok: true, notice: null })
 })
@@ -71,7 +74,30 @@ it('gives no notice for an unreadable problem until the third failed check in a 
     expect(await readCurrentModel()).toMatchObject({ ok: true, notice: null })
   }
   m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems }))
-  expect(await readCurrentModel()).toMatchObject({ ok: true, notice: NOTICE })
+  expect(await readCurrentModel()).toMatchObject({ ok: true, notice: UNREADABLE })
+})
+
+it('clarity round 4: a sheet the tool could not read never says the sheet changed', async () => {
+  const unreadable = { kind: 'unreadable' as const, key: 'read', message: 'm' }
+  m.read.mockResolvedValue(row({ consecutiveFailures: 3, problems: [unreadable] }))
+  expect(await readCurrentModel()).toMatchObject({
+    notice: "The tool hasn't been able to read the model sheet. Results still use the model checked on Dec 8.",
+  })
+  m.read.mockResolvedValue(row({ config: null, modelId: null, acceptedAt: null, consecutiveFailures: 3, problems: [{ ...unreadable, since: SINCE }] }))
+  expect(await readCurrentModel()).toMatchObject({
+    notice: "The tool hasn't been able to read the model sheet since Dec 9. Results still use the built-in model.",
+  })
+})
+
+it('clarity round 4: a change the tool cannot follow wins over an unreadable sheet, dated from the change', async () => {
+  m.read.mockResolvedValue(row({
+    consecutiveFailures: 3,
+    problems: [
+      { kind: 'unreadable', key: 'read', message: 'm', since: '2026-12-01T15:00:00.000Z' },
+      { kind: 'structure', key: 'pin', message: 'm', since: SINCE },
+    ],
+  }))
+  expect(await readCurrentModel()).toMatchObject({ notice: NOTICE })
 })
 
 it('dates the notice from when the problem opened, not from the last check', async () => {

@@ -22,10 +22,23 @@ function noticeFor(problems: SheetProblem[], failures: number, acceptedAt: Date 
   }
   const counted = problems.filter((p) => NOTICE_KINDS.has(p.kind) && isOpenProblem(p, failures))
   if (counted.length === 0) return null
-  // Dated from the earliest problem that counts, never from the last check (which moves every hour).
-  const times = counted.map((p) => (p.since ? Date.parse(p.since) : Number.NaN)).filter((t) => !Number.isNaN(t))
-  const changed = times.length > 0 ? ` on ${shortDate(new Date(Math.min(...times)))}` : ''
-  return `The model sheet changed${changed} in a way the tool can't follow yet. Results still use ${keptModel(acceptedAt)}.`
+  // Clarity round 4: only a structure or range problem means the sheet changed. An unreadable sheet (no access, no
+  // sheet id, a failed request) says the tool couldn't read it. When both are open the change is named, since it
+  // needs the sheet or a re-pin, not just a working read.
+  const changes = counted.filter((p) => p.kind !== 'unreadable')
+  const kept = `Results still use ${keptModel(acceptedAt)}.`
+  if (changes.length === 0) {
+    const since = earliest(counted)
+    return `The tool hasn't been able to read the model sheet${since ? ` since ${since}` : ''}. ${kept}`
+  }
+  const changed = earliest(changes)
+  return `The model sheet changed${changed ? ` on ${changed}` : ''} in a way the tool can't follow yet. ${kept}`
+}
+
+/** Dated from the earliest problem given, never from the last check (which moves every hour). Null when none is dated. */
+function earliest(problems: SheetProblem[]): string | null {
+  const times = problems.map((p) => (p.since ? Date.parse(p.since) : Number.NaN)).filter((t) => !Number.isNaN(t))
+  return times.length > 0 ? shortDate(new Date(Math.min(...times))) : null
 }
 
 /**
