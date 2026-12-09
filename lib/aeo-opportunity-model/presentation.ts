@@ -107,11 +107,15 @@ export function savedSource(evidence: Evidence, rates: ModelRates): SavedSource 
 /** 'sample' for a version built on the built-in example, otherwise the Peec project ID it was built on. */
 export const presentationSourceKey = (p: Presentation): string => p.version === 2 ? p.source.pitch.id : 'sample'
 
+/** A draft's id. The server makes it (crypto randomUUID), so it is always a version 4 UUID. */
+export const draftIdSchema = z.uuidv4()
+
 // Both or neither: evidence without its token, or a token without evidence, is not a valid request.
+// draftId names the draft this save came from, so the save can clear it (spec 9). Absent for a save with no draft.
 export const saveVersionSchema = z.object({
   requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
   prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/), modelId: modelIdSchema,
-  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(), draftId: draftIdSchema.optional(),
 }).refine((value) => (value.evidence === undefined) === (value.token === undefined))
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })

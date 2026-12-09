@@ -20,7 +20,7 @@ const sourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sample') }),
   z.object({ kind: z.literal('pitch'), pitchId: z.string().min(1).max(200) }),
 ])
-const inputsSchema = z.object({
+export const inputsSchema = z.object({
   lifts: z.object({ Low: typed, Base: typed, High: typed }),
   lifetimeRevenue: typed,
   costPerClick: typed,
@@ -30,7 +30,7 @@ const inputsSchema = z.object({
 export const draftProspectSchema = z.object({
   project: z.string().max(120), brand: z.string().max(120), domain: z.string().max(253), market: z.literal('US'),
 })
-const stepSchema = z.enum(['prospect', 'evidence', 'assumptions', 'results'])
+export const stepSchema = z.enum(['prospect', 'evidence', 'assumptions', 'results'])
 
 export const EMPTY_INPUTS: DraftInputs = { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
 

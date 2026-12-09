@@ -8,6 +8,7 @@ import { auth } from '@/auth'
 import { buildEvidence, liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
+import { defaultScope } from '@/lib/aeo-opportunity-model/setup'
 import { listPeecPitches, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
@@ -17,7 +18,13 @@ import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-op
 import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
-import { listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction, openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction } from './aeo-opportunity-model'
+import { getDraft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { chatJson, OpenAiError } from '@/lib/openai/chat'
+import { revalidatePath } from 'next/cache'
+import {
+  createDraftAction, deleteDraftAction, listOpportunitiesAction, listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction,
+  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction,
+} from './aeo-opportunity-model'
 
 const local = vi.hoisted(() => ({
   pg: null as unknown as PGlite,
@@ -32,6 +39,8 @@ vi.mock('@/lib/aeo-opportunity-model/vendors/peec', () => ({
   readPeecVisibility: vi.fn(),
 }))
 vi.mock('@/lib/aeo-opportunity-model/vendors/demand', () => ({ readMappedDemand: vi.fn() }))
+// No test reaches OpenAI: chatJson is a stub, and OPENAI_API_KEY is empty in every test as a second guard (chat.ts:64).
+vi.mock('@/lib/openai/chat', async (importOriginal) => ({ ...await importOriginal<typeof import('@/lib/openai/chat')>(), chatJson: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/aeo-outbound/settings-store', () => ({ readSettingsRow: async () => null }))
 vi.mock('@/lib/db/client', () => ({
@@ -78,12 +87,16 @@ beforeAll(async () => {
   await local.pg.exec(await readFile('drizzle/0035_aeo_opportunity_versions.sql', 'utf8'))
   await local.pg.exec(await readFile('drizzle/0036_aeo_opportunity_pitch_setups.sql', 'utf8'))
   await local.pg.exec(await readFile('drizzle/0037_aeo_model_sheet_state.sql', 'utf8'))
+  await local.pg.exec(await readFile('drizzle/0038_aeo_opportunity_drafts.sql', 'utf8'))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
-  await local.pg.exec('truncate aeo_opportunity_versions, aeo_opportunity_runs, aeo_opportunity_pitch_setups, aeo_model_sheet_state')
+  await local.pg.exec('truncate aeo_opportunity_drafts, aeo_opportunity_versions, aeo_opportunity_runs, aeo_opportunity_pitch_setups, aeo_model_sheet_state')
   vi.stubEnv('AEO_OUTBOUND_USERS', `${staff},${teammate}`)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
+  vi.stubEnv('OPENAI_API_KEY', '')
+  vi.mocked(chatJson).mockReset()
+  vi.mocked(revalidatePath).mockClear()
   local.origin = 'https://staff.example.test'
   vi.mocked(listPeecPitches).mockReset()
   vi.mocked(readPeecPitch).mockReset()
@@ -195,14 +208,23 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
   return buildEvidence({ pitch, visibility, demand, matches, setupRevision: 4, loadedAt: new Date(Date.now() - ageMs).toISOString(), profoundMonth: '2026-10' } as never).evidence
 }
 
-async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES } = {}) {
+/** A pitch setup at the evidence's revision, so the save's setup revision check (spec 5.3) passes unless a test moves it. */
+async function seedSetup(pitchId: string, revision: number) {
+  await local.pg.query(
+    "insert into aeo_opportunity_pitch_setups (peec_project_id, scope, matches, revision, updated_by, updated_at) values ($1, $2::jsonb, '[]', $3, 'x', now()) on conflict do nothing",
+    [pitchId, JSON.stringify({ startDate: '2026-11-24', endDate: '2026-11-24', channelIds: ['c1'], profoundMonth: '2026-10' }), revision],
+  )
+}
+
+async function liveRequest(evidence: Evidence, over: { previousVersionId?: string; token?: string; inputs?: Assumptions; model?: typeof BUILTIN_RATES; draftId?: string } = {}) {
+  await seedSetup(evidence.pitch.id, evidence.setupRevision)
   const inputs = over.inputs ?? initial
   const model = over.model ?? BUILTIN_RATES
   const presentation = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs, model.rates), savedSource(evidence, model.rates), model)
   return {
     requestId: randomUUID(), previousVersionId: over.previousVersionId, prospect, inputs,
     reviewed: await presentationFingerprint(presentation), evidence, token: over.token ?? await signEvidence(evidence, 'test-secret'),
-    modelId: model.id,
+    modelId: model.id, ...(over.draftId ? { draftId: over.draftId } : {}),
   }
 }
 
@@ -356,7 +378,7 @@ it('refuses every new action for signed-out, client, unlisted and foreign-origin
     () => openPitchAction('proj'),
     () => readPromptsAction({ projectId: 'proj', scope: SCOPE }),
     () => saveMatchesAction(saveRequest()),
-    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 }),
+    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() }),
   ]
   const setups: (() => void)[] = [
     () => vi.mocked(auth).mockResolvedValue(null as never),
@@ -408,7 +430,7 @@ async function errorLines(run: () => Promise<unknown>) {
 
 it('logs one fixed reason line for each silent refusal, never prompt text', async () => {
   vi.stubEnv('AUTH_SECRET', '')
-  expect(await errorLines(() => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })))
+  expect(await errorLines(() => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })))
     .toEqual(['[aeo-opportunity-model] load evidence failed reason=signing'])
   const submitted = await liveRequest(liveEvidence())
   expect(await errorLines(() => saveOpportunityVersionAction(submitted)))
@@ -517,7 +539,7 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })
+    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft() })
     if (!result.ok) throw new Error(result.error)
     expect(result.droppedMatches).toBe(1)
     expect(result.promptText).toMatchObject({ p1: 'PROMPT p1' })
@@ -529,14 +551,387 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
 })
 
 it('checks the signing secret before any vendor call, and maps a stale revision', async () => {
+  const draftId = await pitchDraft()
   vi.stubEnv('AUTH_SECRET', '')
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
   expect(vendorCalls()).toBe(0)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1 })).toEqual({ ok: false, error: 'These matches changed. Reload them.' })
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'These matches changed. Reload them.' })
   } finally {
     err.mockRestore()
   }
+})
+
+// ---- drafts, hub list, suggest and the draft side of load and save (spec 9 table, 5.3, 6.3) ----
+const DRAFT_INPUT = 'Check the prospect details and assumptions before saving.'
+const PROSPECT_COPY = 'Enter a project name, brand name, and domain such as example.com.'
+const CORRUPT = "This draft can't be opened. Delete it and start again."
+const DRAFT_DELETE = 'Could not delete the draft. Try again.'
+const LIST_FAILED = 'Could not load the list. Try again.'
+const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+const NO_TERMS = 'No search terms yet. Add some under Check matches, then Get evidence.'
+const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+const SUGGEST_FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
+const GENERIC_LOAD = 'Could not load the evidence. Try again.'
+const OPPORTUNITY = '/tools/new-business/aeo-opportunity-model'
+const typedProspect = { project: '  Pitch One ', brand: 'Brand', domain: 'Example.TEST', market: 'US' as const }
+const typedInputs = { lifts: { Low: '10', Base: '2', High: '' }, lifetimeRevenue: '', costPerClick: '1.5', scenario: 'Base' as const }
+
+async function pitchDraft(pitchId = 'proj', runId?: string) {
+  const created = await createDraftAction({ source: { kind: 'pitch', pitchId }, prospect: typedProspect, ...(runId ? { runId } : {}) })
+  if (!created.ok) throw new Error(created.error)
+  return created.draftId
+}
+async function sampleDraft() {
+  const created = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect })
+  if (!created.ok) throw new Error(created.error)
+  return created.draftId
+}
+const revalidated = () => vi.mocked(revalidatePath).mock.calls.map((call) => call[0])
+const answer = (terms: Record<string, string>) => ({ value: { terms: Object.entries(terms).map(([id, term]) => ({ id, term })) }, modelServed: 'm', requestId: null, usage: { input: 0, cached: 0, output: 0, reasoning: 0 } })
+const corrupt = (id: string) => local.pg.query(`update aeo_opportunity_drafts set prospect = '{"bad":1}' where id = $1`, [id])
+
+it('refuses every draft action without access, with no write, no vendor and no OpenAI call', async () => {
+  const draftId = await pitchDraft()
+  vi.mocked(revalidatePath).mockClear()
+  const calls: (() => Promise<unknown>)[] = [
+    () => createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect }),
+    () => updateDraftAction({ draftId, revision: 1, inputs: typedInputs }),
+    () => deleteDraftAction({ draftId }),
+    () => listOpportunitiesAction({ tab: 'all' }),
+    () => suggestMatchesAction({ draftId, pitchId: 'proj' }),
+    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId }),
+  ]
+  const setups: (() => void)[] = [
+    () => vi.mocked(auth).mockResolvedValue(null as never),
+    () => signIn('CLIENT_VIEWER'),
+    () => signIn('CLIENT_ADMIN'),
+    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => { signIn(); local.origin = 'https://outside.example.test' },
+  ]
+  for (const setup of setups) {
+    local.origin = 'https://staff.example.test'
+    setup()
+    for (const call of calls) expect(await call()).toEqual({ ok: false, error: 'Access denied.' })
+  }
+  expect(vendorCalls()).toBe(0)
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(revalidatePath).not.toHaveBeenCalled()
+  expect((await local.pg.query('select id, revision from aeo_opportunity_drafts')).rows).toEqual([{ id: draftId, revision: 1 }])
+})
+
+it('creates a draft at the prospect step from a half-typed prospect, and returns the open draft for a run that has one', async () => {
+  const created = await createDraftAction({ source: { kind: 'pitch', pitchId: 'proj' }, prospect: { project: '', brand: 'Br', domain: 'exa', market: 'US' } })
+  expect(created).toEqual({ ok: true, draftId: expect.any(String), revision: 1 })
+  if (!created.ok) return
+  expect(await getDraft(created.draftId)).toMatchObject({ runId: null, source: { kind: 'pitch', pitchId: 'proj' }, step: 'prospect', prospect: { domain: 'exa' }, revision: 1, updatedBy: staff })
+  expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`])
+
+  const saved = await request()
+  expect(await saveOpportunityVersionAction(saved)).toMatchObject({ ok: true })
+  const first = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect, runId: saved.requestId })
+  const second = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect, runId: saved.requestId })
+  expect(first).toMatchObject({ ok: true, revision: 1 })
+  expect(second).toEqual(first)
+})
+
+it('refuses a malformed create with the assumptions copy and writes nothing', async () => {
+  for (const bad of [
+    { source: { kind: 'sample' }, prospect: { ...typedProspect, market: 'UK' } },
+    { source: { kind: 'pitch', pitchId: 'proj\nresult=ok' }, prospect: typedProspect },
+    { source: { kind: 'other' }, prospect: typedProspect },
+    { source: { kind: 'sample' }, prospect: typedProspect, runId: 'not-a-uuid' },
+    { source: { kind: 'sample' }, prospect: { ...typedProspect, brand: 'b'.repeat(121) } },
+    null,
+  ]) expect(await createDraftAction(bad)).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect((await local.pg.query('select id from aeo_opportunity_drafts')).rows).toHaveLength(0)
+})
+
+it('updates a draft on its revision, and answers conflict for a stale revision or a missing draft with nothing changed', async () => {
+  const draftId = await pitchDraft()
+  vi.mocked(revalidatePath).mockClear()
+  expect(await updateDraftAction({ draftId, revision: 1, inputs: typedInputs })).toEqual({ ok: true, revision: 2 })
+  expect((await getDraft(draftId))?.inputs).toEqual(typedInputs)
+  expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`])
+  expect(await updateDraftAction({ draftId, revision: 1, inputs: { ...typedInputs, costPerClick: '9' } })).toEqual({ ok: false, error: 'conflict' })
+  expect(await getDraft(draftId)).toMatchObject({ inputs: typedInputs, revision: 2 })
+  expect(await updateDraftAction({ draftId: randomUUID(), revision: 1, inputs: typedInputs })).toEqual({ ok: false, error: 'conflict' })
+  expect(await updateDraftAction({ draftId, revision: 2, inputs: { ...typedInputs, scenario: 'Mid' } })).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await updateDraftAction({ draftId, revision: 0, inputs: typedInputs })).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'done' })).toEqual({ ok: false, error: DRAFT_INPUT })
+  expect((await getDraft(draftId))?.revision).toBe(2)
+})
+
+it('checks the whole prospect only when the draft leaves step 1, and stores it trimmed', async () => {
+  const draftId = await pitchDraft()
+  const half = { project: 'P', brand: '', domain: 'exa', market: 'US' as const }
+  expect(await updateDraftAction({ draftId, revision: 1, prospect: half })).toEqual({ ok: true, revision: 2 })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'evidence' })).toEqual({ ok: false, error: PROSPECT_COPY })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'evidence', prospect: { ...typedProspect, domain: 'https://example.test/x' } })).toEqual({ ok: false, error: PROSPECT_COPY })
+  expect(await getDraft(draftId)).toMatchObject({ step: 'prospect', prospect: half, revision: 2 })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'evidence', prospect: typedProspect })).toEqual({ ok: true, revision: 3 })
+  expect(await getDraft(draftId)).toMatchObject({ step: 'evidence', prospect: { project: 'Pitch One', brand: 'Brand', domain: 'example.test', market: 'US' } })
+  // Past step 1, a prospect write is checked too, and going back to step 1 is not.
+  expect(await updateDraftAction({ draftId, revision: 3, prospect: half })).toEqual({ ok: false, error: PROSPECT_COPY })
+  expect(await updateDraftAction({ draftId, revision: 3, step: 'prospect', prospect: half })).toEqual({ ok: true, revision: 4 })
+})
+
+it('answers a corrupt draft with the plain copy on update, suggest and load, and a save still lands', async () => {
+  const draftId = await pitchDraft()
+  await corrupt(draftId)
+  const lines = await errorLines(async () => {
+    expect(await updateDraftAction({ draftId, revision: 1, step: 'evidence' })).toEqual({ ok: false, error: CORRUPT })
+    expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error: CORRUPT })
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: CORRUPT })
+    const submitted = await liveRequest(liveEvidence(), { draftId })
+    expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  })
+  expect(vendorCalls()).toBe(0)
+  expect(chatJson).not.toHaveBeenCalled()
+  for (const line of lines) expect(line).not.toMatch(/Pitch One|Brand|example|@/)
+  expect(lines).toContain(`[aeo-opportunity-model] save kept its draft reason=draft-parse draft=${draftId} run=none`)
+  expect((await local.pg.query('select id from aeo_opportunity_drafts')).rows).toEqual([{ id: draftId }])
+})
+
+it('deletes a draft, again harmlessly, and refuses a malformed id', async () => {
+  const draftId = await pitchDraft()
+  vi.mocked(revalidatePath).mockClear()
+  expect(await deleteDraftAction({ draftId })).toEqual({ ok: true })
+  expect(await getDraft(draftId)).toBeNull()
+  expect(await deleteDraftAction({ draftId })).toEqual({ ok: true })
+  expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`, OPPORTUNITY, `${OPPORTUNITY}/saved`])
+  expect(await deleteDraftAction({ draftId: 'x' })).toEqual({ ok: false, error: DRAFT_DELETE })
+  signIn('INTERNAL_ADMIN', teammate)
+  const other = await pitchDraft()
+  signIn()
+  expect(await deleteDraftAction({ draftId: other })).toEqual({ ok: true })
+})
+
+it('lists the hub, and answers a bad request or a failed read without throwing', async () => {
+  const draftId = await pitchDraft()
+  const listed = await listOpportunitiesAction({ tab: 'drafts', q: 'brand' })
+  expect(listed).toMatchObject({ ok: true, rows: [{ kind: 'draft', id: draftId, status: 'Draft' }], counts: { all: 1, drafts: 1, saved: 0, presented: 0 }, next: null })
+  expect(await listOpportunitiesAction({ tab: 'all', before: { updatedAt: '2000-01-01T00:00:00.000Z', id: randomUUID() } })).toMatchObject({ ok: true, rows: [] })
+  for (const bad of [
+    { tab: 'all', before: { updatedAt: 'yesterday', id: randomUUID() } },
+    { tab: 'all', before: { updatedAt: '2026-12-08T10:00:00.000Z', id: 'x' } },
+    { tab: 'archived' },
+    { tab: 'all', q: 5 },
+    undefined,
+  ]) expect(await listOpportunitiesAction(bad)).toEqual({ ok: false, error: LIST_FAILED })
+  await local.pg.exec('alter table aeo_opportunity_drafts rename to aeo_opportunity_drafts_gone')
+  try {
+    const lines = await errorLines(async () => expect(await listOpportunitiesAction({ tab: 'all' })).toEqual({ ok: false, error: LIST_FAILED }))
+    expect(lines).toEqual([expect.stringMatching(/^\[aeo-opportunity-model\] list opportunities failed reason=\S+$/)])
+  } finally {
+    await local.pg.exec('alter table aeo_opportunity_drafts_gone rename to aeo_opportunity_drafts')
+  }
+})
+
+// suggest
+it('refuses suggest for a sample draft or a draft of another pitch, with no Peec, OpenAI or setup write', async () => {
+  peecReturns([peecRow('p1')])
+  expect(await suggestMatchesAction({ draftId: await sampleDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: INVALID })
+  expect(await suggestMatchesAction({ draftId: await pitchDraft('other'), pitchId: 'proj' })).toEqual({ ok: false, error: INVALID })
+  expect(await suggestMatchesAction({ draftId: 'x', pitchId: 'proj' })).toEqual({ ok: false, error: INVALID })
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj x' })).toEqual({ ok: false, error: INVALID })
+  expect(await suggestMatchesAction({ draftId: randomUUID(), pitchId: 'proj' })).toEqual({ ok: false, error: 'conflict' })
+  expect(vendorCalls()).toBe(0)
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('suggests on the default scope when the pitch has no setup and returns counts only', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein powder', p2: 'whey protein' }) as never)
+  const draftId = await pitchDraft()
+  vi.mocked(revalidatePath).mockClear()
+  const result = await suggestMatchesAction({ draftId, pitchId: 'proj' })
+  expect(result).toEqual({ ok: true, revision: 1, suggested: 2, checked: 0, needsTerm: 0, failed: null })
+  expect(JSON.stringify(result)).not.toMatch(/protein|PROMPT/)
+  const setup = await readSetup('proj')
+  expect(setup?.scope).toEqual(defaultScope(['c1']))
+  expect(setup?.matches).toEqual([
+    { promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder', status: 'suggested', checkedBy: null },
+    { promptId: 'p2', profoundTerm: 'whey protein', ahrefsKeyword: 'whey protein', status: 'suggested', checkedBy: null },
+  ])
+  // Suggest writes the pitch's setup, not the draft, so the hub is unchanged.
+  expect(revalidated()).not.toContain(OPPORTUNITY)
+})
+
+it('suggests on the saved scope when there is one', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein' }) as never)
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toMatchObject({ ok: true, revision: 2, suggested: 1 })
+  expect(vi.mocked(readPeecVisibility).mock.calls[0][2]).toEqual({ startDate: SCOPE.startDate, endDate: SCOPE.endDate, channelIds: SCOPE.channelIds })
+  expect((await readSetup('proj'))?.scope).toEqual(SCOPE)
+})
+
+it('on an OpenAI failure keeps the stored matches, passes the 6.3 copy through and logs the code only', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-billing', 429, null, null))
+  let result: unknown
+  const lines = await errorLines(async () => { result = await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' }) })
+  expect(result).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: SUGGEST_FAILED })
+  expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=openai-billing project=proj prompts=1'])
+})
+
+it('when every prompt ends without a term, answers the no-terms copy so no load is made', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-unavailable', 503, null, null))
+  await errorLines(async () => expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: NO_TERMS }))
+  expect(readMappedDemand).not.toHaveBeenCalled()
+})
+
+it('asks for engines when the pitch has more than 20 and no saved setup, with no OpenAI call', async () => {
+  const channels = Array.from({ length: 21 }, (_, i) => ({ id: `c${i}`, description: `Engine ${i}` }))
+  vi.mocked(readPeecPitch).mockResolvedValue({ ...peecPitch, channels } as never)
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: PICK_ENGINES })
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('maps a Peec failure to its message, and a setup read or write error to the plain copy without throwing', async () => {
+  vi.mocked(readPeecPitch).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  await errorLines(async () => expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: 'Peec took too long. Try again.' }))
+  peecReturns([peecRow('p1')])
+  await local.pg.exec(`insert into aeo_opportunity_pitch_setups (peec_project_id, scope, matches, revision, updated_by, updated_at) values ('proj', '{"bad":1}', '[]', 1, 'x', now())`)
+  const lines = await errorLines(async () => expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: GENERIC_LOAD }))
+  expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=ZodError'])
+  expect(chatJson).not.toHaveBeenCalled()
+})
+
+it('runs its OpenAI calls together, so a slow OpenAI costs one call, not three', async () => {
+  peecReturns(Array.from({ length: 120 }, (_, i) => peecRow(`p${i}`)))
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  let started = 0
+  vi.mocked(chatJson).mockImplementation((async (o: { user: { questions: { id: string }[] } }) => {
+    started++
+    await gate
+    return answer(Object.fromEntries(o.user.questions.map((q) => [q.id, 'protein powder'])))
+  }) as never)
+  const pending = suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })
+  await vi.waitFor(() => expect(started).toBe(3))
+  release()
+  expect(await pending).toMatchObject({ ok: true, suggested: 120, needsTerm: 0 })
+})
+
+// load
+it('loads evidence into the draft and returns its new revision', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
+    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+  })) as never)
+  const draftId = await pitchDraft()
+  vi.mocked(revalidatePath).mockClear()
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })
+    if (!result.ok) throw new Error(result.error)
+    expect(result.revision).toBe(2)
+    const draft = await getDraft(draftId)
+    expect(draft).toMatchObject({ evidence: result.evidence, token: result.token, revision: 2, updatedBy: staff })
+    expect(JSON.stringify(draft?.evidence)).not.toContain('PROMPT')
+    expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`])
+  } finally {
+    info.mockRestore()
+  }
+})
+
+it("a sample draft's load, a draft of another pitch and a missing draft make no vendor call", async () => {
+  const sample = await sampleDraft()
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: sample })).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft('other') })).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })).toEqual({ ok: false, error: 'conflict' })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: 'x' })).toEqual({ ok: false, error: INVALID })
+  expect(vendorCalls()).toBe(0)
+  expect(await getDraft(sample)).toMatchObject({ evidence: null, token: null, revision: 1 })
+})
+
+it('answers conflict and writes no evidence when the draft changed during the load', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  const draftId = await pitchDraft()
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
+    await local.pg.query('update aeo_opportunity_drafts set revision = revision + 1 where id = $1', [draftId])
+    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+  }) as never)
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'conflict' })
+  } finally {
+    info.mockRestore()
+  }
+  expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 2 })
+})
+
+// save
+it('refuses a save while the lifts fail liftsSchema, and writes nothing', async () => {
+  const submitted = await request()
+  for (const lifts of [{ Low: 30, Base: 20, High: 40 }, { Low: 10, Base: null, High: 30 }, { Low: 10, Base: 20, High: 101 }]) {
+    expect(await saveOpportunityVersionAction({ ...submitted, inputs: { ...initial, lifts } })).toEqual({ ok: false, error: DRAFT_INPUT })
+  }
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+})
+
+it("refuses a save when the pitch's setup revision moved since the evidence was loaded", async () => {
+  const submitted = await liveRequest(liveEvidence())
+  await local.pg.exec("update aeo_opportunity_pitch_setups set revision = 5 where peec_project_id = 'pitch-1'")
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: TERMS_CHANGED }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=setup-changed'])
+  await local.pg.exec("delete from aeo_opportunity_pitch_setups where peec_project_id = 'pitch-1'")
+  await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: TERMS_CHANGED }))
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+})
+
+it("a save clears its own draft on both paths and revalidates the hub and saved pages", async () => {
+  const draftId = await pitchDraft('pitch-1')
+  vi.mocked(revalidatePath).mockClear()
+  const first = await liveRequest(liveEvidence(), { draftId })
+  expect(await saveOpportunityVersionAction(first)).toEqual({ ok: true, id: first.requestId })
+  expect(await getDraft(draftId)).toBeNull()
+  expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`])
+
+  const versionDraft = await pitchDraft('pitch-1', first.requestId)
+  const next = await liveRequest(liveEvidence(), { draftId: versionDraft, previousVersionId: first.requestId })
+  expect(await saveOpportunityVersionAction(next)).toEqual({ ok: true, id: next.requestId })
+  expect(await getDraft(versionDraft)).toBeNull()
+})
+
+it("a save never clears a draft that is not its own, still saves, and logs ids only", async () => {
+  const saved = await request()
+  expect(await saveOpportunityVersionAction(saved)).toMatchObject({ ok: true })
+  const ofRun = await pitchDraft('pitch-1', saved.requestId)
+  const newOne = await pitchDraft('pitch-1')
+
+  // A first save handed the draft of a saved run.
+  const first = await liveRequest(liveEvidence(), { draftId: ofRun })
+  const firstLines = await errorLines(async () => expect(await saveOpportunityVersionAction(first)).toEqual({ ok: true, id: first.requestId }))
+  expect(firstLines).toEqual([`[aeo-opportunity-model] save kept its draft reason=draft-mismatch draft=${ofRun} run=none`])
+
+  // A new version handed a new opportunity's draft, and a draft that does not exist.
+  const next = await liveRequest(liveEvidence(), { draftId: newOne, previousVersionId: first.requestId })
+  const nextLines = await errorLines(async () => expect(await saveOpportunityVersionAction(next)).toEqual({ ok: true, id: next.requestId }))
+  expect(nextLines).toEqual([`[aeo-opportunity-model] save kept its draft reason=draft-mismatch draft=${newOne} run=${first.requestId}`])
+  const gone = randomUUID()
+  const last = await liveRequest(liveEvidence(), { draftId: gone, previousVersionId: first.requestId })
+  const lastLines = await errorLines(async () => expect(await saveOpportunityVersionAction(last)).toEqual({ ok: true, id: last.requestId }))
+  expect(lastLines).toEqual([`[aeo-opportunity-model] save kept its draft reason=draft-mismatch draft=${gone} run=${first.requestId}`])
+
+  expect((await local.pg.query('select id from aeo_opportunity_drafts order by id')).rows.map((r) => (r as { id: string }).id).sort()).toEqual([ofRun, newOne].sort())
+  expect(await saveOpportunityVersionAction({ ...await request(), draftId: 'x' })).toEqual({ ok: false, error: DRAFT_INPUT })
+})
+
+it('marking a version presented revalidates the hub as well as the saved pages', async () => {
+  const saved = await request()
+  expect(await saveOpportunityVersionAction(saved)).toMatchObject({ ok: true })
+  vi.mocked(revalidatePath).mockClear()
+  expect(await markOpportunityPresentedAction(saved.requestId)).toEqual({ ok: true })
+  expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`, `${OPPORTUNITY}/saved/${saved.requestId}`])
 })

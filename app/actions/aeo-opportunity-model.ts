@@ -1,5 +1,6 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -10,15 +11,18 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { keepCurrentMatches, matchesSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
+import { defaultScope, keepCurrentMatches, matchesSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
+import { createDraft, deleteDraft, draftProspectSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
+import { chatJson } from '@/lib/openai/chat'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
-import { buildReport, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, prospectSchema, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
-import { getSavedVersion, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
+import { getSavedVersion, HUB_TABS, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
@@ -29,6 +33,20 @@ const SETUP_CONFLICT_MESSAGE = 'Someone else changed these matches. Reload them 
 const GENERIC_LOAD_MESSAGE = 'Could not load the evidence. Try again.'
 const MODEL_READ_MESSAGE = "Couldn't read the model settings. Try again."
 const MODEL_CHANGED_MESSAGE = 'The model was updated from the sheet while this page was open. Reload to see the new numbers.'
+const INPUTS_MESSAGE = 'Check the prospect details and assumptions before saving.'
+// preview.tsx:254, the page's copy when prospectSchema refuses.
+const PROSPECT_MESSAGE = 'Enter a project name, brand name, and domain such as example.com.'
+// Spec 5.3 and 6.3.
+const TERMS_CHANGED_MESSAGE = 'The search terms changed since this evidence was loaded. Get evidence again.'
+const NO_TERMS_MESSAGE = 'No search terms yet. Add some under Check matches, then Get evidence.'
+const PICK_ENGINES_MESSAGE = 'Pick up to 20 AI engines, then Get evidence.'
+// Not in the spec. Thomas decides the final words.
+const DRAFT_CORRUPT_MESSAGE = "This draft can't be opened. Delete it and start again."
+const DRAFT_WRITE_MESSAGE = 'Could not save the draft. Try again.'
+const DRAFT_DELETE_MESSAGE = 'Could not delete the draft. Try again.'
+const LIST_MESSAGE = 'Could not load the list. Try again.'
+/** Spec 9's answer to a stale draft write. The page shows "Someone else changed this draft. Reload it." */
+const conflict = { ok: false, error: 'conflict' } as const
 
 // Letters, digits, _ and - only, so nothing can break the load log line that carries it.
 const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
@@ -50,6 +68,48 @@ const loadDeps: LoadDeps = {
   readMappedDemand,
   log: (line) => (line.includes('result=ok') ? console.info(line) : console.error(line)),
 }
+// Suggest only logs failures (suggest.ts:136), each a fixed code with the project id and a count.
+const suggestDeps: SuggestDeps = { ...peecDeps, readSetup, saveSetup, chat: chatJson, log: (line) => console.error(line) }
+
+/** The hub lists drafts and saved opportunities, and the saved list lists versions: a write that changes either refreshes both (spec 9). */
+function revalidateHub() {
+  revalidatePath(OPPORTUNITY_PATH)
+  revalidatePath(`${OPPORTUNITY_PATH}/saved`)
+}
+
+const isDraftParse = (error: unknown) => error instanceof Error && error.message === 'draft-parse'
+
+/**
+ * A missing draft answers conflict: the draft write this call would make finds no row and answers the same
+ * (drafts-store.ts, compare and swap). A stored draft that fails to parse answers the corrupt copy. Anything else throws.
+ */
+async function readDraft(action: string, id: string): Promise<{ ok: true; draft: Draft } | { ok: false; error: string }> {
+  try {
+    const draft = await getDraft(id)
+    return draft ? { ok: true, draft } : conflict
+  } catch (error) {
+    if (!isDraftParse(error)) throw error
+    refused(action, 'draft-parse')
+    return { ok: false, error: DRAFT_CORRUPT_MESSAGE }
+  }
+}
+
+/**
+ * The draft id a save may clear (ruling R15): only a draft that exists and belongs to the opportunity being saved, a
+ * new opportunity's draft has no run. Any other draft is left alone and the version still saves, so it is never lost.
+ */
+async function ownDraft(draftId: string | undefined, runId: string | null): Promise<string | null> {
+  if (draftId === undefined) return null
+  let reason = 'draft-mismatch'
+  try {
+    const draft = await getDraft(draftId)
+    if (draft && draft.runId === runId) return draftId
+  } catch (error) {
+    reason = isDraftParse(error) ? 'draft-parse' : errorLabel(error)
+  }
+  console.error(`[aeo-opportunity-model] save kept its draft reason=${reason} draft=${draftId} run=${runId ?? 'none'}`)
+  return null
+}
 
 async function authorizeWrite() {
   const h = await headers()
@@ -63,8 +123,8 @@ export async function saveOpportunityVersionAction(request: unknown) {
   const access = await authorizeWrite()
   if (!access.ok) return access
   const parsed = saveVersionSchema.safeParse(request)
-  if (!parsed.success) return { ok: false, error: 'Check the prospect details and assumptions before saving.' } as const
-  const { requestId, previousVersionId, prospect, inputs, reviewed, modelId, evidence, token } = parsed.data
+  if (!parsed.success) return { ok: false, error: INPUTS_MESSAGE } as const
+  const { requestId, previousVersionId, prospect, inputs, reviewed, modelId, evidence, token, draftId } = parsed.data
   try {
     // One read of the model for the whole save: the rates it builds with are the rates it records. Only the rates'
     // id is compared, so a lift or guidance edit in the sheet never refuses a save (spec sections 9 and 11).
@@ -94,6 +154,11 @@ export async function saveOpportunityVersionAction(request: unknown) {
       if (!genuine) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
       const loadedAt = Date.parse(evidence.loadedAt)
       if (!Number.isFinite(loadedAt) || Date.now() - loadedAt > EVIDENCE_MAX_AGE_MS) return { ok: false, error: 'This evidence is more than a day old. Load it again.' } as const
+      // Spec 5.3: matches changed since this evidence was loaded (or the setup is gone) make it out of date.
+      if ((await readSetup(evidence.pitch.id))?.revision !== evidence.setupRevision) {
+        refused('save', 'setup-changed')
+        return { ok: false, error: TERMS_CHANGED_MESSAGE } as const
+      }
     }
     if (previous && presentationSourceKey(previous.presentation) !== evidenceSourceKey(evidence ?? null)) {
       return { ok: false, error: 'This version was built on a different pitch. Start a new opportunity instead.' } as const
@@ -105,9 +170,10 @@ export async function saveOpportunityVersionAction(request: unknown) {
     )
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
-    const id = await saveVersion({ id: requestId, runId: previous?.runId ?? null, presentation, fingerprint, staff: access.email, draftId: null })
+    const runId = previous?.runId ?? null
+    const id = await saveVersion({ id: requestId, runId, presentation, fingerprint, staff: access.email, draftId: await ownDraft(draftId, runId) })
     if (!id) return { ok: false, error: 'This save could not be confirmed. Open Saved versions or reload before trying again.' } as const
-    revalidatePath(`${OPPORTUNITY_PATH}/saved`)
+    revalidateHub()
     return { ok: true, id } as const
   } catch (error) {
     console.error(`[aeo-opportunity-model] save failed reason=${errorLabel(error)}`)
@@ -122,7 +188,7 @@ export async function markOpportunityPresentedAction(id: unknown) {
   if (!parsed.success) return { ok: false, error: 'The saved version is unavailable.' } as const
   try {
     if (!await recordPresented(parsed.data, access.email)) return { ok: false, error: 'The saved version is unavailable.' } as const
-    revalidatePath(`${OPPORTUNITY_PATH}/saved`)
+    revalidateHub()
     revalidatePath(`${OPPORTUNITY_PATH}/saved/${parsed.data}`)
     return { ok: true } as const
   } catch (error) {
@@ -230,7 +296,10 @@ export async function saveMatchesAction(request: unknown) {
   }
 }
 
-const loadRequestSchema = z.object({ projectId: projectIdSchema, revision: revisionSchema })
+const loadRequestSchema = z.object({ projectId: projectIdSchema, revision: revisionSchema, draftId: draftIdSchema })
+
+/** A draft runs suggest and load only for its own pitch. A sample draft makes no Peec, OpenAI or load call (spec 11). */
+const ownPitch = (draft: Draft, projectId: string) => draft.source.kind === 'pitch' && draft.source.pitchId === projectId
 
 export async function loadOpportunityEvidenceAction(request: unknown) {
   const access = await authorizeWrite()
@@ -241,11 +310,20 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     refused('load evidence', 'signing')
     return { ok: false, error: SIGNING_MESSAGE } as const
   }
+  const { projectId, revision, draftId } = parsed.data
   try {
-    const loaded = await loadEvidence(parsed.data, loadDeps)
+    const read = await readDraft('load evidence', draftId)
+    if (!read.ok) return read
+    if (!ownPitch(read.draft, projectId)) return malformed
+    const loaded = await loadEvidence({ projectId, revision }, loadDeps)
     if (!loaded.ok) return loaded
     const token = await signEvidence(loaded.evidence)
-    return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches } as const
+    // Evidence and token go to the draft in this call (spec 9), on the revision read above: a draft changed meanwhile
+    // answers conflict and keeps what it had.
+    const written = await setDraftEvidence({ id: draftId, revision: read.draft.revision, evidence: loaded.evidence, token, staff: access.email })
+    if (written === 'conflict') return conflict
+    revalidateHub()
+    return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches, revision: written.revision } as const
   } catch (error) {
     if (error instanceof EvidenceSigningError) {
       refused('load evidence', 'signing')
@@ -253,6 +331,138 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     }
     failed('load evidence', error)
     return { ok: false, error: GENERIC_LOAD_MESSAGE } as const
+  }
+}
+
+const suggestRequestSchema = z.object({ draftId: draftIdSchema, pitchId: projectIdSchema })
+
+/**
+ * Fills a search term for every observed prompt without one (spec 6), on the pitch's saved scope or, with none,
+ * `defaultScope` (spec 5.3). Answers counts only. `revision` is the pitch setup's, and feeds the load.
+ */
+export async function suggestMatchesAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = suggestRequestSchema.safeParse(request)
+  if (!parsed.success) return malformed
+  const { draftId, pitchId } = parsed.data
+  try {
+    const read = await readDraft('suggest', draftId)
+    if (!read.ok) return read
+    if (!ownPitch(read.draft, pitchId)) return malformed
+    let scope = (await readSetup(pitchId))?.scope
+    if (!scope) {
+      const pitch = await readPeecPitch(peecEvidenceClient(), pitchId)
+      scope = defaultScope(pitch.channels.map((channel) => channel.id))
+    }
+    // defaultScope picks no engine for a pitch with more than 20 (setup.ts:59-63).
+    if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
+    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, suggestDeps)
+    if (!result.ok) return result
+    const { revision, suggested, checked, needsTerm, failed: suggestFailed } = result
+    // Spec 6.3: when every prompt ends Needs a term no load is made, so this answers as a refusal.
+    if (needsTerm > 0 && suggested + checked === 0) return { ok: false, error: NO_TERMS_MESSAGE } as const
+    return { ok: true, revision, suggested, checked, needsTerm, failed: suggestFailed } as const
+  } catch (error) {
+    // readSetup and saveSetup errors escape suggestMatches. evidenceMessage gives a Peec error its own copy and anything
+    // else the plain load copy.
+    failed('suggest', error)
+    return { ok: false, error: evidenceMessage(error) } as const
+  }
+}
+
+const draftSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('sample') }),
+  z.object({ kind: z.literal('pitch'), pitchId: projectIdSchema }),
+])
+const createDraftSchema = z.object({ source: draftSourceSchema, prospect: draftProspectSchema, runId: versionIdSchema.optional() })
+
+/** A new draft at step 1. With a `runId` that already has a draft, that draft's id and revision (spec 9). */
+export async function createDraftAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = createDraftSchema.safeParse(request)
+  if (!parsed.success) return { ok: false, error: INPUTS_MESSAGE } as const
+  const { source, prospect, runId } = parsed.data
+  try {
+    const draft = await createDraft({ id: randomUUID(), source, prospect, runId: runId ?? null, staff: access.email })
+    revalidateHub()
+    return { ok: true, draftId: draft.id, revision: draft.revision } as const
+  } catch (error) {
+    failed('create draft', error)
+    return { ok: false, error: DRAFT_WRITE_MESSAGE } as const
+  }
+}
+
+const updateDraftSchema = z.object({
+  draftId: draftIdSchema, revision: revisionSchema,
+  step: stepSchema.optional(), prospect: draftProspectSchema.optional(), inputs: inputsSchema.optional(),
+})
+
+/** Compare and swap on the revision the page last saw. Writes only the fields sent. */
+export async function updateDraftAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = updateDraftSchema.safeParse(request)
+  if (!parsed.success) return { ok: false, error: INPUTS_MESSAGE } as const
+  const { draftId, revision, step, inputs } = parsed.data
+  let { prospect } = parsed.data
+  try {
+    // A half-typed prospect is fine on step 1. Past it (leaving step 1, or a prospect write on a later step) the whole
+    // prospect must pass prospectSchema, the Continue rule (spec 5.2), and is stored as it parses: trimmed.
+    if ((step !== undefined && step !== 'prospect') || (step === undefined && prospect !== undefined)) {
+      const read = await readDraft('update draft', draftId)
+      if (!read.ok) return read
+      if ((step ?? read.draft.step) !== 'prospect') {
+        const whole = prospectSchema.safeParse(prospect ?? read.draft.prospect)
+        if (!whole.success) return { ok: false, error: PROSPECT_MESSAGE } as const
+        prospect = whole.data
+      }
+    }
+    const updated = await updateDraft({ id: draftId, revision, step, prospect, inputs, staff: access.email })
+    if (updated === 'conflict') return conflict
+    revalidateHub()
+    return { ok: true, revision: updated.revision } as const
+  } catch (error) {
+    failed('update draft', error)
+    return { ok: false, error: DRAFT_WRITE_MESSAGE } as const
+  }
+}
+
+/** Any staff member with access may delete a draft, as any may save (spec 9). Deleting one already gone is fine. */
+export async function deleteDraftAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = z.object({ draftId: draftIdSchema }).safeParse(request)
+  if (!parsed.success) return { ok: false, error: DRAFT_DELETE_MESSAGE } as const
+  try {
+    await deleteDraft(parsed.data.draftId)
+    revalidateHub()
+    return { ok: true } as const
+  } catch (error) {
+    failed('delete draft', error)
+    return { ok: false, error: DRAFT_DELETE_MESSAGE } as const
+  }
+}
+
+// The same cursor rule as listOpportunities (store.ts:93), checked here so a bad cursor is an answer, never a throw.
+const listRequestSchema = z.object({
+  tab: z.enum(HUB_TABS),
+  q: z.string().max(1000).optional(),
+  before: z.object({ updatedAt: z.iso.datetime(), id: z.uuid() }).optional(),
+})
+
+/** The hub list: drafts and saved opportunities together, 50 a page (spec 9). */
+export async function listOpportunitiesAction(request: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = listRequestSchema.safeParse(request)
+  if (!parsed.success) return { ok: false, error: LIST_MESSAGE } as const
+  try {
+    return { ok: true, ...await listOpportunities(parsed.data) } as const
+  } catch (error) {
+    failed('list opportunities', error)
+    return { ok: false, error: LIST_MESSAGE } as const
   }
 }
 
