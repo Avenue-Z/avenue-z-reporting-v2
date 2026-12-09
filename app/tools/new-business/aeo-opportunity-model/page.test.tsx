@@ -64,7 +64,7 @@ it('opens on the hub: the All tab, first page, and the Settings button only for 
   await open()
   expect(screen.getByRole('heading', { name: 'AEO Opportunity Model' })).toBeVisible()
   expect(screen.getByText('No opportunities yet. Click New opportunity to start one.')).toBeVisible()
-  expect(m.list).toHaveBeenCalledWith({ tab: 'all', q: undefined, before: undefined })
+  expect(m.list).toHaveBeenCalledWith({ tab: 'all', q: undefined })
   expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
   cleanup()
   m.access.mockResolvedValue({ ok: true, email: 'boss@avenuez.com', admin: true })
@@ -74,24 +74,17 @@ it('opens on the hub: the All tab, first page, and the Settings button only for 
 
 it('reads the tab and the cleaned search from the URL, and an unknown tab is All', async () => {
   await open({ tab: 'saved', q: '  Acme   co ' })
-  expect(m.list).toHaveBeenLastCalledWith({ tab: 'saved', q: 'Acme co', before: undefined })
+  expect(m.list).toHaveBeenLastCalledWith({ tab: 'saved', q: 'Acme co' })
   cleanup()
   await open({ tab: 'nonsense' })
-  expect(m.list).toHaveBeenLastCalledWith({ tab: 'all', q: undefined, before: undefined })
+  expect(m.list).toHaveBeenLastCalledWith({ tab: 'all', q: undefined })
 })
 
-it('pages by its own cursor, and a bad cursor falls back to the first page instead of an error', async () => {
+it('always loads the first page: a before in the URL is never read (Show older goes through the list action)', async () => {
   await open({ before: '2026-12-08T10:00:00.000Z', beforeId: RUN })
-  expect(m.list).toHaveBeenLastCalledWith({ tab: 'all', q: undefined, before: { updatedAt: '2026-12-08T10:00:00.000Z', id: RUN } })
-  cleanup()
-  // An old /saved?before=<version id> link, or anything else that is not the hub's cursor.
   await open({ before: VERSION })
-  expect(m.list).toHaveBeenLastCalledWith({ tab: 'all', q: undefined, before: undefined })
-  cleanup()
-  m.list.mockRejectedValueOnce(new Error('bad cursor')).mockResolvedValueOnce(EMPTY)
-  await open({ before: '2026-12-08T10:00:00.000Z', beforeId: RUN })
-  expect(m.list).toHaveBeenLastCalledWith({ tab: 'all', q: undefined, before: undefined })
-  expect(screen.getByRole('heading', { name: 'AEO Opportunity Model' })).toBeVisible()
+  expect(m.list).toHaveBeenCalledTimes(2)
+  for (const [request] of m.list.mock.calls) expect(request).not.toHaveProperty('before')
 })
 
 it('says the list could not load when the first page fails too, and logs a fixed line', async () => {
@@ -105,7 +98,7 @@ it('says the list could not load when the first page fails too, and logs a fixed
   spy.mockRestore()
 })
 
-it('still runs the hourly sheet check after the response, only when the last check is over an hour old', async () => {
+it('runs the sheet check after the response when the last check is over an hour old, or unknown after a failed read', async () => {
   m.read.mockResolvedValue({ ok: true, config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, checkedAt: new Date(Date.now() - 2 * HOUR) })
   await open()
   expect(scheduled()).toHaveLength(1)
@@ -121,17 +114,37 @@ it('still runs the hourly sheet check after the response, only when the last che
   expect(m.check).toHaveBeenCalledTimes(1)
 })
 
-it('?from=<version> makes a draft from that version and redirects to it on Evidence', async () => {
+it('runs no sheet check when the last check is under an hour old', async () => {
+  m.read.mockResolvedValue({ ok: true, config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, checkedAt: new Date(Date.now() - 5 * 60_000) })
+  await open()
+  expect(scheduled()).toHaveLength(1)
+  await scheduled()[0]()
+  expect(m.check).not.toHaveBeenCalled()
+})
+
+it('logs a failed page check with a fixed line and never throws', async () => {
+  m.read.mockResolvedValue({ ok: true, config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, checkedAt: null })
+  m.check.mockRejectedValue(new Error('SELECT secret params'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await open()
+  await expect(scheduled()[0]()).resolves.toBeUndefined()
+  const lines = spy.mock.calls.map((call) => call.map(String).join(' '))
+  expect(lines.filter((line) => line.startsWith('[aeo'))).toEqual(['[aeo-model-sheet] page check failed'])
+  expect(lines.join('\n')).not.toContain('secret')
+  spy.mockRestore()
+})
+
+it('?from=<version> makes a draft from that version, stored on Evidence, and redirects to it with no step', async () => {
   const sample = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
   m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: sample })
-  expect(await thrown({ from: VERSION, q: 'ignored' })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${DRAFT}?step=evidence`)
-  expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, source: { kind: 'sample' }, prospect, staff: 'ana@avenuez.com' }))
+  expect(await thrown({ from: VERSION, q: 'ignored' })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${DRAFT}`)
+  expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, source: { kind: 'sample' }, prospect, step: 'evidence', staff: 'ana@avenuez.com' }))
   expect(m.list).not.toHaveBeenCalled()
 
   m.create.mockClear()
   const live = { ...sample, version: 2, model: 'live-v1', source: { pitch: { id: 'pitch-1', name: 'Pitch One' } } }
   m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: live })
-  expect(await thrown({ from: VERSION })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${DRAFT}?step=evidence`)
+  expect(await thrown({ from: VERSION })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${DRAFT}`)
   expect(m.create).toHaveBeenCalledWith(expect.objectContaining({ runId: RUN, source: { kind: 'pitch', pitchId: 'pitch-1' }, prospect }))
 })
 
@@ -144,11 +157,11 @@ it('?from= carries the version inputs as the form strings the old reopen used (r
   }))
 })
 
-it('?from= on a version whose opportunity already has a draft opens that draft', async () => {
+it('?from= on a version whose opportunity already has a draft opens that draft, with no step so it opens where it was', async () => {
   const OPEN_DRAFT = '77777777-6666-4555-8444-333333333333'
   m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES)) })
   m.create.mockResolvedValue({ id: OPEN_DRAFT, revision: 4 })
-  expect(await thrown({ from: VERSION })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${OPEN_DRAFT}?step=evidence`)
+  expect(await thrown({ from: VERSION })).toBe(`redirect ${OPPORTUNITY_PATH}/draft/${OPEN_DRAFT}`)
 })
 
 it('?from= with an invalid or unknown id is not found, and makes no draft', async () => {

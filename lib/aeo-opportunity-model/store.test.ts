@@ -174,7 +174,7 @@ describe('listOpportunities', () => {
     const { rows: [row] } = await listOpportunities({ tab: 'all' })
     expect(row).toMatchObject({
       kind: 'run', id: RUN, runId: RUN, brand: 'Example Brand', domain: 'example.test', status: 'Saved', versionCount: 1,
-      headline: { label: presentation.report.results.High.headline.label, value: presentation.report.results.High.headline.value },
+      headline: { scenario: 'High', label: presentation.report.results.High.headline.label, value: presentation.report.results.High.headline.value },
       matches: 'Sample data', draftInProgress: false, step: null, evidenceLoaded: false, updatedBy: 's@x',
     })
   })
@@ -252,7 +252,7 @@ describe('listOpportunities', () => {
     await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', savedBy: 'old@x', payload: live('Low', { label: 'Old', value: '1' }) })
     await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', savedBy: 'new@x', payload: live('High', { label: 'New', value: '2' }) })
     expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({
-      headline: { label: 'New', value: '2' }, versionCount: 2, updatedAt: '2026-12-02T10:00:00.000Z', updatedBy: 'new@x',
+      headline: { scenario: 'High', label: 'New', value: '2' }, versionCount: 2, updatedAt: '2026-12-02T10:00:00.000Z', updatedBy: 'new@x',
     })
     await draft({ id: DRAFT, runId: RUN, updatedAt: '2026-12-05T10:00:00Z', updatedBy: 'drafter@x' })
     expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({

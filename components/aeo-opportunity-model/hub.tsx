@@ -14,6 +14,7 @@ import type { HubCursor, HubRow, HubTab, listOpportunities } from '@/lib/aeo-opp
 import { ConfirmDialog } from '@/components/aeo-outbound/confirm-dialog'
 import { ACTION_FAILED, CLEAR_FILTERS, SEARCH_LABEL, SETTINGS, SHOW_OLDER, createdByLine } from '@/components/aeo-outbound/messages'
 import { RowMenu } from '@/components/aeo-outbound/row-menu'
+import { STATUS_UI } from '@/components/aeo-outbound/status'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 
@@ -31,6 +32,10 @@ export const DELETE_DRAFT = 'Delete draft'
 // From the approved mockup (.superpowers/mockups/opportunity-hub-v1.html, hub screen).
 export const SEARCH_PLACEHOLDER = 'Search prospect, brand or who made it'
 export const versionCount = (n: number) => `${n} ${n === 1 ? 'version' : 'versions'}`
+/** "Base: $412K modeled value": the scenario, then the value and the headline's label in lower case, as the mockup shows. */
+export const headlineParts = (h: { scenario: string; label: string; value: string }) => ({
+  scenario: `${h.scenario}: `, figure: `${h.value} ${h.label.charAt(0).toLowerCase()}${h.label.slice(1)}`,
+})
 // Not in the spec or the mockup (UNVERIFIED copy, listed for Thomas).
 export const KEEP_DRAFT = 'Keep draft'
 export const NO_MATCH = 'No opportunities match.'
@@ -46,11 +51,13 @@ const STEPS: Record<string, { n: number; label: string }> = {
   prospect: { n: 1, label: 'Prospect' }, evidence: { n: 2, label: 'Evidence' },
   assumptions: { n: 3, label: 'Assumptions' }, results: { n: 4, label: 'Results' },
 }
+// The Outbound pills' colours (components/aeo-outbound/status.ts). Outbound has no cyan pill, so Saved takes the mockup's
+// cyan (.superpowers/mockups/opportunity-hub-v1.html, .p-saved).
 const STATUS_CLS: Record<HubRow['status'], string> = {
-  Draft: 'bg-[#FFFC60]/15 text-[#FFFC60]', Saved: 'bg-[#60FDFF]/15 text-[#60FDFF]', Presented: 'bg-[#60FF80]/15 text-[#60FF80]',
+  Draft: STATUS_UI.draft.className, Saved: 'bg-[#60FDFF]/15 text-[#60FDFF]', Presented: STATUS_UI.live.className,
 }
 const MATCHES_CLS: Record<HubRow['matches'], string> = {
-  Suggested: 'bg-[#FFFC60]/15 text-[#FFFC60]', Checked: 'bg-[#60FF80]/15 text-[#60FF80]', 'None yet': '', 'Sample data': '',
+  Suggested: STATUS_UI.draft.className, Checked: STATUS_UI.live.className, 'None yet': '', 'Sample data': '',
 }
 const pillCls = 'inline-flex rounded-full px-2 py-0.5 text-xs font-semibold'
 
@@ -83,6 +90,8 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
   const [dialog, setDialog] = useState<HubRow | null>(null)
   const [busy, setBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
+  /** Drafts deleted in this view: hidden at once, before the refresh brings the new list, on every page shown. */
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => {
     router.refresh()
@@ -153,7 +162,10 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
 
   // A row can come back from Show older after it moved up the list: each row is listed once.
   const seen = new Set<string>()
-  const rows = [...initial.rows, ...olderRows].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+  // A deleted draft-only row leaves the list. A saved row whose draft was deleted stays, without the draft.
+  const rows = [...initial.rows, ...olderRows]
+    .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+    .flatMap((r) => (!r.draftId || !deleted.has(r.draftId) ? [r] : r.kind === 'draft' ? [] : [{ ...r, draftId: null, draftInProgress: false }]))
 
   async function confirmDelete(row: HubRow) {
     setBusy(true)
@@ -163,11 +175,8 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
       const r = await deleteDraftAction({ draftId: row.draftId })
       if (!r.ok) { setDialogError(r.error); return }
       setDialog(null)
-      // A draft-only row leaves the list. A saved row stays, without its draft. The refresh does the same for the first page.
-      setOlder((o) => (o ? {
-        ...o,
-        rows: o.rows.flatMap((x) => (x.id !== row.id ? [x] : x.kind === 'draft' ? [] : [{ ...x, draftId: null, draftInProgress: false }])),
-      } : o))
+      const gone = row.draftId
+      setDeleted((d) => new Set(d).add(gone))
       router.refresh()
     } catch {
       setDialogError(ACTION_FAILED)
@@ -239,7 +248,7 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
                       </>
                     ) : (
                       <>
-                        {r.headline && <div>{`${r.headline.label} ${r.headline.value}`}</div>}
+                        {r.headline && <div>{headlineParts(r.headline).scenario}<b>{headlineParts(r.headline).figure}</b></div>}
                         <div className="text-xs text-text-muted">{versionCount(r.versionCount)}</div>
                       </>
                     )}

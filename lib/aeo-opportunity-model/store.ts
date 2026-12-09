@@ -86,7 +86,8 @@ export type HubCursor = { updatedAt: string; id: string }
 export type HubRow = {
   kind: 'draft' | 'run'; id: string; runId: string | null; brand: string; domain: string
   status: 'Draft' | 'Saved' | 'Presented'; draftInProgress: boolean; step: string | null; evidenceLoaded: boolean
-  headline: { label: string; value: string } | null; versionCount: number
+  /** The newest version's headline, read under the scenario it was saved on. */
+  headline: { scenario: string; label: string; value: string } | null; versionCount: number
   matches: 'Suggested' | 'Checked' | 'None yet' | 'Sample data'; updatedAt: string; updatedBy: string
   /** The newest version, the one Open shows (its headline is the row's). Null on a draft row. */
   latestVersionId: string | null
@@ -111,6 +112,7 @@ function hubSql(): SQL {
       select distinct on (v.run_id) v.run_id, v.id as version_id, v.saved_at, v.saved_by,
         v.payload ->> 'version' as payload_version,
         v.payload #>> '{source,suggestedCount}' as suggested_count,
+        v.payload #>> '{inputs,scenario}' as headline_scenario,
         v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'label' as headline_label,
         v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'value' as headline_value
       from aeo_opportunity_versions v
@@ -125,7 +127,7 @@ function hubSql(): SQL {
         coalesce(d.prospect ->> 'brand', '') as brand, coalesce(d.prospect ->> 'domain', '') as domain,
         coalesce(d.prospect ->> 'project', '') as project,
         'Draft' as status, false as draft_in_progress, d.step, (d.evidence is not null) as evidence_loaded,
-        null::text as headline_label, null::text as headline_value, 0 as version_count,
+        null::text as headline_scenario, null::text as headline_label, null::text as headline_value, 0 as version_count,
         case
           when d.source ->> 'kind' = 'sample' then 'Sample data'
           when d.evidence is null then 'None yet'
@@ -139,7 +141,7 @@ function hubSql(): SQL {
       union all
       select 'run', r.id, r.id, r.brand, r.domain, r.project,
         case when t.presented then 'Presented' else 'Saved' end, (o.id is not null), null, false,
-        l.headline_label, l.headline_value, t.version_count,
+        l.headline_scenario, l.headline_label, l.headline_value, t.version_count,
         case
           when l.payload_version is distinct from '2' then 'Sample data'
           when coalesce(l.suggested_count::int, 0) > 0 then 'Suggested'
@@ -164,7 +166,8 @@ function searchWhere(q: string | null): SQL {
 
 type HubSqlRow = {
   kind: 'draft' | 'run'; id: string; run_id: string | null; brand: string; domain: string; status: HubRow['status']
-  draft_in_progress: boolean; step: string | null; evidence_loaded: boolean; headline_label: string | null; headline_value: string | null
+  draft_in_progress: boolean; step: string | null; evidence_loaded: boolean
+  headline_scenario: string | null; headline_label: string | null; headline_value: string | null
   version_count: number; matches: HubRow['matches']; updated_at: string; updated_by: string
   latest_version_id: string | null; draft_id: string | null
 }
@@ -180,7 +183,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
     : sql`true`
   const [page, totals] = await Promise.all([
     db.execute(sql`${hubSql()}
-      select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_label, headline_value,
+      select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_scenario, headline_label, headline_value,
         version_count, matches, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as updated_at, updated_by,
         latest_version_id, draft_id
       from hub where ${tab} and ${searchWhere(q)} and ${below}
@@ -191,7 +194,8 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
   const rows = found.slice(0, HUB_PAGE_SIZE).map((r): HubRow => ({
     kind: r.kind, id: r.id, runId: r.run_id, brand: r.brand, domain: r.domain, status: r.status,
     draftInProgress: r.draft_in_progress, step: r.step, evidenceLoaded: r.evidence_loaded,
-    headline: r.headline_label === null || r.headline_value === null ? null : { label: r.headline_label, value: r.headline_value },
+    headline: r.headline_scenario === null || r.headline_label === null || r.headline_value === null
+      ? null : { scenario: r.headline_scenario, label: r.headline_label, value: r.headline_value },
     versionCount: r.version_count, matches: r.matches, updatedAt: r.updated_at, updatedBy: r.updated_by,
     latestVersionId: r.latest_version_id, draftId: r.draft_id,
   }))

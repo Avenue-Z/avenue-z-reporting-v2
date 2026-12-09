@@ -8,7 +8,7 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { NoAccess } from '@/components/aeo-outbound/no-access'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { OPPORTUNITY_PATH, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
-import { HUB_TABS, getSavedVersion, hubCursorSchema, listOpportunities, type HubCursor, type HubTab } from '@/lib/aeo-opportunity-model/store'
+import { HUB_TABS, getSavedVersion, listOpportunities, type HubTab } from '@/lib/aeo-opportunity-model/store'
 import { createDraft, type DraftSource } from '@/lib/aeo-opportunity-model/drafts-store'
 import { draftInputsOf } from '@/lib/aeo-opportunity-model/inputs'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
@@ -42,15 +42,11 @@ const tabOf = (v: string | string[] | undefined): HubTab => {
   const t = first(v)
   return (HUB_TABS as readonly string[]).includes(t ?? '') ? t as HubTab : 'all'
 }
-/** The hub's own cursor, `before` (time) and `beforeId`. Anything else, an old /saved?before= link included, is page 1. */
-const cursorOf = (before: string | string[] | undefined, beforeId: string | string[] | undefined): HubCursor | undefined => {
-  const parsed = hubCursorSchema.safeParse({ updatedAt: first(before), id: first(beforeId) })
-  return parsed.success ? parsed.data : undefined
-}
 
 /**
- * `?from=<versionId>` (spec 4): a draft made from that version (its run id, prospect, inputs and pitch), opened on
- * Evidence. A version whose opportunity already has a draft opens that one, its inputs left as they are.
+ * `?from=<versionId>` (spec 4): a draft made from that version (its run id, prospect, inputs and pitch), stored on
+ * Evidence. A version whose opportunity already has a draft opens that one where it was, its step and inputs unchanged.
+ * The redirect names no step, so each opens at its stored step.
  */
 async function draftFromVersion(from: string | string[], staff: string) {
   const id = versionIdSchema.safeParse(from)
@@ -65,14 +61,14 @@ async function draftFromVersion(from: string | string[], staff: string) {
   // A version keeps one source: a live version reopens on its own pitch, a sample one on the sample.
   const source: DraftSource = presentation.version === 2 ? { kind: 'pitch', pitchId: presentation.source.pitch.id } : { kind: 'sample' }
   const draft = await createDraft({
-    id: randomUUID(), source, prospect: presentation.prospect, inputs: draftInputsOf(presentation.inputs), runId: version.runId, staff,
+    id: randomUUID(), source, prospect: presentation.prospect, inputs: draftInputsOf(presentation.inputs), step: 'evidence', runId: version.runId, staff,
   })
     .catch((error) => {
       console.error(`[aeo-opportunity-model] draft from version failed reason=${errorLabel(error)} version=${version.id}`)
       return null
     })
   if (!draft) return <p role="status">{OPEN_FAILED}</p>
-  redirect(`${OPPORTUNITY_PATH}/draft/${draft.id}?step=evidence`)
+  redirect(`${OPPORTUNITY_PATH}/draft/${draft.id}`)
 }
 
 export default async function AeoOpportunityModelPage({ searchParams }: {
@@ -90,13 +86,8 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
 
   const tab = tabOf(params.tab)
   const q = cleanSearch(params.q) ?? undefined
-  const before = cursorOf(params.before, params.beforeId)
-  // A cursor the store refuses is page 1, never an error. A failing first page is the list's own failure copy.
-  const list = await listOpportunities({ tab, q, before })
-    .catch((error) => {
-      if (before === undefined) throw error
-      return listOpportunities({ tab, q, before: undefined })
-    })
+  // Always the first page. Show older pages through listOpportunitiesAction. A failure is the list's own failure copy.
+  const list = await listOpportunities({ tab, q })
     .catch((error) => {
       console.error(`[aeo-opportunity-model] hub list failed reason=${errorLabel(error)}`)
       return null

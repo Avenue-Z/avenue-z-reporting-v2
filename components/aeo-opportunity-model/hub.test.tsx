@@ -21,7 +21,7 @@ const draftRow = (over: Partial<HubRow> = {}): HubRow => ({
 })
 const runRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'run', id: ID(2), runId: ID(2), brand: 'Prospect C', domain: 'prospectc.com', status: 'Saved', draftInProgress: false,
-  step: null, evidenceLoaded: false, headline: { label: 'Modeled commercial value', value: '$412K' }, versionCount: 2, matches: 'Checked',
+  step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }, versionCount: 2, matches: 'Checked',
   updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, ...over,
 })
 const props = (over: Partial<HubProps> = {}): HubProps => ({
@@ -87,7 +87,10 @@ test('a saved row shows its headline and version count, and Open goes to its new
   hub({ initial: { rows: [runRow({ latestVersionId: ID(9) }), runRow({ id: ID(4), runId: ID(4), latestVersionId: ID(4), status: 'Presented', versionCount: 1, matches: 'Sample data' })], counts: { ...COUNTS, all: 2 }, next: null } })
   const a = rowEl(ID(2))
   expect(a.getByText('Saved')).toBeVisible()
-  expect(a.getByText('Modeled commercial value $412K')).toBeVisible()
+  // The mockup's pattern, "Base: $412K modeled value" (.superpowers/mockups/opportunity-hub-v1.html:59).
+  expect(a.getByText('$412K modeled commercial value')).toBeVisible()
+  expect(a.getByText('$412K modeled commercial value').tagName).toBe('B')
+  expect(a.getByText('$412K modeled commercial value').parentElement).toHaveTextContent(/^Base: \$412K modeled commercial value$/)
   expect(a.getByText('2 versions')).toBeVisible()
   expect(a.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `${PATH}/saved/${ID(9)}`)
   expect(a.queryByText('Draft in progress')).toBeNull()
@@ -103,6 +106,7 @@ test('a saved row shows its headline and version count, and Open goes to its new
 test('a saved row with an open draft offers Continue to that draft, Open, and Delete draft that removes only the draft', async () => {
   const OPEN_DRAFT = ID(7)
   hub({ initial: { rows: [runRow({ draftInProgress: true, draftId: OPEN_DRAFT })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
+  refresh.mockClear()
   const a = rowEl(ID(2))
   expect(a.getByText('Draft in progress')).toBeVisible()
   expect(a.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', `${PATH}/draft/${OPEN_DRAFT}`)
@@ -115,6 +119,40 @@ test('a saved row with an open draft offers Continue to that draft, Open, and De
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete draft' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(actions.deleteDraftAction).toHaveBeenCalledWith({ draftId: OPEN_DRAFT })
+  expect(refresh).toHaveBeenCalledTimes(1)
+  // The saved row stays, without its draft, before the refresh arrives.
+  const after = rowEl(ID(2))
+  expect(after.getByRole('link', { name: 'Open' })).toBeVisible()
+  expect(after.queryByText('Draft in progress')).toBeNull()
+  expect(after.queryByRole('link', { name: 'Continue' })).toBeNull()
+  expect(after.queryByRole('button', { name: /^More actions/ })).toBeNull()
+})
+
+test('deleting a draft on rows loaded by Show older: a draft row leaves, a saved row stays without its draft', async () => {
+  actions.listOpportunitiesAction.mockResolvedValueOnce({
+    ok: true, counts: COUNTS, next: null,
+    rows: [draftRow({ id: ID(5), draftId: ID(5), brand: 'Older Draft' }), runRow({ id: ID(6), runId: ID(6), latestVersionId: ID(6), brand: 'Older Saved', draftInProgress: true, draftId: ID(8) })],
+  })
+  actions.deleteDraftAction.mockResolvedValue({ ok: true })
+  hub({ initial: { rows: [runRow()], counts: { ...COUNTS, all: 3 }, next: { updatedAt: '2026-12-01T00:00:00.000Z', id: ID(2) } } })
+  fireEvent.click(screen.getByRole('button', { name: 'Show older' }))
+  await screen.findByText('Older Saved')
+  refresh.mockClear()
+
+  fireEvent.click(rowEl(ID(6)).getByRole('button', { name: 'More actions for Older Saved' }))
+  fireEvent.click(rowEl(ID(6)).getByRole('menuitem', { name: 'Delete draft' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete draft' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(actions.deleteDraftAction).toHaveBeenLastCalledWith({ draftId: ID(8) })
+  expect(rowEl(ID(6)).getByText('Older Saved')).toBeVisible()
+  expect(rowEl(ID(6)).queryByText('Draft in progress')).toBeNull()
+
+  fireEvent.click(rowEl(ID(5)).getByRole('button', { name: 'More actions for Older Draft' }))
+  fireEvent.click(rowEl(ID(5)).getByRole('menuitem', { name: 'Delete draft' }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete draft' }))
+  await waitFor(() => expect(screen.queryByTestId(`row-${ID(5)}`)).toBeNull())
+  expect(actions.deleteDraftAction).toHaveBeenLastCalledWith({ draftId: ID(5) })
+  expect(refresh).toHaveBeenCalledTimes(2)
 })
 
 test('an old saved version with no match record reads Checked (Review Focus 5)', () => {

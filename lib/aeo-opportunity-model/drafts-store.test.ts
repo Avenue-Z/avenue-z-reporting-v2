@@ -49,6 +49,12 @@ describe('drafts store', () => {
     await expect(createDraft({ id: B, source, prospect, runId: null, staff: 's@x', inputs: { ...inputs, costPerClick: 'x'.repeat(201) } })).rejects.toThrow()
     expect(await getDraft(B)).toBeNull()
   })
+  it('creates at the step given, checked by the step rule (ruling R18)', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x', step: 'evidence' })
+    expect(await getDraft(A)).toMatchObject({ step: 'evidence', revision: 1 })
+    await expect(createDraft({ id: B, source, prospect, runId: null, staff: 's@x', step: 'review' as never })).rejects.toThrow()
+    expect(await getDraft(B)).toBeNull()
+  })
   it('reads null for an unknown id', async () => {
     expect(await getDraft(B)).toBeNull()
   })
@@ -116,6 +122,12 @@ describe('drafts store', () => {
       await createDraft({ id: A, source, prospect, runId: RUN, staff: 's@x' })
       expect(await createDraft({ id: B, source, prospect, runId: RUN, staff: 't@x', inputs })).toEqual({ id: A, revision: 1 })
       expect(await getDraft(A)).toMatchObject({ inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } })
+    })
+    it('a second create at another step for the same runId leaves the open draft where it was', async () => {
+      await createDraft({ id: A, source, prospect, runId: RUN, staff: 's@x' })
+      await updateDraft({ id: A, revision: 1, step: 'results', staff: 's@x' })
+      expect(await createDraft({ id: B, source, prospect, runId: RUN, staff: 't@x', step: 'evidence' })).toEqual({ id: A, revision: 2 })
+      expect(await getDraft(A)).toMatchObject({ step: 'results' })
     })
     it('two creates racing for one runId leave one draft', async () => {
       const [x, y] = await Promise.all([
