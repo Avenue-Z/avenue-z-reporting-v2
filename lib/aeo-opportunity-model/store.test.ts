@@ -10,7 +10,7 @@ import { buildReport, makePresentation, type Assumptions, type Prospect } from '
 import { SAMPLE_SOURCE } from './preview-example'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { createDraft } from './drafts-store'
-import { listOpportunities, saveVersion } from './store'
+import { latestRunModelId, listOpportunities, saveVersion } from './store'
 
 const local = vi.hoisted(() => ({
   pg: null as unknown as PGlite,
@@ -361,5 +361,20 @@ describe('listOpportunities', () => {
   it('refuses a malformed cursor', async () => {
     await expect(listOpportunities({ tab: 'all', before: { updatedAt: 'yesterday', id: RUN } })).rejects.toThrow()
     await expect(listOpportunities({ tab: 'all', before: { updatedAt: '2026-12-01T00:00:00.000Z', id: 'nope' } })).rejects.toThrow()
+  })
+})
+
+describe('latestRunModelId (Task 16 fix round 1, ruling R25)', () => {
+  it('reads the rates id of the run\'s latest version, the built-in id when it recorded none, and null for no version', async () => {
+    expect(await latestRunModelId(RUN)).toBeNull()
+    const old = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
+    await saveVersion({ id: RUN, runId: null, presentation: old, fingerprint: 'f1', staff: 's@x', draftId: null })
+    expect(await latestRunModelId(RUN)).toBe(BUILTIN_MODEL_ID)
+    const newer = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES), undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(Date.now() + 60_000))
+    await saveVersion({ id: V2, runId: RUN, presentation: newer, fingerprint: 'f2', staff: 's@x', draftId: null })
+    vi.useRealTimers()
+    expect(await latestRunModelId(RUN)).toBe('b'.repeat(64))
   })
 })

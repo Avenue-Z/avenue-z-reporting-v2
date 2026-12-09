@@ -36,7 +36,7 @@ import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_CONFLICT, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, kpiUnknown, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
-  MODEL_FALLBACK, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
+  MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, SUGGESTED_LABEL, TERMS_CHANGED,
   TOPIC_COLUMNS, TOPICS_TITLE,
 } from './messages'
@@ -188,9 +188,6 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
 
   return (
     <div className="min-w-0 space-y-4">
-      {model.fallback && <p className="text-sm text-[#FFFC60]">{MODEL_FALLBACK}</p>}
-      {model.notice && <p className="text-sm text-[#FFFC60]">{model.notice}</p>}
-
       {!source ? (
         // A pitch draft with no evidence (reachable only by typing ?step=results): no numbers and no Save.
         <section className={cardCls}>
@@ -216,7 +213,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
               {KPI_LABELS.map((label, index) => {
                 const { report, demand } = view
                 const value = index === 1 && demand.monthlyDemand === null ? NOT_AVAILABLE : report.summary[index].value
-                const detail = [kpiQuestions(source.observed.promptCount), KPI_DEMAND_DETAIL, kpiUnknown(demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts)][index]
+                const detail = [kpiQuestions(source.observed.promptCount), KPI_DEMAND_DETAIL, kpiUnknown(demand.totalPrompts - demand.positivePrompts)][index]
                 return (
                   <div key={label} className={cn(cardCls, 'relative min-w-0 overflow-hidden')}>
                     <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px]" style={{ backgroundImage: ACCENT }} />

@@ -5,6 +5,8 @@ import { evidenceSchema, type Evidence, type EvidenceRow } from '@/lib/aeo-oppor
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import type { Match } from '@/lib/aeo-opportunity-model/setup'
 import { StepEvidence } from './step-evidence'
+import { StepResults } from './step-results'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { clearDraftWrites } from './draft-save-queue'
 
 const { push, actions } = vi.hoisted(() => ({
@@ -16,6 +18,8 @@ const { push, actions } = vi.hoisted(() => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
+// Only the Step 2 and Results unknown-count test renders Results, which draws a chart.
+vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const ID = '99999999-8888-4777-8666-555555555555'
@@ -225,6 +229,18 @@ test('the suggested label shows when any match is suggested, and not when all ar
   step(loadedDraft(evidence({ statuses: ['checked', 'checked'] })))
   await opens()
   expect(screen.queryByText(SUGGESTED_LABEL)).toBeNull()
+})
+
+test('Step 2 and Results count the same unknown questions, a measured zero included (Task 16 fix round 1)', async () => {
+  // p1 has demand, p2 has a measured zero, p3 has no match: 2 of 3 have no demand above zero (mockup "18 of 20", "2 unknown").
+  step(loadedDraft())
+  await opens()
+  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+  cleanup()
+  const results = loadedDraft()
+  render(<StepResults draft={{ ...results, step: 'results', inputs: { ...results.inputs, lifts: { Low: '10', Base: '20', High: '30' } } }}
+    model={{ config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }} />)
+  expect(within(screen.getByRole('region', { name: 'Key figures' })).getByText('2 unknown, not counted as zero')).toBeVisible()
 })
 
 test('questions without demand are counted as unknown, not zero', async () => {

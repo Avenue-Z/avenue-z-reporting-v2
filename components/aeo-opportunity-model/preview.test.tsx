@@ -32,3 +32,45 @@ it('renders the stored figures and records that staff presented them', async () 
   expect(await screen.findByRole('status')).toHaveTextContent('Presented')
   expect(mark).toHaveBeenCalledWith('test-version')
 })
+
+// ---- the saved view's helpers, restored from the retired preview tests (1ed7ce0a, Task 16 fix round 1) ----
+const savedProspect = { project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' } as const
+function saved(inputs: { scenario: 'Low' | 'Base' | 'High'; lifts: { Low: number; Base: number; High: number }; lifetimeRevenue: number | null; costPerClick: number | null }) {
+  const presentation = makePresentation(savedProspect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
+  return render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+}
+function metricRow(metric: string) {
+  const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
+  return within(table).getByRole('row', { name: new RegExp(`^${metric}`) })
+}
+
+it('keeps the evidence details closed until opened, with the Ahrefs fallback row for a missing Profound observation', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null })
+  const evidence = screen.getByText('Evidence and demand mappings').closest('details')
+  expect(evidence).not.toHaveAttribute('open')
+  fireEvent.click(screen.getByText('Evidence and demand mappings'))
+  expect(evidence).toHaveAttribute('open')
+  const fallback = within(evidence!).getByRole('row', { name: /^Supplement certification/ })
+  expect(within(fallback).getByText('No observation')).toBeVisible()
+  expect(within(fallback).getByText('Ahrefs fallback')).toBeVisible()
+  expect(within(fallback).getByText('220')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /share|publish|send|export/i })).toBeNull()
+})
+
+it('says when the shown scenario reaches the 100% visibility cap', () => {
+  saved({ scenario: 'High', lifts: { Low: 10, Base: 20, High: 100 }, lifetimeRevenue: null, costPerClick: null })
+  expect(screen.getByText('High reaches the 100% visibility cap.')).toBeVisible()
+  cleanup()
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 100 }, lifetimeRevenue: null, costPerClick: null })
+  expect(screen.queryByText(/reaches the 100% visibility cap/)).toBeNull()
+})
+
+it('the comparison shows a dash for a figure that was not entered and $0.00 for a real zero cost per click', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: 0 })
+  expect(within(metricRow('Modeled commercial value')).getAllByText('—')).toHaveLength(3)
+  expect(within(metricRow('Equivalent search value')).getAllByText('$0.00')).toHaveLength(3)
+  cleanup()
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 1000, costPerClick: 4 })
+  expect(within(metricRow('Equivalent search value')).getByText('$244,118.91')).toBeVisible()
+  expect(within(metricRow('Modeled commercial value')).getByText('$6,957,388.93')).toBeVisible()
+})

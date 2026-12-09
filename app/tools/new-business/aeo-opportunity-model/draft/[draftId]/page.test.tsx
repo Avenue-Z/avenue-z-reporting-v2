@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 
-const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn() }))
+const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn(), runModel: vi.fn() }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   notFound: () => { throw new Error('not found') },
@@ -13,6 +13,7 @@ vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/drafts-store', async (original) => ({ ...await original<object>(), getDraft: m.get }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/current', () => ({ readCurrentModel: m.read }))
+vi.mock('@/lib/aeo-opportunity-model/store', () => ({ latestRunModelId: m.runModel }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
 }))
@@ -103,4 +104,52 @@ it('still opens when the model settings cannot be read', async () => {
   m.read.mockResolvedValue({ ok: false })
   await open({ step: 'prospect' })
   expect(screen.getByText(HELP.prospect)).toBeVisible()
+})
+
+// ---- "The model has changed since this version was saved." (sheet-sync spec :237, ruling R25) ----
+const RUN = '11111111-2222-4333-8444-555555555555'
+const CHANGED = 'The model has changed since this version was saved.'
+
+it('a draft from a version saved on other rates says the model has changed, on every step', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockResolvedValue('b'.repeat(64))
+  for (const step of ['prospect', 'evidence', 'assumptions', 'results']) {
+    await open({ step })
+    expect(screen.getByText(CHANGED)).toBeVisible()
+    cleanup()
+  }
+  expect(m.runModel).toHaveBeenCalledWith(RUN)
+})
+
+it('hides the line when the run was saved on the current rates', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockResolvedValue(BUILTIN_MODEL_ID)
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+})
+
+it('hides the line on a draft with no run and reads nothing', async () => {
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+  expect(m.runModel).not.toHaveBeenCalled()
+})
+
+it('compares with the built-in id when the model settings cannot be read, as the old page did', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.read.mockResolvedValue({ ok: false })
+  m.runModel.mockResolvedValue('b'.repeat(64))
+  await open()
+  expect(screen.getByText(CHANGED)).toBeVisible()
+  expect(screen.getByText("Couldn't read the latest model settings. Showing the built-in values.")).toBeVisible()
+})
+
+it('a failed run read hides the line and logs a code, never the page', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockRejectedValue(new Error('boom'))
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(errors.mock.calls.map((c) => c.join(' '))).toEqual([expect.stringMatching(/^\[aeo-opportunity-model\] run model read failed reason=\S+ run=11111111/)])
+  errors.mockRestore()
 })

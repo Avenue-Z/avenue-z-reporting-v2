@@ -5,6 +5,7 @@ import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts, aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
 import { presentationSchema, versionIdSchema, type Presentation } from './presentation'
+import { BUILTIN_MODEL_ID } from './sheet/config'
 
 const PAGE_SIZE = 20
 
@@ -47,6 +48,18 @@ export async function getSavedVersion(id: string) {
   if (!row) return null
   const { payload, ...metadata } = row
   return { ...metadata, presentation: presentationSchema.parse(payload) }
+}
+
+/**
+ * The rates id a run's latest version was saved on (its `modelRates.id`, or the built-in id when it recorded none, as the
+ * old "Prepare another version" page worked it out), or null when the run has no version. Read only. A draft made from a
+ * saved version uses it to say "The model has changed since this version was saved." (sheet-sync spec :237).
+ */
+export async function latestRunModelId(runId: string): Promise<string | null> {
+  const [row] = await db.select({ id: sql<string | null>`${versions.payload} #>> '{modelRates,id}'` }).from(versions)
+    .where(eq(versions.runId, runId)).orderBy(desc(versions.savedAt), desc(versions.id)).limit(1)
+  if (!row) return null
+  return row.id ?? BUILTIN_MODEL_ID
 }
 
 export async function recordPresented(id: string, staff: string) {

@@ -7,6 +7,7 @@ import { buildReport, makePresentation, presentationFingerprint, savedSource } f
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { allocateDemand } from '@/lib/aeo-opportunity-model/model'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
+import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import type { GateViolation } from '@/lib/aeo-opportunity-model/gate'
 import { clearDraftWrites } from './draft-save-queue'
 import type { ToolModel } from './flow'
@@ -143,7 +144,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     for (const label of ['Visibility today', 'Monthly AI demand', 'Questions with demand']) expect(kpis.getByText(label)).toBeVisible()
     expect(kpis.getByText('20 AI questions, Peec')).toBeVisible()
     const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL.config.rates)
-    const unknown = demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts
+    const unknown = demand.totalPrompts - demand.positivePrompts
     expect(kpis.getByText(`${unknown} unknown, not counted as zero`)).toBeVisible()
   })
 
@@ -313,6 +314,25 @@ describe('Save version (spec 5.5, 9)', () => {
     const rates = MODEL.config.rates
     const server = makePresentation(body.prospect, body.inputs, buildReport(liveReportSource(live.evidence!), body.inputs, rates), savedSource(live.evidence!, rates), { id: BUILTIN_MODEL_ID, rates })
     expect(body.reviewed).toBe(await presentationFingerprint(server))
+  })
+
+  test('on rates accepted from the sheet it sends that model id and the fingerprint the server rebuilds on them', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
+    const rates = { ...MODEL.config.rates, visitRate: 0.07 }
+    const sheet: ToolModel = { config: { ...MODEL.config, rates, lifts: { Low: 5, Base: 12.5, High: 25 } }, id: modelId(rates), notice: null, fallback: false }
+    render(<StepResults draft={draft({ inputs: { ...INPUTS, lifts: { Low: '', Base: '', High: '' } } })} model={sheet} />)
+    // A draft whose lifts were never set starts on the sheet's lifts (step 3's rule).
+    expect(projection().getByText('From 14.39% today. Lift: Low 5 · Base 12.5 · High 25 points')).toBeVisible()
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(push).toHaveBeenCalled())
+    const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
+    expect(body.modelId).toBe(sheet.id)
+    expect(body.modelId).not.toBe(BUILTIN_MODEL_ID)
+    expect(body.inputs.lifts).toEqual({ Low: 5, Base: 12.5, High: 25 })
+    const server = makePresentation(body.prospect, body.inputs, buildReport(SAMPLE_SOURCE, body.inputs, rates), undefined, { id: modelId(rates), rates })
+    expect(body.reviewed).toBe(await presentationFingerprint(server))
+    expect(screen.getByText(/The 7% modeled visit rate/)).toBeInTheDocument()
   })
 
   test('a refusal shows the error and keeps everything on screen, and a second try reuses the request', async () => {

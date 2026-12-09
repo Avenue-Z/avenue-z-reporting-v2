@@ -76,7 +76,7 @@ export const KPI_LABELS = ['Visibility today', 'Monthly AI demand', 'Questions w
 export const kpiQuestions = (n: number) => `${n} AI questions, Peec`
 /** Mockup :168. */
 export const KPI_DEMAND_DETAIL = 'Profound, Ahrefs where missing'
-/** Mockup :169, with its 2 as the prompts without demand above zero. */
+/** Mockup :169, with its 2 as the prompts without demand above zero (total minus positive, as Step 2 counts them). */
 export const kpiUnknown = (n: number) => `${n} unknown, not counted as zero`
 export const PROJECTION_TITLE = 'Where visibility could go'
 /** Mockup :171, with its numbers as today's visibility and the three lifts. */
@@ -111,4 +111,6 @@ export const COMMERCIAL_VALUE = 'Modeled commercial value'
 export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
 export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
+/** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (preview.tsx:325 at 1ed7ce0a). */
+export const MODEL_CHANGED = 'The model has changed since this version was saved.'
 export const SCENARIO_LEGEND = 'Displayed scenario'

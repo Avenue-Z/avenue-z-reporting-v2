@@ -7,7 +7,7 @@ import { btnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { DRAFT_CORRUPT } from './messages'
+import { DRAFT_CORRUPT, MODEL_CHANGED, MODEL_FALLBACK } from './messages'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
 import { StepResults } from './step-results'
@@ -73,7 +73,11 @@ export function NewOpportunityFlow() {
 }
 
 /** Any step of a draft. Back is the step before, or the hub from step 1. */
-export function Flow({ draft, step, model }: { draft: Draft; step: Step; model: ToolModel; admin: boolean }) {
+export function Flow({ draft, step, model, modelChanged = false }: {
+  draft: Draft; step: Step; model: ToolModel; admin: boolean
+  /** The draft's run was last saved on other rates than `model` (the draft route works it out, ruling R25). */
+  modelChanged?: boolean
+}) {
   const at = STEPS.findIndex((s) => s.id === step)
   const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : OPPORTUNITY_PATH
   let body: ReactNode = null
@@ -84,6 +88,14 @@ export function Flow({ draft, step, model }: { draft: Draft; step: Step; model: 
   return (
     <div className="min-w-0 text-white">
       <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back} />
+      {/* The model lines the old page showed at its top (preview.tsx:323-325 at 1ed7ce0a), now on every step. */}
+      {(model.fallback || model.notice || modelChanged) && (
+        <div className="mb-4 space-y-1">
+          {model.fallback && <p className="text-sm text-[#FFFC60]">{MODEL_FALLBACK}</p>}
+          {model.notice && <p className="text-sm text-[#FFFC60]">{model.notice}</p>}
+          {modelChanged && <p className="text-sm text-[#FFFC60]">{MODEL_CHANGED}</p>}
+        </div>
+      )}
       {body}
     </div>
   )

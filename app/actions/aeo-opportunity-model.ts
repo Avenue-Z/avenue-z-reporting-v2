@@ -138,10 +138,19 @@ export async function saveOpportunityVersionAction(request: unknown) {
     const previous = previousVersionId ? await getSavedVersion(previousVersionId) : null
     if (previousVersionId && !previous) return { ok: false, error: 'The earlier version is unavailable.' } as const
     // A pitch draft that sends no evidence would otherwise save as the sample and clear the draft (spec 5.5, Task 16).
-    // A draft that can't be read is left to ownDraft, which keeps it and logs why.
-    if (draftId !== undefined && !evidence && (await getDraft(draftId).catch(() => null))?.source.kind === 'pitch') {
-      refused('save', 'draft-no-evidence')
-      return { ok: false, error: INPUTS_MESSAGE } as const
+    // A draft that can't be read here fails closed: the save is refused with a code in the log, and the draft is kept.
+    if (draftId !== undefined && !evidence) {
+      let kind: string | undefined
+      try {
+        kind = (await getDraft(draftId))?.source.kind
+      } catch (error) {
+        refused('save', `draft-read code=${isDraftParse(error) ? 'draft-parse' : errorLabel(error)}`)
+        return { ok: false, error: DRAFT_WRITE_MESSAGE } as const
+      }
+      if (kind === 'pitch') {
+        refused('save', 'draft-no-evidence')
+        return { ok: false, error: INPUTS_MESSAGE } as const
+      }
     }
     if (evidence && token) {
       let genuine: boolean
@@ -173,8 +182,9 @@ export async function saveOpportunityVersionAction(request: unknown) {
     )
     const fingerprint = await presentationFingerprint(presentation)
     if (reviewed !== fingerprint) return { ok: false, error: 'The reviewed result has changed. Reload and review it again before saving.' } as const
-    // The runtime gate on exactly what is about to be stored (spec 10). Errors refuse with the rule codes and nothing is
-    // inserted. Only codes reach the log. Warnings never block.
+    // The runtime gate (spec 10) on a server recomputation of this save: the same evidence, inputs and rates the stored
+    // presentation was built from, recomputed through projectScenario and reportTopics, with the panel and caveat Results
+    // shows. Errors refuse with the rule codes and nothing is inserted. Only codes reach the log. Warnings never block.
     const gate = runGate(resultGateInput({
       prospect: presentation.prospect, evidence: evidence ?? 'sample', inputs, rates,
       panel: panelEntries(source, inputs, rates), caveat: RESULTS_CAVEAT,

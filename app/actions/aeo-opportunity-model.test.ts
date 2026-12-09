@@ -1099,3 +1099,14 @@ it('refuses to save a pitch draft with no evidence as the sample, keeps the draf
   expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
   expect(await getDraft(draftId)).not.toBeNull()
 })
+
+it('refuses a no-evidence save when the draft cannot be read, logs a code only, inserts nothing and keeps the draft', async () => {
+  const draftId = await sampleDraft()
+  await corrupt(draftId)
+  const submitted = { ...await request(), draftId }
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
+    .toEqual({ ok: false, error: 'Could not save the draft. Try again.' }))
+  expect(lines.filter((l) => l.startsWith('[aeo-opportunity-model] save failed'))).toEqual(['[aeo-opportunity-model] save failed reason=draft-read code=draft-parse'])
+  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect((await local.pg.query('select 1 from aeo_opportunity_drafts where id = $1', [draftId])).rows).toHaveLength(1)
+})

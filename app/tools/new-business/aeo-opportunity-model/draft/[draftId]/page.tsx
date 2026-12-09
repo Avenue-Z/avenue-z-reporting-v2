@@ -7,6 +7,8 @@ import { draftIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getDraft, stepSchema, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
+import { latestRunModelId } from '@/lib/aeo-opportunity-model/store'
+import { errorLabel } from '@/lib/aeo-outbound/log'
 import { DraftCannotOpen, Flow, type ToolModel } from '@/components/aeo-opportunity-model/flow'
 
 export const metadata: Metadata = { title: 'AEO Opportunity Model Tool' }
@@ -46,5 +48,13 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
   const model: ToolModel = current.ok
     ? { config: current.config, id: current.id, notice: current.notice, fallback: false }
     : { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: true }
-  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} />
+  // A draft made from a saved version says when its run was saved on other rates (sheet-sync spec :237, ruling R25). A
+  // failed read hides the line and logs a code: it is a notice, never a reason to refuse the page.
+  const { runId } = draft
+  const saved = runId === null ? null : await latestRunModelId(runId).catch((error) => {
+    console.error(`[aeo-opportunity-model] run model read failed reason=${errorLabel(error)} run=${runId}`)
+    return null
+  })
+  const modelChanged = saved !== null && saved !== model.id
+  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} />
 }
