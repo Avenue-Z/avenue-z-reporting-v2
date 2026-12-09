@@ -3,7 +3,7 @@ import { bqRows, martRef } from './client'
 import { BqUnavailable } from './errors'
 import { assertCovers } from './freshness'
 import { toSmRows } from './googleads'
-import { REACH_STATE_KEY, accountReach } from './reach'
+import { REACH_STATE_KEY, WINDOW, accountReach, snapshotLookup } from './reach'
 
 const CAMPAIGN = 'mart_linkedin_campaign_performance'
 const CREATIVE = 'mart_linkedin_creative_performance'
@@ -84,8 +84,46 @@ const readOne = cached('bigquery', 'readLinkedInMarts', readOneImpl, {
   extractTags: ([accountId, , startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
 })
 
+/**
+ * Geography is not additive over days either: the region mart holds a snapshot per preset, served by reach's rule
+ * (a window with exactly its dates, never summed). Equal-date presets (this_year, year_to_date) are duplicates, so
+ * one range_key is taken, the freshest, as reach's account row. A preset LinkedIn returned no region for keeps one
+ * placeholder row (REGION_ID null): no regions, as distinct from no snapshot. Spend at 4 dp, as Supermetrics.
+ */
+const REGION_FIELDS = ['memberRegion', 'spend', 'impressions', 'clicks', 'oneClickLeads']
+interface RegionRow { values: Record<string, string>; placeholder: boolean; pulledOn: string | null }
+
+async function regionRowsImpl(accountId: string, startDate: string, endDate: string): Promise<RegionRow[]> {
+  const sql = [
+    'select region as memberRegion, round(cost, 4) as spend, impressions, clicks, leads as oneClickLeads,',
+    '  REGION_ID is null as placeholder, cast(pulled_on as string) as pulled_on',
+    `from ${martRef('mart_linkedin_region_by_range')}`,
+    `where ${WINDOW}`,
+    'qualify range_key = first_value(range_key) over (order by pulled_on desc, range_key)',
+    // Ties in region order: Supermetrics returns them A-Z, and the transform's sort is stable.
+    'order by spend desc, memberRegion',
+  ].join('\n')
+  const rows = await bqRows(sql, { account: accountId, start: startDate, end: endDate })
+  return rows.map((r) => ({ values: toSmRows([r], REGION_FIELDS)[0], placeholder: r.placeholder === true, pulledOn: r.pulled_on == null ? null : String(r.pulled_on) }))
+}
+// Only the lookup is cached, never a state, as reachRows; not health-critical for the same reason.
+const regionRows = cached('bigquery', 'linkedinRegionRows', regionRowsImpl, {
+  ttlSeconds: 3600,
+  version: 'v1',
+  healthCritical: false,
+  extractTags: ([accountId, startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
+})
+
 /** Rows keyed exactly as linkedinQuery's Supermetrics rows. Throws BqUnavailable when the marts cannot answer exactly. */
 export async function readLinkedInMarts(accountId: string, fields: string[], startDate: string, endDate: string, maxRows?: number): Promise<Record<string, string>[]> {
+  if (fields.includes('memberRegion')) {
+    const bad = fields.filter((f) => !REGION_FIELDS.includes(f))
+    if (bad.length) throw new BqUnavailable('unsupported', `LinkedIn geography fields not in the region mart: ${bad.join(', ')}`)
+    // Never throws, as accountReach: a stale or failed snapshot is one row naming why, never sent live (rule 5).
+    const r = await snapshotLookup('linkedin_region', accountId, startDate, endDate, () => regionRows(accountId, startDate, endDate))
+    if (typeof r === 'string') return [{ [REACH_STATE_KEY]: r }]
+    return r.filter((x) => !x.placeholder).map((x) => Object.fromEntries(fields.map((f) => [f, x.values[f]])))
+  }
   const reach = fields.includes(REACH)
   if (reach && fields.some(isLinkedInDim)) throw new BqUnavailable('unsupported', 'LinkedIn reach is served for totals only')
   const plan = planLiQueries(fields.filter((f) => f !== REACH))

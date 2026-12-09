@@ -33,8 +33,8 @@ export async function linkedinQuery(
   const accountId = client?.linkedinConfig?.linkedinAdAccountId
   const envVar = client?.smApiKeyEnvVar
   if (!accountId || !envVar) throw new Error(`linkedin_config / sm_api_key_env_var missing for ${slug}`)
-  // Geography (memberRegion) is a declared GAP: live, never a BigQuery miss. Reach is in the marts since C4.
-  if (bqEnabled('linkedin', slug) && !opts.filters && !opts.settings && !fields.includes('memberRegion')) {
+  // Reach and geography are in the by-range snapshot marts: a window without a fresh one is told, never served live.
+  if (bqEnabled('linkedin', slug) && !opts.filters && !opts.settings) {
     try {
       const { startDate, endDate } = parseDateRange(dateRange)
       return await readLinkedInMarts(accountId, fields, startDate, endDate, opts.maxRows)

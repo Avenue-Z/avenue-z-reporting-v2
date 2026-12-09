@@ -1,7 +1,7 @@
 import { cached } from '@/lib/cache'
 import { resolveDateRange } from '@/lib/date-range'
 import type { Kpi } from '@/lib/paid-search/types'
-import { logBqFallback } from './backend'
+import { logBqFallback, type BqSource } from './backend'
 import { bqRows, martRef } from './client'
 import { BqUnavailable } from './errors'
 import { ISO_DATE } from './googleads'
@@ -11,11 +11,14 @@ import type { AdsNotice } from './googleads-window'
  * Reach and frequency from the reach-by-range marts (C4). Reach is not additive, so it is never summed: the
  * connector pulls each of 14 presets nightly as one snapshot per range, and a window is served only when a
  * snapshot row has exactly its dates. The first table is the account one; Meta's second is per ad.
+ * LinkedIn's geography is snapshotted the same way (`linkedin_region`, read in ./linkedin) and served by the same rule.
  */
 export type ReachPlatform = 'meta' | 'linkedin'
-const TABLES: Record<ReachPlatform, string[]> = {
+type Snapshot = ReachPlatform | 'linkedin_region'
+const TABLES: Record<Snapshot, string[]> = {
   meta: ['mart_fbads_reach_by_range', 'mart_fbads_ad_reach_by_range'],
   linkedin: ['mart_linkedin_reach_by_range'],
+  linkedin_region: ['mart_linkedin_region_by_range'],
 }
 
 /** A BigQuery row that asked for reach carries the reach keys when served, else this key = the state, and no reach keys. */
@@ -40,7 +43,7 @@ export function snapshotStale(pulledOn: unknown): boolean {
   return pulledOn < yesterday || (pulledOn === yesterday && new Date().getUTCHours() >= 10)
 }
 
-async function pulledOnImpl(platform: ReachPlatform): Promise<string> {
+async function pulledOnImpl(platform: Snapshot): Promise<string> {
   const tables = TABLES[platform]
   const newest = await Promise.all(tables.map(async (t) => (await bqRows(`select cast(max(pulled_on) as string) as d from ${martRef(t)}`, {}))[0]?.d))
   newest.forEach((d, i) => {
@@ -55,7 +58,7 @@ async function pulledOnImpl(platform: ReachPlatform): Promise<string> {
  */
 export const reachPulledOn = cached('bigquery', 'reachPulledOn', pulledOnImpl, { ttlSeconds: 3600, version: 'v1', healthCritical: false })
 
-const WINDOW = 'cast(ACCOUNT_ID as string) = @account and start_date = date(@start) and end_date = date(@end)'
+export const WINDOW = 'cast(ACCOUNT_ID as string) = @account and start_date = date(@start) and end_date = date(@end)'
 const str = (v: unknown) => (v == null ? '' : String(v)) // NULL reach is '' as live returns it (rule 6)
 interface ReachRow extends ReachValue { adId: string; pulledOn: string | null }
 
@@ -77,31 +80,37 @@ const reachRows = cached('bigquery', 'reachRows', rowsImpl, {
   extractTags: ([, , account, start, end]) => ({ client: account, dateRange: `${start},${end}` }),
 })
 
-/** Never throws. The log's `slug` carries the account id: the readers do not know the slug. */
-async function lookup(platform: ReachPlatform, byAd: boolean, account: string, start: string, end: string): Promise<ReachRow[] | ReachState> {
+/**
+ * A snapshot's rows for exactly start..end, from `read`, or why there are none. Never throws. The log's `slug`
+ * carries the account id: the readers do not know the slug.
+ */
+export async function snapshotLookup<R extends { pulledOn: string | null }>(
+  snapshot: Snapshot, account: string, start: string, end: string, read: () => Promise<R[]>,
+): Promise<R[] | ReachState> {
+  const source: BqSource = snapshot === 'meta' ? 'meta' : 'linkedin'
   try {
-    const pulled = await reachPulledOn(platform)
-    if (snapshotStale(pulled)) throw new BqUnavailable('stale', `${platform} reach snapshot pulled ${pulled}`)
-    const rows = await reachRows(platform, byAd, account, start, end)
+    const pulled = await reachPulledOn(snapshot)
+    if (snapshotStale(pulled)) throw new BqUnavailable('stale', `${snapshot} snapshot pulled ${pulled}`)
+    const rows = await read()
     if (!rows.length) return 'preset-only'
     const old = rows.find((r) => snapshotStale(r.pulledOn))
-    if (old) throw new BqUnavailable('stale', `${platform} reach row for ${start},${end} pulled ${old.pulledOn}`)
+    if (old) throw new BqUnavailable('stale', `${snapshot} row for ${start},${end} pulled ${old.pulledOn}`)
     return rows
   } catch (err) {
-    logBqFallback(platform, account, err, 'none')
+    logBqFallback(source, account, err, 'none')
     return err instanceof BqUnavailable && err.reason === 'stale' ? 'delayed' : 'unavailable'
   }
 }
 
 /** The account's reach and frequency for exactly start..end, or why there is none. */
 export async function accountReach(platform: ReachPlatform, accountId: string, start: string, end: string): Promise<ReachValue | ReachState> {
-  const r = await lookup(platform, false, accountId, start, end)
+  const r = await snapshotLookup(platform, accountId, start, end, () => reachRows(platform, false, accountId, start, end))
   return typeof r === 'string' ? r : { reach: r[0].reach, frequency: r[0].frequency }
 }
 
 /** Meta's per-ad reach for exactly start..end, keyed by ad id, or why there is none. */
 export async function adReach(accountId: string, start: string, end: string): Promise<Map<string, ReachValue> | ReachState> {
-  const r = await lookup('meta', true, accountId, start, end)
+  const r = await snapshotLookup('meta', accountId, start, end, () => reachRows('meta', true, accountId, start, end))
   return typeof r === 'string' ? r : new Map(r.map((x) => [x.adId, { reach: x.reach, frequency: x.frequency }]))
 }
 
