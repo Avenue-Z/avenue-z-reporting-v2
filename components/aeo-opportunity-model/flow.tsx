@@ -1,0 +1,98 @@
+'use client'
+// The guided flow (spec 4, 5.2 to 5.5): a step header (the four steps, the "What to do" line and Back) over one step's
+// body. The step lives in the URL (`?step=`), so Back and the browser's own Back both move between steps.
+import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { btnCls } from '@/components/aeo-outbound/ui'
+import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
+import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
+import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { draftHref, StepProspect } from './step-prospect'
+
+/** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
+export type ToolModel = { config: ModelConfig; id: string; notice: string | null; fallback: boolean }
+export type Step = DraftStep
+
+/** Spec 5.2 to 5.5, word for word. */
+export const STEP_HELP: Record<Step, string> = {
+  prospect: "Pick the prospect's pitch. It's the AI visibility check we already ran for them. Then click Continue.",
+  evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
+  assumptions: 'Set how much visibility could grow in each case, and the two dollar figures if you have them. Then click See results.',
+  results: 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.',
+}
+// Spec H1 names the four steps, in order.
+const STEPS: { id: Step; label: string }[] = [
+  { id: 'prospect', label: 'Prospect' }, { id: 'evidence', label: 'Evidence' },
+  { id: 'assumptions', label: 'Assumptions' }, { id: 'results', label: 'Results' },
+]
+// The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:68-72).
+export const ALL_OPPORTUNITIES = '‹ All opportunities'
+export const NEW_OPPORTUNITY = 'New opportunity'
+export const WHAT_TO_DO = 'What to do:'
+// The plan's word for the step header's back control (task 13 brief). Not in the spec or the mockup.
+export const BACK = 'Back'
+// Not in the spec. Thomas decides the final words (the same line as DRAFT_CORRUPT_MESSAGE in app/actions/aeo-opportunity-model.ts).
+export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
+
+function Header({ step, title, back }: { step: Step; title: string; back: string }) {
+  const at = STEPS.findIndex((s) => s.id === step)
+  return (
+    <div className="mb-6 space-y-4">
+      <div>
+        <Link href={OPPORTUNITY_PATH} className="text-xs text-text-muted hover:text-white">{ALL_OPPORTUNITIES}</Link>
+        <h1 className="mt-2 text-2xl font-bold text-white">{title}</h1>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <ol aria-label="Steps" className="flex flex-wrap gap-1 rounded-full bg-bg-base p-1 text-xs font-semibold">
+          {STEPS.map((s, i) => (
+            <li key={s.id} aria-current={i === at ? 'step' : undefined}
+              className={`rounded-full px-3 py-1 ${i === at ? 'bg-bg-surface text-white' : i < at ? 'text-[#60FF80]' : 'text-text-muted'}`}>
+              {i < at ? `✓ ${s.label}` : `${i + 1} ${s.label}`}
+            </li>
+          ))}
+        </ol>
+        <Link href={back} className={btnCls}>{BACK}</Link>
+      </div>
+      <p className="rounded-md border-l-[3px] border-[#60FDFF] bg-[#60FDFF]/[0.06] px-3.5 py-2.5 text-sm text-white">
+        <b>{WHAT_TO_DO}</b> <span>{STEP_HELP[step]}</span>
+      </p>
+    </div>
+  )
+}
+
+/** Step 1 of a new opportunity (…/new): no draft yet. Back is the hub. */
+export function NewOpportunityFlow() {
+  return (
+    <div className="min-w-0 text-white">
+      <Header step="prospect" title={NEW_OPPORTUNITY} back={OPPORTUNITY_PATH} />
+      <StepProspect draft={null} />
+    </div>
+  )
+}
+
+/** Any step of a draft. Back is the step before, or the hub from step 1. */
+export function Flow({ draft, step }: { draft: Draft; step: Step; model: ToolModel; admin: boolean }) {
+  const at = STEPS.findIndex((s) => s.id === step)
+  const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : OPPORTUNITY_PATH
+  let body: ReactNode = null
+  if (step === 'prospect') body = <StepProspect draft={draft} />
+  // TODO(task 14): the Evidence step body (spec 5.3).
+  // TODO(task 15): the Assumptions step body (spec 5.4).
+  // TODO(task 16): the Results step body (spec 5.5).
+  return (
+    <div className="min-w-0 text-white">
+      <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back} />
+      {body}
+    </div>
+  )
+}
+
+/** A stored draft that fails to parse (getDraft throws `draft-parse`). */
+export function DraftCannotOpen() {
+  return (
+    <div className="space-y-3">
+      <Link href={OPPORTUNITY_PATH} className="text-xs text-text-muted hover:text-white">{ALL_OPPORTUNITIES}</Link>
+      <p role="status" className="text-sm text-white">{DRAFT_CORRUPT}</p>
+    </div>
+  )
+}

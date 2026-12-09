@@ -1,0 +1,215 @@
+'use client'
+// Step 1, Prospect (spec 5.2). On …/new it picks a finished pitch, fills Brand and the first usable domain from it
+// (today's rule, `onEvidence` in preview.tsx) and the project from its name, then Continue creates the draft and opens Evidence.
+// On a draft it edits the stored prospect, and a saved opportunity's draft keeps its prospect read only (spec 4).
+import { useEffect, useId, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { createDraftAction, listPitchesAction, openPitchAction, updateDraftAction } from '@/app/actions/aeo-opportunity-model'
+import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
+import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
+import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
+import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
+import { OPPORTUNITY_PATH, prospectSchema } from '@/lib/aeo-opportunity-model/presentation'
+
+/** A draft's page at a step. The step is in the URL so the browser's Back works (spec 4). */
+export const draftHref = (id: string, step: DraftStep) => `${OPPORTUNITY_PATH}/draft/${id}?step=${step}`
+
+// The approved mockup, step 1 (.superpowers/mockups/opportunity-hub-v1.html:74, :80-84).
+export const WHICH_PROSPECT = 'Which prospect?'
+export const PITCHES_NOTE = "Only finished pitches show here. Can't find it? The pitch may still be running, or ask an admin."
+export const FROM_PITCH_NOTE = "Brand and domain came from the pitch. Fix them if they're wrong."
+export const SAVED_AS_DRAFT = 'Saved as a draft'
+// Spec 5.2.
+export const TRY_SAMPLE = 'Try it with sample data'
+export const CONTINUE = 'Continue'
+export const MARKET = 'United States'
+// The save copy in preview.tsx (and PROSPECT_MESSAGE in app/actions/aeo-opportunity-model.ts), the copy when prospectSchema refuses.
+export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
+// Spec 9: the answer to a stale draft write.
+export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+
+const FIELDS = [
+  { key: 'project', label: 'Project name', max: 120 },
+  { key: 'brand', label: 'Brand', max: 120 },
+  { key: 'domain', label: 'Domain', max: 253 },
+] as const
+const EMPTY: DraftProspect = { project: '', brand: '', domain: '', market: 'US' }
+type Pitch = { id: string; name: string }
+/** What a picked pitch filled in. A pitch with no brand name fills only the project. */
+type Filled = { project: string; brand?: string; domain?: string }
+
+/** `draft` is null on …/new: no draft exists until Continue or the sample link makes one. */
+export function StepProspect({ draft }: { draft: Draft | null }) {
+  const router = useRouter()
+  const ids = useId()
+  const isNew = draft === null
+  const readOnly = draft?.runId != null
+  const [prospect, setProspect] = useState<DraftProspect>(draft?.prospect ?? EMPTY)
+  const [pitches, setPitches] = useState<Pitch[]>([])
+  const [query, setQuery] = useState('')
+  const [picked, setPicked] = useState<Pitch | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [listError, setListError] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Set before the await, so a second click in the same tick cannot write twice.
+  const busyRef = useRef(false)
+  // What the picked pitch filled in, so the sample link can drop only the fields still holding those values.
+  const [filled, setFilled] = useState<Filled | null>(null)
+  // Bumped on every pick, so the answer for an earlier pick is ignored.
+  const pickSeq = useRef(0)
+
+  useEffect(() => {
+    if (!isNew) return
+    let live = true
+    listPitchesAction().then(
+      (result) => {
+        if (!live) return
+        if (result.ok) setPitches(result.pitches)
+        else setListError(result.error)
+      },
+      () => { if (live) setListError(ACTION_FAILED) },
+    )
+    return () => { live = false }
+  }, [isNew])
+
+  async function pick(pitch: Pitch) {
+    const seq = ++pickSeq.current
+    setPicked(pitch)
+    setError('')
+    setOpening(true)
+    let result: Awaited<ReturnType<typeof openPitchAction>>
+    try {
+      result = await openPitchAction(pitch.id)
+    } catch {
+      result = { ok: false, error: ACTION_FAILED }
+    }
+    if (seq !== pickSeq.current) return
+    setOpening(false)
+    if (!result.ok) {
+      setPicked(null)
+      setError(result.error)
+      return
+    }
+    const { brand } = result.pitch
+    // Project defaults to the pitch name (spec 5.2). Brand and domain follow today's rule: a pitch with no brand name
+    // fills neither, else its brand and the first domain prospectSchema accepts (`onEvidence` in preview.tsx).
+    const domain = brand.domains.map((value) => prospectSchema.shape.domain.safeParse(value)).find((parsed) => parsed.success)
+    const next: Filled = brand.name ? { project: result.pitch.name, brand: brand.name, domain: domain?.data ?? '' } : { project: result.pitch.name }
+    setFilled(next)
+    setProspect((current) => ({ ...current, ...next }))
+  }
+
+  async function run(write: () => Promise<{ ok: true; href: string } | { ok: false; error: string }>) {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setError('')
+    try {
+      const result = await write()
+      if (result.ok) {
+        router.push(result.href)
+        return
+      }
+      setError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
+    } catch {
+      setError(ACTION_FAILED)
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
+  function onContinue() {
+    // A saved opportunity's draft keeps its prospect: Continue only moves on (spec 4).
+    if (draft && readOnly) {
+      router.push(draftHref(draft.id, 'evidence'))
+      return
+    }
+    const checked = prospectSchema.safeParse(prospect)
+    if (!checked.success) {
+      setError(PROSPECT_INVALID)
+      return
+    }
+    if (draft) {
+      void run(async () => {
+        const result = await updateDraftAction({ draftId: draft.id, revision: draft.revision, step: 'evidence', prospect: checked.data })
+        return result.ok ? { ok: true, href: draftHref(draft.id, 'evidence') } : result
+      })
+      return
+    }
+    if (!picked) return
+    void run(async () => {
+      const result = await createDraftAction({ source: { kind: 'pitch', pitchId: picked.id }, prospect: checked.data })
+      return result.ok ? { ok: true, href: draftHref(result.draftId, 'evidence') } : result
+    })
+  }
+
+  function onSample() {
+    // The sample is not the picked pitch: each field still holding what the pitch filled in is dropped
+    // (today's switch-to-sample rule, `onEvidence` in preview.tsx, applied to the project the pitch now fills too).
+    const keep = (key: keyof Filled) => (filled?.[key] !== undefined && prospect[key] === filled[key] ? '' : prospect[key])
+    const sample: DraftProspect = { project: keep('project'), brand: keep('brand'), domain: keep('domain'), market: 'US' }
+    void run(async () => {
+      const result = await createDraftAction({ source: { kind: 'sample' }, prospect: sample })
+      return result.ok ? { ok: true, href: draftHref(result.draftId, 'prospect') } : result
+    })
+  }
+
+  const needle = query.trim().toLowerCase()
+  const shown = needle ? pitches.filter((p) => p.name.toLowerCase().includes(needle)) : pitches
+  const canContinue = !busy && !opening && (!isNew || picked !== null)
+
+  return (
+    <section className={`${cardCls} max-w-3xl space-y-4`} aria-labelledby={isNew ? `${ids}-heading` : undefined}>
+      {isNew && (
+        <div className="space-y-2">
+          <h2 id={`${ids}-heading`} className="text-lg font-bold text-white">{WHICH_PROSPECT}</h2>
+          <p className="text-xs text-text-muted">{PITCHES_NOTE}</p>
+          <input type="search" aria-labelledby={`${ids}-heading`} className={`${inputCls} w-full`} value={query}
+            onChange={(event) => setQuery(event.target.value)} />
+          {listError && <p className="text-sm text-[#FF6B6B]">{listError}</p>}
+          {shown.length > 0 && (
+            <ul className="max-h-64 space-y-1 overflow-y-auto rounded-md bg-bg-base p-1.5">
+              {shown.map((pitch) => (
+                <li key={pitch.id}>
+                  <button type="button" aria-pressed={picked?.id === pitch.id} disabled={busy}
+                    className={`w-full rounded-md px-2.5 py-2 text-left text-sm text-white hover:bg-white/[0.06] ${picked?.id === pitch.id ? 'bg-[#60FDFF]/10 font-semibold' : ''}`}
+                    onClick={() => void pick(pitch)}>
+                    {pitch.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {FIELDS.map(({ key, label, max }) => (
+          <div key={key} className="min-w-0 space-y-1.5">
+            <label htmlFor={`${ids}-${key}`} className="block text-xs text-text-muted">{label}</label>
+            <input id={`${ids}-${key}`} className={`${inputCls} w-full`} value={prospect[key]} maxLength={max} readOnly={readOnly}
+              onChange={(event) => setProspect((current) => ({ ...current, [key]: event.target.value }))} />
+          </div>
+        ))}
+        <div className="min-w-0 space-y-1.5">
+          <span className="block text-xs text-text-muted">Market</span>
+          <p className="py-1.5 text-sm text-text-muted">{MARKET}</p>
+        </div>
+      </div>
+      <p className="text-xs text-text-muted">{`${MODEL_MONTHS}-month model.`}{filled?.brand !== undefined && picked ? ` ${FROM_PITCH_NOTE}` : ''}</p>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={primaryBtnCls} disabled={!canContinue} onClick={onContinue}>{CONTINUE}</button>
+        {!readOnly && <span className="text-xs text-text-muted">{SAVED_AS_DRAFT}</span>}
+        {isNew && (
+          <button type="button" className="text-xs font-semibold text-[#60FDFF] hover:underline disabled:opacity-50" disabled={busy} onClick={onSample}>
+            {TRY_SAMPLE}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="text-sm text-[#FF6B6B]">{error}</p>}
+    </section>
+  )
+}

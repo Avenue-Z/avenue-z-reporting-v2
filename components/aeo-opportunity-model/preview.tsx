@@ -14,11 +14,11 @@ import {
   buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, prospectSchema, savedSource, showDollars,
   type Assumptions, type DisplayEvidence, type DisplayProjection, type Presentation, type Prospect, type ReportSource, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
-import { type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { numberInput, parseLift, parseMoney, usdInput } from '@/lib/aeo-opportunity-model/inputs'
 import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { EvidenceStep, type EvidenceState } from './evidence-step'
+import type { ToolModel } from './flow'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
@@ -201,9 +201,6 @@ const prospectFields = { project: 'Project name', brand: 'Brand name', domain: '
 const newProspect: Prospect = { project: '', brand: '', domain: '', market: 'US' }
 
 type EvidenceSource = 'sample' | { pitchId: string }
-
-/** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
-export type ToolModel = { config: ModelConfig; id: string; notice: string | null; fallback: boolean }
 
 /** Before the step reports in, a reopened live version is a pitch with nothing loaded, so Save starts disabled. */
 const initialEvidence = (source: EvidenceSource | undefined): EvidenceState => source === undefined || source === 'sample'
@@ -427,7 +424,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}/saved`}>Saved versions</Link>
           <div className="flex flex-wrap items-center gap-3">
-            <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}?from=${id}`}>Prepare another version</Link>
+            <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}?from=${id}`} prefetch={false}>Make a new version</Link>
             {presented ? <p role="status" className="text-sm font-bold text-brand-cyan">Presented</p> : (
               <Button onClick={markPresented} disabled={marking}>{marking ? 'Recording…' : 'Mark presented'}</Button>
             )}

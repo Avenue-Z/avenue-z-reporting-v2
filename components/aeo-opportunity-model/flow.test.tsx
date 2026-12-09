@@ -1,0 +1,106 @@
+import { afterEach, expect, test, vi } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
+import { DRAFT_CORRUPT, DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({
+  listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(),
+  createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
+}))
+afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+const PATH = '/tools/new-business/aeo-opportunity-model'
+const ID = '99999999-8888-4777-8666-555555555555'
+const MODEL: ToolModel = { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }
+const draft = (over: Partial<Draft> = {}): Draft => ({
+  id: ID, runId: null, source: { kind: 'pitch', pitchId: 'or_abc' },
+  prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'prospect',
+  inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' },
+  evidence: null, token: null, revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+})
+const flow = (step: DraftStep, over: Partial<Draft> = {}) => render(<Flow draft={draft(over)} step={step} model={MODEL} admin={false} />)
+
+// Spec 5.2 to 5.5, word for word. Written out here so a change to STEP_HELP cannot pass by changing both.
+const SPEC_HELP: Record<DraftStep, string> = {
+  prospect: "Pick the prospect's pitch. It's the AI visibility check we already ran for them. Then click Continue.",
+  evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
+  assumptions: 'Set how much visibility could grow in each case, and the two dollar figures if you have them. Then click See results.',
+  results: 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.',
+}
+const STEPS: DraftStep[] = ['prospect', 'evidence', 'assumptions', 'results']
+
+test('STEP_HELP holds the four What to do lines from spec 5.2 to 5.5 word for word', () => {
+  expect(STEP_HELP).toEqual(SPEC_HELP)
+})
+
+test.each(STEPS)('the %s step shows its own What to do line and no other', (step) => {
+  flow(step)
+  expect(screen.getByText('What to do:')).toBeVisible()
+  expect(screen.getByText(SPEC_HELP[step])).toBeVisible()
+  for (const other of STEPS.filter((s) => s !== step)) expect(screen.queryByText(SPEC_HELP[other])).toBeNull()
+})
+
+test('a new opportunity shows the title, step 1 and its What to do line', () => {
+  render(<NewOpportunityFlow />)
+  expect(screen.getByRole('heading', { level: 1, name: 'New opportunity' })).toBeVisible()
+  expect(screen.getByText(SPEC_HELP.prospect)).toBeVisible()
+  expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('1 Prospect')
+})
+
+test('the header names the draft by its project, and a draft with no project yet is a new opportunity', () => {
+  flow('evidence')
+  expect(screen.getByRole('heading', { level: 1, name: 'Now Sports' })).toBeVisible()
+  cleanup()
+  flow('prospect', { prospect: { project: '', brand: '', domain: '', market: 'US' } })
+  expect(screen.getByRole('heading', { level: 1, name: 'New opportunity' })).toBeVisible()
+})
+
+test('the step bar marks the steps done before this one and the current one, as the mockup does', () => {
+  flow('assumptions')
+  const steps = within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')
+  expect(steps.map((s) => s.textContent)).toEqual(['✓ Prospect', '✓ Evidence', '3 Assumptions', '4 Results'])
+  expect(steps[2]).toHaveAttribute('aria-current', 'step')
+})
+
+test('every step links back to all opportunities', () => {
+  for (const step of STEPS) {
+    flow(step)
+    expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+    cleanup()
+  }
+})
+
+test('Back goes to the step before in the URL, and from step 1 to the hub', () => {
+  const back: Record<DraftStep, string> = {
+    prospect: PATH,
+    evidence: `${PATH}/draft/${ID}?step=prospect`,
+    assumptions: `${PATH}/draft/${ID}?step=evidence`,
+    results: `${PATH}/draft/${ID}?step=assumptions`,
+  }
+  for (const step of STEPS) {
+    flow(step)
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', back[step])
+    cleanup()
+  }
+})
+
+test('step 1 of a draft shows the prospect step; steps 2 to 4 have no body yet', () => {
+  flow('prospect')
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible()
+  for (const step of STEPS.slice(1)) {
+    cleanup()
+    flow(step)
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  }
+})
+
+test('a draft that cannot be read says so in one line and links back to the hub', () => {
+  render(<DraftCannotOpen />)
+  expect(DRAFT_CORRUPT).toBe("This draft can't be opened. Delete it and start again.")
+  expect(screen.getByText(DRAFT_CORRUPT)).toBeVisible()
+  expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+})
