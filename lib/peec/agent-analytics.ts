@@ -173,8 +173,9 @@ async function getBotCatalog(projectId: string): Promise<Map<string, RawBotCatal
     const arr = Array.isArray(res) ? res : (res.data ?? [])
     _botCatalog = new Map(arr.map((b) => [b.id, b]))
   } catch {
-    // Non-fatal — fall back to STATIC_BOT_NAMES display names
-    _botCatalog = new Map()
+    // Non-fatal — fall back to STATIC_BOT_NAMES display names. Not kept: a failure (a 429 burst, a timeout) used to stick
+    // as an empty catalog for the life of the instance, so the next load asks again.
+    return new Map()
   }
   return _botCatalog
 }

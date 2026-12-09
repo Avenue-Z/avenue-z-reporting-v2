@@ -108,3 +108,20 @@ describe('agent-analytics', () => {
     expect(logCalls).toBe(2)
   })
 })
+
+describe('agent-analytics bot catalog', () => {
+  it('a failed catalog call is not kept: the next load asks again', async () => {
+    let botCalls = 0
+    const fetchMock = vi.fn(async (url: string) => {
+      if (new URL(url).pathname.endsWith('/agent-analytics/bots')) {
+        return botCalls++ === 0 ? new Response('down', { status: 500 }) : ok({ data: [] })
+      }
+      return ok({ data: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { getAgentAnalytics } = await import('./agent-analytics')
+    await getAgentAnalytics('c')
+    await getAgentAnalytics('c')
+    expect(botCalls).toBe(2)
+  })
+})
