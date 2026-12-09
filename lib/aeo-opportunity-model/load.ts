@@ -12,11 +12,11 @@ const MAX_ROWS = 500
 const MAX_TERMS = 200
 const MAX_AHREFS_REQUESTS = 8
 const LOAD_DEADLINE_MS = 180_000
-const PROMPTS_DEADLINE_MS = 60_000
+export const PROMPTS_DEADLINE_MS = 60_000
 const PROMPT_TEXT_LIMIT = 2_000
 const UNKNOWN_MESSAGE = 'Could not load the evidence. Try again.'
 const STALE_MESSAGE = 'These matches changed. Reload them.'
-const NO_PROMPTS_MESSAGE = 'This pitch has no observed prompts for that scope.'
+export const NO_PROMPTS_MESSAGE = 'This pitch has no observed prompts for that scope.'
 const OVER_ROWS_MESSAGE = 'This pitch has more than 500 prompts for that scope, which is more than this build can load.'
 const OVER_AHREFS_REQUESTS_MESSAGE = 'These Ahrefs keywords need too many requests. Shorten or remove some, then load again.'
 

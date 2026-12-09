@@ -109,7 +109,7 @@ describe('suggestMatches', () => {
     expect(m.get('p3')).toEqual({ promptId: 'p3', profoundTerm: 'secret term p3', ahrefsKeyword: 'secret term p3', status: 'suggested', checkedBy: null })
     expect(m.has('p4')).toBe(false)
     expect(saveSetup.mock.calls[0][0]).toMatchObject({ projectId: 'proj', expectedRevision: 3, scope: SCOPE, staff: STAFF })
-    expect(out).toEqual({ ok: true, revision: 4, suggested: 2, checked: 1, needsTerm: 0, failed: null })
+    expect(out).toEqual({ ok: true, revision: 4, suggested: 2, checked: 1, needsTerm: 0, observedMatched: 3, failed: null })
   })
 
   it('drops stored matches for prompts no longer present', async () => {
@@ -207,7 +207,7 @@ describe('suggestMatches', () => {
       // The check sees the whole answer: one bad term fails that call, the other call keeps its terms.
       expect(chat.mock.calls[0][0].check({ terms: [{ id: 'p0', term: bad }] })).toBe(false)
       expect(savedMatches(saveSetup).map((m) => m.promptId)).toEqual(rows.slice(50).map((r) => r.promptId))
-      expect(out).toEqual({ ok: true, revision: 4, suggested: 10, checked: 0, needsTerm: 50, failed: FAILED })
+      expect(out).toEqual({ ok: true, revision: 4, suggested: 10, checked: 0, needsTerm: 50, observedMatched: 10, failed: FAILED })
       expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=check_failed project=proj prompts=50'])
     }
   })
@@ -225,7 +225,7 @@ describe('suggestMatches', () => {
     const { d, saveSetup, lines } = deps({ rows, answer: (q, n) => (n === 1 ? new OpenAiError(code, null, null, null) : echo(q)) })
     const out = await suggestMatches(INPUT, d)
     expect(savedMatches(saveSetup)).toHaveLength(50)
-    expect(out).toEqual({ ok: true, revision: 4, suggested: 50, checked: 0, needsTerm: 20, failed: FAILED })
+    expect(out).toEqual({ ok: true, revision: 4, suggested: 50, checked: 0, needsTerm: 20, observedMatched: 50, failed: FAILED })
     expect(lines).toEqual([`[aeo-opportunity-model] suggest failed reason=${code} project=proj prompts=20`])
   })
 
@@ -248,7 +248,7 @@ describe('suggestMatches', () => {
     const { d, saveSetup } = deps({ setups: [setupWith([], 7)], answer: () => new OpenAiError('openai-billing', 429, null, null) })
     const out = await suggestMatches(INPUT, d)
     expect(saveSetup).not.toHaveBeenCalled()
-    expect(out).toEqual({ ok: true, revision: 7, suggested: 0, checked: 0, needsTerm: 2, failed: FAILED })
+    expect(out).toEqual({ ok: true, revision: 7, suggested: 0, checked: 0, needsTerm: 2, observedMatched: 0, failed: FAILED })
   })
 
   it('makes no chat call and no save when no prompt needs a suggestion', async () => {
@@ -257,7 +257,7 @@ describe('suggestMatches', () => {
     const out = await suggestMatches(INPUT, d)
     expect(chat).not.toHaveBeenCalled()
     expect(saveSetup).not.toHaveBeenCalled()
-    expect(out).toEqual({ ok: true, revision: 5, suggested: 0, checked: 1, needsTerm: 0, failed: null })
+    expect(out).toEqual({ ok: true, revision: 5, suggested: 0, checked: 1, needsTerm: 0, observedMatched: 1, failed: null })
   })
 
   it('a stored match with no term counts as Needs a term and is not sent', async () => {
@@ -265,13 +265,13 @@ describe('suggestMatches', () => {
     const { d, chat } = deps({ rows: [peecRow('p1')], setups: [setupWith([empty], 2)] })
     const out = await suggestMatches(INPUT, d)
     expect(chat).not.toHaveBeenCalled()
-    expect(out).toEqual({ ok: true, revision: 2, suggested: 0, checked: 1, needsTerm: 1, failed: null })
+    expect(out).toEqual({ ok: true, revision: 2, suggested: 0, checked: 1, needsTerm: 1, observedMatched: 0, failed: null })
   })
 
   it('over 200 distinct terms saves nothing and returns the too-many message', async () => {
     const rows = Array.from({ length: 201 }, (_, i) => peecRow(`p${i}`))
     const { d, saveSetup } = deps({ rows })
-    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: TOO_MANY })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: TOO_MANY, reason: 'too_many_terms' })
     expect(saveSetup).not.toHaveBeenCalled()
   })
 
@@ -280,7 +280,7 @@ describe('suggestMatches', () => {
     const atCap = deps({ rows: rows.slice(0, 200), setups: [setupWith([checked('p0', 'Hand Zero')])] })
     expect(await suggestMatches(INPUT, atCap.d)).toMatchObject({ ok: true, suggested: 199, checked: 1 })
     const over = deps({ rows, setups: [setupWith([checked('p0', 'Hand Zero')])] })
-    expect(await suggestMatches(INPUT, over.d)).toEqual({ ok: false, error: TOO_MANY })
+    expect(await suggestMatches(INPUT, over.d)).toEqual({ ok: false, error: TOO_MANY, reason: 'too_many_terms' })
   })
 
   it('terms the overlap rule merges count once toward the 200', async () => {
@@ -288,7 +288,7 @@ describe('suggestMatches', () => {
     const { d } = deps({ rows, answer: (q) => ({ terms: q.map((x) => ({ id: x.id, term: Number(x.id.slice(1)) < 100 ? `term ${x.id}` : `protein powder ${x.id}` })) }) })
     const out = await suggestMatches(INPUT, d)
     // 100 distinct "term pN" plus 150 "protein powder pN", which do not collapse (no shorter target): 250 distinct, refused.
-    expect(out).toEqual({ ok: false, error: TOO_MANY })
+    expect(out).toEqual({ ok: false, error: TOO_MANY, reason: 'too_many_terms' })
     const merged = deps({ rows, answer: (q) => ({ terms: q.map((x) => ({ id: x.id, term: Number(x.id.slice(1)) < 100 ? `term ${x.id}` : x.id === 'p100' ? 'protein powder' : `protein powder ${x.id}` })) }) })
     expect(await suggestMatches(INPUT, merged.d)).toMatchObject({ ok: true, suggested: 250 })
   })
@@ -304,7 +304,7 @@ describe('suggestMatches', () => {
     const m = byId(savedMatches(saveSetup, 1))
     expect(m.get('p1')).toEqual(checked('p1', 'their term'))
     expect(m.get('p2')).toMatchObject({ profoundTerm: 'secret term p2', status: 'suggested' })
-    expect(out).toEqual({ ok: true, revision: 5, suggested: 1, checked: 1, needsTerm: 0, failed: null })
+    expect(out).toEqual({ ok: true, revision: 5, suggested: 1, checked: 1, needsTerm: 0, observedMatched: 2, failed: null })
   })
 
   it.each([
@@ -314,7 +314,7 @@ describe('suggestMatches', () => {
   ])('a conflict that changed the scope (%s) keeps their scope and saves nothing more', async (_what, theirScope) => {
     const theirs: PitchSetup = { ...setupWith([checked('p9', 'their term')], 4), scope: theirScope }
     const { d, chat, saveSetup } = deps({ setups: [setupWith([], 3), theirs], saves: [null, { revision: 5 }] })
-    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT, reason: 'scope_changed' })
     expect(saveSetup).toHaveBeenCalledTimes(1)
     expect(chat).toHaveBeenCalledTimes(1)
   })
@@ -329,14 +329,14 @@ describe('suggestMatches', () => {
 
   it('a second conflict returns the conflict message', async () => {
     const { d, chat, saveSetup } = deps({ setups: [setupWith([], 3), setupWith([], 4)], saves: [null, null] })
-    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT, reason: 'setup_conflict' })
     expect(chat).toHaveBeenCalledTimes(1)
     expect(saveSetup).toHaveBeenCalledTimes(2)
   })
 
   it('returns the Peec error message and makes no chat call', async () => {
     const { d, chat, saveSetup } = deps({ peecError: new EvidenceError('Peec', 'timeout') })
-    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: 'Peec took too long. Try again.' })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: 'Peec took too long. Try again.', reason: 'timeout' })
     expect(chat).not.toHaveBeenCalled()
     expect(saveSetup).not.toHaveBeenCalled()
   })
@@ -344,8 +344,23 @@ describe('suggestMatches', () => {
   it('refuses over 500 prompts with readPitchPrompts own message', async () => {
     const rows = Array.from({ length: 501 }, (_, i) => peecRow(`p${i}`))
     const { d, chat } = deps({ rows })
-    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: 'This pitch has more than 500 prompts for that scope, which is more than this build can load.' })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: 'This pitch has more than 500 prompts for that scope, which is more than this build can load.', reason: 'over_rows' })
     expect(chat).not.toHaveBeenCalled()
+  })
+
+  it('observedMatched counts only observed prompts that hold a term, so matches on unobserved prompts do not count', async () => {
+    // After a scope change: the only stored match sits on a prompt that is no longer observed, and OpenAI fails.
+    const rows = [peecRow('p1', { visibility: null }), peecRow('p2'), peecRow('p3')]
+    const { d } = deps({ rows, setups: [setupWith([checked('p1', 'hand')], 6)], answer: () => new OpenAiError('openai-unavailable', 503, null, null) })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: true, revision: 6, suggested: 0, checked: 1, needsTerm: 2, observedMatched: 0, failed: FAILED })
+  })
+
+  it('with no observed prompt, observedMatched and needsTerm are both 0 and nothing is sent or saved', async () => {
+    const rows = [peecRow('p1', { visibility: null })]
+    const { d, chat, saveSetup } = deps({ rows, setups: [null] })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: true, revision: null, suggested: 0, checked: 0, needsTerm: 0, observedMatched: 0, failed: null })
+    expect(chat).not.toHaveBeenCalled()
+    expect(saveSetup).not.toHaveBeenCalled()
   })
 
   it('no log line contains prompt text or a term', async () => {

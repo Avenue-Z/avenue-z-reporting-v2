@@ -43,9 +43,13 @@ export type SuggestDeps = Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVis
   saveSetup: typeof saveSetup
 }
 
+/**
+ * `observedMatched` is the observed prompts (visibility not null) that hold a term after suggest. Observed prompts are
+ * `observedMatched + needsTerm`. A refusal's `reason` is a fixed code for the caller's log line, never text or a term.
+ */
 export type SuggestResult =
-  | { ok: true; revision: number | null; suggested: number; checked: number; needsTerm: number; failed: string | null }
-  | { ok: false; error: string }
+  | { ok: true; revision: number | null; suggested: number; checked: number; needsTerm: number; observedMatched: number; failed: string | null }
+  | { ok: false; error: string; reason: string }
 
 const cut = (text: string, limit: number) => Array.from(text).slice(0, limit).join('')
 
@@ -91,21 +95,22 @@ function sameScope(a: SetupScope, b: SetupScope): boolean {
 
 function counts(rows: PitchPromptRow[], matches: Match[]) {
   const byPrompt = new Map(matches.map((match) => [match.promptId, match]))
-  const needsTerm = rows.filter((row) => {
-    if (row.visibility === null) return false
+  const hasTerm = (row: PitchPromptRow) => {
     const match = byPrompt.get(row.promptId)
-    return !match || (match.profoundTerm === null && match.ahrefsKeyword === null)
-  }).length
+    return !!match && (match.profoundTerm !== null || match.ahrefsKeyword !== null)
+  }
+  const observed = rows.filter((row) => row.visibility !== null)
   return {
     suggested: matches.filter((m) => m.status === 'suggested').length,
     checked: matches.filter((m) => m.status === 'checked').length,
-    needsTerm,
+    needsTerm: observed.filter((row) => !hasTerm(row)).length,
+    observedMatched: observed.filter(hasTerm).length,
   }
 }
 
 export async function suggestMatches(input: { projectId: string; scope: SetupScope; staff: string }, deps: SuggestDeps): Promise<SuggestResult> {
   const prompts = await readPitchPrompts({ projectId: input.projectId, scope: input.scope }, deps)
-  if (!prompts.ok) return { ok: false, error: prompts.error }
+  if (!prompts.ok) return { ok: false, error: prompts.error, reason: prompts.reason }
   const rows = prompts.rows
 
   let setup = await deps.readSetup(input.projectId)
@@ -149,16 +154,16 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
       setup = await deps.readSetup(input.projectId)
       // The conflicting save changed the scope (ruling R11): saving ours would revert it and drop matches checked under
       // it, so their change wins and nothing is saved.
-      if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE }
+      if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
     }
     const merged = merge(setup, rows, suggestions)
     // Nothing new to write (every call failed, or someone matched the rest meanwhile): no save, so no revision bump.
     if (merged.added === 0) return { ok: true, revision: setup?.revision ?? null, ...counts(rows, merged.matches), failed: failedMessage }
-    if (merged.tooMany) return { ok: false, error: TOO_MANY_MESSAGE }
+    if (merged.tooMany) return { ok: false, error: TOO_MANY_MESSAGE, reason: 'too_many_terms' }
     const saved = await deps.saveSetup({
       projectId: input.projectId, expectedRevision: setup?.revision ?? null, scope: input.scope, matches: merged.matches, staff: input.staff,
     })
     if (saved) return { ok: true, revision: saved.revision, ...counts(rows, merged.matches), failed: failedMessage }
   }
-  return { ok: false, error: CONFLICT_MESSAGE }
+  return { ok: false, error: CONFLICT_MESSAGE, reason: 'setup_conflict' }
 }

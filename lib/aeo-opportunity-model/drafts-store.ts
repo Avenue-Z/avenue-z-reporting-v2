@@ -4,6 +4,7 @@ import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts } from '@/lib/db/schema'
 import { evidenceSchema, type Evidence } from './evidence'
 import { SCENARIOS, type Scenario } from './model'
+import { projectIdSchema } from './setup'
 
 export type DraftSource = { kind: 'sample' } | { kind: 'pitch'; pitchId: string }
 export type DraftProspect = z.infer<typeof draftProspectSchema>
@@ -16,9 +17,10 @@ export type Draft = {
 }
 
 const typed = z.string().max(200)
-const sourceSchema = z.discriminatedUnion('kind', [
+/** One rule for write and read, also the action's request rule: a pitch draft's id is a Peec project id. */
+export const draftSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sample') }),
-  z.object({ kind: z.literal('pitch'), pitchId: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal('pitch'), pitchId: projectIdSchema }),
 ])
 export const inputsSchema = z.object({
   lifts: z.object({ Low: typed, Base: typed, High: typed }),
@@ -39,7 +41,7 @@ export async function createDraft(input: {
   id: string; source: DraftSource; prospect: DraftProspect; runId: string | null; staff: string
 }): Promise<{ id: string; revision: number }> {
   const { id, runId, staff } = input
-  const source = sourceSchema.parse(input.source)
+  const source = draftSourceSchema.parse(input.source)
   const prospect = draftProspectSchema.parse(input.prospect)
   const now = new Date()
   const inserted = await db.insert(drafts)
@@ -93,7 +95,7 @@ export async function getDraft(id: string): Promise<Draft | null> {
   const [row] = await db.select().from(drafts).where(eq(drafts.id, id)).limit(1)
   if (!row) return null
   const parsed = z.object({
-    source: sourceSchema, prospect: draftProspectSchema, step: stepSchema, inputs: inputsSchema, evidence: evidenceSchema.nullable(),
+    source: draftSourceSchema, prospect: draftProspectSchema, step: stepSchema, inputs: inputsSchema, evidence: evidenceSchema.nullable(),
   }).safeParse({ source: row.source, prospect: row.prospect, step: row.step, inputs: row.inputs, evidence: row.evidence })
   if (!parsed.success) {
     console.error(`[aeo-opportunity-model] draft read failed draft=${row.id} reason=draft-parse`)

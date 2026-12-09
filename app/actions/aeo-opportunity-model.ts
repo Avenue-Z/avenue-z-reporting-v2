@@ -10,10 +10,10 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
-import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { defaultScope, keepCurrentMatches, matchesSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
+import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
+import { defaultScope, keepCurrentMatches, matchesSchema, projectIdSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
-import { createDraft, deleteDraft, draftProspectSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { createDraft, deleteDraft, draftProspectSchema, draftSourceSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
 import { chatJson } from '@/lib/openai/chat'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
@@ -22,7 +22,7 @@ import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, present
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
-import { getSavedVersion, HUB_TABS, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
+import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
@@ -48,8 +48,6 @@ const LIST_MESSAGE = 'Could not load the list. Try again.'
 /** Spec 9's answer to a stale draft write. The page shows "Someone else changed this draft. Reload it." */
 const conflict = { ok: false, error: 'conflict' } as const
 
-// Letters, digits, _ and - only, so nothing can break the load log line that carries it.
-const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
 const revisionSchema = z.number().int().min(1).max(2_147_483_647)
 const malformed = { ok: false, error: MALFORMED_MESSAGE } as const
 /** One log line per failure. `reason` is a fixed code, never prompt text, a secret or a raw error message. */
@@ -321,7 +319,11 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     // Evidence and token go to the draft in this call (spec 9), on the revision read above: a draft changed meanwhile
     // answers conflict and keeps what it had.
     const written = await setDraftEvidence({ id: draftId, revision: read.draft.revision, evidence: loaded.evidence, token, staff: access.email })
-    if (written === 'conflict') return conflict
+    if (written === 'conflict') {
+      // Vendor units were spent on this load, so the refusal is logged, with the draft id only.
+      refused('load evidence', `draft-conflict draft=${draftId}`)
+      return conflict
+    }
     revalidateHub()
     return { ok: true, evidence: loaded.evidence, token, promptText: loaded.promptText, droppedMatches: loaded.droppedMatches, revision: written.revision } as const
   } catch (error) {
@@ -350,18 +352,33 @@ export async function suggestMatchesAction(request: unknown) {
     const read = await readDraft('suggest', draftId)
     if (!read.ok) return read
     if (!ownPitch(read.draft, pitchId)) return malformed
+    // One Peec deadline for the whole call: the pitch read below and the prompt read inside suggest share it, so Peec
+    // stays inside the 60 s of spec 5.3's budget.
+    const deadline = Date.now() + PROMPTS_DEADLINE_MS
+    const peec = (want: number) => peecEvidenceClient({ deadline: Math.min(want, deadline) })
     let scope = (await readSetup(pitchId))?.scope
     if (!scope) {
-      const pitch = await readPeecPitch(peecEvidenceClient(), pitchId)
+      const pitch = await readPeecPitch(peec(deadline), pitchId)
       scope = defaultScope(pitch.channels.map((channel) => channel.id))
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:59-63).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
-    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, suggestDeps)
-    if (!result.ok) return result
-    const { revision, suggested, checked, needsTerm, failed: suggestFailed } = result
-    // Spec 6.3: when every prompt ends Needs a term no load is made, so this answers as a refusal.
-    if (needsTerm > 0 && suggested + checked === 0) return { ok: false, error: NO_TERMS_MESSAGE } as const
+    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, { ...suggestDeps, peec })
+    if (!result.ok) {
+      refused('suggest', result.reason)
+      return { ok: false, error: result.error } as const
+    }
+    const { revision, suggested, checked, needsTerm, observedMatched, failed: suggestFailed } = result
+    // No observed prompt: the load would refuse with this same copy (load.ts:85), so it is answered here.
+    if (observedMatched + needsTerm === 0) {
+      refused('suggest', 'no_prompts')
+      return { ok: false, error: NO_PROMPTS_MESSAGE } as const
+    }
+    // Spec 6.3 (ruling R16): when every observed prompt ends Needs a term no load is made, so this answers as a refusal.
+    if (observedMatched === 0) {
+      refused('suggest', 'no_terms')
+      return { ok: false, error: NO_TERMS_MESSAGE } as const
+    }
     return { ok: true, revision, suggested, checked, needsTerm, failed: suggestFailed } as const
   } catch (error) {
     // readSetup and saveSetup errors escape suggestMatches. evidenceMessage gives a Peec error its own copy and anything
@@ -371,10 +388,6 @@ export async function suggestMatchesAction(request: unknown) {
   }
 }
 
-const draftSourceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('sample') }),
-  z.object({ kind: z.literal('pitch'), pitchId: projectIdSchema }),
-])
 const createDraftSchema = z.object({ source: draftSourceSchema, prospect: draftProspectSchema, runId: versionIdSchema.optional() })
 
 /** A new draft at step 1. With a `runId` that already has a draft, that draft's id and revision (spec 9). */
@@ -445,11 +458,11 @@ export async function deleteDraftAction(request: unknown) {
   }
 }
 
-// The same cursor rule as listOpportunities (store.ts:93), checked here so a bad cursor is an answer, never a throw.
+// The store's own cursor rule, checked here so a bad cursor is an answer, never a throw.
 const listRequestSchema = z.object({
   tab: z.enum(HUB_TABS),
   q: z.string().max(1000).optional(),
-  before: z.object({ updatedAt: z.iso.datetime(), id: z.uuid() }).optional(),
+  before: hubCursorSchema.optional(),
 })
 
 /** The hub list: drafts and saved opportunities together, 50 a page (spec 9). */

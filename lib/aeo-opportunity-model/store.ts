@@ -90,7 +90,8 @@ export type HubRow = {
   matches: 'Suggested' | 'Checked' | 'None yet' | 'Sample data'; updatedAt: string; updatedBy: string
 }
 
-const cursorSchema = z.object({ updatedAt: z.iso.datetime(), id: z.uuid() })
+/** The hub's keyset cursor. The list action checks a request with it too, so a bad cursor is an answer, never a throw. */
+export const hubCursorSchema = z.object({ updatedAt: z.iso.datetime(), id: z.uuid() })
 const TAB_STATUS: Record<Exclude<HubTab, 'all'>, HubRow['status']> = { drafts: 'Draft', saved: 'Saved', presented: 'Presented' }
 
 /**
@@ -165,7 +166,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
   rows: HubRow[]; counts: Record<HubTab, number>; next: HubCursor | null
 }> {
   const q = cleanSearch(i.q)
-  const before = i.before === undefined ? null : cursorSchema.parse(i.before)
+  const before = i.before === undefined ? null : hubCursorSchema.parse(i.before)
   const tab = i.tab === 'all' ? sql`true` : sql`status = ${TAB_STATUS[i.tab]}`
   const below = before
     ? sql`(updated_at < ${before.updatedAt}::timestamptz or (updated_at = ${before.updatedAt}::timestamptz and id < ${before.id}::uuid))`

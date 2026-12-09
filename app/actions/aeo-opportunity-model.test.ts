@@ -9,7 +9,7 @@ import { buildEvidence, liveReportSource, type Evidence } from '@/lib/aeo-opport
 import { signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { defaultScope } from '@/lib/aeo-opportunity-model/setup'
-import { listPeecPitches, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
@@ -864,7 +864,8 @@ it('answers conflict and writes no evidence when the draft changed during the lo
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'conflict' })
+    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'conflict' }))
+    expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-conflict draft=${draftId}`])
   } finally {
     info.mockRestore()
   }
@@ -934,4 +935,75 @@ it('marking a version presented revalidates the hub as well as the saved pages',
   vi.mocked(revalidatePath).mockClear()
   expect(await markOpportunityPresentedAction(saved.requestId)).toEqual({ ok: true })
   expect(revalidated()).toEqual([OPPORTUNITY, `${OPPORTUNITY}/saved`, `${OPPORTUNITY}/saved/${saved.requestId}`])
+})
+
+// ---- fix round 1 (R16 and minors 1 to 4, 6) ----
+const NO_PROMPTS = 'This pitch has no observed prompts for that scope.'
+const unobserved = (promptId: string) => ({ ...peecRow(promptId), visibility: null })
+
+it('refuses with the no-terms copy after a scope change leaves the only matches on prompts no longer observed', async () => {
+  vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
+  vi.mocked(readPeecVisibility).mockResolvedValue(visibilityOf([unobserved('p1'), peecRow('p2')] as never) as never)
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-unavailable', 503, null, null))
+  const draftId = await pitchDraft()
+  const lines = await errorLines(async () => expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error: NO_TERMS }))
+  expect(lines).toEqual([
+    '[aeo-opportunity-model] suggest failed reason=openai-unavailable project=proj prompts=1',
+    '[aeo-opportunity-model] suggest failed reason=no_terms',
+  ])
+  expect(readMappedDemand).not.toHaveBeenCalled()
+})
+
+it('answers the load no-prompts copy when the pitch has no observed prompt, with no OpenAI call', async () => {
+  vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
+  vi.mocked(readPeecVisibility).mockResolvedValue(visibilityOf([unobserved('p1')] as never) as never)
+  const draftId = await pitchDraft()
+  const lines = await errorLines(async () => expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error: NO_PROMPTS }))
+  expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=no_prompts'])
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('logs a code for every refusal made inside suggest, never text', async () => {
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
+  vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
+  vi.mocked(readPeecVisibility).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  const draftId = await pitchDraft()
+  const timeout = await errorLines(async () => expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error: 'Peec took too long. Try again.' }))
+  expect(timeout).toEqual(['[aeo-opportunity-model] suggest failed reason=timeout'])
+
+  peecReturns(Array.from({ length: 201 }, (_, i) => peecRow(`p${i}`)))
+  vi.mocked(chatJson).mockImplementation((async (o: { user: { questions: { id: string }[] } }) => answer(Object.fromEntries(o.user.questions.map((q) => [q.id, `term ${q.id}`])))) as never)
+  const tooMany = await errorLines(async () => expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({
+    ok: false, error: 'This pitch has too many different questions to suggest terms for. Add them under Check matches.',
+  }))
+  expect(tooMany).toEqual(['[aeo-opportunity-model] suggest failed reason=too_many_terms'])
+  for (const line of [...timeout, ...tooMany]) expect(line).not.toMatch(/PROMPT|term p|@/)
+})
+
+it('counts the no-setup pitch read inside the one 60 second Peec deadline', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein' }) as never)
+  const draftId = await pitchDraft()
+  vi.mocked(peecEvidenceClient).mockClear()
+  const before = Date.now()
+  expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toMatchObject({ ok: true })
+  const deadlines = vi.mocked(peecEvidenceClient).mock.calls.map((call) => (call[0] as { deadline?: number } | undefined)?.deadline)
+  expect(deadlines).toHaveLength(2)
+  expect(new Set(deadlines).size).toBe(1)
+  expect(deadlines[0]).toBeGreaterThanOrEqual(before + 60_000)
+  expect(deadlines[0]).toBeLessThanOrEqual(Date.now() + 60_000)
+})
+
+it('a draft stored with a pitch source still reads under the shared source rule, and create refuses what read would', async () => {
+  const id = randomUUID()
+  await local.pg.query(
+    `insert into aeo_opportunity_drafts (id, source, prospect, step, inputs, created_by, updated_by) values ($1, '{"kind":"pitch","pitchId":"pitch-1"}', $2::jsonb, 'prospect', $3::jsonb, 'x', 'x')`,
+    [id, JSON.stringify(typedProspect), JSON.stringify(typedInputs)],
+  )
+  expect((await getDraft(id))?.source).toEqual({ kind: 'pitch', pitchId: 'pitch-1' })
+  await local.pg.query(`update aeo_opportunity_drafts set source = '{"kind":"pitch","pitchId":"pitch 1"}' where id = $1`, [id])
+  await errorLines(async () => { await expect(getDraft(id)).rejects.toThrow('draft-parse') })
+  expect(await createDraftAction({ source: { kind: 'pitch', pitchId: 'pitch 1' }, prospect: typedProspect })).toEqual({ ok: false, error: DRAFT_INPUT })
 })

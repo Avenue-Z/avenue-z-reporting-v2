@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 // No server imports here: the client setup UI imports this file too.
 
+/** A Peec project id. Letters, digits, _ and - only, so nothing can break a log line that carries it. */
+export const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
+
 export type SetupScope = { startDate: string; endDate: string; channelIds: string[]; profoundMonth: string }
 export type MatchStatus = 'suggested' | 'checked'
 export type Match = { promptId: string; profoundTerm: string | null; ahrefsKeyword: string | null; status: MatchStatus; checkedBy: string | null }
