@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, humanSessionsFilter } from './bot-vs-human-scatter'
+import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, formatLogTick, fromLogAxis, humanSessionsFilter, logTicks, toLogAxis } from './bot-vs-human-scatter'
 import { AI_REFERRER_DOMAINS, isAiSource } from '@/lib/constants'
 
 describe('computeBotVsHumanScatter maxPoints', () => {
@@ -107,5 +107,40 @@ describe('crawlerChartInputs', () => {
       .toEqual({ ...none, state: 'not-tracked-yet', from: '2026-03-12', to: null })
     expect(crawlerChartInputs({ status: 'stopped', trackedTo: '2026-10-15' }, '2026-11-08', '2026-12-07'))
       .toEqual({ ...none, state: 'stopped', from: null, to: '2026-10-15' })
+  })
+})
+
+describe('log axes', () => {
+  test('0 sits on the axis and the position round-trips to the raw count', () => {
+    expect(toLogAxis(0)).toBe(0)
+    expect(toLogAxis(9)).toBe(1)
+    expect(toLogAxis(99)).toBe(2)
+    for (const v of [0, 1, 2, 3, 10, 57, 999, 3_208, 6_000, 123_456]) expect(fromLogAxis(toLogAxis(v))).toBe(v)
+    expect(toLogAxis(-5)).toBe(0) // never below the axis
+  })
+
+  test('ticks run 0, 1, 10, … up to the first power of ten at or above the max', () => {
+    expect(logTicks(0)).toEqual([0, 1])
+    expect(logTicks(1)).toEqual([0, 1])
+    expect(logTicks(2)).toEqual([0, 1, 10])
+    expect(logTicks(3_208)).toEqual([0, 1, 10, 100, 1_000, 10_000])
+    expect(logTicks(10_000)).toEqual([0, 1, 10, 100, 1_000, 10_000])
+  })
+
+  test('tick labels are short', () => {
+    expect([0, 1, 10, 100, 1_000, 10_000, 100_000, 1_000_000].map(formatLogTick))
+      .toEqual(['0', '1', '10', '100', '1k', '10k', '100k', '1M'])
+  })
+
+  test('every tick label matches its own position', () => {
+    for (const t of logTicks(1_000_000)) expect(formatLogTick(fromLogAxis(toLogAxis(t)))).toBe(formatLogTick(t))
+  })
+
+  test('the median line lands between the quiet and busy pages it splits', () => {
+    // avenuez.com shape: median 2 crawler visits, busiest page 3,208.
+    const mid = toLogAxis(2)
+    expect(toLogAxis(1)).toBeLessThan(mid)
+    expect(toLogAxis(3)).toBeGreaterThan(mid)
+    expect(mid / toLogAxis(3_208)).toBeGreaterThan(0.1) // not crushed against the axis as on a linear scale (2 / 3,208)
   })
 })

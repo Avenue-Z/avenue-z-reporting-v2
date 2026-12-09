@@ -17,7 +17,16 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from 'recharts'
-import { type BotVsHumanScatterView, type BotVsHumanState, type CrawlerChartState, botVsHumanState } from '@/lib/peec/bot-vs-human-scatter'
+import {
+  type BotVsHumanScatterView,
+  type BotVsHumanState,
+  type CrawlerChartState,
+  botVsHumanState,
+  formatLogTick,
+  fromLogAxis,
+  logTicks,
+  toLogAxis,
+} from '@/lib/peec/bot-vs-human-scatter'
 import { useExportMode } from '@/components/export/export-mode'
 
 function formatDay(iso: string): string {
@@ -118,6 +127,11 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
   // otherwise sit right under a p-4 corner label. The overlay and the chart share
   // their own relative box, so the labels never sit on the captions below.
   const note = coverageNote(crawlerFrom, crawlerTo)
+  // Log axes (see toLogAxis): points carry log positions (x, y) for drawing and
+  // the raw counts (bots, humans) for the tooltip.
+  const xTicks = logTicks(Math.max(0, ...data.points.map((p) => p.bots))).map(toLogAxis)
+  const yTicks = logTicks(Math.max(0, ...data.points.map((p) => p.humans))).map(toLogAxis)
+  const tickLabel = (position: number) => formatLogTick(fromLogAxis(position))
   return (
     <div className="w-full">
       <div className="relative">
@@ -132,17 +146,23 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
           <CartesianGrid stroke="#FFFFFF14" />
           <XAxis
             type="number"
-            dataKey="bots"
+            dataKey="x"
             name="AI Bot Visits"
+            domain={[0, xTicks[xTicks.length - 1]]}
+            ticks={xTicks}
+            tickFormatter={tickLabel}
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
-            label={{ value: 'AI crawler visits', position: 'insideBottom', offset: -10, fill: '#9CA3AF', fontSize: 11 }}
+            label={{ value: 'AI crawler visits (log scale)', position: 'insideBottom', offset: -10, fill: '#9CA3AF', fontSize: 11 }}
           />
           <YAxis
             type="number"
-            dataKey="humans"
+            dataKey="y"
             name="Human Sessions"
+            domain={[0, yTicks[yTicks.length - 1]]}
+            ticks={yTicks}
+            tickFormatter={tickLabel}
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
-            label={{ value: 'Human sessions (GA4)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
+            label={{ value: 'Human sessions (log scale)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
           />
           <Tooltip
             cursor={{ strokeDasharray: '3 3' }}
@@ -159,11 +179,13 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
               )
             }}
           />
-          <ReferenceLine x={data.medianBot} stroke="#FFFFFF80" strokeDasharray="4 4" strokeWidth={1.5} />
-          <ReferenceLine y={data.medianHuman} stroke="#FFFFFF80" strokeDasharray="4 4" strokeWidth={1.5} />
+          <ReferenceLine x={toLogAxis(data.medianBot)} stroke="#FFFFFF80" strokeDasharray="4 4" strokeWidth={1.5} />
+          <ReferenceLine y={toLogAxis(data.medianHuman)} stroke="#FFFFFF80" strokeDasharray="4 4" strokeWidth={1.5} />
           <Scatter
             data={data.points.map((p) => ({
               ...p,
+              x: toLogAxis(p.bots),
+              y: toLogAxis(p.humans),
               fill: QUADRANT_FILL[p.quadrant],
             }))}
             cursor="pointer"
@@ -181,7 +203,7 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
       {note && <p className="mt-2 text-xs text-text-muted">{note}</p>}
       {/* Draft wording, to be confirmed with Tina at staging QA. */}
       <p className="mt-2 text-xs text-text-muted">
-        How to read it: top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.
+        How to read it: both axes use a log scale (0, 1, 10, 100, …) so quiet and very busy pages fit on one chart. Top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.
       </p>
     </div>
   )

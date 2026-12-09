@@ -98,3 +98,8 @@ test('no path or no domain means no link', () => {
   expect(resolvePointUrl(undefined, 'acme.com')).toBeNull()
   expect(resolvePointUrl('/a', '')).toBeNull()
 })
+
+test('the reader is told both axes are log scale', () => {
+  render(<BotVsHumanScatter {...view({})} />)
+  expect(screen.getByText(/both axes use a log scale/)).toBeTruthy()
+})
