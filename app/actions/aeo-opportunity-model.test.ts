@@ -18,7 +18,7 @@ import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-op
 import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
-import { getDraft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { getDraft, setDraftEvidence } from '@/lib/aeo-opportunity-model/drafts-store'
 import { chatJson, OpenAiError } from '@/lib/openai/chat'
 import { revalidatePath } from 'next/cache'
 import {
@@ -676,6 +676,41 @@ it('checks the whole prospect only when the draft leaves step 1, and stores it t
   // Past step 1, a prospect write is checked too, and going back to step 1 is not.
   expect(await updateDraftAction({ draftId, revision: 3, prospect: half })).toEqual({ ok: false, error: PROSPECT_COPY })
   expect(await updateDraftAction({ draftId, revision: 3, step: 'prospect', prospect: half })).toEqual({ ok: true, revision: 4 })
+})
+
+it('moving a pitch draft past Evidence compares its stored evidence with the setup revision, from the database only (R22)', async () => {
+  const draftId = await pitchDraft()
+  expect(await updateDraftAction({ draftId, revision: 1, step: 'evidence', prospect: typedProspect })).toEqual({ ok: true, revision: 2 })
+  const evidence = liveEvidence('proj')
+  expect(await setDraftEvidence({ id: draftId, revision: 2, evidence, token: await signEvidence(evidence), staff })).toEqual({ revision: 3 })
+  // The evidence was loaded on setup revision 4. Someone saved matches since, so the pitch is at 5.
+  await seedSetup('proj', 5)
+  const lines = await errorLines(async () => {
+    expect(await updateDraftAction({ draftId, revision: 3, step: 'assumptions' })).toEqual({ ok: false, error: TERMS_CHANGED })
+    expect(await updateDraftAction({ draftId, revision: 3, step: 'results' })).toEqual({ ok: false, error: TERMS_CHANGED })
+  })
+  expect(lines).toEqual(Array(2).fill('[aeo-opportunity-model] update draft failed reason=setup-changed'))
+  expect(await getDraft(draftId)).toMatchObject({ step: 'evidence', revision: 3 })
+  // Matching revisions write.
+  await local.pg.query('update aeo_opportunity_pitch_setups set revision = 4 where peec_project_id = $1', ['proj'])
+  expect(await updateDraftAction({ draftId, revision: 3, step: 'assumptions' })).toEqual({ ok: true, revision: 4 })
+  expect(await getDraft(draftId)).toMatchObject({ step: 'assumptions', revision: 4 })
+  // A setup that is gone no longer matches.
+  await local.pg.query('delete from aeo_opportunity_pitch_setups')
+  expect(await updateDraftAction({ draftId, revision: 4, step: 'results' })).toEqual({ ok: false, error: TERMS_CHANGED })
+  expect(vendorCalls()).toBe(0)
+  expect(chatJson).not.toHaveBeenCalled()
+})
+
+it('a sample draft and a pitch draft with no evidence move past Evidence with no setup check', async () => {
+  const sampleId = await sampleDraft()
+  expect(await updateDraftAction({ draftId: sampleId, revision: 1, step: 'evidence', prospect: typedProspect })).toEqual({ ok: true, revision: 2 })
+  expect(await updateDraftAction({ draftId: sampleId, revision: 2, step: 'assumptions' })).toEqual({ ok: true, revision: 3 })
+  const draftId = await pitchDraft()
+  expect(await updateDraftAction({ draftId, revision: 1, step: 'evidence', prospect: typedProspect })).toEqual({ ok: true, revision: 2 })
+  expect(await updateDraftAction({ draftId, revision: 2, step: 'assumptions' })).toEqual({ ok: true, revision: 3 })
+  expect((await local.pg.query('select 1 from aeo_opportunity_pitch_setups')).rows).toHaveLength(0)
+  expect(vendorCalls()).toBe(0)
 })
 
 it('answers a corrupt draft with the plain copy on update, suggest and load, and a save still lands', async () => {

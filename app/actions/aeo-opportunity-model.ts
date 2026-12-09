@@ -428,6 +428,16 @@ export async function updateDraftAction(request: unknown) {
         if (!whole.success) return { ok: false, error: PROSPECT_INVALID } as const
         prospect = whole.data
       }
+      // Spec 5.3 (ruling R22): moving past Evidence needs the draft's stored evidence to be on the pitch's current
+      // matches. readSetup reads the database only, so this makes no Peec call. A sample draft, or one with no evidence
+      // yet, has nothing to compare and moves on.
+      const { source, evidence } = read.draft
+      if ((step === 'assumptions' || step === 'results') && source.kind === 'pitch' && evidence) {
+        if ((await readSetup(source.pitchId))?.revision !== evidence.setupRevision) {
+          refused('update draft', 'setup-changed')
+          return { ok: false, error: TERMS_CHANGED_MESSAGE } as const
+        }
+      }
     }
     const updated = await updateDraft({ id: draftId, revision, step, prospect, inputs, staff: access.email })
     if (updated === 'conflict') return conflict

@@ -4,7 +4,8 @@
 // revision (spec 9). Two revisions are kept apart here and never mixed:
 //   - the draft's (`revision`): every draft write compares it, and the next write carries whichever answer came last.
 //   - the pitch setup's (`setupRevision`): the matches' revision, which suggest answers, the load takes, and the
-//     evidence records as `setupRevision`. Continue compares the two setup numbers (spec 5.3).
+//     evidence records as `setupRevision`. Continue's draft write compares the two on the server (spec 5.3,
+//     updateDraftAction, ruling R22), so Continue makes no Peec call.
 // The step never writes the draft while Get evidence runs: everything that writes waits on one busy guard.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -20,9 +21,9 @@ import { allocateDemand, type ModelRates } from '@/lib/aeo-opportunity-model/mod
 import { buildReport, type ReportSource } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
-import { ScopeEditor } from './evidence-step'
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
-import { NOT_AVAILABLE, PICK_ENGINES, TERMS_CHANGED } from './messages'
+import { droppedNote, NOT_AVAILABLE, PICK_ENGINES, TERMS_CHANGED } from './messages'
+import { ScopeEditor } from './scope-editor'
 import { CONTINUE, DRAFT_CONFLICT, draftHref } from './step-prospect'
 
 // Spec 5.3, word for word.
@@ -88,13 +89,17 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
   // The pitch setup's revision as last read: undefined until read, null when the pitch has no setup yet.
   const [setupRevision, setSetupRevision] = useState<number | null | undefined>(undefined)
   const [channels, setChannels] = useState<Channel[] | null>(null)
-  // The scope on file (or the one suggest would use, defaultScope), and the scope on screen.
+  // The scope as the screen first showed it (on file, or defaultScope, less any engine the pitch no longer has), and
+  // the scope on screen. The pitch's scope is written only when the two differ: the user changed it.
   const [baseScope, setBaseScope] = useState<SetupScope | null>(null)
   const [scope, setScope] = useState<SetupScope | null>(null)
   const [openError, setOpenError] = useState('')
   const [phase, setPhase] = useState<Phase | null>(null)
   const [stopped, setStopped] = useState(false)
   const [note, setNote] = useState('')
+  // Matches dropped because their prompts left the pitch, by the scope save and by the load (today's lines, R23).
+  const [scopeDropped, setScopeDropped] = useState(0)
+  const [loadDropped, setLoadDropped] = useState(0)
   const [error, setError] = useState('')
   const [moveError, setMoveError] = useState('')
   const [askEngines, setAskEngines] = useState(false)
@@ -125,9 +130,10 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
         const base = result.setup?.scope ?? defaultScope(channelIds)
         setChannels(result.pitch.channels)
         setSetupRevision(result.setup?.revision ?? null)
-        setBaseScope(base)
         // An engine the pitch no longer has can't be loaded, so it leaves the scope on screen (today's rule, evidence-step.tsx).
-        setScope({ ...base, channelIds: base.channelIds.filter((id) => known.has(id)) })
+        const shown = { ...base, channelIds: base.channelIds.filter((id) => known.has(id)) }
+        setBaseScope(shown)
+        setScope(shown)
       } catch {
         if (live) setOpenError(ACTION_FAILED)
       }
@@ -151,6 +157,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     setError('')
     setNote('')
     setMoveError('')
+    setScopeDropped(0)
+    setLoadDropped(0)
     setAskEngines(false)
     setStopped(false)
     setPhase('suggest')
@@ -174,6 +182,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
           matches: (fresh.setup?.matches ?? []).map(toInput), confirmedPromptIds: [],
         })
         if (!saved.ok) return stop(saved.error)
+        setScopeDropped(saved.dropped)
         setBaseScope(scope)
         setSetupRevision(saved.revision)
       }
@@ -194,6 +203,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
       const loaded = await loadOpportunityEvidenceAction({ projectId: pitchId, revision: suggested.revision, draftId: draft.id })
       if (!loaded.ok) return stop(loaded.error)
       revision.current = loaded.revision
+      setLoadDropped(loaded.droppedMatches)
       setEvidence(loaded.evidence)
       setSetupRevision(loaded.evidence.setupRevision)
       setTable(null)
@@ -210,17 +220,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     setMoveError('')
     let moved = false
     try {
-      // Spec 5.3: the evidence must be on the pitch's current matches. Read the revision now, not from when the page opened.
-      if (pitchId && evidence) {
-        const fresh = await openPitchAction(pitchId)
-        if (!fresh.ok) {
-          setMoveError(fresh.error)
-          return
-        }
-        const current = fresh.setup?.revision ?? null
-        setSetupRevision(current)
-        if (current !== evidence.setupRevision) return
-      }
+      // The server refuses the move with TERMS_CHANGED when the stored evidence is not on the pitch's current matches
+      // (spec 5.3, ruling R22), from the database only.
       const result = await updateDraftAction({ draftId: draft.id, revision: revision.current, step: 'assumptions' })
       if (!result.ok) {
         // A stale write answers 'conflict' and nothing is overwritten (spec 9). Nothing on screen is cleared.
@@ -338,6 +339,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
               )}
               <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void getEvidence()}>{GET_EVIDENCE}</button>
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
+              {scopeDropped > 0 && <p className="text-sm text-white/75">{droppedNote(scopeDropped)}</p>}
+              {loadDropped > 0 && <p className="text-sm text-white/75">{droppedNote(loadDropped)}</p>}
               {error && <p role="alert" className="text-sm text-[#FF6B6B]">{error}</p>}
               {openError && <p role="alert" className="text-sm text-[#FF6B6B]">{openError}</p>}
               {/* Closed by default and opened by the effect above when engines must be picked (spec 5.3). */}
@@ -383,7 +386,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
               <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
             </div>
             {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
-            {moveError && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
+            {moveError && !(stale && moveError === TERMS_CHANGED) && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
           </section>
         )}
       </div>

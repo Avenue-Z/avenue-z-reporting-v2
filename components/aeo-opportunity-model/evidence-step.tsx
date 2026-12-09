@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils'
 import type { Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { droppedNote } from './messages'
+import { fieldCls as field, ScopeEditor } from './scope-editor'
 
 export type LoadedEvidence = { evidence: Evidence; token: string; promptText: Record<string, string> }
 export type EvidenceState =
@@ -30,7 +32,6 @@ const SETUP_CHANGED = 'These matches changed. Reload them.'
 const SAMPLE_VALUE = ''
 const SAMPLE_STATE: EvidenceState = { kind: 'sample' }
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
-const field = 'w-full rounded-lg border border-white/15 bg-bg-subtle px-3 py-2 text-sm text-white focus-visible:outline-brand-cyan disabled:opacity-60'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
 const bodyCell = 'px-4 py-3 text-sm'
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
@@ -50,64 +51,9 @@ const fromDraft = (draft: Record<string, Terms>): MatchInput[] => Object.entries
 const matchesKey = (matches: Match[]) => JSON.stringify(fromDraft(toDraft(matches)))
 const scopeKey = (scope: SetupScope) => JSON.stringify([scope.startDate, scope.endDate, [...scope.channelIds].sort(), scope.profoundMonth])
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
-const droppedNote = (n: number) => `${n} saved ${n === 1 ? 'match belongs' : 'matches belong'} to prompts no longer in this pitch.`
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-
-function ScopeField({ id, label, type, value, disabled, onChange }: {
-  id: string; label: string; type: 'date' | 'month'; value: string; disabled: boolean; onChange: (value: string) => void
-}) {
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold text-white/85">{label}</label>
-      <input id={id} type={type} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} className={field} />
-    </div>
-  )
-}
-
-/**
- * The scope fields: Peec dates, the Profound month and the engines. Step 2 shows it under "Change what's included"
- * (spec 5.3); this file's EvidenceStep still uses it until the old long page is retired (plan Task 16). `emptyHint`
- * shows above the engines when none is picked.
- */
-export function ScopeEditor({ scope, channels, disabled, emptyHint, onChange }: {
-  scope: SetupScope
-  channels: { id: string; description: string }[]
-  disabled: boolean
-  emptyHint: string | null
-  onChange: (change: Partial<SetupScope>) => void
-}) {
-  const ids = useId()
-  return (
-    <fieldset className="space-y-3">
-      <legend className="mb-3 text-sm font-bold text-white">Scope</legend>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <ScopeField id={`${ids}-start`} label="Peec start date" type="date" value={scope.startDate} disabled={disabled} onChange={(startDate) => onChange({ startDate })} />
-        <ScopeField id={`${ids}-end`} label="Peec end date" type="date" value={scope.endDate} disabled={disabled} onChange={(endDate) => onChange({ endDate })} />
-        <ScopeField id={`${ids}-month`} label="Profound month" type="month" value={scope.profoundMonth} disabled={disabled} onChange={(profoundMonth) => onChange({ profoundMonth })} />
-      </div>
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-semibold text-white/85">Engines</legend>
-        {scope.channelIds.length === 0 && emptyHint && <p className="mb-2 text-xs text-white/65">{emptyHint}</p>}
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {channels.map((channel) => (
-            <label key={channel.id} className="inline-flex items-center gap-2 text-sm text-white/85">
-              <input type="checkbox" className="accent-brand-cyan" checked={scope.channelIds.includes(channel.id)} disabled={disabled}
-                onChange={(event) => {
-                  const next = new Set(scope.channelIds)
-                  if (event.target.checked) next.add(channel.id)
-                  else next.delete(channel.id)
-                  onChange({ channelIds: channels.map(({ id }) => id).filter((id) => next.has(id)) })
-                }} />
-              {channel.description}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    </fieldset>
-  )
-}
 
 /**
  * The Evidence step: pick the sample or a Peec pitch, set its scope, match prompts to demand terms, and load signed

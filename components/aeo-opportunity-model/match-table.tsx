@@ -4,7 +4,8 @@
 // checked it (`stampChecks`, lib/aeo-opportunity-model/setup.ts:79-88), so nothing here sends a status or a name.
 import { useId, useRef, useState } from 'react'
 import { STATUS_UI } from '@/components/aeo-outbound/status'
-import { btnCls } from '@/components/aeo-outbound/ui'
+import { btnCls, inputCls } from '@/components/aeo-outbound/ui'
+import { cn } from '@/lib/utils'
 import type { Match, MatchInput } from '@/lib/aeo-opportunity-model/setup'
 import { NOT_AVAILABLE } from './messages'
 
@@ -119,7 +120,7 @@ export function MatchTable({ rows, matches, demand, disabled, onSave }: {
                 <tr key={row.promptId} className="border-b border-white/[0.06] last:border-0">
                   <th scope="row" id={question} className={`${cell} max-w-md font-normal text-white`}>{row.text}</th>
                   <td className={cell}>
-                    <input className={`w-full min-w-[10rem] rounded-md border bg-bg-base px-2 py-1.5 text-sm text-white ${status === 'Needs a term' && value === '' ? 'border-[#FF6B6B]' : 'border-white/[0.08]'}`}
+                    <input className={cn(inputCls, 'w-full min-w-[10rem]', status === 'Needs a term' && value === '' && 'border-[#FF6B6B]')}
                       value={value} maxLength={200} placeholder={ADD_A_TERM} disabled={locked} aria-labelledby={`${ids}-term ${question}`}
                       onChange={(event) => setEdits((current) => ({ ...current, [row.promptId]: event.target.value }))} />
                   </td>

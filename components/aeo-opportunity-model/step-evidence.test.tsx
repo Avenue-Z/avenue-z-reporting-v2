@@ -254,16 +254,19 @@ test('matches changed since the evidence was loaded block Continue with the spec
   expect(actions.updateDraftAction).not.toHaveBeenCalled()
 })
 
-test('Continue re-reads the pitch revision first: a change since then blocks it and writes nothing', async () => {
-  actions.openPitchAction.mockResolvedValueOnce(opened({ setup: setup(5) })).mockResolvedValueOnce(opened({ setup: setup(6) }))
+test('Continue makes no Peec call: the server compares the revisions and its refusal shows the spec line (R22)', async () => {
+  // Someone changed the matches after the page opened: the draft write is refused on the server.
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: TERMS_CHANGED })
   step(loadedDraft(evidence({ setupRevision: 5 })))
   await opens()
   expect(screen.queryByText(TERMS_CHANGED)).toBeNull()
   fireEvent.click(continueButton())
   expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
-  expect(actions.openPitchAction).toHaveBeenCalledTimes(2)
-  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, step: 'assumptions' })
+  // The one openPitchAction call is the step's own read on mount.
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
   expect(push).not.toHaveBeenCalled()
+  expect(continueButton()).toBeEnabled()
 })
 
 test('Continue with current evidence moves the draft to Assumptions on its own revision', async () => {
@@ -272,6 +275,7 @@ test('Continue with current evidence moves the draft to Assumptions on its own r
   fireEvent.click(continueButton())
   await waitFor(() => expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, step: 'assumptions' }))
   await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
   // Busy until the next page loads: a second click writes nothing more.
   fireEvent.click(continueButton())
   expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
@@ -337,6 +341,34 @@ test('an unchanged scope is not saved', async () => {
   fireEvent.click(getEvidence())
   await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
   expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+})
+
+test('a pitch that lost an engine: an untouched scope is still not saved (R23)', async () => {
+  // The saved scope names an engine the pitch no longer has. The screen leaves it out, and that alone is not a change.
+  actions.openPitchAction.mockResolvedValue(opened({ setup: setup(5, MATCHES, { ...SCOPE, channelIds: ['ch-1', 'ch-gone'] }) }))
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+})
+
+test('matches dropped by a scope save are shown in the shipped words (R23)', async () => {
+  actions.saveMatchesAction.mockResolvedValue({ ok: true, revision: 6, dropped: 2, matches: [] })
+  step()
+  await opens()
+  fireEvent.change(await screen.findByLabelText('Peec start date'), { target: { value: '2026-11-15' } })
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText('2 saved matches belong to prompts no longer in this pitch.')).toBeVisible()
+})
+
+test('matches dropped by the load are shown in the shipped words (R23)', async () => {
+  actions.loadOpportunityEvidenceAction.mockResolvedValue({ ...loadAnswer(), droppedMatches: 1 })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText('1 saved match belongs to prompts no longer in this pitch.')).toBeVisible()
 })
 
 // ---- Check matches ----
