@@ -14,7 +14,7 @@ import {
   OPPORTUNITY_PATH, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
-import { cappedLine, liftLabel, RESULTS_CAVEAT } from './messages'
+import { cappedLine, liftLabel, RESULTS_CAVEAT, SUGGESTED_LABEL } from './messages'
 import { savedTopicRows, TopicsTable } from './topics-table'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
@@ -81,7 +81,8 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
   )
 }
 
-function Evidence({ evidence }: { evidence: DisplayEvidence }) {
+/** `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only. */
+function Evidence({ evidence, suggested }: { evidence: DisplayEvidence; suggested: boolean }) {
   return (
     <div className="grid gap-4">
       <Details title="Evidence and demand mappings" summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
@@ -119,7 +120,14 @@ function Evidence({ evidence }: { evidence: DisplayEvidence }) {
 
       {/* Round A item 2: a version saved with topics shows Results' topics table in place of its priorities. A version
           saved before topics existed has none and shows its priorities as it always did (spec 5.5). */}
-      {evidence.topics ? <TopicsTable rows={savedTopicRows(evidence.topics)} /> : (
+      {evidence.topics ? (
+        <>
+          {suggested && (
+            <p className="rounded-md border border-[#FFFC60]/25 bg-[#FFFC60]/[0.08] px-3 py-2 text-sm font-bold text-[#FFFC60]">{SUGGESTED_LABEL}</p>
+          )}
+          <TopicsTable rows={savedTopicRows(evidence.topics)} />
+        </>
+      ) : (
         <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
           <p className="px-5 pt-4 text-sm text-white/70">Starting demand × Base lift × average ramp across months 1–12.</p>
           <ol className="grid gap-3 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -182,6 +190,10 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
   const [marking, setMarking] = useState(false)
   const [error, setError] = useState('')
   const { prospect, inputs, report } = presentation
+  // R33: savedSource stores suggestedCount as the version's evidence rows still 'suggested' at save time
+  // (presentation.ts:99), so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved
+  // before the field existed has none and shows no label. A sample (version 1) has no source and never shows it.
+  const suggested = presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0
 
   async function markPresented() {
     setMarking(true)
@@ -225,7 +237,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           <Stat label="Paid search cost per click" value={showDollars(inputs.costPerClick)} />
         </dl>
       </section>
-      <Evidence evidence={report.evidence} />
+      <Evidence evidence={report.evidence} suggested={suggested} />
     </div>
   )
 }

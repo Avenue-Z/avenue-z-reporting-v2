@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { buildReport, makePresentation } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, makePresentation, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { SavedOpportunityPresentation } from './preview'
@@ -103,4 +103,57 @@ it('a version saved before topics existed is unchanged: it shows its priorities 
   render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
   expect(screen.getByText('Base topic priorities')).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Topics with the most opportunity' })).toBeNull()
+})
+
+// ---- R33: the saved view shows the suggested label from the version's own count ----
+
+const LABEL = 'Based on suggested matches, not yet checked.'
+// A live version's source. Only suggestedCount matters here. savedSource stores it as the number of the version's
+// evidence rows still 'suggested' at save time (presentation.ts:99), so > 0 is showsSuggestedLabel's rule (contract.ts:25).
+const liveSource = (suggestedCount?: number): SavedSource => ({
+  pitch: { id: 'pitch-1', name: 'Pitch' }, setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
+  peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['chatgpt'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requestCount: 0 },
+  ...(suggestedCount === undefined ? {} : { suggestedCount }),
+  observed: { promptCount: 3, zeroCount: 1, meanVisibility: 0.2, visibleChats: 2, totalChats: 10 },
+  groups: [],
+})
+function live(suggestedCount: number | undefined, topics = true) {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  if (!topics) delete (report.evidence as { topics?: unknown }).topics
+  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, liveSource(suggestedCount))} isPresented />)
+}
+
+it('R33: a live version with topics and 2 suggested matches shows the label beside the topics table', () => {
+  live(2)
+  expect(screen.getByText(LABEL)).toBeVisible()
+  expect(screen.getAllByText(LABEL)).toHaveLength(1)
+  expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
+})
+
+it('R33: a live version with topics and 0 suggested matches shows no label', () => {
+  live(0)
+  expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
+  expect(screen.queryByText(LABEL)).toBeNull()
+})
+
+it('R33: a live version with topics saved before suggestedCount existed shows no label', () => {
+  live(undefined)
+  expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
+  expect(screen.queryByText(LABEL)).toBeNull()
+})
+
+it('R33: an old version with no topics is unchanged, priorities and no label, even with suggested matches', () => {
+  live(2, false)
+  expect(screen.getByText('Base topic priorities')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Topics with the most opportunity' })).toBeNull()
+  expect(screen.queryByText(LABEL)).toBeNull()
+})
+
+it('R33: a sample version shows no label', () => {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
+  expect(screen.queryByText(LABEL)).toBeNull()
 })
