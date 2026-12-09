@@ -125,8 +125,8 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
   `presentation.ts:132-136`; coverage shows as a percent, Summary!B9), the suggested label when any match is suggested (H3), and "M questions are missing demand and
   Z have zero volume. Neither adds to the demand total." (or its one-count form, `noDemandLine` in `messages.ts`). Buttons:
   "Check matches (N)" and Continue.
-  Audit round (finding 5): wording pending Thomas's OK.
-  Audit round (finding 3): wording pending Thomas's OK.
+  Audit round (finding 5): wording approved 2026-12-09.
+  Audit round (finding 3): wording approved 2026-12-09.
 - Check matches opens the match table: question text, search term (editable), monthly AI demand, status
   (Suggested, Checked, Needs a term), and a "Looks right" box per row. "Save checks" saves through `saveMatchesAction`
   (`:184-214`). Rows the user edited or ticked become Checked; the rest keep their status. The server sets `status` and
@@ -141,7 +141,7 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
 
 ### 5.4 Step 3, Assumptions
 
-What to do: "Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results." (Thomas 2026-12-09, brief p.4 step 3: LTV and CPC are required, audit finding 4.)
+What to do: "Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results." (my call 2026-12-09, brief p.4 step 3: LTV and CPC are required, audit finding 4.)
 
 - "You set these": Low, Base, High lift in points (Inputs!B15:D15), with "Points added to today's X%. Room to grow: up to
   Y points." where Y = 100 minus today's visibility, plus the workbook's guidance (Inputs!E15, today's text `preview.tsx:371`).
@@ -149,8 +149,8 @@ What to do: "Set how much visibility could grow in each case, then enter the ind
   both marked "required". A blank one blocks See results with "Enter the industry average LTV." or "Enter the industry
   average CPC." under it. A draft stored at Results with a blank one opens at Assumptions, and a new save with a null one
   is refused (`user_inputs`). Versions saved before this still open and show "Not entered".
-  Audit round (finding 5): wording pending Thomas's OK.
-  Audit round (finding 4): required, Thomas 2026-12-09. Wording pending Thomas's OK.
+  Audit round (finding 5): wording approved 2026-12-09.
+  Audit round (finding 4): required, my call 2026-12-09. Wording approved 2026-12-09.
 - "Set by the model": the four rates read-only with their sources (Inputs!B16:B19 and E16:E19; `MODEL_RATES` in
   `lib/aeo-opportunity-model/model.ts:3-8` on dev, the accepted sheet config on #716, section 14).
 - Values save to the draft as typed (debounced 800 ms), so a half-typed value is never lost and never blocks. Saves go
@@ -169,7 +169,7 @@ card full width with the scenario switch, the lift line with Edit, final target 
 (`app/actions/aeo-opportunity-model.ts:58-97`); it stays disabled while any input is invalid (bug 3 keeps the last valid
 numbers on screen, and those must never be what gets saved). On success it deletes the draft and opens the saved
 presentation.
-Audit round (finding 5): wording pending Thomas's OK.
+Audit round (finding 5): wording approved 2026-12-09.
 
 **Top topics (G1).** Today ranks matched demand terms (`presentation.ts:165-168`). It becomes one row per Peec topic, the
 columns of Topic View!A4:F4: Topic, Prompt count, Current visibility, Base addressable demand, Base incremental exposure
@@ -194,16 +194,16 @@ section; the methodology text stays under it as "How it's calculated". Three lab
 classes; p.4 step 4):
 - Observed: current AI visibility, prompt and zero counts, Peec dates and engines, Profound month, Ahrefs retrieval time.
 - You entered: the three lifts, industry average LTV and industry average CPC, or "Not entered" (never 0, Brief p.5).
-  Audit round (finding 5): wording pending Thomas's OK.
+  Audit round (finding 5): wording approved 2026-12-09.
   "Not entered" now shows only on versions saved before LTV and CPC were required.
-  Audit round (finding 4): required, Thomas 2026-12-09. Wording pending Thomas's OK.
+  Audit round (finding 4): required, my call 2026-12-09. Wording approved 2026-12-09.
 - Fixed by the model: the four rates and their sources word for word as Inputs!E16:E19 hold them. On dev the code carries
   the source names only inside the methodology prose (`presentation.ts:171-173`), and it said "Profound's study" where the
   sheet cites two sources for the visit rate (Inputs!E18). The panel uses the sheet's text. #716 watches those four cells
   (`sheet/structure.json:269-272` at `3b2ec1b4`) but does not carry the text into its config, so the panel's copy is a
   constant pinned by a test to those four strings. The methodology's lines 2 to 4 now cite Method & Sources!B4:B5 and
   RATE_SOURCES word for word.
-  Audit round (finding 7): wording pending Thomas's OK.
+  Audit round (finding 7): wording approved 2026-12-09.
 
 **Competitor gap (G2, H12).** Peec returns competitor visibility per prompt for 58 of 72 pitches (probe finding). The
 load makes a separate brands report for the competitors (H16): the own report's scope with the competitor brand ids in
@@ -374,7 +374,7 @@ What the contract lists, each with its brief line and workbook cell:
 | --- | --- | --- | --- |
 | Project details | project, brand, domain, market, scenario, horizon 12, evidence dates | p.2 class 1 | Inputs!A4:B10 |
 | Evidence | prompt count, zero count, mean visibility, demand rows (term, source Profound/Ahrefs/none, volume, status), Peec dates and engines, Profound month, Ahrefs retrieval time | p.2 class 2, p.3 step 2 | Peec Snapshot!A4:I4, Profound Demand!A4:E4, Ahrefs Context!A4:H4, Model Data!A4:T4 |
-| User inputs | three lifts (0 to 100, Low ≤ Base ≤ High), LTV, CPC (required, ≥ 0, 2 decimals. Audit round finding 4, required, Thomas 2026-12-09, wording pending Thomas's OK) | p.3 class 3 | Inputs!B15:D15, B20, B21 |
+| User inputs | three lifts (0 to 100, Low ≤ Base ≤ High), LTV, CPC (required, ≥ 0, 2 decimals. Audit round finding 4, required, my call 2026-12-09, wording approved 2026-12-09) | p.3 class 3 | Inputs!B15:D15, B20, B21 |
 | Fixed rates | the four values, each with its source text | p.1-2 table | Inputs!B16:B19, E16:E19 |
 | Outputs per scenario | final visibility, 13 ramp points, exposure, visits, customers, commercial value, search value | p.4 step 4 | Summary!A10:B15, A19:F22, Monthly Model!A4:W4 |
 | Presentation | selected scenario marked, top topics, assumptions panel entries each classed observed / entered / fixed, the caveat | p.4 steps 4-5, p.4 Caveat-forward | Summary!A26, Topic View!A4:F4, Method & Sources!A4:B11 |
