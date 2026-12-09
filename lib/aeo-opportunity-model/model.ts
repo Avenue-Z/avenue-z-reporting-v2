@@ -85,6 +85,12 @@ export function allocateDemand(groups: readonly DemandGroup[], rates: ModelRates
   }
 }
 
+/**
+ * The demand growth factor for a month of the 12: (1 + annual growth)^(month / 12), as Monthly Model!C5:C16 apply
+ * Inputs!B16 over Inputs!B9 months. One place for the formula: projectScenario and the workbook check both use it.
+ */
+export const demandGrowth = (rates: ModelRates, month: number) => (1 + rates.annualDemandGrowth) ** (month / MODEL_MONTHS)
+
 export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick, rates }: {
   baseline: number | null
   monthlyDemand: number | null
@@ -107,8 +113,7 @@ export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeR
   const finalVisibility = ramp.at(-1)?.visibility ?? null
   const visibilityCapped = baseline !== null && baseline + lift > 1
   const exposure = baseline === null || monthlyDemand === null ? null : ramp.slice(1).reduce((sum, point) => {
-    const growth = (1 + rates.annualDemandGrowth) ** (point.month / MODEL_MONTHS)
-    return sum + monthlyDemand * growth * Math.max(0, point.visibility - baseline)
+    return sum + monthlyDemand * demandGrowth(rates, point.month) * Math.max(0, point.visibility - baseline)
   }, 0)
   const visits = exposure === null ? null : exposure * rates.visitRate
   const customers = visits === null ? null : visits * rates.conversionRate
