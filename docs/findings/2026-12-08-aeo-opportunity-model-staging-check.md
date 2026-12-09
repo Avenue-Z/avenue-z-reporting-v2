@@ -1,13 +1,13 @@
 # AEO Opportunity Model: staging acceptance check (2026-12-08)
 
 The live-evidence spec's staging check (section 12), run on https://staging.reporting.avenuez.com at `99037ba4`
-(release #706, migration 0036 applied on staging the same day). Run by me, signed in as myself, in Chrome.
+(release #706, migration 0036 applied on staging the same day). Run by me, Thomas Chang, signed in with my own Avenue Z Google account, in Chrome.
 
 ## Scope
 
 | Field | Value |
 |---|---|
-| Pitch | Now Sports (`or_1cd3c000-4a72-460b-ad27-31b6f0a65b54`) |
+| Pitch | One live prospect pitch in Peec. Its name and project id are left out because this repo is public. |
 | Peec dates | 2026-11-24 to 2026-11-24 |
 | Engines | Google AI Overview, Gemini UI, ChatGPT UI |
 | Profound month | October 2026 |
@@ -27,7 +27,7 @@ The live-evidence spec's staging check (section 12), run on https://staging.repo
 - **Load time: 2,373 ms** on the server, from the load log line
   (`[aeo-opportunity-model] load ... prompts=20 profound_terms=9 ahrefs_requests=1 ahrefs_units=50 ms=2373 result=ok`).
 - **Ahrefs cost: 1 request, 50 units**, matching the page's own line ("Ahrefs 1 request, 50 units").
-- **Save and reopen:** saved as "Now Sports staging check", reopened at its saved link with every figure above unchanged.
+- **Save and reopen:** saved, then reopened at its saved link with every figure above unchanged.
 - **Mark presented:** recorded. A fresh load of the saved link shows "Presented" and the same figures.
 - **Access:** `/tools` is staff only (`lib/auth/route-access.ts`). The Settings page lists Tina under "Always admins"
   (from `AEO_OUTBOUND_USERS`), so she can open the tool on staging with no settings change.
