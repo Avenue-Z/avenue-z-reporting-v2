@@ -110,7 +110,7 @@ describe('agent-analytics', () => {
 })
 
 describe('agent-analytics bot catalog', () => {
-  it('a failed catalog call is not kept: the next load asks again', async () => {
+  it('a failed catalog call is kept for 60 s only, then the next load asks again', async () => {
     let botCalls = 0
     const fetchMock = vi.fn(async (url: string) => {
       if (new URL(url).pathname.endsWith('/agent-analytics/bots')) {
@@ -122,6 +122,11 @@ describe('agent-analytics bot catalog', () => {
     const { getAgentAnalytics } = await import('./agent-analytics')
     await getAgentAnalytics('c')
     await getAgentAnalytics('c')
+    expect(botCalls).toBe(1) // inside the cool-down: no second ask against a failing Peec
+    await vi.advanceTimersByTimeAsync(60_000)
+    await getAgentAnalytics('c')
     expect(botCalls).toBe(2)
+    await getAgentAnalytics('c')
+    expect(botCalls).toBe(2) // a good catalog is kept as before
   })
 })
