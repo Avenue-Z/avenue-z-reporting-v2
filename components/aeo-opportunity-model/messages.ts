@@ -149,10 +149,20 @@ export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
 export const SELECTED_MARK = '◂'
 export const TOPICS_TITLE = 'Topics with the most opportunity'
+/**
+ * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
+ * for the Summary total", and each figure is one month of starting demand at the Base lift's 12-month average
+ * (baseTopicPriority, model.ts:129-131), so the rows never sum to the 12-month figures. My wording, pending approval.
+ */
+export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure covers one month at the Base lift, so the rows do not add up to those totals.'
 export const PANEL_TITLE = 'Assumptions and sources'
-/** Spec 5.5 (:166-167), word for word: the columns of Topic View!A4:F4. */
+/**
+ * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are one month each (buildTopics, topics.ts;
+ * baseTopicPriority, model.ts:129-131), so their labels say monthly. Pending approval.
+ */
 export const TOPIC_COLUMNS = [
-  'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)',
+  'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
+  'Base commercial value (monthly, directional)',
 ] as const
 /** Spec 5.5 (:186-188): the panel's three groups. */
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const

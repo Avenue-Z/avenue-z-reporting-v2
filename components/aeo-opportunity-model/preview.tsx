@@ -86,6 +86,8 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
           </tbody>
         </table>
       </div>
+      {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
+      <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
     </section>
   )
 }

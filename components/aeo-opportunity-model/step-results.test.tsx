@@ -70,7 +70,10 @@ const SUGGESTED = 'Based on suggested matches, not yet checked.'
 const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
-const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand', 'Base incremental exposure (directional)', 'Base commercial value (directional)']
+// Item B2: Topic View!A4:F4 with each one-month column marked monthly (baseTopicPriority, model.ts:129-131).
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
+const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure covers one month at the Base lift, so the rows do not add up to those totals.'
+const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const SOURCES = [
   "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
   "SimilarWeb's 2026 Generative AI Landscape",
@@ -203,6 +206,18 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
       'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Modeled commercial value', 'Equivalent search value',
     ])
+  })
+
+  test('item B2 and B3: the topics table says it is one month and directional, and carries the caveat', () => {
+    show()
+    const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
+    expect(topics.getByText(TOPICS_NOTE)).toBeVisible()
+    expect(topics.getByText(CAVEAT)).toBeVisible()
+  })
+
+  test('item B3: the scenario comparison carries the caveat too', () => {
+    show()
+    expect(within(screen.getByRole('region', { name: 'Scenario comparison' })).getByText(CAVEAT)).toBeVisible()
   })
 
   test('the topics table has the six Topic View columns, and the sample is one Uncategorized row', () => {

@@ -5,7 +5,7 @@ import { useId } from 'react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
 import type { DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
-import { NOT_AVAILABLE, TOPIC_COLUMNS, TOPICS_TITLE } from './messages'
+import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NOTE, TOPICS_TITLE } from './messages'
 
 /** One topic row as shown: the five figures are display strings. */
 export type TopicCells = { topic: string; promptCount: number; visibility: string; demand: string; exposure: string; value: string }
@@ -29,7 +29,9 @@ export function TopicsTable({ rows }: { rows: TopicCells[] }) {
   const id = useId()
   return (
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
-      <h2 id={`${id}-topics`} className="px-5 pb-2 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
+      <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
+      {/* Item B2: the rows are one month and directional (Topic View!A2). */}
+      <p className="px-5 pb-3 pt-1 text-xs text-text-muted">{TOPICS_NOTE}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>
@@ -53,6 +55,8 @@ export function TopicsTable({ rows }: { rows: TopicCells[] }) {
           </tbody>
         </table>
       </div>
+      {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
+      <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
     </section>
   )
 }
