@@ -7,6 +7,7 @@
 import { normHost } from '@/lib/pr-proof/matchback'
 import { normalizeEngine } from '@/lib/peec/url-citations'
 import { cached } from '@/lib/cache'
+import { peecFetch } from '@/lib/peec/client'
 
 /** '*' is the any-engine roll-up key; every other key is an engine label
  *  (e.g. 'ChatGPT') as returned by normalizeEngine(). */
@@ -96,15 +97,15 @@ function getKey(): string {
   return key
 }
 
+// Through the shared Peec request (lib/peec/client.ts, peecFetch): its slot cap, per-attempt timeout and 429 retry
+// (#722). The body is sent as given: it carries its own project_id and limit.
 async function post<T>(path: string, body: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
+  return peecFetch<T>(path, `${BASE_URL}${path}`, {
     method: 'POST',
     headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     cache: 'no-store',
   })
-  if (!res.ok) throw new Error(`Peec.AI API error ${res.status}: ${path}`)
-  return res.json()
 }
 
 function isoDate(d: Date) { return d.toISOString().slice(0, 10) }
