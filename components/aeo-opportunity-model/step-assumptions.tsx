@@ -1,6 +1,6 @@
 'use client'
-// Step 3, Assumptions (spec 5.4, with the competitor line from 5.5). The user sets the three lifts and the two optional
-// dollar figures. The four fixed rates show read only with their sources. Every value saves to the draft as typed,
+// Step 3, Assumptions (spec 5.4, with the competitor line from 5.5). The user sets the three lifts and the two required
+// dollar figures (audit finding 4). The four fixed rates show read only with their sources. Every value saves to the draft as typed,
 // through one DraftSaveQueue (800 ms debounce, one save at a time, each carrying the revision the last answer returned).
 // Autosave sends only `inputs`, never `step`, so a pitch whose terms changed can't block saving what was typed (R22).
 // See results waits for those saves, then moves the draft to results, which is where the server checks the terms.

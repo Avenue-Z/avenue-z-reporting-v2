@@ -18,7 +18,7 @@ const { push, actions } = vi.hoisted(() => ({
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
-// Only the Step 2 and Results unknown-count test renders Results, which draws a chart.
+// Only the Step 2 and Results missing and zero-volume count test renders Results, which draws a chart.
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 
 const PATH = '/tools/new-business/aeo-opportunity-model'

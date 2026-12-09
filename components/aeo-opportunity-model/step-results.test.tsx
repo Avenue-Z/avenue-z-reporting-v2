@@ -116,7 +116,11 @@ describe('audit finding 4: LTV and CPC are required on Results', () => {
     ['LTV', { lifetimeRevenue: '' }, 'Enter the industry average LTV.'],
     ['CPC', { costPerClick: '' }, 'Enter the industry average CPC.'],
   ])('a blank %s shows no numbers and no Save, and links to Assumptions', (_name, blank, line) => {
+    // A blank is the user's to fix, not a contract break, so the result gate log stays quiet (finding 4 review).
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     show({ inputs: { ...INPUTS, ...blank } })
+    expect(logged.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('result gate failed'))).toEqual([])
+    logged.mockRestore()
     expect(screen.getByText(line)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Assumptions' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=assumptions`)
     expect(screen.queryByRole('region', { name: 'Key figures' })).toBeNull()

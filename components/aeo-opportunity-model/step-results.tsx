@@ -128,16 +128,21 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
   }, [draft.prospect])
   const shown = current ?? lastValid
   const scenario = inputs.scenario
+  // Audit finding 4: LTV and CPC are required. Results has no dollar fields, so a blank one (a draft typed before the
+  // rule, reached by ?step=results) can only be fixed on Assumptions. While one is blank the gate does not run, so its
+  // log (the signal for a real contract break) stays quiet (finding 4 review).
+  const blank = blankDollars(inputs)
+  const anyBlank = blank.ltv || blank.cpc
 
   const result = useMemo(() => {
-    if (!source || !shown) return null
+    if (!source || !shown || anyBlank) return null
     const assumptions: Assumptions = { scenario, ...shown }
     const panel = panelEntries(source, shown, rates)
     const gate = resultGateInput({ prospect, evidence: evidence ?? 'sample', inputs: assumptions, rates, panel, caveat: RESULTS_CAVEAT })
     const errors = [...new Set(runGate(gate).filter((v) => v.severity === 'error').map((v) => v.code))]
     if (errors.length) return { errors, gate, view: null }
     return { errors, gate, view: { panel, report: buildReport(source, shown, rates), demand: allocateDemand(source.groups, rates) } }
-  }, [source, shown, scenario, rates, prospect, evidence])
+  }, [source, shown, scenario, rates, prospect, evidence, anyBlank])
 
   const codes = result?.errors.join(',') ?? ''
   // Codes only, never a value (spec 10).
@@ -217,9 +222,6 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
   const lifts = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const invalidOrder = SCENARIOS.every((s) => lifts[s] !== null) && !liftsSchema.safeParse(lifts).success
   const moneyInvalid = parseMoney(inputs.lifetimeRevenue) === undefined || parseMoney(inputs.costPerClick) === undefined
-  // Audit finding 4: LTV and CPC are required. Results has no dollar fields, so a blank one (a draft typed before the
-  // rule, reached by ?step=results) can only be fixed on Assumptions.
-  const blank = blankDollars(inputs)
   // While held for a newer row the stopped queue is not a conflict (R26). A deleted draft says so (Round A, C1).
   const conflict = stopped && !held ? stoppedLine(save) : ''
 
@@ -230,7 +232,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
         <section className={cardCls}>
           <Link href={evidenceHref} className={primaryBtnCls}>{GET_EVIDENCE}</Link>
         </section>
-      ) : blank.ltv || blank.cpc ? (
+      ) : anyBlank ? (
         // Audit finding 4, the same shape as the no-evidence card above: no numbers and no Save, one way on.
         <section className={`${cardCls} space-y-3`}>
           {blank.ltv && <p role="alert" className="text-sm text-[#FF6B6B]">{LTV_REQUIRED}</p>}
