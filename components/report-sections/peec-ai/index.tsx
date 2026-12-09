@@ -36,6 +36,7 @@ import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
+import { LoadFailed } from '@/components/report-sections/executive-overview/no-data'
 
 // --- Per-provider section (shared markup; renders via parts registry) ---
 
@@ -246,6 +247,14 @@ export async function PeecAIReport({
 
   const peecData     = peecRes.status     === 'fulfilled' ? peecRes.value     : null
   const profoundData = profoundRes.status === 'fulfilled' ? profoundRes.value : null
+  // A configured provider whose overview rejected (a vendor outage, a 429 burst) is logged here, with the client, so a
+  // blank or one-provider page can be traced to the failing vendor.
+  for (const [provider, res] of [['peec', peecRes], ['profound', profoundRes]] as const) {
+    if (res.status === 'rejected') {
+      const name = res.reason instanceof Error ? `${res.reason.name}: ${res.reason.message}` : 'unknown'
+      console.error(`[aeo] ${provider} overview failed slug=${clientSlug} range=${dateRange ?? 'last_30_days'} error=${name}`)
+    }
+  }
 
   const matchesAiFilter = (source: unknown): boolean => {
     if (!models) return isAiSource(source)
@@ -301,17 +310,30 @@ export async function PeecAIReport({
   if (profoundData) availableProviders.push('profound')
 
   if (availableProviders.length === 0) {
-    return <p className="text-sm text-text-muted">No AEO provider is configured for this client.</p>
+    // "Not configured" only when it is true: a configured provider that failed must not read as a client with no AEO
+    // setup (finding 6, docs/qa/profound-overview-named-columns-code-review.md; the 9 Dec 2026 Peec 429 burst).
+    if (!peecConfigured && !profoundConfigured) {
+      return <p className="text-sm text-text-muted">No AEO provider is configured for this client.</p>
+    }
+    return <LoadFailed message="Couldn't load AI visibility data. Try again in a few minutes." />
   }
 
   const sections: Partial<Record<AeoProvider, React.ReactNode>> = {}
   if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: peecTracked }} />
   if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: profoundTracked }} />
+  // A configured provider that failed while the other loaded keeps its tab, with a load-failed card, rather than vanishing
+  // as if it were not set up. It goes after the working one, so the default tab (and the PDF export's) has data.
+  const failedProviders: AeoProvider[] = []
+  if (peecConfigured && !peecData)         failedProviders.push('peec')
+  if (profoundConfigured && !profoundData) failedProviders.push('profound')
+  for (const p of failedProviders) {
+    sections[p] = <LoadFailed message={`Couldn't load ${p === 'peec' ? 'Peec AI' : 'Profound'} data. Try again in a few minutes.`} />
+  }
 
   return (
     <>
       {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} />}
-      <ProviderTabs availableProviders={availableProviders} clientSlug={clientSlug ?? 'default'} sections={sections} />
+      <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} />
     </>
   )
 }

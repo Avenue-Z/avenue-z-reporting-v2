@@ -32,6 +32,7 @@ export default defineConfig({
       'lib/peec/overview-has-prior.test.ts',
       'lib/peec/roster.test.ts',
       'lib/peec/fetch-all-rows.test.ts',
+      'lib/peec/client-429.test.ts',
       'lib/peec/url-citations.test.ts',
       'lib/peec/cited-urls.test.ts',
       'lib/peec/owned-hosts.test.ts',
