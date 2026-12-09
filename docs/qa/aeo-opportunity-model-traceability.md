@@ -125,6 +125,8 @@ Spec: `docs/superpowers/specs/2026-12-08-aeo-opportunity-hub-design.md` (cited a
 test and a screenshot are both cited. Screenshots are in `docs/qa/aeo-opportunity-model-hub-screens/`, taken 2026-12-09 on a local dev server against the dev
 database with the QA sample draft, at 1440px and 375px. **Tested, no screenshot** means the behaviour is pinned by a test
 but only a real prospect's pitch shows it on screen, and I don't commit screenshots of a real prospect's evidence.
+No screenshot here shows a real prospect. The hub views are filtered by a search for the sample (`1440-01`, `1440-03`)
+or cropped above any other row (`1440-17`, `375-01`, `375-02`).
 
 | Brief | Requirement | Test | Screenshot | Status |
 | --- | --- | --- | --- | --- |
