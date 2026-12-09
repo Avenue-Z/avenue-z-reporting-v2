@@ -9,6 +9,7 @@ import { blankDollars } from '@/lib/aeo-opportunity-model/inputs'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { latestRunModelId } from '@/lib/aeo-opportunity-model/store'
+import { suggestEnabled } from '@/lib/aeo-opportunity-model/suggest'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { DraftCannotOpen, Flow, type ToolModel } from '@/components/aeo-opportunity-model/flow'
 
@@ -61,5 +62,5 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
     return null
   })
   const modelChanged = saved !== null && saved !== model.id
-  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} fromResults={step !== wanted} />
+  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} fromResults={step !== wanted} suggestOn={suggestEnabled()} />
 }

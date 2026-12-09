@@ -111,6 +111,8 @@ beforeEach(async () => {
   vi.stubEnv('AEO_OUTBOUND_USERS', `${staff},${teammate}`)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
   vi.stubEnv('OPENAI_API_KEY', '')
+  // Suggest is behind AEO_OPPORTUNITY_SUGGEST (Paul review fix 1). On here so the suggest tests run, off in their own tests.
+  vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '1')
   vi.mocked(chatJson).mockReset()
   vi.mocked(revalidatePath).mockClear()
   gate.override = null
@@ -815,6 +817,24 @@ it('refuses suggest for a sample draft or a draft of another pitch, with no Peec
   expect(vendorCalls()).toBe(0)
   expect(chatJson).not.toHaveBeenCalled()
   expect(await readSetup('proj')).toBeNull()
+})
+
+it('Paul review fix 1: with AEO_OPPORTUNITY_SUGGEST off and no stored term, answers the no-terms copy and nothing reaches the chat', async () => {
+  vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '')
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein powder', p2: 'whey protein' }) as never)
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: NO_TERMS })
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('Paul review fix 1: with AEO_OPPORTUNITY_SUGGEST off, the stored terms carry the load and the rest need a term, with no chat', async () => {
+  vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '0')
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: null })
+  expect(chatJson).not.toHaveBeenCalled()
+  expect((await readSetup('proj'))?.revision).toBe(1)
 })
 
 it('suggests on the default scope when the pitch has no setup and returns counts only', async () => {

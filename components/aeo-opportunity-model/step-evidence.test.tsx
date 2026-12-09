@@ -84,7 +84,7 @@ const draft = (over: Partial<Draft> = {}): Draft => ({
   evidence: null, token: null, revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
 })
 const loadedDraft = (e = evidence()) => draft({ evidence: e, token: 'b'.repeat(64) })
-const step = (d: Draft = draft()) => render(<StepEvidence draft={d} rates={MODEL_RATES} />)
+const step = (d: Draft = draft(), suggestOn = true) => render(<StepEvidence draft={d} rates={MODEL_RATES} suggestOn={suggestOn} />)
 
 function deferred<T>() {
   let resolve: (value: T) => void = () => {}
@@ -136,6 +136,21 @@ test('clarity round 4: the Get evidence card says it suggests missing search ter
   step(loadedDraft())
   await opens()
   expect(screen.getByText(line)).toBeVisible()
+})
+
+test('Paul review fix 1: with suggest switched off the AI line is gone, Get evidence still loads, and a question without a term needs one', async () => {
+  // The server answers with no suggestions when AEO_OPPORTUNITY_SUGGEST is off (suggest.ts): stored terms only.
+  actions.suggestMatchesAction.mockResolvedValue({ ok: true, revision: 5, suggested: 0, checked: 2, needsTerm: 1, failed: null })
+  step(draft(), false)
+  await opens()
+  expect(screen.queryByText(/uses AI/)).toBeNull()
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith(expect.objectContaining({ projectId: PITCH, revision: 5 })))
+  expect(await screen.findByRole('heading', { name: 'What came back' })).toBeVisible()
+  expect(screen.queryByText(/uses AI/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Check matches (3)' }))
+  const rows = (await screen.findAllByRole('row')).slice(1)
+  expect(within(rows[2]).getByText('Needs a term')).toBeVisible()
 })
 
 test('Get evidence runs suggest then the load, and ticks the checklist lines in order with the spec words', async () => {

@@ -10,6 +10,15 @@ import type { PitchSetup, saveSetup } from './setup-store'
 // (H11, spec 6.5) and is never stored or logged here.
 
 export const BATCH_SIZE = 50
+
+/**
+ * Paul's review fix 1: suggest sends prompt text to OpenAI, and spec 6.5's Data controls gate is not passed yet. So it
+ * runs only with AEO_OPPORTUNITY_SUGGEST set to 1 (trimmed). Read at call time, never at module load. Off, suggestMatches
+ * sends nothing, and prompts with no stored term stay Needs a term.
+ */
+export function suggestEnabled(): boolean {
+  return process.env.AEO_OPPORTUNITY_SUGGEST?.trim() === '1'
+}
 export const QUESTION_CHARS = 300
 export const MAX_COMPLETION_TOKENS = 8_000
 export const MAX_SUGGESTED_TERMS = 200
@@ -117,7 +126,8 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   const { kept } = keepCurrentMatches(setup?.matches ?? [], new Set(rows.map((row) => row.promptId)))
   const stored = new Set(kept.map((match) => match.promptId))
   // Only observed prompts with no stored match are sent (spec 6.1). Every stored match, suggested or checked, stays.
-  const needed = rows.filter((row) => row.visibility !== null && !stored.has(row.promptId))
+  // With the switch off nothing is sent: the branch below returns the stored revision and counts (Paul review fix 1).
+  const needed = suggestEnabled() ? rows.filter((row) => row.visibility !== null && !stored.has(row.promptId)) : []
   if (needed.length === 0) return { ok: true, revision: setup?.revision ?? null, ...counts(rows, kept), failed: null }
 
   const calls: PitchPromptRow[][] = []

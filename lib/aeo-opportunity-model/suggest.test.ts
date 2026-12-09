@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CheckFailed, OpenAiError, type ChatJsonInput } from '@/lib/openai/chat'
 import { PAID_MODEL } from '@/lib/organic-social/paid-sentiment/model'
 import type { PaidErrorCode } from '@/lib/organic-social/paid-sentiment/types'
 import { EvidenceError } from './vendors/request'
 import type { Match } from './setup'
 import type { PitchSetup } from './setup-store'
-import { BATCH_SIZE, MAX_COMPLETION_TOKENS, MAX_SUGGESTED_TERMS, QUESTION_CHARS, suggestMatches, type SuggestDeps } from './suggest'
+import { BATCH_SIZE, MAX_COMPLETION_TOKENS, MAX_SUGGESTED_TERMS, QUESTION_CHARS, suggestEnabled, suggestMatches, type SuggestDeps } from './suggest'
 
 // The real chatJson is never imported as a value here: every call goes through the `chat` stub below.
 
@@ -77,6 +77,40 @@ function deps(over: {
 }
 const savedMatches = (saveSetup: ReturnType<typeof deps>['saveSetup'], n = 0) => saveSetup.mock.calls[n][0].matches
 const byId = (matches: Match[]) => new Map(matches.map((m) => [m.promptId, m]))
+
+// Paul's review fix 1: suggest runs only with AEO_OPPORTUNITY_SUGGEST=1. Every test below except the switch's own turns it on.
+beforeEach(() => vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '1'))
+afterEach(() => vi.unstubAllEnvs())
+
+describe('the AEO_OPPORTUNITY_SUGGEST switch (Paul review fix 1)', () => {
+  it('is on only when the trimmed value is 1, read at call time', () => {
+    for (const [value, on] of [[undefined, false], ['', false], ['0', false], ['true', false], ['on', false], ['11', false], ['1', true], [' 1 ', true]] as const) {
+      if (value === undefined) vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', undefined as unknown as string)
+      else vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', value)
+      expect(suggestEnabled(), String(value)).toBe(on)
+    }
+  })
+
+  it('off (unset, 0 or true): no chat call and no save, the stored revision and counts come back, and unmatched prompts need a term', async () => {
+    for (const value of [undefined, '0', 'true']) {
+      if (value === undefined) vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', undefined as unknown as string)
+      else vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', value)
+      const { d, chat, saveSetup } = deps({ rows: [peecRow('p1'), peecRow('p2'), peecRow('p3')], setups: [setupWith([checked('p1', 'protein powder')], 7)] })
+      const out = await suggestMatches(INPUT, d)
+      expect(chat, String(value)).not.toHaveBeenCalled()
+      expect(saveSetup).not.toHaveBeenCalled()
+      expect(out).toEqual({ ok: true, revision: 7, suggested: 0, checked: 1, needsTerm: 2, observedMatched: 1, failed: null })
+    }
+  })
+
+  it('on with a padded " 1 ": today\'s behaviour, the unmatched prompts are sent', async () => {
+    vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', ' 1 ')
+    const { d, chat } = deps({ setups: [setupWith([], 3)] })
+    const out = await suggestMatches(INPUT, d)
+    expect(chat).toHaveBeenCalledTimes(1)
+    expect(out).toMatchObject({ ok: true, revision: 4, suggested: 2, needsTerm: 0 })
+  })
+})
 
 describe('suggestMatches', () => {
   it('pins the bounds', () => {

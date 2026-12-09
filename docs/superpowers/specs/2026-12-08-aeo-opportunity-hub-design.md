@@ -296,6 +296,12 @@ needs OpenAI's approval. **Gate, not yet passed:** this account's own settings (
 were not checked, because only the account owner can see them. Before the first live suggest call, Thomas confirms
 there that data sharing is off and records the date here.
 
+**The switch (Paul's review of #720, fix 1).** Suggest is behind `AEO_OPPORTUNITY_SUGGEST`, off by default: it runs only
+when the trimmed value is `1` (`suggestEnabled`, `lib/aeo-opportunity-model/suggest.ts`). The check is in `suggestMatches`
+on the server, so no client path reaches OpenAI. Off, nothing is sent, Get evidence loads on the stored terms only, and
+questions with no term show Needs a term. The gate above is still not passed. The setting is turned on only after I
+confirm Data controls and record the date here.
+
 ### 6.6 Ahrefs-only matches (G3, H14)
 
 The workbook allows a prompt with a blank Profound head term and an Ahrefs proxy term: `Model Data!N5` keys on J when H

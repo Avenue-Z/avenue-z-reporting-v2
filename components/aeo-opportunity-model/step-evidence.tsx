@@ -76,7 +76,9 @@ function demandByPrompt(evidence: Evidence, source: ReportSource, rates: ModelRa
   }))
 }
 
-export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates }) {
+/** `suggestOn`: whether AEO_OPPORTUNITY_SUGGEST lets Get evidence suggest terms with AI (Paul review fix 1). The server
+ * enforces the switch in suggestMatches. This only hides the line that says AI is used. Off unless the page says so. */
+export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft; rates: ModelRates; suggestOn?: boolean }) {
   const router = useRouter()
   const ids = useId()
   const pitchId = draft.source.kind === 'pitch' ? draft.source.pitchId : null
@@ -352,7 +354,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
                 {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
                 {evidence === null && checkMatchesButton}
               </div>
-              <p className="text-xs text-text-muted">{GET_EVIDENCE_AI}</p>
+              {suggestOn && <p className="text-xs text-text-muted">{GET_EVIDENCE_AI}</p>}
               {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
               {scopeDropped > 0 && <p className="text-sm text-white/75">{droppedNote(scopeDropped)}</p>}
