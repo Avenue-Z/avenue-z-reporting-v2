@@ -114,10 +114,12 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); clearDraftWrites() })
 
 // ---- Get evidence ----
 
-test('a draft with no evidence shows one button, Get evidence, and nothing came back yet', async () => {
+test('a draft with no evidence shows Get evidence and Check matches (C1), and nothing came back yet', async () => {
   step()
   await opens()
   expect(getEvidence()).toBeEnabled()
+  // No prompt has been read yet, so the control carries no count.
+  expect(screen.getByRole('button', { name: 'Check matches' })).toBeEnabled()
   expect(screen.queryByRole('heading', { name: 'What came back' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
   expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
@@ -206,6 +208,66 @@ test('a suggest refusal shows its message and makes no load call', async () => {
   fireEvent.click(getEvidence())
   expect(await screen.findByText(refusal)).toBeVisible()
   expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+  expect(getEvidence()).toBeEnabled()
+})
+
+// C1 (final review): the refusals that send the user to Check matches must be acted on before any evidence exists.
+test.each([
+  ['no terms (spec 6.3)', 'No search terms yet. Add some under Check matches, then Get evidence.'],
+  ['too many terms (spec 6.2 step 5)', 'This pitch has too many different questions to suggest terms for. Add them under Check matches.'],
+])('a suggest refusal for %s: Check matches opens the table, Save checks saves, then Get evidence loads', async (_case, refusal) => {
+  actions.openPitchAction.mockResolvedValue(opened({ setup: null }))
+  actions.suggestMatchesAction.mockResolvedValueOnce({ ok: false, error: refusal })
+  actions.saveMatchesAction.mockResolvedValue({ ok: true, revision: 1, dropped: 0, matches: [
+    { promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder', status: 'checked', checkedBy: 'tina@avenuez.com' },
+  ] })
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(refusal)).toBeVisible()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+
+  // No evidence yet, so the count comes from the prompts once they are read.
+  fireEvent.click(screen.getByRole('button', { name: /^Check matches/ }))
+  const term = await screen.findByRole('textbox', { name: `Search term ${Q1}` })
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: expect.objectContaining({ channelIds: ['ch-1'] }) })
+  expect(screen.getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
+  // With no evidence there is no demand to show: every row reads Not available, never 0.
+  expect(screen.getAllByText('Not available')).toHaveLength(3)
+  fireEvent.change(term, { target: { value: 'protein powder' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: `Looks right ${Q1}` }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save checks' }))
+  await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).toHaveBeenCalledWith({
+    projectId: PITCH, expectedRevision: null, scope: expect.objectContaining({ channelIds: ['ch-1'] }), confirmedPromptIds: ['p1'],
+    matches: [{ promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder' }],
+  })
+
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID }))
+  expect(await screen.findByRole('heading', { name: 'What came back' })).toBeVisible()
+})
+
+test('Check matches waits for a running Get evidence, and Get evidence waits for an open table read', async () => {
+  const suggest = deferred<unknown>()
+  actions.suggestMatchesAction.mockReturnValue(suggest.promise)
+  step()
+  await opens()
+  fireEvent.click(getEvidence())
+  expect(screen.getByRole('button', { name: /^Check matches/ })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: /^Check matches/ }))
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+  await act(async () => { suggest.resolve({ ok: false, error: 'No search terms yet. Add some under Check matches, then Get evidence.' }) })
+
+  const read = deferred<unknown>()
+  actions.readPromptsAction.mockReturnValue(read.promise)
+  fireEvent.click(screen.getByRole('button', { name: /^Check matches/ }))
+  await waitFor(() => expect(actions.readPromptsAction).toHaveBeenCalledTimes(1))
+  expect(getEvidence()).toBeDisabled()
+  fireEvent.click(getEvidence())
+  expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1)
+  await act(async () => { read.resolve({ ok: true, rows: [{ promptId: 'p1', text: Q1, topic: null, visibility: 0.2 }] }) })
   expect(getEvidence()).toBeEnabled()
 })
 

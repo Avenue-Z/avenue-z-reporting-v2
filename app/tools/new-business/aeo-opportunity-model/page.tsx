@@ -14,14 +14,11 @@ import { draftInputsOf } from '@/lib/aeo-opportunity-model/inputs'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkIfStale, checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { Hub } from '@/components/aeo-opportunity-model/hub'
+import { LIST_FAILED, OPEN_FAILED } from '@/components/aeo-opportunity-model/messages'
 
 export const metadata: Metadata = { title: 'AEO Opportunity Model Tool' }
 // A live load has a 180 s deadline (lib/aeo-opportunity-model/load.ts). Server actions run under the page's limit.
 export const maxDuration = 300
-
-const OPEN_FAILED = 'Could not open the saved version. Reload to try again.'
-// The list action's own copy (app/actions/aeo-opportunity-model.ts, LIST_MESSAGE).
-const LIST_FAILED = 'Could not load the list. Try again.'
 
 /**
  * After the response, checks the sheet when the last check is over an hour old (or unknown, as after a failed read).

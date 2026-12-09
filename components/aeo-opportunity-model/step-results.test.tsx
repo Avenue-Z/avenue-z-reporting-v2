@@ -9,17 +9,18 @@ import { allocateDemand } from '@/lib/aeo-opportunity-model/model'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import type { GateViolation } from '@/lib/aeo-opportunity-model/gate'
-import { clearDraftWrites } from './draft-save-queue'
+import { clearDraftWrites, recordDraftRevision } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import { StepResults } from './step-results'
 
-const { push, actions, chart, gate } = vi.hoisted(() => ({
+const { push, refresh, actions, chart, gate } = vi.hoisted(() => ({
   push: vi.fn(),
+  refresh: vi.fn(),
   actions: { updateDraftAction: vi.fn(), saveOpportunityVersionAction: vi.fn() },
   chart: { props: [] as Record<string, unknown>[], mounts: 0, unmounts: 0 },
   gate: { override: null as null | (() => GateViolation[]) },
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh, replace: vi.fn() }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
 // Records every render's props and every mount and unmount, so a test can prove the chart stays mounted (spec 8, bug 3).
 vi.mock('@/components/charts/line-chart', async () => {
@@ -374,4 +375,22 @@ describe('Save version (spec 5.5, 9)', () => {
     expect(await screen.findByText('Someone else changed this draft. Reload it.')).toBeVisible()
     expect(actions.saveOpportunityVersionAction).not.toHaveBeenCalled()
   })
+})
+
+// ---- R26: Results rendered from an older row than this tab wrote (final review I1) ----
+
+test('R26: Results on an older row than this tab knows is held, refreshed once, and starts again from the newer row', async () => {
+  // An Assumptions save answered 5 after this page was rendered from revision 3.
+  recordDraftRevision(ID, 5)
+  const view = show()
+  await act(async () => { await Promise.resolve() })
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(saveButton()).toBeDisabled()
+  fireEvent.click(projection().getByRole('radio', { name: 'High' }))
+  expect(projection().getByRole('radio', { name: 'Base' })).toBeChecked()
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  view.rerender(<StepResults draft={draft({ revision: 5, inputs: { ...INPUTS, scenario: 'High' } })} model={MODEL} />)
+  expect(projection().getByRole('radio', { name: 'High' })).toBeChecked()
+  expect(saveButton()).toBeEnabled()
+  expect(refresh).toHaveBeenCalledTimes(1)
 })

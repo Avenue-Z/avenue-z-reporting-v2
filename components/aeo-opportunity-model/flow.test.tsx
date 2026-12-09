@@ -1,17 +1,17 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
 import { DRAFT_CORRUPT } from './messages'
 import { clearDraftWrites } from './draft-save-queue'
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+const { push, updateDraftAction } = vi.hoisted(() => ({ push: vi.fn(), updateDraftAction: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(),
-  createDraftAction: vi.fn(), updateDraftAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
+  createDraftAction: vi.fn(), updateDraftAction, suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
   readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
 }))
 afterEach(() => { cleanup(); vi.clearAllMocks(); clearDraftWrites() })
@@ -120,4 +120,32 @@ test('a draft that cannot be read says so in one line and links back to the hub'
   expect(DRAFT_CORRUPT).toBe("This draft can't be opened. Delete it and start again.")
   expect(screen.getByText(DRAFT_CORRUPT)).toBeVisible()
   expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+})
+
+// ---- R26: the header's Back on Assumptions and Results sends what is waiting first (final review I1) ----
+
+const TYPED = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' as const }
+
+test.each([
+  ['results', 'assumptions'],
+  ['assumptions', 'evidence'],
+] as const)('Back on %s sends the edit still waiting, and opens the step before only once it has answered', async (step, before) => {
+  let answer: (value: unknown) => void = () => {}
+  updateDraftAction.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+  flow(step, { source: { kind: 'sample' }, step, inputs: TYPED })
+  if (step === 'results') fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Base' }), { target: { value: '25' } })
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await waitFor(() => expect(updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...TYPED, lifts: { ...TYPED.lifts, Base: '25' } } }))
+  expect(push).not.toHaveBeenCalled()
+  await act(async () => { answer({ ok: true, revision: 4 }) })
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=${before}`))
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('Back with nothing waiting opens the step before at once and writes nothing', async () => {
+  flow('results', { source: { kind: 'sample' }, step: 'results', inputs: TYPED })
+  fireEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`))
+  expect(updateDraftAction).not.toHaveBeenCalled()
 })

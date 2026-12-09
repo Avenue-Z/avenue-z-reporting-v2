@@ -2,20 +2,25 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
 import { evidenceSchema, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
-import { BUILTIN_CONFIG, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { clearDraftWrites } from './draft-save-queue'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { clearDraftWrites, recordDraftRevision } from './draft-save-queue'
+import type { ToolModel } from './flow'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
+import { StepResults } from './step-results'
 
-const { push, actions } = vi.hoisted(() => ({
+const { push, refresh, actions } = vi.hoisted(() => ({
   push: vi.fn(),
+  refresh: vi.fn(),
   actions: {
     updateDraftAction: vi.fn(), openPitchAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
     readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
   },
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh, replace: vi.fn() }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
+// Only the R26 tests render Results, which draws a chart.
+vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 
 beforeEach(() => { vi.useFakeTimers() })
 // Unmounting sends what is waiting (the leave flush), so let that settle before the next test counts calls.
@@ -380,4 +385,77 @@ test('the optional dollar inputs are marked optional and blank is fine', () => {
   show()
   expect(screen.getAllByText('optional')).toHaveLength(2)
   expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})
+
+// ---- R26: leaving Results inside its save window (final review I1) ----
+
+const MODEL: ToolModel = { config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }
+const lifts = (Low: string, Base: string, High: string) => ({ ...INPUTS, lifts: { Low, Base, High } })
+
+test('R26: Results left with an edit waiting, Assumptions on the old row refreshes once, sends nothing on the old inputs, then starts from the newer row', async () => {
+  const row = { revision: 3 }
+  let land: () => void = () => {}
+  actions.updateDraftAction.mockImplementation(async (request: { revision: number }) => {
+    // Results' leave flush lands late: after Assumptions was rendered from the old row.
+    if (row.revision === 3) await new Promise<void>((resolve) => { land = resolve })
+    if (request.revision !== row.revision) return { ok: false, error: 'conflict' }
+    row.revision += 1
+    return { ok: true, revision: row.revision }
+  })
+  const results = render(<StepResults draft={draft({ step: 'results' })} model={MODEL} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Base' }), { target: { value: '25' } })
+  // The browser's Back: Results unmounts and sends what is waiting.
+  results.unmount()
+  const view = show()
+  expect(screen.getByLabelText('Base')).toHaveValue('20')
+  // Typed before the newer row is known.
+  type('Low', '12')
+  await wait(800)
+  await act(async () => { land(); await vi.advanceTimersByTimeAsync(0) })
+  expect(refresh).toHaveBeenCalledTimes(1)
+  // Only Results' own save went out: the old inputs never overwrite it.
+  expect(actions.updateDraftAction.mock.calls.map(([r]) => [r.revision, r.inputs])).toEqual([[3, lifts('10', '25', '30')]])
+  // Until the newer row arrives nothing typed is taken, and no conflict line shows.
+  expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
+  type('High', '35')
+  await wait(1600)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+
+  // The refreshed page brings the newer row: the step starts again from it and saves on it.
+  view.rerender(<StepAssumptions draft={draft({ revision: 4, inputs: lifts('10', '25', '30') })} config={BUILTIN_CONFIG} />)
+  expect(screen.getByLabelText('Base')).toHaveValue('25')
+  expect(screen.getByLabelText('Base')).not.toHaveAttribute('readonly')
+  type('High', '35')
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenLastCalledWith({ draftId: ID, revision: 4, inputs: lifts('10', '25', '35') })
+  expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+test('R26: no refresh when this tab knows no newer revision than the page rendered', async () => {
+  serverDraft(4)
+  // An earlier write in this tab answered 4, and the page rendered from that row.
+  recordDraftRevision(ID, 4)
+  show({ revision: 4 })
+  await wait(0)
+  type('Base', '22')
+  await wait(800)
+  expect(refresh).not.toHaveBeenCalled()
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 4, inputs: lifts('10', '22', '30') })
+})
+
+test("R26: the step's own saves raising the draft's revision never restart it or refresh the page", async () => {
+  serverDraft(3)
+  const view = show()
+  type('Base', '22')
+  await wait(800)
+  // The action's revalidation renders the page again with the row it wrote.
+  view.rerender(<StepAssumptions draft={draft({ revision: 4, inputs: lifts('10', '22', '30') })} config={BUILTIN_CONFIG} />)
+  type('Base', '23')
+  await wait(800)
+  expect(refresh).not.toHaveBeenCalled()
+  expect(actions.updateDraftAction.mock.calls.map(([r]) => r.revision)).toEqual([3, 4])
+  expect(screen.getByLabelText('Base')).toHaveValue('23')
 })

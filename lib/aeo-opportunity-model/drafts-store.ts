@@ -113,7 +113,10 @@ export async function getDraft(id: string): Promise<Draft | null> {
   }
 }
 
-/** A query for `db.batch`, so a save can delete its draft in the same transaction as the version insert. */
+/**
+ * The delete behind deleteDraft (the hub's Delete draft). A save does not use it: saveVersion builds its own delete,
+ * scoped to the opportunity being saved, in its batch (store.ts:22-23).
+ */
 export const deleteDraftQuery = (id: string) => db.delete(drafts).where(eq(drafts.id, id))
 
 export async function deleteDraft(id: string): Promise<void> {

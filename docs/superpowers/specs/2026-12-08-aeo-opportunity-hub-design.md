@@ -383,7 +383,7 @@ insert (a failure refuses the save). Codes only in logs.
 | Pitch has no competitor brands (14 of 72) | "No competitors tracked in this pitch", never 0. |
 | Someone changes scope for a pitch | It applies to every draft on that pitch (scope is one row per pitch); their evidence goes stale on the revision check. |
 | Pitch has over 500 prompts | Today's refusal message (`load.ts:20`). |
-| Two people open one draft | Compare-and-swap on `updated_at` (9). |
+| Two people open one draft | Compare-and-swap on the integer `revision` (9). |
 | Two drafts on one pitch | Allowed. They share the pitch's matches (one row per pitch, `schema.ts:1052`). |
 | Someone checks matches while another's evidence is loaded | The other's evidence goes stale on the next revision check (`load.ts:79`). |
 | Draft of the sample | No Peec, OpenAI or load calls; Evidence shows the sample's figures and "Sample data" instead of the checklist. |
@@ -401,7 +401,7 @@ insert (a failure refuses the save). Codes only in logs.
 - `evidence.test.ts`: `matchStatus` copied from the kept matches; a version 1 evidence fails the version 2 schema.
 - `presentation.test.ts`: a version without `suggestedCount` parses and reads 0; topics group by Peec topic with
   Uncategorized; old `priorities` still parse; `page.tsx` and `presentationSourceKey` unchanged for version 2.
-- `drafts-store.test.ts`: create, update with stale `updated_at` refused, delete on save in one batch on both paths (new
+- `drafts-store.test.ts`: create, update with stale `revision` refused, delete on save in one batch on both paths (new
   opportunity and new version), replay deletes the draft, a second draft on one `run_id` returns the first, hub list
   never selects evidence or the whole payload, status, search and cursor SQL on fixtures.
 - Action tests: Save refused while inputs are invalid and when the setup revision moved; a sample draft makes no Peec,

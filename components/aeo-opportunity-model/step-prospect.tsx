@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { createDraftAction, listPitchesAction, openPitchAction, updateDraftAction } from '@/app/actions/aeo-opportunity-model'
 import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
 import { recordDraftRevision, writeDraft } from './draft-save-queue'
-import { DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
+import { CONTINUE, DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
@@ -23,7 +23,6 @@ export const FROM_PITCH_NOTE = "Brand and domain came from the pitch. Fix them i
 export const SAVED_AS_DRAFT = 'Saved as a draft'
 // Spec 5.2.
 export const TRY_SAMPLE = 'Try it with sample data'
-export const CONTINUE = 'Continue'
 export const MARKET = 'United States'
 
 const FIELDS = [

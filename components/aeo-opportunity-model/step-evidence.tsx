@@ -24,10 +24,11 @@ import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScop
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
 import {
-  DAY_OLD, DRAFT_CONFLICT, droppedNote, GET_EVIDENCE, KPI_LABELS, NOT_AVAILABLE, PICK_ENGINES, SAMPLE_DATA, SUGGESTED_LABEL, TERMS_CHANGED,
+  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, KPI_LABELS, NOT_AVAILABLE, PICK_ENGINES,
+  SAMPLE_DATA, SUGGESTED_LABEL, TERMS_CHANGED,
 } from './messages'
 import { ScopeEditor } from './scope-editor'
-import { CONTINUE, draftHref } from './step-prospect'
+import { draftHref } from './step-prospect'
 
 // Spec 5.3, word for word.
 export const CHECKLIST = [
@@ -45,8 +46,6 @@ export const WHAT_CAME_BACK = 'What came back'
 // UNVERIFIED copy: Thomas decides the final words.
 export const SCOPE_NOTE = 'This applies to every draft on this pitch.'
 
-/** EVIDENCE_MAX_AGE_MS, app/actions/aeo-opportunity-model.ts:28: Save refuses evidence older than this. */
-const DAY_MS = 24 * 3_600_000
 const LINES_BY_CALL = [0, 0, 1, 1] as const
 type Phase = 'suggest' | 'load' | 'done'
 type LineState = 'waiting' | 'running' | 'done'
@@ -244,6 +243,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     setTableError('')
     try {
       // The matches are read fresh (suggest may have changed them), and the question text is read again from Peec (spec 9).
+      // With no evidence yet the demand map is empty, so every row's demand reads Not available.
       const fresh = await openPitchAction(pitchId)
       if (!fresh.ok) {
         setTableError(fresh.error)
@@ -304,9 +304,11 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     [evidence, source, rates, draft.source.kind],
   )
 
+  // Check matches counts the questions: the ones read for the table, else the evidence's. Before either there is no count.
+  const promptCount = table?.rows.length ?? evidence?.rows.length ?? null
   const stale = evidence !== null && setupRevision !== undefined && setupRevision !== evidence.setupRevision
   const loadedAt = evidence ? Date.parse(evidence.loadedAt) : null
-  const dayOld = loadedAt !== null && (!Number.isFinite(loadedAt) || openedAt - loadedAt > DAY_MS)
+  const dayOld = loadedAt !== null && (!Number.isFinite(loadedAt) || openedAt - loadedAt > EVIDENCE_MAX_AGE_MS)
   const needsEngines = askEngines
     || (channels !== null && channels.length > MAX_CHANNELS && scope !== null && scope.channelIds.length === 0)
   // Opens the section each time engines must be picked. Never closes it: the first engine ticked would otherwise shut it.
@@ -337,7 +339,14 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
                   })}
                 </ul>
               )}
-              <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void getEvidence()}>{GET_EVIDENCE}</button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void getEvidence()}>{GET_EVIDENCE}</button>
+                {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
+                <button type="button" className={btnCls} disabled={busy} onClick={() => void openMatches()}>
+                  {promptCount === null ? CHECK_MATCHES : checkMatches(promptCount)}
+                </button>
+              </div>
+              {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
               {scopeDropped > 0 && <p className="text-sm text-white/75">{droppedNote(scopeDropped)}</p>}
               {loadDropped > 0 && <p className="text-sm text-white/75">{droppedNote(loadDropped)}</p>}
@@ -380,12 +389,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
             {stale && <p role="status" className="text-sm text-[#FFFC60]">{TERMS_CHANGED}</p>}
             {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
             <div className="flex flex-wrap items-center gap-3">
-              {evidence && pitchId !== null && (
-                <button type="button" className={btnCls} disabled={busy} onClick={() => void openMatches()}>{checkMatches(evidence.rows.length)}</button>
-              )}
               <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
             </div>
-            {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
             {moveError && !(stale && moveError === TERMS_CHANGED) && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
           </section>
         )}

@@ -53,7 +53,7 @@ export type SuggestResult =
 
 const cut = (text: string, limit: number) => Array.from(text).slice(0, limit).join('')
 
-/** The `matchesSchema` term rule (setup.ts:37, :42): 1 to 200 characters after trim, and no comma. */
+/** The `matchesSchema` term rule (setup.ts:40, :45): 1 to 200 characters after trim, and no comma. */
 const goodTerm = (term: unknown) => typeof term === 'string' && term.trim().length >= 1 && term.trim().length <= 200 && !term.includes(',')
 
 /** Whole answer: every term must pass, or chatJson retries and then throws CheckFailed (spec 6.2 step 3). */

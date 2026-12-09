@@ -150,7 +150,58 @@ export function writeDraft<R>(draftId: string, rendered: number, write: (revisio
   return run
 }
 
+/**
+ * Resolves once every draft write this tab had started on the draft when it was called has answered (ruling R26). A
+ * step that mounts awaits it before comparing the revision it rendered with the newest one this tab knows.
+ */
+export function draftWritesSettled(draftId: string): Promise<void> {
+  return writesOf(draftId).tail.then(() => undefined)
+}
+
+// The save queues of the steps on screen, per draft, so the header's Back can send what is still waiting (ruling R26).
+const flushers = new Map<string, Set<() => Promise<unknown>>>()
+
+/** A step's queue, sent at once by settleDraftWrites. Returns the call that removes it, for the step's unmount. */
+export function registerDraftFlush(draftId: string, flush: () => Promise<unknown>): () => void {
+  let set = flushers.get(draftId)
+  if (!set) {
+    set = new Set()
+    flushers.set(draftId, set)
+  }
+  set.add(flush)
+  return () => { set.delete(flush) }
+}
+
+/**
+ * Sends every value still waiting in a step's queue on the draft, then resolves once this tab has no draft write in
+ * flight on it (ruling R26). The header's Back awaits it, so the step it opens is rendered from the newest row.
+ */
+export async function settleDraftWrites(draftId: string): Promise<void> {
+  await Promise.all([...(flushers.get(draftId) ?? [])].map((flush) => flush().catch(() => undefined)))
+  let tail = writesOf(draftId).tail
+  // A write chained while waiting moves the tail on, so wait until it stops moving.
+  for (;;) {
+    await tail
+    const next = writesOf(draftId).tail
+    if (next === tail) return
+    tail = next
+  }
+}
+
+// The newest revision each draft was refreshed for, so a page is refreshed at most once per newer revision (ruling R26).
+const refreshed = new Map<string, number>()
+
+/** True the first time it is asked for a revision above every one the draft was refreshed for before. */
+export function refreshOnce(draftId: string, revision: number): boolean {
+  const done = refreshed.get(draftId)
+  if (done !== undefined && done >= revision) return false
+  refreshed.set(draftId, revision)
+  return true
+}
+
 /** Tests only: forget every draft's record, so one test's answers never reach the next. */
 export function clearDraftWrites() {
   drafts.clear()
+  flushers.clear()
+  refreshed.clear()
 }

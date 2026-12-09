@@ -31,7 +31,7 @@ import {
   type Assumptions, type DisplayProjection, type Prospect, type ReportSource,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { DraftSaveQueue, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
+import { DraftSaveQueue, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_CONFLICT, EDIT, EXTRA_EXPOSURE, FINAL_VISIBILITY,
@@ -41,7 +41,7 @@ import {
   TOPIC_COLUMNS, TOPICS_TITLE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
-import { Field, initialInputs, TYPED_MAX } from './step-assumptions'
+import { BEHIND, Field, initialInputs, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
 import { draftHref } from './step-prospect'
 
 type Values = Omit<Assumptions, 'scenario'>
@@ -66,6 +66,12 @@ const headCell = 'px-3 py-2 text-xs font-semibold text-text-muted'
 const bodyCell = 'px-3 py-2 text-sm tabular-nums'
 
 export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }) {
+  // Keyed on the draft revision it started from, held while a newer row is fetched (ruling R26, step-assumptions.tsx).
+  const { key, ...freshness } = useFreshDraft(draft)
+  return <ResultsBody key={key} draft={draft} model={model} {...freshness} />
+}
+
+function ResultsBody({ draft, model, held, onBehind }: { draft: Draft; model: ToolModel } & Freshness) {
   const { rates, lifts: modelLifts } = model.config
   const router = useRouter()
   const ids = useId()
@@ -75,25 +81,35 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
   const [lastValid, setLastValid] = useState<Values | null>(current)
   const [editing, setEditing] = useState(current === null)
   const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
-  // One queue for the life of the step, as step 3's (step-assumptions.tsx): every write goes through writeDraft (R24).
+  // One queue for the life of the step, as step 3's (step-assumptions.tsx): every write goes through writeDraft (R24), and
+  // a write that finds the draft moved on by another write in this tab sends nothing (R26).
   const [queue] = useState(() => new DraftSaveQueue<DraftInputs>(async (value, revision): Promise<SendResult> => {
-    const result = await writeDraft(draft.id, revision, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, inputs: value }))
+    const result = await writeDraft(draft.id, revision, async (latest) => {
+      if (latest <= revision) return updateDraftAction({ draftId: draft.id, revision: latest, inputs: value })
+      onBehind(latest)
+      return BEHIND
+    })
     if (result.ok) return { kind: 'ok', revision: result.revision }
-    return result.error === 'conflict' ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+    return result.error === 'conflict' || result.error === BEHIND.error ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
   }, draft.revision, setSave, ACTION_FAILED))
   const [saveError, setSaveError] = useState('')
   const [busy, setBusy] = useState(false)
   // Set before the first await and cleared only when the save fails, so a second click never saves twice (step 3's guard).
   const busyRef = useRef(false)
-  // One request id per reviewed result, so a retry after a lost answer reuses it (the old preview's rule, preview.tsx:265).
+  // One request id per reviewed result, so a retry after a lost answer reuses it (the old preview's rule, 1ed7ce0a:components/aeo-opportunity-model/preview.tsx:265).
   const request = useRef<{ fingerprint: string; id: string } | null>(null)
 
   // Leaving the step sends what is still waiting at once rather than dropping it (step 3).
   useEffect(() => () => { void queue.flush() }, [queue])
+  // The header's Back sends what is waiting and waits for it, and a held body sends nothing (R26, step 3).
+  useEffect(() => registerDraftFlush(draft.id, () => queue.flush()), [draft.id, queue])
+  useEffect(() => {
+    if (held) queue.stop()
+  }, [held, queue])
 
   const stopped = save.stopped
   function change(next: DraftInputs) {
-    if (stopped || busyRef.current) return
+    if (stopped || held || busyRef.current) return
     setInputs(next)
     queue.edit(next)
     const valid = valuesOf(next)
@@ -130,7 +146,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
   }, [codes])
 
   const suggested = result ? result.gate.suggestedLabel : evidence ? showsSuggestedLabel(evidence.rows) : false
-  const canSave = Boolean(result?.view) && current !== null && !stopped && !busy
+  const canSave = Boolean(result?.view) && current !== null && !stopped && !busy && !held
 
   async function saveVersion() {
     if (busyRef.current || !canSave || !source || !current) return
@@ -156,10 +172,18 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
       if (request.current?.fingerprint !== reviewed) request.current = { fingerprint: reviewed, id: crypto.randomUUID() }
       const requestId = request.current.id
       // A new version of a saved opportunity names it by its run id: a run's id is its first version's id (store.ts saveVersion).
-      const answer = await writeDraft(draft.id, flushed.revision, () => saveOpportunityVersionAction({
-        requestId, ...(draft.runId ? { previousVersionId: draft.runId } : {}), prospect: checked.data, inputs: assumptions, reviewed,
-        modelId: model.id, draftId: draft.id, ...(live ?? {}),
-      }))
+      const answer = await writeDraft(draft.id, flushed.revision, async (latest) => {
+        // Another write in this tab moved the draft on (R26): this result may be older than it, so nothing is saved.
+        if (latest > flushed.revision) {
+          onBehind(latest)
+          return BEHIND
+        }
+        return saveOpportunityVersionAction({
+          requestId, ...(draft.runId ? { previousVersionId: draft.runId } : {}), prospect: checked.data, inputs: assumptions, reviewed,
+          modelId: model.id, draftId: draft.id, ...(live ?? {}),
+        })
+      })
+      if (!answer.ok && answer.error === BEHIND.error) return
       if (answer.ok) {
         moved = true
         router.push(`${OPPORTUNITY_PATH}/saved/${answer.id}`)
@@ -184,7 +208,8 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
   const lifts = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const invalidOrder = SCENARIOS.every((s) => lifts[s] !== null) && !liftsSchema.safeParse(lifts).success
   const moneyInvalid = parseMoney(inputs.lifetimeRevenue) === undefined || parseMoney(inputs.costPerClick) === undefined
-  const conflict = stopped ? DRAFT_CONFLICT : ''
+  // While held for a newer row the stopped queue is not a conflict (R26).
+  const conflict = stopped && !held ? DRAFT_CONFLICT : ''
 
   return (
     <div className="min-w-0 space-y-4">
@@ -238,7 +263,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
                     <button type="button" aria-expanded={editing} className="font-semibold text-white underline" onClick={() => setEditing((open) => !open)}>{EDIT}</button>
                   </p>
                 </div>
-                <fieldset disabled={stopped || busy} className="inline-flex flex-wrap gap-1 rounded-full bg-bg-base p-1">
+                <fieldset disabled={stopped || busy || held} className="inline-flex flex-wrap gap-1 rounded-full bg-bg-base p-1">
                   <legend className="sr-only">{SCENARIO_LEGEND}</legend>
                   {SCENARIOS.map((item) => (
                     <label key={item} className="cursor-pointer">
@@ -255,7 +280,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
                   <div className="grid grid-cols-3 gap-2">
                     {SCENARIOS.map((item) => (
                       <Field key={item} id={`${ids}-${item}`} label={item} value={inputs.lifts[item]} unit={LIFT_UNIT}
-                        readOnly={stopped || busy} maxLength={TYPED_MAX} error={lifts[item] === null ? LIFT_RANGE : undefined}
+                        readOnly={stopped || busy || held} maxLength={TYPED_MAX} error={lifts[item] === null ? LIFT_RANGE : undefined}
                         onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [item]: value } })} />
                     ))}
                   </div>
@@ -352,7 +377,7 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
           <div className="space-y-2">
             <button type="button" className={primaryBtnCls} disabled={!canSave} onClick={() => void saveVersion()}>{SAVE_VERSION}</button>
             {conflict && <p role="alert" className="text-sm text-[#FF6B6B]">{conflict}</p>}
-            {!conflict && save.error && <p role="alert" className="text-sm text-[#FF6B6B]">{save.error}</p>}
+            {!conflict && !held && save.error && <p role="alert" className="text-sm text-[#FF6B6B]">{save.error}</p>}
             {saveError && (
               <p role="alert" className="text-sm text-[#FF6B6B]">
                 <span>{saveError}</span>

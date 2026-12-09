@@ -1,13 +1,15 @@
 'use client'
 // The guided flow (spec 4, 5.2 to 5.5): a step header (the four steps, the "What to do" line and Back) over one step's
 // body. The step lives in the URL (`?step=`), so Back and the browser's own Back both move between steps.
-import type { ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { btnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { DRAFT_CORRUPT, MODEL_CHANGED, MODEL_FALLBACK } from './messages'
+import { settleDraftWrites } from './draft-save-queue'
+import { DRAFT_CORRUPT, MODEL_CHANGED, MODEL_FALLBACK, NEW_OPPORTUNITY, STEP_LABELS } from './messages'
 import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
 import { StepResults } from './step-results'
@@ -25,18 +27,16 @@ export const STEP_HELP: Record<Step, string> = {
   results: 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.',
 }
 // Spec H1 names the four steps, in order.
-const STEPS: { id: Step; label: string }[] = [
-  { id: 'prospect', label: 'Prospect' }, { id: 'evidence', label: 'Evidence' },
-  { id: 'assumptions', label: 'Assumptions' }, { id: 'results', label: 'Results' },
-]
+const STEPS: { id: Step; label: string }[] = (['prospect', 'evidence', 'assumptions', 'results'] as const).map((id) => ({ id, label: STEP_LABELS[id] }))
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:68-72).
 export const ALL_OPPORTUNITIES = '‹ All opportunities'
-export const NEW_OPPORTUNITY = 'New opportunity'
 export const WHAT_TO_DO = 'What to do:'
 // The plan's word for the step header's back control (task 13 brief). Not in the spec or the mockup.
 export const BACK = 'Back'
 
-function Header({ step, title, back }: { step: Step; title: string; back: string }) {
+function Header({ step, title, back, onBack }: {
+  step: Step; title: string; back: string; onBack?: (event: MouseEvent<HTMLAnchorElement>) => void
+}) {
   const at = STEPS.findIndex((s) => s.id === step)
   return (
     <div className="mb-6 space-y-4">
@@ -53,7 +53,7 @@ function Header({ step, title, back }: { step: Step; title: string; back: string
             </li>
           ))}
         </ol>
-        <Link href={back} className={btnCls}>{BACK}</Link>
+        <Link href={back} className={btnCls} onClick={onBack}>{BACK}</Link>
       </div>
       <p className="rounded-md border-l-[3px] border-[#60FDFF] bg-[#60FDFF]/[0.06] px-3.5 py-2.5 text-sm text-white">
         <b>{WHAT_TO_DO}</b> <span>{STEP_HELP[step]}</span>
@@ -78,8 +78,23 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   /** The draft's run was last saved on other rates than `model` (the draft route works it out, ruling R25). */
   modelChanged?: boolean
 }) {
+  const router = useRouter()
+  const leaving = useRef(false)
   const at = STEPS.findIndex((s) => s.id === step)
   const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : OPPORTUNITY_PATH
+  // Ruling R26: on Assumptions and Results, Back first sends the edit still waiting and waits for this tab's writes on the
+  // draft, so the step before is rendered from the newest row. A click with a modifier keeps the browser's own handling.
+  // Only these two steps: Evidence's writes can take minutes (the load), and Back must not wait on them.
+  function onBack(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    if (leaving.current) return
+    leaving.current = true
+    void settleDraftWrites(draft.id).finally(() => {
+      leaving.current = false
+      router.push(back)
+    })
+  }
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
   if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} />
@@ -87,8 +102,9 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">
-      <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back} />
-      {/* The model lines the old page showed at its top (preview.tsx:323-325 at 1ed7ce0a), now on every step. */}
+      <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
+        onBack={step === 'assumptions' || step === 'results' ? onBack : undefined} />
+      {/* The model lines the old page showed at its top (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:323-325), now on every step. */}
       {(model.fallback || model.notice || modelChanged) && (
         <div className="mb-4 space-y-1">
           {model.fallback && <p className="text-sm text-[#FFFC60]">{MODEL_FALLBACK}</p>}

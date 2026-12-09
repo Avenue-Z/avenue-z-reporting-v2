@@ -17,16 +17,15 @@ import { RowMenu } from '@/components/aeo-outbound/row-menu'
 import { STATUS_UI } from '@/components/aeo-outbound/status'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
+import { CONTINUE, NEW_OPPORTUNITY, SETTINGS_PATH, STEP_LABELS } from './messages'
 
 // Spec 5.1, word for word.
 export const HUB_TITLE = 'AEO Opportunity Model'
 export const HUB_SUBTITLE = 'Estimate what better AI visibility could be worth to a prospect, then walk them through it on a call.'
-export const NEW_OPPORTUNITY = 'New opportunity'
 export const HUB_EMPTY = 'No opportunities yet. Click New opportunity to start one.'
 export const DRAFT_IN_PROGRESS = 'Draft in progress'
 export const EVIDENCE_LOADED = 'Evidence loaded'
 export const NOT_LOADED_YET = 'Not loaded yet'
-export const CONTINUE = 'Continue'
 export const OPEN = 'Open'
 export const DELETE_DRAFT = 'Delete draft'
 // From the approved mockup (.superpowers/mockups/opportunity-hub-v1.html, hub screen).
@@ -42,14 +41,13 @@ export const NO_MATCH = 'No opportunities match.'
 export const NO_BRAND = 'No brand yet'
 export const deleteDraftTitle = (brand: string) => `Delete the draft for ${brand}? It can't be undone.`
 
-const SETTINGS_PATH = '/tools/new-business/settings'
 const TABS: { id: HubTab; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'drafts', label: 'Drafts' }, { id: 'saved', label: 'Saved' }, { id: 'presented', label: 'Presented' },
 ]
 // Spec H1 names the four steps.
 const STEPS: Record<string, { n: number; label: string }> = {
-  prospect: { n: 1, label: 'Prospect' }, evidence: { n: 2, label: 'Evidence' },
-  assumptions: { n: 3, label: 'Assumptions' }, results: { n: 4, label: 'Results' },
+  prospect: { n: 1, label: STEP_LABELS.prospect }, evidence: { n: 2, label: STEP_LABELS.evidence },
+  assumptions: { n: 3, label: STEP_LABELS.assumptions }, results: { n: 4, label: STEP_LABELS.results },
 }
 // The Outbound pills' colours (components/aeo-outbound/status.ts). Outbound has no cyan pill, so Saved takes the mockup's
 // cyan (.superpowers/mockups/opportunity-hub-v1.html, .p-saved).

@@ -1,13 +1,11 @@
-import { and, desc, eq, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts, aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
-import { presentationSchema, versionIdSchema, type Presentation } from './presentation'
+import { presentationSchema, type Presentation } from './presentation'
 import { BUILTIN_MODEL_ID } from './sheet/config'
-
-const PAGE_SIZE = 20
 
 /**
  * Saving a version deletes the draft it came from in the same batch (spec 9). With no draft id nothing is deleted.
@@ -68,27 +66,6 @@ export async function recordPresented(id: string, staff: string) {
   if (updated) return true
   const [alreadyPresented] = await db.select({ id: versions.id }).from(versions).where(eq(versions.id, id)).limit(1)
   return Boolean(alreadyPresented)
-}
-
-export async function listSavedVersions(before: string | string[] | undefined) {
-  const cursorId = versionIdSchema.safeParse(before)
-  const [cursor] = cursorId.success
-    ? await db.select({ id: versions.id, savedAt: versions.savedAt }).from(versions).where(eq(versions.id, cursorId.data)).limit(1)
-    : []
-  // Keep history reads small. Extract the frozen headline for the scenario that was shown.
-  const scenario = sql<string | null>`${versions.payload} #>> '{inputs,scenario}'`
-  const headline = sql`${versions.payload} #> array['report', 'results', (${scenario}), 'headline']`
-  const rows = await db.select({
-    id: versions.id, project: runs.project, brand: runs.brand,
-    savedBy: versions.savedBy, savedAt: versions.savedAt, presentedAt: versions.presentedAt, presentedBy: versions.presentedBy,
-    scenario,
-    resultLabel: sql<string | null>`${headline} ->> 'label'`,
-    resultValue: sql<string | null>`${headline} ->> 'value'`,
-  }).from(versions).innerJoin(runs, eq(versions.runId, runs.id))
-    .where(cursor ? or(lt(versions.savedAt, cursor.savedAt), and(eq(versions.savedAt, cursor.savedAt), lt(versions.id, cursor.id))) : undefined)
-    .orderBy(desc(versions.savedAt), desc(versions.id)).limit(PAGE_SIZE + 1)
-  const page = rows.slice(0, PAGE_SIZE)
-  return { rows: page, next: rows.length > PAGE_SIZE ? page.at(-1)?.id : undefined }
 }
 
 export const HUB_PAGE_SIZE = 50

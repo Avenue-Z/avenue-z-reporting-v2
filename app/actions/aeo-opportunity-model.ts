@@ -23,11 +23,13 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
-import { DAY_OLD, DRAFT_CORRUPT, gateMissing, PICK_ENGINES, PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, TERMS_CHANGED } from '@/components/aeo-opportunity-model/messages'
+import {
+  DAY_OLD, DRAFT_CORRUPT, EVIDENCE_MAX_AGE_MS, gateMissing, LIST_FAILED, PICK_ENGINES, PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, SETTINGS_PATH,
+  TERMS_CHANGED,
+} from '@/components/aeo-opportunity-model/messages'
 import { panelEntries } from '@/components/aeo-opportunity-model/sources-panel'
 import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
 
-const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
 const SIGNING_MESSAGE = "Evidence signing isn't set up on this server. Tell engineering."
 const SETUP_READ_MESSAGE = 'Could not read the saved matches. Try again.'
@@ -43,7 +45,6 @@ const NO_TERMS_MESSAGE = 'No search terms yet. Add some under Check matches, the
 const PICK_ENGINES_MESSAGE = PICK_ENGINES
 const DRAFT_WRITE_MESSAGE = 'Could not save the draft. Try again.'
 const DRAFT_DELETE_MESSAGE = 'Could not delete the draft. Try again.'
-const LIST_MESSAGE = 'Could not load the list. Try again.'
 /** Spec 9's answer to a stale draft write. The page shows "Someone else changed this draft. Reload it." */
 const conflict = { ok: false, error: 'conflict' } as const
 
@@ -65,7 +66,7 @@ const loadDeps: LoadDeps = {
   readMappedDemand,
   log: (line) => (line.includes('result=ok') ? console.info(line) : console.error(line)),
 }
-// Suggest only logs failures (suggest.ts:136), each a fixed code with the project id and a count.
+// Suggest only logs failures (suggest.ts:141), each a fixed code with the project id and a count.
 const suggestDeps: SuggestDeps = { ...peecDeps, readSetup, saveSetup, chat: chatJson, log: (line) => console.error(line) }
 
 /** The hub lists drafts and saved opportunities, and the saved list lists versions: a write that changes either refreshes both (spec 9). */
@@ -387,7 +388,7 @@ export async function suggestMatchesAction(request: unknown) {
       const pitch = await readPeecPitch(peec(deadline), pitchId)
       scope = defaultScope(pitch.channels.map((channel) => channel.id))
     }
-    // defaultScope picks no engine for a pitch with more than 20 (setup.ts:59-63).
+    // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
     const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, { ...suggestDeps, peec })
     if (!result.ok) {
@@ -506,16 +507,14 @@ export async function listOpportunitiesAction(request: unknown) {
   const access = await authorizeWrite()
   if (!access.ok) return access
   const parsed = listRequestSchema.safeParse(request)
-  if (!parsed.success) return { ok: false, error: LIST_MESSAGE } as const
+  if (!parsed.success) return { ok: false, error: LIST_FAILED } as const
   try {
     return { ok: true, ...await listOpportunities(parsed.data) } as const
   } catch (error) {
     failed('list opportunities', error)
-    return { ok: false, error: LIST_MESSAGE } as const
+    return { ok: false, error: LIST_FAILED } as const
   }
 }
-
-const SETTINGS_PATH = '/tools/new-business/settings'
 
 /** Admin only. Runs one sheet check now. The outcome is a fixed code: no detail or error text reaches the page. */
 export async function checkModelSheetNowAction() {

@@ -17,7 +17,7 @@ import { MODEL_RATES, type ModelRates } from '@/lib/aeo-opportunity-model/model'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
-import { getSavedVersion, listSavedVersions } from '@/lib/aeo-opportunity-model/store'
+import { getSavedVersion } from '@/lib/aeo-opportunity-model/store'
 import { getDraft, setDraftEvidence } from '@/lib/aeo-opportunity-model/drafts-store'
 import { chatJson, OpenAiError } from '@/lib/openai/chat'
 import { revalidatePath } from 'next/cache'
@@ -81,6 +81,9 @@ function signIn(role = 'INTERNAL_ANALYST', email = staff) {
 const BUILTIN_RATES = { id: BUILTIN_MODEL_ID, rates: MODEL_RATES }
 const ratesOf = (rates: ModelRates) => ({ id: modelId(rates), rates })
 
+/** The saved versions' ids, read from the table itself: the store keeps no list of versions (final review, minor 5). */
+const savedVersionIds = async () => (await local.pg.query<{ id: string }>('select id from aeo_opportunity_versions')).rows.map((row) => row.id)
+
 async function request(inputs = initial, previousVersionId?: string, model = BUILTIN_RATES) {
   const presentation = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, model.rates), undefined, model)
   return { requestId: randomUUID(), previousVersionId, prospect, inputs, reviewed: await presentationFingerprint(presentation), modelId: model.id }
@@ -132,7 +135,7 @@ it('guards direct saves and presentation writes by staff role, the New Business 
   signIn()
   local.origin = 'https://outside.example.test'
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
-  expect(await listSavedVersions(undefined)).toEqual({ rows: [], next: undefined })
+  expect(await savedVersionIds()).toEqual([])
 })
 
 it('saves and reopens the frozen report, and records the first presentation without changing it', async () => {
@@ -154,11 +157,7 @@ it('saves and reopens the frozen report, and records the first presentation with
   expect(await saveOpportunityVersionAction(revision)).toEqual({ ok: true, id: revision.requestId })
   expect(await getSavedVersion(revision.requestId)).toMatchObject({ runId: submitted.requestId, presentedAt: null })
   expect((await getSavedVersion(submitted.requestId))?.presentation).toEqual(saved?.presentation)
-  const history = await listSavedVersions(undefined)
-  expect(history.rows).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: submitted.requestId, scenario: 'High', resultLabel: 'Equivalent search value', resultValue: '$0.00' }),
-    expect.objectContaining({ id: revision.requestId, scenario: 'Base', resultLabel: 'Modeled commercial value', resultValue: '$6,957,388.93' }),
-  ]))
+  expect(await savedVersionIds()).toEqual(expect.arrayContaining([submitted.requestId, revision.requestId]))
 })
 
 it('rejects invalid or stale reviewed data before writing', async () => {
@@ -167,7 +166,7 @@ it('rejects invalid or stale reviewed data before writing', async () => {
   expect(await saveOpportunityVersionAction({ ...submitted, prospect: { ...prospect, domain: 'https://example.test/path' } })).toMatchObject({ ok: false })
   expect(await saveOpportunityVersionAction({ ...submitted, inputs: { ...initial, scenario: 'Base' } })).toMatchObject({ ok: false, error: expect.stringContaining('changed') })
   expect(await saveOpportunityVersionAction({ ...submitted, previousVersionId: randomUUID() })).toMatchObject({ ok: false, error: 'The earlier version is unavailable.' })
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it('deduplicates retries and rolls back a run when its version insert conflicts', async () => {
@@ -181,21 +180,7 @@ it('deduplicates retries and rolls back a run when its version insert conflicts'
   // A first save reusing a later revision's ID inserts a new run before the version collision.
   expect(await saveOpportunityVersionAction({ ...child, previousVersionId: undefined })).toMatchObject({ ok: false })
   expect((await local.pg.query('select id from aeo_opportunity_runs')).rows).toEqual([{ id: submitted.requestId }])
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(2)
-})
-
-it('paginates saved history without dropping versions with the same timestamp', async () => {
-  const submitted = await request()
-  for (let i = 0; i < 21; i++) {
-    expect(await saveOpportunityVersionAction({ ...submitted, requestId: randomUUID() })).toMatchObject({ ok: true })
-  }
-  await local.pg.exec("update aeo_opportunity_versions set saved_at = '2026-12-07T17:00:00Z'")
-  const first = await listSavedVersions(undefined)
-  const second = await listSavedVersions(first.next)
-  expect(first.rows).toHaveLength(20)
-  expect(second.rows).toHaveLength(1)
-  expect(second.next).toBeUndefined()
-  expect(new Set([...first.rows, ...second.rows].map((row) => row.id)).size).toBe(21)
+  expect(await savedVersionIds()).toHaveLength(2)
 })
 
 const HOUR = 3_600_000
@@ -242,7 +227,7 @@ async function liveRequest(evidence: Evidence, over: { previousVersionId?: strin
   }
 }
 
-it('saves a live version as version 2 with no prompt text, reopens it and lists its headline', async () => {
+it('saves a live version as version 2 with no prompt text and reopens it', async () => {
   const submitted = await liveRequest(liveEvidence())
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   const raw = (await local.pg.query<{ text: string }>('select payload::text as text from aeo_opportunity_versions')).rows[0].text
@@ -250,8 +235,7 @@ it('saves a live version as version 2 with no prompt text, reopens it and lists 
   const saved = await getSavedVersion(submitted.requestId)
   expect(saved?.presentation).toMatchObject({ version: 2, model: 'live-v1', source: { pitch: { id: 'pitch-1', name: 'Pitch One' }, setupRevision: 4, ahrefs: { requestCount: 0 } } })
   expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(liveReportSource(submitted.evidence), initial, MODEL_RATES), savedSource(submitted.evidence, MODEL_RATES), BUILTIN_RATES))
-  const history = await listSavedVersions(undefined)
-  expect(history.rows).toEqual([expect.objectContaining({ id: submitted.requestId, scenario: 'High', resultLabel: 'Equivalent search value' })])
+  expect(await savedVersionIds()).toEqual([submitted.requestId])
 })
 
 it('refuses a tampered volume with the old token, and a missing signing secret', async () => {
@@ -262,7 +246,7 @@ it('refuses a tampered volume with the old token, and a missing signing secret',
   expect(await saveOpportunityVersionAction({ ...submitted, token: 'a'.repeat(64) })).toEqual({ ok: false, error: bad })
   vi.stubEnv('AUTH_SECRET', '')
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it('refuses evidence 25 hours old and accepts 23 hours', async () => {
@@ -289,13 +273,12 @@ it('keeps a run on one source', async () => {
   expect(await saveOpportunityVersionAction(await liveRequest(liveEvidence('pitch-1'), { previousVersionId: live.requestId }))).toMatchObject({ ok: true })
 })
 
-it('still opens and lists a version 1 row inserted as raw JSON', async () => {
+it('still opens a version 1 row inserted as raw JSON', async () => {
   const id = randomUUID()
   const presentation = makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES))
   await local.pg.query("insert into aeo_opportunity_runs (id, project, brand, domain, created_by) values ($1, 'p', 'b', 'example.test', $2)", [id, staff])
   await local.pg.query("insert into aeo_opportunity_versions (id, run_id, payload, fingerprint, saved_by, saved_at) values ($1, $1, $2::jsonb, 'f', $3, now())", [id, JSON.stringify(presentation), staff])
   expect((await getSavedVersion(id))?.presentation).toMatchObject({ version: 1, model: 'sample-v1' })
-  expect((await listSavedVersions(undefined)).rows).toEqual([expect.objectContaining({ id, scenario: 'High', resultLabel: 'Equivalent search value', resultValue: '$0.00' })])
 })
 
 // ---- the model the save is built on (sheet sync, spec section 9) ----
@@ -318,7 +301,7 @@ it('refuses a save when the model settings cannot be read, table missing or conf
   }
   await acceptModel({ rates: { visitRate: 'x' } })
   await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: READ_FAILED }))
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it('refuses a save reviewed on other rates with the reload message, and saves one on the accepted rates with them recorded', async () => {
@@ -326,7 +309,7 @@ it('refuses a save reviewed on other rates with the reload message, and saves on
   const stale = await request()
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(stale)).toEqual({ ok: false, error: RELOAD }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=model-changed'])
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 
   const current = await request(initial, undefined, ratesOf(sheetConfig.rates))
   expect(await saveOpportunityVersionAction(current)).toEqual({ ok: true, id: current.requestId })
@@ -927,7 +910,7 @@ it('refuses a save while the lifts fail liftsSchema, and writes nothing', async 
   for (const lifts of [{ Low: 30, Base: 20, High: 40 }, { Low: 10, Base: null, High: 30 }, { Low: 10, Base: 20, High: 101 }]) {
     expect(await saveOpportunityVersionAction({ ...submitted, inputs: { ...initial, lifts } })).toEqual({ ok: false, error: DRAFT_INPUT })
   }
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it("refuses a save when the pitch's setup revision moved since the evidence was loaded", async () => {
@@ -937,7 +920,7 @@ it("refuses a save when the pitch's setup revision moved since the evidence was 
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=setup-changed'])
   await local.pg.exec("delete from aeo_opportunity_pitch_setups where peec_project_id = 'pitch-1'")
   await errorLines(async () => expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: false, error: TERMS_CHANGED }))
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it("a save clears its own draft on both paths and revalidates the hub and saved pages", async () => {
@@ -1082,7 +1065,7 @@ it('refuses a save the gate fails with the missing line, logs codes only and ins
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: 'This result is missing caveat. Tell engineering.' }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=gate codes=caveat'])
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
   expect(await getDraft(draftId)).not.toBeNull()
 
   gate.override = () => [{ code: 'coverage', severity: 'warning', where: 'evidence.coverage' }]
@@ -1096,7 +1079,7 @@ it('refuses to save a pitch draft with no evidence as the sample, keeps the draf
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: 'Check the prospect details and assumptions before saving.' }))
   expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=draft-no-evidence'])
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
   expect(await getDraft(draftId)).not.toBeNull()
 })
 
@@ -1107,6 +1090,6 @@ it('refuses a no-evidence save when the draft cannot be read, logs a code only, 
   const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
     .toEqual({ ok: false, error: 'Could not save the draft. Try again.' }))
   expect(lines.filter((l) => l.startsWith('[aeo-opportunity-model] save failed'))).toEqual(['[aeo-opportunity-model] save failed reason=draft-read code=draft-parse'])
-  expect((await listSavedVersions(undefined)).rows).toHaveLength(0)
+  expect(await savedVersionIds()).toHaveLength(0)
   expect((await local.pg.query('select 1 from aeo_opportunity_drafts where id = $1', [draftId])).rows).toHaveLength(1)
 })

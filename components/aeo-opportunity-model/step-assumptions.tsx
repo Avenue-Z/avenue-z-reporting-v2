@@ -6,7 +6,7 @@
 // See results waits for those saves, then moves the draft to results, which is where the server checks the terms.
 // Validation and meaning are today's (preview.tsx): a half typed or invalid value is saved as typed and never blocks
 // saving, it only keeps See results off.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { updateDraftAction } from '@/app/actions/aeo-opportunity-model'
@@ -21,7 +21,9 @@ import { SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity
 import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { DraftSaveQueue, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
+import {
+  DraftSaveQueue, draftWritesSettled, knownDraftRevision, refreshOnce, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult,
+} from './draft-save-queue'
 import {
   competitorLine, COST_PER_CLICK, DRAFT_CONFLICT, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, LIFETIME_REVENUE, LIFT_HEADING, LIFT_ORDER,
   LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL, TERMS_CHANGED,
@@ -34,7 +36,7 @@ const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
 
 /**
  * The inputs as the draft holds them. A draft whose three lifts were never set shows the model's lifts
- * (Inputs!B15:D15, the values today's preview starts from, preview.tsx:223-224). Anything typed is kept as typed.
+ * (Inputs!B15:D15, the values today's preview starts from, 1ed7ce0a:components/aeo-opportunity-model/preview.tsx:223-224). Anything typed is kept as typed.
  */
 export function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): DraftInputs {
   const untouched = SCENARIOS.every((s) => stored.lifts[s] === '')
@@ -68,20 +70,70 @@ export function Field({ id, label, value, unit, onChange, error, mark, described
   )
 }
 
-/** inputsSchema's limit for each typed string (drafts-store.ts:19), so nothing typed can be refused for its length. */
+/** inputsSchema's limit for each typed string (drafts-store.ts:18), so nothing typed can be refused for its length. */
 export const TYPED_MAX = 200
 
+/** What a step's draft write answers, without sending anything, when the step has fallen behind the draft (ruling R26). */
+export const BEHIND = { ok: false, error: 'behind' } as const
+
+/** The step body's props from useFreshDraft: `held` while the step waits for a newer row, `onBehind` to ask for one. */
+export type Freshness = { held: boolean; onBehind: (revision: number) => void }
+
+/**
+ * Ruling R26 (final review I1). A step left inside its save window (Results, say, by the browser's Back) sends what was
+ * waiting as it unmounts, after the next step's page was rendered from the older row. So the Assumptions and Results
+ * bodies are keyed on the draft revision they started from. On mount this waits for this tab's writes on the draft, and
+ * when this tab knows a newer revision than the page rendered, the body is held (it takes no edit and sends nothing)
+ * and the page is refreshed, at most once per newer revision. The refreshed draft starts the body again from the newer
+ * row. A revision that rises from the body's own saves (each action's revalidation renders the page again) never
+ * restarts it: only a revision this hook waits for does.
+ */
+export function useFreshDraft(draft: Draft): Freshness & { key: string } {
+  const router = useRouter()
+  // The router as first seen: Next's is stable, and a stable `behind` keeps the check below to one run per start.
+  const [nav] = useState(router)
+  const [fresh, setFresh] = useState<{ base: number; waiting: number | null }>({ base: draft.revision, waiting: null })
+  // The newer row has arrived: start the body again from it (state adjusted while rendering, React's pattern).
+  if (fresh.waiting !== null && draft.revision >= fresh.waiting) setFresh({ base: draft.revision, waiting: null })
+  const onBehind = useCallback((revision: number) => {
+    setFresh((now) => (now.waiting !== null && now.waiting >= revision ? now : { ...now, waiting: revision }))
+    if (refreshOnce(draft.id, revision)) nav.refresh()
+  }, [draft.id, nav])
+  const { base } = fresh
+  useEffect(() => {
+    let live = true
+    // Registered before any write the body makes, so it runs before them and sees only writes made before it started.
+    void draftWritesSettled(draft.id).then(() => {
+      const known = knownDraftRevision(draft.id, base)
+      if (live && known > base) onBehind(known)
+    })
+    return () => { live = false }
+  }, [draft.id, base, onBehind])
+  return { key: `${draft.id}:${base}`, held: fresh.waiting !== null, onBehind }
+}
+
 export function StepAssumptions({ draft, config }: { draft: Draft; config: ModelConfig }) {
+  const { key, ...freshness } = useFreshDraft(draft)
+  return <AssumptionsBody key={key} draft={draft} config={config} {...freshness} />
+}
+
+function AssumptionsBody({ draft, config, held, onBehind }: { draft: Draft; config: ModelConfig } & Freshness) {
   const router = useRouter()
   const ids = useId()
   const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, config.lifts))
   const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
   // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
   // Each save goes through this tab's record of the draft's writes (writeDraft), which sends the newest revision known.
+  // A newer revision than the queue's own means another write in this tab changed the draft since this step rendered
+  // (R26): what is on screen may be older, so nothing is sent and the queue stops as for a conflict.
   const [queue] = useState(() => new DraftSaveQueue<DraftInputs>(async (value, revision): Promise<SendResult> => {
-    const result = await writeDraft(draft.id, revision, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, inputs: value }))
+    const result = await writeDraft(draft.id, revision, async (latest) => {
+      if (latest <= revision) return updateDraftAction({ draftId: draft.id, revision: latest, inputs: value })
+      onBehind(latest)
+      return BEHIND
+    })
     if (result.ok) return { kind: 'ok', revision: result.revision }
-    return result.error === 'conflict' ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+    return result.error === 'conflict' || result.error === BEHIND.error ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
   }, draft.revision, setSave, ACTION_FAILED))
   const [moveError, setMoveError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,11 +143,17 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
 
   // Leaving the step (the header's Back, the hub link) sends what is still waiting at once rather than dropping it.
   useEffect(() => () => { void queue.flush() }, [queue])
+  // The header's Back sends what is waiting and waits for it before it opens the step before (R26).
+  useEffect(() => registerDraftFlush(draft.id, () => queue.flush()), [draft.id, queue])
+  // Held for a newer row: nothing waiting is sent, now or when this body unmounts (R26).
+  useEffect(() => {
+    if (held) queue.stop()
+  }, [held, queue])
 
   const stopped = save.stopped
   function change(next: DraftInputs) {
     // After a conflict nothing typed could be saved, so the fields are read only and what is on screen stays (spec 9).
-    if (stopped || busyRef.current) return
+    if (stopped || held || busyRef.current) return
     setInputs(next)
     queue.edit(next)
   }
@@ -126,7 +184,7 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
   }
 
   async function seeResults() {
-    if (busyRef.current || !valid || stopped) return
+    if (busyRef.current || !valid || stopped || held) return
     busyRef.current = true
     setBusy(true)
     setMoveError('')
@@ -135,7 +193,13 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
       const flushed = await queue.flush()
       if (flushed.stopped) return
       // The step write carries the inputs on screen too, so model lifts shown but never typed reach Results.
-      const result = await writeDraft(draft.id, flushed.revision, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, step: 'results', inputs }))
+      const result = await writeDraft(draft.id, flushed.revision, async (latest) => {
+        if (latest <= flushed.revision) return updateDraftAction({ draftId: draft.id, revision: latest, step: 'results', inputs })
+        onBehind(latest)
+        return BEHIND
+      })
+      // Behind a newer row (R26): the step is held and starts again from it. Nothing was sent.
+      if (!result.ok && result.error === BEHIND.error) return
       if (!result.ok) {
         // A stale write answers 'conflict' and nothing is overwritten (spec 9). Saving stops, as for an autosave
         // conflict, so nothing typed afterwards can look saved. Nothing on screen is cleared.
@@ -157,7 +221,9 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
 
   const lineId = `${ids}-room`
   const rivalId = `${ids}-rival`
-  const saveError = stopped ? DRAFT_CONFLICT : save.error
+  // While held for a newer row the stopped queue is not a conflict, so no line shows (R26).
+  const saveError = held ? null : stopped ? DRAFT_CONFLICT : save.error
+  const locked = stopped || busy || held
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -178,7 +244,7 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
               const mark = markOf(scenario)
               return (
                 <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
-                  readOnly={stopped || busy} maxLength={TYPED_MAX} mark={mark}
+                  readOnly={locked} maxLength={TYPED_MAX} mark={mark}
                   describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
                   error={values[scenario] === null ? LIFT_RANGE : undefined}
                   onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
@@ -191,13 +257,13 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
           <div>
             <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={OPTIONAL} value={inputs.lifetimeRevenue} unit={MONEY_UNIT}
-              readOnly={stopped || busy} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : undefined}
+              readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : undefined}
               onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.ltv}</p>
           </div>
           <div>
             <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={OPTIONAL} value={inputs.costPerClick} unit={MONEY_UNIT}
-              readOnly={stopped || busy} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : undefined}
+              readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : undefined}
               onChange={(value) => change({ ...inputs, costPerClick: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.cpc}</p>
           </div>
@@ -226,7 +292,7 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
             </tbody>
           </table>
         </div>
-        <button type="button" className={primaryBtnCls} disabled={busy || !valid || stopped} onClick={() => void seeResults()}>{SEE_RESULTS}</button>
+        <button type="button" className={primaryBtnCls} disabled={busy || !valid || stopped || held} onClick={() => void seeResults()}>{SEE_RESULTS}</button>
         {moveError && moveError !== saveError && (
           <p role="alert" className="text-sm text-[#FF6B6B]">
             <span>{moveError}</span>

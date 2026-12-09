@@ -2,6 +2,22 @@
 // 'use client', no 'use server'), so client files, server pages and app/actions/aeo-opportunity-model.ts can all import
 // it. The pattern is components/aeo-outbound/messages.ts.
 
+// One home each for copy and constants used in more than one file (final review, minor 4).
+/** The hub list's failure copy: the hub page's and listOpportunitiesAction's. */
+export const LIST_FAILED = 'Could not load the list. Try again.'
+/** A saved version that can't be read or reopened: the hub page's `?from=` and the saved page. */
+export const OPEN_FAILED = 'Could not open the saved version. Reload to try again.'
+/** Spec 5.1 (the hub's button) and the approved mockup (the flow's title before a project is named). */
+export const NEW_OPPORTUNITY = 'New opportunity'
+/** The hub row's action and the Prospect and Evidence steps' button. */
+export const CONTINUE = 'Continue'
+/** Spec H1 names the four steps, in order. */
+export const STEP_LABELS = { prospect: 'Prospect', evidence: 'Evidence', assumptions: 'Assumptions', results: 'Results' } as const
+/** The model settings page: the hub's Settings link and the page the sheet check revalidates. */
+export const SETTINGS_PATH = '/tools/new-business/settings'
+/** Spec 5.3: Save refuses evidence older than a day, and the Evidence step says so. */
+export const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
+
 /** Spec 9: the answer to a stale draft write. */
 export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 /** Spec 5.3: the Evidence step's button, and the way back to it. */
@@ -35,14 +51,14 @@ export const OPTIONAL = 'optional'
 export const FIXED_RATES = 'Fixed rates'
 export const FIXED_NOTE = 'Same for every prospect. Changed centrally, not here.'
 export const SEE_RESULTS = 'See results'
-// Today's labels and checks (components/aeo-opportunity-model/preview.tsx:375-388, :243, :381).
+// Today's labels and checks (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:375-388, :243, :381).
 export const LIFETIME_REVENUE = 'Lifetime revenue per customer'
 export const COST_PER_CLICK = 'Paid search cost per click'
 export const LIFT_UNIT = 'pp'
 export const MONEY_UNIT = 'USD'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
-/** Today's range line (preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
+/** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
 export const LIFT_RANGE = 'Enter 0 to 100.'
 
 // Shared by the Evidence and Results steps and the save action.
@@ -56,7 +72,7 @@ export const SAMPLE_DATA = 'Sample data'
 export const SAVE_FAILED = 'Could not save the version. Try again.'
 
 // Step 4, Results (spec 5.5, 8, 10).
-/** The caveat under the chart, today's text (preview.tsx:188 before Task 16). Results, the saved view and the gate in the save use this one constant. */
+/** The caveat under the chart, today's text (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:188). Results, the saved view and the gate in the save use this one constant. */
 export const RESULTS_CAVEAT = 'These scenarios estimate potential value under the assumptions shown. Actual visits, customers, and revenue may differ.'
 /** Spec 8 (bug 3), word for word: under the chart while a lift is invalid. */
 export const SHOWING_LAST_VALID = 'Showing the last valid lifts'
@@ -102,15 +118,15 @@ export const OBSERVED_LABELS = {
   visibility: 'Visibility today', prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
   profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
 } as const
-/** Today's saved view label for a lift (preview.tsx:445). */
+/** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
 export const liftLabel = (scenario: string) => `${scenario} visibility lift`
-// Today's copy from the retired preview (preview.tsx:73-76, :189, :323, :354), kept for the same things.
+// Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.
 export const MODELED_VISITS = 'Modeled visits'
 export const MODELED_CUSTOMERS = 'Modeled customers'
 export const COMMERCIAL_VALUE = 'Modeled commercial value'
 export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
 export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
-/** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (preview.tsx:325 at 1ed7ce0a). */
+/** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
 export const MODEL_CHANGED = 'The model has changed since this version was saved.'
 export const SCENARIO_LEGEND = 'Displayed scenario'
