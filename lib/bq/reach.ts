@@ -88,13 +88,14 @@ export async function snapshotLookup<R extends { pulledOn: string | null }>(
   snapshot: Snapshot, account: string, start: string, end: string, read: () => Promise<R[]>,
 ): Promise<R[] | ReachState> {
   const source: BqSource = snapshot === 'meta' ? 'meta' : 'linkedin'
+  const what = snapshot === 'linkedin_region' ? 'linkedin region' : `${snapshot} reach` // reach's log text unchanged
   try {
     const pulled = await reachPulledOn(snapshot)
-    if (snapshotStale(pulled)) throw new BqUnavailable('stale', `${snapshot} snapshot pulled ${pulled}`)
+    if (snapshotStale(pulled)) throw new BqUnavailable('stale', `${what} snapshot pulled ${pulled}`)
     const rows = await read()
     if (!rows.length) return 'preset-only'
     const old = rows.find((r) => snapshotStale(r.pulledOn))
-    if (old) throw new BqUnavailable('stale', `${snapshot} row for ${start},${end} pulled ${old.pulledOn}`)
+    if (old) throw new BqUnavailable('stale', `${what} row for ${start},${end} pulled ${old.pulledOn}`)
     return rows
   } catch (err) {
     logBqFallback(source, account, err, 'none')
