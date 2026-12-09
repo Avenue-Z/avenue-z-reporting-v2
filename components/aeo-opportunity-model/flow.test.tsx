@@ -4,6 +4,7 @@ import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
 import { DRAFT_CORRUPT } from './messages'
+import { clearDraftWrites } from './draft-save-queue'
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
@@ -12,7 +13,7 @@ vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   createDraftAction: vi.fn(), updateDraftAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
   readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
 }))
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); clearDraftWrites() })
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const ID = '99999999-8888-4777-8666-555555555555'

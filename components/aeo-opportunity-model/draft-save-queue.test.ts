@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { DEBOUNCE_MS, DraftSaveQueue, type DraftSaveState, type SendResult } from './draft-save-queue'
+import {
+  clearDraftWrites, DEBOUNCE_MS, DraftSaveQueue, knownDraftRevision, recordDraftRevision, writeDraft, type DraftSaveState, type SendResult,
+} from './draft-save-queue'
 
 const FAILED = 'Lost connection. Try again.'
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); clearDraftWrites() })
 
 /** A draft row in memory: compare and swap on its revision, as updateDraft does (drafts-store.ts). */
 function store(revision: number) {
@@ -137,4 +139,112 @@ test('a save that throws reads as the lost connection line, and saving goes on',
   q.edit('10')
   await q.flush()
   expect(q.state).toMatchObject({ error: null, revision: 4, unsaved: false })
+})
+
+test('fix round 1: a refused value is kept, so flush (leaving the step) sends it again with the same revision, once', async () => {
+  const send = vi.fn<(v: string, r: number) => Promise<SendResult>>()
+    .mockResolvedValueOnce({ kind: 'bad', error: 'Could not save the draft. Try again.' })
+    .mockResolvedValueOnce({ kind: 'ok', revision: 4 })
+  const q = new DraftSaveQueue(send, 3, () => {}, FAILED)
+  q.edit('25')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+  expect(q.state).toMatchObject({ unsaved: true, error: 'Could not save the draft. Try again.' })
+  // Not resent on its own: only the next edit or flush sends it.
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 3)
+  expect(send).toHaveBeenCalledTimes(1)
+  await q.flush()
+  expect(send.mock.calls).toEqual([['25', 3], ['25', 3]])
+  expect(q.state).toMatchObject({ unsaved: false, error: null, revision: 4 })
+})
+
+test('fix round 1: a value refused again by flush is kept and flush returns, it never loops', async () => {
+  const send = vi.fn(async (): Promise<SendResult> => ({ kind: 'bad', error: 'Could not save the draft. Try again.' }))
+  const q = new DraftSaveQueue(send, 3, () => {}, FAILED)
+  q.edit('25')
+  await q.flush()
+  await q.flush()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(q.state).toMatchObject({ unsaved: true, stopped: false })
+})
+
+test('fix round 1: a thrown save keeps the value too, and flush sends it', async () => {
+  const send = vi.fn<(v: string, r: number) => Promise<SendResult>>()
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValueOnce({ kind: 'ok', revision: 4 })
+  const q = new DraftSaveQueue(send, 3, () => {}, FAILED)
+  q.edit('25')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+  await q.flush()
+  expect(send.mock.calls).toEqual([['25', 3], ['25', 3]])
+})
+
+test('a refused value is replaced by a newer edit, never sent after it', async () => {
+  const send = vi.fn<(v: string, r: number) => Promise<SendResult>>()
+    .mockResolvedValueOnce({ kind: 'bad', error: 'x' })
+    .mockResolvedValue({ kind: 'ok', revision: 4 })
+  const q = new DraftSaveQueue(send, 3, () => {}, FAILED)
+  q.edit('25')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+  q.edit('26')
+  await q.flush()
+  expect(send.mock.calls).toEqual([['25', 3], ['26', 3]])
+})
+
+test('stop() ends saving: nothing waiting or typed later is sent', async () => {
+  const send = vi.fn()
+  const q = new DraftSaveQueue<string>(send, 3, () => {}, FAILED)
+  q.edit('25')
+  q.stop()
+  q.edit('26')
+  await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2)
+  await q.flush()
+  expect(send).not.toHaveBeenCalled()
+  expect(q.state.stopped).toBe(true)
+})
+
+// Ruling R24: this tab's record of each draft's writes.
+const A = '11111111-1111-4111-8111-111111111111'
+const B = '22222222-2222-4222-8222-222222222222'
+
+test('writeDraft waits for an earlier write on the draft, then sends the revision that write answered', async () => {
+  let release: () => void = () => {}
+  const first = vi.fn((revision: number) => new Promise<{ ok: true; revision: number }>((resolve) => { release = () => resolve({ ok: true, revision: revision + 1 }) }))
+  const second = vi.fn(async (revision: number) => ({ ok: true as const, revision: revision + 1 }))
+  const one = writeDraft(A, 3, first)
+  // The second page rendered before the first write landed: it still holds revision 3.
+  const two = writeDraft(A, 3, second)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(first).toHaveBeenCalledWith(3)
+  expect(second).not.toHaveBeenCalled()
+  release()
+  await one
+  expect(await two).toEqual({ ok: true, revision: 5 })
+  expect(second).toHaveBeenCalledWith(4)
+  expect(knownDraftRevision(A, 3)).toBe(5)
+})
+
+test('the record is per draft: another draft neither waits nor borrows a revision', async () => {
+  const held = writeDraft(A, 3, () => new Promise<{ ok: true; revision: number }>(() => {}))
+  void held
+  recordDraftRevision(A, 9)
+  const other = vi.fn(async (revision: number) => ({ ok: true as const, revision: revision + 1 }))
+  expect(await writeDraft(B, 2, other)).toEqual({ ok: true, revision: 3 })
+  expect(other).toHaveBeenCalledWith(2)
+  expect(knownDraftRevision(B, 0)).toBe(3)
+  expect(knownDraftRevision(A, 3)).toBe(9)
+})
+
+test('a newer rendered revision wins over an older record, and an older answer never lowers the record', () => {
+  recordDraftRevision(A, 5)
+  expect(knownDraftRevision(A, 7)).toBe(7)
+  recordDraftRevision(A, 4)
+  expect(knownDraftRevision(A, 3)).toBe(5)
+})
+
+test('a failed or thrown write records nothing and still lets the next write run', async () => {
+  await writeDraft(A, 3, async () => ({ ok: false, error: 'conflict' }))
+  await expect(writeDraft(A, 3, async () => { throw new Error('network') })).rejects.toThrow('network')
+  const next = vi.fn(async (revision: number) => ({ ok: true as const, revision: revision + 1 }))
+  await writeDraft(A, 3, next)
+  expect(next).toHaveBeenCalledWith(3)
 })

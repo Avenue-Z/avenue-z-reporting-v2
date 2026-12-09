@@ -21,13 +21,13 @@ import { SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity
 import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
-import { DraftSaveQueue, type DraftSaveState, type SendResult } from './draft-save-queue'
+import { DraftSaveQueue, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import {
-  competitorLine, COST_PER_CLICK, FIXED_NOTE, FIXED_RATES, LIFETIME_REVENUE, LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT,
-  liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL, TERMS_CHANGED, YOU_SET,
+  competitorLine, COST_PER_CLICK, DRAFT_CONFLICT, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, LIFETIME_REVENUE, LIFT_HEADING, LIFT_ORDER,
+  LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL, TERMS_CHANGED,
+  YOU_SET,
 } from './messages'
-import { GET_EVIDENCE } from './step-evidence'
-import { DRAFT_CONFLICT, draftHref } from './step-prospect'
+import { draftHref } from './step-prospect'
 
 type Mark = 'room' | 'competitor'
 const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
@@ -77,8 +77,9 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
   const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, config.lifts))
   const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
   // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
+  // Each save goes through this tab's record of the draft's writes (writeDraft), which sends the newest revision known.
   const [queue] = useState(() => new DraftSaveQueue<DraftInputs>(async (value, revision): Promise<SendResult> => {
-    const result = await updateDraftAction({ draftId: draft.id, revision, inputs: value })
+    const result = await writeDraft(draft.id, revision, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, inputs: value }))
     if (result.ok) return { kind: 'ok', revision: result.revision }
     return result.error === 'conflict' ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
   }, draft.revision, setSave, ACTION_FAILED))
@@ -134,9 +135,11 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
       const flushed = await queue.flush()
       if (flushed.stopped) return
       // The step write carries the inputs on screen too, so model lifts shown but never typed reach Results.
-      const result = await updateDraftAction({ draftId: draft.id, revision: flushed.revision, step: 'results', inputs })
+      const result = await writeDraft(draft.id, flushed.revision, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, step: 'results', inputs }))
       if (!result.ok) {
-        // A stale write answers 'conflict' and nothing is overwritten (spec 9). Nothing on screen is cleared.
+        // A stale write answers 'conflict' and nothing is overwritten (spec 9). Saving stops, as for an autosave
+        // conflict, so nothing typed afterwards can look saved. Nothing on screen is cleared.
+        if (result.error === 'conflict') queue.stop()
         setMoveError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
         return
       }

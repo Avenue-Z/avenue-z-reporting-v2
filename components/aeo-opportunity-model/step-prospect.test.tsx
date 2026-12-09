@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { StepProspect } from './step-prospect'
+import { clearDraftWrites } from './draft-save-queue'
 
 const { push, replace, actions } = vi.hoisted(() => ({
   push: vi.fn(), replace: vi.fn(),
@@ -35,7 +36,8 @@ beforeEach(() => {
   actions.createDraftAction.mockResolvedValue({ ok: true, draftId: NEW_ID, revision: 1 })
   actions.updateDraftAction.mockResolvedValue({ ok: true, revision: 4 })
 })
-afterEach(() => { cleanup(); vi.resetAllMocks() })
+// Each test starts with no record of the draft's writes (draft-save-queue.ts writeDraft, ruling R24).
+afterEach(() => { cleanup(); vi.resetAllMocks(); clearDraftWrites() })
 
 async function pickNowSports() {
   fireEvent.change(screen.getByRole('searchbox', { name: 'Which prospect?' }), { target: { value: 'now sp' } })

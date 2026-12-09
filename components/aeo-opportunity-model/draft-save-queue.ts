@@ -1,8 +1,12 @@
 // The Assumptions step's save queue (spec 5.4). It follows the Outbound editor's queue (components/aeo-outbound/save-queue.ts):
 // one save at a time, the newest value wins, and each save carries the revision the previous answer returned, so the
 // user's own saves never conflict with each other. On top of that it waits DEBOUNCE_MS after the last edit before it
-// sends. A conflict (someone else wrote the draft, spec 9) stops it for good. Any other failure is shown and the next
-// edit or flush tries again. The queue never holds or changes what is on screen: the step keeps its own text.
+// sends. A conflict (someone else wrote the draft, spec 9) stops it for good. Any other failure is shown, the value is
+// kept as unsaved, and the next edit or flush sends it again. The queue never holds or changes what is on screen: the
+// step keeps its own text.
+//
+// Below the queue sits this tab's record of each draft's writes (writeDraft, ruling R24). Every step that writes a draft
+// goes through it, so the user's own saves never conflict with each other across steps either (spec 5.4).
 
 /** One draft write's answer, as the step maps updateDraftAction's result. */
 export type SendResult = { kind: 'ok'; revision: number } | { kind: 'conflict' } | { kind: 'bad'; error: string }
@@ -15,8 +19,6 @@ export class DraftSaveQueue<T> {
   // The newest value not yet sent, and whether its debounce has run out (or a flush asked for it now).
   private latest: { value: T } | null = null
   private due = false
-  // The value of the last save that failed with `bad`, so the screen still counts as unsaved until a later one lands.
-  private refused = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private loop: Promise<void> | null = null
   state: DraftSaveState
@@ -31,7 +33,7 @@ export class DraftSaveQueue<T> {
   }
 
   private set(change: Partial<DraftSaveState>) {
-    this.state = { ...this.state, ...change, unsaved: this.latest !== null || this.refused || (change.saving ?? this.state.saving) }
+    this.state = { ...this.state, ...change, unsaved: this.latest !== null || (change.saving ?? this.state.saving) }
     this.onState(this.state)
   }
 
@@ -61,6 +63,13 @@ export class DraftSaveQueue<T> {
     return this.state
   }
 
+  /** Stops saving for good, as a conflict does. A conflict on the step's own move to Results calls it (spec 9). */
+  stop() {
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.timer = null
+    this.set({ stopped: true })
+  }
+
   private run(): Promise<void> {
     if (this.loop) return this.loop
     this.loop = this.drain().finally(() => { this.loop = null })
@@ -80,17 +89,68 @@ export class DraftSaveQueue<T> {
         result = { kind: 'bad', error: this.failed }
       }
       if (result.kind === 'ok') {
-        this.refused = false
         this.set({ saving: false, revision: result.revision, error: null })
       } else if (result.kind === 'conflict') {
         // Nothing was written. Saving stops for good: the draft must be reloaded (spec 9). What is on screen stays.
-        if (this.timer !== null) clearTimeout(this.timer)
-        this.timer = null
-        this.set({ saving: false, stopped: true })
+        this.set({ saving: false })
+        this.stop()
       } else {
-        this.refused = this.latest === null
+        // The refused value is kept (unless a newer one is already waiting), not due: the next edit replaces it and the
+        // next flush, leaving the step included, sends it again. Nothing typed is lost (spec 5.4).
+        if (this.latest === null) this.latest = { value }
         this.set({ saving: false, error: result.error })
       }
     }
   }
+}
+
+// This tab's draft writes (ruling R24). Per draft id: the newest revision any write in this tab answered, and the tail of
+// the writes in flight. A write waits for every earlier one on the same draft, then sends the newest revision this tab
+// knows, read when it sends, not when the page rendered. So a save still landing when the next step's page renders can't
+// make that step's own write look like someone else's. Another tab has its own module and its own record, so writes
+// from two tabs still conflict (spec 9). Browser memory only: it never leaves this tab.
+type DraftWrites = { revision: number | null; tail: Promise<unknown> }
+const drafts = new Map<string, DraftWrites>()
+
+function writesOf(draftId: string): DraftWrites {
+  let entry = drafts.get(draftId)
+  if (!entry) {
+    entry = { revision: null, tail: Promise.resolve() }
+    drafts.set(draftId, entry)
+  }
+  return entry
+}
+
+/** Records a draft revision an answer carried. Only a newer one is kept. */
+export function recordDraftRevision(draftId: string, revision: number) {
+  const entry = writesOf(draftId)
+  if (entry.revision === null || revision > entry.revision) entry.revision = revision
+}
+
+/** The newest revision this tab knows for the draft: the one the page rendered with, or a later answer's. */
+export function knownDraftRevision(draftId: string, rendered: number): number {
+  const known = drafts.get(draftId)?.revision ?? null
+  return known === null ? rendered : Math.max(rendered, known)
+}
+
+/**
+ * Runs one draft write after every earlier write in this tab on the same draft has answered, with the newest revision
+ * this tab knows (`rendered` or later), and records the revision a successful answer carries. A write that throws
+ * still lets the next one run.
+ */
+export function writeDraft<R>(draftId: string, rendered: number, write: (revision: number) => Promise<R>): Promise<R> {
+  const entry = writesOf(draftId)
+  const run = entry.tail.then(async () => {
+    const result = await write(knownDraftRevision(draftId, rendered))
+    const answer = result as { ok?: unknown; revision?: unknown } | null
+    if (answer && answer.ok === true && typeof answer.revision === 'number') recordDraftRevision(draftId, answer.revision)
+    return result
+  })
+  entry.tail = run.catch(() => undefined)
+  return run
+}
+
+/** Tests only: forget every draft's record, so one test's answers never reach the next. */
+export function clearDraftWrites() {
+  drafts.clear()
 }

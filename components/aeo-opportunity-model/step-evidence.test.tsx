@@ -5,6 +5,7 @@ import { evidenceSchema, type Evidence, type EvidenceRow } from '@/lib/aeo-oppor
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import type { Match } from '@/lib/aeo-opportunity-model/setup'
 import { StepEvidence } from './step-evidence'
+import { clearDraftWrites } from './draft-save-queue'
 
 const { push, actions } = vi.hoisted(() => ({
   push: vi.fn(),
@@ -104,7 +105,8 @@ beforeEach(() => {
   ] })
   actions.saveMatchesAction.mockResolvedValue({ ok: true, revision: 6, dropped: 0, matches: MATCHES.map((m) => ({ ...m, status: 'checked', checkedBy: 'tina@avenuez.com' })) })
 })
-afterEach(() => { cleanup(); vi.resetAllMocks() })
+// Each test starts with no record of the draft's writes (draft-save-queue.ts writeDraft, ruling R24).
+afterEach(() => { cleanup(); vi.resetAllMocks(); clearDraftWrites() })
 
 // ---- Get evidence ----
 

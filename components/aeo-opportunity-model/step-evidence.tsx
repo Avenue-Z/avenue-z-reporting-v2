@@ -22,12 +22,12 @@ import { buildReport, type ReportSource } from '@/lib/aeo-opportunity-model/pres
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
-import { droppedNote, NOT_AVAILABLE, PICK_ENGINES, TERMS_CHANGED } from './messages'
+import { writeDraft } from './draft-save-queue'
+import { DRAFT_CONFLICT, droppedNote, GET_EVIDENCE, NOT_AVAILABLE, PICK_ENGINES, TERMS_CHANGED } from './messages'
 import { ScopeEditor } from './scope-editor'
-import { CONTINUE, DRAFT_CONFLICT, draftHref } from './step-prospect'
+import { CONTINUE, draftHref } from './step-prospect'
 
 // Spec 5.3, word for word.
-export const GET_EVIDENCE = 'Get evidence'
 export const CHECKLIST = [
   'How often AI mentions them',
   'A search term for each question',
@@ -200,7 +200,11 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
       // Spec 6.3: some questions got no term. The load still runs for the rest.
       if (suggested.failed) setNote(suggested.failed)
       setPhase('load')
-      const loaded = await loadOpportunityEvidenceAction({ projectId: pitchId, revision: suggested.revision, draftId: draft.id })
+      // The load writes the draft on the server, so it waits for this tab's earlier draft writes and its answer's draft
+      // revision is recorded (writeDraft, ruling R24). Its own `revision` is the setup's, not the draft's.
+      const setupAt = suggested.revision
+      const loaded = await writeDraft(draft.id, revision.current, () =>
+        loadOpportunityEvidenceAction({ projectId: pitchId, revision: setupAt, draftId: draft.id }))
       if (!loaded.ok) return stop(loaded.error)
       revision.current = loaded.revision
       setLoadDropped(loaded.droppedMatches)
@@ -222,7 +226,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     try {
       // The server refuses the move with TERMS_CHANGED when the stored evidence is not on the pitch's current matches
       // (spec 5.3, ruling R22), from the database only.
-      const result = await updateDraftAction({ draftId: draft.id, revision: revision.current, step: 'assumptions' })
+      const result = await writeDraft(draft.id, revision.current, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, step: 'assumptions' }))
       if (!result.ok) {
         // A stale write answers 'conflict' and nothing is overwritten (spec 9). Nothing on screen is cleared.
         setMoveError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)

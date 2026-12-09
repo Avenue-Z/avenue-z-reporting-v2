@@ -6,7 +6,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createDraftAction, listPitchesAction, openPitchAction, updateDraftAction } from '@/app/actions/aeo-opportunity-model'
 import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
-import { PROSPECT_INVALID } from './messages'
+import { recordDraftRevision, writeDraft } from './draft-save-queue'
+import { DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
@@ -24,8 +25,6 @@ export const SAVED_AS_DRAFT = 'Saved as a draft'
 export const TRY_SAMPLE = 'Try it with sample data'
 export const CONTINUE = 'Continue'
 export const MARKET = 'United States'
-// Spec 9: the answer to a stale draft write.
-export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 
 const FIELDS = [
   { key: 'project', label: 'Project name', max: 120 },
@@ -148,7 +147,8 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
     }
     if (draft) {
       void run(async () => {
-        const result = await updateDraftAction({ draftId: draft.id, revision: draft.revision, step: 'evidence', prospect: checked.data })
+        const result = await writeDraft(draft.id, draft.revision, (revision) =>
+          updateDraftAction({ draftId: draft.id, revision, step: 'evidence', prospect: checked.data }))
         return result.ok ? { ok: true, href: draftHref(draft.id, 'evidence') } : result
       })
       return
@@ -157,11 +157,12 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
     void run(async () => {
       const created = await createDraftAction({ source: { kind: 'pitch', pitchId: picked.id }, prospect: checked.data })
       if (!created.ok) return created
+      recordDraftRevision(created.draftId, created.revision)
       // createDraftAction always stores step 1 (spec 9 gives it no step), so the draft is moved to Evidence here, or the
       // hub would show it on step 1 (ruling R21). The draft exists either way: a failed or conflicting move still opens
       // it, and its next write moves the step.
       try {
-        await updateDraftAction({ draftId: created.draftId, revision: created.revision, step: 'evidence' })
+        await writeDraft(created.draftId, created.revision, (revision) => updateDraftAction({ draftId: created.draftId, revision, step: 'evidence' }))
       } catch {
         // Nothing to show: the draft was made.
       }
@@ -176,6 +177,7 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
     const sample: DraftProspect = { project: keep('project'), brand: keep('brand'), domain: keep('domain'), market: 'US' }
     void run(async () => {
       const result = await createDraftAction({ source: { kind: 'sample' }, prospect: sample })
+      if (result.ok) recordDraftRevision(result.draftId, result.revision)
       return result.ok ? { ok: true, href: draftHref(result.draftId, 'prospect'), replace: true } : result
     })
   }

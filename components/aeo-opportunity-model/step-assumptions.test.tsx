@@ -3,14 +3,29 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
 import { evidenceSchema, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { BUILTIN_CONFIG, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { clearDraftWrites } from './draft-save-queue'
 import { StepAssumptions } from './step-assumptions'
+import { StepEvidence } from './step-evidence'
 
-const { push, actions } = vi.hoisted(() => ({ push: vi.fn(), actions: { updateDraftAction: vi.fn() } }))
+const { push, actions } = vi.hoisted(() => ({
+  push: vi.fn(),
+  actions: {
+    updateDraftAction: vi.fn(), openPitchAction: vi.fn(), suggestMatchesAction: vi.fn(), loadOpportunityEvidenceAction: vi.fn(),
+    readPromptsAction: vi.fn(), saveMatchesAction: vi.fn(),
+  },
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
 
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks() })
+// Unmounting sends what is waiting (the leave flush), so let that settle before the next test counts calls.
+afterEach(async () => {
+  cleanup()
+  await vi.advanceTimersByTimeAsync(0)
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  clearDraftWrites()
+})
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const ID = '99999999-8888-4777-8666-555555555555'
@@ -197,10 +212,13 @@ test('a half typed or invalid value still saves as typed, and never blocks', asy
 
 test("Review Focus 2: two tabs typing at once, the second gets the conflict line and keeps its text", async () => {
   serverDraft(5)
+  // A second tab is a second page: its own copy of every module, so its own record of the draft's writes (ruling R24).
+  vi.resetModules()
+  const { StepAssumptions: OtherTab } = await import('./step-assumptions')
   render(
     <>
       <section aria-label="Tab A"><StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} /></section>
-      <section aria-label="Tab B"><StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} /></section>
+      <section aria-label="Tab B"><OtherTab draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} /></section>
     </>,
   )
   const a = within(screen.getByRole('region', { name: 'Tab A' }))
@@ -209,6 +227,7 @@ test("Review Focus 2: two tabs typing at once, the second gets the conflict line
   await wait(100)
   type('High', '45', b)
   await wait(800)
+  expect(actions.updateDraftAction.mock.calls.map(([r]) => r.revision)).toEqual([5, 5])
   expect(b.getByText(DRAFT_CONFLICT)).toBeVisible()
   expect(a.queryByText(DRAFT_CONFLICT)).toBeNull()
   expect(b.getByLabelText('High')).toHaveValue('45')
@@ -218,6 +237,63 @@ test("Review Focus 2: two tabs typing at once, the second gets the conflict line
   expect(actions.updateDraftAction).toHaveBeenCalledTimes(2)
   expect(b.getByRole('button', { name: 'See results' })).toBeDisabled()
   expect(b.getByLabelText('High')).toHaveValue('45')
+})
+
+test('R24: leaving Assumptions with an edit waiting, Evidence still on the old revision sends the newer one, no conflict', async () => {
+  const row = { revision: 3 }
+  let land: () => void = () => {}
+  actions.updateDraftAction.mockImplementation(async (request: { revision: number; step?: string }) => {
+    // The autosave lands late: after the Evidence page has rendered from the server.
+    if (!request.step) await new Promise<void>((resolve) => { land = resolve })
+    if (request.revision !== row.revision) return { ok: false, error: 'conflict' }
+    row.revision += 1
+    return { ok: true, revision: row.revision }
+  })
+  actions.openPitchAction.mockResolvedValue({
+    ok: true, pitch: { id: PITCH, name: 'Now Sports', brand: { name: 'Now Sports', domains: ['nowsports.com'] }, channels: [{ id: 'ch-1', description: 'ChatGPT' }] },
+    setup: {
+      projectId: PITCH, matches: [], revision: 5, updatedBy: 'tina@avenuez.com', updatedAt: '2026-12-08T15:00:00.000Z',
+      scope: { startDate: '2026-11-08', endDate: '2026-12-07', channelIds: ['ch-1'], profoundMonth: '2026-11' },
+    },
+  })
+  const assumptions = show()
+  type('Base', '25')
+  // The header's Back: the step unmounts inside the 800 ms window and sends what is waiting at once.
+  assumptions.unmount()
+  render(<StepEvidence draft={draft({ step: 'evidence', revision: 3 })} rates={BUILTIN_CONFIG.rates} />)
+  await wait(0)
+  await click('Continue')
+  // Continue waits for the save still in flight, then sends the revision that save answered.
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  await act(async () => { land(); await vi.advanceTimersByTimeAsync(0) })
+  expect(actions.updateDraftAction.mock.calls.map(([r]) => [r.step ?? 'inputs', r.revision])).toEqual([['inputs', 3], ['assumptions', 4]])
+  expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=assumptions`)
+})
+
+test('a conflict on See results stops saving as an autosave conflict does: fields read only, nothing more sent', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
+  show()
+  await click('See results')
+  expect(screen.getAllByText(DRAFT_CONFLICT)).toHaveLength(1)
+  expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
+  type('Base', '26')
+  await wait(1600)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(screen.getByLabelText('Base')).toHaveValue('20')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+test('a refused autosave is sent again when the step is left, so the typed value is not lost', async () => {
+  actions.updateDraftAction
+    .mockResolvedValueOnce({ ok: false, error: 'Could not save the draft. Try again.' })
+    .mockResolvedValueOnce({ ok: true, revision: 4 })
+  const view = show()
+  type('Base', '24')
+  await wait(800)
+  view.unmount()
+  await wait(0)
+  expect(actions.updateDraftAction.mock.calls.map(([r]) => [r.revision, r.inputs.lifts.Base])).toEqual([[3, '24'], [3, '24']])
 })
 
 test("another save failure shows the action's error and keeps the text", async () => {

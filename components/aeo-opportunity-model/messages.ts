@@ -2,6 +2,10 @@
 // 'use client', no 'use server'), so client files, server pages and app/actions/aeo-opportunity-model.ts can all import
 // it. The pattern is components/aeo-outbound/messages.ts.
 
+/** Spec 9: the answer to a stale draft write. */
+export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+/** Spec 5.3: the Evidence step's button, and the way back to it. */
+export const GET_EVIDENCE = 'Get evidence'
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
