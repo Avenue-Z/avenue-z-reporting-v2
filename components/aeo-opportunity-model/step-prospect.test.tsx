@@ -66,7 +66,7 @@ test('a pitch list failure shows the action error', async () => {
 
 // ---- click-through item 3: the pitch list never moves the fields below it ----
 // jsdom has no layout, so these pin the mechanism: one box of a fixed height (h-64, the 256px the list grew to before)
-// from the first render on, whatever it holds. My wording for the three lines, pending approval.
+// from the first render on, whatever it holds. My wording for the three lines, wording approved 2026-12-09.
 const LOADING = 'Loading pitches.'
 const NO_MATCH = 'No pitch matches that search.'
 const NONE = 'No finished pitches yet.'

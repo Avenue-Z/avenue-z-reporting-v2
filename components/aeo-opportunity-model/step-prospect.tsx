@@ -25,7 +25,7 @@ export const SAVED_AS_DRAFT = 'Saved as a draft'
 export const TRY_SAMPLE = 'Try it with sample data'
 export const MARKET = 'United States'
 // Click-through item 3 (2026-12-09): the pitch box keeps its height while it loads, after a search with no match, and with
-// no pitches, so the fields below never move. My wording, pending approval.
+// no pitches, so the fields below never move. My wording, wording approved 2026-12-09.
 export const LOADING_PITCHES = 'Loading pitches.'
 export const NO_MATCHING_PITCH = 'No pitch matches that search.'
 export const NO_PITCHES = 'No finished pitches yet.'
