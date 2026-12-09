@@ -363,6 +363,8 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     if (!ownPitch(read.draft, projectId)) return malformed
     const loaded = await loadEvidence({ projectId, revision }, loadDeps)
     if (!loaded.ok) return loaded
+    // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
+    if (loaded.competitorFailure !== null) refused('load competitors', `${loaded.competitorFailure} project=${projectId}`)
     const token = await signEvidence(loaded.evidence)
     // Evidence and token go to the draft in this call (spec 9), on the revision read above: a draft changed meanwhile
     // answers conflict and keeps what it had.

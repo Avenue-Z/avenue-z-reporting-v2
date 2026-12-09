@@ -63,8 +63,12 @@ async function readPeecRows(deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'rea
   return { pitch, visibility }
 }
 
+/**
+ * competitorFailure: the code of a failed competitor report (its evidence reads unavailable and the load stands), for the
+ * caller's log line. Null when that report answered or was not needed.
+ */
 export type LoadResult =
-  | { ok: true; evidence: Evidence; promptText: Record<string, string>; droppedMatches: number }
+  | { ok: true; evidence: Evidence; promptText: Record<string, string>; droppedMatches: number; competitorFailure: string | null }
   | { ok: false; error: string }
 
 export async function loadEvidence(input: { projectId: string; revision: number }, deps: LoadDeps): Promise<LoadResult> {
@@ -112,7 +116,8 @@ export async function loadEvidence(input: { projectId: string; revision: number 
       profoundMonth: setup.scope.profoundMonth,
     })
     finish('ok')
-    return { ok: true, evidence, promptText, droppedMatches }
+    const competitorFailure = visibility.competitors.status === 'unavailable' ? visibility.competitors.code : null
+    return { ok: true, evidence, promptText, droppedMatches, competitorFailure }
   } catch (error) {
     if (error instanceof Refusal) {
       finish(error.result)

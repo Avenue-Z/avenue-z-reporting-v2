@@ -12,7 +12,6 @@ type MappedDemand = Awaited<ReturnType<typeof readMappedDemand>>
 
 const MAX_ROWS = 500
 const MAX_ENGINES = 20
-const MAX_COMPETITORS = 1_000
 const MAX_REQUESTS = 8
 const TOPIC_LIMIT = 200
 const NAME_LIMIT = 200
@@ -64,9 +63,15 @@ export const evidenceSchema = z.object({
   observed: z.object({
     promptCount: count, zeroCount: count, meanVisibility: z.number().min(0).max(1), visibleChats: count, totalChats: count,
   }),
-  // Competitor visibility from the same Peec report (spec 5.5, H12). Counts only, never a brand name.
-  competitors: z.object({ count: count.max(MAX_COMPETITORS), topMeanVisibility: z.number().min(0).max(1).nullable() })
-    .refine((row) => (row.count === 0) === (row.topMeanVisibility === null)),
+  // Competitor visibility from its own Peec report (spec 5.5, H12, H16). Counts only, never a brand name. none-tracked: the
+  // pitch lists no competitor brand. unavailable: that report failed. observed: it answered, and count is the competitor
+  // brands with at least one observed prompt (0 when none showed up, and then no top).
+  competitors: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('none-tracked') }),
+    z.object({ status: z.literal('unavailable') }),
+    z.object({ status: z.literal('observed'), count, topMeanVisibility: z.number().min(0).max(1).nullable() })
+      .refine((row) => (row.count === 0) === (row.topMeanVisibility === null)),
+  ]),
   rows: z.array(rowSchema).max(MAX_ROWS),
 })
 export type Evidence = z.infer<typeof evidenceSchema>
@@ -131,25 +136,38 @@ export function buildEvidence({ pitch, visibility, demand, matches, setupRevisio
       visibleChats: sum((row) => row.visibleChats),
       totalChats: sum((row) => row.totalChats),
     },
-    competitors: {
-      count: visibility.competitors.length,
-      topMeanVisibility: visibility.competitors.length ? Math.max(...visibility.competitors.map((row) => row.meanVisibility)) : null,
-    },
+    competitors: competitorEvidence(visibility.competitors),
     rows,
   })
   return { evidence, promptText }
 }
 
+/** The Peec competitor state as the evidence keeps it: counts only, and the failure code stays in the log. */
+function competitorEvidence(competitors: PeecVisibility['competitors']): Evidence['competitors'] {
+  if (competitors.status !== 'observed') return { status: competitors.status }
+  const means = competitors.brands.map((row) => row.meanVisibility)
+  return { status: 'observed', count: means.length, topMeanVisibility: means.length ? Math.max(...means) : null }
+}
+
+export type CompetitorRoom =
+  | { status: 'none-tracked' }
+  | { status: 'unavailable' }
+  | { status: 'observed'; top: null; points: null }
+  | { status: 'observed'; top: number; points: number }
+
 /**
- * The room to catch up (spec 5.5, H12): the top tracked competitor's mean visibility minus the brand's, floored at 0,
- * in percentage points to one decimal. Workbook Inputs!E15: with 5% today and a 50% top competitor the highest lift is 45.
- * A null own mean cannot be compared, so it reads as none (my reading: neither the brief nor the sheet says).
+ * The competitor state, and with at least one observed competitor the room to catch up (spec 5.5, H12): the top tracked
+ * competitor's mean visibility minus the brand's, floored at 0, in percentage points to one decimal. Workbook Inputs!E15:
+ * with 5% today and a 50% top competitor the highest lift is 45. The brand's mean is never null in evidence
+ * (evidenceSchema's observed.meanVisibility, and buildEvidence refuses a null one).
  */
-export function competitorRoom(evidence: Evidence): { kind: 'none' } | { kind: 'room'; top: number; points: number } {
-  const top = evidence.competitors.topMeanVisibility
-  const own = evidence.observed.meanVisibility as number | null
-  if (top === null || own === null) return { kind: 'none' }
-  return { kind: 'room', top, points: Math.round(Math.max(0, top - own) * 1000) / 10 }
+export function competitorRoom(evidence: Evidence): CompetitorRoom {
+  const competitors = evidence.competitors
+  if (competitors.status === 'none-tracked') return { status: 'none-tracked' }
+  if (competitors.status === 'unavailable') return { status: 'unavailable' }
+  const top = competitors.topMeanVisibility
+  if (top === null) return { status: 'observed', top: null, points: null }
+  return { status: 'observed', top, points: Math.round(Math.max(0, top - evidence.observed.meanVisibility) * 1000) / 10 }
 }
 
 /** Groups by Profound term plus Ahrefs keyword (trimmed, lowercased), so the output never depends on row order. */

@@ -98,9 +98,10 @@ export const GROUPS = {
   },
   competitors: {
     brief: 'p.2 (lifts set with the competitive landscape in mind)', workbook: 'Peec Snapshot!G4, Inputs!E15',
-    note: 'Live evidence only (spec 5.5, H12). Counts only, never a brand name. topMeanVisibility is null exactly when count is 0.',
+    note: 'Live evidence only (spec 5.5, H12, H16). Counts only, never a brand name. status is none-tracked (no competitor brand, no call), unavailable (the competitor report failed) or observed. count and topMeanVisibility are null unless observed, and when observed topMeanVisibility is null exactly when count is 0.',
     fields: [
-      f('count', 'int', 'p.2 (lifts set with the competitive landscape in mind)', 'Peec Snapshot!G4', { min: 0 }),
+      f('status', 'string', 'p.2 (lifts set with the competitive landscape in mind)', 'none (Peec Snapshot!A4:I4 has no state column)', { oneOf: ['none-tracked', 'unavailable', 'observed'] }),
+      f('count', 'int', 'p.2 (lifts set with the competitive landscape in mind)', 'Peec Snapshot!G4', { nullable: true, min: 0 }),
       f('topMeanVisibility', 'float', 'p.2 (lifts set with the competitive landscape in mind)', 'Peec Snapshot!G4, Inputs!E15', { nullable: true, min: 0, max: 1 }),
     ],
   },

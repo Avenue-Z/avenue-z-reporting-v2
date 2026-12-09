@@ -41,6 +41,7 @@ and present it, with every number traceable to the workbook and the brief.
 | H13 | O5: a suggested term is also the Ahrefs fallback keyword (6.2 step 5). | Thomas, 2026-12-08 |
 | H14 | O6 (G3): allow a match with only an Ahrefs keyword (6.6). | Thomas, 2026-12-08 |
 | H15 | O7: suggest in calls of 50 prompts run at the same time, then the overlap rule across all (6.2 step 3). | Thomas, 2026-12-08 |
+| H16 | Competitor visibility is its own Peec report, whose failure never fails the load (option B, 5.5). | Thomas, 2026-12-08 |
 
 ## 3. Out of scope
 
@@ -192,11 +193,14 @@ classes; p.4 step 4):
   constant pinned by a test to those four strings.
 
 **Competitor gap (G2, H12).** Peec returns competitor visibility per prompt for 58 of 72 pitches (probe finding). The
-load makes the same brands report without the own-brand filter (`vendors/peec.ts:119`) and keeps, per competitor brand,
-the mean of its observed prompts (the tool's own rule, `vendors/peec.ts:155`). Step 3 shows "Top tracked competitor:
+load makes a separate brands report for the competitors (H16): the own report's scope with the competitor brand ids in
+its brand filter, run beside the own report on the same budget and row cap, and only when the pitch lists a competitor
+brand. It keeps, per competitor brand, the mean of its observed prompts over the own rows' prompts (the tool's own rule).
+Any failure of that report alone leaves the load standing. Step 3 shows "Top tracked competitor:
 X%. Room to catch up: Y points." beside the lifts, Y = top competitor minus today's visibility (floored at 0), and marks
 any lift above Y, the rule in `Inputs!E15`. Brand names are not shown. A pitch with no competitor brand shows "No
-competitors tracked in this pitch", never 0. The competitor means ride in the signed evidence and the contract's
+competitors tracked in this pitch", never 0. A failed competitor report shows "Competitor visibility isn't available
+for this pitch." One that answers with no competitor shows "No competitors showed up on these prompts in these dates." The competitor means ride in the signed evidence and the contract's
 Evidence group.
 
 ## 6. Auto matching
@@ -381,6 +385,8 @@ insert (a failure refuses the save). Codes only in logs.
 | --- | --- |
 | Pitch has no Peec topics (Now Sports) | Matching works from question text; top topics show one "Uncategorized" row (Topic View!A7). |
 | Pitch has no competitor brands (14 of 72) | "No competitors tracked in this pitch", never 0. |
+| The competitor report fails (timeout, row cap, HTTP error, invalid rows) | The load stands. "Competitor visibility isn't available for this pitch.", and a log line with the code and project only. |
+| The competitor report answers with no competitor | "No competitors showed up on these prompts in these dates.", never 0. |
 | Someone changes scope for a pitch | It applies to every draft on that pitch (scope is one row per pitch); their evidence goes stale on the revision check. |
 | Pitch has over 500 prompts | Today's refusal message (`load.ts:20`). |
 | Two people open one draft | Compare-and-swap on the integer `revision` (9). |

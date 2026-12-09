@@ -86,7 +86,7 @@ const evidenceWith = (statuses: Array<'suggested' | 'checked' | null>) => eviden
   profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
   ahrefs: { retrievedAt: null, units: null, requests: [] },
   observed: { promptCount: statuses.length, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
-  competitors: { count: 0, topMeanVisibility: null },
+  competitors: { status: 'none-tracked' },
   rows: statuses.map((matchStatus, i) => ({
     promptId: `p${i}`, topic: 'T', visibility: 0.5, profoundTerm: matchStatus ? `term ${i}` : null, profoundVolume: matchStatus ? 100 : null,
     ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus,
@@ -121,7 +121,7 @@ const evidenceTopics = () => evidenceSchema.parse({
   profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
   ahrefs: { retrievedAt: null, units: null, requests: [] },
   observed: { promptCount: 3, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
-  competitors: { count: 0, topMeanVisibility: null },
+  competitors: { status: 'none-tracked' },
   rows: [
     { promptId: 'p1', topic: 'Benefits', visibility: 0.4, profoundTerm: 'shared term', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
     { promptId: 'p2', topic: 'Health', visibility: null, profoundTerm: 'shared term', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },

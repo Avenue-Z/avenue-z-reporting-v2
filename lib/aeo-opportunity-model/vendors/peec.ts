@@ -95,6 +95,20 @@ export async function readPeecPitch(client: PeecClient, projectId: string) {
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
 type PeecScope = z.input<typeof scopeSchema>
+type Observation = z.infer<typeof observation>
+
+/**
+ * Competitor visibility (spec 5.5, H12, H16). none-tracked: the pitch lists no competitor brand, so no call is made.
+ * unavailable: the competitor call failed, `code` is for the log only. observed: one mean per competitor brand with at
+ * least one observed prompt, ids and names left out.
+ */
+export type PeecCompetitors =
+  | { status: 'none-tracked' }
+  | { status: 'unavailable'; code: FailureCode }
+  | { status: 'observed'; brands: { meanVisibility: number }[] }
+type FailureCode = EvidenceError['code'] | 'unknown'
+/** The competitor report as it settled: its rows, its failure code, or null when no call was made. */
+type RivalRead = { ok: true; rows: Observation[] } | { ok: false; code: FailureCode } | null
 
 /** Pass the pitch and own-brand roster resolved server-side by readPeecPitch. */
 export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, selection: PeecScope) {
@@ -105,30 +119,38 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
   const { startDate, endDate, channelIds } = scope.data
   const scoped = client.limited(BUDGET_MS, MAX_ROWS)
   const query = { project_id: pitch.id }
-  const [active, archived, topics, observations] = await Promise.all([
+  const report = {
+    ...query,
+    start_date: startDate,
+    end_date: endDate,
+    dimensions: ['prompt_id'],
+    filters: [
+      { field: 'country_code', operator: 'in', values: [COUNTRY] },
+      { field: 'model_channel_id', operator: 'in', values: channelIds },
+    ],
+  }
+  const brandReport = (brandIds: string[]) => pages(scoped, observation, (row) => `${row.brand.id}:${row.prompt.id}`, '/reports/brands',
+    { ...report, having: [{ field: 'brand_id', operator: 'in', values: brandIds }] }, 'POST')
+  // The competitor call is its own report (Thomas, option B): it runs beside the others on the same budget and row cap,
+  // and its failure is caught here, so it never fails the load. A pitch with no competitor brand makes no call.
+  const rivalRead: Promise<RivalRead> =
+    pitch.competitorBrandIds.length === 0 ? Promise.resolve(null) : brandReport(pitch.competitorBrandIds).then(
+      (rows) => ({ ok: true as const, rows }),
+      (error: unknown) => ({ ok: false as const, code: error instanceof EvidenceError ? error.code : 'unknown' as const }),
+    )
+  const [active, archived, topics, observations, rivalRows] = await Promise.all([
     pages(scoped, prompt, rowId, '/prompts', query),
     pages(scoped, prompt, rowId, '/prompts', { ...query, is_archived: 'true' }),
     pages(scoped, topic, rowId, '/topics', query),
-    pages(scoped, observation, (row) => `${row.brand.id}:${row.prompt.id}`, '/reports/brands', {
-      ...query,
-      start_date: startDate,
-      end_date: endDate,
-      dimensions: ['prompt_id'],
-      filters: [
-        { field: 'country_code', operator: 'in', values: [COUNTRY] },
-        { field: 'model_channel_id', operator: 'in', values: channelIds },
-      ],
-    }, 'POST'),
+    brandReport([pitch.ownBrand.id]),
+    rivalRead,
   ])
   const prompts = [...active, ...archived]
   const promptIds = new Set(prompts.map(rowId))
-  // The report is no longer filtered to the own brand, so every brand in it must be one /brands listed (own or competitor).
-  const brandIds = new Set([pitch.ownBrand.id, ...pitch.competitorBrandIds])
-  if (promptIds.size !== prompts.length || observations.some((row) => !brandIds.has(row.brand.id) || !promptIds.has(row.prompt.id))) {
+  if (promptIds.size !== prompts.length || observations.some((row) => row.brand.id !== pitch.ownBrand.id || !promptIds.has(row.prompt.id))) {
     throw new EvidenceError(SOURCE, 'invalid_response')
   }
-  const own = observations.filter((row) => row.brand.id === pitch.ownBrand.id)
-  const byPrompt = new Map(own.map((row) => [row.prompt.id, row]))
+  const byPrompt = new Map(observations.map((row) => [row.prompt.id, row]))
   const topicNames = new Map(topics.map((row) => [row.id, row.name]))
   const rows = prompts.filter((row) => byPrompt.has(row.id) ||
     (row.user_location?.country === COUNTRY && (!row.created_at || row.created_at <= endDate)))
@@ -147,16 +169,6 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
       }
     })
   const observed = rows.flatMap((row) => row.visibility === null ? [] : [row.visibility])
-  // Per competitor brand: the mean of its observed prompts, over the same prompts the own brand's rows use.
-  const rowIds = new Set(rows.map((row) => row.promptId))
-  const perBrand = new Map<string, number[]>()
-  for (const row of observations) {
-    if (row.brand.id === pitch.ownBrand.id || !rowIds.has(row.prompt.id) || !row.visibility_total) continue
-    const list = perBrand.get(row.brand.id) ?? []
-    list.push(row.visibility_count / row.visibility_total)
-    perBrand.set(row.brand.id, list)
-  }
-  const competitors = [...perBrand.values()].map((values) => ({ meanVisibility: values.reduce((sum, value) => sum + value, 0) / values.length }))
   return {
     source: SOURCE,
     projectId: pitch.id,
@@ -167,6 +179,28 @@ export async function readPeecVisibility(client: PeecClient, pitch: PeecPitch, s
     observedCount: observed.length,
     zeroCount: observed.filter((visibility) => visibility === 0).length,
     meanVisibility: observed.length ? observed.reduce((sum, value) => sum + value, 0) / observed.length : null,
-    competitors,
+    competitors: competitorsOf(pitch, rivalRows, promptIds, new Set(rows.map((row) => row.promptId))),
   }
+}
+
+function competitorsOf(
+  pitch: PeecPitch,
+  read: RivalRead,
+  promptIds: Set<string>,
+  rowIds: Set<string>,
+): PeecCompetitors {
+  if (read === null) return { status: 'none-tracked' }
+  if (!read.ok) return { status: 'unavailable', code: read.code }
+  // Every row must be a listed competitor and a known prompt, or the answer is not used.
+  const listed = new Set(pitch.competitorBrandIds)
+  if (read.rows.some((row) => !listed.has(row.brand.id) || !promptIds.has(row.prompt.id))) return { status: 'unavailable', code: 'invalid_response' }
+  // Per competitor brand: the mean of its observed prompts, over the same prompts the own brand's rows use.
+  const perBrand = new Map<string, number[]>()
+  for (const row of read.rows) {
+    if (!rowIds.has(row.prompt.id) || !row.visibility_total) continue
+    const list = perBrand.get(row.brand.id) ?? []
+    list.push(row.visibility_count / row.visibility_total)
+    perBrand.set(row.brand.id, list)
+  }
+  return { status: 'observed', brands: [...perBrand.values()].map((values) => ({ meanVisibility: values.reduce((sum, value) => sum + value, 0) / values.length })) }
 }

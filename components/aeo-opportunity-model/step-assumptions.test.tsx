@@ -41,6 +41,9 @@ const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
 // Spec 5.5, word for word.
 const NO_COMPETITORS = 'No competitors tracked in this pitch'
+// Task 4 fix round (Thomas, 2026-12-08, option B), word for word.
+const COMPETITORS_UNAVAILABLE = "Competitor visibility isn't available for this pitch."
+const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in these dates.'
 // Round A (Thomas, 2026-12-08), word for word.
 const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
 // Round A, R29. UNVERIFIED wording (Thomas has not seen it yet), written out so a change to the constants cannot pass by changing both.
@@ -59,8 +62,10 @@ const RATES = [
   ['AI recommendation visit rate', '6.4%'], ['AI referral traffic conversion rate', '11.4%'],
 ]
 
-function evidence(over: { mean?: number; top?: number | null } = {}): Evidence {
+/** top: a number is observed with 2 brands, null is none tracked. competitors sets any state as is. */
+function evidence(over: { mean?: number; top?: number | null; competitors?: Evidence['competitors'] } = {}): Evidence {
   const top = over.top === undefined ? null : over.top
+  const competitors = over.competitors ?? (top === null ? { status: 'none-tracked' } : { status: 'observed', count: 2, topMeanVisibility: top })
   return evidenceSchema.parse({
     version: 2, pitch: { id: PITCH, name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: 5,
     loadedAt: '2026-12-08T15:00:00.000Z',
@@ -68,7 +73,7 @@ function evidence(over: { mean?: number; top?: number | null } = {}): Evidence {
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 1, zeroCount: 0, meanVisibility: over.mean ?? 0.1439, visibleChats: 5, totalChats: 20 },
-    competitors: { count: top === null ? 0 : 2, topMeanVisibility: top },
+    competitors,
     rows: [{
       promptId: 'p1', topic: null, visibility: over.mean ?? 0.1439, profoundTerm: 'protein powder', profoundVolume: 1000,
       ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked',
@@ -158,6 +163,46 @@ test('with no competitors, only a lift above the room to grow is marked', () => 
   show({ evidence: evidence({ top: null }), inputs: { ...INPUTS, lifts: { Low: '10', Base: '20', High: '90' } } })
   expect(screen.getByLabelText('High')).toHaveAttribute('data-mark', 'room')
   expect(screen.getByLabelText('Base')).not.toHaveAttribute('data-mark')
+})
+
+const ALL_LINES = [NO_COMPETITORS, COMPETITORS_UNAVAILABLE, NO_COMPETITORS_SEEN]
+
+test('each competitor state shows its own line, and only one (Task 4 fix, option B)', () => {
+  const cases: [Evidence['competitors'], string | RegExp][] = [
+    [{ status: 'none-tracked' }, NO_COMPETITORS],
+    [{ status: 'unavailable' }, COMPETITORS_UNAVAILABLE],
+    [{ status: 'observed', count: 0, topMeanVisibility: null }, NO_COMPETITORS_SEEN],
+    [{ status: 'observed', count: 3, topMeanVisibility: 0.5 }, 'Top tracked competitor: 50%. Room to catch up: 35.6 points.'],
+  ]
+  for (const [competitors, line] of cases) {
+    show({ evidence: evidence({ competitors }) })
+    expect(screen.getByText(line)).toBeVisible()
+    for (const other of ALL_LINES) if (other !== line) expect(screen.queryByText(other)).toBeNull()
+    if (competitors.status !== 'observed' || competitors.count === 0) expect(screen.queryByText(/Room to catch up/)).toBeNull()
+    cleanup()
+  }
+})
+
+test('the competitor lift mark shows only for observed competitors; the room to grow mark stays in every state', () => {
+  const lifts = { Low: '10', Base: '40', High: '90' }
+  for (const competitors of [
+    { status: 'none-tracked' }, { status: 'unavailable' }, { status: 'observed', count: 0, topMeanVisibility: null },
+  ] as Evidence['competitors'][]) {
+    show({ evidence: evidence({ competitors }), inputs: { ...INPUTS, lifts } })
+    expect(screen.getByLabelText('High')).toHaveAttribute('data-mark', 'room')
+    expect(screen.getByLabelText('Base')).not.toHaveAttribute('data-mark')
+    cleanup()
+  }
+  show({ evidence: evidence({ competitors: { status: 'observed', count: 3, topMeanVisibility: 0.5 } }), inputs: { ...INPUTS, lifts } })
+  expect(screen.getByLabelText('High')).toHaveAttribute('data-mark', 'room')
+  expect(screen.getByLabelText('Base')).toHaveAttribute('data-mark', 'competitor')
+  expect(screen.getByLabelText('Low')).not.toHaveAttribute('data-mark')
+})
+
+test('a sample draft shows none of the four competitor lines (Round A, C5, kept)', () => {
+  show({ source: { kind: 'sample' }, evidence: null, token: null })
+  for (const line of ALL_LINES) expect(screen.queryByText(line)).toBeNull()
+  expect(screen.queryByText(/Top tracked competitor/)).toBeNull()
 })
 
 test('Set by the model: the four rates read only, each with its source word for word', () => {

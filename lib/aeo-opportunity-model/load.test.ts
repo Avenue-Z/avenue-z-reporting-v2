@@ -12,17 +12,18 @@ const peecRow = (promptId: string, over: Record<string, unknown> = {}) => ({
   promptId, text: `SECRET-PROMPT-TEXT ${promptId}`, topic: 'Topic', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2, ...over,
 })
 const pitch = (name = 'Now Sports') => ({ id: 'proj', name, country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] })
-const visibilityOf = (rows: ReturnType<typeof peecRow>[], observedCount = rows.length) => ({
+type Competitors = { status: 'none-tracked' } | { status: 'unavailable'; code: string } | { status: 'observed'; brands: { meanVisibility: number }[] }
+const visibilityOf = (rows: ReturnType<typeof peecRow>[], observedCount = rows.length, competitors: Competitors = { status: 'none-tracked' }) => ({
   source: 'Peec', projectId: 'proj', brand: { id: 'b', name: 'Brand', domains: [] },
   scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-30', channels: [{ id: 'c1', description: 'ChatGPT' }] },
-  retrievedAt: 'x', rows, observedCount, zeroCount: 0, meanVisibility: observedCount ? 0.5 : null, competitors: [],
+  retrievedAt: 'x', rows, observedCount, zeroCount: 0, meanVisibility: observedCount ? 0.5 : null, competitors,
 })
 const demandOf = (matches: Match[]) => ({
   profound: [], ahrefs: null,
   rows: matches.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
 })
 
-function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; peecError?: unknown; clock?: () => number } = {}) {
+function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; peecError?: unknown; clock?: () => number; competitors?: Competitors } = {}) {
   const lines: string[] = []
   const rows = over.rows ?? [peecRow('p1'), peecRow('p2')]
   const setup = over.setup === undefined ? setupWith([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }]) : over.setup
@@ -37,7 +38,7 @@ function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRo
       if (over.peecError) throw over.peecError
       return pitch()
     }),
-    readPeecVisibility: vi.fn(async () => visibilityOf(rows, over.observed)),
+    readPeecVisibility: vi.fn(async () => visibilityOf(rows, over.observed, over.competitors)),
     readMappedDemand,
     now: over.clock ?? (() => 1_000_000),
     log: (line: string) => lines.push(line),
@@ -82,6 +83,25 @@ describe('loadEvidence', () => {
     expect(readMappedDemand.mock.calls[0][0]).toEqual([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null, status: 'checked', checkedBy: null }])
     expect(readMappedDemand.mock.calls[0][1]).toEqual({ month: '2026-11' })
     expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
+  })
+
+  it('a failed competitor call still loads: unavailable in the evidence, its code handed back for the log, never in the load line', async () => {
+    const { d, lines } = deps({ competitors: { status: 'unavailable', code: 'timeout' } })
+    const result = await loadEvidence(input, d)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.evidence.competitors).toEqual({ status: 'unavailable' })
+    expect(result.competitorFailure).toBe('timeout')
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
+  })
+
+  it.each([
+    [{ status: 'none-tracked' }, { status: 'none-tracked' }],
+    [{ status: 'observed', brands: [] }, { status: 'observed', count: 0, topMeanVisibility: null }],
+    [{ status: 'observed', brands: [{ meanVisibility: 0.6 }] }, { status: 'observed', count: 1, topMeanVisibility: 0.6 }],
+  ] as [Competitors, unknown][])('a competitor state that is not a failure hands back no code', async (competitors, expected) => {
+    const result = await loadEvidence(input, deps({ competitors }).d)
+    expect(result).toMatchObject({ ok: true, competitorFailure: null, evidence: { competitors: expected } })
   })
 
   it("passes the kept matches to buildEvidence, so each row carries its match's status", async () => {

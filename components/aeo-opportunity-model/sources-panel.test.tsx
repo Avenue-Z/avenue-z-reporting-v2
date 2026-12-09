@@ -44,7 +44,7 @@ test('a live pitch with no Ahrefs call says so for the retrieval time', () => {
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
-    competitors: { count: 0, topMeanVisibility: null }, rows: [],
+    competitors: { status: 'none-tracked' }, rows: [],
   })
   const observed = panelEntries(liveReportSource(evidence), none, MODEL_RATES).filter((e) => e.group === 'observed')
   expect(observed.find((e) => e.label === 'Ahrefs retrieval time')?.value).toBe('Not needed')

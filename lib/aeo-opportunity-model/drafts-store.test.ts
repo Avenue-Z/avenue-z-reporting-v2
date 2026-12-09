@@ -21,7 +21,7 @@ const evidence = evidenceSchema.parse({
   profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
   ahrefs: { retrievedAt: null, units: null, requests: [] },
   observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
-  competitors: { count: 0, topMeanVisibility: null },
+  competitors: { status: 'none-tracked' },
   rows: [{ promptId: 'p1', topic: 'Care', visibility: 0.5, profoundTerm: 't', profoundVolume: 10, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' }],
 })
 

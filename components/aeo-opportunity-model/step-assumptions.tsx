@@ -15,7 +15,7 @@ import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
 import { RATE_CELLS, RATE_SOURCES } from '@/lib/aeo-opportunity-model/contract'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
-import { competitorRoom, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
+import { competitorRoom, liveReportSource, type CompetitorRoom } from '@/lib/aeo-opportunity-model/evidence'
 import { numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
@@ -26,8 +26,8 @@ import {
   type SendResult,
 } from './draft-save-queue'
 import {
-  competitorLine, COST_PER_CLICK, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
-  LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL,
+  competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
+  LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, NO_COMPETITORS_SEEN, OPTIONAL, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
 import { draftHref } from './step-prospect'
@@ -45,7 +45,15 @@ export function initialInputs(stored: DraftInputs, lifts: Record<Scenario, numbe
   return { ...stored, lifts: { Low: numberInput(lifts.Low), Base: numberInput(lifts.Base), High: numberInput(lifts.High) } }
 }
 
-/** Points to one decimal, the rounding competitorRoom uses (evidence.ts:152), so 14.39% today leaves 85.6 (mockup :140). */
+/** Step 3's competitor line for each state (spec 5.5, H16). Only an observed competitor has a top and a room. */
+function rivalLine(rival: CompetitorRoom): string {
+  if (rival.status === 'none-tracked') return NO_COMPETITORS
+  if (rival.status === 'unavailable') return COMPETITORS_UNAVAILABLE
+  if (rival.top === null) return NO_COMPETITORS_SEEN
+  return competitorLine(percent.format(rival.top), numberInput(rival.points))
+}
+
+/** Points to one decimal, the rounding competitorRoom uses (evidence.ts:168), so 14.39% today leaves 85.6 (mockup :140). */
 const roomToGrow = (today: number) => Math.round(Math.max(0, 1 - today) * 1000) / 10
 
 export function Field({ id, label, value, unit, onChange, error, mark, describedBy, readOnly, after, maxLength }: {
@@ -217,7 +225,7 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
     const value = values[scenario]
     if (value === null) return undefined
     if (room !== null && value > room) return 'room'
-    if (rival?.kind === 'room' && value > rival.points) return 'competitor'
+    if (rival?.status === 'observed' && rival.points !== null && value > rival.points) return 'competitor'
     return undefined
   }
 
@@ -275,7 +283,7 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
           )}
           {rival && (
             <p id={rivalId} className="text-xs text-text-muted">
-              {rival.kind === 'room' ? competitorLine(percent.format(rival.top), numberInput(rival.points)) : NO_COMPETITORS}
+              {rivalLine(rival)}
             </p>
           )}
           <div className="grid grid-cols-3 gap-2">

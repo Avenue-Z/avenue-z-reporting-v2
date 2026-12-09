@@ -55,7 +55,7 @@ function evidence(over: { setupRevision?: number; loadedAt?: string; statuses?: 
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 3, zeroCount: 1, meanVisibility: 0.1439, visibleChats: 5, totalChats: 20 },
-    competitors: { count: 0, topMeanVisibility: null },
+    competitors: { status: 'none-tracked' },
     rows: [
       row('p1', { profoundTerm: 'protein powder', profoundVolume: 336_993, ahrefsKeyword: 'protein powder', matchStatus: s1 }),
       // Measured zero demand: counts as no demand.

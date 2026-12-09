@@ -50,7 +50,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'caveat', severity: 'error', plain: 'The caveat text is present.', spec: 'the caveat text is present' },
   { code: 'suggested_label', severity: 'error', plain: 'The suggested label shows exactly when any prompt\'s match is a suggestion not yet checked.', spec: 'demand rows\' statuses agree with the label (any suggested row means the label shows)' },
   { code: 'match_status', severity: 'error', plain: 'Every matched prompt carries a status of suggested or checked, and a prompt with no match carries none.', spec: 'demand rows (term, source, volume, status)' },
-  { code: 'competitors', severity: 'error', plain: 'Live evidence carries the competitor count and top mean visibility, and the mean is empty exactly when no competitor is tracked.', spec: 'Evidence group (spec 5.5: the competitor means ride in the contract\'s Evidence group)' },
+  { code: 'competitors', severity: 'error', plain: 'Live evidence carries the competitor state: none tracked or unavailable with nothing else, or observed with a count of at least 0 and a top mean visibility that is empty exactly when the count is 0.', spec: 'Evidence group (spec 5.5, H16: the competitor state rides in the contract\'s Evidence group)' },
   { code: 'coverage', severity: 'warning', plain: 'Fewer than half the prompts have demand above zero.', spec: 'warning when coverage is below half the prompts' },
 ]
 
@@ -158,9 +158,15 @@ export function runGate(input: GateInput): GateViolation[] {
     evidence.rows.forEach((row, i) => {
       if ((row.profoundTerm !== null || row.ahrefsKeyword !== null) && row.matchStatus === null) err('match_status', `evidence.rows[${i}].matchStatus`)
     })
+    // The contract row holds count and topMeanVisibility as null when the state carries none, so the field checks run on
+    // every state. The state's own keys are then checked: observed carries both, the other two carry neither.
     const c: unknown = (evidence as { competitors?: unknown }).competitors
-    check('competitors', c, 'evidence.competitors')
-    if (isObj(c) && typeof c.count === 'number' && (c.count === 0) !== (c.topMeanVisibility === null)) err('competitors', 'evidence.competitors')
+    check('competitors', isObj(c) ? { ...c, count: has(c, 'count') ? c.count : null, topMeanVisibility: has(c, 'topMeanVisibility') ? c.topMeanVisibility : null } : c, 'evidence.competitors')
+    if (isObj(c)) {
+      const observed = c.status === 'observed'
+      if (observed !== has(c, 'count') || observed !== has(c, 'topMeanVisibility') || (observed && c.count === null)) err('competitors', 'evidence.competitors')
+      else if (observed && (c.count === 0) !== (c.topMeanVisibility === null)) err('competitors', 'evidence.competitors')
+    }
   }
   // The label shows exactly when a row is suggested (ruling R12). The sample has no matches, so never a label.
   if (suggestedLabel !== showsSuggestedLabel(statusRows)) err('suggested_label', 'suggestedLabel')

@@ -92,7 +92,7 @@ function evidence(status: 'suggested' | 'checked' = 'suggested'): Evidence {
     profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: { retrievedAt: null, units: null, requests: [] },
     observed: { promptCount: 2, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
-    competitors: { count: 0, topMeanVisibility: null },
+    competitors: { status: 'none-tracked' },
     rows: [
       { promptId: 'p1', topic: 'Protein', visibility: 0.2, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: status },
       { promptId: 'p2', topic: null, visibility: 0.2, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },

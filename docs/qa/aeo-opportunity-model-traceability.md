@@ -134,7 +134,7 @@ no cell for, with the brief line that asks for it.
 | p.3 step 2 | Flag unchecked matches | Planned, spec §6.4 (Suggested, Checked, Needs a term) | `Ahrefs Context!E4` "Mapping Status" | Planned |
 | p.4 step 4 | Topics contributing most, by Peec topic (G1) | Planned, spec §5.5 | `Topic View!A4:F7` (formulas B5:F5 read 2026-12-08), `A7` "Uncategorized" | Planned |
 | p.4 step 4, p.2-3 | One panel: observed, entered, fixed with sources (G4) | Planned, spec §5.5 | `Inputs!B15:E21`, `Method & Sources!A4:B11` | Planned |
-| p.2 | Competitor headroom (G2) | Planned, spec §5.5 (H12). Probe: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md` | `Inputs!E15` note, `Model Data!G` | Planned |
+| p.2 | Competitor headroom (G2) | Planned, spec §5.5 (H12, H16): a separate Peec competitor report, whose failure reads "Competitor visibility isn't available for this pitch." and never fails the load. Probe: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md` | `Inputs!E15` note, `Model Data!G` | Planned |
 | p.5 | Ahrefs-only match allowed (G3) | Planned, spec §6.6 (H14): `setup.ts:41` and `vendors/demand.ts:39` | `Model Data!N5` keys on J when H is blank | Planned |
 | p.5 priority 2 | One input contract and gate | Planned, spec §10 | Tab headers row 4 | Planned |
 | p.4 step 5 | Clean screenshare (B1 to B3) | Planned, spec §7, §8 | n/a | Planned |

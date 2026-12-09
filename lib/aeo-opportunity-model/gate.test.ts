@@ -20,7 +20,7 @@ const liveEvidence = (over: Partial<Evidence> = {}): Evidence => evidenceSchema.
   profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
   ahrefs: { retrievedAt: '2026-12-08T10:00:00.000Z', units: 10, requests: [] },
   observed: { promptCount: 3, zeroCount: 1, meanVisibility: 0.3, visibleChats: 3, totalChats: 10 },
-  competitors: { count: 2, topMeanVisibility: 0.6 },
+  competitors: { status: 'observed', count: 2, topMeanVisibility: 0.6 },
   rows: [
     { promptId: 'p1', topic: 'Benefits', visibility: 0.4, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
     { promptId: 'p2', topic: 'Health', visibility: null, profoundTerm: null, profoundVolume: null, ahrefsKeyword: 'whey', ahrefsVolume: 500, ahrefsQueried: true, matchStatus: 'suggested' },
@@ -76,8 +76,11 @@ describe('a good input passes', () => {
     expect(g.results.Base.exposure).toBeNull()
     expect(errors(g)).toEqual([])
   })
-  it('a pitch with no competitor brands passes', () => {
-    expect(errors(build(liveEvidence({ competitors: { count: 0, topMeanVisibility: null } })))).toEqual([])
+  it.each([
+    { status: 'none-tracked' }, { status: 'unavailable' }, { status: 'observed', count: 0, topMeanVisibility: null },
+    { status: 'observed', count: 2, topMeanVisibility: 0.6 },
+  ] as Evidence['competitors'][])('each valid competitor state passes: %j', (competitors) => {
+    expect(errors(build(liveEvidence({ competitors })))).toEqual([])
   })
 })
 
@@ -197,9 +200,17 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
   ],
   competitors: [
     { base: live, mutate: (g) => { delete anyRecord(liveOnly(g.evidence)).competitors } },
-    { base: live, mutate: (g) => { liveOnly(g.evidence).competitors = { count: 2, topMeanVisibility: null } } },
-    { base: live, mutate: (g) => { liveOnly(g.evidence).competitors = { count: 0, topMeanVisibility: 0.4 } } },
-    { base: live, mutate: (g) => { liveOnly(g.evidence).competitors.topMeanVisibility = 1.4 } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: 2, topMeanVisibility: null } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: 0, topMeanVisibility: 0.4 } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: 2, topMeanVisibility: 1.4 } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: -1, topMeanVisibility: null } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: 2 } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'observed', count: null, topMeanVisibility: 0.4 } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'none-tracked', count: 0, topMeanVisibility: null } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'unavailable', topMeanVisibility: null } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'unavailable', code: 'timeout' } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { status: 'none' } } },
+    { base: live, mutate: (g) => { anyRecord(liveOnly(g.evidence)).competitors = { count: 0, topMeanVisibility: null } } },
   ],
 }
 

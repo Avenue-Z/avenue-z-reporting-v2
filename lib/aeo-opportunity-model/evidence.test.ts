@@ -85,7 +85,9 @@ describe('groupEvidence', () => {
 })
 
 const pitch = { id: 'pitch-1', name: 'Pitch One', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }, { id: 'c2', description: 'Gemini' }] }
-function build(texts: string[], topic: string | null = 'T', competitors: { meanVisibility: number }[] = []) {
+type PeecCompetitors = { status: 'none-tracked' } | { status: 'unavailable'; code: string } | { status: 'observed'; brands: { meanVisibility: number }[] }
+const observedBrands = (...means: number[]): PeecCompetitors => ({ status: 'observed', brands: means.map((meanVisibility) => ({ meanVisibility })) })
+function build(texts: string[], topic: string | null = 'T', competitors: PeecCompetitors = { status: 'none-tracked' }) {
   const rows = texts.map((text, i) => ({ promptId: `p${i}`, text, topic, archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }))
   const visibility = {
     source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
@@ -98,38 +100,50 @@ function build(texts: string[], topic: string | null = 'T', competitors: { meanV
 
 describe('competitors in the evidence', () => {
   it('counts the competitors and keeps the top mean, with no names', () => {
-    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2247 }, { meanVisibility: 0.2819 }])
-    expect(evidence.competitors).toEqual({ count: 2, topMeanVisibility: 0.2819 })
+    const { evidence } = build(['a'], 'T', observedBrands(0.2247, 0.2819))
+    expect(evidence.competitors).toEqual({ status: 'observed', count: 2, topMeanVisibility: 0.2819 })
   })
 
-  it('a pitch with no competitor has count 0 and a null top, never 0', () => {
-    expect(build(['a']).evidence.competitors).toEqual({ count: 0, topMeanVisibility: null })
+  it('a pitch with no competitor brand is none-tracked, with no count and no top, never 0', () => {
+    expect(build(['a']).evidence.competitors).toEqual({ status: 'none-tracked' })
   })
 
-  it('competitorRoom gives none with no competitors', () => {
-    expect(competitorRoom(build(['a']).evidence)).toEqual({ kind: 'none' })
+  it('a failed competitor call is unavailable, and the code stays out of the evidence', () => {
+    expect(build(['a'], 'T', { status: 'unavailable', code: 'timeout' }).evidence.competitors).toEqual({ status: 'unavailable' })
   })
 
-  it('competitorRoom gives none when the own mean visibility is null (my reading, UNVERIFIED in the brief and sheet)', () => {
-    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.3 }])
-    expect(competitorRoom({ ...evidence, observed: { ...evidence.observed, meanVisibility: null as never } })).toEqual({ kind: 'none' })
+  it('a call that answered with no competitor is observed with count 0 and a null top', () => {
+    expect(build(['a'], 'T', observedBrands()).evidence.competitors).toEqual({ status: 'observed', count: 0, topMeanVisibility: null })
+  })
+
+  it('competitorRoom gives the state alone when there is nothing to compare', () => {
+    expect(competitorRoom(build(['a']).evidence)).toEqual({ status: 'none-tracked' })
+    expect(competitorRoom(build(['a'], 'T', { status: 'unavailable', code: 'incomplete' }).evidence)).toEqual({ status: 'unavailable' })
+    expect(competitorRoom(build(['a'], 'T', observedBrands()).evidence)).toEqual({ status: 'observed', top: null, points: null })
   })
 
   it("competitorRoom gives 13.8 points for Now Sports' figures", () => {
-    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2819 }, { meanVisibility: 0.1283 }])
+    const { evidence } = build(['a'], 'T', observedBrands(0.2819, 0.1283))
     const own = { ...evidence, observed: { ...evidence.observed, meanVisibility: 0.1439 } }
-    expect(competitorRoom(own)).toEqual({ kind: 'room', top: 0.2819, points: 13.8 })
+    expect(competitorRoom(own)).toEqual({ status: 'observed', top: 0.2819, points: 13.8 })
   })
 
   it('competitorRoom floors at 0 when the brand leads', () => {
-    const { evidence } = build(['a'], 'T', [{ meanVisibility: 0.2 }])
-    expect(competitorRoom({ ...evidence, observed: { ...evidence.observed, meanVisibility: 0.5 } })).toEqual({ kind: 'room', top: 0.2, points: 0 })
+    const { evidence } = build(['a'], 'T', observedBrands(0.2))
+    expect(competitorRoom({ ...evidence, observed: { ...evidence.observed, meanVisibility: 0.5 } })).toEqual({ status: 'observed', top: 0.2, points: 0 })
   })
 
-  it('the schema refuses a competitor count without a top, and a top without a count', () => {
+  it('the schema holds no competitor cap: a count past 1,000 parses', () => {
     const { evidence } = build(['a'])
-    expect(evidenceSchema.safeParse({ ...evidence, competitors: { count: 2, topMeanVisibility: null } }).success).toBe(false)
-    expect(evidenceSchema.safeParse({ ...evidence, competitors: { count: 0, topMeanVisibility: 0.3 } }).success).toBe(false)
+    expect(evidenceSchema.safeParse({ ...evidence, competitors: { status: 'observed', count: 1_001, topMeanVisibility: 0.3 } }).success).toBe(true)
+  })
+
+  it('the schema refuses a count without a top, a top without a count, the old shape and an unknown state', () => {
+    const { evidence } = build(['a'])
+    for (const competitors of [
+      { status: 'observed', count: 2, topMeanVisibility: null }, { status: 'observed', count: 0, topMeanVisibility: 0.3 },
+      { status: 'observed', count: 2 }, { count: 0, topMeanVisibility: null }, { status: 'none' },
+    ]) expect(evidenceSchema.safeParse({ ...evidence, competitors }).success, JSON.stringify(competitors)).toBe(false)
   })
 })
 
@@ -153,7 +167,7 @@ describe('buildEvidence', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-02', channels: pitch.channels },
-      retrievedAt: 'x', observedCount: 500, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+      retrievedAt: 'x', observedCount: 500, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
       rows: Array.from({ length: 500 }, (_, i) => ({ promptId: `p${i}`.padEnd(30, 'x'), text: cjk, topic: cjk + 'extra', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
     }
     const demand = {
@@ -172,7 +186,7 @@ describe('buildEvidence with long vendor strings', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: longPitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: longPitch.channels },
-      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+      retrievedAt: 'x', observedCount: 1, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
       rows: [{ promptId: 'p0', text: 'q', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }],
     }
     const demand = {
@@ -193,7 +207,7 @@ describe('buildEvidence without observed prompts', () => {
     const visibility = {
       source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
       scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null, competitors: [],
+      retrievedAt: 'x', rows: [], observedCount: 0, zeroCount: 0, meanVisibility: null, competitors: { status: 'none-tracked' as const },
     }
     expect(() => buildEvidence({ pitch, visibility, demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 1, loadedAt: 'z', profoundMonth: '2026-10', matches: [] } as never))
       .toThrow('buildEvidence needs at least one observed prompt.')
@@ -229,7 +243,7 @@ describe('evidence v2 match status', () => {
   const visibility = (ids: string[]) => ({
     source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
     scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-    retrievedAt: 'x', observedCount: ids.length, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+    retrievedAt: 'x', observedCount: ids.length, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
     rows: ids.map((promptId) => ({ promptId, text: 't', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })),
   })
   const demandRow = (promptId: string) => ({ promptId, profoundTerm: 'x', ahrefsKeyword: null, profoundVolume: 1, ahrefsVolume: null, ahrefsQueried: false })

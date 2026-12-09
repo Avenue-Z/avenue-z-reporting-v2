@@ -24,7 +24,7 @@ const peecRow = (promptId: string, over: Partial<Row> = {}): Row => ({
 const visibilityOf = (rows: Row[]) => ({
   source: 'Peec', projectId: 'proj', brand: { id: 'b', name: 'Brand', domains: [] },
   scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-30', channels: [{ id: 'c1', description: 'ChatGPT' }] },
-  retrievedAt: 'x', rows, observedCount: rows.filter((r) => r.visibility !== null).length, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+  retrievedAt: 'x', rows, observedCount: rows.filter((r) => r.visibility !== null).length, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
 })
 const checked = (promptId: string, term: string): Match => ({ promptId, profoundTerm: term, ahrefsKeyword: null, status: 'checked', checkedBy: 'someone@avenuez.com' })
 const setupWith = (matches: Match[], revision = 3): PitchSetup => ({

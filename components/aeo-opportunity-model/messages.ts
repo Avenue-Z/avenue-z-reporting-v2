@@ -52,6 +52,10 @@ export const liftLine = (today: string, room: string) => `Points added to today'
 export const competitorLine = (top: string, room: string) => `Top tracked competitor: ${top}. Room to catch up: ${room} points.`
 /** Spec 5.5 and 11: a pitch with no competitor brand. Never 0. */
 export const NO_COMPETITORS = 'No competitors tracked in this pitch'
+/** Spec 5.5 and 11 (H16, Thomas's words): the competitor report failed, and the load stood without it. */
+export const COMPETITORS_UNAVAILABLE = "Competitor visibility isn't available for this pitch."
+/** Spec 5.5 and 11 (H16, Thomas's words): the competitor report answered with no competitor on these prompts. */
+export const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in these dates.'
 /** Spec 5.4 group names. */
 export const YOU_SET = 'You set these'
 export const SET_BY_MODEL = 'Set by the model'

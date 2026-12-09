@@ -194,7 +194,7 @@ function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
   const visibility = {
     source: 'Peec', projectId: pitchId, brand: pitch.ownBrand,
     scope: { country: 'US', startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels },
-    retrievedAt: 'x', rows, observedCount: 3, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+    retrievedAt: 'x', rows, observedCount: 3, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
   }
   const demand = {
     profound: [], ahrefs: null,
@@ -360,7 +360,7 @@ const peecRow = (promptId: string) => ({ promptId, text: `PROMPT ${promptId}`, t
 const visibilityOf = (rows: ReturnType<typeof peecRow>[]) => ({
   source: 'Peec', projectId: 'proj', brand: peecPitch.ownBrand,
   scope: { country: 'US', startDate: SCOPE.startDate, endDate: SCOPE.endDate, channels: peecPitch.channels },
-  retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5, competitors: [],
+  retrievedAt: 'x', rows, observedCount: rows.length, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' as const },
 })
 function peecReturns(rows: ReturnType<typeof peecRow>[]) {
   vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
@@ -542,6 +542,25 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
     expect(result.promptText).toMatchObject({ p1: 'PROMPT p1' })
     expect(await verifyEvidence(result.evidence, result.token)).toBe(true)
     expect(JSON.stringify(result.evidence)).not.toContain('PROMPT p1')
+  } finally {
+    info.mockRestore()
+  }
+})
+
+it('a failed competitor call still loads, unavailable, and logs one code line with the project id only (Task 4 fix, option B)', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(readPeecVisibility).mockResolvedValue({ ...visibilityOf([peecRow('p1'), peecRow('p2')]), competitors: { status: 'unavailable', code: 'incomplete' } } as never)
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
+    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+  })) as never)
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    let result: Awaited<ReturnType<typeof loadOpportunityEvidenceAction>> | undefined
+    const lines = await errorLines(async () => { result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft() }) })
+    if (!result?.ok) throw new Error('the load should stand')
+    expect(result.evidence.competitors).toEqual({ status: 'unavailable' })
+    expect(lines).toEqual(['[aeo-opportunity-model] load competitors failed reason=incomplete project=proj'])
   } finally {
     info.mockRestore()
   }
