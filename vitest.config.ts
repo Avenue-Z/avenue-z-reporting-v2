@@ -111,6 +111,7 @@ export default defineConfig({
       'e2e/export/pdf-check.test.ts',
       'e2e/export/pair.test.ts',
       'components/layout/sticky-report-header.test.tsx',
+      'components/layout/sidebar-tools.test.tsx',
       'components/report-sections/**/*.test.{ts,tsx}',
       'lib/aeo/cited-urls.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
