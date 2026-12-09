@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { StepProspect } from './step-prospect'
 import { clearDraftWrites } from './draft-save-queue'
@@ -62,6 +62,57 @@ test('a pitch list failure shows the action error', async () => {
   actions.listPitchesAction.mockResolvedValue({ ok: false, error: 'Peec is unavailable.' })
   render(<StepProspect draft={null} />)
   expect(await screen.findByText('Peec is unavailable.')).toBeVisible()
+})
+
+// ---- click-through item 3: the pitch list never moves the fields below it ----
+// jsdom has no layout, so these pin the mechanism: one box of a fixed height (h-64, the 256px the list grew to before)
+// from the first render on, whatever it holds. My wording for the three lines, pending approval.
+const LOADING = 'Loading pitches.'
+const NO_MATCH = 'No pitch matches that search.'
+const NONE = 'No finished pitches yet.'
+const box = () => screen.getByTestId('pitch-list')
+
+test('item 3: the pitch box is there at its full height before the list answers, and the same box holds the list after', async () => {
+  let answer: (value: unknown) => void = () => {}
+  actions.listPitchesAction.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  render(<StepProspect draft={null} />)
+  const first = box()
+  expect(first).toHaveClass('h-64')
+  expect(first.className).not.toMatch(/max-h/)
+  expect(within(first).getByText(LOADING)).toBeVisible()
+  await act(async () => answer({ ok: true, pitches: PITCHES }))
+  expect(box()).toBe(first)
+  expect(within(first).getByRole('button', { name: 'Acme' })).toBeVisible()
+  expect(within(first).queryByText(LOADING)).toBeNull()
+})
+
+test('item 3: a search with no match keeps the box and says so', async () => {
+  render(<StepProspect draft={null} />)
+  await screen.findByRole('button', { name: 'Acme' })
+  const first = box()
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Which prospect?' }), { target: { value: 'zzz' } })
+  expect(box()).toBe(first)
+  expect(within(first).getByText(NO_MATCH)).toBeVisible()
+  expect(within(first).queryAllByRole('button')).toHaveLength(0)
+})
+
+test('item 3: no finished pitches at all keeps the box and says so', async () => {
+  actions.listPitchesAction.mockResolvedValue({ ok: true, pitches: [] })
+  render(<StepProspect draft={null} />)
+  expect(await within(box()).findByText(NONE)).toBeVisible()
+  expect(within(box()).queryByText(NO_MATCH)).toBeNull()
+})
+
+test('item 3: a pitch list failure shows its error inside the box', async () => {
+  actions.listPitchesAction.mockResolvedValue({ ok: false, error: 'Peec is unavailable.' })
+  render(<StepProspect draft={null} />)
+  expect(await within(box()).findByText('Peec is unavailable.')).toBeVisible()
+  expect(within(box()).queryByText(LOADING)).toBeNull()
+})
+
+test('item 3: a draft has no pitch box', () => {
+  render(<StepProspect draft={draft()} />)
+  expect(screen.queryByTestId('pitch-list')).toBeNull()
 })
 
 test('picking a pitch fills the project with its name, and the brand and first usable domain (preview.tsx rule)', async () => {

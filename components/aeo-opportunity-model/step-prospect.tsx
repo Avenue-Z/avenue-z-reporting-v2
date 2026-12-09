@@ -24,6 +24,11 @@ export const SAVED_AS_DRAFT = 'Saved as a draft'
 // Spec 5.2.
 export const TRY_SAMPLE = 'Try it with sample data'
 export const MARKET = 'United States'
+// Click-through item 3 (2026-12-09): the pitch box keeps its height while it loads, after a search with no match, and with
+// no pitches, so the fields below never move. My wording, pending approval.
+export const LOADING_PITCHES = 'Loading pitches.'
+export const NO_MATCHING_PITCH = 'No pitch matches that search.'
+export const NO_PITCHES = 'No finished pitches yet.'
 
 const FIELDS = [
   { key: 'project', label: 'Project name', max: 120 },
@@ -43,7 +48,8 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
   const isNew = draft === null
   const readOnly = draft?.runId != null
   const [prospect, setProspect] = useState<DraftProspect>(draft?.prospect ?? EMPTY)
-  const [pitches, setPitches] = useState<Pitch[]>([])
+  // Null until listPitchesAction answers.
+  const [pitches, setPitches] = useState<Pitch[] | null>(null)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Pitch | null>(null)
   const [opening, setOpening] = useState(false)
@@ -182,7 +188,9 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
   }
 
   const needle = query.trim().toLowerCase()
-  const shown = needle ? pitches.filter((p) => p.name.toLowerCase().includes(needle)) : pitches
+  const shown = needle ? (pitches ?? []).filter((p) => p.name.toLowerCase().includes(needle)) : (pitches ?? [])
+  // What the pitch box says when it holds no pitch. Null while it shows the list.
+  const boxLine = listError ? null : pitches === null ? LOADING_PITCHES : shown.length > 0 ? null : needle ? NO_MATCHING_PITCH : NO_PITCHES
   const canContinue = !busy && !opening && (!isNew || picked !== null)
 
   return (
@@ -193,9 +201,13 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
           <p className="text-xs text-text-muted">{PITCHES_NOTE}</p>
           <input type="search" aria-labelledby={`${ids}-heading`} className={`${inputCls} w-full`} value={query}
             onChange={(event) => setQuery(event.target.value)} />
-          {listError && <p className="text-sm text-[#FF6B6B]">{listError}</p>}
-          {shown.length > 0 && (
-            <ul className="max-h-64 space-y-1 overflow-y-auto rounded-md bg-bg-base p-1.5">
+          {/* One box of a fixed height from the first render (item 3): before, the list appeared only once it had rows,
+              and its 256px pushed the fields below down when the pitches arrived or a search narrowed them. */}
+          <div data-testid="pitch-list" className="h-64 overflow-y-auto rounded-md bg-bg-base p-1.5">
+            {listError && <p className="px-2.5 py-2 text-sm text-[#FF6B6B]">{listError}</p>}
+            {boxLine && <p role="status" className="px-2.5 py-2 text-sm text-text-muted">{boxLine}</p>}
+            {shown.length > 0 && (
+            <ul className="space-y-1">
               {shown.map((pitch) => (
                 <li key={pitch.id}>
                   <button type="button" aria-pressed={picked?.id === pitch.id} disabled={busy}
@@ -206,7 +218,8 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
                 </li>
               ))}
             </ul>
-          )}
+            )}
+          </div>
         </div>
       )}
 
