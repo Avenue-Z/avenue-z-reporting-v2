@@ -60,7 +60,8 @@ export function Field({ id, label, value, unit, onChange, error, mark, described
   const described = [describedBy, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   return (
     <div className="min-w-0">
-      <div className="mb-1 flex items-baseline gap-2">
+      {/* Wraps so a mark such as "required" drops under its label in a narrow column (three lifts at 375 px). */}
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
         <label htmlFor={id} className="text-sm font-semibold text-white">{label}</label>
         {after && <span className="text-xs text-text-muted">{after}</span>}
       </div>
