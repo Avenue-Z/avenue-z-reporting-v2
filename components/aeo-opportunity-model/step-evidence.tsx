@@ -198,10 +198,11 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
       if (suggested.failed) setNote(suggested.failed)
       setPhase('load')
       // The load writes the draft on the server, so it waits for this tab's earlier draft writes and its answer's draft
-      // revision is recorded (writeDraft, ruling R24). Its own `revision` is the setup's, not the draft's.
+      // revision is recorded (writeDraft, ruling R24). Its `revision` is the setup's, and `draftRevision` the newest
+      // draft revision this tab knows, which the evidence is written at (Paul review fix 3).
       const setupAt = suggested.revision
-      const loaded = await writeDraft(draft.id, revision.current, () =>
-        loadOpportunityEvidenceAction({ projectId: pitchId, revision: setupAt, draftId: draft.id }))
+      const loaded = await writeDraft(draft.id, revision.current, (latest) =>
+        loadOpportunityEvidenceAction({ projectId: pitchId, revision: setupAt, draftId: draft.id, draftRevision: latest }))
       if (!loaded.ok) return stop(loaded.error)
       revision.current = loaded.revision
       setLoadDropped(loaded.droppedMatches)

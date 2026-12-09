@@ -345,7 +345,9 @@ export async function saveMatchesAction(request: unknown) {
   }
 }
 
-const loadRequestSchema = z.object({ projectId: projectIdSchema, revision: revisionSchema, draftId: draftIdSchema })
+// `revision` is the pitch setup's. `draftRevision` is the newest draft revision the tab knows, the one the evidence is
+// written at (Paul review fix 3). Two revisions, never mixed.
+const loadRequestSchema = z.object({ projectId: projectIdSchema, revision: revisionSchema, draftId: draftIdSchema, draftRevision: revisionSchema })
 
 /** A draft runs suggest and load only for its own pitch. A sample draft makes no Peec, OpenAI or load call (spec 11). */
 const ownPitch = (draft: Draft, projectId: string) => draft.source.kind === 'pitch' && draft.source.pitchId === projectId
@@ -359,7 +361,7 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     refused('load evidence', 'signing')
     return { ok: false, error: SIGNING_MESSAGE } as const
   }
-  const { projectId, revision, draftId } = parsed.data
+  const { projectId, revision, draftId, draftRevision } = parsed.data
   try {
     const read = await readDraft('load evidence', draftId)
     if (!read.ok) return read
@@ -369,9 +371,9 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
     // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
     if (loaded.competitorFailure !== null) refused('load competitors', `${loaded.competitorFailure} project=${projectId}`)
     const token = await signEvidence(loaded.evidence)
-    // Evidence and token go to the draft in this call (spec 9), on the revision read above: a draft changed meanwhile
-    // answers conflict and keeps what it had.
-    const written = await setDraftEvidence({ id: draftId, revision: read.draft.revision, evidence: loaded.evidence, token, staff: access.email })
+    // Evidence and token go to the draft in this call (spec 9), at the draft revision the tab sent: a draft another tab
+    // or write moved on answers conflict and keeps what it had (Paul review fix 3).
+    const written = await setDraftEvidence({ id: draftId, revision: draftRevision, evidence: loaded.evidence, token, staff: access.email })
     if (written === 'conflict') {
       // Vendor units were spent on this load, so the refusal is logged, with the draft id only. One read tells a draft
       // deleted during the load from one changed meanwhile (Round A, C1).

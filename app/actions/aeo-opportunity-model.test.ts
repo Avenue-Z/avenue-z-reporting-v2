@@ -382,7 +382,7 @@ it('refuses every new action for signed-out, client, unlisted and foreign-origin
     () => openPitchAction('proj'),
     () => readPromptsAction({ projectId: 'proj', scope: SCOPE }),
     () => saveMatchesAction(saveRequest()),
-    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() }),
+    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID(), draftRevision: 1 }),
   ]
   const setups: (() => void)[] = [
     () => vi.mocked(auth).mockResolvedValue(null as never),
@@ -434,7 +434,7 @@ async function errorLines(run: () => Promise<unknown>) {
 
 it('logs one fixed reason line for each silent refusal, never prompt text', async () => {
   vi.stubEnv('AUTH_SECRET', '')
-  expect(await errorLines(() => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })))
+  expect(await errorLines(() => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID(), draftRevision: 1 })))
     .toEqual(['[aeo-opportunity-model] load evidence failed reason=signing'])
   const submitted = await liveRequest(liveEvidence())
   expect(await errorLines(() => saveOpportunityVersionAction(submitted)))
@@ -543,7 +543,7 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft() })
+    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft(), draftRevision: 1 })
     if (!result.ok) throw new Error(result.error)
     expect(result.droppedMatches).toBe(1)
     expect(result.promptText).toMatchObject({ p1: 'PROMPT p1' })
@@ -564,7 +564,7 @@ it('a failed competitor call still loads, unavailable, and logs one code line wi
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
     let result: Awaited<ReturnType<typeof loadOpportunityEvidenceAction>> | undefined
-    const lines = await errorLines(async () => { result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft() }) })
+    const lines = await errorLines(async () => { result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft(), draftRevision: 1 }) })
     if (!result?.ok) throw new Error('the load should stand')
     expect(result.evidence.competitors).toEqual({ status: 'unavailable' })
     expect(lines).toEqual(['[aeo-opportunity-model] load competitors failed reason=incomplete project=proj'])
@@ -576,12 +576,12 @@ it('a failed competitor call still loads, unavailable, and logs one code line wi
 it('checks the signing secret before any vendor call, and maps a stale revision', async () => {
   const draftId = await pitchDraft()
   vi.stubEnv('AUTH_SECRET', '')
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error: "Evidence signing isn't set up on this server. Tell engineering." })
   expect(vendorCalls()).toBe(0)
   vi.stubEnv('AUTH_SECRET', 'test-secret')
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'These matches changed. Reload them.' })
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error: 'These matches changed. Reload them.' })
   } finally {
     err.mockRestore()
   }
@@ -629,7 +629,7 @@ it('refuses every draft action without access, with no write, no vendor and no O
     () => deleteDraftAction({ draftId }),
     () => listOpportunitiesAction({ tab: 'all' }),
     () => suggestMatchesAction({ draftId, pitchId: 'proj' }),
-    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId }),
+    () => loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 }),
   ]
   const setups: (() => void)[] = [
     () => vi.mocked(auth).mockResolvedValue(null as never),
@@ -763,7 +763,7 @@ it('answers a corrupt draft with the plain copy on update, suggest and load, and
   const lines = await errorLines(async () => {
     expect(await updateDraftAction({ draftId, revision: 1, step: 'evidence' })).toEqual({ ok: false, error: CORRUPT })
     expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error: CORRUPT })
-    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: CORRUPT })
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error: CORRUPT })
     const submitted = await liveRequest(liveEvidence(), { draftId })
     expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   })
@@ -929,7 +929,7 @@ it('loads evidence into the draft and returns its new revision', async () => {
   vi.mocked(revalidatePath).mockClear()
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })
+    const result = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })
     if (!result.ok) throw new Error(result.error)
     expect(result.revision).toBe(2)
     const draft = await getDraft(draftId)
@@ -943,10 +943,10 @@ it('loads evidence into the draft and returns its new revision', async () => {
 
 it("a sample draft's load, a draft of another pitch and a missing draft make no vendor call", async () => {
   const sample = await sampleDraft()
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: sample })).toEqual({ ok: false, error: INVALID })
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft('other') })).toEqual({ ok: false, error: INVALID })
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID() })).toEqual({ ok: false, error: DRAFT_DELETED })
-  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: 'x' })).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: sample, draftRevision: 1 })).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: await pitchDraft('other'), draftRevision: 1 })).toEqual({ ok: false, error: INVALID })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: randomUUID(), draftRevision: 1 })).toEqual({ ok: false, error: DRAFT_DELETED })
+  expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: 'x', draftRevision: 1 })).toEqual({ ok: false, error: INVALID })
   expect(vendorCalls()).toBe(0)
   expect(await getDraft(sample)).toMatchObject({ evidence: null, token: null, revision: 1 })
 })
@@ -961,12 +961,33 @@ it('answers conflict and writes no evidence when the draft changed during the lo
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: 'conflict' }))
+    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error: 'conflict' }))
     expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-conflict draft=${draftId}`])
   } finally {
     info.mockRestore()
   }
   expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 2 })
+})
+
+it('Paul review fix 3: the evidence is written at the draft revision the tab sends, so a tab behind the draft gets a conflict', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
+    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+  })) as never)
+  const draftId = await pitchDraft()
+  // Another tab moved the draft to 5. This tab still holds 4. The setup's revision (1) is a different number and stays.
+  await local.pg.query('update aeo_opportunity_drafts set revision = 5 where id = $1', [draftId])
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  try {
+    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 4 })).toEqual({ ok: false, error: 'conflict' }))
+    expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-conflict draft=${draftId}`])
+    expect(await getDraft(draftId)).toMatchObject({ evidence: null, token: null, revision: 5 })
+    const current = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 5 })
+    expect(current).toMatchObject({ ok: true, revision: 6 })
+  } finally {
+    info.mockRestore()
+  }
 })
 
 it('C1: a draft deleted during the load answers deleted, writes no evidence and logs the code with the draft id', async () => {
@@ -979,7 +1000,7 @@ it('C1: a draft deleted during the load answers deleted, writes no evidence and 
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
-    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId })).toEqual({ ok: false, error: DRAFT_DELETED }))
+    const lines = await errorLines(async () => expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error: DRAFT_DELETED }))
     expect(lines).toEqual([`[aeo-opportunity-model] load evidence failed reason=draft-deleted draft=${draftId}`])
   } finally {
     info.mockRestore()

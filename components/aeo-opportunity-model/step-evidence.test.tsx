@@ -169,8 +169,8 @@ test('Get evidence runs suggest then the load, and ticks the checklist lines in 
 
   await act(async () => { suggest.resolve({ ok: true, revision: 7, suggested: 2, checked: 0, needsTerm: 1, failed: null }) })
   expect(states()).toEqual(['done', 'done', 'running', 'running'])
-  // The load takes the SETUP revision suggest answered, never the draft's.
-  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID })
+  // `revision` is the SETUP revision suggest answered. `draftRevision` is the draft's, kept apart (Paul review fix 3).
+  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID, draftRevision: 3 })
 
   await act(async () => { load.resolve(loadAnswer()) })
   expect(states()).toEqual(['done', 'done', 'done', 'done'])
@@ -273,7 +273,7 @@ test.each([
 
   await waitFor(() => expect(getEvidence()).toBeEnabled())
   fireEvent.click(getEvidence())
-  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID }))
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith({ projectId: PITCH, revision: 7, draftId: ID, draftRevision: 3 }))
   expect(await screen.findByRole('heading', { name: 'What came back' })).toBeVisible()
 })
 
