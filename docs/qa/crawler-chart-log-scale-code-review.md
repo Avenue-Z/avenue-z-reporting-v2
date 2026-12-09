@@ -2,10 +2,11 @@
 
 **Scope.** PR [#717](https://github.com/Avenue-Z/avenue-z-reporting-v2/pull/717): *log-scale axes on the AI crawler vs. human chart* (`feat/crawler-chart-log-scale` → `dev`).
 
-**Diff range reviewed.** `4607c78a..22a7f271` (3 commits). No unrelated code.
+**Diff range reviewed.** `4607c78a..a83602ab` (4 commits). No unrelated code.
 - `cb1b2206`: the change.
 - `3de16426`: the first review's test fix.
 - `22a7f271`: the second review's fixes (axis end, y-axis title).
+- `a83602ab`: Thomas's review (test gaps, near-empty ticks).
 
 The diff covers:
 - the log-axis helpers in `lib/peec/bot-vs-human-scatter.ts`, with tests
@@ -25,7 +26,7 @@ The diff covers:
 
 **What changed:** only where points are drawn. The numbers behind the chart are unchanged.
 - **Positions:** both axes plot `log10(value + 1)` (`toLogAxis`, `bot-vs-human-scatter.ts:120`). The `+ 1` keeps pages with 0 visits on the axis; a plain log scale can't show 0, and many pages have 0 crawler visits or 0 sessions.
-- **Axis end and ticks:** each axis ends 5% past its busiest drawn page (`logAxis`, `:142`). The ticks are the powers of ten inside it: 0, 1, 10, 100, 1k, … (`logTicks`, `:130`). Each is labelled with its real count (`formatLogTick`; built at `bot-vs-human-scatter.tsx:132`).
+- **Axis end and ticks:** each axis ends 5% past its busiest drawn page, and always runs at least to 10 (`logAxis`, `:143`). The ticks are the powers of ten inside it: 0, 1, 10, 100, 1k, … (`logTicks`, `:130`). Each is labelled with its real count (`formatLogTick`; built at `bot-vs-human-scatter.tsx:132`).
 - **Points:** each carries its log position (`x`, `y`, `:187`) for drawing and its real counts (`bots`, `humans`) for the tooltip and click. The axes read `x` / `y` (`:149`).
 - **Medians:** still the medians of the real counts over every page. The dashed lines are drawn at `toLogAxis(median)` (`:182`). `log10(v + 1)` keeps the same order as the raw values, so "above the median" and "drawn past the line" are the same test, and quadrant colours are unchanged.
 - **Copy:** the axis titles say "(log scale)"; the y title keeps its source, "Human sessions (GA4, log scale)" (`:165`). "How to read it" (`:206`) explains the scale.
@@ -34,20 +35,27 @@ The diff covers:
 
 ## §2 Verification method
 
-- **Static:** every location above was read at the cited line on `22a7f271`.
-- **Unit:** `bot-vs-human-scatter-draw.test.ts` adds 4 log-axis tests:
+- **Static:** every location above was read at the cited line on `a83602ab`.
+- **Unit:** `bot-vs-human-scatter-draw.test.ts` adds 5 log-axis tests:
   - position ↔ count round trip, including 0 and negatives
   - ticks, including a max of exactly a power of ten
   - tick labels, from 0 up to 1M
   - every tick label matching its own position
-  - the axis end and ticks for several maxima, including 1,001 (`logAxis`)
-- **Render:** `bot-vs-human-scatter.render.test.tsx` (4 tests) draws the chart at 824×420, with `ResponsiveContainer` stubbed because jsdom gives it no width. It checks the tick labels and the y title, that each median line passes through the point at the median, that quiet pages are spread out rather than crushed against the axis, and that the busiest page sits within the last 10% of the plot width.
+  - the axis end and ticks for several maxima, including 1,001 and the near-empty 0 to 10 (`logAxis`)
+- **Render:** `bot-vs-human-scatter.render.test.tsx` (5 tests) draws the chart at 824×420, with `ResponsiveContainer` stubbed because jsdom gives it no width. It checks:
+  - the tick labels and both axis titles
+  - that each median line passes through the point at the median
+  - that quiet pages are spread out rather than crushed against the axis
+  - that the busiest page is drawn at 1/1.05 of each axis, measured against that axis's own line
+  - that hovering the busiest point shows its real counts (3,208 and 6,000) in the tooltip
   - **Mutation-checked:** each of these breaks fails a test:
     - `dataKey` reverted to raw counts
     - `toLogAxis` dropped from the median line
     - the explicit ticks removed
     - the axis ending at the next power of ten again
-- **Full suite:** 665 files and 8,904 tests passing. `tsc` is clean, `check:rsc` passes, and ESLint is clean on the touched files.
+    - Thomas's four survivors: the y axis using the x axis's end; either axis losing its domain; the tooltip showing log positions; "(log scale)" dropped from the x title
+    - the near-empty floor of 10 removed
+- **Full suite:** 665 files and 8,905 tests passing. `tsc` is clean, `check:rsc` passes, and ESLint is clean on the touched files.
 - **Visual, local:** run against live avenue-z data (`next dev`, Nov 9 – Dec 8).
   - All four quadrants are visible, and the busy cluster spreads across the middle.
   - The tooltip shows real counts (for example 59 crawler visits and 39 sessions).
@@ -60,6 +68,7 @@ The diff covers:
   - a 5M max
 
   They confirmed each tick label sits at the pixel of its own value and the grid lines match. They also confirmed the tooltip, click and PDF export are unaffected.
+- **Thomas's review** (approved at `22a7f271`, non-blocking notes): he ran 18 breaks, of which 14 failed a test. He also compared before and after in headless Chrome and in a local build with fake Profound and GA4 data (same quadrant counts, real tooltip counts, working click), checked PDF export, and swept `logAxis` over 6,006 maxima. His notes are findings 6 to 8.
 - **Second review** (`/code-review`, high effort, on `3de16426`): a line-by-line pass, a check of every removed line, a callers check (the component is used only in `content-impact.tsx`), and a `CLAUDE.md` conventions check (no violations). Findings 4 and 5 came from it, and it re-raised #3.
 
 ## §3 Findings
@@ -72,7 +81,10 @@ Sev: **●** correctness, **○** cleanup/convention. Status: CONFIRMED (proven 
 | 2 | ○ | CONFIRMED · declined | `bot-vs-human-scatter.ts:120` | The `+ 1` compresses the low end: the 0 → 1 gap is narrower than the later tenfold steps, so the axis isn't a pure log scale |
 | 3 | ○ | CONFIRMED · improved, follow-up | `bot-vs-human-scatter.tsx:138` | The four corner labels split the chart box in half and were never tied to the medians |
 | 4 | ○ | CONFIRMED · fixed `22a7f271` | `bot-vs-human-scatter.tsx:165` | The y title dropped "(GA4)", the source label added in the #683 review (finding 21) |
-| 5 | ○ | CONFIRMED · fixed `22a7f271` | `bot-vs-human-scatter.ts:142` | Each axis ended at the next power of ten above the busiest page, which could leave most of a decade empty |
+| 5 | ○ | CONFIRMED · fixed `22a7f271` | `bot-vs-human-scatter.ts:143` | Each axis ended at the next power of ten above the busiest page, which could leave most of a decade empty |
+| 6 | ○ | CONFIRMED · fixed `a83602ab` | `bot-vs-human-scatter.render.test.tsx` | Four breaks passed every chart test: the y axis using the x axis's end, either axis losing its domain, the tooltip showing log positions, "(log scale)" dropped from the x title (Thomas) |
+| 7 | ○ | CONFIRMED · fixed `a83602ab` | `bot-vs-human-scatter.ts:143` | A near-empty chart (busiest page 3 to 8) got only ticks 0 and 1 (Thomas) |
+| 8 | ○ | CONFIRMED · fixed | PR #717 description; this record | The PR description still said the axis ends at the next power of ten and gave old test counts; this record said 4 log-axis tests, not 5 (Thomas) |
 
 ## §4 Detail
 
@@ -101,10 +113,16 @@ That's the cost of showing 0 on the axis. The labels never misstate a value, so 
 
 **5. Empty decade at the far end.** The axes ended at the first power of ten at or above the busiest page. With a max of 1,001 the axis ran to 10k, leaving almost a full decade, about 25% of the width, empty. On avenuez.com's 3,208 it left about 12%. **Fixed:** `logAxis()` ends the axis 5% past the busiest page and keeps only the powers of ten inside it, so Avenue Z's axes now end just past 1k with 1k as the last tick.
 
+**6. Test gaps (Thomas).** The render test only checked the x axis's end. **Fixed:** it now measures the busiest page on both axes, against each axis's own line. It must sit at 1/1.05 of the axis, which fails if an axis has no end or the y axis uses the x axis's end. It also hovers the busiest point and reads 3,208 and 6,000 from the tooltip, and checks both axis titles. All four of Thomas's survivors now fail a test.
+
+**7. Sparse ticks on a near-empty chart (Thomas).** With a busiest page of 3 to 8 visits, the tick at 10 sat past the 5% end, leaving only 0 and 1. **Fixed:** `logAxis()` runs every axis to at least 10, so such charts get 0, 1, 10. The cost is a mostly empty axis on a chart with almost no data, which is acceptable.
+
+**8. Stale counts.** The PR description was rewritten for the current code, and the unit-test count here is corrected.
+
 ## §5 Follow-ups
 
 - **Blocks the ship:** nothing.
 - **Cleanup:** #3, tie the corner labels to the median lines.
-- **Fixed:** #1, #4, #5.
+- **Fixed:** #1, #4, #5, #6, #7, #8.
 - **Declined:** #2.
 - **For Tina at staging QA:** the "How to read it" wording, now with the log-scale sentence, is still marked as draft.
