@@ -1,0 +1,307 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
+import { evidenceSchema, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
+import { BUILTIN_CONFIG, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { StepAssumptions } from './step-assumptions'
+
+const { push, actions } = vi.hoisted(() => ({ push: vi.fn(), actions: { updateDraftAction: vi.fn() } }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks() })
+
+const PATH = '/tools/new-business/aeo-opportunity-model'
+const ID = '99999999-8888-4777-8666-555555555555'
+const PITCH = 'or_now'
+
+// Spec 9 and spec 5.3, word for word. Written out so a change to the constants cannot pass by changing both.
+const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+// Spec 5.5, word for word.
+const NO_COMPETITORS = 'No competitors tracked in this pitch'
+// Inputs!E16:E19, read 2026-12-08, word for word (spec 5.4, contract.ts RATE_SOURCES).
+const SOURCES = [
+  "Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide",
+  "SimilarWeb's 2026 Generative AI Landscape",
+  "Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility",
+  "SimilarWeb's 2025 Global Ecommerce Report",
+]
+// Inputs!A16:A19 (contract.ts RATE_CELLS), with the built-in rates (model.ts MODEL_RATES) as percents.
+const RATES = [
+  ['Annual AI demand growth', '47.5%'], ['Ahrefs-to-AI demand factor', '20%'],
+  ['AI recommendation visit rate', '6.4%'], ['AI referral traffic conversion rate', '11.4%'],
+]
+
+function evidence(over: { mean?: number; top?: number | null } = {}): Evidence {
+  const top = over.top === undefined ? null : over.top
+  return evidenceSchema.parse({
+    version: 2, pitch: { id: PITCH, name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: 5,
+    loadedAt: '2026-12-08T15:00:00.000Z',
+    peec: { startDate: '2026-11-08', endDate: '2026-12-07', engines: ['ChatGPT'] },
+    profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: null, units: null, requests: [] },
+    observed: { promptCount: 1, zeroCount: 0, meanVisibility: over.mean ?? 0.1439, visibleChats: 5, totalChats: 20 },
+    competitors: { count: top === null ? 0 : 2, topMeanVisibility: top },
+    rows: [{
+      promptId: 'p1', topic: null, visibility: over.mean ?? 0.1439, profoundTerm: 'protein powder', profoundVolume: 1000,
+      ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked',
+    }],
+  })
+}
+const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
+const draft = (over: Partial<Draft> = {}): Draft => ({
+  id: ID, runId: null, source: { kind: 'pitch', pitchId: PITCH },
+  prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'assumptions',
+  inputs: INPUTS, evidence: evidence(), token: 'a'.repeat(64), revision: 3,
+  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+})
+const show = (over: Partial<Draft> = {}, config: ModelConfig = BUILTIN_CONFIG) => render(<StepAssumptions draft={draft(over)} config={config} />)
+const type = (label: string, value: string, scope: ReturnType<typeof within> | typeof screen = screen) =>
+  fireEvent.change(scope.getByLabelText(label), { target: { value } })
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+const click = (name: string, scope: ReturnType<typeof within> | typeof screen = screen) =>
+  act(async () => { fireEvent.click(scope.getByRole('button', { name })); await vi.advanceTimersByTimeAsync(0) })
+
+/** One draft row on the server: compare and swap on its revision (drafts-store.ts updateDraft). */
+function serverDraft(revision: number, over: { step?: (step: string) => unknown } = {}) {
+  const row = { revision }
+  actions.updateDraftAction.mockImplementation(async (request: { revision: number; step?: string }) => {
+    if (request.step && over.step) {
+      const answer = over.step(request.step)
+      if (answer) return answer
+    }
+    if (request.revision !== row.revision) return { ok: false, error: 'conflict' }
+    row.revision += 1
+    return { ok: true, revision: row.revision }
+  })
+  return row
+}
+
+test('the lift line names today and the room to grow, Y = 100 minus today (spec 5.4)', () => {
+  show()
+  expect(screen.getByText("Points added to today's 14.39%. Room to grow: up to 85.6 points.")).toBeVisible()
+})
+
+test('the sample draft uses the sample figures: the mockup line exactly', () => {
+  show({ source: { kind: 'sample' }, evidence: null, token: null })
+  expect(screen.getByText("Points added to today's 14.39%. Room to grow: up to 85.6 points.")).toBeVisible()
+})
+
+test('the top tracked competitor line, Y = top minus today; no competitor name is shown (spec 5.5)', () => {
+  show({ evidence: evidence({ top: 0.5 }) })
+  expect(screen.getByText('Top tracked competitor: 50%. Room to catch up: 35.6 points.')).toBeVisible()
+  expect(screen.queryByText(NO_COMPETITORS)).toBeNull()
+})
+
+test('a competitor behind the brand leaves no room to catch up, floored at 0', () => {
+  show({ evidence: evidence({ top: 0.1 }) })
+  expect(screen.getByText('Top tracked competitor: 10%. Room to catch up: 0 points.')).toBeVisible()
+})
+
+test('Review Focus 1: no competitors tracked says so, and nothing reads 0', () => {
+  show({ evidence: evidence({ top: null }) })
+  expect(screen.getByText(NO_COMPETITORS)).toBeVisible()
+  expect(screen.queryByText(/Top tracked competitor/)).toBeNull()
+  expect(screen.queryByText(/Room to catch up/)).toBeNull()
+})
+
+test('a lift above the room to catch up is marked; one above the room to grow is marked for that', async () => {
+  show({ evidence: evidence({ top: 0.5 }) })
+  const high = screen.getByLabelText('High')
+  expect(high).not.toHaveAttribute('data-mark')
+  type('High', '35.6')
+  expect(high).not.toHaveAttribute('data-mark')
+  type('High', '35.7')
+  expect(high).toHaveAttribute('data-mark', 'competitor')
+  type('High', '85.7')
+  expect(high).toHaveAttribute('data-mark', 'room')
+  expect(screen.getByLabelText('Low')).not.toHaveAttribute('data-mark')
+})
+
+test('with no competitors, only a lift above the room to grow is marked', () => {
+  show({ evidence: evidence({ top: null }), inputs: { ...INPUTS, lifts: { Low: '10', Base: '20', High: '90' } } })
+  expect(screen.getByLabelText('High')).toHaveAttribute('data-mark', 'room')
+  expect(screen.getByLabelText('Base')).not.toHaveAttribute('data-mark')
+})
+
+test('Set by the model: the four rates read only, each with its source word for word', () => {
+  show()
+  const fixed = screen.getByRole('region', { name: 'Set by the model' })
+  RATES.forEach(([label, value], i) => {
+    const row = within(fixed).getByText(label).closest('tr') as HTMLElement
+    expect(row).toHaveTextContent(value)
+    expect(within(row).getByText(SOURCES[i])).toBeVisible()
+  })
+  expect(within(fixed).queryAllByRole('textbox')).toHaveLength(0)
+  // Only the five values a user sets are inputs (Brief p.3 class 3).
+  expect(screen.getAllByRole('textbox')).toHaveLength(5)
+})
+
+test('the guidance is the model config text for the lift, LTV and CPC', () => {
+  const config: ModelConfig = { ...BUILTIN_CONFIG, guidance: { lift: 'Lift guide from the sheet.', ltv: 'LTV guide from the sheet.', cpc: 'CPC guide from the sheet.' } }
+  show({}, config)
+  for (const text of Object.values(config.guidance)) expect(screen.getByText(text)).toBeVisible()
+})
+
+test('a draft resumes with its values as typed, half typed included', () => {
+  show({ inputs: { lifts: { Low: '1', Base: '2.', High: '30' }, lifetimeRevenue: '12.5', costPerClick: '$1,200', scenario: 'High' } })
+  expect(screen.getByLabelText('Low')).toHaveValue('1')
+  expect(screen.getByLabelText('Base')).toHaveValue('2.')
+  expect(screen.getByLabelText('Lifetime revenue per customer')).toHaveValue('12.5')
+  expect(screen.getByLabelText('Paid search cost per click')).toHaveValue('$1,200')
+})
+
+test('a draft with no lifts yet shows the model lifts (Inputs!B15:D15, today\'s preview)', () => {
+  const config: ModelConfig = { ...BUILTIN_CONFIG, lifts: { Low: 5, Base: 12.5, High: 25 } }
+  show({ inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } }, config)
+  expect(screen.getByLabelText('Low')).toHaveValue('5')
+  expect(screen.getByLabelText('Base')).toHaveValue('12.5')
+  expect(screen.getByLabelText('High')).toHaveValue('25')
+})
+
+test('typing saves once after 800 ms, inputs only, never the step', async () => {
+  serverDraft(3)
+  show()
+  type('Base', '2')
+  type('Base', '25')
+  await wait(799)
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  await wait(1)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...INPUTS, lifts: { Low: '10', Base: '25', High: '30' } } })
+})
+
+test('two quick edits send in order, the second carrying the revision the first answered', async () => {
+  serverDraft(3)
+  show()
+  type('Lifetime revenue per customer', '1200')
+  await wait(800)
+  type('Paid search cost per click', '2.5')
+  await wait(800)
+  const calls = actions.updateDraftAction.mock.calls.map(([r]) => r)
+  expect(calls).toEqual([
+    { draftId: ID, revision: 3, inputs: { ...INPUTS, lifetimeRevenue: '1200' } },
+    { draftId: ID, revision: 4, inputs: { ...INPUTS, lifetimeRevenue: '1200', costPerClick: '2.5' } },
+  ])
+})
+
+test('a half typed or invalid value still saves as typed, and never blocks', async () => {
+  serverDraft(3)
+  show()
+  type('Base', '')
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...INPUTS, lifts: { Low: '10', Base: '', High: '30' } } })
+})
+
+test("Review Focus 2: two tabs typing at once, the second gets the conflict line and keeps its text", async () => {
+  serverDraft(5)
+  render(
+    <>
+      <section aria-label="Tab A"><StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} /></section>
+      <section aria-label="Tab B"><StepAssumptions draft={draft({ revision: 5 })} config={BUILTIN_CONFIG} /></section>
+    </>,
+  )
+  const a = within(screen.getByRole('region', { name: 'Tab A' }))
+  const b = within(screen.getByRole('region', { name: 'Tab B' }))
+  type('Base', '22', a)
+  await wait(100)
+  type('High', '45', b)
+  await wait(800)
+  expect(b.getByText(DRAFT_CONFLICT)).toBeVisible()
+  expect(a.queryByText(DRAFT_CONFLICT)).toBeNull()
+  expect(b.getByLabelText('High')).toHaveValue('45')
+  // Nothing more is sent from the stopped tab, and See results is off there.
+  type('High', '46', b)
+  await wait(1600)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(2)
+  expect(b.getByRole('button', { name: 'See results' })).toBeDisabled()
+  expect(b.getByLabelText('High')).toHaveValue('45')
+})
+
+test("another save failure shows the action's error and keeps the text", async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'Could not save the draft. Try again.' })
+  show()
+  type('Base', '24')
+  await wait(800)
+  expect(screen.getByText('Could not save the draft. Try again.')).toBeVisible()
+  expect(screen.getByLabelText('Base')).toHaveValue('24')
+})
+
+test('See results saves what is typed first, then moves the draft to results with the latest revision, then opens Results', async () => {
+  serverDraft(3)
+  show()
+  type('Base', '25')
+  await click('See results')
+  const calls = actions.updateDraftAction.mock.calls.map(([r]) => r)
+  const inputs = { ...INPUTS, lifts: { Low: '10', Base: '25', High: '30' } }
+  expect(calls).toEqual([
+    { draftId: ID, revision: 3, inputs },
+    { draftId: ID, revision: 4, step: 'results', inputs },
+  ])
+  expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=results`)
+  // The debounce it replaced never fires.
+  await wait(1600)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(2)
+})
+
+test('See results stays busy after a success, so a second click writes nothing', async () => {
+  serverDraft(3)
+  show()
+  await click('See results')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'See results' }))
+  await wait(0)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('See results refused because the terms changed: says so, links back to Get evidence, and stays', async () => {
+  serverDraft(3, { step: () => ({ ok: false, error: TERMS_CHANGED }) })
+  show()
+  type('Base', '25')
+  await click('See results')
+  expect(screen.getByText(TERMS_CHANGED)).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+  expect(push).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Base')).toHaveValue('25')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})
+
+test('See results on a conflict shows the conflict line and keeps everything typed', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
+  show()
+  type('High', '33')
+  await click('See results')
+  expect(screen.getByText(DRAFT_CONFLICT)).toBeVisible()
+  expect(screen.getByLabelText('High')).toHaveValue('33')
+  expect(push).not.toHaveBeenCalled()
+})
+
+test("See results is off while any input is invalid, with today's rules and words", () => {
+  serverDraft(3)
+  show()
+  const see = () => screen.getByRole('button', { name: 'See results' })
+  expect(see()).toBeEnabled()
+  type('Base', 'abc')
+  expect(screen.getByText('Enter 0 to 100.')).toBeVisible()
+  expect(see()).toBeDisabled()
+  type('Base', '101')
+  expect(see()).toBeDisabled()
+  type('Base', '5')
+  expect(screen.getByText('Keep the lifts in Low ≤ Base ≤ High order.')).toBeVisible()
+  expect(see()).toBeDisabled()
+  type('Base', '20')
+  type('Lifetime revenue per customer', '1.234')
+  expect(screen.getByText('Enter a non-negative USD amount with up to two decimal places.')).toBeVisible()
+  expect(see()).toBeDisabled()
+  type('Lifetime revenue per customer', '')
+  expect(see()).toBeEnabled()
+})
+
+test('the optional dollar inputs are marked optional and blank is fine', () => {
+  show()
+  expect(screen.getAllByText('optional')).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})

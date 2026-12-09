@@ -1,0 +1,238 @@
+'use client'
+// Step 3, Assumptions (spec 5.4, with the competitor line from 5.5). The user sets the three lifts and the two optional
+// dollar figures. The four fixed rates show read only with their sources. Every value saves to the draft as typed,
+// through one DraftSaveQueue (800 ms debounce, one save at a time, each carrying the revision the last answer returned).
+// Autosave sends only `inputs`, never `step`, so a pitch whose terms changed can't block saving what was typed (R22).
+// See results waits for those saves, then moves the draft to results, which is where the server checks the terms.
+// Validation and meaning are today's (preview.tsx): a half typed or invalid value is saved as typed and never blocks
+// saving, it only keeps See results off.
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { updateDraftAction } from '@/app/actions/aeo-opportunity-model'
+import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
+import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
+import { cn } from '@/lib/utils'
+import { RATE_CELLS, RATE_SOURCES } from '@/lib/aeo-opportunity-model/contract'
+import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
+import { competitorRoom, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
+import { numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
+import { SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity-model/model'
+import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { DraftSaveQueue, type DraftSaveState, type SendResult } from './draft-save-queue'
+import {
+  competitorLine, COST_PER_CLICK, FIXED_NOTE, FIXED_RATES, LIFETIME_REVENUE, LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT,
+  liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, OPTIONAL, SEE_RESULTS, SET_BY_MODEL, TERMS_CHANGED, YOU_SET,
+} from './messages'
+import { GET_EVIDENCE } from './step-evidence'
+import { DRAFT_CONFLICT, draftHref } from './step-prospect'
+
+type Mark = 'room' | 'competitor'
+const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
+
+/**
+ * The inputs as the draft holds them. A draft whose three lifts were never set shows the model's lifts
+ * (Inputs!B15:D15, the values today's preview starts from, preview.tsx:223-224). Anything typed is kept as typed.
+ */
+function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): DraftInputs {
+  const untouched = SCENARIOS.every((s) => stored.lifts[s] === '')
+  if (!untouched) return stored
+  return { ...stored, lifts: { Low: numberInput(lifts.Low), Base: numberInput(lifts.Base), High: numberInput(lifts.High) } }
+}
+
+/** Points to one decimal, the rounding competitorRoom uses (evidence.ts:152), so 14.39% today leaves 85.6 (mockup :140). */
+const roomToGrow = (today: number) => Math.round(Math.max(0, 1 - today) * 1000) / 10
+
+function Field({ id, label, value, unit, onChange, error, mark, describedBy, readOnly, after, maxLength }: {
+  id: string; label: string; value: string; unit: string; onChange: (value: string) => void; error?: string
+  mark?: Mark; describedBy?: string; readOnly: boolean; after?: string; maxLength: number
+}) {
+  const described = [describedBy, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 flex items-baseline gap-2">
+        <label htmlFor={id} className="text-sm font-semibold text-white">{label}</label>
+        {after && <span className="text-xs text-text-muted">{after}</span>}
+      </div>
+      <div className="flex items-center gap-2">
+        <input id={id} inputMode="decimal" value={value} readOnly={readOnly} maxLength={maxLength} data-mark={mark}
+          aria-invalid={error ? true : undefined} aria-describedby={described}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn(inputCls, 'w-full min-w-0', mark && 'border-[#FFFC60]', error && 'border-[#FF6B6B]')} />
+        <span className="shrink-0 text-xs text-text-muted">{unit}</span>
+      </div>
+      {error && <p id={`${id}-error`} className="mt-1 text-xs text-[#FF6B6B]">{error}</p>}
+    </div>
+  )
+}
+
+/** inputsSchema's limit for each typed string (drafts-store.ts:19), so nothing typed can be refused for its length. */
+const TYPED_MAX = 200
+
+export function StepAssumptions({ draft, config }: { draft: Draft; config: ModelConfig }) {
+  const router = useRouter()
+  const ids = useId()
+  const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, config.lifts))
+  const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false })
+  // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
+  const [queue] = useState(() => new DraftSaveQueue<DraftInputs>(async (value, revision): Promise<SendResult> => {
+    const result = await updateDraftAction({ draftId: draft.id, revision, inputs: value })
+    if (result.ok) return { kind: 'ok', revision: result.revision }
+    return result.error === 'conflict' ? { kind: 'conflict' } : { kind: 'bad', error: result.error }
+  }, draft.revision, setSave, ACTION_FAILED))
+  const [moveError, setMoveError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Set before the first await and cleared only when the move fails, so a second click never writes twice, before the
+  // answer or while Results is loading (step-evidence.tsx onContinue).
+  const busyRef = useRef(false)
+
+  // Leaving the step (the header's Back, the hub link) sends what is still waiting at once rather than dropping it.
+  useEffect(() => () => { void queue.flush() }, [queue])
+
+  const stopped = save.stopped
+  function change(next: DraftInputs) {
+    // After a conflict nothing typed could be saved, so the fields are read only and what is on screen stays (spec 9).
+    if (stopped || busyRef.current) return
+    setInputs(next)
+    queue.edit(next)
+  }
+
+  // The evidence the lines read: the sample's, or the draft's own. A pitch draft with no evidence yet has no lines.
+  const source = useMemo(
+    () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : draft.evidence ? liveReportSource(draft.evidence) : null),
+    [draft.source.kind, draft.evidence],
+  )
+  const today = source?.observed.meanVisibility ?? null
+  const room = today === null ? null : roomToGrow(today)
+  // The sample tracks no competitors, so it reads as none. A pitch reads its evidence (spec 5.5).
+  const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : source ? { kind: 'none' as const } : null
+
+  const values = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
+  const ltv = parseMoney(inputs.lifetimeRevenue)
+  const cpc = parseMoney(inputs.costPerClick)
+  const checked = liftsSchema.safeParse(values)
+  const invalidOrder = SCENARIOS.every((s) => values[s] !== null) && !checked.success
+  const valid = checked.success && ltv !== undefined && cpc !== undefined
+
+  function markOf(scenario: Scenario): Mark | undefined {
+    const value = values[scenario]
+    if (value === null) return undefined
+    if (room !== null && value > room) return 'room'
+    if (rival?.kind === 'room' && value > rival.points) return 'competitor'
+    return undefined
+  }
+
+  async function seeResults() {
+    if (busyRef.current || !valid || stopped) return
+    busyRef.current = true
+    setBusy(true)
+    setMoveError('')
+    let moved = false
+    try {
+      const flushed = await queue.flush()
+      if (flushed.stopped) return
+      // The step write carries the inputs on screen too, so model lifts shown but never typed reach Results.
+      const result = await updateDraftAction({ draftId: draft.id, revision: flushed.revision, step: 'results', inputs })
+      if (!result.ok) {
+        // A stale write answers 'conflict' and nothing is overwritten (spec 9). Nothing on screen is cleared.
+        setMoveError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
+        return
+      }
+      moved = true
+      router.push(draftHref(draft.id, 'results'))
+    } catch {
+      setMoveError(ACTION_FAILED)
+    } finally {
+      if (!moved) {
+        busyRef.current = false
+        setBusy(false)
+      }
+    }
+  }
+
+  const lineId = `${ids}-room`
+  const rivalId = `${ids}-rival`
+  const saveError = stopped ? DRAFT_CONFLICT : save.error
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-set`}>
+        <span id={`${ids}-set`} className="text-xs font-bold uppercase tracking-wide text-[#60FDFF]">{YOU_SET}</span>
+        <fieldset className="space-y-2">
+          <legend className="text-lg font-bold text-white">{LIFT_HEADING}</legend>
+          {today !== null && room !== null && (
+            <p id={lineId} className="text-xs text-text-muted">{liftLine(percent.format(today), numberInput(room))}</p>
+          )}
+          {rival && (
+            <p id={rivalId} className="text-xs text-text-muted">
+              {rival.kind === 'room' ? competitorLine(percent.format(rival.top), numberInput(rival.points)) : NO_COMPETITORS}
+            </p>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            {SCENARIOS.map((scenario) => {
+              const mark = markOf(scenario)
+              return (
+                <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
+                  readOnly={stopped || busy} maxLength={TYPED_MAX} mark={mark}
+                  describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
+                  error={values[scenario] === null ? LIFT_RANGE : undefined}
+                  onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
+              )
+            })}
+          </div>
+          {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
+          <p className="text-xs text-text-muted">{config.guidance.lift}</p>
+        </fieldset>
+        <div className="space-y-3 border-t border-white/[0.06] pt-3">
+          <div>
+            <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={OPTIONAL} value={inputs.lifetimeRevenue} unit={MONEY_UNIT}
+              readOnly={stopped || busy} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : undefined}
+              onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
+            <p className="mt-1 text-xs text-text-muted">{config.guidance.ltv}</p>
+          </div>
+          <div>
+            <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={OPTIONAL} value={inputs.costPerClick} unit={MONEY_UNIT}
+              readOnly={stopped || busy} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : undefined}
+              onChange={(value) => change({ ...inputs, costPerClick: value })} />
+            <p className="mt-1 text-xs text-text-muted">{config.guidance.cpc}</p>
+          </div>
+        </div>
+        {saveError && <p role="alert" className="text-sm text-[#FF6B6B]">{saveError}</p>}
+      </section>
+
+      <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-fixed`}>
+        <span id={`${ids}-fixed`} className="text-xs font-bold uppercase tracking-wide text-text-muted">{SET_BY_MODEL}</span>
+        <div>
+          <h2 className="text-lg font-bold text-white">{FIXED_RATES}</h2>
+          <p className="text-xs text-text-muted">{FIXED_NOTE}</p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <tbody>
+              {RATE_ORDER.map((rate) => (
+                <tr key={rate} className="border-b border-white/[0.06] last:border-0">
+                  <th scope="row" className="py-2 pr-3 font-normal text-white/80">{RATE_CELLS[rate].label}</th>
+                  <td className="py-2 text-white">
+                    <b className="tabular-nums">{percent.format(config.rates[rate])}</b>
+                    <span className="block text-xs text-text-muted">{RATE_SOURCES[rate]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <button type="button" className={primaryBtnCls} disabled={busy || !valid || stopped} onClick={() => void seeResults()}>{SEE_RESULTS}</button>
+        {moveError && moveError !== saveError && (
+          <p role="alert" className="text-sm text-[#FF6B6B]">
+            <span>{moveError}</span>
+            {moveError === TERMS_CHANGED && (
+              <> <Link href={draftHref(draft.id, 'evidence')} className="font-semibold text-white underline">{GET_EVIDENCE}</Link></>
+            )}
+          </p>
+        )}
+      </section>
+    </div>
+  )
+}

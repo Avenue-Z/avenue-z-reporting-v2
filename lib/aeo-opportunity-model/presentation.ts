@@ -120,7 +120,8 @@ export const saveVersionSchema = z.object({
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+/** Percents as every page of this tool shows them: up to two decimals. */
+export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 
 /** "an 11.4%", "an 8%", "an 82.5%", "a 12.3%": the article follows how the number is read aloud. */
 function withArticle(formatted: string): string {

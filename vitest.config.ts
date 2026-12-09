@@ -126,7 +126,7 @@ export default defineConfig({
       'app/tools/**/*.test.{ts,tsx}',
       'app/snapshot/**/*.test.{ts,tsx}',
       'components/aeo-outbound/**/*.test.{ts,tsx}',
-      'components/aeo-opportunity-model/**/*.test.tsx',
+      'components/aeo-opportunity-model/**/*.test.{ts,tsx}',
     ],
     exclude: ['node_modules', '.next', 'scripts/**', '.claude/**'],
     globals: true,

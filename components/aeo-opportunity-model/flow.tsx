@@ -8,6 +8,7 @@ import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { DRAFT_CORRUPT } from './messages'
+import { StepAssumptions } from './step-assumptions'
 import { StepEvidence } from './step-evidence'
 import { draftHref, StepProspect } from './step-prospect'
 
@@ -77,7 +78,7 @@ export function Flow({ draft, step, model }: { draft: Draft; step: Step; model: 
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
   if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} />
-  // TODO(task 15): the Assumptions step body (spec 5.4).
+  if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} />
   // TODO(task 16): the Results step body (spec 5.5).
   return (
     <div className="min-w-0 text-white">

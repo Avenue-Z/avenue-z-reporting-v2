@@ -89,19 +89,24 @@ test('Back goes to the step before in the URL, and from step 1 to the hub', () =
   }
 })
 
-test('step 1 of a draft shows the prospect step, step 2 the evidence step; steps 3 and 4 have no body yet', () => {
+test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 3 the assumptions step; step 4 has no body yet', () => {
   flow('prospect')
   expect(screen.getByRole('button', { name: 'Continue' })).toBeVisible()
   cleanup()
   flow('evidence')
   expect(screen.getByRole('button', { name: 'Get evidence' })).toBeVisible()
-  for (const step of STEPS.slice(2)) {
-    cleanup()
-    flow(step)
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
-    expect(screen.queryByRole('textbox')).toBeNull()
-  }
+  cleanup()
+  flow('assumptions')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeVisible()
+  expect(screen.getAllByRole('textbox')).toHaveLength(5)
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
+  cleanup()
+  flow('results')
+  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'See results' })).toBeNull()
+  expect(screen.queryByRole('textbox')).toBeNull()
 })
 
 test('a draft that cannot be read says so in one line and links back to the hub', () => {
