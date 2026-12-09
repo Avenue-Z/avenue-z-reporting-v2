@@ -30,7 +30,7 @@ const save = () => screen.getByRole('button', { name: 'Save checks' })
 test('shows the mockup words, one row per question, the term, demand and status (spec 5.3, mockup :119-125)', () => {
   table()
   expect(screen.getByRole('heading', { name: 'Matches' })).toBeVisible()
-  expect(screen.getByText('Each AI question needs a short search term so we can size demand. The tool suggested these. Change any that look wrong, then Save checks.')).toBeVisible()
+  expect(screen.getByText('Each AI question needs a short search term so we can size demand. Change any term that looks wrong, tick Looks right on the ones that are right, then Save checks.')).toBeVisible()
   expect(screen.getByText('Saved terms carry over the next time anyone opens this prospect.')).toBeVisible()
   const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent)
   expect(headers).toEqual(['Question people ask AI', 'Search term', 'Monthly AI demand', 'Status', 'Looks right'])
@@ -63,6 +63,11 @@ test('clarity round 4: a Checked row shows its Looks right box ticked and locked
   }
   // The locked tick is the stored status, not a change: Save checks still waits for one.
   expect(save()).toBeDisabled()
+})
+
+test('clarity round 4: the intro never says the tool suggested every term', () => {
+  table()
+  expect(screen.queryByText(/The tool suggested these/)).toBeNull()
 })
 
 test('Save checks waits for a change', () => {

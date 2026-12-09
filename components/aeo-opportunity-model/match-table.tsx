@@ -15,7 +15,8 @@ export type RowDemand = { value: number | null; sharedBy: number }
 
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:119-125).
 export const MATCHES_HEADING = 'Matches'
-export const MATCHES_INTRO = 'Each AI question needs a short search term so we can size demand. The tool suggested these. Change any that look wrong, then Save checks.'
+// Clarity round 4: true whatever the rows hold. The old line said the tool suggested every term, even when all were Checked.
+export const MATCHES_INTRO = 'Each AI question needs a short search term so we can size demand. Change any term that looks wrong, tick Looks right on the ones that are right, then Save checks.'
 export const MATCHES_FOOTNOTE = 'Saved terms carry over the next time anyone opens this prospect.'
 export const ADD_A_TERM = 'Add a term'
 const COLUMNS = ['Question people ask AI', 'Search term', 'Monthly AI demand', 'Status'] as const
