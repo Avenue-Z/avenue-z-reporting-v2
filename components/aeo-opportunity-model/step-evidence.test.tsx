@@ -300,7 +300,7 @@ test('Step 2 and Results count the same questions, a missing one apart from a me
   expect(screen.getByText('1 question is missing demand and 1 has zero volume. Neither adds to the demand total.')).toBeVisible()
   cleanup()
   const results = loadedDraft()
-  render(<StepResults draft={{ ...results, step: 'results', inputs: { ...results.inputs, lifts: { Low: '10', Base: '20', High: '30' } } }}
+  render(<StepResults draft={{ ...results, step: 'results', inputs: { ...results.inputs, lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '250', costPerClick: '1.5' } }}
     model={{ config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }} />)
   expect(within(screen.getByRole('region', { name: 'Key figures' })).getByText('1 of 3 questions, 1 missing, 1 at zero volume')).toBeVisible()
   expect(screen.queryByText(/unknown/)).toBeNull()

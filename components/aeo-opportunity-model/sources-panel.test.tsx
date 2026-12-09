@@ -32,9 +32,9 @@ test('entered shows the lifts, and Not entered for a missing dollar figure, neve
     .filter((e) => e.group === 'entered').map((e) => [e.label, e.value])
   expect(entered(null, null)).toEqual([
     ['Low visibility lift', '10 pp'], ['Base visibility lift', '20 pp'], ['High visibility lift', '30 pp'],
-    ['Industry average LTV', 'Not entered'], ['Industry average CPC', 'Not entered'],
+    ['Industry average LTV ($)', 'Not entered'], ['Industry average CPC ($)', 'Not entered'],
   ])
-  expect(entered(250, 0).slice(3)).toEqual([['Industry average LTV', '$250.00'], ['Industry average CPC', '$0.00']])
+  expect(entered(250, 0).slice(3)).toEqual([['Industry average LTV ($)', '$250.00'], ['Industry average CPC ($)', '$0.00']])
 })
 
 test('a live pitch with no Ahrefs call says so for the retrieval time', () => {

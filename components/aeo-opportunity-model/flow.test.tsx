@@ -115,7 +115,7 @@ test('step 1 of a draft shows the prospect step, step 2 the evidence step, step 
   expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
   cleanup()
   // A sample draft, so Results has numbers to show (a pitch draft with no evidence shows only the way back, step-results.test.tsx).
-  flow('results', { source: { kind: 'sample' }, inputs: { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } })
+  flow('results', { source: { kind: 'sample' }, inputs: { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '250', costPerClick: '1.5', scenario: 'Base' } })
   expect(screen.getByRole('button', { name: 'Save version' })).toBeVisible()
   expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull()
@@ -134,7 +134,7 @@ test('a draft that cannot be read says so in one line and links back to the hub'
 
 // ---- R26: the header's Back on Assumptions and Results sends what is waiting first (final review I1) ----
 
-const TYPED = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' as const }
+const TYPED = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '250', costPerClick: '1.5', scenario: 'Base' as const }
 
 test.each([
   ['results', 'assumptions'],

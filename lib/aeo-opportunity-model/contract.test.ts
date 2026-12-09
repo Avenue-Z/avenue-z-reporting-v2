@@ -83,7 +83,8 @@ describe('the contract groups (spec 10)', () => {
     const nullable = (group: keyof typeof GROUPS) => GROUPS[group].fields.filter((f) => f.nullable).map((f) => f.name)
     expect(nullable('outputs')).toEqual(['finalVisibility', 'exposure', 'visits', 'customers', 'commercialValue', 'equivalentSearchValue'])
     expect(nullable('topics')).toEqual(['visibility', 'demand', 'exposure', 'value'])
-    expect(nullable('user_inputs')).toEqual(['lifetimeRevenue', 'costPerClick'])
+    // Audit finding 4: LTV and CPC are required on a new save, so neither is nullable in the contract.
+    expect(nullable('user_inputs')).toEqual([])
   })
   it('panel entries are classed observed, entered or fixed and need a source (ruling R3)', () => {
     const group = GROUPS.panel_entries.fields.find((f) => f.name === 'group')!

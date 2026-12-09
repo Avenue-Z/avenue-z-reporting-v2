@@ -5,6 +5,7 @@ import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { NoAccess } from '@/components/aeo-outbound/no-access'
 import { draftIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getDraft, stepSchema, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { blankDollars } from '@/lib/aeo-opportunity-model/inputs'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { latestRunModelId } from '@/lib/aeo-opportunity-model/store'
@@ -42,7 +43,11 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
   if (!draft) notFound()
 
   const asked = stepSchema.safeParse(first((await searchParams).step))
-  const step = asked.success ? asked.data : draft.step
+  const wanted = asked.success ? asked.data : draft.step
+  // Audit finding 4: LTV and CPC are required. A draft saved before that with either blank opens at Assumptions, which
+  // names the blank field, never at Results with the blank (brief p.5: a blank is never shown as 0).
+  const blank = blankDollars(draft.inputs)
+  const step = wanted === 'results' && (blank.ltv || blank.cpc) ? 'assumptions' : wanted
   // The model the steps compute with: the accepted sheet config, or the built-in one when it can't be read.
   const current = await readCurrentModel()
   const model: ToolModel = current.ok

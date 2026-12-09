@@ -71,7 +71,8 @@ vi.mock('@/lib/db/client', () => ({
 const staff = 'pilot-staff@avenuez.com'
 const teammate = 'pilot-teammate@avenuez.com'
 const prospect: Prospect = { project: 'Fixture walkthrough', brand: 'Example Brand', domain: 'example.test', market: 'US' }
-const initial: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: 0 }
+// Audit finding 4: a new save needs both LTV and CPC. CPC 0 is a real amount, never a blank.
+const initial: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 0 }
 
 function signIn(role = 'INTERNAL_ANALYST', email = staff) {
   vi.mocked(auth).mockResolvedValue({ user: { role, email }, expires: '2026-12-31' } as never)
@@ -143,7 +144,8 @@ it('saves and reopens the frozen report, and records the first presentation with
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   const saved = await getSavedVersion(submitted.requestId)
   expect(saved?.presentation).toEqual(makePresentation(prospect, initial, buildReport(SAMPLE_SOURCE, initial, MODEL_RATES), undefined, BUILTIN_RATES))
-  expect(saved?.presentation.report.results.High.values).toMatchObject({ visibility: '44.39%', search: '$0.00', revenue: '—' })
+  // Audit finding 4: LTV 250 now gives a value. CPC 0 is an entered zero, so $0.00, never a dash.
+  expect(saved?.presentation.report.results.High.values).toMatchObject({ visibility: '44.39%', search: '$0.00', revenue: '$2,609,020.85' })
   expect(saved?.presentedAt).toBeNull()
 
   const revision = await request({ ...initial, scenario: 'Base', lifetimeRevenue: 1000 }, submitted.requestId)
@@ -1129,6 +1131,18 @@ it('refuses a save the gate fails with the missing line, logs codes only and ins
   gate.override = () => [{ code: 'coverage', severity: 'warning', where: 'evidence.coverage' }]
   expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
   expect(await getDraft(draftId)).toBeNull()
+})
+
+// Audit finding 4: LTV and CPC are required, so the real gate refuses a new save with either one null (user_inputs).
+it.each([
+  ['LTV', { lifetimeRevenue: null }],
+  ['CPC', { costPerClick: null }],
+])('audit finding 4: refuses a new save with a null %s, logs the code and inserts nothing', async (_name, blank) => {
+  const submitted = await request({ ...initial, ...blank })
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(submitted))
+    .toEqual({ ok: false, error: 'This result is missing user_inputs. Tell engineering.' }))
+  expect(lines).toEqual(['[aeo-opportunity-model] save failed reason=gate codes=user_inputs'])
+  expect(await savedVersionIds()).toHaveLength(0)
 })
 
 it('refuses to save a pitch draft with no evidence as the sample, keeps the draft and logs the code', async () => {

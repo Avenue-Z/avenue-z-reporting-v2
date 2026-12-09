@@ -45,7 +45,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'ramp_points', severity: 'error', plain: 'Each scenario\'s ramp has 13 monthly points from today\'s visibility to today\'s plus the lift, capped at 100%, and final visibility is its last point.', spec: 'ramp has 13 points from today\'s visibility to today\'s plus the lift, capped at 100%' },
   { code: 'topics_source', severity: 'error', plain: 'The topic rows equal a fresh grouping of the same evidence by Peec topic, row by row, so a topic with no demand or no observed prompt is never shown as 0.', spec: 'Presentation: top topics (Topic View!A4:F4), a missing number is null, never 0' },
   { code: 'scenario', severity: 'error', plain: 'The selected scenario is Low, Base or High.', spec: 'selected scenario is one of the three' },
-  { code: 'user_inputs', severity: 'error', plain: 'Low is no more than Base and Base no more than High, and lifetime revenue and cost per click have at most 2 decimals.', spec: 'User inputs: Low <= Base <= High, null or >= 0, 2 decimals' },
+  { code: 'user_inputs', severity: 'error', plain: 'Low is no more than Base and Base no more than High, and lifetime revenue and cost per click are entered and have at most 2 decimals.', spec: 'User inputs: Low <= Base <= High, >= 0, 2 decimals, LTV and CPC required (audit finding 4)' },
   { code: 'panel_entry', severity: 'error', plain: 'Every line of the assumptions and sources panel is classed observed, entered or fixed and names a source, all three groups are there, and the fixed lines cite the four Inputs!E16:E19 sources.', spec: 'every assumptions entry has a class and a source' },
   { code: 'caveat', severity: 'error', plain: 'The caveat text is present.', spec: 'the caveat text is present' },
   { code: 'suggested_label', severity: 'error', plain: 'The suggested label shows exactly when any prompt\'s match is a suggestion not yet checked.', spec: 'demand rows\' statuses agree with the label (any suggested row means the label shows)' },
@@ -72,6 +72,8 @@ function codeFor(group: GroupName, v: FieldViolation): string {
   if (group === 'match_rows' && v.field === 'matchStatus') return 'match_status'
   if (v.field === 'scenario' || v.field === 'selectedScenario') return 'scenario'
   if (v.field === 'caveat') return 'caveat'
+  // Audit finding 4: a null LTV or CPC on a new save is a missing user input, not a broken field.
+  if (group === 'user_inputs' && v.rule === 'null') return 'user_inputs'
   return v.rule === 'missing' ? 'missing_field' : 'contract_field'
 }
 

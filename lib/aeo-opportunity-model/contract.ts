@@ -107,13 +107,13 @@ export const GROUPS = {
   },
   user_inputs: {
     brief: P3_CLASS_3, workbook: 'Inputs!B15:D15, Inputs!B20, Inputs!B21',
-    note: 'Lifts are points from 0 to 100 with Low no more than Base and Base no more than High. LTV and CPC are null or at least 0 with 2 decimals.',
+    note: 'Lifts are points from 0 to 100 with Low no more than Base and Base no more than High. LTV and CPC are required, at least 0 with 2 decimals (audit finding 4). Versions saved before that may hold null and still open.',
     fields: [
       f('liftLow', 'float', P3_CLASS_3, 'Inputs!B15', { min: 0, max: 100 }),
       f('liftBase', 'float', P3_CLASS_3, 'Inputs!C15', { min: 0, max: 100 }),
       f('liftHigh', 'float', P3_CLASS_3, 'Inputs!D15', { min: 0, max: 100 }),
-      f('lifetimeRevenue', 'float', P3_CLASS_3, 'Inputs!B20', { nullable: true, min: 0 }),
-      f('costPerClick', 'float', P3_CLASS_3, 'Inputs!B21', { nullable: true, min: 0 }),
+      f('lifetimeRevenue', 'float', P3_CLASS_3, 'Inputs!B20', { min: 0 }),
+      f('costPerClick', 'float', P3_CLASS_3, 'Inputs!B21', { min: 0 }),
     ],
   },
   fixed_rates: {

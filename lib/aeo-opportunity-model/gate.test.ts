@@ -65,10 +65,14 @@ describe('a good input passes', () => {
   it('the live fixture passes with no error and no warning (2 of 3 prompts have demand)', () => {
     expect(runGate(live())).toEqual([])
   })
-  it('with no LTV and no CPC the null values pass (Brief p.5: missing stays missing)', () => {
+  it('audit finding 4: a null LTV or CPC is refused as user_inputs, and the numbers stay null, never 0 (Brief p.5)', () => {
     const g = build('sample', { ...inputs, lifetimeRevenue: null, costPerClick: null })
     expect(g.results.Base.commercialValue).toBeNull()
-    expect(runGate(g)).toEqual([])
+    expect(errors(g)).toEqual([
+      { code: 'user_inputs', severity: 'error', where: 'inputs.lifetimeRevenue' },
+      { code: 'user_inputs', severity: 'error', where: 'inputs.costPerClick' },
+    ])
+    expect(errors(build('sample', { ...inputs, costPerClick: null })).map((v) => v.where)).toEqual(['inputs.costPerClick'])
   })
   it('a pitch with no demand at all passes with every value null', () => {
     const none = liveEvidence({ rows: liveEvidence().rows.map((r) => ({ ...r, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, matchStatus: null })) })
@@ -146,6 +150,8 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
     { base: sample, mutate: (g) => { anyRecord(g.inputs).scenario = 'Medium' } },
   ],
   user_inputs: [
+    { base: sample, mutate: (g) => { g.inputs.lifetimeRevenue = null } },
+    { base: sample, mutate: (g) => { g.inputs.costPerClick = null } },
     { base: sample, mutate: (g) => { g.inputs.lifts = { Low: 30, Base: 20, High: 10 } } },
     { base: sample, mutate: (g) => { g.inputs.lifetimeRevenue = 10.005 } },
     { base: sample, mutate: (g) => { g.inputs.costPerClick = 1.234 } },

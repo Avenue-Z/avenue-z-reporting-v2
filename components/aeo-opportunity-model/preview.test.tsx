@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { buildReport, makePresentation, savedSource, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, makePresentation, presentationSchema, savedSource, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
@@ -171,8 +171,8 @@ it('audit finding 5: the saved view shows the brief and sheet labels, and none o
   expect(metricRow('Final target visibility')).toBeVisible()
   expect(metricRow('Incremental AI exposure')).toBeVisible()
   const assumptions = within(screen.getByRole('region', { name: 'Saved assumptions' }))
-  expect(assumptions.getByText('Industry average LTV')).toBeVisible()
-  expect(assumptions.getByText('Industry average CPC')).toBeVisible()
+  expect(assumptions.getByText('Industry average LTV ($)')).toBeVisible()
+  expect(assumptions.getByText('Industry average CPC ($)')).toBeVisible()
   expect(screen.getByText('Current AI visibility')).toBeVisible()
   expect(screen.getByText('Demand coverage')).toBeVisible()
   for (const old of ['Final visibility', 'Visibility at month 12', 'Extra AI exposure', 'Lifetime revenue per customer', 'Paid search cost per click', 'Observed visibility', 'Positive demand coverage']) {
@@ -230,4 +230,17 @@ it('audit finding 2: a sample version shows no panel, even with its rates, and k
   render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })} isPresented />)
   expect(screen.queryByRole('region', { name: 'Assumptions and sources' })).toBeNull()
   expect(screen.getByText('Methodology')).toBeInTheDocument()
+})
+
+it('audit finding 4: a version saved before LTV and CPC were required, with both null, still reads and shows Not entered', () => {
+  const blank = { ...panelInputs, lifetimeRevenue: null, costPerClick: null }
+  const source = liveReportSource(panelEvidence)
+  const stored = makePresentation(savedProspect, blank, buildReport(source, blank, sheetRates), savedSource(panelEvidence, sheetRates), { id: 'a'.repeat(64), rates: sheetRates })
+  // The read schema (getSavedVersion parses with it) keeps null LTV and CPC, so an old version still opens.
+  const presentation = presentationSchema.parse(JSON.parse(JSON.stringify(stored)))
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+  expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getByText('Not entered')).toBeVisible()
+  expect(within(panel.getByRole('row', { name: /Industry average CPC/ })).getByText('Not entered')).toBeVisible()
+  expect(panel.queryByText('$0.00')).toBeNull()
 })

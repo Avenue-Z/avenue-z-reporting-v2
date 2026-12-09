@@ -78,7 +78,8 @@ const SOURCES = [
   "SimilarWeb's 2025 Global Ecommerce Report",
 ]
 
-const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
+// Audit finding 4: LTV and CPC are required, so a draft on Results carries both.
+const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '250', costPerClick: '1.5', scenario: 'Base' }
 const draft = (over: Partial<Draft> = {}): Draft => ({
   id: ID, runId: null, source: { kind: 'sample' },
   prospect: { project: 'Sample meeting', brand: 'Example', domain: 'example.test', market: 'US' }, step: 'results',
@@ -107,6 +108,23 @@ const show = (over: Partial<Draft> = {}) => render(<StepResults draft={draft(ove
 const projection = () => within(screen.getByRole('region', { name: 'Where visibility could go' }))
 const saveButton = () => screen.getByRole('button', { name: 'Save version' })
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
+
+// ---- Audit finding 4: a draft that reaches Results without both dollar figures shows no numbers and no Save ----
+
+describe('audit finding 4: LTV and CPC are required on Results', () => {
+  test.each([
+    ['LTV', { lifetimeRevenue: '' }, 'Enter the industry average LTV.'],
+    ['CPC', { costPerClick: '' }, 'Enter the industry average CPC.'],
+  ])('a blank %s shows no numbers and no Save, and links to Assumptions', (_name, blank, line) => {
+    show({ inputs: { ...INPUTS, ...blank } })
+    expect(screen.getByText(line)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Assumptions' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=assumptions`)
+    expect(screen.queryByRole('region', { name: 'Key figures' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Where visibility could go' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save version' })).toBeNull()
+    expect(screen.queryByText('$0.00')).toBeNull()
+  })
+})
 
 describe('layout (spec 5.5, bug 1)', () => {
   test('the sections come in the order spec 5.5 gives, with no side column', () => {
@@ -139,7 +157,8 @@ describe('layout (spec 5.5, bug 1)', () => {
     // Audit finding 5: the old labels are gone.
     expect(card.queryByText('Visibility at month 12')).toBeNull()
     expect(card.queryByText('Extra AI exposure')).toBeNull()
-    expect(card.getByText('Modeled visits')).toBeVisible()
+    // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26).
+    expect(card.getByText('Modeled commercial value')).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -188,16 +207,18 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
     expect(topics.getAllByRole('row')).toHaveLength(2)
     expect(topics.getByRole('rowheader', { name: 'Uncategorized' })).toBeVisible()
-    // No lifetime revenue: the value column says Not available, never $0.00 (Brief p.5).
-    expect(topics.getByText('Not available')).toBeVisible()
+    // Audit finding 4: LTV is required on Results, so the value column has a number.
+    expect(topics.queryByText('Not available')).toBeNull()
   })
 
-  test('the panel has the three groups, Not entered for a missing dollar figure, and the four sheet sources', () => {
+  test('the panel has the three groups, the entered dollar figures, and the four sheet sources', () => {
     show()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
-    expect(panel.getAllByText(NOT_ENTERED)).toHaveLength(2)
-    expect(panel.queryByText('$0.00')).toBeNull()
+    // Audit finding 4: LTV and CPC are required, so Results always has both.
+    expect(panel.getByText('$250.00')).toBeVisible()
+    expect(panel.getByText('$1.50')).toBeVisible()
+    expect(panel.queryByText(NOT_ENTERED)).toBeNull()
     for (const source of SOURCES) expect(panel.getByText(source)).toBeVisible()
     expect(panel.getByText("How it's calculated")).toBeVisible()
   })
@@ -315,7 +336,7 @@ describe('Save version (spec 5.5, 9)', () => {
     // The scenario change was written before the save went out.
     expect(actions.updateDraftAction.mock.invocationCallOrder[0]).toBeLessThan(actions.saveOpportunityVersionAction.mock.invocationCallOrder[0])
     const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
-    const inputs = { scenario: 'Low', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null }
+    const inputs = { scenario: 'Low', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
     expect(body).toMatchObject({ draftId: ID, modelId: BUILTIN_MODEL_ID, inputs, prospect: draft().prospect })
     expect(body.previousVersionId).toBeUndefined()
     expect(body.evidence).toBeUndefined()

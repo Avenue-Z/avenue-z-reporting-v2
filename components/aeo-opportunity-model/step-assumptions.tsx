@@ -26,8 +26,8 @@ import {
   type SendResult,
 } from './draft-save-queue'
 import {
-  competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
-  LIFT_HEADING, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, NO_COMPETITORS_SEEN, OPTIONAL, SEE_RESULTS, SET_BY_MODEL,
+  competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, CPC_REQUIRED, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
+  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, MONEY_UNIT, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
 import { draftHref } from './step-prospect'
@@ -219,7 +219,8 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
   const cpc = parseMoney(inputs.costPerClick)
   const checked = liftsSchema.safeParse(values)
   const invalidOrder = SCENARIOS.every((s) => values[s] !== null) && !checked.success
-  const valid = checked.success && ltv !== undefined && cpc !== undefined
+  // Audit finding 4: LTV and CPC are required, so a blank blocks See results as an invalid amount does.
+  const valid = checked.success && ltv !== undefined && cpc !== undefined && ltv !== null && cpc !== null
 
   function markOf(scenario: Scenario): Mark | undefined {
     const value = values[scenario]
@@ -303,14 +304,14 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
           <div>
-            <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={OPTIONAL} value={inputs.lifetimeRevenue} unit={MONEY_UNIT}
-              readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : undefined}
+            <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={REQUIRED} value={inputs.lifetimeRevenue} unit={MONEY_UNIT}
+              readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : ltv === null ? LTV_REQUIRED : undefined}
               onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.ltv}</p>
           </div>
           <div>
-            <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={OPTIONAL} value={inputs.costPerClick} unit={MONEY_UNIT}
-              readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : undefined}
+            <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={REQUIRED} value={inputs.costPerClick} unit={MONEY_UNIT}
+              readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : cpc === null ? CPC_REQUIRED : undefined}
               onChange={(value) => change({ ...inputs, costPerClick: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.cpc}</p>
           </div>

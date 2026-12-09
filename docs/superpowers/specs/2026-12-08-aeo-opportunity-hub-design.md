@@ -145,9 +145,12 @@ What to do: "Set how much visibility could grow in each case, and the two dollar
 
 - "You set these": Low, Base, High lift in points (Inputs!B15:D15), with "Points added to today's X%. Room to grow: up to
   Y points." where Y = 100 minus today's visibility, plus the workbook's guidance (Inputs!E15, today's text `preview.tsx:371`).
-  Industry average LTV (Inputs!B20, guidance Inputs!E20) and industry average CPC (Inputs!B21, Inputs!E21),
-  both optional (`preview.tsx:376-380`).
+  "Industry average LTV ($)" (Inputs!B20, guidance Inputs!E20) and "Industry average CPC ($)" (Inputs!B21, Inputs!E21),
+  both marked "required". A blank one blocks See results with "Enter the industry average LTV." or "Enter the industry
+  average CPC." under it. A draft stored at Results with a blank one opens at Assumptions, and a new save with a null one
+  is refused (`user_inputs`). Versions saved before this still open and show "Not entered".
   Audit round (finding 5): wording pending Thomas's OK.
+  Audit round (finding 4): required, Thomas 2026-12-09. Wording pending Thomas's OK.
 - "Set by the model": the four rates read-only with their sources (Inputs!B16:B19 and E16:E19; `MODEL_RATES` in
   `lib/aeo-opportunity-model/model.ts:3-8` on dev, the accepted sheet config on #716, section 14).
 - Values save to the draft as typed (debounced 800 ms), so a half-typed value is never lost and never blocks. Saves go
@@ -192,6 +195,8 @@ classes; p.4 step 4):
 - Observed: current AI visibility, prompt and zero counts, Peec dates and engines, Profound month, Ahrefs retrieval time.
 - You entered: the three lifts, industry average LTV and industry average CPC, or "Not entered" (never 0, Brief p.5).
   Audit round (finding 5): wording pending Thomas's OK.
+  "Not entered" now shows only on versions saved before LTV and CPC were required.
+  Audit round (finding 4): required, Thomas 2026-12-09. Wording pending Thomas's OK.
 - Fixed by the model: the four rates and their sources word for word as Inputs!E16:E19 hold them. On dev the code carries
   the source names only inside the methodology prose (`presentation.ts:171-173`), and it said "Profound's study" where the
   sheet cites two sources for the visit rate (Inputs!E18). The panel uses the sheet's text. #716 watches those four cells
@@ -369,7 +374,7 @@ What the contract lists, each with its brief line and workbook cell:
 | --- | --- | --- | --- |
 | Project details | project, brand, domain, market, scenario, horizon 12, evidence dates | p.2 class 1 | Inputs!A4:B10 |
 | Evidence | prompt count, zero count, mean visibility, demand rows (term, source Profound/Ahrefs/none, volume, status), Peec dates and engines, Profound month, Ahrefs retrieval time | p.2 class 2, p.3 step 2 | Peec Snapshot!A4:I4, Profound Demand!A4:E4, Ahrefs Context!A4:H4, Model Data!A4:T4 |
-| User inputs | three lifts (0 to 100, Low ≤ Base ≤ High), LTV, CPC (null or ≥ 0, 2 decimals) | p.3 class 3 | Inputs!B15:D15, B20, B21 |
+| User inputs | three lifts (0 to 100, Low ≤ Base ≤ High), LTV, CPC (required, ≥ 0, 2 decimals. Audit round finding 4, required, Thomas 2026-12-09, wording pending Thomas's OK) | p.3 class 3 | Inputs!B15:D15, B20, B21 |
 | Fixed rates | the four values, each with its source text | p.1-2 table | Inputs!B16:B19, E16:E19 |
 | Outputs per scenario | final visibility, 13 ramp points, exposure, visits, customers, commercial value, search value | p.4 step 4 | Summary!A10:B15, A19:F22, Monthly Model!A4:W4 |
 | Presentation | selected scenario marked, top topics, assumptions panel entries each classed observed / entered / fixed, the caveat | p.4 steps 4-5, p.4 Caveat-forward | Summary!A26, Topic View!A4:F4, Method & Sources!A4:B11 |

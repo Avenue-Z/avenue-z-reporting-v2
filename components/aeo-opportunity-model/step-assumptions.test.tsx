@@ -80,7 +80,8 @@ function evidence(over: { mean?: number; top?: number | null; competitors?: Evid
     }],
   })
 }
-const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' }
+// Audit finding 4: LTV and CPC are required, so a draft ready for See results carries both.
+const INPUTS: DraftInputs = { lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue: '250', costPerClick: '1.5', scenario: 'Base' }
 const draft = (over: Partial<Draft> = {}): Draft => ({
   id: ID, runId: null, source: { kind: 'pitch', pitchId: PITCH },
   prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'assumptions',
@@ -228,8 +229,8 @@ test('a draft resumes with its values as typed, half typed included', () => {
   show({ inputs: { lifts: { Low: '1', Base: '2.', High: '30' }, lifetimeRevenue: '12.5', costPerClick: '$1,200', scenario: 'High' } })
   expect(screen.getByLabelText('Low')).toHaveValue('1')
   expect(screen.getByLabelText('Base')).toHaveValue('2.')
-  expect(screen.getByLabelText('Industry average LTV')).toHaveValue('12.5')
-  expect(screen.getByLabelText('Industry average CPC')).toHaveValue('$1,200')
+  expect(screen.getByLabelText('Industry average LTV ($)')).toHaveValue('12.5')
+  expect(screen.getByLabelText('Industry average CPC ($)')).toHaveValue('$1,200')
   // Audit finding 5: the brief's labels (p.2, p.3), the old ones gone.
   expect(screen.queryByText('Lifetime revenue per customer')).toBeNull()
   expect(screen.queryByText('Paid search cost per click')).toBeNull()
@@ -258,9 +259,9 @@ test('typing saves once after 800 ms, inputs only, never the step', async () => 
 test('two quick edits send in order, the second carrying the revision the first answered', async () => {
   serverDraft(3)
   show()
-  type('Industry average LTV', '1200')
+  type('Industry average LTV ($)', '1200')
   await wait(800)
-  type('Industry average CPC', '2.5')
+  type('Industry average CPC ($)', '2.5')
   await wait(800)
   const calls = actions.updateDraftAction.mock.calls.map(([r]) => r)
   expect(calls).toEqual([
@@ -436,17 +437,62 @@ test("See results is off while any input is invalid, with today's rules and word
   expect(screen.getByText('Keep the lifts in Low ≤ Base ≤ High order.')).toBeVisible()
   expect(see()).toBeDisabled()
   type('Base', '20')
-  type('Industry average LTV', '1.234')
+  type('Industry average LTV ($)', '1.234')
   expect(screen.getByText('Enter a non-negative USD amount with up to two decimal places.')).toBeVisible()
   expect(see()).toBeDisabled()
-  type('Industry average LTV', '')
+  type('Industry average LTV ($)', '250')
   expect(see()).toBeEnabled()
 })
 
-test('the optional dollar inputs are marked optional and blank is fine', () => {
+// ---- Audit finding 4: LTV and CPC are required (brief p.2, p.3 class 3, p.4 step 3) ----
+
+const LTV_REQUIRED = 'Enter the industry average LTV.'
+const CPC_REQUIRED = 'Enter the industry average CPC.'
+
+test('audit finding 4: LTV and CPC are marked required, never optional', () => {
   show()
-  expect(screen.getAllByText('optional')).toHaveLength(2)
+  expect(screen.getAllByText('required')).toHaveLength(2)
+  expect(screen.queryByText('optional')).toBeNull()
+  expect(screen.getByLabelText('Industry average LTV ($)')).toBeVisible()
+  expect(screen.getByLabelText('Industry average CPC ($)')).toBeVisible()
+})
+
+test('audit finding 4: a blank LTV blocks See results and says so under the field', () => {
+  serverDraft(3)
+  show({ inputs: { ...INPUTS, lifetimeRevenue: '' } })
+  expect(screen.getByText(LTV_REQUIRED)).toBeVisible()
+  expect(screen.queryByText(CPC_REQUIRED)).toBeNull()
+  expect(screen.getByLabelText('Industry average LTV ($)')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+  type('Industry average LTV ($)', '250')
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
   expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})
+
+test('audit finding 4: a blank CPC blocks See results and says so under the field', () => {
+  serverDraft(3)
+  show({ inputs: { ...INPUTS, costPerClick: '' } })
+  expect(screen.getByText(CPC_REQUIRED)).toBeVisible()
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+  type('Industry average CPC ($)', '1.5')
+  expect(screen.queryByText(CPC_REQUIRED)).toBeNull()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})
+
+test('audit finding 4: an invalid amount keeps the money line, not the required one', () => {
+  show({ inputs: { ...INPUTS, lifetimeRevenue: '1.234' } })
+  expect(screen.getByText('Enter a non-negative USD amount with up to two decimal places.')).toBeVisible()
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
+})
+
+test('audit finding 4: the sample draft asks for both, with no value filled in', () => {
+  show({ source: { kind: 'sample' }, evidence: null, token: null, inputs: { ...INPUTS, lifetimeRevenue: '', costPerClick: '' } })
+  expect(screen.getByLabelText('Industry average LTV ($)')).toHaveValue('')
+  expect(screen.getByLabelText('Industry average CPC ($)')).toHaveValue('')
+  expect(screen.getByText(LTV_REQUIRED)).toBeVisible()
+  expect(screen.getByText(CPC_REQUIRED)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
 })
 
 // ---- R26: leaving Results inside its save window (final review I1) ----

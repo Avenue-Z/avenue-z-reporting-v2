@@ -19,6 +19,8 @@ export type Prospect = z.infer<typeof prospectSchema>
 const lift = z.number().min(0).max(100)
 /** A money amount with at most 2 decimals. The assumptions schema and the data gate share it. */
 export const hasCents = (value: number) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value
+// Stays nullable on purpose (audit finding 4): LTV and CPC are now required for a new save (the gate's user_inputs rule
+// and contract.ts), but versions saved before that hold null and must still open and show Not entered.
 const moneyInput = z.number().nonnegative().refine(hasCents).nullable()
 const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
 export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)

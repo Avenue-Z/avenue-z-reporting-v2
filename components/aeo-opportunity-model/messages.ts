@@ -61,15 +61,20 @@ export const YOU_SET = 'You set these'
 export const SET_BY_MODEL = 'Set by the model'
 // The approved mockup, step 3 (.superpowers/mockups/opportunity-hub-v1.html:139, :142, :144, :148, :153).
 export const LIFT_HEADING = 'Visibility lift by month 12'
-export const OPTIONAL = 'optional'
+/** Brief p.4 step 3, "Make clear which values are required" (audit finding 4: LTV and CPC are required). */
+export const REQUIRED = 'required'
 export const FIXED_RATES = 'Fixed rates'
 export const FIXED_NOTE = 'Same for every prospect. Changed centrally, not here.'
 export const SEE_RESULTS = 'See results'
 // Today's labels and checks (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:375-388, :243, :381).
-/** Brief p.2 input table and p.3 class 3 (audit finding 5). */
-export const LIFETIME_REVENUE = 'Industry average LTV'
-/** Brief p.2 input table and p.3 class 3 (audit finding 5). */
-export const COST_PER_CLICK = 'Industry average CPC'
+/** Brief p.2 input table, verbatim (audit findings 5 and 4). */
+export const LIFETIME_REVENUE = 'Industry average LTV ($)'
+/** Brief p.2 input table, verbatim (audit findings 5 and 4). */
+export const COST_PER_CLICK = 'Industry average CPC ($)'
+/** Brief p.4 step 3, assembled (audit finding 4): a blank LTV blocks See results and Results. */
+export const LTV_REQUIRED = 'Enter the industry average LTV.'
+/** Brief p.4 step 3, assembled (audit finding 4): a blank CPC blocks See results and Results. */
+export const CPC_REQUIRED = 'Enter the industry average CPC.'
 export const LIFT_UNIT = 'pp'
 export const MONEY_UNIT = 'USD'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'

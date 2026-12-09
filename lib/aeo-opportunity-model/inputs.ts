@@ -17,6 +17,14 @@ export function parseMoney(raw: string): number | null | undefined {
   return Number.isSafeInteger(Math.round(amount * 100)) ? amount : undefined
 }
 
+/**
+ * Audit finding 4: LTV and CPC are required (brief p.4 step 3). Which of the two are blank as typed. A blank is never
+ * read as 0 (brief p.5). An invalid amount is not blank: it keeps its own line (MONEY_INVALID).
+ */
+export const blankDollars = (inputs: Pick<DraftInputs, 'lifetimeRevenue' | 'costPerClick'>) => ({
+  ltv: parseMoney(inputs.lifetimeRevenue) === null, cpc: parseMoney(inputs.costPerClick) === null,
+})
+
 /** A saved number as the form shows it: no grouping, every significant digit. */
 export const numberInput = (value: number) => value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 17 })
 /** A saved amount as the form shows it: two decimals, blank when none was entered. */

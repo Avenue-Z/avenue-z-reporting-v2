@@ -153,3 +153,30 @@ it('a failed run read hides the line and logs a code, never the page', async () 
   expect(errors.mock.calls.map((c) => c.join(' '))).toEqual([expect.stringMatching(/^\[aeo-opportunity-model\] run model read failed reason=\S+ run=11111111/)])
   errors.mockRestore()
 })
+
+// ---- Audit finding 4: LTV and CPC are required, so a draft without both never opens on Results ----
+
+const RESULTS_HELP = 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.'
+const dollars = (lifetimeRevenue: string, costPerClick: string) => ({ lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue, costPerClick, scenario: 'Base' as const })
+
+it('audit finding 4: a draft stored at Results with a blank LTV opens at Assumptions with the required line, and no Results', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('', '1.50') }))
+  await open()
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(screen.getByText('Enter the industry average LTV.')).toBeVisible()
+  expect(screen.queryByText(RESULTS_HELP)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save version' })).toBeNull()
+})
+
+it('audit finding 4: ?step=results with a blank CPC opens at Assumptions too', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('250.00', '') }))
+  await open({ step: 'results' })
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(screen.getByText('Enter the industry average CPC.')).toBeVisible()
+})
+
+it('audit finding 4: a draft with both figures opens at Results as stored', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('250.00', '1.50') }))
+  await open()
+  expect(screen.getByText(RESULTS_HELP)).toBeVisible()
+})

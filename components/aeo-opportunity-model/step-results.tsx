@@ -24,7 +24,7 @@ import { showsSuggestedLabel } from '@/lib/aeo-opportunity-model/contract'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
 import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
-import { numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
+import { blankDollars, numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { allocateDemand, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
   buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, percent, presentationFingerprint, prospectSchema, savedSource,
@@ -34,10 +34,10 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import {
-  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
+  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
-  MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
-  SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, TERMS_CHANGED,
+  LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
+  SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, STEP_LABELS, TERMS_CHANGED,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { BEHIND, Field, initialInputs, sendResultOf, stoppedLine, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
@@ -217,6 +217,9 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
   const lifts = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const invalidOrder = SCENARIOS.every((s) => lifts[s] !== null) && !liftsSchema.safeParse(lifts).success
   const moneyInvalid = parseMoney(inputs.lifetimeRevenue) === undefined || parseMoney(inputs.costPerClick) === undefined
+  // Audit finding 4: LTV and CPC are required. Results has no dollar fields, so a blank one (a draft typed before the
+  // rule, reached by ?step=results) can only be fixed on Assumptions.
+  const blank = blankDollars(inputs)
   // While held for a newer row the stopped queue is not a conflict (R26). A deleted draft says so (Round A, C1).
   const conflict = stopped && !held ? stoppedLine(save) : ''
 
@@ -226,6 +229,13 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
         // A pitch draft with no evidence (reachable only by typing ?step=results): no numbers and no Save.
         <section className={cardCls}>
           <Link href={evidenceHref} className={primaryBtnCls}>{GET_EVIDENCE}</Link>
+        </section>
+      ) : blank.ltv || blank.cpc ? (
+        // Audit finding 4, the same shape as the no-evidence card above: no numbers and no Save, one way on.
+        <section className={`${cardCls} space-y-3`}>
+          {blank.ltv && <p role="alert" className="text-sm text-[#FF6B6B]">{LTV_REQUIRED}</p>}
+          {blank.cpc && <p role="alert" className="text-sm text-[#FF6B6B]">{CPC_REQUIRED}</p>}
+          <Link href={draftHref(draft.id, 'assumptions')} className={primaryBtnCls}>{STEP_LABELS.assumptions}</Link>
         </section>
       ) : (
         <>
