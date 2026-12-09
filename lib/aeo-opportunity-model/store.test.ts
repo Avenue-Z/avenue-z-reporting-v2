@@ -57,6 +57,7 @@ afterEach(() => vi.restoreAllMocks())
 afterAll(async () => local.pg.close())
 
 const count = async (table: string) => (await local.pg.query<{ n: number }>(`select count(*)::int as n from ${table}`)).rows[0]?.n
+const uuidV = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const draftExists = async (id: string) => (await local.pg.query(`select 1 from aeo_opportunity_drafts where id = $1`, [id])).rows.length === 1
 
 describe('saveVersion deletes the draft in the same batch', () => {
@@ -106,6 +107,30 @@ describe('saveVersion deletes the draft in the same batch', () => {
     expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
     expect(await draftExists(DRAFT)).toBe(false)
     expect(await count('aeo_opportunity_versions')).toBe(1)
+  })
+  it('a new version with the draft id of another run saves and leaves that draft in place', async () => {
+    const OTHER_RUN = '55555555-5555-4555-8555-555555555555'
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await saveVersion({ id: OTHER_RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: OTHER_RUN, staff: 's@x' })
+    await createDraft({ id: OTHER_DRAFT, source: draftSource, prospect: draftProspect, runId: null, staff: 's@x' })
+    expect(await saveVersion({ id: V2, runId: RUN, presentation, fingerprint: 'f2', staff: 's@x', draftId: DRAFT })).toBe(V2)
+    expect(await saveVersion({ id: uuidV(6), runId: RUN, presentation, fingerprint: 'f3', staff: 's@x', draftId: OTHER_DRAFT })).toBe(uuidV(6))
+    expect(await draftExists(DRAFT)).toBe(true)
+    expect(await draftExists(OTHER_DRAFT)).toBe(true)
+    expect(await count('aeo_opportunity_versions')).toBe(4)
+  })
+  it('a first save with the draft id of a draft on a run saves and leaves that draft in place', async () => {
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
+    expect(await saveVersion({ id: V2, runId: null, presentation, fingerprint: 'f2', staff: 's@x', draftId: DRAFT })).toBe(V2)
+    expect(await draftExists(DRAFT)).toBe(true)
+  })
+  it('a replay with the draft id of another opportunity leaves that draft in place', async () => {
+    await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: null })
+    await createDraft({ id: DRAFT, source: draftSource, prospect: draftProspect, runId: RUN, staff: 's@x' })
+    expect(await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })).toBe(RUN)
+    expect(await draftExists(DRAFT)).toBe(true)
   })
   it('a replay whose draft is already gone is harmless', async () => {
     await saveVersion({ id: RUN, runId: null, presentation, fingerprint: 'f1', staff: 's@x', draftId: DRAFT })
@@ -235,6 +260,18 @@ describe('listOpportunities', () => {
     })
   })
 
+  it('an older version presented and a newer one not reads Presented', async () => {
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', presented: true, payload: live('Base', { label: 'L', value: 'V' }) })
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: live('Base', { label: 'L', value: 'V' }) })
+    expect((await listOpportunities({ tab: 'all' })).rows).toEqual([expect.objectContaining({ id: RUN, status: 'Presented', versionCount: 2 })])
+  })
+
+  it('a draft whose evidence rows all have no match reads Checked, as a version with suggestedCount 0 does', async () => {
+    await draft({ id: uuid(1), evidence: rows(null, null), updatedAt: '2026-12-01T10:00:00Z' })
+    expect((await listOpportunities({ tab: 'all' })).rows[0]?.matches).toBe('Checked')
+  })
+
   it('q matches brand, domain, project and the last editor, case-insensitively, and counts follow q', async () => {
     await run(uuid(1), { brand: 'Zeta Foods' }); await version({ id: uuid(1), runId: uuid(1), savedAt: '2026-12-01T10:00:00Z', payload: live('Base', { label: 'L', value: 'V' }) })
     await run(uuid(2), { domain: 'zebra.com' }); await version({ id: uuid(2), runId: uuid(2), savedAt: '2026-12-02T10:00:00Z', payload: live('Base', { label: 'L', value: 'V' }) })
@@ -271,6 +308,28 @@ describe('listOpportunities', () => {
     expect(second.rows.map((r) => r.id)).toEqual([uuid(51)])
     expect(second.next).toBeNull()
     expect(second.counts.all).toBe(51)
+  })
+
+  it('q matches a backslash literally', async () => {
+    await draft({ id: uuid(1), prospect: { project: 'a\\b', brand: 'b', domain: 'b.com', market: 'US' }, updatedAt: '2026-12-01T10:00:00Z' })
+    await draft({ id: uuid(2), prospect: { project: 'ab', brand: 'b', domain: 'b.com', market: 'US' }, updatedAt: '2026-12-02T10:00:00Z' })
+    expect((await listOpportunities({ tab: 'all', q: '\\' })).rows.map((r) => r.id)).toEqual([uuid(1)])
+    expect((await listOpportunities({ tab: 'all', q: 'a\\b' })).rows.map((r) => r.id)).toEqual([uuid(1)])
+  })
+
+  it('a draft and a run tied on updated_at across the page boundary: no duplicate, no gap', async () => {
+    for (let n = 1; n <= 49; n++) await draft({ id: uuid(n), updatedAt: new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString() })
+    await draft({ id: uuid(60), updatedAt: '2026-10-01T00:00:00Z' })
+    await run(uuid(61)); await version({ id: uuid(61), runId: uuid(61), savedAt: '2026-10-01T00:00:00Z', payload: live('Base', { label: 'L', value: 'V' }) })
+    const first = await listOpportunities({ tab: 'all' })
+    expect(first.rows.at(-1)).toMatchObject({ kind: 'run', id: uuid(61) })
+    expect(first.next).toEqual({ updatedAt: '2026-10-01T00:00:00.000Z', id: uuid(61) })
+    const second = await listOpportunities({ tab: 'all', before: first.next! })
+    expect(second.rows.map((r) => [r.kind, r.id])).toEqual([['draft', uuid(60)]])
+    expect(second.next).toBeNull()
+    const ids = [...first.rows, ...second.rows].map((r) => r.id)
+    expect(new Set(ids).size).toBe(51)
+    expect(ids).toHaveLength(51)
   })
 
   it('a cursor at millisecond precision never skips a row whose time has microseconds', async () => {

@@ -3,13 +3,16 @@ import { z } from 'zod'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
-import { aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
-import { deleteDraftQuery } from './drafts-store'
+import { aeoOpportunityDrafts as drafts, aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
 import { presentationSchema, versionIdSchema, type Presentation } from './presentation'
 
 const PAGE_SIZE = 20
 
-/** Saving a version deletes the draft it came from in the same batch (spec 9). With no draft id nothing is deleted. */
+/**
+ * Saving a version deletes the draft it came from in the same batch (spec 9). With no draft id nothing is deleted.
+ * The delete is scoped to the opportunity being saved: a new opportunity's draft has no run, a new version's draft has
+ * that run. So a stray draft id from another opportunity deletes nothing.
+ */
 export async function saveVersion({ id, runId, presentation, fingerprint, staff, draftId }: {
   id: string; runId: string | null; presentation: Presentation; fingerprint: string; staff: string; draftId: string | null
 }): Promise<string | null> {
@@ -17,7 +20,9 @@ export async function saveVersion({ id, runId, presentation, fingerprint, staff,
   const { project, brand, domain } = presentation.prospect
   const savedAt = new Date()
   const write = db.insert(versions).values({ id, runId: opportunityId, payload: presentation, fingerprint, savedAt, savedBy: staff })
-  const clear = draftId === null ? [] : [deleteDraftQuery(draftId)]
+  const ownDraft = (draft: string) => db.delete(drafts)
+    .where(and(eq(drafts.id, draft), runId === null ? isNull(drafts.runId) : eq(drafts.runId, runId)))
+  const clear = draftId === null ? [] : [ownDraft(draftId)]
   try {
     // Neon HTTP executes each batch in one transaction, including on a duplicate version ID.
     if (runId === null) {
@@ -32,7 +37,7 @@ export async function saveVersion({ id, runId, presentation, fingerprint, staff,
       .from(versions).where(eq(versions.id, id)).limit(1)
     if (!(previous?.runId === opportunityId && previous.fingerprint === fingerprint && previous.savedBy === staff)) return null
     // The replay of a save that landed: the draft goes too. Harmless if it is already gone.
-    if (draftId !== null) await deleteDraftQuery(draftId)
+    if (draftId !== null) await ownDraft(draftId)
     return id
   }
 }
