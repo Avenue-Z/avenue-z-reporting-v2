@@ -60,13 +60,15 @@ async function getLinkedInSeries(slug: string, dateRange: string): Promise<Chann
 
 /**
  * `paidSearchRange` is Paid Search's own range: the part the warehouse holds on BigQuery (C3); null leaves it out.
- * `metaRange` is the same for Meta (C2).
+ * `metaRange` is the same for Meta (C2), and `linkedinRange` for LinkedIn, which the Overview cuts to the days every
+ * channel covers (overviewWindow).
  */
 export async function getPaidMediaTrend(
   clientSlug: string,
   dateRange: string,
   paidSearchRange: string | null = dateRange,
   metaRange: string | null = dateRange,
+  linkedinRange: string | null = dateRange,
 ): Promise<PaidMediaTrend> {
   const client = await getClientBySlug(clientSlug)
   const order: ChannelKey[] = ['paid-search', 'meta', 'linkedin']
@@ -78,7 +80,7 @@ export async function getPaidMediaTrend(
   const settled = await Promise.allSettled([
     configured['paid-search'] && paidSearchRange ? getPaidSearchSeries(clientSlug, paidSearchRange) : Promise.resolve(null),
     configured.meta && metaRange ? getMetaSeries(clientSlug, metaRange) : Promise.resolve(null),
-    configured.linkedin ? getLinkedInSeries(clientSlug, dateRange) : Promise.resolve(null),
+    configured.linkedin && linkedinRange ? getLinkedInSeries(clientSlug, linkedinRange) : Promise.resolve(null),
   ])
   const perChannel = order
     .map((key, i) => {

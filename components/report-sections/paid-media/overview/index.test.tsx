@@ -104,13 +104,17 @@ describe('Paid Search data delayed on the Overview (C3)', () => {
     blendedSpend: null, blendedClicks: null,
   })
 
-  test('the clipped window reaches both fetchers and the notice names Paid Search', async () => {
-    ;(googleAdsWindow as Mock).mockResolvedValueOnce({ dateRange: 'custom:2026-11-01,2026-11-16', notice: { kind: 'clipped', from: null, through: '2026-11-16', empty: false } })
+  test('the clipped window reaches every channel and both fetchers, and the notices name Paid Search and the shared days', async () => {
+    const clipped = 'custom:2026-11-01,2026-11-16'
+    ;(googleAdsWindow as Mock).mockResolvedValueOnce({ dateRange: clipped, notice: { kind: 'clipped', from: null, through: '2026-11-16', empty: false, late: true } })
     mock.mockResolvedValue(channels(true))
-    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'this_month' }))
-    expect(screen.getByRole('note').textContent).toBe('Paid Search data delayed — showing through Nov 16, 2026.')
-    expect(mock).toHaveBeenLastCalledWith('renaissance', 'this_month', null, 'custom:2026-11-01,2026-11-16', 'this_month')
-    expect(getPaidMediaTrend).toHaveBeenLastCalledWith('renaissance', 'this_month', 'custom:2026-11-01,2026-11-16', 'this_month')
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'custom:2026-11-01,2026-11-17' }))
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual([
+      'Paid Search data delayed — showing through Nov 16, 2026.',
+      'Every channel is shown for Nov 1, 2026 to Nov 16, 2026, the days all of them have data for, so the totals add up.',
+    ])
+    expect(mock).toHaveBeenLastCalledWith('renaissance', clipped, null, clipped, clipped, clipped)
+    expect(getPaidMediaTrend).toHaveBeenLastCalledWith('renaissance', clipped, clipped, clipped, clipped)
   })
 
   test('Paid Search failing on BigQuery says the data is delayed', async () => {
@@ -139,16 +143,17 @@ describe('Meta data delayed on the Overview (C2)', () => {
     blendedSpend: null, blendedClicks: null,
   })
 
-  test('the clipped window reaches both fetchers and the notice names Meta', async () => {
-    ;(metaWindow as Mock).mockResolvedValueOnce({ dateRange: 'custom:2024-01-01,2026-11-16', notice: { kind: 'clipped', from: '2024-01-01', through: '2026-11-16', empty: false } })
+  test('the clipped window reaches every channel and both fetchers, and the notice names Meta', async () => {
+    const clipped = 'custom:2024-01-01,2026-11-16'
+    ;(metaWindow as Mock).mockResolvedValueOnce({ dateRange: clipped, notice: { kind: 'clipped', from: '2024-01-01', through: '2026-11-16', empty: false, late: true } })
     mock.mockResolvedValue(channels(true))
     render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'custom:2023-06-01,2026-11-17' }))
-    expect(screen.getByRole('note').textContent).toBe(
+    expect(screen.getAllByRole('note')[0].textContent).toBe(
       'Meta data delayed — showing through Nov 16, 2026. Meta history starts Jan 1, 2024, so this range is shown from then.',
     )
-    expect(metaWindow).toHaveBeenLastCalledWith('renaissance', 'custom:2023-06-01,2026-11-17')
-    expect(mock).toHaveBeenLastCalledWith('renaissance', 'custom:2023-06-01,2026-11-17', null, 'custom:2023-06-01,2026-11-17', 'custom:2024-01-01,2026-11-16')
-    expect(getPaidMediaTrend).toHaveBeenLastCalledWith('renaissance', 'custom:2023-06-01,2026-11-17', 'custom:2023-06-01,2026-11-17', 'custom:2024-01-01,2026-11-16')
+    expect(metaWindow).toHaveBeenLastCalledWith('renaissance', 'custom:2023-06-01,2026-11-17', ['mart_fbads_creative_performance'])
+    expect(mock).toHaveBeenLastCalledWith('renaissance', clipped, null, clipped, clipped, clipped)
+    expect(getPaidMediaTrend).toHaveBeenLastCalledWith('renaissance', clipped, clipped, clipped, clipped)
   })
 
   test('Meta failing on BigQuery says Meta data cannot be loaded', async () => {
@@ -171,7 +176,7 @@ describe('Meta data delayed on the Overview (C2)', () => {
     mock.mockResolvedValue(channels(false))
     render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_30_days' }))
     expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual(["Data delayed — Meta data can't be loaded right now. Try again shortly."])
-    expect(mock).toHaveBeenLastCalledWith('renaissance', 'last_30_days', null, 'last_30_days', null)
+    expect(mock).toHaveBeenLastCalledWith('renaissance', 'last_30_days', null, 'last_30_days', null, 'last_30_days')
     ;(bqEnabled as Mock).mockImplementation(() => false)
   })
 

@@ -60,7 +60,7 @@ describe('Paid Search on BigQuery (C3): stale → notice, failure → notice, ne
   test('This Month is served from BigQuery through yesterday, with the notice', async () => {
     marts('2026-11-16')
     const { getByRole, getAllByTestId } = await page('this_month')
-    expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 16, 2026.')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 16, 2026, the latest day available.')
     expect(getAllByTestId('part')).toHaveLength(6)
     expect(new Set(readRanges())).toEqual(new Set(['2026-11-01,2026-11-16', '2026-10-16,2026-10-31']))
     expect(smQuery).not.toHaveBeenCalled()
@@ -72,6 +72,19 @@ describe('Paid Search on BigQuery (C3): stale → notice, failure → notice, ne
     expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 12, 2026.')
     expect(readRanges()).toContain('2026-10-18,2026-11-12')
     expect(readRanges().every((r) => r.split(',')[1] <= '2026-11-12')).toBe(true)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test("Renaissance's pull failed while the other accounts loaded: the mart is current, its rows are not, and the page says so (#459 finding 1)", async () => {
+    vi.mocked(bqRows).mockImplementation(async (sql: string, params: Record<string, string>) => {
+      if (!sql.includes(FRESHNESS)) return []
+      // Table-wide, the newest day is yesterday; for Renaissance's account it is three days earlier.
+      return [{ d: sql.includes('@account') && params.account === '4136001852' ? '2026-11-13' : '2026-11-16' }]
+    })
+    const { getByRole } = await page('last_7_days')
+    expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 13, 2026.')
+    expect(readRanges().length).toBeGreaterThan(0)
+    expect(readRanges().every((r) => r.split(',')[1] <= '2026-11-13')).toBe(true)
     expect(smQuery).not.toHaveBeenCalled()
   })
 
@@ -142,7 +155,7 @@ describe('Paid Search on BigQuery (C3): stale → notice, failure → notice, ne
     marts('2026-11-16', new Error('Job timed out'))
     const { getAllByRole } = await page('this_month')
     expect(getAllByRole('note').map((n) => n.textContent)).toEqual([
-      'Data delayed — showing through Nov 16, 2026.',
+      'Showing data through Nov 16, 2026, the latest day available.',
       "Data delayed — Paid Search data can't be loaded right now. Try again shortly.",
     ])
     expect(smQuery).not.toHaveBeenCalled()
@@ -152,7 +165,7 @@ describe('Paid Search on BigQuery (C3): stale → notice, failure → notice, ne
     vi.setSystemTime(new Date('2026-11-16T12:00:00Z')) // a Monday
     marts('2026-11-15')
     const { getByRole, queryAllByTestId } = await page('this_week')
-    expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 15, 2026, so this range has no data yet.')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 15, 2026, the latest day available, so this range has no data yet.')
     expect(queryAllByTestId('part')).toHaveLength(0)
     expect(smQuery).not.toHaveBeenCalled()
   })

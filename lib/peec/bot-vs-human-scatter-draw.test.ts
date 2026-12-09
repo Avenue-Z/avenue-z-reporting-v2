@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, humanSessionsFilter } from './bot-vs-human-scatter'
+import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, formatLogTick, fromLogAxis, humanSessionsFilter, logAxis, logTicks, toLogAxis } from './bot-vs-human-scatter'
 import { AI_REFERRER_DOMAINS, isAiSource } from '@/lib/constants'
 
 describe('computeBotVsHumanScatter maxPoints', () => {
@@ -107,5 +107,44 @@ describe('crawlerChartInputs', () => {
       .toEqual({ ...none, state: 'not-tracked-yet', from: '2026-03-12', to: null })
     expect(crawlerChartInputs({ status: 'stopped', trackedTo: '2026-10-15' }, '2026-11-08', '2026-12-07'))
       .toEqual({ ...none, state: 'stopped', from: null, to: '2026-10-15' })
+  })
+})
+
+describe('log axes', () => {
+  test('0 sits on the axis and the position round-trips to the raw count', () => {
+    expect(toLogAxis(0)).toBe(0)
+    expect(toLogAxis(9)).toBe(1)
+    expect(toLogAxis(99)).toBe(2)
+    for (const v of [0, 1, 2, 3, 10, 57, 999, 3_208, 6_000, 123_456]) expect(fromLogAxis(toLogAxis(v))).toBe(v)
+    expect(toLogAxis(-5)).toBe(0) // never below the axis
+  })
+
+  test('ticks run 0, 1, 10, … up to the first power of ten at or above the max', () => {
+    expect(logTicks(0)).toEqual([0, 1])
+    expect(logTicks(1)).toEqual([0, 1])
+    expect(logTicks(2)).toEqual([0, 1, 10])
+    expect(logTicks(3_208)).toEqual([0, 1, 10, 100, 1_000, 10_000])
+    expect(logTicks(10_000)).toEqual([0, 1, 10, 100, 1_000, 10_000])
+  })
+
+  test('tick labels are short', () => {
+    expect([0, 1, 10, 100, 1_000, 10_000, 100_000, 1_000_000].map(formatLogTick))
+      .toEqual(['0', '1', '10', '100', '1k', '10k', '100k', '1M'])
+  })
+
+  test('every tick label matches its own position', () => {
+    for (const t of logTicks(1_000_000)) expect(formatLogTick(fromLogAxis(toLogAxis(t)))).toBe(formatLogTick(t))
+  })
+
+  test('the axis ends just past the busiest page, with the powers of ten inside it', () => {
+    const labels = (max: number) => logAxis(max).ticks.map((t) => formatLogTick(fromLogAxis(t)))
+    // 1,001 used to run to 10k, leaving most of a decade empty.
+    expect(labels(1_001)).toEqual(['0', '1', '10', '100', '1k'])
+    expect(fromLogAxis(logAxis(1_001).top)).toBeLessThan(2_000)
+    expect(labels(3_208)).toEqual(['0', '1', '10', '100', '1k'])
+    expect(labels(10_000)).toEqual(['0', '1', '10', '100', '1k', '10k'])
+    // Near-empty charts still run to 10, so they get three ticks, not just 0 and 1.
+    for (const max of [0, 1, 3, 8, 9, 10]) expect(labels(max)).toEqual(['0', '1', '10'])
+    for (const max of [0, 1, 3, 8, 9, 10, 1_001, 3_208, 6_000, 10_000]) expect(logAxis(max).top).toBeGreaterThanOrEqual(toLogAxis(max)) // busiest page always on the chart
   })
 })

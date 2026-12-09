@@ -29,6 +29,7 @@
 
 import { getClientBySlug } from '@/lib/db/queries'
 import { cached } from '@/lib/cache'
+import { peecFetch } from '@/lib/peec/client'
 
 // ── Config / auth ─────────────────────────────────────────────────────────────
 
@@ -136,17 +137,12 @@ async function agentGet<T>(
   const url   = new URL(`${BASE_URL}${path}`)
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
 
-  const res = await fetch(url.toString(), {
+  // Through the shared Peec request (lib/peec/client.ts, peecFetch): its slot cap, per-attempt timeout and 429 retry
+  // (#722). A failure throws the shared `Peec.AI API error <status>: <path>`; the body goes to the `[peec]` log line.
+  return peecFetch<T>(path, url.toString(), {
     headers: { 'X-API-Key': token },
     next:    { revalidate: 3600 },
   })
-
-  if (!res.ok) {
-    const txt = await res.text()
-    throw new Error(`Peec ${res.status} ${path}: ${txt.slice(0, 300)}`)
-  }
-
-  return res.json() as Promise<T>
 }
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
@@ -165,9 +161,13 @@ function last30Days(): { start_date: string; end_date: string } {
 // ── Bot catalog (non-blocking — enriches display names) ──────────────────────
 
 let _botCatalog: Map<string, RawBotCatalog> | null = null
+/** After a failed catalog call, loads skip it until this time (epoch ms), so a failing Peec is not asked on every load. */
+let _botCatalogRetryAt = 0
+const BOT_CATALOG_RETRY_MS = 60_000
 
 async function getBotCatalog(projectId: string): Promise<Map<string, RawBotCatalog>> {
   if (_botCatalog) return _botCatalog
+  if (Date.now() < _botCatalogRetryAt) return new Map()
   try {
     // /bots requires project_id — returns top-level array of known bot objects
     const res = await agentGet<{ data?: RawBotCatalog[] } | RawBotCatalog[]>(
@@ -177,8 +177,10 @@ async function getBotCatalog(projectId: string): Promise<Map<string, RawBotCatal
     const arr = Array.isArray(res) ? res : (res.data ?? [])
     _botCatalog = new Map(arr.map((b) => [b.id, b]))
   } catch {
-    // Non-fatal — fall back to STATIC_BOT_NAMES display names
-    _botCatalog = new Map()
+    // Non-fatal — fall back to STATIC_BOT_NAMES display names. A failure (a 429 burst, a timeout) used to stick as an
+    // empty catalog for the life of the instance; now it is kept for BOT_CATALOG_RETRY_MS, then a load asks again.
+    _botCatalogRetryAt = Date.now() + BOT_CATALOG_RETRY_MS
+    return new Map()
   }
   return _botCatalog
 }

@@ -109,6 +109,50 @@ export interface BotVsHumanScatterView {
   clientDomain: string
 }
 
+// ── Log axes ─────────────────────────────────────────────────────────────────
+// Page traffic is heavily skewed: on avenuez.com the median page has 2 crawler
+// visits and 3 sessions while the busiest has thousands, so linear axes crush
+// almost every point into one corner. The chart plots log10(value + 1): pages
+// with 0 visits stay on the axis (a plain log can't show 0), and ticks and the
+// tooltip keep the real counts.
+
+/** Position on a log axis for a raw count. */
+export function toLogAxis(value: number): number {
+  return Math.log10(Math.max(0, value) + 1)
+}
+
+/** Raw count at a log-axis position (inverse of toLogAxis). */
+export function fromLogAxis(position: number): number {
+  return Math.round(10 ** position - 1)
+}
+
+/** Raw tick values 0, 1, 10, 100, … up to the first power of ten at or above `max`. */
+export function logTicks(max: number): number[] {
+  const ticks = [0, 1]
+  while (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] * 10)
+  return ticks
+}
+
+/**
+ * Log-axis end and ticks for counts up to `max`. The axis ends 5% past the
+ * busiest page rather than at the next power of ten (which could leave most of a
+ * decade empty: a max of 1,001 would run to 10k); the ticks are the powers of
+ * ten inside it. It always runs at least to 10, so a near-empty chart still gets
+ * 0, 1 and 10 rather than just 0 and 1.
+ */
+export function logAxis(max: number): { top: number; ticks: number[] } {
+  const end = Math.max(10, max)
+  const top = toLogAxis(end) * 1.05
+  return { top, ticks: logTicks(end).map(toLogAxis).filter((t) => t <= top) }
+}
+
+/** Tick label: 0, 1, 10, 100, 1k, 10k, 100k, 1M. */
+export function formatLogTick(value: number): string {
+  if (value >= 1_000_000) return `${value / 1_000_000}M`
+  if (value >= 1_000) return `${value / 1_000}k`
+  return String(value)
+}
+
 /**
  * Renderability of the scatter:
  *   'ok'        — both axes have data; plot the chart.
