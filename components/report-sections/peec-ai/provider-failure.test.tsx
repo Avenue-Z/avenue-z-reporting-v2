@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { FIXTURE_PEEC_CTX } from './parts/__fixtures__/peec-ctx'
 
 // 9 Dec 2026: Peec answered Renaissance's overview with 429s, getPeecOverview rejected, and the page read "No AEO
@@ -40,6 +40,22 @@ beforeEach(() => {
   errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
+type TabsProps = { availableProviders: string[]; sections: Record<string, ReactNode> }
+/** The ProviderTabs element in the page's returned tree. */
+function findProviderTabs(node: unknown): TabsProps {
+  const seen: unknown[] = [node]
+  while (seen.length) {
+    const n = seen.pop()
+    if (Array.isArray(n)) { seen.push(...n); continue }
+    if (n && typeof n === 'object' && 'props' in n) {
+      const props = (n as ReactElement<Record<string, unknown>>).props
+      if ('availableProviders' in props) return props as unknown as TabsProps
+      seen.push(props.children)
+    }
+  }
+  throw new Error('no ProviderTabs in the tree')
+}
+
 const render = async (slug: string) =>
   renderToStaticMarkup((await PeecAIReport({ audience: 'internal', clientSlug: slug, dateRange: 'last_30_days' })) as ReactElement)
 
@@ -70,12 +86,16 @@ describe('PeecAIReport when a provider fails', () => {
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('[aeo] profound overview failed slug=both-fail'))
   })
 
-  it('when one of two providers fails, the other still renders, and the failure is logged', async () => {
-    clients['profound-fails'] = { peec: 'p', profound: 'c' }
-    getPeecOverview.mockResolvedValue(FIXTURE_PEEC_CTX.data)
-    getProfoundOverview.mockRejectedValue(new Error('Profound API error 503: /v1/reports/visibility'))
-    const out = await PeecAIReport({ audience: 'internal', clientSlug: 'profound-fails', dateRange: 'last_30_days' })
-    expect(JSON.stringify(out, (_k, v) => (typeof v === 'function' ? undefined : v))).not.toContain('No AEO provider')
-    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('[aeo] profound overview failed slug=profound-fails'))
+  it('when one of two providers fails, the other renders first and the failed one keeps its tab with a load-failed card', async () => {
+    clients['peec-fails'] = { peec: 'p', profound: 'c' }
+    getPeecOverview.mockRejectedValue(new Error('Peec.AI API error 429: /reports/brands'))
+    getProfoundOverview.mockResolvedValue(FIXTURE_PEEC_CTX.data)
+    const out = await PeecAIReport({ audience: 'internal', clientSlug: 'peec-fails', dateRange: 'last_30_days' })
+    const tabs = findProviderTabs(out)
+    // The working provider comes first, so it is the default tab and the one the PDF export prints.
+    expect(tabs.availableProviders).toEqual(['profound', 'peec'])
+    expect(renderToStaticMarkup(tabs.sections.peec as ReactElement)).toContain('Couldn&#x27;t load Peec AI data')
+    expect((tabs.sections.profound as ReactElement<{ provider?: string }>).props.provider).toBe('profound') // the real section
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('[aeo] peec overview failed slug=peec-fails'))
   })
 })

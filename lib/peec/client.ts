@@ -27,8 +27,9 @@ function getKey(): string {
  * token, and a single AEO page fans out more than a dozen Peec calls, so on 9 Dec 2026 a burst of Renaissance renders
  * failed the whole overview. So peecPost and peecGet keep at most PEEC_MAX_IN_FLIGHT requests in flight per server
  * instance (others queue, first come first served), and retry a 429 up to PEEC_429_RETRIES times: after Retry-After when
- * Peec sends one (at least 1 s, at most 10 s), else after 1 s, 2 s, then 4 s. Several instances can still overlap, which
- * the retry covers. A slot covers one attempt only: it is given back during the wait, so a slot never sits idle.
+ * Peec sends one (at least 1 s, at most 10 s), else after about 1 s, 2 s, then 4 s (jittered up to double). Several
+ * instances can still overlap, which the retry covers. A slot covers one attempt only: it is given back during the
+ * wait, so a slot never sits idle.
  *
  * The cap is higher than Profound's 3 (lib/profound/client.ts): the overview alone sends 14 Peec calls at once and the
  * v2 pull already takes 15 to 35 s cold against its 60 s deadline (PEEC_V2_DEADLINE_MS), so 3 would push cold pulls
@@ -97,11 +98,13 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 function retryInMs(res: Response, attempt: number): number {
-  // Missing (Number(null) is 0) or an HTTP-date value falls back to the backoff.
+  // Missing (Number(null) is 0) or an HTTP-date value falls back to the backoff. The backoff is jittered up to double
+  // (1-2 s, 2-4 s, 4-8 s), so the calls one burst refused together do not all come back at the same moment; a
+  // Retry-After Peec sends is kept as is.
   const raw = res.headers?.get('retry-after')
   const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
-  const wait = Number.isFinite(s) && s >= 0 ? s : 2 ** attempt
-  return Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000
+  const wait = Number.isFinite(s) && s >= 0 ? s : 2 ** attempt * (1 + Math.random())
+  return Math.round(Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000)
 }
 
 type Attempt<T> = { retryInMs: number } | { data: T }
@@ -111,6 +114,12 @@ type Attempt<T> = { retryInMs: number } | { data: T }
 async function peecRequest<T>(path: string, send: (signal: AbortSignal) => Promise<Response>, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     await acquireSlot(signal)
+    // An abort that lands after the slot is handed over but before this resumes reached neither acquireSlot's listener
+    // (removed on the hand-over) nor the attempt's (not yet added), so check here rather than send a request nobody wants.
+    if (signal?.aborted) {
+      releaseSlot()
+      throw abortReason(signal)
+    }
     let outcome: Attempt<T>
     // One controller per attempt, aborted by the caller's signal or by the timeout. A plain timer rather than
     // AbortSignal.timeout/any, so the cut-off follows the same clock as the retry waits and works wherever fetch does.

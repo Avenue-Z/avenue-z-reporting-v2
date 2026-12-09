@@ -44,7 +44,8 @@ describe('peecPost on a 429', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('with no Retry-After header, backs off 1 s, then 2 s, then 4 s', async () => {
+  it('with no Retry-After header, backs off 1 s, then 2 s, then 4 s (at the low end of the jitter)', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(tooMany())
       .mockResolvedValueOnce(tooMany())
@@ -63,6 +64,26 @@ describe('peecPost on a 429', () => {
     await vi.advanceTimersByTimeAsync(3_999)
     expect(fetchMock).toHaveBeenCalledTimes(3)
     await vi.advanceTimersByTimeAsync(1)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('jitters the backoff, so calls refused together do not all retry together', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany()).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(1_499)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('waits exactly Retry-After when Peec sends it, with no jitter', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany('2')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(2_000)
     await expect(p).resolves.toEqual({ data: [] })
   })
 
@@ -161,6 +182,28 @@ describe('Peec concurrency', () => {
     expect(fetchMock).toHaveBeenCalledTimes(PEEC_MAX_IN_FLIGHT * 2)
     release.splice(0).forEach((r) => r())
     await expect(Promise.all(next)).resolves.toHaveLength(PEEC_MAX_IN_FLIGHT)
+  })
+
+  it('a caller aborted just as it is handed a slot never sends its request', async () => {
+    const release: (() => void)[] = []
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => release.push(() => resolve(new Response('x', { status: 500 })))))
+    vi.stubGlobal('fetch', fetchMock)
+    const ctrl = new AbortController()
+    let armed = true
+    // The holder logs its 500 just before it gives its slot to the queued caller; a microtask queued here runs after that
+    // hand-over and before the queued caller resumes: the gap the abort must not slip through.
+    vi.mocked(console.error).mockImplementation(() => {
+      if (armed) { armed = false; queueMicrotask(() => ctrl.abort()) }
+    })
+    const holders = Array.from({ length: PEEC_MAX_IN_FLIGHT }, () => expect(peecPost('/reports/brands', {}, 'proj')).rejects.toThrow())
+    const queued = peecPost('/reports/domains', {}, 'proj', ctrl.signal)
+    const queuedSettled = expect(queued).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(10)
+    release.shift()!()
+    await queuedSettled
+    expect(fetchMock).toHaveBeenCalledTimes(PEEC_MAX_IN_FLIGHT)
+    release.splice(0).forEach((r) => r())
+    await Promise.all(holders)
   })
 
   it('failed requests free their slots: after a full set of failures, the next call still runs', async () => {

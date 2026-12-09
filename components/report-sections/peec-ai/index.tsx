@@ -321,11 +321,19 @@ export async function PeecAIReport({
   const sections: Partial<Record<AeoProvider, React.ReactNode>> = {}
   if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: peecTracked }} />
   if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: profoundTracked }} />
+  // A configured provider that failed while the other loaded keeps its tab, with a load-failed card, rather than vanishing
+  // as if it were not set up. It goes after the working one, so the default tab (and the PDF export's) has data.
+  const failedProviders: AeoProvider[] = []
+  if (peecConfigured && !peecData)         failedProviders.push('peec')
+  if (profoundConfigured && !profoundData) failedProviders.push('profound')
+  for (const p of failedProviders) {
+    sections[p] = <LoadFailed message={`Couldn't load ${p === 'peec' ? 'Peec AI' : 'Profound'} data. Try again in a few minutes.`} />
+  }
 
   return (
     <>
       {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} />}
-      <ProviderTabs availableProviders={availableProviders} clientSlug={clientSlug ?? 'default'} sections={sections} />
+      <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} />
     </>
   )
 }
