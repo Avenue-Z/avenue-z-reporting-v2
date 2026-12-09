@@ -109,8 +109,20 @@ export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand
 export const kpiQuestions = (n: number) => `${n} AI questions, Peec`
 /** Mockup :168. */
 export const KPI_DEMAND_DETAIL = 'Profound, Ahrefs where missing'
-/** Mockup :169, with its 2 as the prompts without demand above zero (total minus positive, as Step 2 counts them). */
-export const kpiUnknown = (n: number) => `${n} unknown, not counted as zero`
+/**
+ * Audit finding 3: the Demand coverage card's detail and the saved summary's, one text for both. `missing` has no term or
+ * no observation, `zero` a measured volume of 0 (allocateDemand, model.ts). Neither adds to the demand total.
+ */
+export const coverageDetail = (positive: number, total: number, missing: number, zero: number) =>
+  `${positive} of ${total} ${total === 1 ? 'question' : 'questions'}${missing > 0 ? `, ${missing} missing` : ''}${zero > 0 ? `, ${zero} at zero volume` : ''}`
+/** Audit finding 3: the Evidence step's line under "What came back", or null when every question has demand above zero. */
+export function noDemandLine(missing: number, zero: number): string | null {
+  const isMissing = missing === 1 ? '1 question is missing demand' : `${missing} questions are missing demand`
+  if (missing > 0 && zero > 0) return `${isMissing} and ${zero} ${zero === 1 ? 'has' : 'have'} zero volume. Neither adds to the demand total.`
+  if (missing > 0) return `${isMissing}. ${missing === 1 ? 'It adds' : 'They add'} nothing to the demand total.`
+  if (zero > 0) return `${zero === 1 ? '1 question has' : `${zero} questions have`} zero volume. ${zero === 1 ? 'It adds' : 'They add'} nothing to the demand total.`
+  return null
+}
 export const PROJECTION_TITLE = 'Where visibility could go'
 /** Mockup :171, with its numbers as today's visibility and the three lifts. */
 export const liftSummary = (today: string, low: string, base: string, high: string) => `From ${today} today. Lift: Low ${low} · Base ${base} · High ${high} points`

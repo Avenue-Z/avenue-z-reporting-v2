@@ -35,7 +35,7 @@ import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type 
 import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
-  gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, kpiUnknown, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
+  gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
   MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, TERMS_CHANGED,
 } from './messages'
@@ -244,7 +244,9 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
               {KPI_LABELS.map((label, index) => {
                 const { report, demand } = view
                 const value = index === 1 && demand.monthlyDemand === null ? NOT_AVAILABLE : report.summary[index].value
-                const detail = [kpiQuestions(source.observed.promptCount), KPI_DEMAND_DETAIL, kpiUnknown(demand.totalPrompts - demand.positivePrompts)][index]
+                // Audit finding 3: the same text as the saved summary's coverage detail (presentation.ts buildReport).
+                const missing = demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts
+                const detail = [kpiQuestions(source.observed.promptCount), KPI_DEMAND_DETAIL, coverageDetail(demand.positivePrompts, demand.totalPrompts, missing, demand.zeroPrompts)][index]
                 return (
                   <div key={label} className={cn(cardCls, 'relative min-w-0 overflow-hidden')}>
                     <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[2px]" style={{ backgroundImage: ACCENT }} />

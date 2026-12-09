@@ -5,7 +5,7 @@ import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
 import { RATE_SOURCES } from './contract'
-import { KPI_LABELS, NOT_AVAILABLE } from '@/components/aeo-opportunity-model/messages'
+import { coverageDetail, KPI_LABELS, NOT_AVAILABLE } from '@/components/aeo-opportunity-model/messages'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -185,7 +185,8 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
     { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
     // Audit finding 5: Summary!B9 is a percent. No prompt at all has no coverage to show, never 0% or NaN.
-    { label: KPI_LABELS[2], value: demand.totalPrompts === 0 ? NOT_AVAILABLE : percent.format(demand.positivePrompts / demand.totalPrompts), detail: 'Prompts with usable demand above zero.' },
+    { label: KPI_LABELS[2], value: demand.totalPrompts === 0 ? NOT_AVAILABLE : percent.format(demand.positivePrompts / demand.totalPrompts),
+      detail: coverageDetail(demand.positivePrompts, demand.totalPrompts, demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts, demand.zeroPrompts) },
   ]
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({

@@ -24,7 +24,7 @@ import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScop
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
 import {
-  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, KPI_LABELS, NOT_AVAILABLE, PICK_ENGINES,
+  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
   SAMPLE_DATA, TERMS_CHANGED,
 } from './messages'
 import { SuggestedLabel } from './suggested-label'
@@ -39,8 +39,6 @@ export const CHECKLIST = [
   'Google search volume where AI demand is missing',
 ] as const
 export const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
-// Round A (C4, Thomas): one question reads in the singular. Other counts are unchanged.
-const noDemand = (n: number) => `${n === 1 ? '1 question' : `${n} questions`} found no demand. They count as unknown, not zero.`
 const checkMatches = (n: number) => `Check matches (${n})`
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:109-113).
 export const WHAT_CAME_BACK = 'What came back'
@@ -298,7 +296,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     const demand = allocateDemand(source.groups, rates)
     return {
       stats: [summary[0].value, demand.monthlyDemand === null ? NOT_AVAILABLE : summary[1].value, summary[2].value],
-      noDemand: demand.totalPrompts - demand.positivePrompts,
+      // Audit finding 3: missing (no term or no observation) and measured zeros are counted apart.
+      noDemand: noDemandLine(demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts, demand.zeroPrompts),
     }
   }, [source, rates])
   const demand = useMemo(
@@ -390,7 +389,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
               ))}
             </dl>
             {evidence && pitchId !== null && showsSuggestedLabel(evidence.rows) && <SuggestedLabel />}
-            {came.noDemand > 0 && <p className="text-xs text-text-muted">{noDemand(came.noDemand)}</p>}
+            {came.noDemand && <p className="text-xs text-text-muted">{came.noDemand}</p>}
             {stale && <p role="status" className="text-sm text-[#FFFC60]">{TERMS_CHANGED}</p>}
             {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
             <div className="flex flex-wrap items-center gap-3">

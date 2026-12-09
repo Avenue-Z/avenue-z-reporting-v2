@@ -122,9 +122,11 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
   (`schema.ts:1052`), so a change here applies to every draft on that pitch; the section says so. A pitch with more than 20 engines,
   where `defaultScope` picks none, opens that section with "Pick up to 20 AI engines, then Get evidence."
 - After loading, "What came back": current AI visibility, monthly AI demand, demand coverage (today's three summary stats,
-  `presentation.ts:132-136`; coverage shows as a percent, Summary!B9), the suggested label when any match is suggested (H3), and "N questions found no demand. They
-  count as unknown, not zero." Buttons: "Check matches (N)" and Continue.
+  `presentation.ts:132-136`; coverage shows as a percent, Summary!B9), the suggested label when any match is suggested (H3), and "M questions are missing demand and
+  Z have zero volume. Neither adds to the demand total." (or its one-count form, `noDemandLine` in `messages.ts`). Buttons:
+  "Check matches (N)" and Continue.
   Audit round (finding 5): wording pending Thomas's OK.
+  Audit round (finding 3): wording pending Thomas's OK.
 - Check matches opens the match table: question text, search term (editable), monthly AI demand, status
   (Suggested, Checked, Needs a term), and a "Looks right" box per row. "Save checks" saves through `saveMatchesAction`
   (`:184-214`). Rows the user edited or ticked become Checked; the rest keep their status. The server sets `status` and

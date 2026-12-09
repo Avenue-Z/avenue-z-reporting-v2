@@ -293,22 +293,24 @@ test('the suggested label shows when any match is suggested, and not when all ar
   expect(screen.queryByText(SUGGESTED_LABEL)).toBeNull()
 })
 
-test('Step 2 and Results count the same unknown questions, a measured zero included (Task 16 fix round 1)', async () => {
-  // p1 has demand, p2 has a measured zero, p3 has no match: 2 of 3 have no demand above zero (mockup "18 of 20", "2 unknown").
+test('Step 2 and Results count the same questions, a missing one apart from a measured zero (audit finding 3)', async () => {
+  // p1 has demand, p2 has a measured zero, p3 has no match: 1 of 3 with demand, 1 missing, 1 at zero volume.
   step(loadedDraft())
   await opens()
-  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.getByText('1 question is missing demand and 1 has zero volume. Neither adds to the demand total.')).toBeVisible()
   cleanup()
   const results = loadedDraft()
   render(<StepResults draft={{ ...results, step: 'results', inputs: { ...results.inputs, lifts: { Low: '10', Base: '20', High: '30' } } }}
     model={{ config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, fallback: false }} />)
-  expect(within(screen.getByRole('region', { name: 'Key figures' })).getByText('2 unknown, not counted as zero')).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'Key figures' })).getByText('1 of 3 questions, 1 missing, 1 at zero volume')).toBeVisible()
+  expect(screen.queryByText(/unknown/)).toBeNull()
 })
 
-test('questions without demand are counted as unknown, not zero', async () => {
+test('questions without demand are said to be missing or at zero volume, never unknown', async () => {
   step(loadedDraft())
   await opens()
-  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.getByText('1 question is missing demand and 1 has zero volume. Neither adds to the demand total.')).toBeVisible()
+  expect(screen.queryByText(/unknown/)).toBeNull()
   expect(screen.getByText('Current AI visibility')).toBeVisible()
   expect(screen.getByText('Monthly AI demand')).toBeVisible()
   expect(screen.getByText('Demand coverage')).toBeVisible()
@@ -495,18 +497,31 @@ test('two tabs: the second tab gets the conflict message and its typed text stay
 
 // ---- Round A ----
 
-test('C4: one question with no demand reads in the singular, two in the plural, each with the same second sentence', async () => {
+test('C4 and audit finding 3: one missing question reads in the singular, and a measured zero alone says zero volume', async () => {
   const one = evidence()
   // p2 now has demand, so only p3 (no match) is without it.
   one.rows[1] = { ...one.rows[1], profoundVolume: 1000 }
   step(loadedDraft(one))
   await opens()
-  expect(screen.getByText('1 question found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.getByText('1 question is missing demand. It adds nothing to the demand total.')).toBeVisible()
   expect(screen.queryByText(/1 questions/)).toBeNull()
   cleanup()
-  step(loadedDraft())
+  const zero = evidence()
+  // p3 now has a term with a measured 0, so nothing is missing and two questions are at zero volume.
+  zero.rows[2] = { ...zero.rows[2], profoundTerm: 'endurance nutrition', profoundVolume: 0, ahrefsKeyword: 'endurance nutrition', matchStatus: 'checked' }
+  step(loadedDraft(zero))
   await opens()
-  expect(screen.getByText('2 questions found no demand. They count as unknown, not zero.')).toBeVisible()
+  expect(screen.getByText('2 questions have zero volume. They add nothing to the demand total.')).toBeVisible()
+})
+
+test('audit finding 3: a mix of 2 with demand, 1 missing and 1 at zero volume', async () => {
+  const mix = evidence()
+  mix.rows.push(row('p4', { profoundTerm: 'creatine', profoundVolume: 500, ahrefsKeyword: 'creatine', matchStatus: 'checked' }))
+  step(loadedDraft(mix))
+  await opens()
+  expect(screen.getByText('1 question is missing demand and 1 has zero volume. Neither adds to the demand total.')).toBeVisible()
+  expect(screen.getByText('50%')).toBeVisible()
+  expect(screen.queryByText(/unknown/)).toBeNull()
 })
 
 const card = (name: string) => within(screen.getByRole('region', { name }))

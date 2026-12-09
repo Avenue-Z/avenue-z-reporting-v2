@@ -144,7 +144,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test('the three KPI cards carry the mockup labels, with unknown demand counted apart from measured zeros', () => {
+  test('the three KPI cards carry the mockup labels, with missing demand counted apart from measured zeros', () => {
     show()
     const kpis = within(screen.getByRole('region', { name: 'Key figures' }))
     for (const label of ['Current AI visibility', 'Monthly AI demand', 'Demand coverage']) expect(kpis.getByText(label)).toBeVisible()
@@ -154,8 +154,15 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(kpis.getByText(COVERAGE)).toBeVisible()
     expect(kpis.getByText('20 AI questions, Peec')).toBeVisible()
     const demand = allocateDemand(SAMPLE_SOURCE.groups, MODEL.config.rates)
-    const unknown = demand.totalPrompts - demand.positivePrompts
-    expect(kpis.getByText(`${unknown} unknown, not counted as zero`)).toBeVisible()
+    expect([demand.positivePrompts, demand.zeroPrompts, demand.totalPrompts]).toEqual([20, 0, 20])
+    // Audit finding 3: the count, never "unknown".
+    expect(kpis.getByText('20 of 20 questions')).toBeVisible()
+    expect(screen.queryByText(/unknown/)).toBeNull()
+    cleanup()
+    // p1 has demand and p2 has no match: 1 missing.
+    render(<StepResults draft={pitchDraft()} model={MODEL} />)
+    expect(within(screen.getByRole('region', { name: 'Key figures' })).getByText('1 of 2 questions, 1 missing')).toBeVisible()
+    expect(screen.queryByText(/unknown/)).toBeNull()
   })
 
   test('the chart draws with its line animation off', () => {

@@ -21,10 +21,10 @@ const withoutTopics = (report: ReturnType<typeof buildReport>) => {
 it('keeps the sample presentation byte-identical apart from the new topics', async () => {
   const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
   expect(await presentationFingerprint(makePresentation(prospect, inputs, withoutTopics(report) as typeof report)))
-    .toBe('a1a30ea49f2f063c259533ebcb6fccdbb38985fdfc9b887286a23e910e25078d')
+    .toBe('16babfcf074351bd0a6c7be04256c72fc49f43e7a83a07f72f224b7f86517df1')
   expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
-    .toBe('c5e6160c667503655a98c6b1d2ec3523f2f891af4d7344d30ae50b54dd22a52a')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('0b6855cb1fa47b9794b0144d7d35e5e33d9447a480347ba5321d27c9bc5a4839')
+    .toBe('39b2ddb6c6f0b6cd6a8b22078eac8d6a1820c3f14bbaa56cd0b54dd590c573d1')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('db2ea75b9815a5263c82c41c2ba41203256e8fd173ac6c2a1af5fbab0bca91d3')
 })
 
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
@@ -55,7 +55,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('0b6855cb1fa47b9794b0144d7d35e5e33d9447a480347ba5321d27c9bc5a4839')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('db2ea75b9815a5263c82c41c2ba41203256e8fd173ac6c2a1af5fbab0bca91d3')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
@@ -187,6 +187,26 @@ it('audit finding 5: the summary reads Current AI visibility and Demand coverage
   expect(summary[2].value).toBe('100%')
   expect(summary[2].value).not.toContain(' of ')
   for (const old of ['Observed visibility', 'Positive demand coverage']) expect(summary.map((s) => s.label)).not.toContain(old)
+})
+
+it('audit finding 3: the coverage detail counts the missing and the zero volume questions, the same text as Results', () => {
+  expect(buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).summary[2].detail).toBe('20 of 20 questions')
+  const evidence = evidenceSchema.parse({
+    version: 2, pitch: { id: 'p', name: 'P' }, brandName: 'B', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',
+    peec: { startDate: '2026-11-01', endDate: '2026-11-30', engines: ['ChatGPT'] },
+    profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: null, units: null, requests: [] },
+    observed: { promptCount: 4, zeroCount: 0, meanVisibility: 0.5, visibleChats: 1, totalChats: 2 },
+    competitors: { status: 'none-tracked' },
+    rows: [
+      { promptId: 'a', topic: null, visibility: 0.5, profoundTerm: 'one', profoundVolume: 100, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+      { promptId: 'b', topic: null, visibility: 0.5, profoundTerm: 'two', profoundVolume: 50, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+      { promptId: 'c', topic: null, visibility: 0.5, profoundTerm: 'three', profoundVolume: 0, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' },
+      { promptId: 'd', topic: null, visibility: 0.5, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
+    ],
+  })
+  const [, , coverage] = buildReport(liveReportSource(evidence), null, MODEL_RATES).summary
+  expect(coverage).toEqual({ label: 'Demand coverage', value: '50%', detail: '2 of 4 questions, 1 missing, 1 at zero volume' })
 })
 
 it('audit finding 5: coverage with no prompts at all shows Not available, never 0% or NaN', () => {
