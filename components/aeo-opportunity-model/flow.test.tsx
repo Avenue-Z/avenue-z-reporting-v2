@@ -32,7 +32,7 @@ const flow = (step: DraftStep, over: Partial<Draft> = {}) => render(<Flow draft=
 const SPEC_HELP: Record<DraftStep, string> = {
   prospect: "Pick the prospect's pitch. It's the AI visibility check we already ran for them. Then click Continue.",
   evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
-  assumptions: 'Set how much visibility could grow in each case, and the two dollar figures if you have them. Then click See results.',
+  assumptions: 'Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results.',
   results: 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.',
 }
 const STEPS: DraftStep[] = ['prospect', 'evidence', 'assumptions', 'results']

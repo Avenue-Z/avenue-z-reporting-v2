@@ -24,7 +24,7 @@ const ID = '99999999-8888-4777-8666-555555555555'
 const HELP = {
   prospect: "Pick the prospect's pitch. It's the AI visibility check we already ran for them. Then click Continue.",
   evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
-  assumptions: 'Set how much visibility could grow in each case, and the two dollar figures if you have them. Then click See results.',
+  assumptions: 'Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results.',
 }
 const stored = (over: Partial<Draft> = {}): Draft => ({
   id: ID, runId: null, source: { kind: 'pitch', pitchId: 'or_abc' },

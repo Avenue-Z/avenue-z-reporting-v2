@@ -141,7 +141,7 @@ What to do: "Click Get evidence. It takes about a minute or two. You don't need 
 
 ### 5.4 Step 3, Assumptions
 
-What to do: "Set how much visibility could grow in each case, and the two dollar figures if you have them. Then click See results."
+What to do: "Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results." (Thomas 2026-12-09, brief p.4 step 3: LTV and CPC are required, audit finding 4.)
 
 - "You set these": Low, Base, High lift in points (Inputs!B15:D15), with "Points added to today's X%. Room to grow: up to
   Y points." where Y = 100 minus today's visibility, plus the workbook's guidance (Inputs!E15, today's text `preview.tsx:371`).
