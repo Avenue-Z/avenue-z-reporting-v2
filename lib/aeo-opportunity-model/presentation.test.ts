@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, reportTopics, makePresentation, presentationFingerprint, presentationSchema, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
+import { buildReport, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, savedSource, type Assumptions, type Prospect } from './presentation'
 import { allocateDemand, MODEL_RATES } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
@@ -233,4 +233,22 @@ it('audit finding 5: the headline detail names the industry average LTV or CPC',
   expect(value.detail).toBe('Scenario estimate using the entered industry average LTV.')
   const search = buildReport(SAMPLE_SOURCE, { ...reportInputs, lifetimeRevenue: null, costPerClick: 1.5 }, MODEL_RATES).results!.Base.headline
   expect(search.detail).toBe('Scenario estimate using the entered industry average CPC.')
+})
+
+// ---- Clarity round 2: no false precision (brief p.4, Scenario-aware). Only the display is rounded ----
+it('clarity round 2: roundShown shows a stored dollar or count figure whole, and leaves every other string as it is', () => {
+  expect(roundShown('$1,739,347.23')).toBe('$1,739,347')
+  expect(roundShown('$869,673.62')).toBe('$869,674')
+  expect(roundShown('$0.50')).toBe('$1')
+  expect(roundShown('$0.00')).toBe('$0')
+  expect(roundShown('3,478.69')).toBe('3,479')
+  expect(roundShown('30,515')).toBe('30,515')
+  expect(roundShown('12.5')).toBe('13')
+  for (const kept of ['24.39%', '\u2014', 'Not available', '$412K', '', 'abc']) expect(roundShown(kept)).toBe(kept)
+})
+
+it('clarity round 2: the stored presentation keeps its exact strings, so saved data and its fingerprint do not move', () => {
+  const report = buildReport(SAMPLE_SOURCE, { lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }, MODEL_RATES)
+  expect(report.results!.Base.values.revenue).toBe('$1,739,347.23')
+  expect(report.results!.Low.values.customers).toBe('3,478.69')
 })

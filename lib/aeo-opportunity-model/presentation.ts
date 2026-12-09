@@ -131,6 +131,20 @@ const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'U
 const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
 export const showDollars = (value: number | null) => show(value, dollars)
 
+/**
+ * Clarity round 2: a stored dollar or count figure as the screen shows it, whole, without false precision (brief p.4,
+ * Scenario-aware). The Summary tab shows dollars as $#,##0 (Summary!B13:B14, E20:F22). Only the display rounds: the stored
+ * presentation keeps its exact strings, so saved data and its fingerprint never move, and a version saved earlier reads
+ * the same way. Any string that is not a plain figure (a percent, the stored dash, "Not available", "$412K") is returned
+ * as it is. A stored figure has at most two decimals, so a value whose exact cents round up to .50 rounds up once more:
+ * at most $1 or one customer on a figure in the thousands or millions.
+ */
+export function roundShown(text: string): string {
+  const match = /^(\$?)(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?$/.exec(text)
+  if (!match) return text
+  return `${match[1]}${whole.format(Math.round(Number(`${match[2].replace(/,/g, '')}${match[3] ?? ''}`)))}`
+}
+
 /** What a report is built from: the built-in sample today, live vendor evidence in later tasks. */
 export interface ReportSource {
   label: string

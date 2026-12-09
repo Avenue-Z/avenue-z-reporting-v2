@@ -230,6 +230,23 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(topics.getByText(CAVEAT)).toBeVisible()
   })
 
+  test('clarity round 2: dollars show whole dollars and customers and visits whole numbers, the entered LTV and CPC keep cents', () => {
+    show()
+    expect(projection().getByText('$1,739,347')).toBeVisible()
+    const table = within(screen.getByRole('region', { name: 'Scenario comparison' }))
+    const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)
+    expect(row('Modeled commercial value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
+    expect(row('Equivalent search value')).toEqual(['$45,772', '$91,545', '$137,317'])
+    expect(row('Modeled customers')).toEqual(['3,479', '6,957', '10,436'])
+    expect(row('Modeled visits')).toEqual(['30,515', '61,030', '91,545'])
+    expect(row('Final target visibility')).toEqual(['24.39%', '34.39%', '44.39%'])
+    const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
+    expect(topics.getByText('$110,173')).toBeVisible()
+    const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+    expect(panel.getByText('$250.00')).toBeVisible()
+    expect(panel.getByText('$1.50')).toBeVisible()
+  })
+
   test('item B3: the scenario comparison carries the caveat too', () => {
     show()
     expect(within(screen.getByRole('region', { name: 'Scenario comparison' })).getByText(CAVEAT)).toBeVisible()

@@ -27,7 +27,7 @@ import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
 import { blankDollars, numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
 import { allocateDemand, SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, percent, presentationFingerprint, prospectSchema, savedSource,
+  buildReport, liftsSchema, makePresentation, OPPORTUNITY_PATH, percent, presentationFingerprint, prospectSchema, roundShown, savedSource,
   type Assumptions, type DisplayProjection, type Prospect, type ReportSource,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
@@ -315,7 +315,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                   <dl aria-live="polite" className="grid gap-4 sm:grid-cols-3">
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{FINAL_VISIBILITY}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.finalVisibility, selected.values.visibility)}</dd></div>
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{INCREMENTAL_EXPOSURE}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.exposure, selected.values.exposure)}</dd></div>
-                    <div className="min-w-0"><dt className="text-xs text-text-muted">{selected.headline.label}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.commercialValue ?? raw.equivalentSearchValue ?? raw.visits, selected.headline.value)}</dd></div>
+                    <div className="min-w-0"><dt className="text-xs text-text-muted">{selected.headline.label}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.commercialValue ?? raw.equivalentSearchValue ?? raw.visits, roundShown(selected.headline.value))}</dd></div>
                   </dl>
                   <figure className="min-w-0" aria-label={`${scenario} visibility by month`}>
                     <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless animate={false} />
@@ -349,7 +349,8 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                         <th scope="row" className={cn(bodyCell, 'font-normal text-white/80')}>{label}</th>
                         {SCENARIOS.map((item) => (
                           <td key={item} className={cn(bodyCell, 'text-right text-white', item === scenario && 'font-bold')}>
-                            {view.report.results?.[item].values[key] ?? '—'}
+                            {/* Clarity round 2: dollars and counts whole on screen (roundShown leaves the percents). */}
+                            {roundShown(view.report.results?.[item].values[key] ?? '—')}
                           </td>
                         ))}
                       </tr>

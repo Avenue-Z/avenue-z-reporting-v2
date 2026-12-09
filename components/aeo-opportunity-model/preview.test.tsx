@@ -84,14 +84,27 @@ it('says when the shown scenario reaches the 100% visibility cap', () => {
   expect(screen.queryByText(/reaches the 100% visibility cap/)).toBeNull()
 })
 
-it('the comparison shows a dash for a figure that was not entered and $0.00 for a real zero cost per click', () => {
+it('the comparison shows a dash for a figure that was not entered and $0 for a real zero cost per click', () => {
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: 0 })
   expect(within(metricRow('Modeled commercial value')).getAllByText('—')).toHaveLength(3)
-  expect(within(metricRow('Equivalent search value')).getAllByText('$0.00')).toHaveLength(3)
+  expect(within(metricRow('Equivalent search value')).getAllByText('$0')).toHaveLength(3)
   cleanup()
+  // Clarity round 2: whole dollars on screen (the stored strings keep their cents).
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 1000, costPerClick: 4 })
-  expect(within(metricRow('Equivalent search value')).getByText('$244,118.91')).toBeVisible()
-  expect(within(metricRow('Modeled commercial value')).getByText('$6,957,388.93')).toBeVisible()
+  expect(within(metricRow('Equivalent search value')).getByText('$244,119')).toBeVisible()
+  expect(within(metricRow('Modeled commercial value')).getByText('$6,957,389')).toBeVisible()
+})
+
+it('clarity round 2: a saved version stored with cents shows whole dollars and whole customers, its entered LTV and CPC keep cents', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 })
+  const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
+  expect(projection.getByText('$1,739,347')).toBeVisible()
+  expect(within(metricRow('Modeled customers')).getByText('6,957')).toBeVisible()
+  expect(within(metricRow('Modeled customers')).getByText('3,479')).toBeVisible()
+  expect(screen.queryByText('$1,739,347.23')).toBeNull()
+  expect(within(screen.getByRole('region', { name: 'Topics with the most opportunity' })).getByText('$110,173')).toBeVisible()
+  expect(screen.getAllByText('$250.00').length).toBeGreaterThan(0)
+  expect(screen.getAllByText('$1.50').length).toBeGreaterThan(0)
 })
 
 // ---- Round A, item 2 (Thomas: option A): the saved page shows the topics table Results shows ----

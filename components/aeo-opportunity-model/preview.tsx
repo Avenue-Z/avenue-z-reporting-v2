@@ -11,7 +11,7 @@ import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
+  OPPORTUNITY_PATH, roundShown, showDollars, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
@@ -78,7 +78,8 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
                 <th scope="row" className={cn(bodyCell, 'font-semibold text-white/80')}>{compareMetrics[key]}</th>
                 {SCENARIOS.map((scenario) => (
                   <td key={scenario} className={cn(bodyCell, 'text-right text-white', scenario === selected && 'bg-brand-cyan/5 font-bold')}>
-                    {results?.[scenario].values[key] ?? '—'}
+                    {/* Clarity round 2: dollars and counts whole on screen (roundShown leaves the percents). */}
+                    {roundShown(results?.[scenario].values[key] ?? '—')}
                   </td>
                 ))}
               </tr>
@@ -189,7 +190,7 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
           <dl aria-live="polite" className="grid gap-4 border-b border-white/10 pb-4 sm:grid-cols-3">
             <Stat label={FINAL_VISIBILITY} value={selected.values.visibility} detail={`${scenario} scenario`} />
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
-            <Stat {...selected.headline} />
+            <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}

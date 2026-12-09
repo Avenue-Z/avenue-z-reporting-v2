@@ -83,6 +83,11 @@ test('a draft row shows its step, evidence state and matches, with Continue to t
   expect(b.getByText('None yet')).toBeVisible()
 })
 
+test('clarity round 2: a saved row stored with cents shows its headline in whole dollars', () => {
+  hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23' } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
+  expect(screen.getByText('$1,739,347 modeled commercial value')).toBeVisible()
+})
+
 test('a saved row shows its headline and version count, and Open goes to its newest version, not the run id', () => {
   hub({ initial: { rows: [runRow({ latestVersionId: ID(9) }), runRow({ id: ID(4), runId: ID(4), latestVersionId: ID(4), status: 'Presented', versionCount: 1, matches: 'Sample data' })], counts: { ...COUNTS, all: 2 }, next: null } })
   const a = rowEl(ID(2))

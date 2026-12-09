@@ -4,7 +4,7 @@
 import { useId } from 'react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
-import type { DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
+import { roundShown, type DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
 import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NOTE, TOPICS_TITLE } from './messages'
 
 /** One topic row as shown: the five figures are display strings. */
@@ -49,7 +49,8 @@ export function TopicsTable({ rows }: { rows: TopicCells[] }) {
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.visibility}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.demand}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.exposure}</td>
-                <td className={cn(bodyCell, 'text-right text-white')}>{row.value}</td>
+                {/* Clarity round 2: whole dollars on screen, on Results and the saved view alike. */}
+                <td className={cn(bodyCell, 'text-right text-white')}>{roundShown(row.value)}</td>
               </tr>
             ))}
           </tbody>
