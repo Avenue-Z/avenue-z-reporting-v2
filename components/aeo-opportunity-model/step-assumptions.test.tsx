@@ -453,6 +453,8 @@ test('audit finding 4: LTV and CPC are marked required, never optional', () => {
   show()
   expect(screen.getAllByText('required')).toHaveLength(2)
   expect(screen.queryByText('optional')).toBeNull()
+  // The labels carry "($)" (brief p.2, Inputs!A20:A21), so the money fields show no USD unit after the box.
+  expect(screen.queryByText('USD')).toBeNull()
   expect(screen.getByLabelText('Industry average LTV ($)')).toBeVisible()
   expect(screen.getByLabelText('Industry average CPC ($)')).toBeVisible()
 })

@@ -76,7 +76,6 @@ export const LTV_REQUIRED = 'Enter the industry average LTV.'
 /** Brief p.4 step 3, assembled (audit finding 4): a blank CPC blocks See results and Results. */
 export const CPC_REQUIRED = 'Enter the industry average CPC.'
 export const LIFT_UNIT = 'pp'
-export const MONEY_UNIT = 'USD'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
 /** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
