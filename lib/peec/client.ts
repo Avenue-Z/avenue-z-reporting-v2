@@ -23,17 +23,19 @@ function getKey(): string {
 }
 
 /**
- * Peec answers 429 Too Many Requests when one customer token sends too much at once. Staging and production share the
- * token, and a single AEO page fans out more than a dozen Peec calls, so on 9 Dec 2026 a burst of Renaissance renders
- * failed the whole overview. So peecPost and peecGet keep at most PEEC_MAX_IN_FLIGHT requests in flight per server
- * instance (others queue, first come first served), and retry a 429 up to PEEC_429_RETRIES times: after Retry-After when
- * Peec sends one (at least 1 s, at most 10 s), else after about 1 s, 2 s, then 4 s (jittered up to double). Several
- * instances can still overlap, which the retry covers. A slot covers one attempt only: it is given back during the
- * wait, so a slot never sits idle.
+ * Peec answers 429 Too Many Requests past 200 requests per minute per project (https://docs.peec.ai/api/ratelimits).
+ * Staging and production share the token, and a single AEO page fans out more than a dozen Peec calls, so on 9 Dec 2026
+ * a burst of Renaissance renders failed the whole overview. So peecPost and peecGet keep at most PEEC_MAX_IN_FLIGHT
+ * requests in flight per server instance (others queue, first come first served), and retry a 429 up to
+ * PEEC_429_RETRIES times: after Retry-After or X-RateLimit-Reset when Peec sends one (at least 1 s, at most 10 s), else
+ * after about 1 s, 2 s, then 4 s (jittered up to double). Several instances can still overlap, which the retry covers.
+ * A slot covers one attempt only: it is given back during the wait, so a slot never sits idle.
  *
- * The cap is higher than Profound's 3 (lib/profound/client.ts): the overview alone sends 14 Peec calls at once and the
- * v2 pull already takes 15 to 35 s cold against its 60 s deadline (PEEC_V2_DEADLINE_MS), so 3 would push cold pulls
- * past it. The caller's signal (that deadline, #652) still cancels a request waiting for a slot or for a retry.
+ * The cap is higher than Profound's 3 (lib/profound/client.ts) because the limits differ: Profound caps concurrent
+ * requests, Peec caps requests per minute, so no in-flight cap protects Peec's quota (the retry does) and 3 would only
+ * slow each pull. The overview alone sends 14 Peec calls at once, and the v2 pull must finish inside its 60 s deadline
+ * (PEEC_V2_DEADLINE_MS). The caller's signal (that deadline, #652) still cancels a request waiting for a slot or for
+ * a retry.
  *
  * Each attempt is also cut off after PEEC_REQUEST_TIMEOUT_MS (as Profound's are), so a hung request from a caller with
  * no deadline cannot hold its slot, and stall every other Peec call on the instance, forever.
@@ -97,13 +99,19 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-function retryInMs(res: Response, attempt: number): number {
-  // Missing (Number(null) is 0) or an HTTP-date value falls back to the backoff. The backoff is jittered up to double
-  // (1-2 s, 2-4 s, 4-8 s), so the calls one burst refused together do not all come back at the same moment; a
-  // Retry-After Peec sends is kept as is.
-  const raw = res.headers?.get('retry-after')
+/** A header's whole or fractional seconds, or NaN when it is missing, blank, negative or not a number (an HTTP date). */
+function headerSeconds(res: Response, name: string): number {
+  const raw = res.headers?.get(name)
   const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
-  const wait = Number.isFinite(s) && s >= 0 ? s : 2 ** attempt * (1 + Math.random())
+  return Number.isFinite(s) && s >= 0 ? s : NaN
+}
+
+function retryInMs(res: Response, attempt: number): number {
+  // Retry-After when Peec sends it, else X-RateLimit-Reset (seconds until the window resets; the header Peec documents,
+  // https://docs.peec.ai/api/ratelimits, and the one lib/aeo-outbound/peec.ts reads), else a backoff jittered up to
+  // double (1-2 s, 2-4 s, 4-8 s), so the calls one burst refused together do not all come back at the same moment.
+  const told = [headerSeconds(res, 'retry-after'), headerSeconds(res, 'x-ratelimit-reset')].find((s) => !Number.isNaN(s))
+  const wait = told ?? 2 ** attempt * (1 + Math.random())
   return Math.round(Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000)
 }
 

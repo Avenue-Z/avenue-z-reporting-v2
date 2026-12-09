@@ -11,10 +11,13 @@ let peecPost: typeof import('./client').peecPost
 let peecGet: typeof import('./client').peecGet
 
 const ok = () => new Response(JSON.stringify({ data: [] }), { status: 200 })
-const tooMany = (retryAfter?: string) =>
+const tooMany = (retryAfter?: string, reset?: string) =>
   new Response('Too Many Requests', {
     status: 429,
-    headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter },
+    headers: {
+      ...(retryAfter === undefined ? {} : { 'retry-after': retryAfter }),
+      ...(reset === undefined ? {} : { 'x-ratelimit-reset': reset }),
+    },
   })
 
 beforeEach(async () => {
@@ -84,6 +87,45 @@ describe('peecPost on a 429', () => {
     vi.stubGlobal('fetch', fetchMock)
     const p = peecPost('/reports/brands', {}, 'proj')
     await vi.advanceTimersByTimeAsync(2_000)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('with no Retry-After, waits for X-RateLimit-Reset (the header Peec documents)', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany(undefined, '5')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('prefers Retry-After over X-RateLimit-Reset when Peec sends both', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany('2', '9')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(2_000)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('caps a long X-RateLimit-Reset at 10 s', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany(undefined, '45')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(p).resolves.toEqual({ data: [] })
+  })
+
+  it('waits at least 1 s, even for Retry-After: 0', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tooMany('0')).mockResolvedValueOnce(ok())
+    vi.stubGlobal('fetch', fetchMock)
+    const p = peecPost('/reports/brands', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(999)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
     await expect(p).resolves.toEqual({ data: [] })
   })
 
@@ -204,6 +246,13 @@ describe('Peec concurrency', () => {
     expect(fetchMock).toHaveBeenCalledTimes(PEEC_MAX_IN_FLIGHT)
     release.splice(0).forEach((r) => r())
     await Promise.all(holders)
+    // The slot the aborted caller was handed went back: a full set of new calls, held open, all start at once.
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => release.push(() => resolve(ok()))))
+    const next = Array.from({ length: PEEC_MAX_IN_FLIGHT }, () => peecPost('/reports/brands', {}, 'proj'))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(fetchMock).toHaveBeenCalledTimes(PEEC_MAX_IN_FLIGHT * 2)
+    release.splice(0).forEach((r) => r())
+    await expect(Promise.all(next)).resolves.toHaveLength(PEEC_MAX_IN_FLIGHT)
   })
 
   it('failed requests free their slots: after a full set of failures, the next call still runs', async () => {
