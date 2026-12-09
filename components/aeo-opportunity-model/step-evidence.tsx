@@ -327,12 +327,12 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
 
   return (
     <div className="space-y-4">
+      {/* A sample makes no calls (spec 11), so it has no Get evidence card: Sample data labels the figures, as on Results
+          (step-results.tsx). Click-through item 2: a card holding only this label read as empty. */}
+      {pitchId === null && <p className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>}
       <div className="grid gap-4 lg:grid-cols-2">
-        <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-get`}>
-          {pitchId === null ? (
-            <p id={`${ids}-get`} className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>
-          ) : (
-            <>
+        {pitchId !== null && (
+          <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-get`}>
               <h2 id={`${ids}-get`} className="text-lg font-bold text-white">{GET_EVIDENCE}</h2>
               {phase !== null && (
                 <ul aria-labelledby={`${ids}-get`} className="space-y-1.5">
@@ -373,9 +373,8 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
                   )}
                 </div>
               </details>
-            </>
-          )}
-        </section>
+          </section>
+        )}
 
         {came && (
           <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-came`}>

@@ -64,6 +64,22 @@ test.each([
   for (const other of STEPS.filter((s) => s !== 'prospect')) expect(screen.queryByText(SPEC_HELP[other])).toBeNull()
 })
 
+// Click-through item 2: a sample has no Get evidence button (spec 11). My wording, pending approval.
+const SAMPLE_EVIDENCE = "This is sample data, so there's no evidence to get. Check what came back, then click Continue."
+
+test('step 2 of a sample draft does not say to click Get evidence (item 2)', () => {
+  flow('evidence', { source: { kind: 'sample' } })
+  expect(screen.getByText(SAMPLE_EVIDENCE)).toBeVisible()
+  expect(screen.queryByText(SPEC_HELP.evidence)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
+})
+
+test('step 2 of a pitch draft keeps the spec line (item 2)', () => {
+  flow('evidence')
+  expect(screen.getByText(SPEC_HELP.evidence)).toBeVisible()
+  expect(screen.queryByText(SAMPLE_EVIDENCE)).toBeNull()
+})
+
 test('step 1 of a saved opportunity draft says its prospect cannot be changed (item 1)', () => {
   flow('prospect', { runId: '11111111-2222-4333-8444-555555555555' })
   expect(screen.getByText(SAVED_PROSPECT)).toBeVisible()

@@ -31,10 +31,14 @@ export const STEP_HELP: Record<Step, string> = {
 // My wording, pending approval.
 export const DRAFT_PROSPECT_HELP = 'Enter or check the project name, brand and domain. Then click Continue.'
 export const SAVED_PROSPECT_HELP = "This prospect is from the saved version and can't be changed here. Click Continue."
+// Step 2 of a sample draft (click-through item 2). A sample makes no calls and has no Get evidence button: Evidence shows
+// the sample's figures and "Sample data" (spec 11). My wording, pending approval.
+export const SAMPLE_EVIDENCE_HELP = "This is sample data, so there's no evidence to get. Check what came back, then click Continue."
 
 /** The What to do line. `draft` is null on …/new. */
 export function stepHelp(step: Step, draft: Draft | null): string {
   if (step === 'prospect' && draft) return draft.runId != null ? SAVED_PROSPECT_HELP : DRAFT_PROSPECT_HELP
+  if (step === 'evidence' && draft?.source.kind === 'sample') return SAMPLE_EVIDENCE_HELP
   return STEP_HELP[step]
 }
 // Spec H1 names the four steps, in order.

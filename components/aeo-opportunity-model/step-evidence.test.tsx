@@ -573,6 +573,17 @@ test('a sample draft shows Sample data and the sample figures, and makes no Peec
   expect(actions.readPromptsAction).not.toHaveBeenCalled()
 })
 
+test('item 2: a sample draft shows one card, What came back, with Sample data as its label, never an empty card of its own', () => {
+  step(draft({ source: { kind: 'sample' } }))
+  const regions = screen.getAllByRole('region')
+  expect(regions).toHaveLength(1)
+  expect(regions[0]).toHaveAccessibleName('What came back')
+  const label = screen.getByText('Sample data')
+  expect(label.closest('section')).toBeNull()
+  // As on Results (step-results.tsx): the label sits right above the figures it names.
+  expect(label.compareDocumentPosition(regions[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 // ---- Round A minors ----
 
 test('R27: in What came back, Check matches comes before Continue (mockup opportunity-hub-v1.html:116, spec 5.3)', async () => {
