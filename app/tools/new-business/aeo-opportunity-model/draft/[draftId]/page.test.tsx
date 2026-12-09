@@ -103,7 +103,8 @@ it('any other read failure is not called corrupt: it throws to the error page', 
 it('still opens when the model settings cannot be read', async () => {
   m.read.mockResolvedValue({ ok: false })
   await open({ step: 'prospect' })
-  expect(screen.getByText(HELP.prospect)).toBeVisible()
+  // A draft's step 1 has no pitch picker, so it has its own line (click-through item 1).
+  expect(screen.getByText('Enter or check the project name, brand and domain. Then click Continue.')).toBeVisible()
 })
 
 // ---- "The model has changed since this version was saved." (sheet-sync spec :237, ruling R25) ----

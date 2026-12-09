@@ -41,11 +41,35 @@ test('STEP_HELP holds the four What to do lines from spec 5.2 to 5.5 word for wo
   expect(STEP_HELP).toEqual(SPEC_HELP)
 })
 
-test.each(STEPS)('the %s step shows its own What to do line and no other', (step) => {
+test.each(STEPS.filter((s) => s !== 'prospect'))('the %s step shows its own What to do line and no other', (step) => {
   flow(step)
   expect(screen.getByText('What to do:')).toBeVisible()
   expect(screen.getByText(SPEC_HELP[step])).toBeVisible()
   for (const other of STEPS.filter((s) => s !== step)) expect(screen.queryByText(SPEC_HELP[other])).toBeNull()
+})
+
+// Click-through item 1 (2026-12-09). The pitch picker shows only on …/new (step-prospect.tsx), so a draft's step 1 cannot
+// tell you to pick a pitch. My wording, pending approval: written out here so a change cannot pass by changing both.
+const DRAFT_PROSPECT = 'Enter or check the project name, brand and domain. Then click Continue.'
+const SAVED_PROSPECT = "This prospect is from the saved version and can't be changed here. Click Continue."
+
+test.each([
+  ['a sample draft', { source: { kind: 'sample' } as const }],
+  ['a pitch draft', {}],
+])('step 1 of %s has no pitch picker and says to check the prospect, not to pick a pitch (item 1)', (_name, over) => {
+  flow('prospect', over)
+  expect(screen.getByText(DRAFT_PROSPECT)).toBeVisible()
+  expect(screen.queryByText(SPEC_HELP.prospect)).toBeNull()
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  for (const other of STEPS.filter((s) => s !== 'prospect')) expect(screen.queryByText(SPEC_HELP[other])).toBeNull()
+})
+
+test('step 1 of a saved opportunity draft says its prospect cannot be changed (item 1)', () => {
+  flow('prospect', { runId: '11111111-2222-4333-8444-555555555555' })
+  expect(screen.getByText(SAVED_PROSPECT)).toBeVisible()
+  expect(screen.queryByText(DRAFT_PROSPECT)).toBeNull()
+  expect(screen.queryByText(SPEC_HELP.prospect)).toBeNull()
+  for (const box of screen.getAllByRole('textbox')) expect(box).toHaveAttribute('readonly')
 })
 
 test('a new opportunity shows the title, step 1 and its What to do line', () => {

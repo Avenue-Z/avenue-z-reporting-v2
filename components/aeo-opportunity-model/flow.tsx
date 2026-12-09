@@ -26,6 +26,17 @@ export const STEP_HELP: Record<Step, string> = {
   assumptions: 'Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results.',
   results: 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.',
 }
+// Step 1 of a draft (click-through item 1, 2026-12-09). Spec 5.2's line is for …/new, the only place the pitch picker shows
+// (step-prospect.tsx). A draft's step 1 edits the stored prospect, or shows it read only for a saved opportunity (spec 4).
+// My wording, pending approval.
+export const DRAFT_PROSPECT_HELP = 'Enter or check the project name, brand and domain. Then click Continue.'
+export const SAVED_PROSPECT_HELP = "This prospect is from the saved version and can't be changed here. Click Continue."
+
+/** The What to do line. `draft` is null on …/new. */
+export function stepHelp(step: Step, draft: Draft | null): string {
+  if (step === 'prospect' && draft) return draft.runId != null ? SAVED_PROSPECT_HELP : DRAFT_PROSPECT_HELP
+  return STEP_HELP[step]
+}
 // Spec H1 names the four steps, in order.
 const STEPS: { id: Step; label: string }[] = (['prospect', 'evidence', 'assumptions', 'results'] as const).map((id) => ({ id, label: STEP_LABELS[id] }))
 // The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:68-72).
@@ -35,8 +46,8 @@ export const WHAT_TO_DO = 'What to do:'
 export const BACK = 'Back'
 
 /** `back` is the step before. Step 1 has none: its only way back is All opportunities (Round A, C6). */
-function Header({ step, title, back, onBack }: {
-  step: Step; title: string; back?: string; onBack?: (event: MouseEvent<HTMLAnchorElement>) => void
+function Header({ step, help, title, back, onBack }: {
+  step: Step; help: string; title: string; back?: string; onBack?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   const at = STEPS.findIndex((s) => s.id === step)
   return (
@@ -57,7 +68,7 @@ function Header({ step, title, back, onBack }: {
         {back !== undefined && <Link href={back} className={btnCls} onClick={onBack}>{BACK}</Link>}
       </div>
       <p className="rounded-md border-l-[3px] border-[#60FDFF] bg-[#60FDFF]/[0.06] px-3.5 py-2.5 text-sm text-white">
-        <b>{WHAT_TO_DO}</b> <span>{STEP_HELP[step]}</span>
+        <b>{WHAT_TO_DO}</b> <span>{help}</span>
       </p>
     </div>
   )
@@ -67,7 +78,7 @@ function Header({ step, title, back, onBack }: {
 export function NewOpportunityFlow() {
   return (
     <div className="min-w-0 text-white">
-      <Header step="prospect" title={NEW_OPPORTUNITY} />
+      <Header step="prospect" help={stepHelp('prospect', null)} title={NEW_OPPORTUNITY} />
       <StepProspect draft={null} />
     </div>
   )
@@ -107,7 +118,7 @@ export function Flow({ draft, step, model, modelChanged = false }: {
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">
-      <Header step={step} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
+      <Header step={step} help={stepHelp(step, draft)} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
         onBack={step === 'assumptions' || step === 'results' ? onBack : undefined} />
       {/* The model lines the old page showed at its top (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:323-325), now on every step. */}
       {(model.fallback || model.notice || modelChanged) && (
