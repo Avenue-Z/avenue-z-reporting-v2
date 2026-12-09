@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, formatLogTick, fromLogAxis, humanSessionsFilter, logTicks, toLogAxis } from './bot-vs-human-scatter'
+import { botVsHumanState, computeBotVsHumanScatter, crawlerChartInputs, formatLogTick, fromLogAxis, humanSessionsFilter, logAxis, logTicks, toLogAxis } from './bot-vs-human-scatter'
 import { AI_REFERRER_DOMAINS, isAiSource } from '@/lib/constants'
 
 describe('computeBotVsHumanScatter maxPoints', () => {
@@ -134,5 +134,17 @@ describe('log axes', () => {
 
   test('every tick label matches its own position', () => {
     for (const t of logTicks(1_000_000)) expect(formatLogTick(fromLogAxis(toLogAxis(t)))).toBe(formatLogTick(t))
+  })
+
+  test('the axis ends just past the busiest page, with the powers of ten inside it', () => {
+    const labels = (max: number) => logAxis(max).ticks.map((t) => formatLogTick(fromLogAxis(t)))
+    // 1,001 used to run to 10k, leaving most of a decade empty.
+    expect(labels(1_001)).toEqual(['0', '1', '10', '100', '1k'])
+    expect(fromLogAxis(logAxis(1_001).top)).toBeLessThan(2_000)
+    expect(labels(3_208)).toEqual(['0', '1', '10', '100', '1k'])
+    expect(labels(10_000)).toEqual(['0', '1', '10', '100', '1k', '10k'])
+    expect(labels(9)).toEqual(['0', '1', '10'])
+    expect(labels(0)).toEqual(['0', '1'])
+    for (const max of [0, 1, 9, 1_001, 3_208, 6_000, 10_000]) expect(logAxis(max).top).toBeGreaterThanOrEqual(toLogAxis(max)) // busiest page always on the chart
   })
 })

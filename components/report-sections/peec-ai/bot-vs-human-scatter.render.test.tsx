@@ -36,9 +36,21 @@ function pointCentres(container: HTMLElement): { x: number; y: number }[] {
     .map((m) => ({ x: Number(m[1]), y: Number(m[2]) }))
 }
 
-test('both axes are labelled 0, 1, 10, 100, 1k, 10k: log ticks up to the busiest page', () => {
-  const ticks = [...draw().querySelectorAll('.recharts-cartesian-axis-tick-value')].map((t) => t.textContent)
-  expect(ticks).toEqual(['0', '1', '10', '100', '1k', '10k', '0', '1', '10', '100', '1k', '10k'])
+test('both axes are labelled 0, 1, 10, 100, 1k: log ticks up to the busiest page', () => {
+  const container = draw()
+  const ticks = [...container.querySelectorAll('.recharts-cartesian-axis-tick-value')].map((t) => t.textContent)
+  // Busiest page 3,208 / 6,000: the axes end just past it, not at 10k.
+  expect(ticks).toEqual(['0', '1', '10', '100', '1k', '0', '1', '10', '100', '1k'])
+  expect(container.textContent).toContain('Human sessions (GA4, log scale)')
+})
+
+test('the busiest page sits near the far edge, not most of a decade in', () => {
+  const container = draw()
+  const xs = pointCentres(container).map((c) => c.x)
+  const gridXs = [...container.querySelectorAll('.recharts-cartesian-grid-vertical line')].map((l) => Number(l.getAttribute('x1')))
+  const left = Math.min(...gridXs)
+  const right = 824 - 24 // chart width minus the right margin
+  expect((Math.max(...xs) - left) / (right - left)).toBeGreaterThan(0.9)
 })
 
 test('each median line passes through the point that sits at the median', () => {

@@ -24,7 +24,7 @@ import {
   botVsHumanState,
   formatLogTick,
   fromLogAxis,
-  logTicks,
+  logAxis,
   toLogAxis,
 } from '@/lib/peec/bot-vs-human-scatter'
 import { useExportMode } from '@/components/export/export-mode'
@@ -129,8 +129,8 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
   const note = coverageNote(crawlerFrom, crawlerTo)
   // Log axes (see toLogAxis): points carry log positions (x, y) for drawing and
   // the raw counts (bots, humans) for the tooltip.
-  const xTicks = logTicks(Math.max(0, ...data.points.map((p) => p.bots))).map(toLogAxis)
-  const yTicks = logTicks(Math.max(0, ...data.points.map((p) => p.humans))).map(toLogAxis)
+  const xAxis = logAxis(Math.max(0, ...data.points.map((p) => p.bots)))
+  const yAxis = logAxis(Math.max(0, ...data.points.map((p) => p.humans)))
   const tickLabel = (position: number) => formatLogTick(fromLogAxis(position))
   return (
     <div className="w-full">
@@ -148,8 +148,8 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
             type="number"
             dataKey="x"
             name="AI Bot Visits"
-            domain={[0, xTicks[xTicks.length - 1]]}
-            ticks={xTicks}
+            domain={[0, xAxis.top]}
+            ticks={xAxis.ticks}
             tickFormatter={tickLabel}
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
             label={{ value: 'AI crawler visits (log scale)', position: 'insideBottom', offset: -10, fill: '#9CA3AF', fontSize: 11 }}
@@ -158,11 +158,11 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
             type="number"
             dataKey="y"
             name="Human Sessions"
-            domain={[0, yTicks[yTicks.length - 1]]}
-            ticks={yTicks}
+            domain={[0, yAxis.top]}
+            ticks={yAxis.ticks}
             tickFormatter={tickLabel}
             tick={{ fill: '#9CA3AF', fontSize: 11 }}
-            label={{ value: 'Human sessions (log scale)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
+            label={{ value: 'Human sessions (GA4, log scale)', angle: -90, position: 'insideLeft', fill: '#9CA3AF', fontSize: 11 }}
           />
           <Tooltip
             cursor={{ strokeDasharray: '3 3' }}

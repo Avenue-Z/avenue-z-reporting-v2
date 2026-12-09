@@ -133,6 +133,17 @@ export function logTicks(max: number): number[] {
   return ticks
 }
 
+/**
+ * Log-axis end and ticks for counts up to `max`. The axis ends 5% past the
+ * busiest page rather than at the next power of ten (which could leave most of a
+ * decade empty: a max of 1,001 would run to 10k); the ticks are the powers of
+ * ten inside it.
+ */
+export function logAxis(max: number): { top: number; ticks: number[] } {
+  const top = Math.max(toLogAxis(1), toLogAxis(max)) * 1.05
+  return { top, ticks: logTicks(max).map(toLogAxis).filter((t) => t <= top) }
+}
+
 /** Tick label: 0, 1, 10, 100, 1k, 10k, 100k, 1M. */
 export function formatLogTick(value: number): string {
   if (value >= 1_000_000) return `${value / 1_000_000}M`
