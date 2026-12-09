@@ -142,7 +142,11 @@ export function MatchTable({ rows, matches, demand, disabled, onSave }: {
                     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_CLS[status]}`}>{status}</span>
                   </td>
                   <td className={cell}>
-                    <input type="checkbox" className="accent-brand-cyan" checked={ticked.has(row.promptId)} disabled={locked}
+                    {/* Clarity round 4: a Checked row stays Checked whether or not it is ticked (stampChecks,
+                        lib/aeo-opportunity-model/setup.ts:79-88), so its box shows the stored check, ticked and locked,
+                        and never joins the ticked set: it is not a change and Save checks still waits for one. */}
+                    <input type="checkbox" className="accent-brand-cyan" checked={status === 'Checked' || ticked.has(row.promptId)}
+                      disabled={locked || status === 'Checked'}
                       aria-labelledby={`${ids}-looks ${question}`}
                       onChange={(event) => setTicked((current) => {
                         const next = new Set(current)

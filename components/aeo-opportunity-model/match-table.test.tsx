@@ -52,6 +52,19 @@ test('shows the mockup words, one row per question, the term, demand and status 
   expect(within(rows[2]).queryByText('0')).toBeNull()
 })
 
+test('clarity round 4: a Checked row shows its Looks right box ticked and locked, the others an empty box to tick', () => {
+  const onSave = saved()
+  table(onSave)
+  expect(looksRight(Q2)).toBeChecked()
+  expect(looksRight(Q2)).toBeDisabled()
+  for (const question of [Q1, Q3]) {
+    expect(looksRight(question)).not.toBeChecked()
+    expect(looksRight(question)).toBeEnabled()
+  }
+  // The locked tick is the stored status, not a change: Save checks still waits for one.
+  expect(save()).toBeDisabled()
+})
+
 test('Save checks waits for a change', () => {
   table()
   expect(save()).toBeDisabled()
@@ -88,8 +101,8 @@ test('a cleared term drops that match, and a tick on a row with no term confirms
 test('typing a stored term back unchanged keeps the stored match as it was', async () => {
   const onSave = saved()
   table(onSave)
+  fireEvent.change(term(Q2), { target: { value: 'certified sports' } })
   fireEvent.change(term(Q2), { target: { value: 'certified sports supplements' } })
-  fireEvent.click(looksRight(Q2))
   fireEvent.click(save())
   await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
   expect(onSave.mock.calls[0][0]).toContainEqual({ promptId: 'p2', profoundTerm: 'certified sports supplements', ahrefsKeyword: 'nsf certified' })
@@ -144,7 +157,9 @@ test('H14: an Ahrefs-only row shows its keyword with no term field, and every ot
 
 test('H14: Save checks sends an Ahrefs-only match unchanged, and a tick on it still confirms it', async () => {
   const onSave = saved()
-  render(<MatchTable rows={[...ROWS, { promptId: 'p4', text: Q4 }]} matches={[...MATCHES, AHREFS_ONLY]} demand={DEMAND} disabled={false} onSave={onSave} />)
+  // Suggested, so its box is open to tick (clarity round 4: a Checked row's box is ticked and locked).
+  const suggested: Match = { ...AHREFS_ONLY, status: 'suggested', checkedBy: null }
+  render(<MatchTable rows={[...ROWS, { promptId: 'p4', text: Q4 }]} matches={[...MATCHES, suggested]} demand={DEMAND} disabled={false} onSave={onSave} />)
   fireEvent.click(looksRight(Q4))
   fireEvent.change(term(Q1), { target: { value: 'whey protein' } })
   fireEvent.click(save())
