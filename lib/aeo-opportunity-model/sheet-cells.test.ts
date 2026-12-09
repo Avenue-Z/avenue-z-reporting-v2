@@ -6,7 +6,6 @@ import { reportTopics } from './presentation'
 // Expected values are constants read from the workbook's cells (effectiveValue, 2026-12-09), never computed by app code.
 const SUMMARY_B8 = 0.3118449999999999 // Average Peec visibility
 const SUMMARY_B9 = 0.64 // Demand coverage
-const MONTHLY_C17_NOT_PINNED = 24622.453015983094 // Low demand, 12-month total (see the comment in the projection test)
 const LOW_D17 = 0.4118449999999999 // Low final visibility
 const LOW_E17 = 1412.7099690529185 // Low incremental exposure, 12-month total
 const LOW_F17 = 90.41343801938677 // Low visits
@@ -32,7 +31,6 @@ describe("the AEO Opportunity Model workbook's aggregate cells", () => {
 
     // Monthly Model!C17 (24622.453015983094, the 12-month demand total) is not pinned: projectScenario's result
     // carries the ramp and the exposure but not the twelve months of demand, and no export is added for it.
-    expect(MONTHLY_C17_NOT_PINNED).toBeGreaterThan(0)
 
     // Base and High exposure, visits and customers are not pinned: the sheet's Inputs!C16:D19 are blank, so Monthly
     // Model!L17:N17 and S17:U17 read 0 there. The app uses the Inputs!B16:B19 rates for every scenario (brief p.1-2).
@@ -71,7 +69,11 @@ describe("the AEO Opportunity Model workbook's aggregate cells", () => {
     expect(demand.totalPrompts).toBe(100)
     expect(demand.positivePrompts / demand.totalPrompts).toBeCloseTo(SUMMARY_B9, 9) // Summary!B9
 
+    // A check on the placeholders themselves, not on app code: their visibilities, read back through liveReportSource,
+    // average to Summary!B8, so the topic rows below and the projection above describe the same evidence. The app's own
+    // mean is taken in readPeecVisibility (vendors/peec.ts:198), which needs a Peec client and has its own tests.
     const prompts = source.prompts ?? []
+    expect(prompts).toHaveLength(100)
     const mean = prompts.reduce((sum, p) => sum + (p.visibility ?? 0), 0) / prompts.length
     expect(mean).toBeCloseTo(SUMMARY_B8, 9) // Summary!B8
 
