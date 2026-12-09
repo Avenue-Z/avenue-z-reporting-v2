@@ -33,8 +33,14 @@ function getKey(): string {
  * The cap is higher than Profound's 3 (lib/profound/client.ts): the overview alone sends 14 Peec calls at once and the
  * v2 pull already takes 15 to 35 s cold against its 60 s deadline (PEEC_V2_DEADLINE_MS), so 3 would push cold pulls
  * past it. The caller's signal (that deadline, #652) still cancels a request waiting for a slot or for a retry.
+ *
+ * Each attempt is also cut off after PEEC_REQUEST_TIMEOUT_MS (as Profound's are), so a hung request from a caller with
+ * no deadline cannot hold its slot, and stall every other Peec call on the instance, forever.
  */
 export const PEEC_MAX_IN_FLIGHT = 8
+export const PEEC_REQUEST_TIMEOUT_MS = 45_000
+/** An error body is logged up to this many characters. */
+const LOGGED_BODY_MAX = 500
 export const PEEC_429_RETRIES = 3
 const RETRY_AFTER_MIN_S = 1
 const RETRY_AFTER_MAX_S = 10
@@ -100,24 +106,36 @@ function retryInMs(res: Response, attempt: number): number {
 
 type Attempt<T> = { retryInMs: number } | { data: T }
 
-/** One Peec request with the slot cap and the 429 retry. `send` makes one attempt. */
-async function peecRequest<T>(path: string, send: () => Promise<Response>, signal?: AbortSignal): Promise<T> {
+/** One Peec request with the slot cap, the per-attempt timeout and the 429 retry. `send` makes one attempt, with the
+ *  signal it is given (the caller's, joined with the attempt's timeout), which also covers reading the body. */
+async function peecRequest<T>(path: string, send: (signal: AbortSignal) => Promise<Response>, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     await acquireSlot(signal)
     let outcome: Attempt<T>
+    // One controller per attempt, aborted by the caller's signal or by the timeout. A plain timer rather than
+    // AbortSignal.timeout/any, so the cut-off follows the same clock as the retry waits and works wherever fetch does.
+    const attemptCtrl = new AbortController()
+    const onCallerAbort = () => attemptCtrl.abort(abortReason(signal!))
+    signal?.addEventListener('abort', onCallerAbort, { once: true })
+    const timer = setTimeout(
+      () => attemptCtrl.abort(new DOMException(`Peec request timed out after ${PEEC_REQUEST_TIMEOUT_MS}ms: ${path}`, 'TimeoutError')),
+      PEEC_REQUEST_TIMEOUT_MS,
+    )
     try {
-      const res = await send()
+      const res = await send(attemptCtrl.signal)
       if (res.status === 429 && attempt < PEEC_429_RETRIES) {
         await res.text().catch(() => '')
         outcome = { retryInMs: retryInMs(res, attempt) }
       } else if (!res.ok) {
         const text = await res.text()
-        console.error(`[peec] ${res.status} ${path}:`, text)
+        console.error(`[peec] ${res.status} ${path}:`, text.slice(0, LOGGED_BODY_MAX))
         throw new Error(`Peec.AI API error ${res.status}: ${path}`)
       } else {
         outcome = { data: (await res.json()) as T }
       }
     } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onCallerAbort)
       releaseSlot()
     }
     if ('data' in outcome) return outcome.data
@@ -137,8 +155,8 @@ export async function peecPost<T>(
 ): Promise<T> {
   signal?.throwIfAborted()
   const pid = projectId ?? process.env.PEEC_AI_PROJECT_ID
-  return peecRequest<T>(path, () => fetch(`${BASE_URL}${path}`, {
-    signal,
+  return peecRequest<T>(path, (attemptSignal) => fetch(`${BASE_URL}${path}`, {
+    signal: attemptSignal,
     method: 'POST',
     headers: {
       'X-API-Key': getKey(),
@@ -164,8 +182,8 @@ export async function peecGet<T>(
   const url = new URL(`${BASE_URL}${path}`)
   if (pid) url.searchParams.set('project_id', pid)
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
-  return peecRequest<T>(path, () => fetch(url.toString(), {
-    signal,
+  return peecRequest<T>(path, (attemptSignal) => fetch(url.toString(), {
+    signal: attemptSignal,
     headers: { 'X-API-Key': getKey() },
     cache: 'no-store',
   }), signal)

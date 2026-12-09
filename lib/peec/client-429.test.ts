@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 // On 9 Dec 2026 Peec answered a burst of Renaissance requests with 429 Too Many Requests (staging and production share
 // one customer token). peecPost had no retry, so one 429 failed the whole AEO overview and the page read "No AEO
 // provider is configured". peecPost and peecGet now cap their own in-flight requests and retry a 429.
-import { PEEC_MAX_IN_FLIGHT, PEEC_429_RETRIES } from './client'
+import { PEEC_MAX_IN_FLIGHT, PEEC_429_RETRIES, PEEC_REQUEST_TIMEOUT_MS } from './client'
 
 // The in-flight count and queue live in the module, so each test gets a fresh copy: one test that fails half-way
 // cannot leave slots held for the next.
@@ -188,5 +188,47 @@ describe('Peec concurrency', () => {
     await expect(other).resolves.toBeTruthy() // well before the 5 s waits end
     await vi.advanceTimersByTimeAsync(5_000)
     await expect(Promise.all(refused)).resolves.toHaveLength(PEEC_MAX_IN_FLIGHT)
+  })
+})
+
+describe('Peec hung requests', () => {
+  // A fetch that never answers until its signal aborts, as a stalled vendor connection would.
+  const hang = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true })
+  }))
+
+  it('an attempt with no caller signal is cut off, and its slot freed, after PEEC_REQUEST_TIMEOUT_MS', async () => {
+    const fetchMock = vi.fn(hang)
+    vi.stubGlobal('fetch', fetchMock)
+    const hung = Array.from({ length: PEEC_MAX_IN_FLIGHT }, () => expect(peecPost('/reports/brands', {}, 'proj')).rejects.toThrow())
+    await vi.advanceTimersByTimeAsync(10)
+    fetchMock.mockImplementation(async () => ok())
+    const next = peecPost('/reports/domains', {}, 'proj')
+    await vi.advanceTimersByTimeAsync(PEEC_REQUEST_TIMEOUT_MS - 100)
+    expect(fetchMock).toHaveBeenCalledTimes(PEEC_MAX_IN_FLIGHT) // still queued behind the hung ones
+    await vi.advanceTimersByTimeAsync(200)
+    await Promise.all(hung)
+    await expect(next).resolves.toBeTruthy()
+  })
+
+  it("the caller's own abort still cancels an attempt in flight", async () => {
+    const fetchMock = vi.fn(hang)
+    vi.stubGlobal('fetch', fetchMock)
+    const ctrl = new AbortController()
+    const p = peecGet('/projects', {}, undefined, ctrl.signal)
+    const settled = expect(p).rejects.toThrow()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(fetchMock).toHaveBeenCalledTimes(1) // the attempt really is in flight
+    ctrl.abort()
+    await settled
+  })
+})
+
+describe('Peec error logging', () => {
+  it('logs at most 500 characters of an error body', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x'.repeat(5_000), { status: 500 })))
+    await expect(peecGet('/projects')).rejects.toThrow('Peec.AI API error 500: /projects')
+    const logged = String((console.error as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1])
+    expect(logged.length).toBeLessThanOrEqual(500)
   })
 })
