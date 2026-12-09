@@ -24,7 +24,7 @@ function noticeFor(problems: SheetProblem[], failures: number, acceptedAt: Date 
   if (counted.length === 0) return null
   // Clarity round 4: only a structure or range problem means the sheet changed. An unreadable sheet (no access, no
   // sheet id, a failed request) says the tool couldn't read it. When both are open the change is named, since it
-  // needs the sheet or a re-pin, not just a working read.
+  // needs the sheet or a re-pin, not just a working read. I approved the unreadable line's wording on 2026-12-09.
   const changes = counted.filter((p) => p.kind !== 'unreadable')
   const kept = `Results still use ${keptModel(acceptedAt)}.`
   if (changes.length === 0) {

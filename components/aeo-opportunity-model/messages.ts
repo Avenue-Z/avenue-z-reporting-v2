@@ -32,7 +32,8 @@ export const HELD_LOADING = 'Loading your latest changes.'
 export const HELD_RELOAD = 'Reload the page to see your latest changes.'
 /** Spec 5.3: the Evidence step's button, and the way back to it. */
 export const GET_EVIDENCE = 'Get evidence'
-/** Clarity round 4: Get evidence runs suggest first, which sends questions without a term to OpenAI (suggest.ts:121). */
+/** Clarity round 4: Get evidence runs suggest first, which sends questions without a term to OpenAI (suggest.ts:121).
+ * I approved this wording on 2026-12-09. */
 export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search term for any question without one.'
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
@@ -44,7 +45,8 @@ export const TERMS_CHANGED = 'The search terms changed since this evidence was l
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 /** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
 export const NOT_AVAILABLE = 'Not available'
-/** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded. */
+/** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded.
+ * I approved this wording on 2026-12-09. */
 export const NOT_LOADED = 'Not loaded yet'
 /** Matches dropped because their prompts left the pitch: today's shipped line (evidence-step.tsx at 885794ec, :53, shown at :229 and :401). */
 export const droppedNote = (n: number) => `${n} saved ${n === 1 ? 'match belongs' : 'matches belong'} to prompts no longer in this pitch.`
