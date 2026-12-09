@@ -230,6 +230,21 @@ test('the guidance is the model config text for the lift, LTV and CPC', () => {
   for (const text of Object.values(config.guidance)) expect(screen.getByText(text)).toBeVisible()
 })
 
+test('clarity round 3: a guidance note with separators shows its sources as a list, on the lift, LTV and CPC alike', () => {
+  const config: ModelConfig = { ...BUILTIN_CONFIG, guidance: {
+    lift: 'Keep it conservative. Lift Source One | Lift Source Two',
+    ltv: 'Fill in from these reports. LTV Report One | LTV Report Two',
+    cpc: 'Use this CPC Report',
+  } }
+  show({}, config)
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Lift Source One', 'Lift Source Two', 'LTV Report One', 'LTV Report Two'])
+  expect(screen.getByText('Keep it conservative.')).toBeVisible()
+  expect(screen.getByText('Fill in from these reports.')).toBeVisible()
+  expect(screen.getByText('Use this CPC Report')).toBeVisible()
+  // The rates' source notes, in the other card, are not guidance and keep their own rendering.
+  expect(within(screen.getByRole('region', { name: 'You set these' })).queryByText(/ \| /)).toBeNull()
+})
+
 test('a draft resumes with its values as typed, half typed included', () => {
   show({ inputs: { lifts: { Low: '1', Base: '2.', High: '30' }, lifetimeRevenue: '12.5', costPerClick: '$1,200', scenario: 'High' } })
   expect(screen.getByLabelText('Low')).toHaveValue('1')

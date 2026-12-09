@@ -30,6 +30,7 @@ import {
   LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, liftRequired, liftSuggestion, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
+import { Guidance } from './guidance'
 import { draftHref } from './step-prospect'
 
 type Mark = 'room' | 'competitor'
@@ -305,20 +306,20 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
           </div>
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
           <p className="text-xs text-text-muted">{liftSuggestion(numberInput(config.lifts.Low), numberInput(config.lifts.Base), numberInput(config.lifts.High))}</p>
-          <p className="text-xs text-text-muted">{config.guidance.lift}</p>
+          <Guidance text={config.guidance.lift} />
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
           <div>
             <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={REQUIRED} value={inputs.lifetimeRevenue}
               readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : ltv === null && left.has('ltv') ? LTV_REQUIRED : undefined}
               onBlur={() => leave('ltv')} onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
-            <p className="mt-1 text-xs text-text-muted">{config.guidance.ltv}</p>
+            <Guidance text={config.guidance.ltv} className="mt-1" />
           </div>
           <div>
             <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={REQUIRED} value={inputs.costPerClick}
               readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : cpc === null && left.has('cpc') ? CPC_REQUIRED : undefined}
               onBlur={() => leave('cpc')} onChange={(value) => change({ ...inputs, costPerClick: value })} />
-            <p className="mt-1 text-xs text-text-muted">{config.guidance.cpc}</p>
+            <Guidance text={config.guidance.cpc} className="mt-1" />
           </div>
         </div>
         {saveError && <p role="alert" className="text-sm text-[#FF6B6B]">{saveError}</p>}
