@@ -143,12 +143,18 @@ or cropped above any other row (`1440-17`, `375-01`, `375-02`).
 | p.4 step 5 | Clean screenshare (B1 to B3) | `components/aeo-opportunity-model/preview.test.tsx:21`, `:85`, `saved/[versionId]/page.test.tsx:35` | `1440-16`, `1440-18`, `375-03` | Met |
 | p.1 | Admins reach Settings from the tool (PR #715 folded in) | `hub.test.tsx:48`, sidebar entry `components/layout/sidebar-tools.test.tsx:17` | `1440-01`, `1440-17`, `1440-19` | Met |
 
-What the click-through found, for the next round (none blocks this PR):
+What the click-through found. Items 1 to 3 are fixed in this PR, each with tests and screenshots (`fix-1440-*`,
+`fix-375-*`). Item 4 is left for its own PR.
 
-1. On a sample draft, Prospect's "What to do" line says to pick the pitch, but a sample has no picker (`1440-07`).
-2. On a sample draft, Evidence says "Click Get evidence", but a sample has no button, and its "Sample data" card is empty
-   (`1440-08`, `375-04`).
-3. On New opportunity the open pitch list pushes the fields below it down while it loads.
+1. **Fixed (136c3a62).** A draft's step 1 said to pick the pitch, but the picker shows only on `…/new`. A draft's step 1
+   now says to enter or check the prospect, and a saved version's draft says its prospect can't be changed
+   (`flow.test.tsx`, `fix-1440-02`, `fix-1440-04`, `fix-375-02`, `fix-375-04`).
+2. **Fixed (19f96698).** A sample's Evidence said "Click Get evidence" and showed a card holding only "Sample data". It now
+   says there's no evidence to get, and "Sample data" labels the one card, What came back, as on Results
+   (`flow.test.tsx`, `step-evidence.test.tsx`, `fix-1440-03`, `fix-375-03`).
+3. **Fixed (db311571).** The pitch list pushed the fields down when it loaded. One box of a fixed height now holds the
+   loading line, the list, a no-match line or the error, so the fields stay put (`step-prospect.test.tsx`,
+   `fix-1440-01`, `fix-375-01`).
 4. At 375px the shared app sidebar opens on every full page load and leaves the tool about 120px (`375-01`). It is the
    app-wide sidebar, the AEO Outbound Snapshot does the same, and once collapsed nothing in the tool runs off the screen.
    Its search box runs about 46px past the right edge on the hub (`375-02`).
