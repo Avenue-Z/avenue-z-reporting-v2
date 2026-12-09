@@ -1,0 +1,11 @@
+# panel_entries: One row per line of the assumptions and sources panel (PanelEntry). Every line is classed and names its source.
+# Brief p.4 step 4 (assumptions and sources panel), p.2-3 three input classes. Workbook Method & Sources!A4:B11, Inputs!E16:E19.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.panel_entries
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: group, type: string, enum: ["observed", "entered", "fixed"]}  # brief p.4 step 4 (assumptions and sources panel), workbook none (the panel groups follow the brief's three input classes)
+  - {name: label, type: string}  # brief p.4 step 4 (assumptions and sources panel), workbook Method & Sources!A4:A11, Inputs!A16:A19
+  - {name: value, type: string}  # brief p.4 step 4 (assumptions and sources panel), workbook Inputs!B16:B19
+  - {name: source, type: string, min_length: 1}  # brief p.4 step 4 (assumptions and sources panel), workbook Inputs!E16:E19

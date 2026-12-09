@@ -1,7 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest'
-import { PeecClient } from '../../aeo-outbound/peec'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PeecClient, type PeecClientOptions } from '../../aeo-outbound/peec'
+import { loadEvidence, readPitchPrompts, type LoadDeps } from '../load'
 import { allocateDemand, MODEL_RATES } from '../model'
+import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import { readMappedDemand } from './demand'
 import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from './peec'
@@ -20,19 +22,34 @@ const prompt = (id: string, extra = {}) => ({
   id, messages: [{ content: 'Synthetic prompt' }], topic: { id: 'topic-a' },
   user_location: { country: 'US' }, is_archived: false, ...extra,
 })
-const observation = (id: string, seen: number, total: number) => ({
-  brand: { id: brand.id }, prompt: { id }, visibility: total ? seen / total : null,
+const rivalA = { id: 'rival-a', name: 'Rival A', is_own: false, domains: [] }
+const rivalB = { id: 'rival-b', name: 'Rival B', is_own: false, domains: [] }
+const rivalC = { id: 'rival-c', name: 'Rival C', is_own: false, domains: [] }
+const observation = (id: string, seen: number, total: number, brandId = brand.id) => ({
+  brand: { id: brandId }, prompt: { id }, visibility: total ? seen / total : null,
   visibility_count: seen, visibility_total: total,
 })
 
-function peecFixture(report: unknown = { data: [observation('seen', 1, 2), observation('zero', 0, 3), observation('empty', 0, 0)] }) {
+type Answer = unknown | ((body: Record<string, unknown>) => Response | Promise<Response>)
+const answer = async (a: Answer, body: Record<string, unknown>) => (typeof a === 'function' ? a(body) : Response.json(a))
+const ownAnswer = { data: [observation('seen', 1, 2), observation('zero', 0, 3), observation('empty', 0, 0)] }
+/** The brand ids a report request filters to (its `having`), or null for none. */
+const havingOf = (body: unknown) => (body as { having?: { values: string[] }[] }).having?.[0]?.values ?? null
+
+/**
+ * `report` answers the own-brand report (its `having` lists the own brand), `rivals` the competitor report. A function
+ * answer gets the request body. Every page after the first is empty.
+ */
+function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand], rivals: Answer = { data: [] }, clientOpts: Omit<PeecClientOptions, 'fetch'> = {}) {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input))
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
     if (Number(body?.offset ?? url.searchParams.get('offset'))) return Response.json({ data: [] })
     switch (url.pathname.split('/').at(-1)) {
       case 'projects': return Response.json({ data: projects })
-      case 'brands': return Response.json(body ? report : { data: [brand] })
+      case 'brands':
+        if (!body) return Response.json({ data: brandList })
+        return answer(havingOf(body)?.includes(brand.id) ? report : rivals, body)
       case 'model-channels': return Response.json({ data: [channel] })
       case 'topics': return Response.json({ data: [{ id: 'topic-a', name: 'Example topic' }] })
       case 'prompts': return Response.json({
@@ -44,10 +61,43 @@ function peecFixture(report: unknown = { data: [observation('seen', 1, 2), obser
       default: throw new Error('Unexpected fixture request')
     }
   })
-  return { client: new PeecClient('test-key', { fetch: fetcher }), fetcher }
+  return { client: new PeecClient('test-key', { fetch: fetcher, sleep: async () => {}, ...clientOpts }), fetcher }
 }
 
+const reportBodies = (fetcher: ReturnType<typeof peecFixture>['fetcher']) => fetcher.mock.calls
+  .filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)) as Record<string, unknown>)
+const REPORT = {
+  project_id: 'pitch', start_date: selection.startDate, end_date: selection.endDate, dimensions: ['prompt_id'],
+  filters: [
+    { field: 'country_code', operator: 'in', values: ['US'] },
+    { field: 'model_channel_id', operator: 'in', values: [channel.id] },
+  ],
+}
+const rivalAnswer = { data: [
+  observation('seen', 1, 2, rivalA.id), observation('zero', 0, 2, rivalA.id), observation('foreign', 1, 1, rivalA.id),
+  observation('seen', 3, 10, rivalB.id), observation('empty', 0, 0, rivalB.id),
+  observation('empty', 0, 0, rivalC.id),
+] }
+const rivals = [brand, rivalA, rivalB, rivalC]
+/** The whole own result for ownAnswer, as the 2db9d6f2 load gave it (only competitors added since). */
+const OWN_RESULT = {
+  source: 'Peec', projectId: 'pitch', brand: { id: brand.id, name: brand.name, domains: brand.domains },
+  scope: { country: 'US', startDate: selection.startDate, endDate: selection.endDate, channels: [channel] },
+  retrievedAt: '2026-12-08T12:00:00.000Z',
+  rows: [
+    { promptId: 'seen', text: 'Synthetic prompt', topic: 'Example topic', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 },
+    { promptId: 'missing', text: 'Synthetic prompt', topic: 'Example topic', archived: false, visibility: null, visibleChats: null, totalChats: null },
+    { promptId: 'empty', text: 'Synthetic prompt', topic: 'Example topic', archived: false, visibility: null, visibleChats: 0, totalChats: 0 },
+    { promptId: 'zero', text: 'Synthetic prompt', topic: 'Example topic', archived: true, visibility: 0, visibleChats: 0, totalChats: 3 },
+  ],
+  observedCount: 2, zeroCount: 1, meanVisibility: 0.25,
+}
+const abort = () => Object.assign(new Error('aborted'), { name: 'AbortError' })
+const manyRows = { data: Array.from({ length: 10_001 }, (_, i) => observation(`p${i}`, 1, 2, rivalA.id)) }
+
 describe('Peec evidence', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('selects completed US pitches and distinguishes measured zeros from missing observations', async () => {
     const { client, fetcher } = peecFixture()
     expect(await listPeecPitches(client)).toEqual([{ id: 'pitch', name: 'Example Pitch', country: 'US' }])
@@ -58,20 +108,89 @@ describe('Peec evidence', () => {
       ['seen', 0.5, 2], ['missing', null, null], ['empty', null, 0], ['zero', 0, 3],
     ])
     expect(result.rows[3]).toMatchObject({ archived: true, topic: 'Example topic' })
-    const reports = fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')
+    // The own report is the 2db9d6f2 request, own-brand `having` included. The pitch lists no competitor, so no second report.
+    const reports = reportBodies(fetcher)
     expect(reports).toHaveLength(2)
-    expect(JSON.parse(String(reports[0][1]?.body))).toMatchObject({
-      project_id: 'pitch', start_date: selection.startDate, end_date: selection.endDate, dimensions: ['prompt_id'],
-      filters: [
-        { field: 'country_code', operator: 'in', values: ['US'] },
-        { field: 'model_channel_id', operator: 'in', values: [channel.id] },
-      ],
-      having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }],
-    })
-    expect(JSON.parse(String(reports[1][1]?.body)).offset).toBe(3)
+    expect(reports[0]).toEqual({ ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }], limit: 500, offset: 0 })
+    expect(reports[1].offset).toBe(3)
     fetcher.mockClear()
     await expect(readPeecVisibility(client, pitch, { ...selection, channelIds: ['unknown'] })).rejects.toMatchObject({ code: 'invalid_scope' })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it('own parity: the same own answer gives the identical whole own result, with or without competitors', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(OWN_RESULT.retrievedAt))
+    const alone = peecFixture()
+    const own = await readPeecVisibility(alone.client, await readPeecPitch(alone.client, 'pitch'), selection)
+    expect(own).toEqual({ ...OWN_RESULT, competitors: { status: 'none-tracked' } })
+    const mixed = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const both = await readPeecVisibility(mixed.client, await readPeecPitch(mixed.client, 'pitch'), selection)
+    expect({ ...both, competitors: undefined }).toEqual({ ...OWN_RESULT, competitors: undefined })
+  })
+
+  it('a pitch with no competitor brand makes no competitor call and reads none-tracked', async () => {
+    const { client, fetcher } = peecFixture()
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result.competitors).toEqual({ status: 'none-tracked' })
+    expect(reportBodies(fetcher).every((body) => havingOf(body)?.join() === brand.id)).toBe(true)
+  })
+
+  it('the competitor call is its own report on the same scope, filtered to the listed competitors', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const pitch = await readPeecPitch(client, 'pitch')
+    expect(pitch.competitorBrandIds).toEqual([rivalA.id, rivalB.id, rivalC.id])
+    await readPeecVisibility(client, pitch, selection)
+    // The two run at the same time, so their order is not part of the contract.
+    const firstPages = reportBodies(fetcher).filter((body) => body.offset === 0)
+    expect(firstPages).toHaveLength(2)
+    expect(firstPages).toEqual(expect.arrayContaining([
+      { ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }], limit: 500, offset: 0 },
+      { ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [rivalA.id, rivalB.id, rivalC.id] }], limit: 500, offset: 0 },
+    ]))
+  })
+
+  it('keeps a mean per competitor over the own rows\' prompts, with no names or ids', async () => {
+    const { client } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    if (result.competitors.status !== 'observed') throw new Error('observed expected')
+    // A: (0.5 + 0) / 2 = 0.25 (foreign is not in the rows). B: 0.3 (empty is null). C: no observed prompt, left out.
+    expect(result.competitors.brands.map((row) => row.meanVisibility).sort()).toEqual([0.25, 0.3])
+    expect(result.competitors.brands.every((row) => Object.keys(row).join() === 'meanVisibility')).toBe(true)
+  })
+
+  it('a competitor call that answers with no rows is observed with no brands', async () => {
+    const { client } = peecFixture(ownAnswer, rivals, { data: [] })
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result.competitors).toEqual({ status: 'observed', brands: [] })
+  })
+
+  it.each([
+    ['timeout', 'timeout', () => { throw abort() }],
+    ['the row cap', 'incomplete', manyRows],
+    ['HTTP 500', 'request_failed', () => new Response('down', { status: 500 })],
+    ['invalid rows', 'invalid_response', { data: [{ brand: { id: rivalA.id } }] }],
+    ['a row for an unlisted brand', 'invalid_response', { data: [observation('seen', 1, 2, 'stranger')] }],
+    ['the own brand in the competitor report', 'invalid_response', { data: [observation('seen', 1, 2)] }],
+    ['a row for an unknown prompt', 'invalid_response', { data: [observation('unlisted', 1, 2, rivalA.id)] }],
+  ] as const)('a competitor call that fails on %s leaves the own load standing, unavailable', async (_, code, rivalReply) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(OWN_RESULT.retrievedAt))
+    const { client } = peecFixture(ownAnswer, rivals, rivalReply as Answer)
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result).toEqual({ ...OWN_RESULT, competitors: { status: 'unavailable', code } })
+  })
+
+  it('an own report row for another brand is still invalid_response, and fails the load', async () => {
+    const { client } = peecFixture({ data: [observation('seen', 1, 2), observation('seen', 1, 2, rivalA.id)] }, [brand, rivalA])
+    const pitch = await readPeecPitch(client, 'pitch')
+    await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({ source: 'Peec', code: 'invalid_response' })
+  })
+
+  it('a failure of the own report still fails the load, whatever the competitor call does', async () => {
+    const { client } = peecFixture(() => new Response('down', { status: 500 }), rivals, rivalAnswer)
+    const pitch = await readPeecPitch(client, 'pitch')
+    await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({ source: 'Peec', code: 'request_failed' })
   })
 
   it.each([
@@ -85,6 +204,78 @@ describe('Peec evidence', () => {
     await expect(readPeecVisibility(client, pitch, selection)).rejects.toMatchObject({
       source: 'Peec', code: 'invalid_response',
     })
+  })
+})
+
+/** Competitor report requests: a POST to /reports/brands whose brand filter is not the own brand. */
+const rivalRequests = (fetcher: ReturnType<typeof peecFixture>['fetcher']) => reportBodies(fetcher).filter((body) => !havingOf(body)?.includes(brand.id))
+const SETUP_SCOPE = { ...selection, profoundMonth: '2026-10' }
+
+describe('only the evidence load makes the competitor request (Task 4 fix round 1, H16)', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('{ competitors: false } makes no competitor request and its result has no competitor field', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection, { competitors: false })
+    expect(rivalRequests(fetcher)).toEqual([])
+    expect(result).not.toHaveProperty('competitors')
+    expect(result.rows.map((row) => row.promptId)).toEqual(['seen', 'missing', 'empty', 'zero'])
+  })
+
+  it('the prompts path (Edit matches) makes no competitor request', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = { peec: () => client, readPeecPitch, readPeecVisibility, now: () => 0 } as Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility' | 'now'>
+    const result = await readPitchPrompts({ projectId: 'pitch', scope: SETUP_SCOPE }, deps)
+    expect(result.ok).toBe(true)
+    expect(reportBodies(fetcher).length).toBeGreaterThan(0)
+    expect(rivalRequests(fetcher)).toEqual([])
+  })
+
+  it('the suggest path makes no competitor request', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = {
+      peec: () => client, readPeecPitch, readPeecVisibility, now: () => 0, log: () => {},
+      readSetup: vi.fn(async () => null), saveSetup: vi.fn(async () => null),
+      chat: vi.fn(async () => { throw new Error('no model in this test') }),
+    } as unknown as SuggestDeps
+    await suggestMatches({ projectId: 'pitch', scope: SETUP_SCOPE, staff: 'staff@avenuez.com' }, deps)
+    expect(reportBodies(fetcher).length).toBeGreaterThan(0)
+    expect(rivalRequests(fetcher)).toEqual([])
+  })
+
+  it('the evidence load still makes it, and reads its answer', async () => {
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalAnswer)
+    const deps = {
+      readSetup: vi.fn(async () => ({ projectId: 'pitch', scope: SETUP_SCOPE, matches: [], revision: 1, updatedBy: 'staff@avenuez.com', updatedAt: '2026-12-01T00:00:00.000Z' })),
+      peec: () => client, readPeecPitch, readPeecVisibility,
+      readMappedDemand: vi.fn(async () => ({ profound: [], ahrefs: null, rows: [] })),
+      now: () => 1_000_000, log: () => {},
+    } as unknown as LoadDeps
+    const result = await loadEvidence({ projectId: 'pitch', revision: 1 }, deps)
+    if (!result.ok) throw new Error(result.error)
+    expect(rivalRequests(fetcher).filter((body) => body.offset === 0)).toEqual([
+      { ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [rivalA.id, rivalB.id, rivalC.id] }], limit: 500, offset: 0 },
+    ])
+    expect(result.evidence.competitors).toEqual({ status: 'observed', count: 2, topMeanVisibility: 0.3 })
+  })
+
+  it('a competitor call that reaches the shared deadline of the limited client reads unavailable, and the own rows stand', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(OWN_RESULT.retrievedAt))
+    // The clock the client reads. The competitor report answers its first page only after the own reads have settled
+    // (a real 30 ms wait), then moves the clock past the limited client's 30 s deadline, so the request for its next
+    // page meets the shared deadline itself (PeecDeadlineError before any fetch), not a per-call AbortError.
+    let clock = 0
+    const rivalReply = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      clock = 31_000
+      return Response.json(rivalAnswer)
+    }
+    const { client, fetcher } = peecFixture(ownAnswer, rivals, rivalReply, { now: () => clock })
+    const result = await readPeecVisibility(client, await readPeecPitch(client, 'pitch'), selection)
+    expect(result).toEqual({ ...OWN_RESULT, competitors: { status: 'unavailable', code: 'timeout' } })
+    // One competitor page was fetched, and the second never went out.
+    expect(rivalRequests(fetcher).map((body) => body.offset)).toEqual([0])
   })
 })
 
@@ -273,7 +464,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       { promptId: '1', profoundTerm: 'zero', ahrefsKeyword: 'never query' },
       { promptId: '2', profoundTerm: 'missing', ahrefsKeyword: 'same proxy' },
       { promptId: '3', profoundTerm: 'MISSING', ahrefsKeyword: 'same proxy' },
-      { promptId: '4', profoundTerm: null, ahrefsKeyword: 'unmapped' },
+      { promptId: '4', profoundTerm: null, ahrefsKeyword: null },
     ]
     const result = await readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })
     expect(profound).toHaveBeenCalledTimes(2)
@@ -289,6 +480,14 @@ describe('Ahrefs evidence and demand fallback', () => {
     })), MODEL_RATES)
     expect(demand.monthlyDemand).toBe(220)
     expect(demand.rows.map((row) => row.demandPerPrompt)).toEqual([0, 110, 110, null])
+  })
+
+  it('readMappedDemand looks up Ahrefs for a row with no Profound term', async () => {
+    const profound = vi.fn<typeof readProfoundVolume>()
+    const ahrefs = vi.fn<typeof readAhrefsVolumes>().mockResolvedValue({ rows: [{ keyword: 'protein powder', volume: 1000 }] } as Awaited<ReturnType<typeof readAhrefsVolumes>>)
+    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'protein powder' }], { month: '2026-10' }, { profound, ahrefs })
+    expect(profound).toHaveBeenCalledTimes(0)
+    expect(result.rows[0]).toMatchObject({ ahrefsVolume: 1000, ahrefsQueried: true })
   })
 
   it('does not spend Ahrefs units on a failed Profound lookup', async () => {

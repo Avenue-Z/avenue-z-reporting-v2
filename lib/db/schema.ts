@@ -1057,6 +1057,29 @@ export const aeoOpportunityPitchSetups = pgTable('aeo_opportunity_pitch_setups',
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 })
 
+// A saved-for-later run of the 4-step flow (spec 9). Compare and swap on `revision`, `updated_at` is for display and sort.
+// Evidence and its token are stored together or not at all. Prompt text is never stored (spec M9).
+export const aeoOpportunityDrafts = pgTable('aeo_opportunity_drafts', {
+  id: uuid('id').primaryKey(),
+  runId: uuid('run_id').references(() => aeoOpportunityRuns.id),
+  source: jsonb('source').notNull(),
+  prospect: jsonb('prospect').notNull(),
+  step: text('step').notNull(),
+  inputs: jsonb('inputs').notNull(),
+  evidence: jsonb('evidence'),
+  evidenceToken: text('evidence_token'),
+  revision: integer('revision').notNull().default(1),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('aeo_opportunity_drafts_step', sql`${t.step} in ('prospect','evidence','assumptions','results')`),
+  check('aeo_opportunity_drafts_evidence_pair', sql`(${t.evidence} is null) = (${t.evidenceToken} is null)`),
+  uniqueIndex('aeo_opportunity_drafts_run_idx').on(t.runId).where(sql`${t.runId} is not null`),
+  index('aeo_opportunity_drafts_updated_idx').on(t.updatedAt.desc(), t.id.desc()),
+])
+
 // The model sheet check's state: one row (id 1), created by the first check's lease. `config` is the accepted rates,
 // lifts and guidance (null until the first accepted read). The posted markers advance only when Slack confirms a post.
 export const aeoModelSheetState = pgTable('aeo_model_sheet_state', {

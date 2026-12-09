@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityPitchSetups as setups } from '@/lib/db/schema'
-import { matchesSchema, type Match, type SetupScope } from './setup'
+import { storedMatchesSchema, type Match, type SetupScope } from './setup'
 import { z } from 'zod'
 
 export type PitchSetup = {
@@ -28,7 +28,7 @@ export async function readSetup(projectId: string): Promise<PitchSetup | null> {
   return {
     projectId: row.peecProjectId,
     scope: storedScope.parse(row.scope),
-    matches: matchesSchema.parse(row.matches),
+    matches: storedMatchesSchema.parse(row.matches),
     revision: row.revision,
     updatedBy: row.updatedBy,
     updatedAt: row.updatedAt.toISOString(),

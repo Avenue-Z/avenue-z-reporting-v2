@@ -217,3 +217,44 @@ describe('readModelSheet', () => {
     expect(JSON.stringify(err)).not.toContain('secret-token')
   })
 })
+
+// The parity script's read (audit finding 8): one values:batchGet GET, read-only, under the same 15 s deadline.
+describe('readValueRanges', () => {
+  const RANGES = ["'Summary'!B8:B9", "'Topic View'!A5:C7"]
+  const BATCH_URL = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(ID)}/values:batchGet?`
+    + `${RANGES.map((r) => `ranges=${encodeURIComponent(r)}`).join('&')}&valueRenderOption=UNFORMATTED_VALUE`
+
+  it('sends one GET with no body to the batchGet URL and returns each range in order, an empty range as []', async () => {
+    const { readValueRanges } = await load()
+    const f = makeFetch(() => json({ valueRanges: [{ values: [[1], [2]] }, {}] }))
+    expect(await readValueRanges(ID, RANGES, { fetch: f.fn, token })).toEqual([[[1], [2]], []])
+    expect(f.calls).toHaveLength(1)
+    expect(f.calls[0].url).toBe(BATCH_URL)
+    expect(f.calls[0].init.method).toBe('GET')
+    expect(f.calls[0].init.body).toBeUndefined()
+    expect((f.calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer tok')
+  })
+
+  it('a wrong count of ranges, or a wrong shape, is malformed', async () => {
+    const { readValueRanges } = await load()
+    for (const body of [{ valueRanges: [{}] }, { valueRanges: 'x' }, { valueRanges: [{ values: [1] }, {}] }, []]) {
+      await expect(readValueRanges(ID, RANGES, { fetch: makeFetch(() => json(body)).fn, token })).rejects.toMatchObject({ reason: 'malformed' })
+    }
+  })
+
+  it('a 400 is range and a 403 is 403, with the reason as the only message', async () => {
+    const { readValueRanges } = await load()
+    await expect(readValueRanges(ID, RANGES, { fetch: makeFetch(() => json('', 400)).fn, token })).rejects.toMatchObject({ reason: 'range' })
+    const err = await readValueRanges(ID, RANGES, { fetch: makeFetch(() => json('', 403)).fn, token }).catch((e) => e)
+    expect(err.message).toBe('403')
+  })
+
+  it('a read that never answers times out at 15 s', async () => {
+    vi.useFakeTimers()
+    const { readValueRanges } = await load()
+    const p = readValueRanges(ID, RANGES, { fetch: makeFetch(() => new Promise<Response>(() => {})).fn, token })
+    const assertion = expect(p).rejects.toMatchObject({ reason: 'timeout' })
+    await vi.advanceTimersByTimeAsync(15_001)
+    await assertion
+  })
+})
