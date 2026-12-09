@@ -8,10 +8,14 @@ vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
 }))
-import Page from './page'
+import Page, { maxDuration } from './page'
 
 beforeEach(() => m.access.mockResolvedValue({ ok: true, email: 'ana@avenuez.com', admin: false }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+it('keeps the 300 second page limit the pitch reads ran under before (spec 4)', () => {
+  expect(maxDuration).toBe(300)
+})
 
 it('keeps the access gate: a refusal shows No access and no step', async () => {
   m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })

@@ -7,6 +7,7 @@ import { btnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { DRAFT_CORRUPT } from './messages'
 import { draftHref, StepProspect } from './step-prospect'
 
 /** The model the page computed with, as plain data from the server. `fallback` means the read failed and this is built-in. */
@@ -31,8 +32,6 @@ export const NEW_OPPORTUNITY = 'New opportunity'
 export const WHAT_TO_DO = 'What to do:'
 // The plan's word for the step header's back control (task 13 brief). Not in the spec or the mockup.
 export const BACK = 'Back'
-// Not in the spec. Thomas decides the final words (the same line as DRAFT_CORRUPT_MESSAGE in app/actions/aeo-opportunity-model.ts).
-export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
 
 function Header({ step, title, back }: { step: Step; title: string; back: string }) {
   const at = STEPS.findIndex((s) => s.id === step)

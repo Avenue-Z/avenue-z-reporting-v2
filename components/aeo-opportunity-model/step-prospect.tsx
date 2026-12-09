@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createDraftAction, listPitchesAction, openPitchAction, updateDraftAction } from '@/app/actions/aeo-opportunity-model'
 import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
+import { PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
@@ -23,8 +24,6 @@ export const SAVED_AS_DRAFT = 'Saved as a draft'
 export const TRY_SAMPLE = 'Try it with sample data'
 export const CONTINUE = 'Continue'
 export const MARKET = 'United States'
-// The save copy in preview.tsx (and PROSPECT_MESSAGE in app/actions/aeo-opportunity-model.ts), the copy when prospectSchema refuses.
-export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 // Spec 9: the answer to a stale draft write.
 export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 
@@ -35,8 +34,9 @@ const FIELDS = [
 ] as const
 const EMPTY: DraftProspect = { project: '', brand: '', domain: '', market: 'US' }
 type Pitch = { id: string; name: string }
-/** What a picked pitch filled in. A pitch with no brand name fills only the project. */
-type Filled = { project: string; brand?: string; domain?: string }
+/** What the picked pitches filled in, and the pitch that last did. Brand and domain stay as the last pitch with a brand filled them. */
+type Filled = { pitchId: string; project: string; brand?: string; domain?: string }
+type Written = { ok: true; href: string; replace?: boolean } | { ok: false; error: string }
 
 /** `draft` is null on …/new: no draft exists until Continue or the sample link makes one. */
 export function StepProspect({ draft }: { draft: Draft | null }) {
@@ -52,7 +52,8 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
   const [listError, setListError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  // Set before the await, so a second click in the same tick cannot write twice.
+  // Set before the await and cleared only when a write fails, so no second click writes again, before the answer or
+  // while the page it opened is still loading.
   const busyRef = useRef(false)
   // What the picked pitch filled in, so the sample link can drop only the fields still holding those values.
   const [filled, setFilled] = useState<Filled | null>(null)
@@ -74,6 +75,9 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
   }, [isNew])
 
   async function pick(pitch: Pitch) {
+    // Today's rule (`onEvidence` in preview.tsx): picking the pitch that already filled the fields again changes nothing,
+    // so edits made since are kept.
+    if (filled?.pitchId === pitch.id && picked?.id === pitch.id) return
     const seq = ++pickSeq.current
     setPicked(pitch)
     setError('')
@@ -92,32 +96,43 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
       return
     }
     const { brand } = result.pitch
-    // Project defaults to the pitch name (spec 5.2). Brand and domain follow today's rule: a pitch with no brand name
-    // fills neither, else its brand and the first domain prospectSchema accepts (`onEvidence` in preview.tsx).
+    // Project defaults to the pitch name (spec 5.2). Brand and domain follow today's rule (`onEvidence` in preview.tsx):
+    // a pitch with no brand name leaves them and the earlier fill as they were, else its brand and the first domain
+    // prospectSchema accepts.
+    const project = result.pitch.name
+    if (!brand.name) {
+      setFilled((earlier) => ({ ...earlier, pitchId: pitch.id, project }))
+      setProspect((current) => ({ ...current, project }))
+      return
+    }
     const domain = brand.domains.map((value) => prospectSchema.shape.domain.safeParse(value)).find((parsed) => parsed.success)
-    const next: Filled = brand.name ? { project: result.pitch.name, brand: brand.name, domain: domain?.data ?? '' } : { project: result.pitch.name }
-    setFilled(next)
+    const next = { project, brand: brand.name, domain: domain?.data ?? '' }
+    setFilled({ pitchId: pitch.id, ...next })
     setProspect((current) => ({ ...current, ...next }))
   }
 
-  async function run(write: () => Promise<{ ok: true; href: string } | { ok: false; error: string }>) {
+  /** One write at a time. After a success the step stays busy while the next page loads, so nothing writes twice. */
+  async function run(write: () => Promise<Written>) {
     if (busyRef.current) return
     busyRef.current = true
     setBusy(true)
     setError('')
+    let result: Written
     try {
-      const result = await write()
-      if (result.ok) {
-        router.push(result.href)
-        return
-      }
-      setError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
+      result = await write()
     } catch {
-      setError(ACTION_FAILED)
-    } finally {
-      busyRef.current = false
-      setBusy(false)
+      result = { ok: false, error: ACTION_FAILED }
     }
+    if (result.ok) {
+      // A new draft replaces …/new in the history, so the browser's Back never lands on an empty …/new that would
+      // make a second draft.
+      if (result.replace) router.replace(result.href)
+      else router.push(result.href)
+      return
+    }
+    busyRef.current = false
+    setBusy(false)
+    setError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
   }
 
   function onContinue() {
@@ -140,19 +155,28 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
     }
     if (!picked) return
     void run(async () => {
-      const result = await createDraftAction({ source: { kind: 'pitch', pitchId: picked.id }, prospect: checked.data })
-      return result.ok ? { ok: true, href: draftHref(result.draftId, 'evidence') } : result
+      const created = await createDraftAction({ source: { kind: 'pitch', pitchId: picked.id }, prospect: checked.data })
+      if (!created.ok) return created
+      // createDraftAction always stores step 1 (spec 9 gives it no step), so the draft is moved to Evidence here, or the
+      // hub would show it on step 1 (ruling R21). The draft exists either way: a failed or conflicting move still opens
+      // it, and its next write moves the step.
+      try {
+        await updateDraftAction({ draftId: created.draftId, revision: created.revision, step: 'evidence' })
+      } catch {
+        // Nothing to show: the draft was made.
+      }
+      return { ok: true, href: draftHref(created.draftId, 'evidence'), replace: true }
     })
   }
 
   function onSample() {
     // The sample is not the picked pitch: each field still holding what the pitch filled in is dropped
     // (today's switch-to-sample rule, `onEvidence` in preview.tsx, applied to the project the pitch now fills too).
-    const keep = (key: keyof Filled) => (filled?.[key] !== undefined && prospect[key] === filled[key] ? '' : prospect[key])
+    const keep = (key: 'project' | 'brand' | 'domain') => (filled?.[key] !== undefined && prospect[key] === filled[key] ? '' : prospect[key])
     const sample: DraftProspect = { project: keep('project'), brand: keep('brand'), domain: keep('domain'), market: 'US' }
     void run(async () => {
       const result = await createDraftAction({ source: { kind: 'sample' }, prospect: sample })
-      return result.ok ? { ok: true, href: draftHref(result.draftId, 'prospect') } : result
+      return result.ok ? { ok: true, href: draftHref(result.draftId, 'prospect'), replace: true } : result
     })
   }
 

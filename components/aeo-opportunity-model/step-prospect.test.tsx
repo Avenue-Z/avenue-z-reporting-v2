@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { StepProspect } from './step-prospect'
 
-const { push, actions } = vi.hoisted(() => ({
-  push: vi.fn(),
+const { push, replace, actions } = vi.hoisted(() => ({
+  push: vi.fn(), replace: vi.fn(),
   actions: { listPitchesAction: vi.fn(), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn() },
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
@@ -85,6 +85,32 @@ test('a pitch with no brand name leaves brand and domain as typed, as today', as
   expect(field('Domain').value).toBe('')
 })
 
+test("picking the already picked pitch again changes nothing, so edits since are kept (today's rule)", async () => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  type('Brand', 'Edited brand')
+  fireEvent.click(screen.getByRole('button', { name: 'Now Sports' }))
+  await Promise.resolve()
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
+  expect(field('Brand').value).toBe('Edited brand')
+})
+
+test('a pitch with no brand name after one with a brand keeps the earlier fill, so the sample link still drops it', async () => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  actions.openPitchAction.mockResolvedValue({ ...opened({ name: 'Acme', brand: '' }), pitch: { ...opened().pitch, id: 'or_acme', name: 'Acme', brand: { name: '', domains: [] } } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Which prospect?' }), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Acme' }))
+  await waitFor(() => expect(field('Project name').value).toBe('Acme'))
+  expect(field('Brand').value).toBe('Now Sports Brand')
+  expect(field('Domain').value).toBe('nowsports.com')
+  fireEvent.click(screen.getByRole('button', { name: 'Try it with sample data' }))
+  await waitFor(() => expect(replace).toHaveBeenCalled())
+  expect(actions.createDraftAction).toHaveBeenCalledWith({
+    source: { kind: 'sample' }, prospect: { project: '', brand: '', domain: '', market: 'US' },
+  })
+})
+
 test('Continue stays off until a pitch is picked', async () => {
   render(<StepProspect draft={null} />)
   expect(continueButton()).toBeDisabled()
@@ -101,16 +127,72 @@ test('Continue refuses a prospect that fails prospectSchema, inline, and creates
   expect(actions.createDraftAction).not.toHaveBeenCalled()
 })
 
-test('Continue creates the draft on the pitch with the checked prospect, then opens Evidence', async () => {
+test('Continue creates the draft on the pitch with the checked prospect, moves it to Evidence, then opens Evidence in place of …/new', async () => {
   render(<StepProspect draft={null} />)
   await pickNowSports()
   type('Domain', '  NowSports.com ')
   fireEvent.click(continueButton())
-  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=evidence`))
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=evidence`))
+  expect(push).not.toHaveBeenCalled()
   expect(actions.createDraftAction).toHaveBeenCalledWith({
     source: { kind: 'pitch', pitchId: 'or_now' },
     prospect: { project: 'Now Sports', brand: 'Now Sports Brand', domain: 'nowsports.com', market: 'US' },
   })
+  // Ruling R21: the stored step follows, with the revision the create returned.
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: NEW_ID, revision: 1, step: 'evidence' })
+  expect(actions.createDraftAction.mock.invocationCallOrder[0]).toBeLessThan(actions.updateDraftAction.mock.invocationCallOrder[0])
+})
+
+test.each([
+  ['answers conflict', () => actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })],
+  ['fails', () => actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'Could not save the draft. Try again.' })],
+  ['throws', () => actions.updateDraftAction.mockRejectedValue(new Error('network'))],
+])('when moving the new draft to Evidence %s, it still opens the draft and shows no error', async (_, arrange) => {
+  arrange()
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=evidence`))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a second click after the create answered makes no second draft: the step stays busy while the draft opens', async () => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+  expect(continueButton()).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Try it with sample data' })).toBeDisabled()
+  fireEvent.click(continueButton())
+  fireEvent.click(screen.getByRole('button', { name: 'Try it with sample data' }))
+  await Promise.resolve()
+  expect(actions.createDraftAction).toHaveBeenCalledTimes(1)
+  expect(replace).toHaveBeenCalledTimes(1)
+})
+
+test('two clicks before the create answers make one draft', async () => {
+  let answer: (value: unknown) => void = () => {}
+  actions.createDraftAction.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  fireEvent.click(continueButton())
+  fireEvent.click(continueButton())
+  answer({ ok: true, draftId: NEW_ID, revision: 1 })
+  await waitFor(() => expect(replace).toHaveBeenCalledTimes(1))
+  expect(actions.createDraftAction).toHaveBeenCalledTimes(1)
+})
+
+test('after a failed create Continue works again', async () => {
+  actions.createDraftAction.mockResolvedValueOnce({ ok: false, error: 'Could not save the draft. Try again.' })
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  fireEvent.click(continueButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the draft. Try again.')
+  expect(continueButton()).toBeEnabled()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=evidence`))
+  expect(actions.createDraftAction).toHaveBeenCalledTimes(2)
 })
 
 test('a create failure shows the action error and stays on the step', async () => {
@@ -120,16 +202,21 @@ test('a create failure shows the action error and stays on the step', async () =
   fireEvent.click(continueButton())
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the draft. Try again.')
   expect(push).not.toHaveBeenCalled()
+  expect(replace).not.toHaveBeenCalled()
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
 })
 
 test('Try it with sample data makes a sample draft, opens it, and asks Peec for nothing', async () => {
   render(<StepProspect draft={null} />)
   type('Project name', 'Demo walkthrough')
   fireEvent.click(screen.getByRole('button', { name: 'Try it with sample data' }))
-  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=prospect`))
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=prospect`))
+  expect(push).not.toHaveBeenCalled()
   expect(actions.createDraftAction).toHaveBeenCalledWith({
     source: { kind: 'sample' }, prospect: { project: 'Demo walkthrough', brand: '', domain: '', market: 'US' },
   })
+  // The sample draft stays on step 1: no step write.
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
   expect(actions.openPitchAction).not.toHaveBeenCalled()
 })
 
@@ -138,7 +225,7 @@ test('the sample draft drops the brand and domain a pitch filled in, and keeps w
   await pickNowSports()
   type('Brand', 'My own brand')
   fireEvent.click(screen.getByRole('button', { name: 'Try it with sample data' }))
-  await waitFor(() => expect(push).toHaveBeenCalled())
+  await waitFor(() => expect(replace).toHaveBeenCalled())
   expect(actions.createDraftAction).toHaveBeenCalledWith({
     source: { kind: 'sample' }, prospect: { project: '', brand: 'My own brand', domain: '', market: 'US' },
   })
@@ -166,6 +253,17 @@ test('Continue on a draft writes the checked prospect and the Evidence step with
     prospect: { project: 'Now Sports', brand: 'Now Sports Inc', domain: 'nowsports.com', market: 'US' },
   })
   expect(actions.createDraftAction).not.toHaveBeenCalled()
+})
+
+test('a second click on a draft after the write answered sends no second write with a stale revision', async () => {
+  render(<StepProspect draft={draft()} />)
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(push).toHaveBeenCalledTimes(1))
+  expect(continueButton()).toBeDisabled()
+  fireEvent.click(continueButton())
+  await Promise.resolve()
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(push).toHaveBeenCalledTimes(1)
 })
 
 test('a stale draft write shows the spec 9 conflict line and stays', async () => {

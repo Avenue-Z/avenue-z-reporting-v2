@@ -5,6 +5,8 @@ import { NoAccess } from '@/components/aeo-outbound/no-access'
 import { NewOpportunityFlow } from '@/components/aeo-opportunity-model/flow'
 
 export const metadata: Metadata = { title: 'AEO Opportunity Model Tool' }
+// The pitch list and pitch reads (Peec) run as server actions under this page's limit, as they did under the old page's.
+export const maxDuration = 300
 
 /** Step 1 of a new opportunity, before any draft exists (spec 4, 5.2). Continue or the sample link makes the draft. */
 export default async function NewOpportunityPage() {

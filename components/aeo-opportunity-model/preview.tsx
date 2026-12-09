@@ -19,6 +19,7 @@ import { liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { EvidenceStep, type EvidenceState } from './evidence-step'
 import type { ToolModel } from './flow'
+import { PROSPECT_INVALID } from './messages'
 
 const box = 'min-w-0 rounded-xl border border-white/10 bg-bg-surface'
 const headCell = 'px-4 py-2.5 text-xs font-bold text-white/65'
@@ -246,7 +247,7 @@ export function OpportunityModelPreview({ model, previous }: {
     if (saving || !report) return
     const checkedProspect = prospectSchema.safeParse(prospect)
     if (!checkedProspect.success) {
-      setSaveError('Enter a project name, brand name, and domain such as example.com.')
+      setSaveError(PROSPECT_INVALID)
       return
     }
     if (!inputs || ltv === undefined || cpc === undefined) {

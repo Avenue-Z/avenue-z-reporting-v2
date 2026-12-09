@@ -23,6 +23,7 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
 import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
+import { DRAFT_CORRUPT, PROSPECT_INVALID } from '@/components/aeo-opportunity-model/messages'
 
 const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 const MALFORMED_MESSAGE = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
@@ -34,14 +35,10 @@ const GENERIC_LOAD_MESSAGE = 'Could not load the evidence. Try again.'
 const MODEL_READ_MESSAGE = "Couldn't read the model settings. Try again."
 const MODEL_CHANGED_MESSAGE = 'The model was updated from the sheet while this page was open. Reload to see the new numbers.'
 const INPUTS_MESSAGE = 'Check the prospect details and assumptions before saving.'
-// preview.tsx:254, the page's copy when prospectSchema refuses.
-const PROSPECT_MESSAGE = 'Enter a project name, brand name, and domain such as example.com.'
 // Spec 5.3 and 6.3.
 const TERMS_CHANGED_MESSAGE = 'The search terms changed since this evidence was loaded. Get evidence again.'
 const NO_TERMS_MESSAGE = 'No search terms yet. Add some under Check matches, then Get evidence.'
 const PICK_ENGINES_MESSAGE = 'Pick up to 20 AI engines, then Get evidence.'
-// Not in the spec. Thomas decides the final words.
-const DRAFT_CORRUPT_MESSAGE = "This draft can't be opened. Delete it and start again."
 const DRAFT_WRITE_MESSAGE = 'Could not save the draft. Try again.'
 const DRAFT_DELETE_MESSAGE = 'Could not delete the draft. Try again.'
 const LIST_MESSAGE = 'Could not load the list. Try again.'
@@ -88,7 +85,7 @@ async function readDraft(action: string, id: string): Promise<{ ok: true; draft:
   } catch (error) {
     if (!isDraftParse(error)) throw error
     refused(action, 'draft-parse')
-    return { ok: false, error: DRAFT_CORRUPT_MESSAGE }
+    return { ok: false, error: DRAFT_CORRUPT }
   }
 }
 
@@ -428,7 +425,7 @@ export async function updateDraftAction(request: unknown) {
       if (!read.ok) return read
       if ((step ?? read.draft.step) !== 'prospect') {
         const whole = prospectSchema.safeParse(prospect ?? read.draft.prospect)
-        if (!whole.success) return { ok: false, error: PROSPECT_MESSAGE } as const
+        if (!whole.success) return { ok: false, error: PROSPECT_INVALID } as const
         prospect = whole.data
       }
     }
