@@ -243,7 +243,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
     setTableError('')
     try {
       // The matches are read fresh (suggest may have changed them), and the question text is read again from Peec (spec 9).
-      // With no evidence yet the demand map is empty, so every row's demand reads Not available.
+      // With no evidence yet the table gets no demand, so every row reads Not loaded yet (clarity round 4).
       const fresh = await openPitchAction(pitchId)
       if (!fresh.ok) {
         setTableError(fresh.error)
@@ -404,7 +404,7 @@ export function StepEvidence({ draft, rates }: { draft: Draft; rates: ModelRates
       {table && (
         <div className={`${cardCls} min-w-0`}>
           {/* Keyed by the setup revision: after Save checks the table starts again from what the server stored. */}
-          <MatchTable key={table.revision ?? 'none'} rows={table.rows} matches={table.matches} demand={demand} disabled={busy} onSave={saveChecks} />
+          <MatchTable key={table.revision ?? 'none'} rows={table.rows} matches={table.matches} demand={evidence === null ? null : demand} disabled={busy} onSave={saveChecks} />
         </div>
       )}
     </div>

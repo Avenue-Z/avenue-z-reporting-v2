@@ -232,8 +232,9 @@ test.each([
   const term = await screen.findByRole('textbox', { name: `Search term ${Q1}` })
   expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: expect.objectContaining({ channelIds: ['ch-1'] }) })
   expect(screen.getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
-  // With no evidence there is no demand to show: every row reads Not available, never 0.
-  expect(screen.getAllByText('Not available')).toHaveLength(3)
+  // With no evidence there is no demand yet: every row says it isn't loaded, never Not available or 0 (clarity round 4).
+  expect(screen.getAllByText('Not loaded yet')).toHaveLength(3)
+  expect(screen.queryByText('Not available')).toBeNull()
   fireEvent.change(term, { target: { value: 'protein powder' } })
   fireEvent.click(screen.getByRole('checkbox', { name: `Looks right ${Q1}` }))
   fireEvent.click(screen.getByRole('button', { name: 'Save checks' }))

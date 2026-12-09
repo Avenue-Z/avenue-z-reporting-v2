@@ -70,6 +70,13 @@ test('clarity round 4: the intro never says the tool suggested every term', () =
   expect(screen.queryByText(/The tool suggested these/)).toBeNull()
 })
 
+test('clarity round 4: before evidence is loaded every demand cell says Not loaded yet, never Not available or 0', () => {
+  render(<MatchTable rows={ROWS} matches={MATCHES} demand={null} disabled={false} onSave={saved()} />)
+  expect(screen.getAllByText('Not loaded yet')).toHaveLength(3)
+  expect(screen.queryByText('Not available')).toBeNull()
+  expect(screen.queryByText('0')).toBeNull()
+})
+
 test('Save checks waits for a change', () => {
   table()
   expect(save()).toBeDisabled()

@@ -42,6 +42,8 @@ export const TERMS_CHANGED = 'The search terms changed since this evidence was l
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 /** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
 export const NOT_AVAILABLE = 'Not available'
+/** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded. */
+export const NOT_LOADED = 'Not loaded yet'
 /** Matches dropped because their prompts left the pitch: today's shipped line (evidence-step.tsx at 885794ec, :53, shown at :229 and :401). */
 export const droppedNote = (n: number) => `${n} saved ${n === 1 ? 'match belongs' : 'matches belong'} to prompts no longer in this pitch.`
 

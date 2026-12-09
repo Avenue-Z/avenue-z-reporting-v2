@@ -7,7 +7,7 @@ import { STATUS_UI } from '@/components/aeo-outbound/status'
 import { btnCls, inputCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
 import type { Match, MatchInput } from '@/lib/aeo-opportunity-model/setup'
-import { NOT_AVAILABLE } from './messages'
+import { NOT_AVAILABLE, NOT_LOADED } from './messages'
 
 export type PromptRow = { promptId: string; text: string }
 /** A question's monthly AI demand: its demand group's total (null when it has none), and how many questions share it. */
@@ -67,7 +67,8 @@ function outgoing(matches: Match[], edits: Record<string, string>): MatchInput[]
 export function MatchTable({ rows, matches, demand, disabled, onSave }: {
   rows: PromptRow[]
   matches: Match[]
-  demand: ReadonlyMap<string, RowDemand>
+  /** Null before any evidence is loaded: every row then says Not loaded yet, and Not available means a real missing value. */
+  demand: ReadonlyMap<string, RowDemand> | null
   disabled: boolean
   /** Answers null when saved, or the message to show. */
   onSave: (matches: MatchInput[], confirmedPromptIds: string[]) => Promise<string | null>
@@ -122,7 +123,7 @@ export function MatchTable({ rows, matches, demand, disabled, onSave }: {
               const match = byPrompt.get(row.promptId)
               const status = statusOf(match)
               const value = edits[row.promptId] ?? shown(match)
-              const rowDemand = demand.get(row.promptId)
+              const rowDemand = demand?.get(row.promptId)
               const question = `${ids}-q-${index}`
               return (
                 <tr key={row.promptId} className="border-b border-white/[0.06] last:border-0">
@@ -135,7 +136,9 @@ export function MatchTable({ rows, matches, demand, disabled, onSave }: {
                     )}
                   </td>
                   <td className={`${cell} tabular-nums text-white`}>
-                    {rowDemand?.value == null
+                    {demand === null
+                      ? <span className="text-text-muted">{NOT_LOADED}</span>
+                      : rowDemand?.value == null
                       ? <span className="text-text-muted">{NOT_AVAILABLE}</span>
                       : <>{whole.format(rowDemand.value)}{rowDemand.sharedBy > 1 && <span className="ml-1 text-xs text-text-muted">{sharedBy(rowDemand.sharedBy)}</span>}</>}
                   </td>
