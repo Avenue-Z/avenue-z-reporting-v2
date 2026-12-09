@@ -121,22 +121,32 @@ All of G1, G2 (read-only check), G4, G5 and B1 to B3 are in the hub work (`feat/
 
 ## 7. The hub work, row by row
 
-Spec: `docs/superpowers/specs/2026-12-08-aeo-opportunity-hub-design.md` (cited as spec §N). Nothing below is built yet, so
-every status is **Planned** until a test and a screenshot are cited here. "Not in the workbook" marks what the workbook has
-no cell for, with the brief line that asks for it.
+Spec: `docs/superpowers/specs/2026-12-08-aeo-opportunity-hub-design.md` (cited as spec §N). A row is **Met** only when a
+test and a screenshot are both cited. Screenshots are in `docs/qa/aeo-opportunity-model-hub-screens/`, taken 2026-12-09 on a local dev server against the dev
+database with the QA sample draft, at 1440px and 375px. **Tested, no screenshot** means the behaviour is pinned by a test
+but only a real prospect's pitch shows it on screen, and I don't commit screenshots of a real prospect's evidence.
 
-| Brief | Requirement | Code | Workbook | Status |
+| Brief | Requirement | Test | Screenshot | Status |
 | --- | --- | --- | --- | --- |
-| p.1, p.3 | Hub: start new, resume, open saved | Planned, spec §4, §5.1 | Not in the workbook | Planned |
-| p.3 step 1 | Save a draft and return to it | Planned, spec §9 (`aeo_opportunity_drafts`) | Not in the workbook | Planned |
-| p.3 | Guided path: Prospect, Evidence, Assumptions, Results | Planned, spec §5.2 to §5.5 | Tab order Inputs, evidence tabs, Summary | Planned |
-| p.4 | First pass with no analyst help (G5) | Planned, spec §6, auto matching | `Model Data!H4` typed by hand, `Profound Demand!A2` rule | Planned |
-| p.3 step 2 | Flag unchecked matches | Planned, spec §6.4 (Suggested, Checked, Needs a term) | `Ahrefs Context!E4` "Mapping Status" | Planned |
-| p.4 step 4 | Topics contributing most, by Peec topic (G1) | Planned, spec §5.5 | `Topic View!A4:F7` (formulas B5:F5 read 2026-12-08), `A7` "Uncategorized" | Planned |
-| p.4 step 4, p.2-3 | One panel: observed, entered, fixed with sources (G4) | Planned, spec §5.5 | `Inputs!B15:E21`, `Method & Sources!A4:B11` | Planned |
-| p.2 | Competitor headroom (G2) | Planned, spec §5.5 (H12, H16): a separate Peec competitor report, whose failure reads "Competitor visibility isn't available for this pitch." and never fails the load. Probe: `docs/findings/2026-12-08-aeo-opportunity-competitor-visibility-probe.md` | `Inputs!E15` note, `Model Data!G` | Planned |
-| p.5 | Ahrefs-only match allowed (G3) | Planned, spec §6.6 (H14): `setup.ts:41` and `vendors/demand.ts:39` | `Model Data!N5` keys on J when H is blank | Planned |
-| p.5 priority 2 | One input contract and gate | Planned, spec §10 | Tab headers row 4 | Planned |
-| p.4 step 5 | Clean screenshare (B1 to B3) | Planned, spec §7, §8 | n/a | Planned |
-| p.1 | Admins reach Settings from the tool (PR #715 folded in) | Planned, spec §5.1 | Not in the workbook | Planned |
+| p.1, p.3 | Hub: start new, resume, open saved | `components/aeo-opportunity-model/hub.test.tsx:39`, `:56`, `:67`, `:86`, `:229`, `app/tools/new-business/aeo-opportunity-model/page.test.tsx:63` | `1440-01` to `1440-05`, `375-02` | Met |
+| p.3 step 1 | Save a draft and return to it | `lib/aeo-opportunity-model/drafts-store.test.ts:39`, `:65`, `:77`, `page.test.tsx:137`, `:160` | `1440-16`, `1440-18`, `375-04`, `375-05` | Met |
+| p.3 | Guided path: Prospect, Evidence, Assumptions, Results | `components/aeo-opportunity-model/flow.test.tsx:40`, `:66`, `:104` | `1440-06` to `1440-11` | Met |
+| p.4 | First pass with no analyst help (G5) | `lib/aeo-opportunity-model/suggest.test.ts`, suggest not clicked (OpenAI data controls not confirmed) | none | Tested, no screenshot |
+| p.3 step 2 | Flag unchecked matches | `components/aeo-opportunity-model/match-table.test.tsx:28`, `:60`, `preview.test.tsx:130` | none (only a real pitch has a match table) | Tested, no screenshot |
+| p.4 step 4 | Topics contributing most, by Peec topic (G1) | `lib/aeo-opportunity-model/topics.test.ts:56`, `:65`, `presentation.test.ts:142` | `1440-11`, `375-08` | Met |
+| p.4 step 4, p.2-3 | One panel: observed, entered, fixed with sources (G4) | `components/aeo-opportunity-model/sources-panel.test.tsx:13`, `:30`, `presentation.test.ts:33` | `1440-15`, `375-08` | Met |
+| p.2 | Competitor headroom (G2) | `components/aeo-opportunity-model/step-assumptions.test.tsx:123`, `:143`, `:171`, `lib/aeo-opportunity-model/evidence.test.ts:102` to `:131` | none: the sample shows no competitor line by design (`step-assumptions.test.tsx:134`) | Tested, no screenshot |
+| p.5 | Ahrefs-only match allowed (G3) | `match-table.test.tsx:134`, `:143`, `:157` | none (only a real pitch has a match table) | Tested, no screenshot |
+| p.5 priority 2 | One input contract and gate | `lib/aeo-opportunity-model/contract.test.ts`, `gate.test.ts:68`, `:245` | `1440-09` (blank LTV and CPC refused, See results off), `1440-10` | Met |
+| p.4 step 5 | Clean screenshare (B1 to B3) | `components/aeo-opportunity-model/preview.test.tsx:21`, `:85`, `saved/[versionId]/page.test.tsx:35` | `1440-16`, `1440-18`, `375-03` | Met |
+| p.1 | Admins reach Settings from the tool (PR #715 folded in) | `hub.test.tsx:48`, sidebar entry `components/layout/sidebar-tools.test.tsx:17` | `1440-01`, `1440-17`, `1440-19` | Met |
 
+What the click-through found, for the next round (none blocks this PR):
+
+1. On a sample draft, Prospect's "What to do" line says to pick the pitch, but a sample has no picker (`1440-07`).
+2. On a sample draft, Evidence says "Click Get evidence", but a sample has no button, and its "Sample data" card is empty
+   (`1440-08`, `375-04`).
+3. On New opportunity the open pitch list pushes the fields below it down while it loads.
+4. At 375px the shared app sidebar opens on every full page load and leaves the tool about 120px (`375-01`). It is the
+   app-wide sidebar, the AEO Outbound Snapshot does the same, and once collapsed nothing in the tool runs off the screen.
+   Its search box runs about 46px past the right edge on the hub (`375-02`).
