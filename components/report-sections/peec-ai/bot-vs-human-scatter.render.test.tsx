@@ -3,7 +3,7 @@
 // tick labels, and the median lines passing through points at the median.
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 
 vi.mock('recharts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('recharts')>()
@@ -41,16 +41,47 @@ test('both axes are labelled 0, 1, 10, 100, 1k: log ticks up to the busiest page
   const ticks = [...container.querySelectorAll('.recharts-cartesian-axis-tick-value')].map((t) => t.textContent)
   // Busiest page 3,208 / 6,000: the axes end just past it, not at 10k.
   expect(ticks).toEqual(['0', '1', '10', '100', '1k', '0', '1', '10', '100', '1k'])
+  expect(container.textContent).toContain('AI crawler visits (log scale)')
   expect(container.textContent).toContain('Human sessions (GA4, log scale)')
 })
 
-test('the busiest page sits near the far edge, not most of a decade in', () => {
+/** Plot-area extent along one axis, from that axis's own line. */
+function axisSpan(container: HTMLElement, axis: 'x' | 'y'): [number, number] {
+  const line = container.querySelector(`.recharts-${axis}Axis .recharts-cartesian-axis-line`)!
+  const a = Number(line.getAttribute(`${axis}1`))
+  const b = Number(line.getAttribute(`${axis}2`))
+  return [Math.min(a, b), Math.max(a, b)]
+}
+
+test('on each axis the busiest page sits just inside its own end, 5% short of it', () => {
+  // Each axis ends at toLogAxis(max) * 1.05, so the busiest page is drawn at 1 / 1.05
+  // of the axis. Catches an axis with no end set, or the y axis using the x axis's end
+  // (which would put the 6,000-session page past it or pin it to the edge).
   const container = draw()
-  const xs = pointCentres(container).map((c) => c.x)
-  const gridXs = [...container.querySelectorAll('.recharts-cartesian-grid-vertical line')].map((l) => Number(l.getAttribute('x1')))
-  const left = Math.min(...gridXs)
-  const right = 824 - 24 // chart width minus the right margin
-  expect((Math.max(...xs) - left) / (right - left)).toBeGreaterThan(0.9)
+  const centres = pointCentres(container)
+  const [left, right] = axisSpan(container, 'x')
+  const [top, bottom] = axisSpan(container, 'y')
+  const xFrac = (Math.max(...centres.map((c) => c.x)) - left) / (right - left)
+  const yFrac = (bottom - Math.min(...centres.map((c) => c.y))) / (bottom - top)
+  expect(xFrac).toBeCloseTo(1 / 1.05, 2)
+  expect(yFrac).toBeCloseTo(1 / 1.05, 2)
+})
+
+test('the tooltip shows the real counts, not log positions', async () => {
+  const container = draw()
+  const symbols = [...container.querySelectorAll('.recharts-scatter-symbol')]
+  const busiest = symbols.reduce((best, el) => {
+    const x = (el: Element) => Number(((el.querySelector('path') ?? el).getAttribute('transform') ?? '').match(/translate\(([\d.]+)/)?.[1] ?? 0)
+    return x(el) > x(best) ? el : best
+  })
+  fireEvent.mouseEnter(busiest)
+  const tip = await vi.waitFor(() => {
+    const t = container.querySelector('.recharts-tooltip-wrapper')?.textContent ?? ''
+    if (!t.includes('/home')) throw new Error(`no tooltip yet: ${t}`)
+    return t
+  })
+  expect(tip).toContain('AI Bot Visits: 3,208')
+  expect(tip).toContain('Human Sessions: 6,000')
 })
 
 test('each median line passes through the point that sits at the median', () => {

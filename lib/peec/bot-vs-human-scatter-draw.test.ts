@@ -143,8 +143,8 @@ describe('log axes', () => {
     expect(fromLogAxis(logAxis(1_001).top)).toBeLessThan(2_000)
     expect(labels(3_208)).toEqual(['0', '1', '10', '100', '1k'])
     expect(labels(10_000)).toEqual(['0', '1', '10', '100', '1k', '10k'])
-    expect(labels(9)).toEqual(['0', '1', '10'])
-    expect(labels(0)).toEqual(['0', '1'])
-    for (const max of [0, 1, 9, 1_001, 3_208, 6_000, 10_000]) expect(logAxis(max).top).toBeGreaterThanOrEqual(toLogAxis(max)) // busiest page always on the chart
+    // Near-empty charts still run to 10, so they get three ticks, not just 0 and 1.
+    for (const max of [0, 1, 3, 8, 9, 10]) expect(labels(max)).toEqual(['0', '1', '10'])
+    for (const max of [0, 1, 3, 8, 9, 10, 1_001, 3_208, 6_000, 10_000]) expect(logAxis(max).top).toBeGreaterThanOrEqual(toLogAxis(max)) // busiest page always on the chart
   })
 })
