@@ -162,6 +162,17 @@ async function peecRequest<T>(path: string, send: (signal: AbortSignal) => Promi
   }
 }
 
+/**
+ * The shared Peec request (the slot cap, the per-attempt timeout and the 429 retry above) for a caller that builds its
+ * own request rather than peecPost/peecGet's: one that must not get their default `limit` or their PEEC_AI_PROJECT_ID
+ * fallback (url-citations, citation-dates), or that sets its own fetch options (agent-analytics). `path` names the
+ * request in logs and errors. `init` takes no signal (the attempt sets its own): pass the caller's as `signal`.
+ */
+export function peecFetch<T>(path: string, url: string, init: Omit<RequestInit, 'signal'> = {}, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
+  return peecRequest<T>(path, (attemptSignal) => fetch(url, { ...init, signal: attemptSignal }), signal)
+}
+
 // projectId: when provided, overrides PEEC_AI_PROJECT_ID env var (multi-client support)
 // signal: aborts the request, and refuses to start one once aborted (a caller's deadline, #652)
 export async function peecPost<T>(

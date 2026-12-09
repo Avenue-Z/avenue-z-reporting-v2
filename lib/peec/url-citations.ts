@@ -2,6 +2,7 @@
 import { cached } from '@/lib/cache'
 import { urlJoinKey } from '@/lib/url'
 import { ownedHostKeys, isOwnedHost } from '@/lib/peec/owned-hosts'
+import { peecFetch } from '@/lib/peec/client'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -156,43 +157,23 @@ function getKey(): string {
   return key
 }
 
-const RETRY_AFTER_DEFAULT_S = 2
-const RETRY_AFTER_MAX_S = 10
-
-/**
- * I1: one retry on HTTP 429, after `Retry-After` seconds (default 2 s, capped at 10 s).
- * A coverage walk is several pages plus sibling requests, so one rate-limited page
- * used to discard the whole walk.
- */
-async function with429Retry(send: () => Promise<Response>): Promise<Response> {
-  const res = await send()
-  if (res.status !== 429) return res
-  // Missing (Number(null) is 0) or an HTTP-date value falls back to the default.
-  const raw = res.headers?.get('retry-after')
-  const header = raw == null || raw.trim() === '' ? NaN : Number(raw)
-  const waitS = Number.isFinite(header) && header >= 0 ? Math.min(header, RETRY_AFTER_MAX_S) : RETRY_AFTER_DEFAULT_S
-  await new Promise((r) => setTimeout(r, waitS * 1000))
-  return send()
-}
-
+// Both go through the shared Peec request (lib/peec/client.ts, peecFetch): its slot cap, per-attempt timeout and 429
+// retry (#722; this file used to retry a 429 once on its own). They keep their own request shape: no default `limit`,
+// and no PEEC_AI_PROJECT_ID fallback when `pid` is missing (#665).
 export async function post<T>(path: string, body: Record<string, unknown>, pid?: string): Promise<T> {
-  const res = await with429Retry(() => fetch(`${BASE_URL}${path}`, {
+  return peecFetch<T>(path, `${BASE_URL}${path}`, {
     method: 'POST',
     headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...(pid ? { project_id: pid } : {}), ...body }),
     cache: 'no-store',
-  }))
-  if (!res.ok) throw new Error(`Peec.AI API error ${res.status}: ${path}`)
-  return res.json()
+  })
 }
 
 export async function get<T>(path: string, params: Record<string, string>, pid?: string): Promise<T> {
   const url = new URL(`${BASE_URL}${path}`)
   if (pid) url.searchParams.set('project_id', pid)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
-  const res = await with429Retry(() => fetch(url.toString(), { headers: { 'X-API-Key': getKey() }, cache: 'no-store' }))
-  if (!res.ok) throw new Error(`Peec.AI API error ${res.status}: ${path}`)
-  return res.json()
+  return peecFetch<T>(path, url.toString(), { headers: { 'X-API-Key': getKey() }, cache: 'no-store' })
 }
 
 function isoDate(d: Date) { return d.toISOString().slice(0, 10) }
