@@ -49,7 +49,7 @@ test.each(STEPS.filter((s) => s !== 'prospect'))('the %s step shows its own What
 })
 
 // Click-through item 1 (2026-12-09). The pitch picker shows only on …/new (step-prospect.tsx), so a draft's step 1 cannot
-// tell you to pick a pitch. My wording, pending approval: written out here so a change cannot pass by changing both.
+// tell you to pick a pitch. My wording, wording approved 2026-12-09: written out here so a change cannot pass by changing both.
 const DRAFT_PROSPECT = 'Enter or check the project name, brand and domain. Then click Continue.'
 const SAVED_PROSPECT = "This prospect is from the saved version and can't be changed here. Click Continue."
 
@@ -64,7 +64,7 @@ test.each([
   for (const other of STEPS.filter((s) => s !== 'prospect')) expect(screen.queryByText(SPEC_HELP[other])).toBeNull()
 })
 
-// Click-through item 2: a sample has no Get evidence button (spec 11). My wording, pending approval.
+// Click-through item 2: a sample has no Get evidence button (spec 11). My wording, wording approved 2026-12-09.
 const SAMPLE_EVIDENCE = "This is sample data, so there's no evidence to get. Check what came back, then click Continue."
 
 test('step 2 of a sample draft does not say to click Get evidence (item 2)', () => {

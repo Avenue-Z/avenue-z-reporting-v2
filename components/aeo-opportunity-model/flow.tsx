@@ -28,11 +28,11 @@ export const STEP_HELP: Record<Step, string> = {
 }
 // Step 1 of a draft (click-through item 1, 2026-12-09). Spec 5.2's line is for …/new, the only place the pitch picker shows
 // (step-prospect.tsx). A draft's step 1 edits the stored prospect, or shows it read only for a saved opportunity (spec 4).
-// My wording, pending approval.
+// My wording, wording approved 2026-12-09.
 export const DRAFT_PROSPECT_HELP = 'Enter or check the project name, brand and domain. Then click Continue.'
 export const SAVED_PROSPECT_HELP = "This prospect is from the saved version and can't be changed here. Click Continue."
 // Step 2 of a sample draft (click-through item 2). A sample makes no calls and has no Get evidence button: Evidence shows
-// the sample's figures and "Sample data" (spec 11). My wording, pending approval.
+// the sample's figures and "Sample data" (spec 11). My wording, wording approved 2026-12-09.
 export const SAMPLE_EVIDENCE_HELP = "This is sample data, so there's no evidence to get. Check what came back, then click Continue."
 
 /** The What to do line. `draft` is null on …/new. */
