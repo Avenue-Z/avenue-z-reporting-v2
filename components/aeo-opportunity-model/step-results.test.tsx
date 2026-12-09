@@ -280,7 +280,8 @@ describe('editing on Results (bug 3, Review Focus 3)', () => {
     const base = projection().getByRole('textbox', { name: 'Base' })
     fireEvent.change(base, { target: { value: '' } })
     expect(base).toHaveAttribute('aria-invalid', 'true')
-    expect(projection().getByText('Enter 0 to 100.')).toBeVisible()
+    // Item A: a cleared lift asks for it, as step 3 does.
+    expect(projection().getByText('Enter the Base lift.')).toBeVisible()
     expect(projection().getByText(SHOWING_LAST_VALID)).toBeVisible()
     expect(projection().getByText('34.39%')).toBeVisible()
     expect(screen.getByTestId('chart')).toBeInTheDocument()
@@ -367,8 +368,8 @@ describe('Save version (spec 5.5, 9)', () => {
     actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
     const rates = { ...MODEL.config.rates, visitRate: 0.07 }
     const sheet: ToolModel = { config: { ...MODEL.config, rates, lifts: { Low: 5, Base: 12.5, High: 25 } }, id: modelId(rates), notice: null, fallback: false }
-    render(<StepResults draft={draft({ inputs: { ...INPUTS, lifts: { Low: '', Base: '', High: '' } } })} model={sheet} />)
-    // A draft whose lifts were never set starts on the sheet's lifts (step 3's rule).
+    render(<StepResults draft={draft({ inputs: { ...INPUTS, lifts: { Low: '5', Base: '12.5', High: '25' } } })} model={sheet} />)
+    // Item A: the lifts are the user's (brief p.2), so this draft carries them as typed.
     expect(projection().getByText('From 14.39% today. Lift: Low 5 · Base 12.5 · High 25 points')).toBeVisible()
     fireEvent.click(saveButton())
     await waitFor(() => expect(push).toHaveBeenCalled())
@@ -379,6 +380,15 @@ describe('Save version (spec 5.5, 9)', () => {
     const server = makePresentation(body.prospect, body.inputs, buildReport(SAMPLE_SOURCE, body.inputs, rates), undefined, { id: modelId(rates), rates })
     expect(body.reviewed).toBe(await presentationFingerprint(server))
     expect(screen.getByText(/Modeled visits use the 7% AI recommendation visit rate/)).toBeInTheDocument()
+  })
+
+  test('item A: a draft on Results with blank lifts shows no numbers, asks for each lift, and keeps Save version off', () => {
+    show({ inputs: { ...INPUTS, lifts: { Low: '', Base: '', High: '' } } })
+    for (const name of ['Low', 'Base', 'High']) expect(projection().getByRole('textbox', { name })).toHaveValue('')
+    for (const scenario of ['Low', 'Base', 'High']) expect(projection().getByText(`Enter the ${scenario} lift.`)).toBeVisible()
+    expect(projection().queryByText('Enter 0 to 100.')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Key figures' })).toBeNull()
+    expect(saveButton()).toBeDisabled()
   })
 
   test('a refusal shows the error and keeps everything on screen, and a second try reuses the request', async () => {

@@ -27,7 +27,7 @@ import {
 } from './draft-save-queue'
 import {
   competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, CPC_REQUIRED, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
-  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
+  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, liftRequired, liftSuggestion, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
 import { draftHref } from './step-prospect'
@@ -36,14 +36,11 @@ type Mark = 'room' | 'competitor'
 const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
 
 /**
- * The inputs as the draft holds them. A draft whose three lifts were never set shows the model's lifts
- * (Inputs!B15:D15, the values today's preview starts from, 1ed7ce0a:components/aeo-opportunity-model/preview.tsx:223-224). Anything typed is kept as typed.
+ * Item A: a lift field's error. Blank asks for the lift (brief p.2 "User-entered", p.4 step 3 "Make clear which values are
+ * required"), and anything else parseLift refuses keeps the range line. Step 3 and Results both use it.
  */
-export function initialInputs(stored: DraftInputs, lifts: Record<Scenario, number>): DraftInputs {
-  const untouched = SCENARIOS.every((s) => stored.lifts[s] === '')
-  if (!untouched) return stored
-  return { ...stored, lifts: { Low: numberInput(lifts.Low), Base: numberInput(lifts.Base), High: numberInput(lifts.High) } }
-}
+export const liftError = (raw: string, scenario: Scenario) =>
+  !raw.trim() ? liftRequired(scenario) : parseLift(raw) === null ? LIFT_RANGE : undefined
 
 /** Step 3's competitor line for each state (spec 5.5, H16). Only an observed competitor has a top and a room. */
 function rivalLine(rival: CompetitorRoom): string {
@@ -167,7 +164,8 @@ export function StepAssumptions({ draft, config }: { draft: Draft; config: Model
 function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: Draft; config: ModelConfig } & Freshness) {
   const router = useRouter()
   const ids = useId()
-  const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, config.lifts))
+  // Item A: the draft's inputs as typed. Blank lifts stay blank: the model's lifts show only as a suggestion.
+  const [inputs, setInputs] = useState<DraftInputs>(draft.inputs)
   const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false, deleted: false })
   // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
   // Each save goes through this tab's record of the draft's writes (writeDraft), which sends the newest revision known.
@@ -239,7 +237,7 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
     try {
       const flushed = await queue.flush()
       if (flushed.stopped) return
-      // The step write carries the inputs on screen too, so model lifts shown but never typed reach Results.
+      // The step write carries the inputs on screen too, so nothing typed since the last save is left behind.
       const result = await writeDraft(draft.id, flushed.revision, async (latest) => {
         if (latest <= flushed.revision) return updateDraftAction({ draftId: draft.id, revision: latest, step: 'results', inputs })
         onBehind(latest)
@@ -291,15 +289,16 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
             {SCENARIOS.map((scenario) => {
               const mark = markOf(scenario)
               return (
-                <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
+                <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} after={REQUIRED} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
                   readOnly={locked} maxLength={TYPED_MAX} mark={mark}
                   describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
-                  error={values[scenario] === null ? LIFT_RANGE : undefined}
+                  error={liftError(inputs.lifts[scenario], scenario)}
                   onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
               )
             })}
           </div>
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
+          <p className="text-xs text-text-muted">{liftSuggestion(numberInput(config.lifts.Low), numberInput(config.lifts.Base), numberInput(config.lifts.High))}</p>
           <p className="text-xs text-text-muted">{config.guidance.lift}</p>
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">

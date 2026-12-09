@@ -35,12 +35,12 @@ import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type 
 import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
-  gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftSummary,
+  gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_UNIT, liftSummary,
   LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, STEP_LABELS, TERMS_CHANGED,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
-import { BEHIND, Field, initialInputs, sendResultOf, stoppedLine, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
+import { BEHIND, Field, liftError, sendResultOf, stoppedLine, TYPED_MAX, useFreshDraft, type Freshness } from './step-assumptions'
 import { TopicsTable } from './topics-table'
 import { SuggestedLabel } from './suggested-label'
 import { draftHref } from './step-prospect'
@@ -73,10 +73,11 @@ export function StepResults({ draft, model }: { draft: Draft; model: ToolModel }
 }
 
 function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft; model: ToolModel } & Freshness) {
-  const { rates, lifts: modelLifts } = model.config
+  const { rates } = model.config
   const router = useRouter()
   const ids = useId()
-  const [inputs, setInputs] = useState<DraftInputs>(() => initialInputs(draft.inputs, modelLifts))
+  // Item A: the draft's inputs as typed. A draft with a blank lift opens with the fields, asking for it (step 3's rule).
+  const [inputs, setInputs] = useState<DraftInputs>(draft.inputs)
   const current = useMemo(() => valuesOf(inputs), [inputs])
   // The newest valid values, kept while a field is invalid (bug 3). Set where an edit lands, never during render.
   const [lastValid, setLastValid] = useState<Values | null>(current)
@@ -300,7 +301,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                   <div className="grid grid-cols-3 gap-2">
                     {SCENARIOS.map((item) => (
                       <Field key={item} id={`${ids}-${item}`} label={item} value={inputs.lifts[item]} unit={LIFT_UNIT}
-                        readOnly={stopped || busy || held} maxLength={TYPED_MAX} error={lifts[item] === null ? LIFT_RANGE : undefined}
+                        readOnly={stopped || busy || held} maxLength={TYPED_MAX} error={liftError(inputs.lifts[item], item)}
                         onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [item]: value } })} />
                     ))}
                   </div>

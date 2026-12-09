@@ -80,6 +80,13 @@ export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
 /** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
 export const LIFT_RANGE = 'Enter 0 to 100.'
+/**
+ * Item A: the lifts are user-entered (brief p.2) and required (brief p.4 step 3), so a blank lift blocks See results and
+ * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, pending approval.
+ */
+export const liftRequired = (scenario: string) => `Enter the ${scenario} lift.`
+/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, pending approval. */
+export const liftSuggestion = (low: string, base: string, high: string) => `Suggested from the model: Low ${low}, Base ${base}, High ${high}.`
 
 // Shared by the Evidence and Results steps and the save action.
 /** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */

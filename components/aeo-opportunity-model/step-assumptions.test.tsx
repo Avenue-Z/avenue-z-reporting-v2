@@ -236,12 +236,44 @@ test('a draft resumes with its values as typed, half typed included', () => {
   expect(screen.queryByText('Paid search cost per click')).toBeNull()
 })
 
-test('a draft with no lifts yet shows the model lifts (Inputs!B15:D15, today\'s preview)', () => {
+// ---- Item A (review of e4675af1): the lifts are user-entered (brief p.2) and required (brief p.4 step 3) ----
+
+const BLANK_LIFTS: DraftInputs = { ...INPUTS, lifts: { Low: '', Base: '', High: '' } }
+
+test('item A: a draft with no lifts starts blank and shows the model lifts only as a suggestion', () => {
   const config: ModelConfig = { ...BUILTIN_CONFIG, lifts: { Low: 5, Base: 12.5, High: 25 } }
-  show({ inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' } }, config)
-  expect(screen.getByLabelText('Low')).toHaveValue('5')
-  expect(screen.getByLabelText('Base')).toHaveValue('12.5')
-  expect(screen.getByLabelText('High')).toHaveValue('25')
+  show({ inputs: BLANK_LIFTS }, config)
+  for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).toHaveValue('')
+  expect(screen.getByText('Suggested from the model: Low 5, Base 12.5, High 25.')).toBeVisible()
+  // The guidance line stays as the sheet gives it.
+  expect(screen.getByText(config.guidance.lift)).toBeVisible()
+})
+
+test('item A: a blank lift blocks See results and says so under its own field, never as a range error', () => {
+  serverDraft(3)
+  show({ inputs: { ...INPUTS, lifts: { Low: '10', Base: '', High: '30' } } })
+  expect(screen.getByText('Enter the Base lift.')).toBeVisible()
+  expect(screen.queryByText('Enter the Low lift.')).toBeNull()
+  expect(screen.queryByText('Enter 0 to 100.')).toBeNull()
+  expect(screen.getByLabelText('Base')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+  type('Base', '20')
+  expect(screen.queryByText('Enter the Base lift.')).toBeNull()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
+})
+
+test('item A: a draft with all three lifts blank asks for each and keeps See results off', () => {
+  show({ inputs: BLANK_LIFTS })
+  for (const scenario of ['Low', 'Base', 'High']) expect(screen.getByText(`Enter the ${scenario} lift.`)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+test('item A: the suggestion is never typed in, so a first edit saves only what was typed', async () => {
+  serverDraft(3)
+  show({ inputs: BLANK_LIFTS })
+  type('Low', '10')
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...BLANK_LIFTS, lifts: { Low: '10', Base: '', High: '' } } })
 })
 
 test('typing saves once after 800 ms, inputs only, never the step', async () => {
@@ -449,9 +481,9 @@ test("See results is off while any input is invalid, with today's rules and word
 const LTV_REQUIRED = 'Enter the industry average LTV.'
 const CPC_REQUIRED = 'Enter the industry average CPC.'
 
-test('audit finding 4: LTV and CPC are marked required, never optional', () => {
+test('audit finding 4 and item A: the three lifts, LTV and CPC are marked required, never optional', () => {
   show()
-  expect(screen.getAllByText('required')).toHaveLength(2)
+  expect(screen.getAllByText('required')).toHaveLength(5)
   expect(screen.queryByText('optional')).toBeNull()
   // The labels carry "($)" (brief p.2, Inputs!A20:A21), so the money fields show no USD unit after the box.
   expect(screen.queryByText('USD')).toBeNull()
