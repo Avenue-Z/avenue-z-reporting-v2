@@ -92,6 +92,11 @@ const show = (over: Partial<Draft> = {}, config: ModelConfig = BUILTIN_CONFIG) =
 const type = (label: string, value: string, scope: ReturnType<typeof within> | typeof screen = screen) =>
   fireEvent.change(scope.getByLabelText(label), { target: { value } })
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+/** Clicks into a field and leaves it, the "touched and left" that shows a blank field's required line (clarity round 1). */
+const leave = (label: string, scope: ReturnType<typeof within> | typeof screen = screen) => {
+  fireEvent.focus(scope.getByLabelText(label))
+  fireEvent.blur(scope.getByLabelText(label))
+}
 const click = (name: string, scope: ReturnType<typeof within> | typeof screen = screen) =>
   act(async () => { fireEvent.click(scope.getByRole('button', { name })); await vi.advanceTimersByTimeAsync(0) })
 
@@ -252,6 +257,8 @@ test('item A: a draft with no lifts starts blank and shows the model lifts only 
 test('item A: a blank lift blocks See results and says so under its own field, never as a range error', () => {
   serverDraft(3)
   show({ inputs: { ...INPUTS, lifts: { Low: '10', Base: '', High: '30' } } })
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+  leave('Base')
   expect(screen.getByText('Enter the Base lift.')).toBeVisible()
   expect(screen.queryByText('Enter the Low lift.')).toBeNull()
   expect(screen.queryByText('Enter 0 to 100.')).toBeNull()
@@ -262,8 +269,9 @@ test('item A: a blank lift blocks See results and says so under its own field, n
   expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
 })
 
-test('item A: a draft with all three lifts blank asks for each and keeps See results off', () => {
+test('item A: a draft with all three lifts blank asks for each once left, and keeps See results off', () => {
   show({ inputs: BLANK_LIFTS })
+  for (const scenario of ['Low', 'Base', 'High']) leave(scenario)
   for (const scenario of ['Low', 'Base', 'High']) expect(screen.getByText(`Enter the ${scenario} lift.`)).toBeVisible()
   expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
 })
@@ -494,6 +502,7 @@ test('audit finding 4 and item A: the three lifts, LTV and CPC are marked requir
 test('audit finding 4: a blank LTV blocks See results and says so under the field', () => {
   serverDraft(3)
   show({ inputs: { ...INPUTS, lifetimeRevenue: '' } })
+  leave('Industry average LTV ($)')
   expect(screen.getByText(LTV_REQUIRED)).toBeVisible()
   expect(screen.queryByText(CPC_REQUIRED)).toBeNull()
   expect(screen.getByLabelText('Industry average LTV ($)')).toHaveAttribute('aria-invalid', 'true')
@@ -506,6 +515,7 @@ test('audit finding 4: a blank LTV blocks See results and says so under the fiel
 test('audit finding 4: a blank CPC blocks See results and says so under the field', () => {
   serverDraft(3)
   show({ inputs: { ...INPUTS, costPerClick: '' } })
+  leave('Industry average CPC ($)')
   expect(screen.getByText(CPC_REQUIRED)).toBeVisible()
   expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
   expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
@@ -524,9 +534,56 @@ test('audit finding 4: the sample draft asks for both, with no value filled in',
   show({ source: { kind: 'sample' }, evidence: null, token: null, inputs: { ...INPUTS, lifetimeRevenue: '', costPerClick: '' } })
   expect(screen.getByLabelText('Industry average LTV ($)')).toHaveValue('')
   expect(screen.getByLabelText('Industry average CPC ($)')).toHaveValue('')
+  leave('Industry average LTV ($)')
+  leave('Industry average CPC ($)')
   expect(screen.getByText(LTV_REQUIRED)).toBeVisible()
   expect(screen.getByText(CPC_REQUIRED)).toBeVisible()
   expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+// ---- Clarity round 1: a fresh draft does not open in red. A blank field's required line waits until it is left ----
+
+const BLANK_ALL: DraftInputs = { ...INPUTS, lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '' }
+const FIELDS = ['Low', 'Base', 'High', 'Industry average LTV ($)', 'Industry average CPC ($)']
+
+test('clarity round 1: a fresh draft shows no required line and no red field, keeps the marks and keeps See results off', () => {
+  show({ inputs: BLANK_ALL })
+  for (const scenario of ['Low', 'Base', 'High']) expect(screen.queryByText(`Enter the ${scenario} lift.`)).toBeNull()
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
+  expect(screen.queryByText(CPC_REQUIRED)).toBeNull()
+  for (const label of FIELDS) expect(screen.getByLabelText(label)).not.toHaveAttribute('aria-invalid')
+  expect(screen.getAllByText('required')).toHaveLength(5)
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+test('clarity round 1: leaving a blank field shows its own required line and no other', () => {
+  show({ inputs: BLANK_ALL })
+  leave('Base')
+  expect(screen.getByText('Enter the Base lift.')).toBeVisible()
+  expect(screen.getByLabelText('Base')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.queryByText('Enter the Low lift.')).toBeNull()
+  expect(screen.queryByText(LTV_REQUIRED)).toBeNull()
+  leave('Industry average LTV ($)')
+  expect(screen.getByText(LTV_REQUIRED)).toBeVisible()
+  expect(screen.queryByText(CPC_REQUIRED)).toBeNull()
+})
+
+test('clarity round 1: typing a value and clearing it waits for the field to be left', () => {
+  show({ inputs: BLANK_ALL })
+  fireEvent.focus(screen.getByLabelText('Low'))
+  type('Low', '10')
+  type('Low', '')
+  expect(screen.queryByText('Enter the Low lift.')).toBeNull()
+  fireEvent.blur(screen.getByLabelText('Low'))
+  expect(screen.getByText('Enter the Low lift.')).toBeVisible()
+})
+
+test('clarity round 1: an invalid value shows its line as soon as it is typed, before the field is left', () => {
+  show({ inputs: BLANK_ALL })
+  type('Low', '101')
+  expect(screen.getByText('Enter 0 to 100.')).toBeVisible()
+  type('Industry average LTV ($)', '1.234')
+  expect(screen.getByText('Enter a non-negative USD amount with up to two decimal places.')).toBeVisible()
 })
 
 // ---- R26: leaving Results inside its save window (final review I1) ----

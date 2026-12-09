@@ -53,8 +53,8 @@ function rivalLine(rival: CompetitorRoom): string {
 /** Points to one decimal, the rounding competitorRoom uses (evidence.ts:168), so 14.39% today leaves 85.6 (mockup :140). */
 const roomToGrow = (today: number) => Math.round(Math.max(0, 1 - today) * 1000) / 10
 
-export function Field({ id, label, value, unit, onChange, error, mark, describedBy, readOnly, after, maxLength }: {
-  id: string; label: string; value: string; unit?: string; onChange: (value: string) => void; error?: string
+export function Field({ id, label, value, unit, onChange, onBlur, error, mark, describedBy, readOnly, after, maxLength }: {
+  id: string; label: string; value: string; unit?: string; onChange: (value: string) => void; onBlur?: () => void; error?: string
   mark?: Mark; describedBy?: string; readOnly: boolean; after?: string; maxLength: number
 }) {
   const described = [describedBy, error && `${id}-error`].filter(Boolean).join(' ') || undefined
@@ -68,7 +68,7 @@ export function Field({ id, label, value, unit, onChange, error, mark, described
       <div className="flex items-center gap-2">
         <input id={id} inputMode="decimal" value={value} readOnly={readOnly} maxLength={maxLength} data-mark={mark}
           aria-invalid={error ? true : undefined} aria-describedby={described}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(event.target.value)} onBlur={onBlur}
           className={cn(inputCls, 'w-full min-w-0', mark && 'border-[#FFFC60]', error && 'border-[#FF6B6B]')} />
         {unit && <span className="shrink-0 text-xs text-text-muted">{unit}</span>}
       </div>
@@ -180,6 +180,10 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
     })
     return sendResultOf(result)
   }, draft.revision, setSave, ACTION_FAILED))
+  // Clarity round 1: the fields left at least once. A blank field's required line waits for this, so a fresh draft does
+  // not open in red. An invalid value still shows its line as it is typed. See results stays off while anything is blank.
+  const [left, setLeft] = useState<ReadonlySet<string>>(() => new Set())
+  const leave = (field: string) => setLeft((now) => (now.has(field) ? now : new Set(now).add(field)))
   const [moveError, setMoveError] = useState('')
   const [busy, setBusy] = useState(false)
   // Set before the first await and cleared only when the move fails, so a second click never writes twice, before the
@@ -293,7 +297,8 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
                 <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} after={REQUIRED} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
                   readOnly={locked} maxLength={TYPED_MAX} mark={mark}
                   describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
-                  error={liftError(inputs.lifts[scenario], scenario)}
+                  error={inputs.lifts[scenario].trim() || left.has(scenario) ? liftError(inputs.lifts[scenario], scenario) : undefined}
+                  onBlur={() => leave(scenario)}
                   onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
               )
             })}
@@ -305,14 +310,14 @@ function AssumptionsBody({ draft, config, held, onBehind, heldLine }: { draft: D
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
           <div>
             <Field id={`${ids}-ltv`} label={LIFETIME_REVENUE} after={REQUIRED} value={inputs.lifetimeRevenue}
-              readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : ltv === null ? LTV_REQUIRED : undefined}
-              onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
+              readOnly={locked} maxLength={TYPED_MAX} error={ltv === undefined ? MONEY_INVALID : ltv === null && left.has('ltv') ? LTV_REQUIRED : undefined}
+              onBlur={() => leave('ltv')} onChange={(value) => change({ ...inputs, lifetimeRevenue: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.ltv}</p>
           </div>
           <div>
             <Field id={`${ids}-cpc`} label={COST_PER_CLICK} after={REQUIRED} value={inputs.costPerClick}
-              readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : cpc === null ? CPC_REQUIRED : undefined}
-              onChange={(value) => change({ ...inputs, costPerClick: value })} />
+              readOnly={locked} maxLength={TYPED_MAX} error={cpc === undefined ? MONEY_INVALID : cpc === null && left.has('cpc') ? CPC_REQUIRED : undefined}
+              onBlur={() => leave('cpc')} onChange={(value) => change({ ...inputs, costPerClick: value })} />
             <p className="mt-1 text-xs text-text-muted">{config.guidance.cpc}</p>
           </div>
         </div>
