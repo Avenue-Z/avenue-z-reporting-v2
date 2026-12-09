@@ -187,10 +187,12 @@ classes; p.4 step 4):
 - Observed: visibility today, prompt and zero counts, Peec dates and engines, Profound month, Ahrefs retrieval time.
 - You entered: the three lifts, lifetime revenue and cost per click, or "Not entered" (never 0, Brief p.5).
 - Fixed by the model: the four rates and their sources word for word as Inputs!E16:E19 hold them. On dev the code carries
-  the source names only inside the methodology prose (`presentation.ts:171-173`), and it says "Profound's study" where the
+  the source names only inside the methodology prose (`presentation.ts:171-173`), and it said "Profound's study" where the
   sheet cites two sources for the visit rate (Inputs!E18). The panel uses the sheet's text. #716 watches those four cells
   (`sheet/structure.json:269-272` at `3b2ec1b4`) but does not carry the text into its config, so the panel's copy is a
-  constant pinned by a test to those four strings.
+  constant pinned by a test to those four strings. The methodology's lines 2 to 4 now cite Method & Sources!B4:B5 and
+  RATE_SOURCES word for word.
+  Audit round (finding 7): wording pending Thomas's OK.
 
 **Competitor gap (G2, H12).** Peec returns competitor visibility per prompt for 58 of 72 pitches (probe finding). The
 load makes a separate brands report for the competitors (H16): the own report's scope with the competitor brand ids in

@@ -4,6 +4,7 @@ import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
+import { RATE_SOURCES } from './contract'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -123,10 +124,6 @@ const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 /** Percents as every page of this tool shows them: up to two decimals. */
 export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 
-/** "an 11.4%", "an 8%", "an 82.5%", "a 12.3%": the article follows how the number is read aloud. */
-function withArticle(formatted: string): string {
-  return `${/^(8|11(?!\d)|18(?!\d))/.test(formatted) ? 'an' : 'a'} ${formatted}`
-}
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
 export const showDollars = (value: number | null) => show(value, dollars)
@@ -223,11 +220,12 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
     exposure: show(row.exposure, whole), value: showDollars(row.value),
   }))
+  // Audit finding 7: lines 2 to 4 are Method & Sources!B4:B5, Inputs!A16:A19 with E16:E19 (RATE_SOURCES), and brief p.2.
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
-    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(rates.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
-    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
-    `The ${percent.format(rates.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use ${withArticle(percent.format(rates.conversionRate))} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
+    `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
+    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
+    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.`,
   ]
   return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }

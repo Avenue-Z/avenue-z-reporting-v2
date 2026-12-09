@@ -10,7 +10,8 @@ const prospect: Prospect = { project: 'Pilot', brand: 'Acme', domain: 'acme.com'
 const inputs: Assumptions = { scenario: 'High', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }
 const reportInputs: Omit<Assumptions, 'scenario'> = { lifts: inputs.lifts, lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick }
 
-// G1 added evidence.topics, so the sample's bytes changed on purpose. Without `topics` they are the old bytes exactly.
+// G1 added evidence.topics, so the sample's bytes changed on purpose. The audit round (findings 7, 5 and 3) changed the
+// report's copy on purpose too, so these pins moved with each of those commits.
 const withoutTopics = (report: ReturnType<typeof buildReport>) => {
   const evidence: Record<string, unknown> = { ...report.evidence }
   delete evidence.topics
@@ -20,30 +21,31 @@ const withoutTopics = (report: ReturnType<typeof buildReport>) => {
 it('keeps the sample presentation byte-identical apart from the new topics', async () => {
   const report = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES)
   expect(await presentationFingerprint(makePresentation(prospect, inputs, withoutTopics(report) as typeof report)))
-    .toBe('3156d13765ba2ce5776f4e49452cd231207eccca4646e3075b05e435b61d2e2b')
+    .toBe('5bed805860d5520985137d06d4805f76d5669d8a1e95d978e3c2ee9541388c4b')
   expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
-    .toBe('1e57aa299fc89dc10ed1f8b64db8f5c94d52b76c74407ca6a2ad8e8c7fd1bcc2')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('d9b77fd6d8b665729f28c3ac295ba59f5ebe3cc4547bf276eba1d66937339f87')
+    .toBe('ddf12abca30814648fdf4de8fc7c3853fe0066e07b6e775952508b9c3fa7e5b6')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('6dc26d65d44d97132aee85cf027d463eeac0ddeafcc4738917835d5f58d6cb3b')
 })
 
 const sheetRates = { annualDemandGrowth: 0.5, ahrefsDemandFactor: 0.25, visitRate: 0.1, conversionRate: 0.123 }
 
-it('formats the methodology rates from the rates it is given', () => {
-  const methodology = buildReport(SAMPLE_SOURCE, reportInputs, sheetRates).evidence.methodology.join(' ')
-  expect(methodology).toContain('uses 25% of the matched Ahrefs volume')
-  expect(methodology).toContain('Demand grows at 50% annually')
-  expect(methodology).toContain('The 10% modeled visit rate')
-  expect(methodology).toContain('a 12.3% conversion rate')
-  expect(methodology).not.toContain('6.4%')
+// Audit finding 7: lines 2 to 4 keep only what Method & Sources!B4:B5, Inputs!A16:A19, E16:E19 and brief p.2 support.
+it('audit finding 7: methodology lines 2 to 4 read exactly as the sources support, on the built-in rates', () => {
+  const [, demand, ramp, value] = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.methodology
+  expect(demand).toBe("Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at 20% of the matched volume (SimilarWeb's 2026 Generative AI Landscape). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.")
+  expect(ramp).toBe("Demand grows at 47.5% annually (Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide). Visibility increases linearly to the selected lift across 12 months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.")
+  expect(value).toBe("Modeled visits use the 6.4% AI recommendation visit rate (Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility). Modeled customers use the 11.4% AI referral traffic conversion rate (SimilarWeb's 2025 Global Ecommerce Report). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.")
+  const all = [demand, ramp, value].join(' ')
+  for (const gone of ['Similarweb\u2019s ratio', 'demand proxy', 'consistent with', 'Profound measures']) expect(all).not.toContain(gone)
 })
 
-it('picks the article for the conversion rate from how the number is read', () => {
-  const line = (conversionRate: number) => buildReport(SAMPLE_SOURCE, reportInputs, { ...sheetRates, conversionRate }).evidence.methodology.join(' ')
-  expect(line(0.08)).toContain('use an 8% conversion rate')
-  expect(line(0.182)).toContain('use an 18.2% conversion rate')
-  expect(line(0.011)).toContain('use a 1.1% conversion rate')
-  expect(line(0.114)).toContain('use an 11.4% conversion rate')
-  expect(line(0.825)).toContain('use an 82.5% conversion rate')
+it('formats the methodology rates from the rates it is given', () => {
+  const methodology = buildReport(SAMPLE_SOURCE, reportInputs, sheetRates).evidence.methodology.join(' ')
+  expect(methodology).toContain('at 25% of the matched volume')
+  expect(methodology).toContain('Demand grows at 50% annually')
+  expect(methodology).toContain('use the 10% AI recommendation visit rate')
+  expect(methodology).toContain('use the 12.3% AI referral traffic conversion rate')
+  expect(methodology).not.toContain('6.4%')
 })
 
 it('records the rates a version used, and leaves a presentation without them byte-identical', async () => {
@@ -53,7 +55,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('d9b77fd6d8b665729f28c3ac295ba59f5ebe3cc4547bf276eba1d66937339f87')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('6dc26d65d44d97132aee85cf027d463eeac0ddeafcc4738917835d5f58d6cb3b')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {

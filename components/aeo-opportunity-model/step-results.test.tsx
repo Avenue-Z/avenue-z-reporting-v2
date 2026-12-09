@@ -333,7 +333,7 @@ describe('Save version (spec 5.5, 9)', () => {
     expect(body.inputs.lifts).toEqual({ Low: 5, Base: 12.5, High: 25 })
     const server = makePresentation(body.prospect, body.inputs, buildReport(SAMPLE_SOURCE, body.inputs, rates), undefined, { id: modelId(rates), rates })
     expect(body.reviewed).toBe(await presentationFingerprint(server))
-    expect(screen.getByText(/The 7% modeled visit rate/)).toBeInTheDocument()
+    expect(screen.getByText(/Modeled visits use the 7% AI recommendation visit rate/)).toBeInTheDocument()
   })
 
   test('a refusal shows the error and keeps everything on screen, and a second try reuses the request', async () => {
