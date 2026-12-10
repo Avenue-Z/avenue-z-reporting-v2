@@ -15,6 +15,7 @@ function delta(cur: number, prev: number | undefined): number | undefined {
 export function transformMetaKpis(
   totals: Record<string, string>,
   compare: Record<string, string> | null,
+  presetCut = false,
 ): Kpi[] {
   const engRate = (t: Record<string, string>) =>
     n(t, 'impressions') ? (n(t, 'action_post_engagement') / n(t, 'impressions')) * 100 : 0
@@ -24,7 +25,9 @@ export function transformMetaKpis(
   // Live rows always carry `reach`; a BigQuery row lacks it when its reach was not served, and says why
   // (lib/bq/reach). That is "—", not 0. An empty live result (`{}`) stays 0. A compare row without reach
   // gives no arrow: delta() reads its missing prior as 0.
-  const state = totals[REACH_STATE_KEY] as ReachState | undefined
+  const found = totals[REACH_STATE_KEY] as ReachState | undefined
+  // A preset the window cut at its end (metaWindow's presetCut) is waiting on the snapshot, not a custom range.
+  const state = found === 'preset-only' && presetCut ? 'delayed' : found
   // No suffix: an unavailable Frequency reads "—", not "—x".
   const noReach = state && { value: DASH, delta: undefined, suffix: undefined, tooltip: REACH_TOOLTIP[state] }
   // Only a stale or failed reach is told on the page; a custom range is told by the tooltip.
@@ -90,6 +93,7 @@ export async function getMetaKpis(
   slug: string,
   dateRange: string,
   compareRange: string | null,
+  presetCut = false,
 ): Promise<Kpi[]> {
   const fields = [
     'cost',
@@ -112,5 +116,5 @@ export async function getMetaKpis(
     compareIso ? metaQuery(slug, fields, compareIso).then((r) => r[0] ?? {}).catch(() => null) : Promise.resolve(null),
   ])
 
-  return transformMetaKpis(main, cmp)
+  return transformMetaKpis(main, cmp, presetCut)
 }

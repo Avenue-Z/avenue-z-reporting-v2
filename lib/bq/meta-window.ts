@@ -1,9 +1,9 @@
 import { getClientBySlug } from '@/lib/db/queries'
 import { bqEnabled, logBqFallback } from './backend'
 import { BqUnavailable } from './errors'
-import type { AdsWindow } from './googleads-window'
+import type { AdsNotice, AdsWindow } from './googleads-window'
 import { META_PAGE_TABLES, metaAccount, metaHistoryFrom } from './meta'
-import { clipTo, isLate, oldestThrough, resolveIso } from './window'
+import { clipTo, daysBefore, isLate, oldestThrough, resolveIso } from './window'
 
 /**
  * The part of `dateRange` the Meta marts can answer exactly (C2), as googleAdsWindow does for Google Ads.
@@ -12,6 +12,12 @@ import { clipTo, isLate, oldestThrough, resolveIso } from './window'
  * jobs), so every part of the page ends on the same day: the Meta page reads the creative and geo marts, the
  * Overview the creative mart only. Switched off, or for a client that does not run Meta (the Overview asks
  * for every client), the range is untouched and nothing is logged.
+ *
+ * A rolling preset (Last N Days) cut at its end keeps its N days: its start moves back with its end. The reach
+ * snapshot stores each rolling preset as N days ending the day before its pull, and until the nightly lands
+ * (00:00 to about 08:00 UTC) the marts end on that same day. So the window is exactly yesterday's stored row,
+ * and the sums and reach cover the same days. Clipping the end alone left it a day short of every stored row,
+ * and reach read "—" on every rolling preset, the page default included (finding 10, #513).
  */
 export async function metaWindow(slug: string, dateRange: string, tables: readonly string[] = META_PAGE_TABLES): Promise<AdsWindow> {
   if (!bqEnabled('meta', slug)) return { dateRange, notice: null }
@@ -32,5 +38,16 @@ export async function metaWindow(slug: string, dateRange: string, tables: readon
   if (isLate(newest.through)) {
     logBqFallback('meta', slug, new BqUnavailable('stale', `${newest.table} holds account ${account} through ${newest.through}`), 'none')
   }
-  return clipTo(dateRange, range.startDate, range.endDate, floor, newest.through)
+  const n = /^last_(\d+)_days$/.exec(dateRange)
+  const start = n && range.endDate > newest.through ? daysBefore(newest.through, Number(n[1]) - 1) : range.startDate
+  return clipTo(dateRange, start, range.endDate, floor, newest.through)
+}
+
+/**
+ * Whether `dateRange` is a preset whose end the window moved (the history floor untouched). Such a window has a
+ * stored reach row once the snapshot and the marts are in step, so a miss is a wait, not a custom range: the
+ * reach tiles say "waiting on today's snapshot" (finding 10). A custom range never has one, whatever the clip.
+ */
+export function presetCut(dateRange: string, notice: AdsNotice | null): boolean {
+  return !/[,:]/.test(dateRange) && notice?.kind === 'clipped' && notice.through != null && notice.from == null && !notice.empty
 }
