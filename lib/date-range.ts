@@ -82,7 +82,8 @@ export function resolveDateRange(dateRange: string): { startDate: string; endDat
     case 'this_quarter':
       return { startDate: toISO(_startOfQuarter(today)), endDate: toISO(today) }
     case 'last_quarter': {
-      const lq = new Date(today); lq.setMonth(today.getMonth() - 3)
+      // From the 1st, never today's day: on Dec 31, setMonth(-3) asked for Sep 31 and rolled into Q4.
+      const lq = new Date(today.getFullYear(), today.getMonth() - 3, 1)
       return { startDate: toISO(_startOfQuarter(lq)), endDate: toISO(_endOfQuarter(lq)) }
     }
     case 'this_year':

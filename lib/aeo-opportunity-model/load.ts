@@ -12,11 +12,11 @@ const MAX_ROWS = 500
 const MAX_TERMS = 200
 const MAX_AHREFS_REQUESTS = 8
 const LOAD_DEADLINE_MS = 180_000
-const PROMPTS_DEADLINE_MS = 60_000
+export const PROMPTS_DEADLINE_MS = 60_000
 const PROMPT_TEXT_LIMIT = 2_000
 const UNKNOWN_MESSAGE = 'Could not load the evidence. Try again.'
 const STALE_MESSAGE = 'These matches changed. Reload them.'
-const NO_PROMPTS_MESSAGE = 'This pitch has no observed prompts for that scope.'
+export const NO_PROMPTS_MESSAGE = 'This pitch has no observed prompts for that scope.'
 const OVER_ROWS_MESSAGE = 'This pitch has more than 500 prompts for that scope, which is more than this build can load.'
 const OVER_AHREFS_REQUESTS_MESSAGE = 'These Ahrefs keywords need too many requests. Shorten or remove some, then load again.'
 
@@ -54,17 +54,19 @@ class Refusal extends Error {
   constructor(message: string, readonly result: string) { super(message) }
 }
 
-async function readPeecRows(deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility'>, projectId: string, scope: SetupScope, deadline: number) {
+/** The pitch and the client its reads share. Each caller then asks readPeecVisibility for what it reads (H16). */
+async function readPeecScope(deps: Pick<LoadDeps, 'peec' | 'readPeecPitch'>, projectId: string, scope: SetupScope, deadline: number) {
   const client = deps.peec(deadline)
   const pitch = await deps.readPeecPitch(client, projectId)
-  const visibility = await deps.readPeecVisibility(client, pitch, {
-    startDate: scope.startDate, endDate: scope.endDate, channelIds: scope.channelIds,
-  })
-  return { pitch, visibility }
+  return { client, pitch, selection: { startDate: scope.startDate, endDate: scope.endDate, channelIds: scope.channelIds } }
 }
 
+/**
+ * competitorFailure: the code of a failed competitor report (its evidence reads unavailable and the load stands), for the
+ * caller's log line. Null when that report answered or was not needed.
+ */
 export type LoadResult =
-  | { ok: true; evidence: Evidence; promptText: Record<string, string>; droppedMatches: number }
+  | { ok: true; evidence: Evidence; promptText: Record<string, string>; droppedMatches: number; competitorFailure: string | null }
   | { ok: false; error: string }
 
 export async function loadEvidence(input: { projectId: string; revision: number }, deps: LoadDeps): Promise<LoadResult> {
@@ -79,7 +81,9 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     if (!setup || setup.revision !== input.revision) throw new Refusal(STALE_MESSAGE, 'stale_setup')
 
     const deadline = started + LOAD_DEADLINE_MS
-    const { pitch, visibility } = await readPeecRows(deps, input.projectId, setup.scope, deadline)
+    const { client, pitch, selection } = await readPeecScope(deps, input.projectId, setup.scope, deadline)
+    // The evidence load is the only reader of competitors (H16).
+    const visibility = await deps.readPeecVisibility(client, pitch, selection)
     stats.prompts = visibility.rows.length
     if (visibility.rows.length > MAX_ROWS) throw new Refusal(OVER_ROWS_MESSAGE, 'over_rows')
     if (visibility.observedCount === 0) throw new Refusal(NO_PROMPTS_MESSAGE, 'no_prompts')
@@ -106,13 +110,14 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     stats.ahrefsUnits = demand.ahrefs ? demand.ahrefs.usage?.units ?? 'unknown' : 0
 
     const { evidence, promptText } = buildEvidence({
-      pitch, visibility, demand,
+      pitch, visibility, demand, matches: kept,
       setupRevision: setup.revision,
       loadedAt: new Date(deps.now()).toISOString(),
       profoundMonth: setup.scope.profoundMonth,
     })
     finish('ok')
-    return { ok: true, evidence, promptText, droppedMatches }
+    const competitorFailure = visibility.competitors.status === 'unavailable' ? visibility.competitors.code : null
+    return { ok: true, evidence, promptText, droppedMatches, competitorFailure }
   } catch (error) {
     if (error instanceof Refusal) {
       finish(error.result)
@@ -139,7 +144,9 @@ export async function readPitchPrompts(
   deps: Pick<LoadDeps, 'peec' | 'readPeecPitch' | 'readPeecVisibility' | 'now'>,
 ): Promise<PitchPromptsResult> {
   try {
-    const { visibility } = await readPeecRows(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
+    const { client, pitch, selection } = await readPeecScope(deps, input.projectId, input.scope, deps.now() + PROMPTS_DEADLINE_MS)
+    // Edit matches and suggest read the own rows only, so no competitor request is made (H16).
+    const visibility = await deps.readPeecVisibility(client, pitch, selection, { competitors: false })
     if (visibility.rows.length > MAX_ROWS) return { ok: false, error: OVER_ROWS_MESSAGE, reason: 'over_rows' }
     return {
       ok: true,

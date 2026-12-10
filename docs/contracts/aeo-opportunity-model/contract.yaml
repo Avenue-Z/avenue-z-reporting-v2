@@ -1,0 +1,19 @@
+# AEO Opportunity Model: what a result carries, from the inputs it was built on to what Results shows. Every boundary is in observe mode.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+# The runtime enforcement is lib/aeo-opportunity-model/gate.ts (runGate). See README.md in this folder.
+system: aeo-opportunity-model
+version: 1.0.0
+inputs:
+  - {name: project_details, schema: aeo_opportunity.project_details@1, source: {kind: api, format: json}, mode: observe}
+  - {name: evidence, schema: aeo_opportunity.evidence@1, source: {kind: api, format: json}, mode: observe}
+  - {name: demand_rows, schema: aeo_opportunity.demand_rows@1, source: {kind: api, format: json}, mode: observe}
+  - {name: match_rows, schema: aeo_opportunity.match_rows@1, source: {kind: api, format: json}, mode: observe}
+  - {name: competitors, schema: aeo_opportunity.competitors@1, source: {kind: api, format: json}, mode: observe}
+  - {name: user_inputs, schema: aeo_opportunity.user_inputs@1, source: {kind: api, format: json}, mode: observe}
+  - {name: fixed_rates, schema: aeo_opportunity.fixed_rates@1, source: {kind: api, format: json}, mode: observe}
+outputs:
+  - {name: outputs, schema: aeo_opportunity.outputs@1, sink: {kind: file, format: json}, mode: observe}
+  - {name: ramp_points, schema: aeo_opportunity.ramp_points@1, sink: {kind: file, format: json}, mode: observe}
+  - {name: topics, schema: aeo_opportunity.topics@1, sink: {kind: file, format: json}, mode: observe}
+  - {name: panel_entries, schema: aeo_opportunity.panel_entries@1, sink: {kind: file, format: json}, mode: observe}
+  - {name: presentation, schema: aeo_opportunity.presentation@1, sink: {kind: file, format: json}, mode: observe}

@@ -1,0 +1,416 @@
+'use client'
+// Step 2, Evidence (spec 5.3). One button, Get evidence, runs two server actions in a row: suggest (auto matching,
+// spec 6) then the load, which writes the evidence and its token to the draft itself and answers the draft's new
+// revision (spec 9). Two revisions are kept apart here and never mixed:
+//   - the draft's (`revision`): every draft write compares it, and the next write carries whichever answer came last.
+//   - the pitch setup's (`setupRevision`): the matches' revision, which suggest answers, the load takes, and the
+//     evidence records as `setupRevision`. Continue's draft write compares the two on the server (spec 5.3,
+//     updateDraftAction, ruling R22), so Continue makes no Peec call.
+// The step never writes the draft while Get evidence runs: everything that writes waits on one busy guard.
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import {
+  loadOpportunityEvidenceAction, openPitchAction, readPromptsAction, saveMatchesAction, suggestMatchesAction, updateDraftAction,
+} from '@/app/actions/aeo-opportunity-model'
+import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
+import { btnCls, cardCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
+import { showsSuggestedLabel } from '@/lib/aeo-opportunity-model/contract'
+import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { liveReportSource, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
+import { allocateDemand, type ModelRates } from '@/lib/aeo-opportunity-model/model'
+import { buildReport, type ReportSource } from '@/lib/aeo-opportunity-model/presentation'
+import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
+import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { MatchTable, type PromptRow, type RowDemand } from './match-table'
+import { writeDraft } from './draft-save-queue'
+import {
+  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, GET_EVIDENCE_AI, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
+  SAMPLE_DATA, TERMS_CHANGED,
+} from './messages'
+import { SuggestedLabel } from './suggested-label'
+import { ScopeEditor } from './scope-editor'
+import { draftHref } from './step-prospect'
+
+// Spec 5.3, word for word.
+export const CHECKLIST = [
+  'How often AI mentions them',
+  'A search term for each question',
+  'How many people ask AI about it',
+  'Google search volume where AI demand is missing',
+] as const
+export const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
+const checkMatches = (n: number) => `Check matches (${n})`
+// The approved mockup (.superpowers/mockups/opportunity-hub-v1.html:109-113).
+export const WHAT_CAME_BACK = 'What came back'
+// Spec 5.3 asks the section to say a scope change applies to every draft on the pitch, without giving the words.
+// UNVERIFIED copy: Thomas decides the final words.
+export const SCOPE_NOTE = 'This applies to every draft on this pitch.'
+
+const LINES_BY_CALL = [0, 0, 1, 1] as const
+type Phase = 'suggest' | 'load' | 'done'
+type LineState = 'waiting' | 'running' | 'done'
+type Channel = { id: string; description: string }
+type Table = { rows: PromptRow[]; matches: Match[]; scope: SetupScope; revision: number | null }
+
+const scopeKey = (scope: SetupScope) => JSON.stringify([scope.startDate, scope.endDate, [...scope.channelIds].sort(), scope.profoundMonth])
+const toInput = ({ promptId, profoundTerm, ahrefsKeyword }: Match): MatchInput => ({ promptId, profoundTerm, ahrefsKeyword })
+
+/** Line `index` of the checklist: lines 1 and 2 tick when suggest answers, lines 3 and 4 when the load does. */
+function lineState(index: number, phase: Phase | null, stopped: boolean): LineState {
+  const call = LINES_BY_CALL[index]
+  const reached = phase === 'done' ? 2 : phase === 'load' ? 1 : 0
+  if (call < reached) return 'done'
+  if (call === reached && phase !== null && phase !== 'done' && !stopped) return 'running'
+  return 'waiting'
+}
+const GLYPH: Record<LineState, string> = { done: '✓', running: '●', waiting: '○' }
+const GLYPH_CLS: Record<LineState, string> = { done: 'text-[#60FF80]', running: 'text-[#60FDFF]', waiting: 'text-text-muted' }
+
+/** Each question's monthly AI demand from the evidence: its demand group's total, and how many questions share the group. */
+function demandByPrompt(evidence: Evidence, source: ReportSource, rates: ModelRates): Map<string, RowDemand> {
+  const groups = allocateDemand(source.groups, rates).rows
+  return new Map(evidence.rows.map((row, index) => {
+    const group = source.prompts?.[index]?.group ?? null
+    const pooled = group === null ? undefined : groups[group]
+    return [row.promptId, { value: pooled?.monthlyDemand ?? null, sharedBy: pooled?.promptCount ?? 1 }]
+  }))
+}
+
+/** `suggestOn`: whether AEO_OPPORTUNITY_SUGGEST lets Get evidence suggest terms with AI (Paul review fix 1). The server
+ * enforces the switch in suggestMatches. This only hides the line that says AI is used. Off unless the page says so. */
+export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft; rates: ModelRates; suggestOn?: boolean }) {
+  const router = useRouter()
+  const ids = useId()
+  const pitchId = draft.source.kind === 'pitch' ? draft.source.pitchId : null
+  const [evidence, setEvidence] = useState<Evidence | null>(draft.evidence)
+  // The pitch setup's revision as last read: undefined until read, null when the pitch has no setup yet.
+  const [setupRevision, setSetupRevision] = useState<number | null | undefined>(undefined)
+  const [channels, setChannels] = useState<Channel[] | null>(null)
+  // The scope as the screen first showed it (on file, or defaultScope, less any engine the pitch no longer has), and
+  // the scope on screen. The pitch's scope is written only when the two differ: the user changed it.
+  const [baseScope, setBaseScope] = useState<SetupScope | null>(null)
+  const [scope, setScope] = useState<SetupScope | null>(null)
+  const [openError, setOpenError] = useState('')
+  const [phase, setPhase] = useState<Phase | null>(null)
+  const [stopped, setStopped] = useState(false)
+  const [note, setNote] = useState('')
+  // Matches dropped because their prompts left the pitch, by the scope save and by the load (today's lines, R23).
+  const [scopeDropped, setScopeDropped] = useState(0)
+  const [loadDropped, setLoadDropped] = useState(0)
+  const [error, setError] = useState('')
+  const [moveError, setMoveError] = useState('')
+  const [askEngines, setAskEngines] = useState(false)
+  const [table, setTable] = useState<Table | null>(null)
+  const [tableError, setTableError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // Set before any await and cleared when the call ends (or, after a successful Continue, never), so no two writes overlap.
+  const busyRef = useRef(false)
+  // The draft's revision. Taken from the draft, then from each answer that changes the draft (the load, Continue).
+  const revision = useRef(draft.revision)
+  // When the page opened: evidence loaded before this by more than a day is old (spec 5.3).
+  const [openedAt] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!pitchId) return
+    let live = true
+    void (async () => {
+      try {
+        const result = await openPitchAction(pitchId)
+        if (!live) return
+        if (!result.ok) {
+          setOpenError(result.error)
+          return
+        }
+        const channelIds = result.pitch.channels.map((channel) => channel.id)
+        const known = new Set(channelIds)
+        // Scope uses the saved setup if there is one, else defaultScope (spec 5.3, setup.ts:62-67).
+        const base = result.setup?.scope ?? defaultScope(channelIds)
+        setChannels(result.pitch.channels)
+        setSetupRevision(result.setup?.revision ?? null)
+        // An engine the pitch no longer has can't be loaded, so it leaves the scope on screen (today's rule, evidence-step.tsx).
+        const shown = { ...base, channelIds: base.channelIds.filter((id) => known.has(id)) }
+        setBaseScope(shown)
+        setScope(shown)
+      } catch {
+        if (live) setOpenError(ACTION_FAILED)
+      }
+    })()
+    return () => { live = false }
+  }, [pitchId])
+
+  function lock() {
+    if (busyRef.current) return false
+    busyRef.current = true
+    setBusy(true)
+    return true
+  }
+  function unlock() {
+    busyRef.current = false
+    setBusy(false)
+  }
+
+  async function getEvidence() {
+    if (!pitchId || !lock()) return
+    setError('')
+    setNote('')
+    setMoveError('')
+    setScopeDropped(0)
+    setLoadDropped(0)
+    setAskEngines(false)
+    setStopped(false)
+    setPhase('suggest')
+    const stop = (message: string) => {
+      setError(message === 'conflict' ? DRAFT_CONFLICT : message)
+      setStopped(true)
+    }
+    try {
+      // A scope changed under "Change what's included" is saved to the pitch first, so suggest and the load read it
+      // (scope is stored once per pitch, spec 5.3). The pitch's matches go back as they are, read fresh, so none is lost.
+      if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
+        if (scope.channelIds.length === 0) {
+          setAskEngines(true)
+          setPhase(null)
+          return
+        }
+        const fresh = await openPitchAction(pitchId)
+        if (!fresh.ok) return stop(fresh.error)
+        const saved = await saveMatchesAction({
+          projectId: pitchId, expectedRevision: fresh.setup?.revision ?? null, scope,
+          matches: (fresh.setup?.matches ?? []).map(toInput), confirmedPromptIds: [],
+        })
+        if (!saved.ok) return stop(saved.error)
+        setScopeDropped(saved.dropped)
+        setBaseScope(scope)
+        setSetupRevision(saved.revision)
+      }
+      const suggested = await suggestMatchesAction({ draftId: draft.id, pitchId })
+      if (!suggested.ok) {
+        if (suggested.error === PICK_ENGINES) {
+          setAskEngines(true)
+          setPhase(null)
+          return
+        }
+        return stop(suggested.error)
+      }
+      if (suggested.revision === null) return stop(ACTION_FAILED)
+      setSetupRevision(suggested.revision)
+      // Spec 6.3: some questions got no term. The load still runs for the rest.
+      if (suggested.failed) setNote(suggested.failed)
+      setPhase('load')
+      // The load writes the draft on the server, so it waits for this tab's earlier draft writes and its answer's draft
+      // revision is recorded (writeDraft, ruling R24). Its `revision` is the setup's, and `draftRevision` the newest
+      // draft revision this tab knows, which the evidence is written at (Paul review fix 3).
+      const setupAt = suggested.revision
+      const loaded = await writeDraft(draft.id, revision.current, (latest) =>
+        loadOpportunityEvidenceAction({ projectId: pitchId, revision: setupAt, draftId: draft.id, draftRevision: latest }))
+      if (!loaded.ok) return stop(loaded.error)
+      revision.current = loaded.revision
+      setLoadDropped(loaded.droppedMatches)
+      setEvidence(loaded.evidence)
+      setSetupRevision(loaded.evidence.setupRevision)
+      setTable(null)
+      setPhase('done')
+    } catch {
+      stop(ACTION_FAILED)
+    } finally {
+      unlock()
+    }
+  }
+
+  async function onContinue() {
+    if (!lock()) return
+    setMoveError('')
+    let moved = false
+    try {
+      // The server refuses the move with TERMS_CHANGED when the stored evidence is not on the pitch's current matches
+      // (spec 5.3, ruling R22), from the database only.
+      const result = await writeDraft(draft.id, revision.current, (latest) => updateDraftAction({ draftId: draft.id, revision: latest, step: 'assumptions' }))
+      if (!result.ok) {
+        // A stale write answers 'conflict' and nothing is overwritten (spec 9). Nothing on screen is cleared.
+        setMoveError(result.error === 'conflict' ? DRAFT_CONFLICT : result.error)
+        return
+      }
+      revision.current = result.revision
+      moved = true
+      router.push(draftHref(draft.id, 'assumptions'))
+    } catch {
+      setMoveError(ACTION_FAILED)
+    } finally {
+      // After a success the step stays busy while the next page loads, so nothing writes twice (step-prospect.tsx).
+      if (!moved) unlock()
+    }
+  }
+
+  async function openMatches() {
+    if (!pitchId || !lock()) return
+    setTableError('')
+    try {
+      // The matches are read fresh (suggest may have changed them), and the question text is read again from Peec (spec 9).
+      // With no evidence yet the table gets no demand, so every row reads Not loaded yet (clarity round 4).
+      const fresh = await openPitchAction(pitchId)
+      if (!fresh.ok) {
+        setTableError(fresh.error)
+        return
+      }
+      const current = fresh.setup?.revision ?? null
+      setSetupRevision(current)
+      const tableScope = fresh.setup?.scope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
+      const prompts = await readPromptsAction({ projectId: pitchId, scope: tableScope })
+      if (!prompts.ok) {
+        setTableError(prompts.error)
+        return
+      }
+      setTable({
+        rows: prompts.rows.map(({ promptId, text }) => ({ promptId, text })),
+        matches: fresh.setup?.matches ?? [], scope: tableScope, revision: current,
+      })
+    } catch {
+      setTableError(ACTION_FAILED)
+    } finally {
+      unlock()
+    }
+  }
+
+  async function saveChecks(matches: MatchInput[], confirmedPromptIds: string[]): Promise<string | null> {
+    if (!pitchId || !table) return null
+    if (!lock()) return null
+    try {
+      const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
+      if (!result.ok) return result.error
+      // The setup moved on, so the loaded evidence is now out of date and the step asks to Get evidence again (spec 5.3).
+      setSetupRevision(result.revision)
+      setTable({ ...table, matches: result.matches, revision: result.revision })
+      return null
+    } catch {
+      return ACTION_FAILED
+    } finally {
+      unlock()
+    }
+  }
+
+  const source = useMemo<ReportSource | null>(
+    () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : evidence ? liveReportSource(evidence) : null),
+    [draft.source.kind, evidence],
+  )
+  const came = useMemo(() => {
+    if (!source) return null
+    // Today's three summary stats (buildReport, presentation.ts), with a missing demand shown as Not available.
+    const { summary } = buildReport(source, null, rates)
+    const demand = allocateDemand(source.groups, rates)
+    return {
+      stats: [summary[0].value, demand.monthlyDemand === null ? NOT_AVAILABLE : summary[1].value, summary[2].value],
+      // Audit finding 3: missing (no term or no observation) and measured zeros are counted apart.
+      noDemand: noDemandLine(demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts, demand.zeroPrompts),
+    }
+  }, [source, rates])
+  const demand = useMemo(
+    () => (evidence && source && draft.source.kind === 'pitch' ? demandByPrompt(evidence, source, rates) : new Map<string, RowDemand>()),
+    [evidence, source, rates, draft.source.kind],
+  )
+
+  // Check matches counts the questions: the ones read for the table, else the evidence's. Before either there is no count.
+  const promptCount = table?.rows.length ?? evidence?.rows.length ?? null
+  // R27 (spec 5.3 :125, mockup :116): one Check matches, in the Get evidence card while the draft has no evidence, then
+  // beside Continue in What came back.
+  const checkMatchesButton = (
+    <button type="button" className={btnCls} disabled={busy} onClick={() => void openMatches()}>
+      {promptCount === null ? CHECK_MATCHES : checkMatches(promptCount)}
+    </button>
+  )
+  const stale = evidence !== null && setupRevision !== undefined && setupRevision !== evidence.setupRevision
+  const loadedAt = evidence ? Date.parse(evidence.loadedAt) : null
+  const dayOld = loadedAt !== null && (!Number.isFinite(loadedAt) || openedAt - loadedAt > EVIDENCE_MAX_AGE_MS)
+  const needsEngines = askEngines
+    || (channels !== null && channels.length > MAX_CHANNELS && scope !== null && scope.channelIds.length === 0)
+  // Opens the section each time engines must be picked. Never closes it: the first engine ticked would otherwise shut it.
+  const scopeRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (needsEngines && scopeRef.current) scopeRef.current.open = true
+  }, [needsEngines])
+
+  return (
+    <div className="space-y-4">
+      {/* A sample makes no calls (spec 11), so it has no Get evidence card: Sample data labels the figures, as on Results
+          (step-results.tsx). Click-through item 2: a card holding only this label read as empty. */}
+      {pitchId === null && <p className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {pitchId !== null && (
+          <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-get`}>
+              <h2 id={`${ids}-get`} className="text-lg font-bold text-white">{GET_EVIDENCE}</h2>
+              {phase !== null && (
+                <ul aria-labelledby={`${ids}-get`} className="space-y-1.5">
+                  {CHECKLIST.map((line, index) => {
+                    const state = lineState(index, phase, stopped)
+                    return (
+                      <li key={line} data-state={state} className={`flex gap-2 text-sm ${state === 'waiting' ? 'text-text-muted' : 'text-white'}`}>
+                        <span aria-hidden="true" className={GLYPH_CLS[state]}>{GLYPH[state]}</span>
+                        <span>{line}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void getEvidence()}>{GET_EVIDENCE}</button>
+                {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
+                {evidence === null && checkMatchesButton}
+              </div>
+              {suggestOn && <p className="text-xs text-text-muted">{GET_EVIDENCE_AI}</p>}
+              {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
+              {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
+              {scopeDropped > 0 && <p className="text-sm text-white/75">{droppedNote(scopeDropped)}</p>}
+              {loadDropped > 0 && <p className="text-sm text-white/75">{droppedNote(loadDropped)}</p>}
+              {error && <p role="alert" className="text-sm text-[#FF6B6B]">{error}</p>}
+              {openError && <p role="alert" className="text-sm text-[#FF6B6B]">{openError}</p>}
+              {/* Closed by default and opened by the effect above when engines must be picked (spec 5.3). */}
+              <details ref={scopeRef} className="rounded-md border border-white/[0.06]">
+                <summary className="cursor-pointer px-3 py-2 text-xs text-text-muted hover:text-white">{SCOPE_SUMMARY}</summary>
+                <div className="space-y-3 border-t border-white/[0.06] p-3">
+                  <p className="text-xs text-text-muted">{SCOPE_NOTE}</p>
+                  {needsEngines && <p className="text-sm text-[#FFFC60]">{PICK_ENGINES}</p>}
+                  {scope && channels && (
+                    <ScopeEditor scope={scope} channels={channels} disabled={busy} emptyHint={null}
+                      onChange={(change) => {
+                        setScope({ ...scope, ...change })
+                        setAskEngines(false)
+                      }} />
+                  )}
+                </div>
+              </details>
+          </section>
+        )}
+
+        {came && (
+          <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-came`}>
+            <h2 id={`${ids}-came`} className="text-lg font-bold text-white">{WHAT_CAME_BACK}</h2>
+            <dl className="grid gap-3 sm:grid-cols-3">
+              {KPI_LABELS.map((label, index) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-xs text-text-muted">{label}</dt>
+                  <dd className="text-xl font-bold tabular-nums text-white">{came.stats[index]}</dd>
+                </div>
+              ))}
+            </dl>
+            {evidence && pitchId !== null && showsSuggestedLabel(evidence.rows) && <SuggestedLabel />}
+            {came.noDemand && <p className="text-xs text-text-muted">{came.noDemand}</p>}
+            {stale && <p role="status" className="text-sm text-[#FFFC60]">{TERMS_CHANGED}</p>}
+            {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Check matches first, then Continue (mockup opportunity-hub-v1.html:116, spec 5.3). */}
+              {evidence !== null && pitchId !== null && checkMatchesButton}
+              <button type="button" className={primaryBtnCls} disabled={busy || stale} onClick={() => void onContinue()}>{CONTINUE}</button>
+            </div>
+            {moveError && !(stale && moveError === TERMS_CHANGED) && <p role="alert" className="text-sm text-[#FF6B6B]">{moveError}</p>}
+          </section>
+        )}
+      </div>
+
+      {table && (
+        <div className={`${cardCls} min-w-0`}>
+          {/* Keyed by the setup revision: after Save checks the table starts again from what the server stored. */}
+          <MatchTable key={table.revision ?? 'none'} rows={table.rows} matches={table.matches} demand={evidence === null ? null : demand} disabled={busy} onSave={saveChecks} />
+        </div>
+      )}
+    </div>
+  )
+}

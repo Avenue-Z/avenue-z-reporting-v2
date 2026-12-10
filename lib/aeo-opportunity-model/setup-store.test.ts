@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultScope, keepCurrentMatches, matchesSchema, scopeSchema, type Match, type SetupScope } from './setup'
+import { defaultScope, keepCurrentMatches, matchesSchema, scopeSchema, stampChecks, type Match, type SetupScope } from './setup'
 import { readSetup, saveSetup } from './setup-store'
 
 const local = vi.hoisted(() => ({ pg: null as unknown as PGlite, db: null as unknown as ReturnType<typeof drizzle> }))
 vi.mock('@/lib/db/client', () => ({ db: new Proxy({}, { get: (_target, key) => Reflect.get(local.db, key) }) }))
 
 const scope: SetupScope = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['chatgpt'], profoundMonth: '2026-11' }
-const matches: Match[] = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }]
+const matches: Match[] = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: 's@x' }]
 
 beforeAll(async () => {
   local.pg = new PGlite()
@@ -42,6 +42,10 @@ describe('setup store', () => {
     expect(await saveSetup({ projectId: 'a', expectedRevision: null, scope, matches: [], staff: 't@x' })).toBeNull()
     expect((await readSetup('a'))?.matches).toEqual(matches)
   })
+  it('a stored match without status reads as checked with checkedBy null', async () => {
+    await local.pg.exec(`insert into aeo_opportunity_pitch_setups values ('old','{"startDate":"2026-11-01","endDate":"2026-11-30","channelIds":["c"],"profoundMonth":"2026-11"}','[{"promptId":"p1","profoundTerm":"t","ahrefsKeyword":null}]',1,'s',now())`)
+    expect((await readSetup('old'))?.matches).toEqual([{ promptId: 'p1', profoundTerm: 't', ahrefsKeyword: null, status: 'checked', checkedBy: null }])
+  })
   it('reads null for an unknown id', async () => {
     expect(await readSetup('missing')).toBeNull()
   })
@@ -52,11 +56,9 @@ describe('setup store', () => {
 })
 
 describe('setup', () => {
-  const row = (promptId: string, profoundTerm: string | null = 't', ahrefsKeyword: string | null = null): Match => ({ promptId, profoundTerm, ahrefsKeyword })
-  it('refuses an Ahrefs-only row with the exact message', () => {
-    const result = matchesSchema.safeParse([row('p1', null, 'kw')])
-    expect(result.success).toBe(false)
-    expect(result.error?.issues[0].message).toBe('Add a Profound term, or remove the Ahrefs keyword.')
+  const row = (promptId: string, profoundTerm: string | null = 't', ahrefsKeyword: string | null = null) => ({ promptId, profoundTerm, ahrefsKeyword })
+  it('matchesSchema accepts an Ahrefs-only row', () => {
+    expect(matchesSchema.safeParse([{ promptId: 'p1', profoundTerm: null, ahrefsKeyword: 'protein powder' }]).success).toBe(true)
   })
   it('refuses 501 matches and duplicate prompt ids', () => {
     expect(matchesSchema.safeParse(Array.from({ length: 501 }, (_, i) => row(`p${i}`))).success).toBe(false)
@@ -67,10 +69,30 @@ describe('setup', () => {
     expect(matchesSchema.safeParse([row('p1', 't', 'a,b')]).success).toBe(false)
   })
   it('keeps current matches and counts the dropped', () => {
-    const all = ['a', 'b', 'c', 'd', 'e'].map((id) => row(id))
+    const all: Match[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...row(id), status: 'checked' as const, checkedBy: null }))
     const { kept, dropped } = keepCurrentMatches(all, new Set(['a', 'c', 'e']))
     expect(kept.map((m) => m.promptId)).toEqual(['a', 'c', 'e'])
     expect(dropped).toBe(2)
+  })
+  it('stampChecks marks edited rows and confirmed rows checked by staff, and copies the stored status for the rest', () => {
+    const stored: Match[] = [
+      { ...row('p1'), status: 'suggested', checkedBy: null },
+      { ...row('p2'), status: 'suggested', checkedBy: null },
+      { ...row('p3'), status: 'checked', checkedBy: 'a@x' },
+    ]
+    const sent = [row('p1', 'changed'), row('p2'), row('p3')]
+    expect(stampChecks(stored, sent, ['p2'], 'b@x')).toEqual([
+      { ...row('p1', 'changed'), status: 'checked', checkedBy: 'b@x' },
+      { ...row('p2'), status: 'checked', checkedBy: 'b@x' },
+      { ...row('p3'), status: 'checked', checkedBy: 'a@x' },
+    ])
+  })
+  it('stampChecks checks a new row, copies an untouched suggested row and drops rows not sent', () => {
+    const stored: Match[] = [{ ...row('p1'), status: 'suggested', checkedBy: null }, { ...row('p9'), status: 'checked', checkedBy: 'a@x' }]
+    expect(stampChecks(stored, [row('p4'), row('p1')], [], 'b@x')).toEqual([
+      { ...row('p4'), status: 'checked', checkedBy: 'b@x' },
+      { ...row('p1'), status: 'suggested', checkedBy: null },
+    ])
   })
   it('defaults to the last 30 days ending yesterday and the previous month', () => {
     const d = defaultScope(['x'], new Date('2027-01-01T02:00:00Z'))

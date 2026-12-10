@@ -1,0 +1,14 @@
+# evidence: Observed counts and the source periods. The dates are the display strings the results show (liveReportSource, sampleReportSource).
+# Brief p.2 class 2, p.3 step 2. Workbook Peec Snapshot!A4:I4, Profound Demand!A4:E4, Ahrefs Context!A4:H4, Model Data!A4:T4.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.evidence
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: promptCount, type: int, minimum: 0}  # brief p.2 class 2, p.3 step 2, workbook Peec Snapshot!A4 (one row per prompt)
+  - {name: zeroCount, type: int, minimum: 0}  # brief p.2 class 2, p.3 step 2, workbook Peec Snapshot!E4 (Current Visibility of 0)
+  - {name: meanVisibility, type: float, minimum: 0, maximum: 1}  # brief p.2 class 2, p.3 step 2, workbook Peec Snapshot!E4, averaged in Summary!B8
+  - {name: peecDates, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook Peec Snapshot!H4
+  - {name: peecEngines, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook none (Peec Snapshot!A4:I4 has no engines column)
+  - {name: profoundMonth, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook Profound Demand!D4
+  - {name: ahrefsRetrieval, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook none (Ahrefs Context!A4:H4 has no retrieval date column)

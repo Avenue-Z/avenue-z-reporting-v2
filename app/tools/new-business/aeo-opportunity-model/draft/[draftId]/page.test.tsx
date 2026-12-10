@@ -1,0 +1,183 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
+
+const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn(), runModel: vi.fn() }))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  notFound: () => { throw new Error('not found') },
+}))
+vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
+vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/db/client', () => ({ db: {} }))
+vi.mock('@/lib/aeo-opportunity-model/drafts-store', async (original) => ({ ...await original<object>(), getDraft: m.get }))
+vi.mock('@/lib/aeo-opportunity-model/sheet/current', () => ({ readCurrentModel: m.read }))
+vi.mock('@/lib/aeo-opportunity-model/store', () => ({ latestRunModelId: m.runModel }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({
+  listPitchesAction: vi.fn(), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
+}))
+import Page, { maxDuration } from './page'
+
+const PATH = '/tools/new-business/aeo-opportunity-model'
+const ID = '99999999-8888-4777-8666-555555555555'
+const HELP = {
+  prospect: "Pick the prospect's pitch. It's the AI visibility check we already ran for them. Then click Continue.",
+  evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
+  assumptions: 'Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results.',
+}
+const stored = (over: Partial<Draft> = {}): Draft => ({
+  id: ID, runId: null, source: { kind: 'pitch', pitchId: 'or_abc' },
+  prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'assumptions',
+  inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' },
+  evidence: null, token: null, revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+})
+
+type Search = Record<string, string | string[]>
+const call = (draftId: string, search: Search = {}) => Page({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve(search) })
+const open = async (search: Search = {}, draftId = ID) => render(await call(draftId, search))
+const thrown = async (search: Search = {}, draftId = ID) => {
+  try { await call(draftId, search) } catch (error) { return (error as Error).message }
+  return 'no throw'
+}
+
+beforeEach(() => {
+  m.access.mockResolvedValue({ ok: true, email: 'ana@avenuez.com', admin: false })
+  m.get.mockResolvedValue(stored())
+  m.read.mockResolvedValue({ ok: true, config: BUILTIN_CONFIG, id: BUILTIN_MODEL_ID, notice: null, checkedAt: new Date() })
+})
+afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+it('keeps the page limit at 300 seconds (spec 4)', () => {
+  expect(maxDuration).toBe(300)
+})
+
+it('keeps the access gate: a refusal shows No access and reads no draft', async () => {
+  m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })
+  await open()
+  expect(screen.getByText('This tool is limited to the New Business team.')).toBeVisible()
+  expect(m.get).not.toHaveBeenCalled()
+})
+
+it('opens the step named in the URL', async () => {
+  await open({ step: 'evidence' })
+  expect(m.get).toHaveBeenCalledWith(ID)
+  expect(screen.getByText(HELP.evidence)).toBeVisible()
+})
+
+it('with no ?step= opens the stored step', async () => {
+  await open()
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+})
+
+it('a step that is not one of the four opens the stored step', async () => {
+  await open({ step: 'nonsense' })
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  cleanup()
+  await open({ step: ['evidence', 'results'] })
+  expect(screen.getByText(HELP.evidence)).toBeVisible()
+})
+
+it('a missing draft is not found', async () => {
+  m.get.mockResolvedValue(null)
+  expect(await thrown()).toBe('not found')
+})
+
+it('an id that is not a draft id is not found and reads nothing', async () => {
+  expect(await thrown({}, 'not-a-uuid')).toBe('not found')
+  expect(m.get).not.toHaveBeenCalled()
+})
+
+it('a stored draft that fails to parse says it cannot be opened and links to the hub', async () => {
+  m.get.mockRejectedValue(new Error('draft-parse'))
+  await open()
+  expect(screen.getByText("This draft can't be opened. Delete it and start again.")).toBeVisible()
+  expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+})
+
+it('any other read failure is not called corrupt: it throws to the error page', async () => {
+  m.get.mockRejectedValue(new Error('connection reset'))
+  expect(await thrown()).toBe('connection reset')
+})
+
+it('still opens when the model settings cannot be read', async () => {
+  m.read.mockResolvedValue({ ok: false })
+  await open({ step: 'prospect' })
+  // A draft's step 1 has no pitch picker, so it has its own line (click-through item 1).
+  expect(screen.getByText('Enter or check the project name, brand and domain. Then click Continue.')).toBeVisible()
+})
+
+// ---- "The model has changed since this version was saved." (sheet-sync spec :237, ruling R25) ----
+const RUN = '11111111-2222-4333-8444-555555555555'
+const CHANGED = 'The model has changed since this version was saved.'
+
+it('a draft from a version saved on other rates says the model has changed, on every step', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockResolvedValue('b'.repeat(64))
+  for (const step of ['prospect', 'evidence', 'assumptions', 'results']) {
+    await open({ step })
+    expect(screen.getByText(CHANGED)).toBeVisible()
+    cleanup()
+  }
+  expect(m.runModel).toHaveBeenCalledWith(RUN)
+})
+
+it('hides the line when the run was saved on the current rates', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockResolvedValue(BUILTIN_MODEL_ID)
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+})
+
+it('hides the line on a draft with no run and reads nothing', async () => {
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+  expect(m.runModel).not.toHaveBeenCalled()
+})
+
+it('compares with the built-in id when the model settings cannot be read, as the old page did', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.read.mockResolvedValue({ ok: false })
+  m.runModel.mockResolvedValue('b'.repeat(64))
+  await open()
+  expect(screen.getByText(CHANGED)).toBeVisible()
+  expect(screen.getByText("Couldn't read the latest model settings. Showing the built-in values.")).toBeVisible()
+})
+
+it('a failed run read hides the line and logs a code, never the page', async () => {
+  m.get.mockResolvedValue(stored({ runId: RUN }))
+  m.runModel.mockRejectedValue(new Error('boom'))
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await open()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(errors.mock.calls.map((c) => c.join(' '))).toEqual([expect.stringMatching(/^\[aeo-opportunity-model\] run model read failed reason=\S+ run=11111111/)])
+  errors.mockRestore()
+})
+
+// ---- Audit finding 4: LTV and CPC are required, so a draft without both never opens on Results ----
+
+const RESULTS_HELP = 'Walk the prospect through this. Switch Low, Base and High to compare. Edit the lifts here if they ask what if.'
+const dollars = (lifetimeRevenue: string, costPerClick: string) => ({ lifts: { Low: '10', Base: '20', High: '30' }, lifetimeRevenue, costPerClick, scenario: 'Base' as const })
+
+it('audit finding 4: a draft stored at Results with a blank LTV opens at Assumptions with the required line, and no Results', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('', '1.50') }))
+  await open()
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(screen.getByText('Enter the industry average LTV.')).toBeVisible()
+  expect(screen.queryByText(RESULTS_HELP)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save version' })).toBeNull()
+})
+
+it('audit finding 4: ?step=results with a blank CPC opens at Assumptions too', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('250.00', '') }))
+  await open({ step: 'results' })
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  expect(screen.getByText('Enter the industry average CPC.')).toBeVisible()
+})
+
+it('audit finding 4: a draft with both figures opens at Results as stored', async () => {
+  m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('250.00', '1.50') }))
+  await open()
+  expect(screen.getByText(RESULTS_HELP)).toBeVisible()
+})
