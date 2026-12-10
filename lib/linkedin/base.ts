@@ -34,10 +34,9 @@ export async function linkedinQuery(
   const accountId = client?.linkedinConfig?.linkedinAdAccountId
   const envVar = client?.smApiKeyEnvVar
   if (!accountId || !envVar) throw new Error(`linkedin_config / sm_api_key_env_var missing for ${slug}`)
-  // On BigQuery there is no live fallback (C10, as Meta in C2 and Google Ads in C3): a miss throws and the part
-  // shows its error card. The page clips its range to what the marts hold first (linkedinWindow). Reach is in the
-  // marts since C4. Geography (memberRegion) is still a declared GAP served live, until #721 moves it.
-  if (bqEnabled('linkedin', slug) && !fields.includes('memberRegion')) {
+  // On BigQuery there is no live fallback (C10): a miss throws and the part shows its error card. The page clips
+  // its range to what the marts hold first (linkedinWindow). Reach and geography come from the by-range snapshots.
+  if (bqEnabled('linkedin', slug)) {
     try {
       if (opts.filters || opts.settings) throw new BqUnavailable('unsupported', 'Supermetrics filters or settings have no mart equivalent')
       const { startDate, endDate } = parseDateRange(dateRange)

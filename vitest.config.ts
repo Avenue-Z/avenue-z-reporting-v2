@@ -17,6 +17,7 @@ export default defineConfig({
       'lib/bq/**/*.test.ts',
       'lib/paid-search/base.bq.test.ts',
       'lib/linkedin/base.bq.test.ts',
+      'lib/linkedin/geo.bq.test.ts',
       'lib/profound/**/*.test.{ts,tsx}',
       'lib/aeo/v2/**/*.test.{ts,tsx}',
       'lib/aeo/client-match.test.ts',

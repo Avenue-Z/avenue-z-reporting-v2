@@ -32,7 +32,7 @@ export async function LinkedInAdsReport({
 }) {
   const compare = compareRange ?? 'previous_period'
   // On BigQuery the page shows only what the marts hold, never live (C10, as Meta in C2); `range` is that part of
-  // the range. Geography is still live (until #721) and takes the same range, so every part shows the same days.
+  // the range. Geography takes the same range (#721), so its region snapshot is looked up for the days shown.
   const li = await linkedinWindow(clientSlug, dateRange)
   const range = li.dateRange
   if (!range) {
@@ -49,7 +49,7 @@ export async function LinkedInAdsReport({
     safe(getLinkedInGeoRows(clientSlug, range)),
   ])
   // On BigQuery a failed KPI or creative part is a warehouse miss with no live fallback, so the reader is told why.
-  // Geography is left out: it is live until #721.
+  // Geography is left out: on BigQuery it reports its own state in its panel (#721).
   const failedOnBq = [kpis, creative].some((p) => p.error) && bqEnabled('linkedin', clientSlug)
 
   return (
