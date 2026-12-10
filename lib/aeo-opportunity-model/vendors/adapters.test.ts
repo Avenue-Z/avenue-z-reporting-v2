@@ -6,7 +6,7 @@ import { allocateDemand, MODEL_RATES } from '../model'
 import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import { readMappedDemand } from './demand'
-import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from './peec'
+import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from './peec'
 import { profoundMonthWindow, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
 
@@ -116,6 +116,30 @@ describe('Peec evidence', () => {
     fetcher.mockClear()
     await expect(readPeecVisibility(client, pitch, { ...selection, channelIds: ['unknown'] })).rejects.toMatchObject({ code: 'invalid_scope' })
     expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  // Click-through 2026-12-10: A Place for Mom's data is from September, so a window ending yesterday found nothing.
+  it('finds the first and last US day the own brand has data, over the last 400 days to today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T15:00:00Z'))
+    const day = (date: string, total: number) => ({ brand: { id: brand.id }, date, visibility_total: total })
+    const { client, fetcher } = peecFixture({ data: [day('2026-09-29', 12), day('2026-09-17', 808), day('2026-10-02', 0)] })
+    const pitch = await readPeecPitch(client, 'pitch')
+    expect(await readPeecDataWindow(client, pitch)).toEqual({ startDate: '2026-09-17', endDate: '2026-09-29' })
+    expect(reportBodies(fetcher)[0]).toEqual({
+      project_id: 'pitch', start_date: '2025-11-06', end_date: '2026-12-10', dimensions: ['date'],
+      filters: [{ field: 'country_code', operator: 'in', values: ['US'] }],
+      having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }], limit: 500, offset: 0,
+    })
+  })
+
+  it('reads no window when no day has data, and refuses a row for another brand', async () => {
+    const empty = peecFixture({ data: [{ brand: { id: brand.id }, date: '2026-09-17', visibility_total: 0 }] })
+    expect(await readPeecDataWindow(empty.client, await readPeecPitch(empty.client, 'pitch'))).toBeNull()
+    const other = peecFixture({ data: [{ brand: { id: 'rival-a' }, date: '2026-09-17', visibility_total: 3 }] })
+    await expect(readPeecDataWindow(other.client, await readPeecPitch(other.client, 'pitch'))).rejects.toMatchObject({ code: 'invalid_response' })
+    const bad = peecFixture({ data: [{ brand: { id: brand.id }, date: 'September', visibility_total: 3 }] })
+    await expect(readPeecDataWindow(bad.client, await readPeecPitch(bad.client, 'pitch'))).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('own parity: the same own answer gives the identical whole own result, with or without competitors', async () => {

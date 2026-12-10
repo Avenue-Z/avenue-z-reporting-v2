@@ -79,7 +79,10 @@ function demandByPrompt(evidence: Evidence, source: ReportSource, rates: ModelRa
 
 /** `suggestOn`: whether AEO_OPPORTUNITY_SUGGEST lets Get evidence suggest terms with AI (Paul review fix 1). The server
  * enforces the switch in suggestMatches. This only hides the line that says AI is used. Off unless the page says so. */
-export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft; rates: ModelRates; suggestOn?: boolean }) {
+/** `onPickEngines` hears whether engines must be picked, so the page's What to do line can say so (flow.tsx). */
+export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }: {
+  draft: Draft; rates: ModelRates; suggestOn?: boolean; onPickEngines?: (pick: boolean) => void
+}) {
   const router = useRouter()
   const ids = useId()
   const pitchId = draft.source.kind === 'pitch' ? draft.source.pitchId : null
@@ -124,8 +127,9 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
         }
         const channelIds = result.pitch.channels.map((channel) => channel.id)
         const known = new Set(channelIds)
-        // Scope uses the saved setup if there is one, else defaultScope (spec 5.3, setup.ts:62-67).
-        const base = result.setup?.scope ?? defaultScope(channelIds)
+        // Scope uses the saved setup if there is one, else the server's default: the days Peec has data for the pitch
+        // (openPitchAction). The local defaultScope is only a fallback for an answer without one.
+        const base = result.setup?.scope ?? result.defaultScope ?? defaultScope(channelIds)
         setChannels(result.pitch.channels)
         setSetupRevision(result.setup?.revision ?? null)
         // An engine the pitch no longer has can't be loaded, so it leaves the scope on screen (today's rule, evidence-step.tsx).
@@ -255,7 +259,7 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
       }
       const current = fresh.setup?.revision ?? null
       setSetupRevision(current)
-      const tableScope = fresh.setup?.scope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
+      const tableScope = fresh.setup?.scope ?? fresh.defaultScope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
       const prompts = await readPromptsAction({ projectId: pitchId, scope: tableScope })
       if (!prompts.ok) {
         setTableError(prompts.error)
@@ -330,6 +334,9 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
   useLayoutEffect(() => {
     if (needsEngines && scopeRef.current) scopeRef.current.open = true
   }, [needsEngines])
+  useEffect(() => {
+    onPickEngines?.(needsEngines)
+  }, [needsEngines, onPickEngines])
 
   return (
     <div className="space-y-4">

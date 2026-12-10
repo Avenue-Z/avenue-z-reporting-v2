@@ -56,14 +56,16 @@ export const storedMatchesSchema = z.array(matchRow.extend({
 })).max(MAX_MATCHES).refine(uniquePrompts)
 
 /**
- * Last 30 days ending yesterday (UTC), with the previous UTC month for Profound. Every engine is checked when the pitch
- * has no more than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
+ * The pitch's own data window when the server found one (readPeecDataWindow), else the last 30 days ending yesterday
+ * (UTC). The Profound month is the previous UTC month either way. Every engine is checked when the pitch has no more
+ * than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
  */
-export function defaultScope(channelIds: string[], now: Date = new Date()): SetupScope {
+export function defaultScope(channelIds: string[], now: Date = new Date(), window: { startDate: string; endDate: string } | null = null): SetupScope {
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAY_MS)
   const start = new Date(end.getTime() - 29 * DAY_MS)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-  return { startDate: dayOf(start), endDate: dayOf(end), channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
+  const dates = window ?? { startDate: dayOf(start), endDate: dayOf(end) }
+  return { ...dates, channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
 }
 
 /** Keep only matches whose prompt is still observed in the scope. */

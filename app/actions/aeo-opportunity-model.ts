@@ -17,7 +17,7 @@ import { createDraft, deleteDraft, draftProspectSchema, draftSourceSchema, getDr
 import { suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
 import { chatJson } from '@/lib/openai/chat'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
-import { listPeecPitches, peecEvidenceClient, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, prospectSchema, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
@@ -260,30 +260,52 @@ export async function listPitchesAction() {
   }
 }
 
+type PeecPitchRead = Awaited<ReturnType<typeof readPeecPitch>>
+
+/**
+ * A pitch's scope before anyone saves one: the days Peec has data for it (readPeecDataWindow), so a pitch run months ago
+ * is found (click-through 2026-12-10). When that read fails the scope falls back to the last 30 days, with one log line.
+ */
+async function pitchDefaultScope(client: ReturnType<typeof peecEvidenceClient>, pitch: PeecPitchRead) {
+  let window: Awaited<ReturnType<typeof readPeecDataWindow>> = null
+  try {
+    window = await readPeecDataWindow(client, pitch)
+  } catch (error) {
+    failed('data window', error)
+  }
+  return defaultScope(pitch.channels.map((channel) => channel.id), new Date(), window)
+}
+
+/** `defaultScope` is the scope the page starts from when the pitch has no saved one, and null when it has. */
 export async function openPitchAction(projectId: unknown) {
   const access = await authorizeWrite()
   if (!access.ok) return access
   const id = projectIdSchema.safeParse(projectId)
   if (!id.success) return malformed
-  let pitch
+  let client
+  let found
   try {
-    const found = await readPeecPitch(peecEvidenceClient(), id.data)
-    pitch = {
-      id: found.id,
-      name: found.name,
-      brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
-      channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
-    }
+    client = peecEvidenceClient()
+    found = await readPeecPitch(client, id.data)
   } catch (error) {
     failed('open pitch', error)
     return { ok: false, error: evidenceMessage(error) } as const
   }
+  const pitch = {
+    id: found.id,
+    name: found.name,
+    brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
+    channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
+  }
+  let setup
   try {
-    return { ok: true, pitch, setup: await readSetup(id.data) } as const
+    setup = await readSetup(id.data)
   } catch (error) {
     failed('open pitch setup', error)
     return { ok: false, error: SETUP_READ_MESSAGE } as const
   }
+  // A saved scope is used as it is, so its pitch's data window is never read.
+  return { ok: true, pitch, setup, defaultScope: setup ? null : await pitchDefaultScope(client, found) } as const
 }
 
 const promptsRequestSchema = z.object({ projectId: projectIdSchema, scope: z.unknown() })
@@ -422,8 +444,8 @@ export async function suggestMatchesAction(request: unknown) {
     const peec = (want: number) => peecEvidenceClient({ deadline: Math.min(want, deadline) })
     let scope = (await readSetup(pitchId))?.scope
     if (!scope) {
-      const pitch = await readPeecPitch(peec(deadline), pitchId)
-      scope = defaultScope(pitch.channels.map((channel) => channel.id))
+      const client = peec(deadline)
+      scope = await pitchDefaultScope(client, await readPeecPitch(client, pitchId))
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const

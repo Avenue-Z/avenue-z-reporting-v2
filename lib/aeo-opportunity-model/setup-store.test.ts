@@ -98,6 +98,12 @@ describe('setup', () => {
     const d = defaultScope(['x'], new Date('2027-01-01T02:00:00Z'))
     expect(d).toEqual({ startDate: '2026-12-02', endDate: '2026-12-31', channelIds: ['x'], profoundMonth: '2026-12' })
   })
+  it("uses the pitch's own data window when there is one, with the same engines and Profound month", () => {
+    const now = new Date('2026-12-10T15:00:00Z')
+    expect(defaultScope(['x'], now, { startDate: '2026-09-17', endDate: '2026-09-29' }))
+      .toEqual({ startDate: '2026-09-17', endDate: '2026-09-29', channelIds: ['x'], profoundMonth: '2026-11' })
+    expect(defaultScope(['x'], now, null)).toEqual(defaultScope(['x'], now))
+  })
   it('checks every engine up to the 20 the scope allows, and none past it', () => {
     const now = new Date('2026-12-08T12:00:00Z')
     const ids = (n: number) => Array.from({ length: n }, (_, i) => `ch-${i}`)

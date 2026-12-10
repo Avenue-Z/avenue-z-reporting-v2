@@ -208,6 +208,8 @@ export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
 /** Click-through 2026-12-10: the yellow border on a lift past the room to grow, said in words on Assumptions. */
 export const overRoomLine = (scenario: string) => `${scenario} is more than the room to grow, so it stops at 100% visibility.`
+// The competitor border said nothing either (click-through 2026-12-10, second pass). My wording.
+export const overCompetitorLine = (scenario: string) => `${scenario} is more than the room to catch up, so it would pass the top tracked competitor.`
 export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
 /** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
 export const MODEL_CHANGED = 'The model has changed since this version was saved.'
