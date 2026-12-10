@@ -68,9 +68,14 @@ const RANGE_PROBLEM: SheetProblem = {
   message: 'the sheet is missing a tab or range the tool reads, such as the Inputs tab.',
 }
 
-/** SHA-256 of the sorted `kind|key|message` lines. `detail` never counts, so the hash moves only with the message. */
+/**
+ * SHA-256 of the sorted `kind|key|message` lines. `detail` never counts, so the hash moves only with the message.
+ * An unreadable problem counts as `kind|key` only (#732): its message names the failure reason, which changes from hour
+ * to hour in one outage, so hashing it posted the same outage again on every new reason. The post still names the
+ * reason, and the check's log line carries `reason=` every hour.
+ */
 export function problemsHash(problems: SheetProblem[]): string {
-  const lines = problems.map((p) => `${p.kind}|${p.key}|${p.message}`).sort()
+  const lines = problems.map((p) => (p.kind === 'unreadable' ? `${p.kind}|${p.key}` : `${p.kind}|${p.key}|${p.message}`)).sort()
   return createHash('sha256').update(lines.join('\n')).digest('hex')
 }
 export const EMPTY_PROBLEMS_HASH = problemsHash([])

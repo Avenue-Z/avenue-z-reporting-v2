@@ -332,6 +332,32 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(await runSheetCheck(fourth.d, at(4))).toMatchObject({ posted: 'none' })
   })
 
+  it('#732: one outage posts once, however often the failure reason changes', async () => {
+    // Paul's run from #732: 8 hourly failed reads. Before the fix this posted 6 times, once per new reason.
+    const s = fakeStore(settled())
+    const reasons = ['timeout', 'server', 'timeout', 'rate', 'server', 'timeout', 'network', 'server'] as const
+    const texts: string[] = []
+    for (const [i, reason] of reasons.entries()) {
+      const { d, post } = deps(s, { read: fail(reason) })
+      await runSheetCheck(d, at(1 + i / 24))
+      texts.push(...post.mock.calls.map((c) => String(c[0])))
+    }
+    // The one post names the reason of the third failure, the one that made the problem postable.
+    expect(texts).toEqual([
+      `AEO Opportunity Model: the tool couldn't read the sheet in the last 3 checks (timed out). The tool keeps using the model checked on Dec 8. ${LINK}`,
+    ])
+    // The stored problem still carries the latest reason, for the next post if the outage ever clears and returns.
+    expect(s.state.problems).toMatchObject([{ kind: 'unreadable', key: 'read', message: expect.stringContaining('(Google error)') }])
+  })
+
+  it('#732: the hash leaves out an unreadable problem\'s message, and keeps every other kind\'s', () => {
+    const read = (message: string): SheetProblem => ({ kind: 'unreadable', key: 'read', message })
+    expect(problemsHash([read('a (timed out)')])).toBe(problemsHash([read('b (Google error)')]))
+    const value = (message: string): SheetProblem => ({ kind: 'value', key: 'visitRate', message })
+    expect(problemsHash([value('x')])).not.toBe(problemsHash([value('y')]))
+    expect(problemsHash([read('a')])).not.toBe(EMPTY_PROBLEMS_HASH)
+  })
+
   it('a cleared problem posts resolved, then nothing', async () => {
     const s = fakeStore(settled())
     await runSheetCheck(deps(s, { rows: inputs([[ROW.growth, 1, 47.5]]) }).d, at(1))
