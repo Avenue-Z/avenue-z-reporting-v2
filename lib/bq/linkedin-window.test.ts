@@ -197,6 +197,17 @@ describe('a rolling preset keeps its length when its end is cut (C12)', () => {
     expect(presetCut(r, w.notice)).toBe(false)
   })
 
+  // Thomas's case on #739, for LinkedIn: marts stopping Dec 1, Last 7 Days on Dec 18 (Dec 11 to 17). Shifting it
+  // would show Nov 25 to Dec 1 as if it were the week asked for.
+  test('Last 7 Days on Dec 18 with the marts stopping Dec 1 stays empty, never Nov 25 to Dec 1', async () => {
+    at('2026-12-18T12:00:00Z')
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-01')
+    expect(await linkedinWindow('renaissance', 'last_7_days')).toEqual({
+      dateRange: null,
+      notice: { kind: 'clipped', from: null, through: '2026-12-01', empty: true, late: true },
+    })
+  })
+
   test('a selection overlapping the newest day by one day still keeps its length', async () => {
     vi.mocked(freshThrough).mockResolvedValue('2026-12-03')
     expect((await linkedinWindow('renaissance', 'last_7_days')).dateRange).toBe('custom:2026-11-27,2026-12-03')
