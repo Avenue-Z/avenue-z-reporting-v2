@@ -242,7 +242,8 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(row('Modeled visits')).toEqual(['30,515', '61,030', '91,545'])
     expect(row('Final target visibility')).toEqual(['24.39%', '34.39%', '44.39%'])
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
-    expect(topics.getByText('$110,173')).toBeVisible()
+    // Protein powder, the sample's top topic: 36,507.6 x 6.4% x 11.4% x $250 = $66,589.82, shown in whole dollars.
+    expect(topics.getByText('$66,590')).toBeVisible()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     expect(panel.getByText('$250.00')).toBeVisible()
     expect(panel.getByText('$1.50')).toBeVisible()
@@ -253,14 +254,16 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(within(screen.getByRole('region', { name: 'Scenario comparison' })).getByText(CAVEAT)).toBeVisible()
   })
 
-  test('the topics table has the six Topic View columns, and the sample is one Uncategorized row', () => {
+  test('the topics table has the six Topic View columns, and the sample has a row per demand group', () => {
     show()
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
     expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
-    expect(topics.getAllByRole('row')).toHaveLength(2)
-    expect(topics.getByRole('rowheader', { name: 'Uncategorized' })).toBeVisible()
-    // Audit finding 4: LTV is required on Results, so the value column has a number.
-    expect(topics.queryByText('Not available')).toBeNull()
+    expect(topics.getAllByRole('row')).toHaveLength(1 + SAMPLE_SOURCE.groups.length)
+    expect(topics.getAllByRole('rowheader')[0]).toHaveTextContent('Protein powder')
+    expect(topics.queryByRole('rowheader', { name: 'Uncategorized' })).toBeNull()
+    // The sample has no visibility per group, so that column says so in every row; nothing else is missing (audit
+    // finding 4: LTV is required on Results, so the value column has a number).
+    expect(topics.getAllByText('Not available')).toHaveLength(SAMPLE_SOURCE.groups.length)
   })
 
   test('the panel has the three groups, the entered dollar figures, and the four sheet sources', () => {
@@ -297,6 +300,18 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(screen.queryByText(/%/)).toBeNull()
     expect(screen.getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
   })
+})
+
+test('Results flags an old Profound month and an old Peec window next to the figures; the sample says nothing', () => {
+  const now = new Date()
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 3, 1)).toISOString().slice(0, 7)
+  const old = evidenceSchema.parse({ ...evidence(), peec: { ...evidence().peec, startDate: '2020-01-01', endDate: '2020-01-31' }, profound: { ...evidence().profound, month } })
+  render(<StepResults draft={pitchDraft({ evidence: old })} model={MODEL} />)
+  expect(screen.getByText('Peec visibility is from January 31, 2020, more than 30 days ago.')).toBeVisible()
+  expect(screen.getByText(/^Profound demand is for .+, and .+ is the newest full month\.$/)).toBeVisible()
+  cleanup()
+  show()
+  expect(screen.queryByText(/more than 30 days ago|newest full month/)).toBeNull()
 })
 
 describe('the gate (spec 10)', () => {
