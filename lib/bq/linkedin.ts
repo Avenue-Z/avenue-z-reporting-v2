@@ -2,11 +2,29 @@ import { cached } from '@/lib/cache'
 import { bqRows, martRef } from './client'
 import { BqUnavailable } from './errors'
 import { assertCovers } from './freshness'
-import { toSmRows } from './googleads'
+import { ISO_DATE, toSmRows } from './googleads'
 import { REACH_STATE_KEY, accountReach } from './reach'
 
 const CAMPAIGN = 'mart_linkedin_campaign_performance'
 const CREATIVE = 'mart_linkedin_creative_performance'
+/**
+ * Every mart a LinkedIn sums read touches: the KPIs read both (landing page clicks come from the creative mart),
+ * the creative table the creative mart, the daily trend the campaign mart. The LinkedIn page and the Overview
+ * both read the KPIs, so both are clipped to the older of the two (linkedinWindow).
+ */
+export const LI_TABLES: readonly string[] = [CAMPAIGN, CREATIVE]
+
+/**
+ * First day each account's marts are known to answer exactly (C10). Renaissance's connector backfill starts on
+ * 2025-06-30 in both marts (read-only probe, 2026-12-10); its July 2025 spend equals live Supermetrics to the cent.
+ * Supermetrics also holds 77 earlier days (2024-08-29 to 2025-06-29) the marts do not, so the floor is the first
+ * day the marts hold, not the account's start. An account not listed is never served.
+ */
+const LI_HISTORY_FROM_BY_ACCOUNT: Record<string, string> = { '503368877': '2025-06-30' }
+
+export function linkedinHistoryFrom(accountId: string): string | null {
+  return Object.hasOwn(LI_HISTORY_FROM_BY_ACCOUNT, accountId) ? LI_HISTORY_FROM_BY_ACCOUNT[accountId] : null
+}
 
 /** Reach is not additive: the reach mart answers it for totals, for a window it holds a row for (C4). */
 const REACH = 'approximateUniqueImpressions'
@@ -75,12 +93,10 @@ async function readOneImpl(accountId: string, q: LiQuery, startDate: string, end
   const rows = await bqRows(buildLiSql(q, maxRows ?? undefined), { account: accountId, start: startDate, end: endDate })
   return toSmRows(rows, q.fields.map(outKey))
 }
-// Not health-critical: linkedinQuery catches a failed read and serves it live, so the page is not down (the
-// bq_fallback log still records it). Google Ads and Meta have no fallback, so theirs stay critical.
+// Health-critical, as Google Ads and Meta: since C10 nothing serves a failed read live, so the part is down.
 const readOne = cached('bigquery', 'readLinkedInMarts', readOneImpl, {
   ttlSeconds: 3600,
   version: 'v1',
-  healthCritical: false,
   extractTags: ([accountId, , startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
 })
 
@@ -88,10 +104,18 @@ const readOne = cached('bigquery', 'readLinkedInMarts', readOneImpl, {
 export async function readLinkedInMarts(accountId: string, fields: string[], startDate: string, endDate: string, maxRows?: number): Promise<Record<string, string>[]> {
   const reach = fields.includes(REACH)
   if (reach && fields.some(isLinkedInDim)) throw new BqUnavailable('unsupported', 'LinkedIn reach is served for totals only')
-  const plan = planLiQueries(fields.filter((f) => f !== REACH))
+  const plan = planLiQueries(fields.filter((f) => f !== REACH)) // unsupported fields fail before any BigQuery call
+  // The floor and freshness checks compare dates as text, which only orders YYYY-MM-DD correctly.
+  if (!ISO_DATE.test(startDate) || !ISO_DATE.test(endDate)) {
+    throw new BqUnavailable('unsupported', `range ${startDate},${endDate} is not YYYY-MM-DD`)
+  }
+  const from = linkedinHistoryFrom(accountId)
+  if (!from) throw new BqUnavailable('unsupported', `LinkedIn account ${accountId} has no verified mart history`)
+  if (startDate < from) {
+    throw new BqUnavailable('unsupported', `range starts ${startDate}, before LinkedIn account ${accountId}'s history floor ${from}`)
+  }
   // Each mart the read touches, for this account: the connector writes the campaign and creative tables separately.
-  // Not health-critical: linkedinQuery serves a miss live, so the page is not down.
-  await Promise.all(plan.map((q) => assertCovers(q.table, accountId, endDate, { healthCritical: false })))
+  await Promise.all(plan.map((q) => assertCovers(q.table, accountId, endDate)))
   // accountReach never throws: a stale or failed reach leaves the sums served, and never sends them live (rule 5).
   const [results, r] = await Promise.all([
     Promise.all(plan.map((q) => readOne(accountId, q, startDate, endDate, maxRows ?? null))),

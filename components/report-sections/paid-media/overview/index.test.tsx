@@ -12,6 +12,8 @@ vi.mock('./trend', () => ({ PaidMediaTrendChart: () => <div data-testid="trend" 
 vi.mock('@/lib/bq/googleads-window', () => ({ googleAdsWindow: vi.fn(async (_s: string, r: string) => ({ dateRange: r, notice: null })) }))
 // C2: the Meta window, likewise off by default here.
 vi.mock('@/lib/bq/meta-window', () => ({ metaWindow: vi.fn(async (_s: string, r: string) => ({ dateRange: r, notice: null })) }))
+// C10: the LinkedIn window, likewise off by default here.
+vi.mock('@/lib/bq/linkedin-window', () => ({ linkedinWindow: vi.fn(async (_s: string, r: string) => ({ dateRange: r, notice: null })) }))
 vi.mock('@/lib/bq/backend', () => ({ bqEnabled: vi.fn(() => false) }))
 
 import { PaidMediaOverviewReport } from './index'

@@ -37,18 +37,18 @@ describe('linkedinQuery backend', () => {
     expect(readLinkedInMarts).toHaveBeenCalledWith('503368877', ['spend', 'impressions', 'approximateUniqueImpressions'], '2026-09-01', '2026-09-30', undefined)
     expect(smQuery).not.toHaveBeenCalled()
   })
-  test('reach with a dimension is unsupported in the marts, so the query goes live as C1 falls back', async () => {
+  test('reach with a dimension is unsupported in the marts: it throws, logged, and never goes live (C10)', async () => {
     const actual = await vi.importActual<typeof import('@/lib/bq/linkedin')>('@/lib/bq/linkedin')
     vi.mocked(readLinkedInMarts).mockImplementation(actual.readLinkedInMarts)
-    vi.mocked(parseSmRows).mockReturnValue([{ date: '2026-09-01', approximateUniqueImpressions: '90' }])
-    expect(await linkedinQuery('renaissance', ['Date', 'approximateUniqueImpressions'], RANGE)).toEqual([{ date: '2026-09-01', approximateUniqueImpressions: '90' }])
-    expect(vi.mocked(smQuery).mock.calls[0][0].fields).toEqual(['Date', 'approximateUniqueImpressions'])
-    expect(JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)).toMatchObject({ source: 'linkedin', reason: 'unsupported', served: 'live' })
+    await expect(linkedinQuery('renaissance', ['Date', 'approximateUniqueImpressions'], RANGE)).rejects.toMatchObject({ name: 'BqUnavailable', reason: 'unsupported' })
+    expect(smQuery).not.toHaveBeenCalled()
+    expect(JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)).toMatchObject({ source: 'linkedin', slug: 'renaissance', reason: 'unsupported', served: 'none' })
   })
-  test('geography (memberRegion, declared GAP) goes live without touching BigQuery', async () => {
+  test('geography (memberRegion, declared GAP until #721) still goes live without touching BigQuery', async () => {
     vi.mocked(parseSmRows).mockReturnValue([{ memberRegion: 'Florida', spend: '1' }])
-    await linkedinQuery('renaissance', ['memberRegion', 'spend'], RANGE, { maxRows: 500 })
+    expect(await linkedinQuery('renaissance', ['memberRegion', 'spend'], RANGE, { maxRows: 500 })).toEqual([{ memberRegion: 'Florida', spend: '1' }])
     expect(readLinkedInMarts).not.toHaveBeenCalled()
+    expect(vi.mocked(smQuery).mock.calls[0][0]).toMatchObject({ fields: ['memberRegion', 'spend'], dateRange: RANGE, maxRows: 500 })
   })
   test('with only Google Ads switched to bq (the C1 production config), LinkedIn stays live and never reads BigQuery', async () => {
     vi.stubEnv('DATA_BACKEND_LINKEDIN', '')
@@ -58,19 +58,32 @@ describe('linkedinQuery backend', () => {
     expect(readLinkedInMarts).not.toHaveBeenCalled()
     expect(vi.mocked(smQuery).mock.calls[0][0].fields).toEqual(['spend'])
   })
-  test('falls back to live when BigQuery throws', async () => {
+  test('a BigQuery failure throws and is logged; Supermetrics is never called (C10, finding 6)', async () => {
     vi.mocked(readLinkedInMarts).mockRejectedValue(new Error('timeout'))
-    vi.mocked(parseSmRows).mockReturnValue([{ spend: 'LIVE' }])
-    expect(await linkedinQuery('renaissance', ['spend'], RANGE)).toEqual([{ spend: 'LIVE' }])
+    await expect(linkedinQuery('renaissance', ['spend'], RANGE)).rejects.toThrow('timeout')
+    expect(smQuery).not.toHaveBeenCalled()
+    expect(JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)).toMatchObject({ event: 'bq_fallback', source: 'linkedin', slug: 'renaissance', reason: 'error', served: 'none' })
+  })
+  test('a range the marts do not hold yet (ending today) throws stale, never live', async () => {
+    vi.mocked(readLinkedInMarts).mockRejectedValue(Object.assign(new Error('mart_linkedin_campaign_performance holds account 503368877 through 2026-09-29; range ends 2026-09-30'), { name: 'BqUnavailable', reason: 'stale' }))
+    await expect(linkedinQuery('renaissance', ['spend'], RANGE)).rejects.toThrow('through 2026-09-29')
+    expect(smQuery).not.toHaveBeenCalled()
   })
   test('passes maxRows through to the mart read', async () => {
     vi.mocked(readLinkedInMarts).mockResolvedValue([])
     await linkedinQuery('renaissance', ['creativeDscName', 'spend'], RANGE, { maxRows: 200 })
     expect(readLinkedInMarts).toHaveBeenCalledWith('503368877', ['creativeDscName', 'spend'], '2026-09-01', '2026-09-30', 200)
   })
-  test.each([[{ filters: 'campaignName==X' }], [{ settings: { foo: 1 } }]])('a query with Supermetrics %j goes live: the marts would ignore it', async (opts) => {
+  test.each([[{ filters: 'campaignName==X' }], [{ settings: { foo: 1 } }]])('a query with Supermetrics %j is refused: the marts would ignore it, and live is gone (C10)', async (opts) => {
+    await expect(linkedinQuery('renaissance', ['spend'], RANGE, opts)).rejects.toMatchObject({ name: 'BqUnavailable', reason: 'unsupported' })
+    expect(readLinkedInMarts).not.toHaveBeenCalled()
+    expect(smQuery).not.toHaveBeenCalled()
+    expect(JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)).toMatchObject({ source: 'linkedin', reason: 'unsupported', served: 'none' })
+  })
+  test.each([[{ filters: 'campaignName==X' }], [{ settings: { foo: 1 } }]])('switched off, a query with Supermetrics %j still goes live with them', async (opts) => {
+    vi.stubEnv('DATA_BACKEND_LINKEDIN', '')
     vi.mocked(parseSmRows).mockReturnValue([{ spend: 'LIVE' }])
     expect(await linkedinQuery('renaissance', ['spend'], RANGE, opts)).toEqual([{ spend: 'LIVE' }])
-    expect(readLinkedInMarts).not.toHaveBeenCalled()
+    expect(vi.mocked(smQuery).mock.calls[0][0]).toMatchObject(opts)
   })
 })
