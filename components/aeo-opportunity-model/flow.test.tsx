@@ -6,6 +6,7 @@ import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sh
 import { DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
 import { DRAFT_CORRUPT } from './messages'
 import { clearDraftWrites } from './draft-save-queue'
+import { openPitchAction } from '@/app/actions/aeo-opportunity-model'
 
 const { push, updateDraftAction, saveOpportunityVersionAction } = vi.hoisted(() => ({ push: vi.fn(), updateDraftAction: vi.fn(), saveOpportunityVersionAction: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
@@ -72,6 +73,24 @@ test('step 2 of a sample draft does not say to click Get evidence (item 2)', () 
   expect(screen.getByText(SAMPLE_EVIDENCE)).toBeVisible()
   expect(screen.queryByText(SPEC_HELP.evidence)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Get evidence' })).toBeNull()
+})
+
+// Click-through 2026-12-10: a pitch with more than 20 engines starts with none picked, so "You don't need to set anything
+// first" was wrong there. My wording: written out here so a change cannot pass by changing both.
+const PICK_HELP = "Pick up to 20 AI engines under Change what's included, then click Get evidence. It takes about a minute or two."
+
+test('step 2 says to pick engines while none is picked on a pitch with more than 20, and the spec line once one is', async () => {
+  const many = Array.from({ length: 21 }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+  vi.mocked(openPitchAction).mockResolvedValue({
+    ok: true, setup: null, pitch: { id: 'or_abc', name: 'Now Sports', brand: { name: 'Now Sports', domains: [] }, channels: many },
+    defaultScope: { startDate: '2026-11-08', endDate: '2026-12-07', channelIds: [], profoundMonth: '2026-11' },
+  } as never)
+  flow('evidence')
+  expect(await screen.findByText(PICK_HELP)).toBeVisible()
+  expect(screen.queryByText(SPEC_HELP.evidence)).toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Engine 0' }))
+  expect(await screen.findByText(SPEC_HELP.evidence)).toBeVisible()
+  expect(screen.queryByText(PICK_HELP)).toBeNull()
 })
 
 test('step 2 of a pitch draft keeps the spec line (item 2)', () => {

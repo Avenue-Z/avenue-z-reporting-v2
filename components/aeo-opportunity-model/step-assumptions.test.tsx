@@ -158,11 +158,15 @@ test('a lift above the room to catch up is marked; one above the room to grow is
   expect(high).not.toHaveAttribute('data-mark')
   type('High', '35.6')
   expect(high).not.toHaveAttribute('data-mark')
+  expect(screen.queryByText(OVER_COMPETITOR)).toBeNull()
   type('High', '35.7')
   expect(high).toHaveAttribute('data-mark', 'competitor')
   expect(screen.queryByText(OVER_ROOM)).toBeNull()
+  // The competitor border said nothing either (click-through 2026-12-10, second pass).
+  expect(screen.getByText(OVER_COMPETITOR)).toBeVisible()
   type('High', '85.7')
   expect(high).toHaveAttribute('data-mark', 'room')
+  expect(screen.queryByText(OVER_COMPETITOR)).toBeNull()
   expect(screen.getByLabelText('Low')).not.toHaveAttribute('data-mark')
   // The yellow border alone said nothing (click-through 2026-12-10): a lift past the room says so in words.
   expect(screen.getByText(OVER_ROOM)).toBeVisible()
@@ -171,6 +175,8 @@ test('a lift above the room to catch up is marked; one above the room to grow is
 })
 
 const OVER_ROOM = 'High is more than the room to grow, so it stops at 100% visibility.'
+// My wording, written out here so a change cannot pass by changing both.
+const OVER_COMPETITOR = 'High is more than the room to catch up, so it would pass the top tracked competitor.'
 
 test('with no competitors, only a lift above the room to grow is marked', () => {
   show({ evidence: evidence({ top: null }), inputs: { ...INPUTS, lifts: { Low: '10', Base: '20', High: '90' } } })

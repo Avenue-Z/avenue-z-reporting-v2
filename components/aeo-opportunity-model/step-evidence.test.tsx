@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { evidenceSchema, type Evidence, type EvidenceRow } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
-import type { Match } from '@/lib/aeo-opportunity-model/setup'
+import type { Match, SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { StepEvidence } from './step-evidence'
 import { StepResults } from './step-results'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
@@ -70,10 +70,16 @@ const MATCHES: Match[] = [
   { promptId: 'p2', profoundTerm: 'certified sports supplements', ahrefsKeyword: 'certified sports supplements', status: 'checked', checkedBy: 'tina@avenuez.com' },
 ]
 const setup = (revision = 5, matches = MATCHES, scope = SCOPE) => ({ projectId: PITCH, scope, matches, revision, updatedBy: 'tina@avenuez.com', updatedAt: '2026-12-08T15:00:00.000Z' })
-const opened = (over: { setup?: ReturnType<typeof setup> | null; channels?: typeof CHANNELS } = {}) => ({
-  ok: true, pitch: { id: PITCH, name: 'Now Sports', brand: { name: 'Now Sports', domains: ['nowsports.com'] }, channels: over.channels ?? CHANNELS },
-  setup: over.setup === undefined ? setup() : over.setup,
-})
+// The server's default for a pitch with no saved scope (openPitchAction): it checks every engine up to 20, else none.
+const opened = (over: { setup?: ReturnType<typeof setup> | null; channels?: typeof CHANNELS; defaultScope?: SetupScope } = {}) => {
+  const channels = over.channels ?? CHANNELS
+  const saved = over.setup === undefined ? setup() : over.setup
+  return {
+    ok: true, pitch: { id: PITCH, name: 'Now Sports', brand: { name: 'Now Sports', domains: ['nowsports.com'] }, channels },
+    setup: saved,
+    defaultScope: saved !== null ? null : over.defaultScope ?? { ...SCOPE, channelIds: channels.length > 20 ? [] : channels.map((c) => c.id) },
+  }
+}
 const loadAnswer = (e = evidence({ setupRevision: 7 }), revision = 9) => ({
   ok: true, evidence: e, token: 'a'.repeat(64), promptText: { p1: Q1, p2: Q2, p3: Q3 }, droppedMatches: 0, revision,
 })
@@ -418,6 +424,15 @@ test("Change what's included is closed by default and says it applies to every d
   expect(within(scopeSection()).getByText('This applies to every draft on this pitch.')).toBeInTheDocument()
   expect(await within(scopeSection()).findByLabelText('Peec start date')).toHaveValue(SCOPE.startDate)
   expect(screen.queryByText(PICK_ENGINES)).toBeNull()
+})
+
+// Click-through 2026-12-10: the default comes from the server, which reads the days Peec has data for the pitch.
+test("a pitch with no saved scope shows the server's default dates", async () => {
+  const WINDOW = { startDate: '2026-09-17', endDate: '2026-09-29', channelIds: ['ch-1'], profoundMonth: '2026-11' }
+  actions.openPitchAction.mockResolvedValue(opened({ setup: null, defaultScope: WINDOW }))
+  step()
+  expect(await within(scopeSection()).findByLabelText('Peec start date')).toHaveValue('2026-09-17')
+  expect(within(scopeSection()).getByLabelText('Peec end date')).toHaveValue('2026-09-29')
 })
 
 test('a pitch with more than 20 engines and no saved scope opens the section with the spec line', async () => {

@@ -7,6 +7,9 @@ const COUNTRY = 'US'
 const PAGE_SIZE = 500
 const MAX_ROWS = 10_000
 const BUDGET_MS = 30_000
+/** How far back the default scope looks for a pitch's data: the outbound snapshot's MAX_LOOKBACK_DAYS (aeo-outbound/config.ts). */
+const DATA_LOOKBACK_DAYS = 400
+const DAY_MS = 86_400_000
 const id = z.string().trim().min(1)
 const date = z.iso.date()
 const identifier = z.object({ id })
@@ -91,6 +94,30 @@ export async function readPeecPitch(client: PeecClient, projectId: string) {
   // Ids only. A competitor's name is never kept or shown (spec 5.5).
   const competitorBrandIds = brands.filter((row) => !row.is_own).map(rowId)
   return { ...pitch, ownBrand: { id: brandId, name, domains: domains ?? [] }, competitorBrandIds, channels }
+}
+
+const dataDay = z.object({ brand: identifier, date, visibility_total: z.number().int().nonnegative() })
+
+/**
+ * The first and last US day the pitch's own brand has any Peec answer, over the last 400 days up to today (UTC), or null
+ * when there is none. A pitch is a check run once, often months ago, so a fixed 30 days ending yesterday can miss it
+ * (A Place for Mom's data is from September, click-through 2026-12-10). The same rule the outbound snapshot uses
+ * (aeo-outbound/pull.ts): days with at least one answer. One row per day, so at most 400 rows.
+ */
+export async function readPeecDataWindow(client: PeecClient, pitch: PeecPitch, now: Date = new Date()) {
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+  const start = new Date(end.getTime() - (DATA_LOOKBACK_DAYS - 1) * DAY_MS)
+  const rows = await pages(client.limited(BUDGET_MS, MAX_ROWS), dataDay, (row) => `${row.brand.id}:${row.date}`, '/reports/brands', {
+    project_id: pitch.id,
+    start_date: start.toISOString().slice(0, 10),
+    end_date: end.toISOString().slice(0, 10),
+    dimensions: ['date'],
+    filters: [{ field: 'country_code', operator: 'in', values: [COUNTRY] }],
+    having: [{ field: 'brand_id', operator: 'in', values: [pitch.ownBrand.id] }],
+  }, 'POST')
+  if (rows.some((row) => row.brand.id !== pitch.ownBrand.id)) throw new EvidenceError(SOURCE, 'invalid_response')
+  const days = rows.filter((row) => row.visibility_total > 0).map((row) => row.date).sort()
+  return days.length ? { startDate: days[0], endDate: days[days.length - 1] } : null
 }
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
