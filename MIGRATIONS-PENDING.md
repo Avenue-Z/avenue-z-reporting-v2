@@ -515,3 +515,19 @@ Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-08 with `npm run db
 Not yet applied on production. Apply it, in journal order after `0035`, before the build that includes #701 reaches `main`. Rolling back the app leaves the table in place and unused.
 
 Numbering note: #701 merged into `dev` with `0036`. The AEO Opportunity Model delivery branch (`feat/aeo-opportunity-model-v2`) already holds `0037_aeo_model_sheet_state`, and #720 adds `0038_aeo_opportunity_drafts`, so `feat/paid-media-v2` (#646) can't take `0037` either. Whichever of the two reaches `dev` second regenerates its migrations after the other.
+
+## AEO Opportunity Model sheet check state (applied on dev 2026-12-08, staging and production pending)
+
+`drizzle/0037_aeo_model_sheet_state.sql` adds one table, `aeo_model_sheet_state`, with a single row (`CHECK (id = 1)`). It holds the last model accepted from the sheet, the open problems, the posted markers and the check lease. No existing table or row changes.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-08 with `scripts/migrate-http.ts`, on my written go. Before the run dev had 43 ledger rows and no `aeo_model_sheet_state` table. After it: 44 ledger rows, nothing pending, the table present with its 12 columns, both constraints (the primary key and `aeo_model_sheet_state_single_row`) and 0 rows.
+
+A read-only dev check then ran against the live sheet with the Slack channel unset: outcome `accepted`, no problems, nothing posted, the accepted rates and model id equal to the built-in values, and the workbook matching the pinned structure. That check wrote the single state row on dev.
+
+Not yet applied on staging or production. Apply it, in journal order after `0036`, to an environment before this build reaches that branch. Until it is applied there the check logs `reason=state-read` and stops, and the tool shows the built-in values. Every save is also refused with "Couldn't read the model settings. Try again." until it is applied, because the save action reads the model first. Rolling back the app leaves the table in place and unused.
+
+Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it merges into `dev` first, regenerate this one after it.
+
+## AEO Opportunity Model saved drafts (applied on dev 2026-12-08, staging and production pending)
+
+`drizzle/0038_aeo_opportunity_drafts.sql` adds one table, `aeo_opportunity_drafts`, with a revision for compare and swap writes, two checks, one foreign key to `aeo_opportunity_runs`, a partial unique index on `run_id` and a hub sort index. No existing table or row changes. Applied on dev (Neon host `ep-still-tree-aqs8ui6d`) on 2026-12-08 with `npm run db:migrate`, on my written go for dev only. Before it ran, the newest applied migration was 0037 (created_at 1796763018109) and the table did not exist. Read back afterwards: the newest migration row is 0038 (created_at 1796773532291), the table exists with its four constraints (pkey, step, evidence_pair, run_id foreign key) and three indexes (pkey, run_idx, updated_idx), and it holds 0 rows. Staging and production are not applied and each needs my written go. Apply in journal order after `0037`. Until it is applied the drafts store cannot read or write, so nothing may call it before then. Rolling back the app leaves the table in place and unused.

@@ -3,6 +3,9 @@ import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { outboundUsers } from '@/lib/aeo-outbound/permissions'
 import { recentSettingsLogQuery } from '@/lib/aeo-outbound/settings-store'
+import { SheetCheckButton } from '@/components/aeo-opportunity-model/sheet-check-button'
+import { isOpenProblem } from '@/lib/aeo-opportunity-model/sheet/problems'
+import { readSheetState } from '@/lib/aeo-opportunity-model/sheet/state-store'
 import { NoAccess, NotAdmin } from '@/components/aeo-outbound/no-access'
 import { SettingsForm, type SettingsLogEntry } from '@/components/aeo-outbound/settings-form'
 
@@ -19,11 +22,26 @@ export default async function NewBusinessSettingsPage() {
     // The log is a detail: the form still shows and saves.
     console.error(`[aeo-outbound] settings log read failed reason=${errorLabel(e)}`)
   }
+  // The model sheet status: messages only, never a problem's detail. A missing table must not break the page.
+  let checkedAt: string | null = null
+  let problems: string[] = []
+  let statusFailed = false
+  try {
+    const state = await readSheetState()
+    checkedAt = state?.checkedAt?.toISOString() ?? null
+    problems = (state?.problems ?? []).filter((p) => isOpenProblem(p, state?.consecutiveFailures ?? 0)).map((p) => p.message)
+  } catch (e) {
+    statusFailed = true
+    console.error(`[aeo-model-sheet] status read failed reason=${errorLabel(e)}`)
+  }
   // Every prop is plain data: check:rsc.
   return (
-    <SettingsForm
-      initial={access.settings} updatedAt={access.settingsUpdatedAt} readFailed={access.settingsReadFailed} invalid={access.settingsInvalid}
-      envAdmins={[...outboundUsers(process.env.AEO_OUTBOUND_USERS)].sort()} log={log}
-    />
+    <>
+      <SettingsForm
+        initial={access.settings} updatedAt={access.settingsUpdatedAt} readFailed={access.settingsReadFailed} invalid={access.settingsInvalid}
+        envAdmins={[...outboundUsers(process.env.AEO_OUTBOUND_USERS)].sort()} log={log}
+      />
+      <SheetCheckButton checkedAt={checkedAt} problems={problems} statusFailed={statusFailed} />
+    </>
   )
 }

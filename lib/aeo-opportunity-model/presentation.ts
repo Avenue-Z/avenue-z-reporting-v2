@@ -1,7 +1,11 @@
 import { z } from 'zod'
-import { allocateDemand, baseTopicPriority, MODEL_MONTHS, MODEL_RATES, projectScenario, SCENARIOS, type DemandGroup, type Scenario } from './model'
+import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
+import { modelConfigSchema } from './sheet/config'
+import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
+import { RATE_SOURCES } from './contract'
+import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/components/aeo-opportunity-model/messages'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -13,7 +17,11 @@ export const prospectSchema = z.object({ project: name, brand: name, domain, mar
 export type Prospect = z.infer<typeof prospectSchema>
 
 const lift = z.number().min(0).max(100)
-const moneyInput = z.number().nonnegative().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value).nullable()
+/** A money amount with at most 2 decimals. The assumptions schema and the data gate share it. */
+export const hasCents = (value: number) => Number.isSafeInteger(Math.round(value * 100)) && Number((Math.round(value * 100) / 100).toFixed(2)) === value
+// Stays nullable on purpose (audit finding 4): LTV and CPC are now required for a new save (the gate's user_inputs rule
+// and contract.ts), but versions saved before that hold null and must still open and show Not entered.
+const moneyInput = z.number().nonnegative().refine(hasCents).nullable()
 const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
 export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)
 const assumptionsSchema = z.object({ scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput })
@@ -37,6 +45,10 @@ const evidence = z.object({
     ahrefsTerm: displayText, ahrefsVolume: displayText, monthlyDemand: displayText, source: displayText,
   })).max(500),
   priorities: z.array(z.object({ label: displayText, promptCount: z.number().int().positive(), score: displayText })).max(500),
+  // One row per Peec topic (G1). A version saved before this has none and keeps showing its priorities.
+  topics: z.array(z.object({
+    topic: displayText, promptCount: z.number().int().positive(), visibility: displayText, demand: displayText, exposure: displayText, value: displayText,
+  })).max(500).optional(),
   methodology: z.array(displayText).length(4),
 })
 export type DisplayEvidence = z.infer<typeof evidence>
@@ -55,6 +67,8 @@ const savedSourceSchema = z.object({
   peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
   profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
   ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
+  // Prompts whose match was a suggestion not yet checked. A version saved before this has none, which reads as 0.
+  suggestedCount: sourceCount.optional(),
   observed: z.object({ promptCount: sourceCount, zeroCount: sourceCount, meanVisibility: z.number().min(0).max(1), visibleChats: sourceCount, totalChats: sourceCount }),
   groups: z.array(z.object({
     label: sourceText, promptCount: z.number().int().positive(), profoundTerm: sourceText, profoundVolume: z.number().nonnegative().nullable(),
@@ -63,16 +77,21 @@ const savedSourceSchema = z.object({
 })
 export type SavedSource = z.infer<typeof savedSourceSchema>
 
+const modelIdSchema = z.string().regex(/^[a-f0-9]{64}$/)
+// The rates a version was built on and their id (spec section 9). A version without it used the built-in rates.
+export const modelRatesSchema = z.object({ id: modelIdSchema, rates: modelConfigSchema.shape.rates })
+export type ModelRatesRecord = z.infer<typeof modelRatesSchema>
+
 const presentationBase = { prospect: prospectSchema, inputs: assumptionsSchema, report: savedReport }
 export const presentationSchema = z.discriminatedUnion('version', [
-  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase }),
-  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema }),
+  z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase, modelRates: modelRatesSchema.optional() }),
+  z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema, modelRates: modelRatesSchema.optional() }),
 ])
 export type Presentation = z.infer<typeof presentationSchema>
 
 /** What a saved live version records about its evidence (spec section 9). Client-safe: the browser hashes this too. */
-export function savedSource(evidence: Evidence): SavedSource {
-  const { rows } = allocateDemand(groupEvidence(evidence.rows))
+export function savedSource(evidence: Evidence, rates: ModelRates): SavedSource {
+  const { rows } = allocateDemand(groupEvidence(evidence.rows), rates)
   return {
     pitch: { id: evidence.pitch.id, name: evidence.pitch.name },
     setupRevision: evidence.setupRevision,
@@ -81,6 +100,7 @@ export function savedSource(evidence: Evidence): SavedSource {
     profound: { ...evidence.profound },
     ahrefs: { retrievedAt: evidence.ahrefs.retrievedAt, units: evidence.ahrefs.units, requestCount: evidence.ahrefs.requests.length },
     observed: { ...evidence.observed },
+    suggestedCount: evidence.rows.filter((row) => row.matchStatus === 'suggested').length,
     groups: rows.map((row) => ({
       label: row.label, promptCount: row.promptCount, profoundTerm: row.profound.keyword, profoundVolume: row.profound.volume,
       ahrefsKeyword: row.ahrefs.keyword, ahrefsVolume: row.ahrefs.volume,
@@ -91,19 +111,65 @@ export function savedSource(evidence: Evidence): SavedSource {
 /** 'sample' for a version built on the built-in example, otherwise the Peec project ID it was built on. */
 export const presentationSourceKey = (p: Presentation): string => p.version === 2 ? p.source.pitch.id : 'sample'
 
+/** A draft's id. The server makes it (crypto randomUUID), so it is always a version 4 UUID. */
+export const draftIdSchema = z.uuidv4()
+
 // Both or neither: evidence without its token, or a token without evidence, is not a valid request.
+// draftId names the draft this save came from, so the save can clear it (spec 9). Absent for a save with no draft.
+// draftRevision is the newest draft revision the saving tab knows, so the clear never takes another tab's newer edits
+// (Paul review fix 2). Both or neither, as for evidence and token.
 export const saveVersionSchema = z.object({
   requestId: versionIdSchema, previousVersionId: versionIdSchema.optional(),
-  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/),
-  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  prospect: prospectSchema, inputs: assumptionsSchema, reviewed: z.string().regex(/^[a-f0-9]{64}$/), modelId: modelIdSchema,
+  evidence: evidenceSchema.optional(), token: z.string().regex(/^[a-f0-9]{64}$/).optional(), draftId: draftIdSchema.optional(),
+  draftRevision: z.number().int().positive().optional(),
 }).refine((value) => (value.evidence === undefined) === (value.token === undefined))
+  .refine((value) => (value.draftId === undefined) === (value.draftRevision === undefined))
 
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+/** Percents as every page of this tool shows them: up to two decimals. */
+export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
 export const showDollars = (value: number | null) => show(value, dollars)
+
+/**
+ * Clarity round 2: a stored dollar or count figure as the screen shows it, whole, without false precision (brief p.4,
+ * Scenario-aware). The Summary tab shows dollars as $#,##0 (Summary!B13:B14, E20:F22). Only the display rounds: the stored
+ * presentation keeps its exact strings, so saved data and its fingerprint never move, and a version saved earlier reads
+ * the same way. Any string that is not a plain figure (a percent, the stored dash, "Not available", "$412K") is returned
+ * as it is. A stored figure has at most two decimals, so a value whose exact cents round up to .50 rounds up once more:
+ * at most $1 or one customer on a figure in the thousands or millions.
+ */
+export function roundShown(text: string): string {
+  const match = /^(\$?)(\d{1,3}(?:,\d{3})*|\d+)(\.\d+)?$/.exec(text)
+  if (!match) return text
+  return `${match[1]}${whole.format(Math.round(Number(`${match[2].replace(/,/g, '')}${match[3] ?? ''}`)))}`
+}
+
+const tenths = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+/**
+ * Paul review fix 5: a stored customers figure as the screen shows it, with one decimal and grouping, as the sheet
+ * formats customers (#,##0.0, Summary!B12 and B20:D22). Customers can be below 1, so a whole number read "0" next to a
+ * real dollar value. Display only, as roundShown: saved data and fingerprints never move. The digits are read as an
+ * integer and scaled by a power of ten, so a half always rounds up (10.35 is 10.4, where a binary float would give
+ * 10.3). A stored figure has at most two decimals, so one ending in 5 can round up once more: at most 0.1 customer.
+ * Any string that is not a plain figure is returned as it is.
+ */
+export function customersShown(text: string): string {
+  const match = /^(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d+))?$/.exec(text)
+  if (!match) return text
+  const fraction = match[2] ?? ''
+  const digits = Number(`${match[1].replace(/,/g, '')}${fraction}`)
+  return tenths.format(Math.round((digits * 10) / 10 ** fraction.length) / 10)
+}
+
+/** A scenario table cell: customers with one decimal (fix 5), every other figure through roundShown. */
+export const tableFigure = (key: keyof DisplayProjection['values'], text: string): string =>
+  key === 'customers' ? customersShown(text) : roundShown(text)
 
 /** What a report is built from: the built-in sample today, live vendor evidence in later tasks. */
 export interface ReportSource {
@@ -113,6 +179,11 @@ export interface ReportSource {
   sourcePeriods: { label: string; date: string; scope: string }[]
   observed: { promptCount: number; zeroCount: number; meanVisibility: number; visibleChats: number; totalChats: number }
   groups: DemandGroup[]
+  /**
+   * Live only. Each Peec prompt with the index in `groups` of the demand group it landed in (null when it has no match).
+   * reportTopics turns that into the prompt's demand share, since only it knows the rates. The sample has none.
+   */
+  prompts?: { topic: string | null; visibility: number | null; group: number | null }[]
 }
 
 export function sampleReportSource(example: PreviewExample): ReportSource {
@@ -127,18 +198,43 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
   }
 }
 
+/** The built-in sample has no Peec prompts: one Uncategorized row from the observed totals. */
+function sampleTopics(source: ReportSource, demand: number | null, baseLift: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
+  const [row] = buildTopics([{ topic: null, visibility: source.observed.meanVisibility, demandShare: demand }], baseLift, rates, ltv)
+  return [{ ...row, topic: UNCATEGORIZED, promptCount: source.observed.promptCount }]
+}
+
+/**
+ * The one place the topic rows are built (results, the gate and the report all read it). A live prompt's demand share is
+ * its group's `demandPerPrompt`, joined by group index so a label never decides it. The sample has no prompts, so its one
+ * Uncategorized row comes from the observed totals.
+ */
+export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates): TopicRow[] {
+  const demand = allocateDemand(source.groups, rates)
+  const baseLift = inputs?.lifts.Base ?? null
+  const ltv = inputs?.lifetimeRevenue ?? null
+  if (!source.prompts) return sampleTopics(source, demand.monthlyDemand, baseLift, rates, ltv)
+  const prompts: TopicPrompt[] = source.prompts.map(({ topic, visibility, group }) => ({
+    topic, visibility, demandShare: group === null ? null : demand.rows[group]?.demandPerPrompt ?? null,
+  }))
+  return buildTopics(prompts, baseLift, rates, ltv)
+}
+
 /** The working preview and the saved view use the same numbers, labels and chart points. */
-export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null) {
-  const demand = allocateDemand(source.groups)
+export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates) {
+  const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
-    { label: 'Observed visibility', value: percent.format(source.observed.meanVisibility), detail: `Average across ${source.observed.promptCount} Peec prompts, including ${source.observed.zeroCount} measured zeros.` },
-    { label: 'Starting monthly AI demand', value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
-    { label: 'Positive demand coverage', value: `${demand.positivePrompts} of ${demand.totalPrompts}`, detail: 'Prompts with usable demand above zero.' },
+    { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: visibilityDetail(source.observed.promptCount, demand.totalPrompts, source.observed.zeroCount) },
+    // Item B1: Results' name for the card (KPI_LABELS). The Summary tab has no label for this figure.
+    { label: KPI_LABELS[1], value: show(demand.monthlyDemand, whole), detail: 'Deduplicated Profound and Ahrefs demand.' },
+    // Audit finding 5: Summary!B9 is a percent. No prompt at all has no coverage to show, never 0% or NaN.
+    { label: KPI_LABELS[2], value: demand.totalPrompts === 0 ? NOT_AVAILABLE : percent.format(demand.positivePrompts / demand.totalPrompts),
+      detail: coverageDetail(demand.positivePrompts, demand.totalPrompts, demand.totalPrompts - demand.positivePrompts - demand.zeroPrompts, demand.zeroPrompts) },
   ]
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
-      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates,
     })
     const values = {
       visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
@@ -146,9 +242,9 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
       revenue: showDollars(result.commercialValue), search: showDollars(result.equivalentSearchValue),
     }
     const headline = result.commercialValue !== null
-      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered lifetime revenue.' }
+      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered industry average LTV.' }
       : result.equivalentSearchValue !== null
-        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered cost per click.' }
+        ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered industry average CPC.' }
         : { label: 'Modeled visits', value: values.visits }
     return { values, headline, capped: result.visibilityCapped, points: result.ramp.map(({ month, visibility }) => ({
       month: month === 0 ? 'Start' : `M${month}`, visibility: Number((100 * visibility).toFixed(2)),
@@ -166,19 +262,31 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
+  const topics = reportTopics(source, inputs, rates).map((row) => ({
+    topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
+    exposure: show(row.exposure, whole), value: showDollars(row.value),
+  }))
+  // Audit finding 7: lines 2 to 4 are Method & Sources!B4:B5, Inputs!A16:A19 with E16:E19 (RATE_SOURCES), and brief p.2.
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
-    `Profound measures ChatGPT demand for ${source.subject}. A missing Profound observation uses ${percent.format(MODEL_RATES.ahrefsDemandFactor)} of the matched Ahrefs volume. That workbook assumption is close to Similarweb’s ratio of AI chatbot to search audiences. Prompts sharing a demand pool split that volume evenly.`,
-    `Demand grows at ${percent.format(MODEL_RATES.annualDemandGrowth)} annually, using Gartner’s spending forecast as a demand proxy. Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month’s demand and the gain over observed visibility.`,
-    `The ${percent.format(MODEL_RATES.visitRate)} modeled visit rate is consistent with the observed visit rate in Profound’s study of ChatGPT-introduced brand mentions. Modeled customers use an ${percent.format(MODEL_RATES.conversionRate)} conversion rate based on Similarweb’s ecommerce benchmark. Commercial value uses lifetime revenue per customer. Equivalent search value uses cost per click.`,
+    `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
+    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
+    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.`,
   ]
-  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, methodology } }
+  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }
 
-export function makePresentation(prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource): Presentation {
+/**
+ * The browser and the server both build this and hash it, so the parse fixes one key order for `modelRates`
+ * whatever order its rates arrive in (a jsonb read reorders keys). Without `modelRates` the bytes are as before.
+ */
+export function makePresentation(
+  prospect: Prospect, inputs: Assumptions, report: ReturnType<typeof buildReport>, source?: SavedSource, modelRates?: ModelRatesRecord,
+): Presentation {
+  const recorded = modelRates ? { modelRates } : {}
   return presentationSchema.parse(source
-    ? { version: 2, model: 'live-v1', prospect, inputs, report, source }
-    : { version: 1, model: 'sample-v1', prospect, inputs, report })
+    ? { version: 2, model: 'live-v1', prospect, inputs, report, source, ...recorded }
+    : { version: 1, model: 'sample-v1', prospect, inputs, report, ...recorded })
 }
 
 export async function presentationFingerprint(value: Presentation): Promise<string> {

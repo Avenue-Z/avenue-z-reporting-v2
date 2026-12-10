@@ -1,0 +1,208 @@
+// Messages shared by the opportunity pages and the server actions, so each has one source. A plain module (no
+// 'use client', no 'use server'), so client files, server pages and app/actions/aeo-opportunity-model.ts can all import
+// it. The pattern is components/aeo-outbound/messages.ts.
+
+// One home each for copy and constants used in more than one file (final review, minor 4).
+/** The hub list's failure copy: the hub page's and listOpportunitiesAction's. */
+export const LIST_FAILED = 'Could not load the list. Try again.'
+/** A saved version that can't be read or reopened: the hub page's `?from=` and the saved page. */
+export const OPEN_FAILED = 'Could not open the saved version. Reload to try again.'
+/** Spec 5.1 (the hub's button) and the approved mockup (the flow's title before a project is named). */
+export const NEW_OPPORTUNITY = 'New opportunity'
+/** The hub row's action and the Prospect and Evidence steps' button. */
+export const CONTINUE = 'Continue'
+/** Spec H1 names the four steps, in order. */
+export const STEP_LABELS = { prospect: 'Prospect', evidence: 'Evidence', assumptions: 'Assumptions', results: 'Results' } as const
+/** The model settings page: the hub's Settings link and the page the sheet check revalidates. */
+export const SETTINGS_PATH = '/tools/new-business/settings'
+/** Spec 5.3: Save refuses evidence older than a day, and the Evidence step says so. */
+export const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
+
+/** Spec 9: the answer to a stale draft write. */
+export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
+/** Round A (Thomas, 2026-12-08), word for word: a draft write or read that finds no draft. The actions answer it as the error. */
+export const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+/** Round A (Thomas, 2026-12-08), word for word: the autosave's refusal of a malformed draft write (updateDraftAction only). */
+export const DRAFT_INPUTS_INVALID = 'Check the prospect details and assumptions.'
+/** Round A (Thomas, 2026-12-08), word for word: a pitch draft's save with no evidence. */
+export const GET_EVIDENCE_FIRST = 'Get evidence before saving.'
+/** Round A, R29: a step held for a newer row while the refresh brings it. UNVERIFIED wording: Thomas has not seen it yet. */
+export const HELD_LOADING = 'Loading your latest changes.'
+/** Round A, R29: the refresh and its one retry did not bring the newer row. UNVERIFIED wording: Thomas has not seen it yet. */
+export const HELD_RELOAD = 'Reload the page to see your latest changes.'
+/** Spec 5.3: the Evidence step's button, and the way back to it. */
+export const GET_EVIDENCE = 'Get evidence'
+/** Clarity round 4: Get evidence runs suggest first, which sends questions without a term to OpenAI (suggest.ts:121).
+ * I approved this wording on 2026-12-09. */
+export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search term for any question without one.'
+/** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
+export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
+/** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
+export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
+/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it. */
+export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+/** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
+export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+/** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
+export const NOT_AVAILABLE = 'Not available'
+/** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded.
+ * I approved this wording on 2026-12-09. */
+export const NOT_LOADED = 'Not loaded yet'
+/** Matches dropped because their prompts left the pitch: today's shipped line (evidence-step.tsx at 885794ec, :53, shown at :229 and :401). */
+export const droppedNote = (n: number) => `${n} saved ${n === 1 ? 'match belongs' : 'matches belong'} to prompts no longer in this pitch.`
+
+// Step 3, Assumptions (spec 5.4, 5.5).
+/** Spec 5.4, word for word: X is today's visibility, Y is 100 minus it. */
+export const liftLine = (today: string, room: string) => `Points added to today's ${today}. Room to grow: up to ${room} points.`
+/** Spec 5.5, word for word: X is the top tracked competitor, Y is it minus today, floored at 0. */
+export const competitorLine = (top: string, room: string) => `Top tracked competitor: ${top}. Room to catch up: ${room} points.`
+/** Spec 5.5 and 11: a pitch with no competitor brand. Never 0. */
+export const NO_COMPETITORS = 'No competitors tracked in this pitch'
+/** Spec 5.5 and 11 (H16, Thomas's words): the competitor report failed, and the load stood without it. */
+export const COMPETITORS_UNAVAILABLE = "Competitor visibility isn't available for this pitch."
+/** Spec 5.5 and 11 (H16, Thomas's words): the competitor report answered with no competitor on these prompts. */
+export const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in these dates.'
+/** Spec 5.4 group names. */
+export const YOU_SET = 'You set these'
+export const SET_BY_MODEL = 'Set by the model'
+// The approved mockup, step 3 (.superpowers/mockups/opportunity-hub-v1.html:139, :142, :144, :148, :153).
+export const LIFT_HEADING = 'Visibility lift by month 12'
+/** Brief p.4 step 3, "Make clear which values are required" (audit finding 4: LTV and CPC are required). */
+export const REQUIRED = 'required'
+export const FIXED_RATES = 'Fixed rates'
+export const FIXED_NOTE = 'Same for every prospect. Changed centrally, not here.'
+export const SEE_RESULTS = 'See results'
+// Today's labels and checks (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:375-388, :243, :381).
+/** Brief p.2 input table, verbatim (audit findings 5 and 4). */
+export const LIFETIME_REVENUE = 'Industry average LTV ($)'
+/** Brief p.2 input table, verbatim (audit findings 5 and 4). */
+export const COST_PER_CLICK = 'Industry average CPC ($)'
+/** Brief p.4 step 3, assembled (audit finding 4): a blank LTV blocks See results and Results. */
+export const LTV_REQUIRED = 'Enter the industry average LTV.'
+/** Brief p.4 step 3, assembled (audit finding 4): a blank CPC blocks See results and Results. */
+export const CPC_REQUIRED = 'Enter the industry average CPC.'
+export const LIFT_UNIT = 'pp'
+export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
+export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
+/** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
+export const LIFT_RANGE = 'Enter 0 to 100.'
+/**
+ * Item A: the lifts are user-entered (brief p.2) and required (brief p.4 step 3), so a blank lift blocks See results and
+ * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, approved 2026-12-09.
+ */
+export const liftRequired = (scenario: string) => `Enter the ${scenario} lift.`
+/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, approved 2026-12-09. */
+export const liftSuggestion = (low: string, base: string, high: string) => `Suggested from the model: Low ${low}, Base ${base}, High ${high}.`
+
+// Shared by the Evidence and Results steps and the save action.
+/** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */
+export const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+/** Spec H3, word for word. Results shows it from showsSuggestedLabel, the value the gate checks (ruling R12). */
+export const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
+/** Spec 11 ("Sample data" instead of the checklist) and 5.1. */
+export const SAMPLE_DATA = 'Sample data'
+/** Today's save failure copy (the old preview's save and the save action's own catch). */
+export const SAVE_FAILED = 'Could not save the version. Try again.'
+
+// Step 4, Results (spec 5.5, 8, 10).
+/** The caveat under the chart (brief p.4 Caveat-forward, audit finding 6). Results, the saved view and the gate in the save use this one constant. */
+export const RESULTS_CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
+/** Spec 8 (bug 3), word for word: under the chart while a lift is invalid. */
+export const SHOWING_LAST_VALID = 'Showing the last valid lifts'
+/** Spec 10, word for word: in place of the numbers when the gate finds an error. `items` are the rule codes. */
+export const gateMissing = (items: string) => `This result is missing ${items}. Tell engineering.`
+/** Spec 5.5 (:187), word for word: a dollar figure the user left blank. Never $0.00 (Brief p.5). */
+export const NOT_ENTERED = 'Not entered'
+/** Spec 5.5 and the mockup (:165): the link beside the suggested label. */
+export const CHECK_MATCHES = 'Check matches'
+/** Spec 5.5: the step's last control, today's action. */
+export const SAVE_VERSION = 'Save version'
+/** Spec 5.5: the lift line's control. */
+export const EDIT = 'Edit'
+// The approved mockup, step 4 (.superpowers/mockups/opportunity-hub-v1.html:167-185).
+/** Audit finding 5: brief p.4 step 4 ("Current AI visibility") and Summary!A9 ("Demand coverage"). */
+export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
+/**
+ * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
+ * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
+ * names its count against the same total coverage uses. The "of" form is my wording, approved 2026-12-09.
+ */
+export const kpiQuestions = (observed: number, total: number) =>
+  observed === total ? `${observed} AI questions, Peec` : `${observed} of ${total} AI questions with a reading, Peec`
+/**
+ * The saved summary's visibility detail (buildReport, presentation.ts), unchanged when every prompt has a reading. Item B4:
+ * otherwise it names the count against the total, as the card does. The "of" form is my wording, approved 2026-12-09.
+ */
+export const visibilityDetail = (observed: number, total: number, zeros: number) =>
+  observed === total
+    ? `Average across ${observed} Peec prompts, including ${zeros} measured zeros.`
+    : `Average across the ${observed} of ${total} Peec prompts with a reading, including ${zeros} measured zeros.`
+/** Mockup :168. */
+export const KPI_DEMAND_DETAIL = 'Profound, Ahrefs where missing'
+/**
+ * Audit finding 3: the Demand coverage card's detail and the saved summary's, one text for both. `missing` has no term or
+ * no observation, `zero` a measured volume of 0 (allocateDemand, model.ts). Neither adds to the demand total.
+ */
+export const coverageDetail = (positive: number, total: number, missing: number, zero: number) =>
+  `${positive} of ${total} ${total === 1 ? 'question' : 'questions'}${missing > 0 ? `, ${missing} missing` : ''}${zero > 0 ? `, ${zero} at zero volume` : ''}`
+/** Audit finding 3: the Evidence step's line under "What came back", or null when every question has demand above zero. */
+export function noDemandLine(missing: number, zero: number): string | null {
+  const isMissing = missing === 1 ? '1 question is missing demand' : `${missing} questions are missing demand`
+  if (missing > 0 && zero > 0) return `${isMissing} and ${zero} ${zero === 1 ? 'has' : 'have'} zero volume. Neither adds to the demand total.`
+  if (missing > 0) return `${isMissing}. ${missing === 1 ? 'It adds' : 'They add'} nothing to the demand total.`
+  if (zero > 0) return `${zero === 1 ? '1 question has' : `${zero} questions have`} zero volume. ${zero === 1 ? 'It adds' : 'They add'} nothing to the demand total.`
+  return null
+}
+/** Item B1: Results' name, on the saved view too (the sheet has no label for the projection card). */
+export const PROJECTION_TITLE = 'Where visibility could go'
+/** Mockup :171, with its numbers as today's visibility and the three lifts. */
+export const liftSummary = (today: string, low: string, base: string, high: string) => `From ${today} today. Lift: Low ${low} · Base ${base} · High ${high} points`
+/** Brief p.4 step 4 and Summary!A15 (audit finding 5). */
+export const FINAL_VISIBILITY = 'Final target visibility'
+/** Brief p.4 step 4 and Summary!A10 (audit finding 5). */
+export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
+/** Item B1: Summary!A18's name for the table, on Results and the saved view. Was the mockup's "Low, Base and High side by side". */
+export const COMPARE_TITLE = 'Scenario comparison'
+/** Item B1: Results' column head, on the saved view too (Summary!A19 heads it "Scenario", the case names). */
+export const COMPARE_HEAD = '12 months'
+/** Mockup :179: the selected case's column ("Base ◂"). */
+export const SELECTED_MARK = '◂'
+export const TOPICS_TITLE = 'Topics with the most opportunity'
+/**
+ * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
+ * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
+ * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:133-136).
+ * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
+ * in place of "one month at the Base lift".
+ */
+export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+export const PANEL_TITLE = 'Assumptions and sources'
+/**
+ * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
+ * baseTopicPriority, model.ts:133-136), so their labels say monthly. My wording, approved 2026-12-09.
+ */
+export const TOPIC_COLUMNS = [
+  'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
+  'Base commercial value (monthly, directional)',
+] as const
+/** Spec 5.5 (:186-188): the panel's three groups. */
+export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
+/** Spec 5.5 (:184), word for word: the methodology text under the panel. */
+export const HOW_CALCULATED = "How it's calculated"
+/** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
+export const OBSERVED_LABELS = {
+  visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
+  profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
+} as const
+/** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
+export const liftLabel = (scenario: string) => `${scenario} visibility lift`
+// Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.
+export const MODELED_VISITS = 'Modeled visits'
+export const MODELED_CUSTOMERS = 'Modeled customers'
+export const COMMERCIAL_VALUE = 'Modeled commercial value'
+export const SEARCH_VALUE = 'Equivalent search value'
+export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
+export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
+/** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
+export const MODEL_CHANGED = 'The model has changed since this version was saved.'
+export const SCENARIO_LEGEND = 'Displayed scenario'

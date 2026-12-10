@@ -1,0 +1,14 @@
+# outputs: One row per scenario, the raw numbers from projectScenario (model.ts). A missing number is null, never 0.
+# Brief p.4 step 4. Workbook Summary!A10:B15, Summary!A19:F22, Monthly Model!A4:W4.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.outputs
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: finalVisibility, type: float, nullable: true, minimum: 0, maximum: 1}  # brief p.4 step 4, workbook Summary!B15, Monthly Model!D4/K4/R4
+  - {name: visibilityCapped, type: bool}  # brief p.4 step 4, workbook none (the cap is the MIN(1, ...) in Monthly Model!D5)
+  - {name: exposure, type: float, nullable: true, minimum: 0}  # brief p.4 step 4, workbook Summary!B10, Summary!B20:B22, Monthly Model!E4/L4/S4
+  - {name: visits, type: float, nullable: true, minimum: 0}  # brief p.4 step 4, workbook Summary!B11, Summary!C20:C22, Monthly Model!F4/M4/T4
+  - {name: customers, type: float, nullable: true, minimum: 0}  # brief p.4 step 4, workbook Summary!B12, Summary!D20:D22, Monthly Model!G4/N4/U4
+  - {name: commercialValue, type: float, nullable: true, minimum: 0}  # brief p.4 step 4, workbook Summary!B13, Summary!E20:E22, Monthly Model!H4/O4/V4
+  - {name: equivalentSearchValue, type: float, nullable: true, minimum: 0}  # brief p.4 step 4, workbook Summary!B14, Summary!F20:F22, Monthly Model!I4/P4/W4
