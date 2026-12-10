@@ -19,7 +19,7 @@ vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/store', async (original) => ({ ...await original<object>(), getSavedVersion: m.saved }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({ markOpportunityPresentedAction: vi.fn(), saveOpportunityVersionAction: vi.fn() }))
-import Page from './page'
+import Page, { metadata } from './page'
 
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const VERSION = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
@@ -37,4 +37,8 @@ it('Make a new version links to ?from=<version>, with prefetch off because that 
   const link = screen.getByRole('link', { name: 'Make a new version' })
   expect(link).toHaveAttribute('href', `${PATH}?from=${VERSION}`)
   expect(link).toHaveAttribute('data-prefetch', 'false')
+})
+
+it('the screenshare tab is titled as the tool, not the generic site title (click-through 2026-12-10)', () => {
+  expect(metadata.title).toBe('AEO Opportunity Model Tool')
 })

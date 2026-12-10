@@ -83,6 +83,15 @@ test('a draft row shows its step, evidence state and matches, with Continue to t
   expect(b.getByText('None yet')).toBeVisible()
 })
 
+test('a sample draft has no evidence line: Sample data in Matches says it, and Not loaded yet beside it read as missing', () => {
+  hub({ initial: { rows: [draftRow({ step: 'results', evidenceLoaded: false, matches: 'Sample data' })], counts: { ...COUNTS, all: 1, drafts: 1 }, next: null } })
+  const a = rowEl(ID(1))
+  expect(a.getByText('Step 4 of 4: Results')).toBeVisible()
+  expect(a.getByText('Sample data')).toBeVisible()
+  expect(a.queryByText('Not loaded yet')).toBeNull()
+  expect(a.queryByText('Evidence loaded')).toBeNull()
+})
+
 test('clarity round 2: a saved row stored with cents shows its headline in whole dollars', () => {
   hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23' } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
   expect(screen.getByText('$1,739,347 modeled commercial value')).toBeVisible()

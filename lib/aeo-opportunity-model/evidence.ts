@@ -237,9 +237,9 @@ function groupEvidenceWithIndexes(rows: EvidenceRow[]): { groups: DemandGroup[];
   return { groups, indexOf }
 }
 
-const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
+export const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
-const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
+export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
 
 export function liveReportSource(evidence: Evidence): ReportSource {

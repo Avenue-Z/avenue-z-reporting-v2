@@ -243,7 +243,8 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
                     {r.kind === 'draft' ? (
                       <>
                         {step && <div>{`Step ${step.n} of 4: ${step.label}`}</div>}
-                        <div className="text-xs text-text-muted">{r.evidenceLoaded ? EVIDENCE_LOADED : NOT_LOADED_YET}</div>
+                        {/* A sample draft loads no evidence: Matches already says Sample data (click-through 2026-12-10). */}
+                        {r.matches !== 'Sample data' && <div className="text-xs text-text-muted">{r.evidenceLoaded ? EVIDENCE_LOADED : NOT_LOADED_YET}</div>}
                       </>
                     ) : (
                       <>

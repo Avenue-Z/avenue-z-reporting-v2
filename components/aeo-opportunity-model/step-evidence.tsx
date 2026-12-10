@@ -30,6 +30,7 @@ import {
 import { SuggestedLabel } from './suggested-label'
 import { ScopeEditor } from './scope-editor'
 import { draftHref } from './step-prospect'
+import { StaleNotes } from './stale-notes'
 
 // Spec 5.3, word for word.
 export const CHECKLIST = [
@@ -395,6 +396,7 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
             {came.noDemand && <p className="text-xs text-text-muted">{came.noDemand}</p>}
             {stale && <p role="status" className="text-sm text-[#FFFC60]">{TERMS_CHANGED}</p>}
             {dayOld && <p role="status" className="text-sm text-[#FFFC60]">{DAY_OLD}</p>}
+            {evidence && pitchId !== null && <StaleNotes evidence={evidence} now={openedAt} />}
             <div className="flex flex-wrap items-center gap-3">
               {/* Check matches first, then Continue (mockup opportunity-hub-v1.html:116, spec 5.3). */}
               {evidence !== null && pitchId !== null && checkMatchesButton}

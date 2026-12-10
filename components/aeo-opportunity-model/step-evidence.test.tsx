@@ -356,6 +356,22 @@ test('evidence over a day old says so', async () => {
   expect(screen.queryByText(DAY_OLD)).toBeNull()
 })
 
+test('old sources say so beside what came back (brief: flag stale data); recent ones say nothing', async () => {
+  const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
+  const now = new Date()
+  const monthsAgo = (n: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7)
+  const base = evidence()
+  step(loadedDraft(evidenceSchema.parse({ ...base, peec: { ...base.peec, startDate: day(70), endDate: day(40) }, profound: { ...base.profound, month: monthsAgo(3) } })))
+  await opens()
+  expect(screen.getByText(/^Peec visibility is from .+, more than 30 days ago\.$/)).toBeVisible()
+  expect(screen.getByText(/^Profound demand is for .+, and .+ is the newest full month\.$/)).toBeVisible()
+  cleanup()
+  step(loadedDraft(evidenceSchema.parse({ ...base, peec: { ...base.peec, startDate: day(30), endDate: day(1) }, profound: { ...base.profound, month: monthsAgo(1) } })))
+  await opens()
+  expect(screen.queryByText(/more than 30 days ago/)).toBeNull()
+  expect(screen.queryByText(/newest full month/)).toBeNull()
+})
+
 // ---- the setup revision check (spec 5.3) ----
 
 test('matches changed since the evidence was loaded block Continue with the spec line', async () => {

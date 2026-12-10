@@ -97,6 +97,10 @@ export const liftSuggestion = (low: string, base: string, high: string) => `Sugg
 // Shared by the Evidence and Results steps and the save action.
 /** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */
 export const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+/** Click-through 2026-12-10, the brief's "flag stale data": one line per old source, beside the figures it qualifies. */
+export const peecStale = (date: string) => `Peec visibility is from ${date}, more than 30 days ago.`
+export const profoundStale = (month: string, newest: string) => `Profound demand is for ${month}, and ${newest} is the newest full month.`
+export const ahrefsStale = (date: string) => `Ahrefs volume was checked ${date}, more than 30 days ago.`
 /** Spec H3, word for word. Results shows it from showsSuggestedLabel, the value the gate checks (ruling R12). */
 export const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
 /** Spec 11 ("Sample data" instead of the checklist) and 5.1. */
@@ -202,6 +206,8 @@ export const MODELED_CUSTOMERS = 'Modeled customers'
 export const COMMERCIAL_VALUE = 'Modeled commercial value'
 export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
+/** Click-through 2026-12-10: the yellow border on a lift past the room to grow, said in words on Assumptions. */
+export const overRoomLine = (scenario: string) => `${scenario} is more than the room to grow, so it stops at 100% visibility.`
 export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing the built-in values."
 /** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
 export const MODEL_CHANGED = 'The model has changed since this version was saved.'

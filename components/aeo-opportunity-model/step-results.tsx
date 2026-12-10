@@ -44,6 +44,7 @@ import { BEHIND, Field, liftError, sendResultOf, stoppedLine, TYPED_MAX, useFres
 import { TopicsTable } from './topics-table'
 import { SuggestedLabel } from './suggested-label'
 import { draftHref } from './step-prospect'
+import { StaleNotes } from './stale-notes'
 
 type Values = Omit<Assumptions, 'scenario'>
 
@@ -119,6 +120,8 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
 
   // A sample draft computes on the sample with no vendor call (spec 11). A pitch draft needs its own evidence.
   const evidence = draft.source.kind === 'pitch' ? draft.evidence : null
+  // When the page opened, for the old-source notes: fixed so a render never flips a note mid-call.
+  const [openedAt] = useState(() => Date.now())
   const source = useMemo<ReportSource | null>(
     () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : evidence ? liveReportSource(evidence) : null),
     [draft.source.kind, evidence],
@@ -247,6 +250,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
           ) : suggested && (
             <SuggestedLabel><Link href={evidenceHref} className="underline">{CHECK_MATCHES}</Link></SuggestedLabel>
           )}
+          {evidence && <StaleNotes evidence={evidence} now={openedAt} />}
 
           {result && result.errors.length > 0 && (
             <p role="alert" className="rounded-md border border-[#FF6B6B]/30 px-3 py-2 text-sm text-[#FF6B6B]">{gateMissing(result.errors.join(', '))}</p>

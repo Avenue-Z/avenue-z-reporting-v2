@@ -160,10 +160,17 @@ test('a lift above the room to catch up is marked; one above the room to grow is
   expect(high).not.toHaveAttribute('data-mark')
   type('High', '35.7')
   expect(high).toHaveAttribute('data-mark', 'competitor')
+  expect(screen.queryByText(OVER_ROOM)).toBeNull()
   type('High', '85.7')
   expect(high).toHaveAttribute('data-mark', 'room')
   expect(screen.getByLabelText('Low')).not.toHaveAttribute('data-mark')
+  // The yellow border alone said nothing (click-through 2026-12-10): a lift past the room says so in words.
+  expect(screen.getByText(OVER_ROOM)).toBeVisible()
+  type('High', '85.6')
+  expect(screen.queryByText(OVER_ROOM)).toBeNull()
 })
+
+const OVER_ROOM = 'High is more than the room to grow, so it stops at 100% visibility.'
 
 test('with no competitors, only a lift above the room to grow is marked', () => {
   show({ evidence: evidence({ top: null }), inputs: { ...INPUTS, lifts: { Low: '10', Base: '20', High: '90' } } })

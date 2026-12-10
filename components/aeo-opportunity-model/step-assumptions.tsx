@@ -27,7 +27,7 @@ import {
 } from './draft-save-queue'
 import {
   competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, CPC_REQUIRED, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
-  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, liftRequired, liftSuggestion, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
+  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, liftRequired, liftSuggestion, overRoomLine, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
 import { Guidance } from './guidance'
@@ -310,6 +310,9 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
               )
             })}
           </div>
+          {SCENARIOS.filter((scenario) => markOf(scenario) === 'room').map((scenario) => (
+            <p key={scenario} className="text-sm text-[#FFFC60]">{overRoomLine(scenario)}</p>
+          ))}
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
           <p className="text-xs text-text-muted">{liftSuggestion(numberInput(config.lifts.Low), numberInput(config.lifts.Base), numberInput(config.lifts.High))}</p>
           <Guidance text={config.guidance.lift} />
