@@ -346,7 +346,8 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(texts).toEqual([
       `AEO Opportunity Model: the tool couldn't read the sheet in the last 3 checks (timed out). The tool keeps using the model checked on Dec 8. ${LINK}`,
     ])
-    // The stored problem still carries the latest reason, for the next post if the outage ever clears and returns.
+    // Each failed check rebuilds the problem from that hour's reason, so the stored message follows the latest one
+    // without posting again.
     expect(s.state.problems).toMatchObject([{ kind: 'unreadable', key: 'read', message: expect.stringContaining('(Google error)') }])
   })
 
@@ -355,7 +356,8 @@ describe('runSheetCheck: spec section 7 outcomes', () => {
     expect(problemsHash([read('a (timed out)')])).toBe(problemsHash([read('b (Google error)')]))
     const value = (message: string): SheetProblem => ({ kind: 'value', key: 'visitRate', message })
     expect(problemsHash([value('x')])).not.toBe(problemsHash([value('y')]))
-    expect(problemsHash([read('a')])).not.toBe(EMPTY_PROBLEMS_HASH)
+    // The unreadable problem still counts by its kind and key: another key is a different problem.
+    expect(problemsHash([read('a')])).not.toBe(problemsHash([{ kind: 'unreadable', key: 'other', message: 'a' }]))
   })
 
   it('a cleared problem posts resolved, then nothing', async () => {
