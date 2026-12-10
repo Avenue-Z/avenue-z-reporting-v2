@@ -1,7 +1,7 @@
 import { getClientBySlug } from '@/lib/db/queries'
 import { bqEnabled, logBqFallback } from './backend'
 import { BqUnavailable } from './errors'
-import type { AdsWindow } from './googleads-window'
+import type { AdsNotice, AdsWindow } from './googleads-window'
 import { LI_TABLES, linkedinHistoryFrom } from './linkedin'
 import { clipTo, isLate, oldestThrough, resolveIso } from './window'
 
@@ -33,5 +33,27 @@ export async function linkedinWindow(slug: string, dateRange: string): Promise<A
   if (isLate(newest.through)) {
     logBqFallback('linkedin', slug, new BqUnavailable('stale', `${newest.table} holds account ${account} through ${newest.through}`), 'none')
   }
-  return clipTo(dateRange, range.startDate, range.endDate, floor, newest.through)
+  // C12, as #739 does for Meta: a Last N Days preset cut at its end keeps its N days, so its start moves back with
+  // its end. Before the 08:00 UTC build the marts end the day before yesterday, and so do the reach snapshot's
+  // rolling rows (pulled the day before), so the window is a stored row rather than a custom range with no reach.
+  const n = /^last_(\d+)_days$/.exec(dateRange)
+  const start = n && range.endDate > newest.through ? daysBefore(newest.through, Number(n[1]) - 1) : range.startDate
+  return clipTo(dateRange, start, range.endDate, floor, newest.through)
+}
+
+/**
+ * Whether a preset was cut only at its end (C12). Such a window is a preset the snapshot will hold once it catches
+ * up, so a missing reach row is a wait (`delayed`), never `preset-only`. A custom range, one cut by the floor, and
+ * an empty window are not: no snapshot will ever hold them. Meta has the same rule (#739); once both are in, the
+ * two can share one helper in lib/bq/window.ts.
+ */
+export function presetCut(dateRange: string, notice: AdsNotice | null): boolean {
+  return !/[,:]/.test(dateRange) && notice?.kind === 'clipped' && notice.through != null && notice.from == null && !notice.empty
+}
+
+// lib/bq/window.ts keeps its own private copy; #739 exports it. Local here so #739 and this branch merge either way.
+function daysBefore(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - n)
+  return d.toISOString().slice(0, 10)
 }

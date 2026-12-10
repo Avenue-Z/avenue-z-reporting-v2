@@ -8,7 +8,7 @@ import { SmTimeoutError } from '@/lib/supermetrics/client'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 import { PaidMediaFallback } from '@/components/report-sections/paid-media/fallback'
 import { DataDelayedNotice } from '@/components/report-sections/paid-media/data-delayed-notice'
-import { linkedinWindow } from '@/lib/bq/linkedin-window'
+import { linkedinWindow, presetCut } from '@/lib/bq/linkedin-window'
 import { bqEnabled } from '@/lib/bq/backend'
 import { reachNotice } from '@/lib/bq/reach'
 
@@ -44,7 +44,7 @@ export async function LinkedInAdsReport({
     )
   }
   const [kpis, creative, geo] = await Promise.all([
-    safe(getLinkedInKpis(clientSlug, range, compare)),
+    safe(getLinkedInKpis(clientSlug, range, compare, presetCut(dateRange, li.notice))),
     safe(getCreativeTree(clientSlug, range)),
     safe(getLinkedInGeoRows(clientSlug, range)),
   ])

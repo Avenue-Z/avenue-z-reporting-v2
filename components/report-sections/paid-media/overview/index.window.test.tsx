@@ -220,3 +220,28 @@ describe('PaidMediaOverviewReport with LinkedIn on BigQuery (C10, finding 6)', (
     expect(screen.getByText("Data delayed — LinkedIn data can't be loaded right now. Try again shortly.")).toBeInTheDocument()
   })
 })
+
+describe('PaidMediaOverviewReport with a LinkedIn preset that keeps its length (C12)', () => {
+  test("LinkedIn's earlier start never widens the shared window: every channel starts where the others do", async () => {
+    // Last 30 Days at 02:00 UTC on Dec 10: Paid Search and Meta cut at the end only (Nov 10 to Dec 8), LinkedIn keeps
+    // its 30 days (Nov 9 to Dec 8). The blend is the days every channel holds.
+    vi.mocked(googleAdsWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-10,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    vi.mocked(metaWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-10,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    vi.mocked(linkedinWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-09,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_30_days' }))
+    const shared = 'custom:2026-11-10,2026-12-08'
+    expect(getLinkedInKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getMetaKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidSearchKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidMediaTrend).toHaveBeenCalledWith('renaissance', shared, shared, shared, shared)
+  })
+})

@@ -101,11 +101,12 @@ describe('LinkedIn on BigQuery (C10, finding 6): the page shows what the marts h
     expect(smQuery).not.toHaveBeenCalled()
   })
 
-  test('stale marts clip further and say the data is delayed', async () => {
+  test('stale marts clip further, keep the preset length, and say the data is delayed', async () => {
     marts({ through: '2026-11-20' })
     const { getAllByRole } = await page('last_30_days')
     expect(getAllByRole('note')[0].textContent).toBe('Data delayed — showing through Nov 20, 2026.')
-    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-10-25,2026-11-20')
+    // C12: Last 30 Days keeps its 30 days, ending on the newest day held.
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-10-22,2026-11-20')
     expect(smQuery).not.toHaveBeenCalled()
   })
 
@@ -151,5 +152,48 @@ describe('LinkedIn on BigQuery (C10, finding 6): the page shows what the marts h
     expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'this_month')
     expect(smQuery).toHaveBeenCalled()
     expect(bqRows).not.toHaveBeenCalled()
+  })
+})
+
+// C12: until the 08:00 UTC build, the marts and the reach snapshot's rolling rows both end the day before yesterday.
+describe('LinkedIn rolling presets on BigQuery before the 08:00 UTC build (C12)', () => {
+  const realTz = process.env.TZ
+  const at = (iso: string) => {
+    process.env.TZ = 'UTC'
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('UTC')
+    vi.setSystemTime(new Date(iso))
+  }
+  afterEach(() => {
+    if (realTz === undefined) delete process.env.TZ
+    else process.env.TZ = realTz
+  })
+
+  test('Last 30 Days at 02:00 UTC: every part asks for the stored 30 days, and reach is served with no reach note', async () => {
+    at('2026-12-10T02:00:00Z')
+    marts({ through: '2026-12-08', pulled: '2026-12-09', reach: [{ reach: 30000, frequency: 2, pulled_on: '2026-12-09' }] })
+    const { getAllByRole, getAllByTestId } = await page('last_30_days')
+    const notes = getAllByRole('note').map((n) => n.textContent)
+    expect(notes).toEqual(['Showing data through Dec 8, 2026, the latest day available.'])
+    expect(getAllByTestId('part')).toHaveLength(3)
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-11-09,2026-12-08')
+    expect(reads().some(([sql, p]) => sql.includes('reach_by_range') && p.start === '2026-11-09' && p.end === '2026-12-08')).toBe(true)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test("Last Month at 02:00 UTC on the 1st, no stored row yet: the page says reach is waiting, not preset-only", async () => {
+    at('2026-12-01T02:00:00Z')
+    marts({ through: '2026-11-29', pulled: '2026-11-30' })
+    const { getAllByRole } = await page('last_month')
+    const notes = getAllByRole('note').map((n) => n.textContent)
+    expect(notes[0]).toBe('Showing data through Nov 29, 2026, the latest day available.')
+    expect(notes.slice(1)).toEqual(["Data delayed — LinkedIn reach and frequency are waiting on today's snapshot, so they show — for now."])
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-11-01,2026-11-29')
+  })
+
+  test('a custom range cut the same way keeps preset-only: one note, no reach note', async () => {
+    at('2026-12-10T02:00:00Z')
+    marts({ through: '2026-12-08', pulled: '2026-12-09' })
+    const { getAllByRole } = await page('custom:2026-11-20,2026-12-09')
+    expect(getAllByRole('note')).toHaveLength(1)
   })
 })

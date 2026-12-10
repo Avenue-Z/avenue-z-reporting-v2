@@ -5,7 +5,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 
 import { freshThrough } from './freshness'
 import { getClientBySlug } from '@/lib/db/queries'
-import { linkedinWindow } from './linkedin-window'
+import { linkedinWindow, presetCut } from './linkedin-window'
 
 const warn = () => JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)
 
@@ -124,5 +124,87 @@ describe('linkedinWindow (C10)', () => {
     arrange()
     expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({ dateRange: null, notice: { kind: 'unavailable' } })
     expect(warn()).toMatchObject({ source: 'linkedin', served: 'none' })
+  })
+})
+
+// C12: LinkedIn's twin of finding 10 (#513), fixed for Meta in #739. Until the 08:00 UTC dbt build lands, the daily
+// marts end the day before yesterday, and so do the reach snapshot's rolling rows (the 17:30 and 23:30 UTC snapshot
+// pulls of the day before, built at 18:45 and 00:45). Dates are the Dec 9 pull's, read from raw.linkedin_reach_by_range.
+describe('a rolling preset keeps its length when its end is cut (C12)', () => {
+  const realTz = process.env.TZ
+  const at = (iso: string) => {
+    process.env.TZ = 'UTC'
+    // TZ takes effect only in a forked worker (Vitest's default pool): fail loudly rather than run in the host's zone.
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('UTC')
+    vi.setSystemTime(new Date(iso))
+  }
+  beforeEach(() => at('2026-12-10T02:00:00Z'))
+  afterEach(() => {
+    if (realTz === undefined) delete process.env.TZ
+    else process.env.TZ = realTz
+  })
+  const DEC_9_PULL = [
+    ['last_7_days', '2026-12-02'],
+    ['last_14_days', '2026-11-25'],
+    ['last_30_days', '2026-11-09'],
+    ['last_60_days', '2026-10-10'],
+    ['last_90_days', '2026-09-10'],
+  ]
+  test.each(DEC_9_PULL)('%s at 02:00 UTC is the N days ending on the newest day held: the stored row', async (r, start) => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
+    expect(await linkedinWindow('renaissance', r)).toEqual({
+      dateRange: `custom:${start},2026-12-08`,
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+  })
+
+  test('a fixed-start preset moves only its end (This Month)', async () => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
+    expect((await linkedinWindow('renaissance', 'this_month')).dateRange).toBe('custom:2026-12-01,2026-12-08')
+  })
+
+  test('late marts: Last 30 Days is the 30 days ending on the newest day held, and says it is delayed', async () => {
+    at('2026-12-10T12:00:00Z')
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-05')
+    expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({
+      dateRange: 'custom:2026-11-06,2026-12-05',
+      notice: { kind: 'clipped', from: null, through: '2026-12-05', empty: false, late: true },
+    })
+  })
+
+  test('the history floor still clamps a shifted start, and says so', async () => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
+    expect(await linkedinWindow('renaissance', 'last_900_days')).toEqual({
+      dateRange: 'custom:2025-06-30,2026-12-08',
+      notice: { kind: 'clipped', from: '2025-06-30', through: '2026-12-08', empty: false, late: false },
+    })
+  })
+
+  test('a custom range is never shifted: only its end moves', async () => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
+    expect((await linkedinWindow('renaissance', 'custom:2026-11-20,2026-12-09')).dateRange).toBe('custom:2026-11-20,2026-12-08')
+  })
+
+  test('a rolling preset the marts hold whole is untouched', async () => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-09')
+    expect(await linkedinWindow('renaissance', 'last_7_days')).toEqual({ dateRange: 'last_7_days', notice: null })
+  })
+})
+
+describe('presetCut (C12)', () => {
+  const cut = (o: Partial<{ from: string | null; through: string | null; empty: boolean; late: boolean }> = {}) =>
+    ({ kind: 'clipped' as const, from: null, through: '2026-12-08', empty: false, late: false, ...o })
+  test.each([
+    ['a preset cut at its end', 'last_30_days', cut(), true],
+    ['a calendar preset cut at its end', 'last_month', cut(), true],
+    ['a custom range cut at its end', 'custom:2026-11-01,2026-12-09', cut(), false],
+    ['a bare YYYY-MM-DD,YYYY-MM-DD range', '2026-11-01,2026-12-09', cut(), false],
+    ['a preset cut by the floor', 'last_year', cut({ from: '2025-06-30', through: null }), false],
+    ['a preset cut at both ends', 'last_900_days', cut({ from: '2025-06-30' }), false],
+    ['an empty window', 'this_week', cut({ empty: true }), false],
+    ['no notice', 'last_30_days', null, false],
+    ['unavailable', 'last_30_days', { kind: 'unavailable' as const }, false],
+  ])('%s: %s', (_why, range, notice, want) => {
+    expect(presetCut(range, notice)).toBe(want)
   })
 })
