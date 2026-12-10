@@ -18,6 +18,7 @@ import type { ProfoundNamedRow } from './report-rows'
 import { profoundModel } from './models'
 import { buildProfoundTopicsPrompts, getProfoundTopicsPromptsV2 } from './topics-prompts-v2'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
+import { profoundReportWindow } from './report-window'
 import { promptPerformanceRows } from '@/components/report-sections/peec-ai/v2/topics'
 
 const assets: ProfoundAsset[] = [
@@ -223,12 +224,33 @@ describe('getProfoundTopicsPromptsV2', () => {
     const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]
     const main = parseDateRange('last_30_days')
     const prior = deriveCompareRange('last_30_days', 'previous_year')!
-    const both = [`${main.startDate},${main.endDate}`, `${prior.startDate},${prior.endDate}`].sort()
+    // Each window is sent through the report-window helper (one day longer: Profound leaves the end date out).
+    const sentWindow = (r: typeof main) => { const x = profoundReportWindow(r)!; return `${x.start_date},${x.end_date}` }
+    const both = [sentWindow(main), sentWindow(prior)].sort()
     expect(both[0]).not.toBe(both[1])
     const windows = (pick: (b: Body) => boolean) => calls.filter(([, b]) => pick(b)).map(([, b]) => `${b.start_date},${b.end_date}`).sort()
     expect(windows((b) => b.dimensions.includes('prompt'))).toEqual(both) // runs
     expect(windows((b) => b.dimensions.includes('asset_name'))).toEqual(both) // cells
     expect(windows((b) => !b.dimensions.includes('asset_name') && !!b.filters)).toEqual(both) // the client's rows
+  })
+
+  it('sends the day after a range ending 7 Dec, for the current and the prior window alike', async () => {
+    await getProfoundTopicsPromptsV2('avenue-z', 'custom:2026-11-08,2026-12-07', 'previous_period')
+    const ends = (vi.mocked(profoundPost).mock.calls as unknown as [string, { end_date: string }][]).map(([, b]) => b.end_date)
+    expect(new Set(ends)).toEqual(new Set(['2026-11-08', '2026-12-08']))
+  })
+
+  it('a range with no finished day sends no current-window request (and none for the client\'s rows)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    try {
+      await getProfoundTopicsPromptsV2('avenue-z', 'custom:2026-11-30,2026-11-30', 'previous_period')
+    } finally {
+      vi.useRealTimers()
+    }
+    const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, { start_date: string; end_date: string }][]
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every(([, b]) => b.start_date === '2026-11-29' && b.end_date === '2026-11-30')).toBe(true)
   })
 
   it('throws without a category and without assets', async () => {

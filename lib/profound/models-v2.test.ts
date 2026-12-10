@@ -243,14 +243,32 @@ describe('getProfoundModelsV2: comparison window', () => {
     .map(([, b]) => `${b.start_date}..${b.end_date}`)
     .sort()
 
+  it('sends the day after a range ending 7 Dec, for the current and the prior window alike', async () => {
+    await getProfoundModelsV2('avenue-z', 'custom:2026-11-08,2026-12-07', 'previous_period')
+    const ends = (vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]).map(([, b]) => b.end_date)
+    expect(ends.sort()).toEqual(['2026-11-08', '2026-11-08', '2026-12-08', '2026-12-08', '2026-12-08'])
+  })
+
+  it('a range with no finished day sends no current-window request (the ranking included)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    try {
+      await getProfoundModelsV2('avenue-z', 'custom:2026-11-30,2026-11-30', 'previous_period')
+    } finally {
+      vi.useRealTimers()
+    }
+    expect((vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]).map(([, b]) => `${b.start_date}..${b.end_date}`))
+      .toEqual(['2026-11-29..2026-11-30', '2026-11-29..2026-11-30'])
+  })
+
   it.each([
-    ['previous_year', '2025-10-01..2025-10-31'],
-    ['previous_period', '2026-08-31..2026-09-30'],
+    ['previous_year', '2025-10-01..2025-11-01'],
+    ['previous_period', '2026-08-31..2026-10-01'],
   ] as const)('%s: model calls ask for the current and the comparison window; the ranking only the current', async (mode, prior) => {
     await getProfoundModelsV2('avenue-z', 'custom:2026-10-01,2026-10-31', mode)
-    const both = ['2026-10-01..2026-10-31', prior].sort()
+    const both = ['2026-10-01..2026-11-01', prior].sort()
     expect(windows('/v1/reports/visibility', 2)).toEqual(both)
     expect(windows('/v1/reports/citations', 2)).toEqual(both)
-    expect(windows('/v1/reports/visibility', 1)).toEqual(['2026-10-01..2026-10-31'])
+    expect(windows('/v1/reports/visibility', 1)).toEqual(['2026-10-01..2026-11-01'])
   })
 })

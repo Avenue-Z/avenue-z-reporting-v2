@@ -11,6 +11,7 @@ import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/ae
 import { getProfoundAssets, type ProfoundAsset } from './assets'
 import { profoundPostAll, visibilityPromptsOnly, type ProfoundNamedRow } from './report-rows'
 import { usedAsSource } from './used-as-source'
+import { profoundReportWindow, forWindow, type ReportWindow } from './report-window'
 
 const BRAND_METRICS = ['visibility_score', 'share_of_voice']
 const CITATION_METRICS = ['citation_share', 'count']
@@ -106,25 +107,27 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
 
   const mainDates = parseDateRange(dateRange)
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
-  const current = { start_date: mainDates.startDate, end_date: mainDates.endDate }
-  const prior = { start_date: compareDates.startDate, end_date: compareDates.endDate }
+  // Profound leaves a report's end date out, so each window is sent one day longer; null is a range with no finished day
+  // (on 1 January the year to date is one), and nothing is sent for it.
+  const current = profoundReportWindow(mainDates)
+  const prior = profoundReportWindow(compareDates)
   const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  const ytd = profoundReportWindow({ startDate: `${todayISO.slice(0, 4)}-01-01`, endDate: todayISO }, todayISO)
 
   const brandFilter = [{ field: 'asset_name', operator: 'in', value: names }]
-  const visibility = (dates: { start_date: string; end_date: string }) =>
-    profoundPostAll('/v1/reports/visibility', { category_id: categoryId, ...dates, metrics: BRAND_METRICS, dimensions: ['asset_name'], filters: brandFilter })
-  const citations = (dates: { start_date: string; end_date: string }) =>
-    profoundPostAll('/v1/reports/citations', { category_id: categoryId, ...dates, metrics: CITATION_METRICS, dimensions: ['hostname'], filters: [...visibilityPromptsOnly] })
+  const visibility = (dates: ReportWindow | null) => forWindow(dates, (w) =>
+    profoundPostAll('/v1/reports/visibility', { category_id: categoryId, ...w, metrics: BRAND_METRICS, dimensions: ['asset_name'], filters: brandFilter }))
+  const citations = (dates: ReportWindow | null) => forWindow(dates, (w) =>
+    profoundPostAll('/v1/reports/citations', { category_id: categoryId, ...w, metrics: CITATION_METRICS, dimensions: ['hostname'], filters: [...visibilityPromptsOnly] }))
 
   const [cur, pri, cites, citesPrior, ytdRows] = await Promise.all([
     visibility(current),
     visibility(prior),
     citations(current),
     citations(prior),
-    profoundPostAll('/v1/reports/visibility', {
-      category_id: categoryId, ...ytd, metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day', filters: brandFilter,
-    }, YTD_MAX_ROWS),
+    forWindow(ytd, (w) => profoundPostAll('/v1/reports/visibility', {
+      category_id: categoryId, ...w, metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day', filters: brandFilter,
+    }, YTD_MAX_ROWS)),
   ])
 
   // Every tracked brand (one missing from the current answer at 0), in visibility-rank order, so several matches resolve to the
@@ -143,7 +146,8 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
 export const getProfoundVisibilityV2 = cached('profound', 'getVisibilityV2', getProfoundVisibilityV2Impl, {
   // v3: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
   // v4: tied brands share a rank (#656 review).
-  version: 'v4',
+  // v5: every report window ends one day later, since Profound leaves the end date out; v4 entries miss each range's last day.
+  version: 'v5',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

@@ -218,10 +218,10 @@ describe('getProfoundVisibilityV2 windows', () => {
   it('sends current, same-period-last-year and daily year-to-date windows, and reads each into its column', async () => {
     const res = await getProfoundVisibilityV2('avenue-z', RANGE, 'previous_year')
     expect(labels()).toEqual([
-      '/v1/reports/citations hostname 2025-10-25..2025-11-23',
-      '/v1/reports/citations hostname 2026-10-25..2026-11-23',
-      '/v1/reports/visibility asset_name 2025-10-25..2025-11-23',
-      '/v1/reports/visibility asset_name 2026-10-25..2026-11-23',
+      '/v1/reports/citations hostname 2025-10-25..2025-11-24',
+      '/v1/reports/citations hostname 2026-10-25..2026-11-24',
+      '/v1/reports/visibility asset_name 2025-10-25..2025-11-24',
+      '/v1/reports/visibility asset_name 2026-10-25..2026-11-24',
       '/v1/reports/visibility asset_name+date 2026-01-01..2026-11-30',
     ])
     expect(sent().find(([, b]) => b.dimensions.includes('date'))![1].date_interval).toBe('day')
@@ -233,9 +233,32 @@ describe('getProfoundVisibilityV2 windows', () => {
     expect(res.trend.map((t) => t.points.map((p) => Math.round(p.visibility)))).toEqual([[20], [0], [0]])
   })
 
+  it('sends the day after a range ending 22 Nov, for the current and the prior window alike', async () => {
+    await getProfoundVisibilityV2('avenue-z', 'custom:2026-10-24,2026-11-22', 'previous_period')
+    const ends = sent().filter(([, b]) => !b.dimensions.includes('date')).map(([, b]) => b.end_date)
+    expect(ends.sort()).toEqual(['2026-10-24', '2026-10-24', '2026-11-23', '2026-11-23'])
+  })
+
+  it('on 1 January the year to date holds no finished day: no request for it, and the trend is empty', async () => {
+    vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
+    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    expect(sent().some(([, b]) => b.dimensions.includes('date'))).toBe(false)
+    expect(sent()).toHaveLength(4)
+    expect(res.trend).toEqual([])
+  })
+
+  it('a range with no finished day sends no current-window request; the prior and the year to date still go out', async () => {
+    await getProfoundVisibilityV2('avenue-z', 'custom:2026-11-30,2026-11-30', 'previous_period')
+    expect(labels().map((l) => l.replace(/^\S+ /, ''))).toEqual([
+      'hostname 2026-11-29..2026-11-30',
+      'asset_name 2026-11-29..2026-11-30',
+      'asset_name+date 2026-01-01..2026-11-30',
+    ])
+  })
+
   it('compares with the previous period when asked', async () => {
     await getProfoundVisibilityV2('avenue-z', RANGE, 'previous_period')
-    expect(labels().filter((l) => l.endsWith('2026-09-25..2026-10-24'))).toHaveLength(2)
+    expect(labels().filter((l) => l.endsWith('2026-09-25..2026-10-25'))).toHaveLength(2)
   })
 })
 

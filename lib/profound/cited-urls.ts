@@ -4,6 +4,7 @@
 // v1 citations report (source category per URL), mapped to lib/aeo/cited-urls.ts.
 import { cached } from '@/lib/cache'
 import { profoundPost } from '@/lib/profound/client'
+import { profoundReportWindow } from '@/lib/profound/report-window'
 import {
   emptyCitedUrls,
   joinWindows,
@@ -220,13 +221,15 @@ async function fetchStream(categoryId: string, w: IsoWindow): Promise<ProfoundSt
   return parseAnswerStream(await res.text())
 }
 
-async function fetchCategories(categoryId: string, w: IsoWindow): Promise<ProfoundCategoryRow[]> {
+async function fetchCategories(categoryId: string, range: IsoWindow): Promise<ProfoundCategoryRow[]> {
+  // This report leaves its end date out, so it is sent one day longer; the answer stream above is sent the range as given.
+  const w = profoundReportWindow(range)
+  if (!w) return []
   const res = await profoundPost(
     '/v1/reports/citations',
     {
       category_id: categoryId,
-      start_date: w.startDate,
-      end_date: w.endDate,
+      ...w,
       metrics: ['count'],
       dimensions: ['citation_category', 'hostname', 'url'],
       filters: [VISIBILITY_V1],
@@ -278,6 +281,7 @@ async function getProfoundCitedUrlsImpl(
 }
 
 export const getProfoundCitedUrls = cached('profound', 'getProfoundCitedUrls', getProfoundCitedUrlsImpl, {
-  version: 'v1',
+  // v2: the category report ends one day later, since Profound leaves the end date out; v1 entries miss the last day's categories.
+  version: 'v2',
   extractTags: ([slug]) => ({ client: slug }),
 })

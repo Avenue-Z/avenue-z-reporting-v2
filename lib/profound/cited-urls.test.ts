@@ -174,6 +174,32 @@ describe('getProfoundCitedUrls', () => {
     expect(calls.some(([u]) => u.includes('/v1/reports/visibility'))).toBe(false)
   })
 
+  it('the answer stream keeps the range as given; the category report ends one day later, as Profound leaves its end date out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    try {
+      await getProfoundCitedUrls('c', { startDate: '2026-11-08', endDate: '2026-12-07' }, null)
+    } finally {
+      vi.useRealTimers()
+    }
+    const bodies = (needle: string) => fetchMock.mock.calls.filter(([u]) => String(u).includes(needle)).map(([, init]) => JSON.parse(init.body as string))
+    expect(bodies('/v2/prompts/answers/stream').map((b) => b.end_date)).toEqual(['2026-12-07'])
+    expect(bodies('/v1/reports/citations').map((b) => b.end_date)).toEqual(['2026-12-08'])
+  })
+
+  it('a current range with no finished day sends no category request, and still streams the answers', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    try {
+      await getProfoundCitedUrls('c', { startDate: '2026-12-10', endDate: '2026-12-10' }, null)
+    } finally {
+      vi.useRealTimers()
+    }
+    const urls = fetchMock.mock.calls.map(([u]) => String(u))
+    expect(urls.filter((u) => u.includes('/v1/reports/citations'))).toHaveLength(0)
+    expect(urls.filter((u) => u.includes('/v2/prompts/answers/stream'))).toHaveLength(1)
+  })
+
   it('stream request is no-store', async () => {
     await getProfoundCitedUrls('c', win, null)
     const init = fetchMock.mock.calls.find(([u]) => String(u).includes('/v2/prompts/answers/stream'))![1]
