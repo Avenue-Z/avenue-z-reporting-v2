@@ -2,11 +2,11 @@ import { z } from 'zod'
 import type { DemandGroup } from './model'
 import type { ReportSource } from './presentation'
 import { keywordKey } from './keyword-key'
+import type { Match } from './setup'
 import type { readMappedDemand } from './vendors/demand'
-import type { readPeecPitch, readPeecVisibility } from './vendors/peec'
+import type { PeecVisibility, readPeecPitch } from './vendors/peec'
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>
-type PeecVisibility = Awaited<ReturnType<typeof readPeecVisibility>>
 type MappedDemand = Awaited<ReturnType<typeof readMappedDemand>>
 
 const MAX_ROWS = 500
@@ -32,11 +32,13 @@ const rowSchema = z.object({
   ahrefsKeyword: term.nullable(),
   ahrefsVolume: z.number().nonnegative().nullable(),
   ahrefsQueried: z.boolean(),
+  // The status of the prompt's kept match (spec 6.4). Null for a prompt with no match.
+  matchStatus: z.enum(['suggested', 'checked']).nullable(),
 })
 export type EvidenceRow = z.infer<typeof rowSchema>
 
 export const evidenceSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   pitch: z.object({ id: z.string().min(1).max(200), name: codePoints(NAME_LIMIT) }),
   brandName: codePoints(NAME_LIMIT),
   setupRevision: count,
@@ -60,6 +62,15 @@ export const evidenceSchema = z.object({
   observed: z.object({
     promptCount: count, zeroCount: count, meanVisibility: z.number().min(0).max(1), visibleChats: count, totalChats: count,
   }),
+  // Competitor visibility from its own Peec report (spec 5.5, H12, H16). Counts only, never a brand name. none-tracked: the
+  // pitch lists no competitor brand. unavailable: that report failed. observed: it answered, and count is the competitor
+  // brands with at least one observed prompt (0 when none showed up, and then no top).
+  competitors: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('none-tracked') }),
+    z.object({ status: z.literal('unavailable') }),
+    z.object({ status: z.literal('observed'), count, topMeanVisibility: z.number().min(0).max(1).nullable() })
+      .refine((row) => (row.count === 0) === (row.topMeanVisibility === null)),
+  ]),
   rows: z.array(rowSchema).max(MAX_ROWS),
 })
 export type Evidence = z.infer<typeof evidenceSchema>
@@ -68,16 +79,19 @@ export type Evidence = z.infer<typeof evidenceSchema>
  * Peec rows joined to the staff-confirmed demand rows by prompt ID. Prompt text goes into the second result only and
  * never into the evidence. profoundMonth is the setup's month, which the load also used to read Profound.
  */
-export function buildEvidence({ pitch, visibility, demand, setupRevision, loadedAt, profoundMonth }: {
+export function buildEvidence({ pitch, visibility, demand, matches, setupRevision, loadedAt, profoundMonth }: {
   pitch: PeecPitch
   visibility: PeecVisibility
   demand: MappedDemand
+  /** The kept matches (those whose prompt is in the rows). Only their status is read. */
+  matches: Match[]
   setupRevision: number
   loadedAt: string
   profoundMonth: string
 }): { evidence: Evidence; promptText: Record<string, string> } {
   if (visibility.meanVisibility === null) throw new Error('buildEvidence needs at least one observed prompt.')
   const mapped = new Map(demand.rows.map((row) => [row.promptId, row]))
+  const statusOf = new Map(matches.map((match) => [match.promptId, match.status]))
   const promptText: Record<string, string> = {}
   const rows: EvidenceRow[] = visibility.rows.map((row) => {
     promptText[row.promptId] = cut(row.text, PROMPT_TEXT_LIMIT)
@@ -91,12 +105,13 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
       ahrefsKeyword: match?.ahrefsKeyword ?? null,
       ahrefsVolume: match?.ahrefsVolume ?? null,
       ahrefsQueried: match?.ahrefsQueried ?? false,
+      matchStatus: statusOf.get(row.promptId) ?? null,
     }
   })
   const observedRows = visibility.rows.filter((row) => row.visibility !== null)
   const sum = (pick: (row: (typeof observedRows)[number]) => number | null) => observedRows.reduce((total, row) => total + (pick(row) ?? 0), 0)
   const evidence = evidenceSchema.parse({
-    version: 1,
+    version: 2,
     // Vendor strings are cut to the schema's caps here, so a long one never refuses a load that Ahrefs already charged.
     pitch: { id: pitch.id, name: cut(pitch.name, NAME_LIMIT) },
     brandName: cut(visibility.brand.name, NAME_LIMIT),
@@ -120,24 +135,60 @@ export function buildEvidence({ pitch, visibility, demand, setupRevision, loaded
       visibleChats: sum((row) => row.visibleChats),
       totalChats: sum((row) => row.totalChats),
     },
+    competitors: competitorEvidence(visibility.competitors),
     rows,
   })
   return { evidence, promptText }
 }
 
+/** The Peec competitor state as the evidence keeps it: counts only, and the failure code stays in the log. */
+function competitorEvidence(competitors: PeecVisibility['competitors']): Evidence['competitors'] {
+  if (competitors.status !== 'observed') return { status: competitors.status }
+  const means = competitors.brands.map((row) => row.meanVisibility)
+  return { status: 'observed', count: means.length, topMeanVisibility: means.length ? Math.max(...means) : null }
+}
+
+export type CompetitorRoom =
+  | { status: 'none-tracked' }
+  | { status: 'unavailable' }
+  | { status: 'observed'; top: null; points: null }
+  | { status: 'observed'; top: number; points: number }
+
+/**
+ * The competitor state, and with at least one observed competitor the room to catch up (spec 5.5, H12): the top tracked
+ * competitor's mean visibility minus the brand's, floored at 0, in percentage points to one decimal. Workbook Inputs!E15:
+ * with 5% today and a 50% top competitor the highest lift is 45. The brand's mean is never null in evidence
+ * (evidenceSchema's observed.meanVisibility, and buildEvidence refuses a null one).
+ */
+export function competitorRoom(evidence: Evidence): CompetitorRoom {
+  const competitors = evidence.competitors
+  if (competitors.status === 'none-tracked') return { status: 'none-tracked' }
+  if (competitors.status === 'unavailable') return { status: 'unavailable' }
+  const top = competitors.topMeanVisibility
+  if (top === null) return { status: 'observed', top: null, points: null }
+  return { status: 'observed', top, points: Math.round(Math.max(0, top - evidence.observed.meanVisibility) * 1000) / 10 }
+}
+
 /** Groups by Profound term plus Ahrefs keyword (trimmed, lowercased), so the output never depends on row order. */
 export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
+  return groupEvidenceWithIndexes(rows).groups
+}
+
+const bucketKey = (row: EvidenceRow) => `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
+
+/** The same groups, plus the index in `groups` of the group each prompt landed in (a prompt with no match has none). */
+function groupEvidenceWithIndexes(rows: EvidenceRow[]): { groups: DemandGroup[]; indexOf: Map<string, number> } {
   const ordered = [...rows].sort((a, b) => (a.promptId < b.promptId ? -1 : a.promptId > b.promptId ? 1 : 0))
-  type Bucket = { base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
+  type Bucket = { key: string; base: string; term: string | null; ahrefs: string | null; profoundVolume: number | null; ahrefsVolume: number | null; promptCount: number }
   const buckets = new Map<string, Bucket>()
   let unmatched = 0
   for (const row of ordered) {
     if (row.profoundTerm === null && row.ahrefsKeyword === null) { unmatched += 1; continue }
-    const key = `${keywordKey(row.profoundTerm ?? '')}\u0000${keywordKey(row.ahrefsKeyword ?? '')}`
+    const key = bucketKey(row)
     const bucket = buckets.get(key)
     if (bucket) { bucket.promptCount += 1; continue }
     buckets.set(key, {
-      base: row.profoundTerm ?? row.ahrefsKeyword ?? '', term: row.profoundTerm, ahrefs: row.ahrefsKeyword,
+      key, base: row.profoundTerm ?? row.ahrefsKeyword ?? '', term: row.profoundTerm, ahrefs: row.ahrefsKeyword,
       profoundVolume: row.profoundVolume, ahrefsVolume: row.ahrefsVolume, promptCount: 1,
     })
   }
@@ -157,7 +208,8 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
   const labelCounts = new Map<string, number>()
   for (const { label } of labelled) labelCounts.set(keywordKey(label), (labelCounts.get(keywordKey(label)) ?? 0) + 1)
   const used = new Map<string, number>()
-  const groups: DemandGroup[] = labelled.map(({ bucket, label }) => {
+  const finalIndex = new Map<string, number>()
+  const groups: DemandGroup[] = labelled.map(({ bucket, label }, index) => {
     const key = keywordKey(label)
     const reserved = key === keywordKey(NOT_MATCHED)
     let final = label
@@ -166,6 +218,7 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
       used.set(key, seen)
       if (seen > 1) final = `${label} (${seen})`
     }
+    finalIndex.set(bucket.key, index)
     return {
       label: final,
       promptCount: bucket.promptCount,
@@ -176,15 +229,21 @@ export function groupEvidence(rows: EvidenceRow[]): DemandGroup[] {
   if (unmatched) {
     groups.push({ label: NOT_MATCHED, promptCount: unmatched, profound: { keyword: '', volume: null }, ahrefs: { keyword: '', volume: null } })
   }
-  return groups
+  const indexOf = new Map<string, number>()
+  for (const row of ordered) {
+    const index = finalIndex.get(bucketKey(row))
+    if (index !== undefined && !(row.profoundTerm === null && row.ahrefsKeyword === null)) indexOf.set(row.promptId, index)
+  }
+  return { groups, indexOf }
 }
 
-const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
+export const longDate = (value: string) => new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
-const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
+export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
   .toLocaleDateString('en-US', { year: 'numeric', month: 'long', timeZone: 'UTC' })
 
 export function liveReportSource(evidence: Evidence): ReportSource {
+  const { groups, indexOf } = groupEvidenceWithIndexes(evidence.rows)
   const { peec, profound, ahrefs } = evidence
   const start = longDate(peec.startDate)
   const end = longDate(peec.endDate)
@@ -198,7 +257,8 @@ export function liveReportSource(evidence: Evidence): ReportSource {
       { label: 'Ahrefs Keywords Explorer', date: ahrefs.retrievedAt === null ? 'Not needed' : `Checked ${longDate(ahrefs.retrievedAt)}`, scope: 'U.S. average monthly search volume' },
     ],
     observed: evidence.observed,
-    groups: groupEvidence(evidence.rows),
+    groups,
+    prompts: evidence.rows.map((row) => ({ topic: row.topic, visibility: row.visibility, group: indexOf.get(row.promptId) ?? null })),
   }
 }
 

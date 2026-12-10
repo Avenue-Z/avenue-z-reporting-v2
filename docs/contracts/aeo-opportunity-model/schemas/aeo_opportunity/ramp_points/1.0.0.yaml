@@ -1,0 +1,9 @@
+# ramp_points: 13 points, month 0 (today) to month 12, from today's visibility to today's plus the lift, capped at 100% (model.ts ramp).
+# Brief p.4 step 4. Workbook Monthly Model!B4, Monthly Model!D4/K4/R4.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.ramp_points
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: month, type: int, minimum: 0, maximum: 12}  # brief p.4 step 4, workbook Monthly Model!B4
+  - {name: visibility, type: float, minimum: 0, maximum: 1}  # brief p.4 step 4, workbook Monthly Model!D4/K4/R4

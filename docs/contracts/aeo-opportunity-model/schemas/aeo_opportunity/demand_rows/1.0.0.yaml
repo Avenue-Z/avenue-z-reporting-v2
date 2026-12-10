@@ -1,0 +1,11 @@
+# demand_rows: One row per demand group as allocateDemand returns it. source is none when no Profound or Ahrefs volume was found. monthlyDemand is null then, never 0.
+# Brief p.2 class 2, p.3 step 2. Workbook Model Data!H4:P4.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.demand_rows
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: term, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook Model Data!H4, Model Data!J4
+  - {name: promptCount, type: int, minimum: 1}  # brief p.2 class 2, p.3 step 2, workbook Model Data!A4 (prompts in the group)
+  - {name: source, type: string, enum: ["Profound", "Ahrefs", "none"]}  # brief p.2 class 2, p.3 step 2, workbook Model Data!L4
+  - {name: monthlyDemand, type: float, nullable: true, minimum: 0}  # brief p.2 class 2, p.3 step 2, workbook Model Data!M4, Model Data!P4

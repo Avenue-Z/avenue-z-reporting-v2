@@ -5,7 +5,7 @@ import { canonicalJson, EvidenceSigningError, signEvidence, verifyEvidence } fro
 const SECRET = 'test-secret-not-real'
 
 const evidence: Evidence = evidenceSchema.parse({
-  version: 1,
+  version: 2,
   pitch: { id: 'pitch-1', name: 'Pitch One' },
   brandName: 'Brand',
   setupRevision: 3,
@@ -14,9 +14,10 @@ const evidence: Evidence = evidenceSchema.parse({
   profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
   ahrefs: { retrievedAt: '2026-12-08T09:00:00.000Z', units: 10, requests: [{ units: 10, cache: null }] },
   observed: { promptCount: 2, zeroCount: 1, meanVisibility: 0.25, visibleChats: 1, totalChats: 4 },
+  competitors: { status: 'none-tracked' },
   rows: [
-    { promptId: 'p1', topic: 'Care', visibility: 0.5, profoundTerm: 'senior care', profoundVolume: 1200, ahrefsKeyword: 'senior care', ahrefsVolume: 900, ahrefsQueried: true },
-    { promptId: 'p2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false },
+    { promptId: 'p1', topic: 'Care', visibility: 0.5, profoundTerm: 'senior care', profoundVolume: 1200, ahrefsKeyword: 'senior care', ahrefsVolume: 900, ahrefsQueried: true, matchStatus: 'checked' },
+    { promptId: 'p2', topic: null, visibility: 0, profoundTerm: null, profoundVolume: null, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: null },
   ],
 })
 

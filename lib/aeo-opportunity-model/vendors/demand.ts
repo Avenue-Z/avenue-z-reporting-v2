@@ -36,7 +36,7 @@ export async function readMappedDemand(
   const profound = new Map(found)
   const rows = parsed.data.map((mapping) => {
     const observation = mapping.profoundTerm ? profound.get(keywordKey(mapping.profoundTerm)) : undefined
-    return { ...mapping, observation, fallback: observation?.volume === null ? mapping.ahrefsKeyword : null }
+    return { ...mapping, observation, fallback: (!mapping.profoundTerm || observation?.volume === null) ? mapping.ahrefsKeyword : null }
   })
   const fallbacks = rows.flatMap(({ fallback }) => fallback ? [fallback] : [])
   const ahrefs = fallbacks.length ? await (deadline === undefined ? clients.ahrefs(fallbacks) : clients.ahrefs(fallbacks, { deadline, now })) : null

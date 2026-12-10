@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireStaff } from '@/lib/auth/page-access'
 import { outboundAccess } from '@/lib/aeo-outbound/access'
@@ -6,6 +7,9 @@ import { NoAccess } from '@/components/aeo-outbound/no-access'
 import { versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getSavedVersion } from '@/lib/aeo-opportunity-model/store'
 import { SavedOpportunityPresentation } from '@/components/aeo-opportunity-model/preview'
+import { OPEN_FAILED } from '@/components/aeo-opportunity-model/messages'
+
+export const metadata: Metadata = { title: 'AEO Opportunity Model Tool' }
 
 export default async function AeoOpportunitySavedPage({ params }: {
   params: Promise<{ versionId: string }>
@@ -21,7 +25,7 @@ export default async function AeoOpportunitySavedPage({ params }: {
     console.error(`[aeo-opportunity-model] version read failed reason=${errorLabel(error)}`)
     return undefined
   })
-  if (saved === undefined) return <p role="status">Could not open the saved version. Reload to try again.</p>
+  if (saved === undefined) return <p role="status">{OPEN_FAILED}</p>
   if (!saved) notFound()
   return <SavedOpportunityPresentation key={saved.id} id={saved.id} presentation={saved.presentation} isPresented={saved.presentedAt !== null} />
 }

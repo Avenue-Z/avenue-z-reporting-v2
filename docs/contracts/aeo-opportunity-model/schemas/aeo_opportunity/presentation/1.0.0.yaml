@@ -1,0 +1,9 @@
+# presentation: The selected scenario marked in the comparison, and the caveat shown near the results.
+# Brief p.4 steps 4-5, p.4 Caveat-forward. Workbook Summary!A19:F22, Summary!A26:B26.
+# Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
+schema: aeo_opportunity.presentation
+version: 1.0.0
+kind: tabular
+fields:
+  - {name: selectedScenario, type: string, enum: ["Low", "Base", "High"]}  # brief p.4 step 4 (selected scenario clearly identified), workbook Inputs!B8, Summary!A19:F22
+  - {name: caveat, type: string, min_length: 1}  # brief p.4 Caveat-forward, workbook Summary!B26, Method & Sources!B11

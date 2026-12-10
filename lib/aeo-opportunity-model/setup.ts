@@ -2,10 +2,15 @@ import { z } from 'zod'
 
 // No server imports here: the client setup UI imports this file too.
 
-export type SetupScope = { startDate: string; endDate: string; channelIds: string[]; profoundMonth: string }
-export type Match = { promptId: string; profoundTerm: string | null; ahrefsKeyword: string | null }
+/** A Peec project id. Letters, digits, _ and - only, so nothing can break a log line that carries it. */
+export const projectIdSchema = z.string().trim().min(1).max(200).regex(/^[\w-]+$/)
 
-export const AHREFS_ONLY_MESSAGE = 'Add a Profound term, or remove the Ahrefs keyword.'
+export type SetupScope = { startDate: string; endDate: string; channelIds: string[]; profoundMonth: string }
+export type MatchStatus = 'suggested' | 'checked'
+export type Match = { promptId: string; profoundTerm: string | null; ahrefsKeyword: string | null; status: MatchStatus; checkedBy: string | null }
+/** What the browser sends: terms only. Status and who checked are set by the server. */
+export type MatchInput = Pick<Match, 'promptId' | 'profoundTerm' | 'ahrefsKeyword'>
+
 const MAX_MATCHES = 500
 /** The most engines one scope may hold. */
 export const MAX_CHANNELS = 20
@@ -34,27 +39,52 @@ export function scopeSchema(now: Date = new Date()) {
 
 const term = z.string().trim().min(1).max(200)
 // Same term rules as vendors/demand.ts, which holds them privately.
-export const matchesSchema = z.array(z.object({
+const matchRow = z.object({
   promptId: z.string().trim().min(1),
   profoundTerm: term.nullable(),
   ahrefsKeyword: term.refine((value) => !value.includes(',')).nullable(),
-}).refine((row) => row.ahrefsKeyword === null || row.profoundTerm !== null, { message: AHREFS_ONLY_MESSAGE }))
-  .max(MAX_MATCHES)
-  .refine((rows) => new Set(rows.map((row) => row.promptId)).size === rows.length)
+})
+const uniquePrompts = (rows: { promptId: string }[]) => new Set(rows.map((row) => row.promptId)).size === rows.length
+
+/** The request shape. Zod strips any `status` or `checkedBy` the browser sends. */
+export const matchesSchema = z.array(matchRow).max(MAX_MATCHES).refine(uniquePrompts)
+
+/** The read side. A row stored before status existed reads as checked, by nobody recorded. */
+export const storedMatchesSchema = z.array(matchRow.extend({
+  status: z.enum(['suggested', 'checked']).default('checked'),
+  checkedBy: z.string().nullable().default(null),
+})).max(MAX_MATCHES).refine(uniquePrompts)
 
 /**
- * Last 30 days ending yesterday (UTC), with the previous UTC month for Profound. Every engine is checked when the pitch
- * has no more than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
+ * The pitch's own data window when the server found one (readPeecDataWindow), else the last 30 days ending yesterday
+ * (UTC). The Profound month is the previous UTC month either way. Every engine is checked when the pitch has no more
+ * than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
  */
-export function defaultScope(channelIds: string[], now: Date = new Date()): SetupScope {
+export function defaultScope(channelIds: string[], now: Date = new Date(), window: { startDate: string; endDate: string } | null = null): SetupScope {
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAY_MS)
   const start = new Date(end.getTime() - 29 * DAY_MS)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-  return { startDate: dayOf(start), endDate: dayOf(end), channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
+  const dates = window ?? { startDate: dayOf(start), endDate: dayOf(end) }
+  return { ...dates, channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
 }
 
 /** Keep only matches whose prompt is still observed in the scope. */
-export function keepCurrentMatches(matches: Match[], promptIds: ReadonlySet<string>): { kept: Match[]; dropped: number } {
+export function keepCurrentMatches<T extends { promptId: string }>(matches: T[], promptIds: ReadonlySet<string>): { kept: T[]; dropped: number } {
   const kept = matches.filter((match) => promptIds.has(match.promptId))
   return { kept, dropped: matches.length - kept.length }
+}
+
+/**
+ * Status is the server's call. A sent row that is new or whose terms differ from the stored row, or whose prompt was
+ * confirmed, is checked by `staff`. Every other sent row keeps the stored status and checker. Rows not sent are dropped.
+ */
+export function stampChecks(stored: Match[], sent: MatchInput[], confirmedPromptIds: string[], staff: string): Match[] {
+  const before = new Map(stored.map((match) => [match.promptId, match]))
+  const confirmed = new Set(confirmedPromptIds)
+  return sent.map((row) => {
+    const old = before.get(row.promptId)
+    const edited = !old || old.profoundTerm !== row.profoundTerm || old.ahrefsKeyword !== row.ahrefsKeyword
+    if (edited || confirmed.has(row.promptId)) return { ...row, status: 'checked', checkedBy: staff }
+    return { ...row, status: old.status, checkedBy: old.checkedBy }
+  })
 }

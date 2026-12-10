@@ -6,6 +6,7 @@ import { render, screen } from '@testing-library/react'
 // the trend.
 vi.mock('@/lib/bq/googleads-window', () => ({ googleAdsWindow: vi.fn() }))
 vi.mock('@/lib/bq/meta-window', () => ({ metaWindow: vi.fn() }))
+vi.mock('@/lib/bq/linkedin-window', () => ({ linkedinWindow: vi.fn() }))
 vi.mock('@/lib/bq/backend', () => ({ bqEnabled: vi.fn(() => true) }))
 vi.mock('@/lib/db/queries', () => ({
   getClientBySlug: vi.fn(async () => ({ paidSearchConfig: {}, metaConfig: {}, linkedinConfig: {} })),
@@ -19,6 +20,7 @@ vi.mock('./trend', () => ({ PaidMediaTrendChart: () => <div data-testid="trend" 
 import { PaidMediaOverviewReport } from './index'
 import { googleAdsWindow } from '@/lib/bq/googleads-window'
 import { metaWindow } from '@/lib/bq/meta-window'
+import { linkedinWindow } from '@/lib/bq/linkedin-window'
 import { getPaidSearchKpis } from '@/lib/paid-search/kpis'
 import { getMetaKpis } from '@/lib/meta/kpis'
 import { getLinkedInKpis } from '@/lib/linkedin/kpis'
@@ -42,6 +44,7 @@ beforeEach(() => {
   vi.mocked(getPaidSearchKpis).mockImplementation(kpis('cost', 'clicks', true) as never)
   vi.mocked(getMetaKpis).mockImplementation(kpis('spend', 'linkClicks', false) as never)
   vi.mocked(getLinkedInKpis).mockImplementation(kpis('spend', 'clicks', true) as never)
+  vi.mocked(linkedinWindow).mockImplementation(async (_s: string, r: string) => ({ dateRange: r, notice: null }))
 })
 
 describe('PaidMediaOverviewReport blends one window (#461 finding 1, #466 finding 2)', () => {
@@ -87,6 +90,7 @@ describe('PaidMediaOverviewReport blends one window (#461 finding 1, #466 findin
     await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_7_days' })
     expect(googleAdsWindow).toHaveBeenCalledWith('renaissance', 'last_7_days', PS_OVERVIEW)
     expect(metaWindow).toHaveBeenCalledWith('renaissance', 'last_7_days', ['mart_fbads_creative_performance'])
+    expect(linkedinWindow).toHaveBeenCalledWith('renaissance', 'last_7_days')
   })
 
   test('every source off BigQuery: the page range reaches every channel untouched, and there is no shared-window note', async () => {
@@ -178,5 +182,66 @@ describe('PaidMediaOverviewReport blends one window (#461 finding 1, #466 findin
     expect(getMetaKpis).not.toHaveBeenCalled()
     expect(getLinkedInKpis).not.toHaveBeenCalled()
     expect(screen.getByText(/no days in common/)).toBeInTheDocument()
+  })
+})
+
+describe('PaidMediaOverviewReport with LinkedIn on BigQuery (C10, finding 6)', () => {
+  test('This Month with LinkedIn through yesterday: every channel is cut to it, and LinkedIn says so', async () => {
+    const page = 'custom:2026-12-01,2026-12-10'
+    vi.mocked(googleAdsWindow).mockResolvedValue({ dateRange: page, notice: null })
+    vi.mocked(metaWindow).mockResolvedValue({ dateRange: page, notice: null })
+    vi.mocked(linkedinWindow).mockResolvedValue({
+      dateRange: 'custom:2026-12-01,2026-12-09',
+      notice: { kind: 'clipped', from: null, through: '2026-12-09', empty: false, late: false },
+    })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: page }))
+    const shared = 'custom:2026-12-01,2026-12-09'
+    expect(getLinkedInKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidSearchKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidMediaTrend).toHaveBeenCalledWith('renaissance', shared, shared, shared, shared)
+    expect(screen.getByText(/^LinkedIn: showing data through Dec 9, 2026, the latest day available\.$/)).toBeInTheDocument()
+  })
+
+  test("LinkedIn's window unavailable: LinkedIn is not fetched, the blend blanks, and the page says LinkedIn can't be loaded", async () => {
+    vi.mocked(googleAdsWindow).mockResolvedValue({ dateRange: 'last_7_days', notice: null })
+    vi.mocked(metaWindow).mockResolvedValue({ dateRange: 'last_7_days', notice: null })
+    vi.mocked(linkedinWindow).mockResolvedValue({ dateRange: null, notice: { kind: 'unavailable' } })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_7_days' }))
+    expect(getLinkedInKpis).not.toHaveBeenCalled()
+    expect(getPaidMediaTrend).toHaveBeenCalledWith('renaissance', 'last_7_days', 'last_7_days', 'last_7_days', null)
+    expect(screen.getByText("Data delayed — LinkedIn data can't be loaded right now. Try again shortly.")).toBeInTheDocument()
+  })
+
+  test("LinkedIn's read fails on BigQuery: the page says LinkedIn can't be loaded", async () => {
+    vi.mocked(googleAdsWindow).mockResolvedValue({ dateRange: 'last_7_days', notice: null })
+    vi.mocked(metaWindow).mockResolvedValue({ dateRange: 'last_7_days', notice: null })
+    vi.mocked(getLinkedInKpis).mockRejectedValue(new Error('Job timed out'))
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_7_days' }))
+    expect(screen.getByText("Data delayed — LinkedIn data can't be loaded right now. Try again shortly.")).toBeInTheDocument()
+  })
+})
+
+describe('PaidMediaOverviewReport with a LinkedIn preset that keeps its length (C12)', () => {
+  test("LinkedIn's earlier start never widens the shared window: every channel starts where the others do", async () => {
+    // Last 30 Days at 02:00 UTC on Dec 10: Paid Search and Meta cut at the end only (Nov 10 to Dec 8), LinkedIn keeps
+    // its 30 days (Nov 9 to Dec 8). The blend is the days every channel holds.
+    vi.mocked(googleAdsWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-10,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    vi.mocked(metaWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-10,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    vi.mocked(linkedinWindow).mockResolvedValue({
+      dateRange: 'custom:2026-11-09,2026-12-08',
+      notice: { kind: 'clipped', from: null, through: '2026-12-08', empty: false, late: false },
+    })
+    render(await PaidMediaOverviewReport({ clientSlug: 'renaissance', dateRange: 'last_30_days' }))
+    const shared = 'custom:2026-11-10,2026-12-08'
+    expect(getLinkedInKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getMetaKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidSearchKpis).toHaveBeenCalledWith('renaissance', shared, 'previous_period')
+    expect(getPaidMediaTrend).toHaveBeenCalledWith('renaissance', shared, shared, shared, shared)
   })
 })
