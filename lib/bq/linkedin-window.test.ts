@@ -185,6 +185,23 @@ describe('a rolling preset keeps its length when its end is cut (C12)', () => {
     expect((await linkedinWindow('renaissance', 'custom:2026-11-20,2026-12-09')).dateRange).toBe('custom:2026-11-20,2026-12-08')
   })
 
+  // Thomas on #741: keep eligible windows at N days, but never shift a selection that holds no day the marts have.
+  test.each([
+    ['last_1_days', '2026-12-08', 'custom:2026-12-09,2026-12-08'],
+    ['last_7_days', '2026-12-02', 'custom:2026-12-03,2026-12-02'],
+  ])('%s with the marts through %s is wholly after them: not shifted, nothing to fetch', async (r, through) => {
+    vi.mocked(freshThrough).mockResolvedValue(through)
+    const w = await linkedinWindow('renaissance', r)
+    expect(w.dateRange).toBeNull()
+    expect(w.notice).toMatchObject({ kind: 'clipped', empty: true, through })
+    expect(presetCut(r, w.notice)).toBe(false)
+  })
+
+  test('a selection overlapping the newest day by one day still keeps its length', async () => {
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-03')
+    expect((await linkedinWindow('renaissance', 'last_7_days')).dateRange).toBe('custom:2026-11-27,2026-12-03')
+  })
+
   test('a rolling preset the marts hold whole is untouched', async () => {
     vi.mocked(freshThrough).mockResolvedValue('2026-12-09')
     expect(await linkedinWindow('renaissance', 'last_7_days')).toEqual({ dateRange: 'last_7_days', notice: null })

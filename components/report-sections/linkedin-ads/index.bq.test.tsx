@@ -14,7 +14,13 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 vi.mock('@/lib/linkedin/creative', () => ({ getCreativeTree: vi.fn(async () => []) }))
 vi.mock('@/lib/linkedin/geo', () => ({ getLinkedInGeoRows: vi.fn(async () => []) }))
 vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => null }))
-vi.mock('@/components/report-sections/paid-search/kpi-grid', () => ({ KpiGrid: () => <div data-testid="part" /> }))
+const shown = vi.hoisted(() => ({ kpis: [] as Array<Array<{ key: string; value: unknown; tooltip?: string }>> }))
+vi.mock('@/components/report-sections/paid-search/kpi-grid', () => ({
+  KpiGrid: ({ kpis }: { kpis: Array<{ key: string; value: unknown; tooltip?: string }> }) => {
+    shown.kpis.push(kpis)
+    return <div data-testid="part" />
+  },
+}))
 vi.mock('./creative-table', () => ({ LinkedInCreativeTable: () => <div data-testid="part" /> }))
 vi.mock('./geo-section', () => ({ LinkedInGeoSection: () => <div data-testid="part" /> }))
 
@@ -29,11 +35,11 @@ import { LinkedInAdsReport } from './index'
  * BigQuery double: the marts hold `through` (yesterday by default, or the freshness probe throws), the reach
  * snapshot pulled `pulled`, the reach lookup `reach`, one sums row (or `read` throws).
  */
-function marts(o: { through?: string | Error; read?: Error; pulled?: string | Error; reach?: Record<string, unknown>[] } = {}) {
-  vi.mocked(bqRows).mockImplementation(async (sql: string) => {
+function marts(o: { through?: string | Error; read?: Error; pulled?: string | Error; reach?: Record<string, unknown>[]; reachFor?: string } = {}) {
+  vi.mocked(bqRows).mockImplementation(async (sql: string, p?: Record<string, string>) => {
     if (sql.includes('max(event_date)')) { if (o.through instanceof Error) throw o.through; return [{ d: o.through ?? '2026-11-23' }] }
     if (sql.includes('max(pulled_on)')) { if (o.pulled instanceof Error) throw o.pulled; return [{ d: o.pulled ?? '2026-11-24' }] }
-    if (sql.includes('reach_by_range')) return o.reach ?? []
+    if (sql.includes('reach_by_range')) return o.reachFor && `${p?.start},${p?.end}` !== o.reachFor ? [] : o.reach ?? []
     if (o.read) throw o.read
     return [{ spend: 100, impressions: 6000 }]
   })
@@ -53,6 +59,7 @@ beforeEach(() => {
   vi.mocked(smQuery).mockClear()
   vi.mocked(getCreativeTree).mockClear()
   vi.mocked(getLinkedInGeoRows).mockClear()
+  shown.kpis.length = 0
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -168,15 +175,19 @@ describe('LinkedIn rolling presets on BigQuery before the 08:00 UTC build (C12)'
     else process.env.TZ = realTz
   })
 
-  test('Last 30 Days at 02:00 UTC: every part asks for the stored 30 days, and reach is served with no reach note', async () => {
+  // Thomas's repro on #741: both marts through Dec 8 at 02:00 UTC, a stored Nov 9 to Dec 8 row with reach 2,100.
+  test('Last 30 Days at 02:00 UTC: every part asks for the stored 30 days, and the Reach tile shows the stored row', async () => {
     at('2026-12-10T02:00:00Z')
-    marts({ through: '2026-12-08', pulled: '2026-12-09', reach: [{ reach: 30000, frequency: 2, pulled_on: '2026-12-09' }] })
+    marts({ through: '2026-12-08', pulled: '2026-12-09', reachFor: '2026-11-09,2026-12-08', reach: [{ reach: 2100, frequency: 2.9, pulled_on: '2026-12-09' }] })
     const { getAllByRole, getAllByTestId } = await page('last_30_days')
     const notes = getAllByRole('note').map((n) => n.textContent)
     expect(notes).toEqual(['Showing data through Dec 8, 2026, the latest day available.'])
     expect(getAllByTestId('part')).toHaveLength(3)
     expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-11-09,2026-12-08')
     expect(reads().some(([sql, p]) => sql.includes('reach_by_range') && p.start === '2026-11-09' && p.end === '2026-12-08')).toBe(true)
+    const reach = shown.kpis[0].find((k) => k.key === 'reach')
+    expect(reach?.value).toBe(2100)
+    expect(reach?.tooltip).toBeUndefined()
     expect(smQuery).not.toHaveBeenCalled()
   })
 
@@ -187,6 +198,7 @@ describe('LinkedIn rolling presets on BigQuery before the 08:00 UTC build (C12)'
     const notes = getAllByRole('note').map((n) => n.textContent)
     expect(notes[0]).toBe('Showing data through Nov 29, 2026, the latest day available.')
     expect(notes.slice(1)).toEqual(["Data delayed — LinkedIn reach and frequency are waiting on today's snapshot, so they show — for now."])
+    expect(shown.kpis[0].find((k) => k.key === 'reach')).toMatchObject({ value: '—', tooltip: "Reach and frequency are waiting on today's snapshot." })
     expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-11-01,2026-11-29')
   })
 
@@ -195,5 +207,14 @@ describe('LinkedIn rolling presets on BigQuery before the 08:00 UTC build (C12)'
     marts({ through: '2026-12-08', pulled: '2026-12-09' })
     const { getAllByRole } = await page('custom:2026-11-20,2026-12-09')
     expect(getAllByRole('note')).toHaveLength(1)
+  })
+
+  test('a selection wholly after the newest day held is not shifted: nothing to fetch, and the notice says so', async () => {
+    at('2026-12-10T02:00:00Z')
+    marts({ through: '2026-12-08', pulled: '2026-12-09' })
+    const { getByRole, queryAllByTestId } = await page('last_1_days')
+    expect(getByRole('note').textContent).toMatch(/Dec 8, 2026/)
+    expect(queryAllByTestId('part')).toHaveLength(0)
+    expect(getCreativeTree).not.toHaveBeenCalled()
   })
 })

@@ -36,8 +36,11 @@ export async function linkedinWindow(slug: string, dateRange: string): Promise<A
   // C12, as #739 does for Meta: a Last N Days preset cut at its end keeps its N days, so its start moves back with
   // its end. Before the 08:00 UTC build the marts end the day before yesterday, and so do the reach snapshot's
   // rolling rows (pulled the day before), so the window is a stored row rather than a custom range with no reach.
+  // A selection holding no day the marts have is never shifted (Thomas, #741): it stays empty, with its notice,
+  // rather than showing N days the viewer did not pick.
   const n = /^last_(\d+)_days$/.exec(dateRange)
-  const start = n && range.endDate > newest.through ? daysBefore(newest.through, Number(n[1]) - 1) : range.startDate
+  const keepLength = n && range.endDate > newest.through && range.startDate <= newest.through
+  const start = keepLength ? daysBefore(newest.through, Number(n[1]) - 1) : range.startDate
   return clipTo(dateRange, start, range.endDate, floor, newest.through)
 }
 
