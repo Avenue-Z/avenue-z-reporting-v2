@@ -98,8 +98,8 @@ layout becomes its own template in code, and the `peec-ai` template and override
 ### 5.3 Turning it on
 
 A guarded script sets `designFrom` for one client. It prints the change and writes only with `--apply`. It refuses a value
-that isn't `YYYY-MM`, a client that already has one, and a start month that would redraw a month with approved Overview
-commentary (an approved entry whose period ends in or after it).
+that isn't `YYYY-MM`, a client that already has one, and a start month that would redraw a month with approved
+commentary on the Overview or Content Impact (an approved entry whose period ends in or after it).
 
 The start month for a client is the month the new tabs go live for it in production, or the next month if that one already
 has approved commentary. The account lead's approval is still required first, as in the v2 spec.
