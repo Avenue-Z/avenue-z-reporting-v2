@@ -44,6 +44,8 @@ export default defineConfig({
       'lib/ga4/content-derive.timing.test.ts',
       'lib/ga4/first-visit.test.ts',
       'lib/ga4/order-by.test.ts',
+      'lib/ga4/compare-range.month-end.test.ts',
+      'lib/date-range.month-end.test.ts',
       'lib/ga4/lead-events.test.ts',
       'lib/ga4/ai-kpis.test.ts',
       'lib/concurrency.test.ts',

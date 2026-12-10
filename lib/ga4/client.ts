@@ -39,6 +39,18 @@ function toISO(d: Date): string {
 }
 
 /**
+ * The same day one year earlier, Feb 29 becoming Feb 28 (as date-fns `subYears`, which the picker's compare
+ * label uses). Plain setFullYear rolled Feb 29 over to Mar 1. In UTC, so the server's zone cannot move the day.
+ */
+function yearBefore(iso: string): string {
+  const d = new Date(iso)
+  const y = d.getUTCFullYear() - 1, m = d.getUTCMonth()
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  d.setUTCFullYear(y, m, Math.min(d.getUTCDate(), lastDay))
+  return toISO(d)
+}
+
+/**
  * Resolve any date range preset or custom string to ISO date strings.
  * Delegates to lib/date-range (client-safe, single source of truth).
  * Always returns { startDate: "YYYY-MM-DD", endDate: "YYYY-MM-DD" }.
@@ -59,9 +71,7 @@ export function deriveCompareRange(
   const main = parseDateRange(mainRange)
 
   if (compareMode === 'previous_year') {
-    const s = new Date(main.startDate); s.setFullYear(s.getFullYear() - 1)
-    const e = new Date(main.endDate);   e.setFullYear(e.getFullYear() - 1)
-    return { startDate: toISO(s), endDate: toISO(e) }
+    return { startDate: yearBefore(main.startDate), endDate: yearBefore(main.endDate) }
   }
 
   if (compareMode === 'previous_period') {
