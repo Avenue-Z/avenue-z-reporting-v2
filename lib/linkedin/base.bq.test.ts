@@ -44,11 +44,11 @@ describe('linkedinQuery backend', () => {
     expect(smQuery).not.toHaveBeenCalled()
     expect(JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)).toMatchObject({ source: 'linkedin', slug: 'renaissance', reason: 'unsupported', served: 'none' })
   })
-  test('geography (memberRegion, declared GAP until #721) still goes live without touching BigQuery', async () => {
-    vi.mocked(parseSmRows).mockReturnValue([{ memberRegion: 'Florida', spend: '1' }])
-    expect(await linkedinQuery('renaissance', ['memberRegion', 'spend'], RANGE, { maxRows: 500 })).toEqual([{ memberRegion: 'Florida', spend: '1' }])
-    expect(readLinkedInMarts).not.toHaveBeenCalled()
-    expect(vi.mocked(smQuery).mock.calls[0][0]).toMatchObject({ fields: ['memberRegion', 'spend'], dateRange: RANGE, maxRows: 500 })
+  test('geography (memberRegion) is read from the marts, no longer a gap served live', async () => {
+    vi.mocked(readLinkedInMarts).mockResolvedValue([{ _reach: 'preset-only' }])
+    expect(await linkedinQuery('renaissance', ['memberRegion', 'spend'], RANGE, { maxRows: 500 })).toEqual([{ _reach: 'preset-only' }])
+    expect(readLinkedInMarts).toHaveBeenCalledWith('503368877', ['memberRegion', 'spend'], '2026-09-01', '2026-09-30', 500)
+    expect(smQuery).not.toHaveBeenCalled()
   })
   test('with only Google Ads switched to bq (the C1 production config), LinkedIn stays live and never reads BigQuery', async () => {
     vi.stubEnv('DATA_BACKEND_LINKEDIN', '')
