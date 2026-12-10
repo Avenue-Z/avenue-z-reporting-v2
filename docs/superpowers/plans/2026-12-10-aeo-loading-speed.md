@@ -2,12 +2,12 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** AEO Overview v2 and Content Impact show each section as soon as its own data is in, and Profound's figures come from
-BigQuery where it can answer exactly.
+**Goal:** AEO Overview v2 and Content Impact show each section as soon as its own data is in, and Profound's figures and Peec's
+long page lists come from BigQuery where it can answer exactly.
 
 **Architecture:** First the page: every request still starts once and at once, but each section waits only for its own. Then
-the data: a nightly Profound connector in the warehouse repo stores daily counts, and the app's Profound v2 fetchers ask one
-function for report rows, which reads BigQuery or the vendor and returns the same shape.
+the data: nightly Profound and Peec connectors in the warehouse repo store daily counts, and the app's fetchers ask one function
+per provider for report rows, which reads BigQuery or the vendor and returns the same shape.
 
 **Tech Stack:** Next.js 16 (RSC, Suspense), TypeScript, Vitest; Python 3 connectors on Cloud Run, BigQuery, dbt 1.9, pytest.
 
@@ -15,12 +15,14 @@ function for report rows, which reads BigQuery or the vendor and returns the sam
 
 ## Global Constraints
 
-- PRs 0, 1, 2 and 4 go to this repo's `dev`; PR 3 goes to `Avenue-Z/data-warehouse` `dev`. Each has its own review. Never push to `main` or `staging`.
-- Only PR 0 may change a number a client sees.
+- PRs 0, 0b, 1, 2, 4 and 6 go to this repo's `dev`; PRs 3 and 5 go to `Avenue-Z/data-warehouse` `dev`. Each has its own review. Never push to `main` or `staging`.
+- Only PRs 0 and 0b may change a number a client sees, with one exception: where Peec's list is cut short today (the page shows
+  `--` or "Partial data for this period"), PR 6 shows the whole figure.
 - The `[content-impact]`, `[aeo]` and `[aeo-kpis]` log lines keep their text. `--`, "None" and `0` keep their meanings.
 - Old layouts (v1 Overview) make the same requests and render the same.
 - Every `Suspense` fallback carries `data-export-pending=""`, so the PDF waits for it.
-- Each vendor request is made once per page. Profound allows three in flight per key.
+- Each vendor request is made once per page. Profound allows three in flight per key; Peec allows 200 requests a minute per
+  project, shared by staging, production and the connector.
 - When BigQuery cannot answer exactly, the request goes to the vendor and one `bq_fallback` line is logged with `served: 'live'`.
 - Warehouse: no prod write without Paul's yes; no `lookback_days` project var; daily counts in raw, never rates; pulls at most
   31 days a chunk; nightly 35 days, weekly 120; secrets granted by Paul by hand, never logged.
@@ -32,9 +34,9 @@ function for report rows, which reads BigQuery or the vendor and returns the sam
 
 1. 1 January: the year to date has no finished day. The page shows its other sections and an empty trend, not an error. (Task 1)
 2. "This month" opened on the 1st: no finished day yet, so empty states rather than a load error. (Task 1)
-3. One Content Impact request fails or hangs: only the sections that use it show `--` or wait. (Task 3)
-4. A custom range that starts before 13 March 2026: the vendor answers, never a short BigQuery total. (Task 9)
-5. Last night's pull failed: yesterday's figures come from the vendor; no day is silently missing. (Task 9)
+3. One Content Impact request fails or hangs: only the sections that use it show `--` or wait. (Task 4)
+4. A custom range that starts before 13 March 2026: the vendor answers, never a short BigQuery total. (Task 10)
+5. Last night's pull failed: yesterday's figures come from the vendor; no day is silently missing. (Tasks 10 and 14)
 
 ---
 
@@ -91,11 +93,53 @@ expect(profoundReportWindow({ startDate: '2026-02-28', endDate: '2026-02-28' }, 
 
 ---
 
+# PR 0b: Peec's lists, read whole
+
+Branch `fix/peec-whole-lists`. Ships alone: it changes numbers on the v1 Overview, on old dates too. It is also the cheapest
+speed-up here.
+
+Checked live 10 Dec 2026: the yearly trend request reads 500 rows at a time and stops at 10,000. Avenue Z has 16,168, so its
+trend gets 213 of 344 days. One page of 10,000 takes 1 to 2 s; the small pages take 6 to 10 s and return the same rows. The
+per-prompt request stops at 5,000 rows (Avenue Z has 20,727, Renaissance 8,700). Production sends the same requests.
+
+### Task 2: Bigger pages and no silent cut
+
+**Files:**
+- Modify: `lib/peec/client.ts` (`fetchAllRows`, and the two `prompt_id` requests in `getPeecOverviewImpl`), `lib/peec/visibility-v2.ts`
+  (`YTD_MAX_ROWS`), `lib/peec/topics-prompts-v2.ts` (`PAGE_SIZE`)
+- Test: `lib/peec/fetch-all-rows.test.ts`, `overview-compare.test.ts`, `visibility-v2.test.ts`, `topics-prompts-v2.test.ts`
+
+**Interfaces:**
+- Produces: `fetchAllRows(body, projectId?, maxRows = 100_000, pageSize = 10_000, signal?)`. Reaching `maxRows` with a full last page
+  logs `[peec] /reports/brands stopped at 100000 rows project=<id>`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// 16,168 rows: two requests, offsets 0 and 10,000, every row returned.
+// Exactly 10,000 rows: a second request, which returns none, and no warning.
+// More than maxRows: stops, and warns once.
+// getPeecOverview: the client's prompt on row 5,001 is in trackedPrompts with its figures, current and prior.
+// getPeecOverview: a trend of 344 days x 47 brands gives 344 points in dailyVisibility.
+// visibility v2: the same trend is whole, in two requests.
+```
+
+- [ ] **Step 2: Run** `npx vitest run lib/peec`. Expected: the new cases FAIL.
+- [ ] **Step 3: Implement.** Set `YTD_MAX_ROWS` to 50,000 and topics' `PAGE_SIZE` to 10,000. Bump `getOverview`'s cache version.
+- [ ] **Step 4: Run** `npx vitest run lib/peec components/report-sections` and `npx tsc --noEmit`. Expected: PASS.
+- [ ] **Step 5: Check live**, read-only, for Avenue Z and Renaissance: trend days equal the days elapsed since each one's first day
+  this year; the overview result stays under 1.5 MB as JSON (the cache stops at 2 MB); `getPeecVisibilityV2` cold in about 3 to
+  6 s, against 7 to 16 s.
+- [ ] **Step 6: Commit** `fix(peec): read the trend and prompt lists whole`. Push, open the PR, check CI. Say in the PR which charts
+  move and for whom, with no figures.
+
+---
+
 # PR 1: Content Impact by section
 
 Branch `perf/content-impact-sections`. The cosmetic plan's PR 4 builds on these files.
 
-### Task 2: Pin the page, then move the requests out
+### Task 3: Pin the page, then move the requests out
 
 **Files:**
 - Create: `components/report-sections/peec-ai/content-impact-sections/requests.ts`
@@ -123,7 +167,7 @@ Branch `perf/content-impact-sections`. The cosmetic plan's PR 4 builds on these 
 - [ ] **Step 5: Run** it and the golden. Expected: PASS, golden unchanged.
 - [ ] **Step 6: Commit** `refactor(aeo): Content Impact's requests in one place`
 
-### Task 3: Each section waits for its own data
+### Task 4: Each section waits for its own data
 
 **Files:**
 - Create in `content-impact-sections/`: `kpis.tsx`, `content.tsx`, `discovery.tsx`, `momentum.tsx`, `crawlers.tsx`, `gaps.tsx`,
@@ -173,7 +217,7 @@ Branch `perf/content-impact-sections`. The cosmetic plan's PR 4 builds on these 
 
 Branch `perf/aeo-overview-start`.
 
-### Task 4: Sections 02 to 05 stop waiting for the overview request
+### Task 5: Sections 02 to 05 stop waiting for the overview request
 
 **Files:**
 - Modify: `components/report-sections/peec-ai/index.tsx`, `ctx.ts`, `parts/kpi-cards.v2.tsx`,
@@ -204,7 +248,7 @@ Branch `perf/aeo-overview-start`.
 - [ ] **Step 5: Measure** cold, both providers: section 02 appears before section 01's tiles. Export the PDF.
 - [ ] **Step 6: Commit** `perf(aeo): Overview sections no longer wait for the KPI request`
 
-### Task 5: Warm staging every hour
+### Task 6: Warm staging every hour
 
 **Files:**
 - Create: `.github/workflows/cache-warm-staging.yml`
@@ -228,7 +272,7 @@ Branch `feat/profound-connector` off `dev`, in its own worktree. Skills: `yield:
 when building starts), `data-contract:authoring-data-contracts`, `process:edge-case-gate`. Follow
 `src/app/connectors/linkedin/` for structure and `tests/acceptance/DW-<n>/` for tests; open the ticket first and use its number.
 
-### Task 6: The connector
+### Task 7: The connector
 
 **Files:**
 - Create: `src/app/connectors/profound/__init__.py`, `src/app/connectors/profound/FIELDS.md`,
@@ -269,7 +313,7 @@ when building starts), `data-contract:authoring-data-contracts`, `process:edge-c
 - [ ] **Step 5: Dry run** one day for Avenue Z: `python -m app.connectors --source profound --project <dev project> --accounts <id> --start-date D --end-date D --dry-run`. Expected: row counts in the log, no write.
 - [ ] **Step 6: Commit** `feat(profound): daily answers, mentions and citations`
 
-### Task 7: dbt models
+### Task 8: dbt models
 
 **Files:**
 - Create: `dbt/models/sources/_profound_api__sources.yml`, `staging/profound/stg_profound_{answers,mentions,citations}.sql`,
@@ -292,7 +336,7 @@ when building starts), `data-contract:authoring-data-contracts`, `process:edge-c
 - [ ] **Step 4: Run** it again. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(profound): staging, core and marts`
 
-### Task 8: Schedules, alerts, history
+### Task 9: Schedules, alerts, history
 
 **Files:**
 - Modify: `scripts/deploy_connector_jobs.sh`, `scripts/deploy_refresh_schedules.sh`, `docs/runbooks/connector-jobs.md`,
@@ -317,11 +361,11 @@ when building starts), `data-contract:authoring-data-contracts`, `process:edge-c
 
 Branch `feat/aeo-profound-bq`. Needs PR 0 and PR 3's tables.
 
-### Task 9: One switch point, same rows
+### Task 10: One switch point, same rows
 
 **Files:**
 - Create: `lib/bq/profound.ts`, `lib/profound/report-source.ts`
-- Modify: `lib/bq/backend.ts` (`BqSource` and `FLAG` gain `profound: 'DATA_BACKEND_PROFOUND'`), `lib/profound/visibility-v2.ts`,
+- Modify: `lib/bq/backend.ts` (`BqSource` and `FLAG` gain `profound: 'DATA_BACKEND_PROFOUND'`), `lib/bq/freshness.ts`, `lib/profound/visibility-v2.ts`,
   `models-v2.ts`, `topics-prompts-v2.ts`, `.env.example`
 - Test: `lib/bq/profound.test.ts`, `lib/profound/report-source.test.ts`
 
@@ -341,14 +385,15 @@ export type ProfoundScope = { slug: string; categoryId: string }
 export function profoundReport(scope: ProfoundScope, range: { startDate: string; endDate: string }, report: ProfoundReport, maxRows?: number): Promise<ProfoundNamedRow[]>
 /** Throws BqUnavailable when it cannot answer. */
 export function readProfoundMart(scope: ProfoundScope, range: { startDate: string; endDate: string }, report: ProfoundReport): Promise<ProfoundNamedRow[]>
-export const PROFOUND_HISTORY_FROM: Record<string, string> // category id -> first day held; an unlisted category is never served from BigQuery
+// lib/bq/freshness.ts, used by both providers: the first day `table` holds for one account, null when it holds none.
+export function historyFrom(table: string, account: string): Promise<string | null>
 ```
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 // Vendor path: each kind sends exactly the body its fetcher sends today (copied from the current tests), through profoundReportWindow.
-// Switch off, or client not in BQ_CLIENTS: bqRows is never called.
+// Switch off, or client not in BQ_CLIENTS: bqRows is never called. Mart holds nothing for the category: vendor, 'unsupported'.
 // Range starts 2026-03-12 for a category held from 2026-03-13: vendor, one bq_fallback line, reason 'unsupported', served 'live'.
 // Mart newest day is 2026-12-08, range ends 2026-12-09: vendor, reason 'stale'.
 // Range ends today: the vendor answers (marts end yesterday). The year to date ends yesterday, so BigQuery answers it.
@@ -368,7 +413,7 @@ export const PROFOUND_HISTORY_FROM: Record<string, string> // category id -> fir
 - [ ] **Step 4: Run** it and `npx tsc --noEmit`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(aeo): Profound report rows can come from BigQuery, off by default`
 
-### Task 10: Prove it, then switch on
+### Task 11: Prove it, then switch on
 
 **Files:**
 - Modify: `scripts/bq-shadow-compare.ts`
@@ -387,8 +432,140 @@ export const PROFOUND_HISTORY_FROM: Record<string, string> // category id -> fir
 
 ---
 
-# Stop: Paul decides on Peec
+# PR 5: Peec connector and tables (`Avenue-Z/data-warehouse`)
 
-Content Impact and the Peec tab still ask Peec directly. Peec PRs 5 and 6 of the spec are not planned here on purpose: most
-clients are moving to Profound, and one thing is still untested (whether pages by tag can be rebuilt from prompt tags). If a
-client will stay on Peec, write their plan then, from spec 6.2 and this plan's Tasks 6 to 10.
+Branch `feat/peec-connector` off `dev`. Same skills and patterns as PR 3, and it reuses PR 3's `x-api-key` redirect rule: if
+Peec goes first, that change moves here. Two tables only, because only Peec's page lists are slow (spec, section 3).
+
+### Task 12: The connector
+
+**Files:**
+- Create: `src/app/connectors/peec/__init__.py`, `src/app/connectors/peec/FIELDS.md`, `tests/acceptance/DW-<n>/test_peec_connector.py`,
+  `tests/acceptance/DW-<n>/fixtures/*.json` (made-up sites only)
+- Modify: `src/app/connectors/_shared/accounts.py`, `contract.yaml`
+
+**Interfaces:**
+- Produces: `TABLES`, `kind="daily"`, `account_column="PROJECT_ID"`, `date_column="DATE"`, and the same `pull` signature as Task 7:
+
+| Table | Request (one day, `POST /reports/urls`) | Columns besides `PROJECT_ID`, `DATE` |
+|---|---|---|
+| `peec_api_pages` | no dimensions | `URL, TITLE, CLASSIFICATION, RETRIEVAL_COUNT, CITATION_COUNT` |
+| `peec_api_page_prompts` | `prompt_id, model_channel_id, model_id` | `URL, PROMPT_ID, MODEL_CHANNEL_ID, MODEL_ID, RETRIEVAL_COUNT, CITATION_COUNT, MENTIONED_BRAND_IDS` (sorted, comma-joined) |
+
+- `CLIENTS_QUERY` gains `peec_customer_project_id`; `accounts()["peec"]` lists each project once.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# Day D is asked for as start_date D, end_date D (Peec includes the end date, unlike Profound).
+# 10,000 rows on a page: offset 10,000 follows. The same key on two pages: the day is read again once; repeated again, raises.
+# The two tables must agree: per page, page_prompts' counts add up to pages' counts. A difference raises, naming the day only.
+# A null classification or title is kept as null. mentioned_brands missing or []: ''.
+# An answer naming another project than the one asked for, or a 403: raises. Nothing is written for that project.
+# 429 waits Retry-After, else X-RateLimit-Reset; 401 raises at once; a non-JSON 200 raises.
+# The key comes from PEEC_AI_CUSTOMER_TOKEN and is absent from every log record, exception and cross-host redirect.
+# accounts(): null, '' and a duplicate peec_customer_project_id.
+```
+
+- [ ] **Step 2: Run** `pytest tests/acceptance/DW-<n> -q`. Expected: FAIL.
+- [ ] **Step 3: Implement.** One request at a time, so a pull stays far under 200 requests a minute. `/reports/urls` gives no total
+  row count, which is why the two tables check each other. Record in `FIELDS.md` whether a response names its project; if it
+  doesn't, drop that half of the test and say so there.
+- [ ] **Step 4: Run** `pytest -q` and `scripts/local-ci.sh`. Expected: PASS.
+- [ ] **Step 5: Dry run** one day for Renaissance and Avenue Z. Expected: row counts in the log, no write.
+- [ ] **Step 6: Commit** `feat(peec): daily pages and pages by prompt and model`
+
+### Task 13: Models, schedules, alerts, history
+
+**Files:**
+- Create: `dbt/models/sources/_peec_api__sources.yml`, `staging/peec/stg_peec_{pages,page_prompts}.sql`,
+  `core/peec/fct_peec_{pages,page_prompts}.sql`, `marts/peec/mart_peec_{pages,page_prompts}.sql`, each folder's `__models.yml`,
+  `staging/peec/_peec__unit_tests.yml`, `scripts/alert_policy_connector_peec.yaml`
+- Modify: the same scripts, runbook, note and tests as Task 9
+
+**Interfaces:**
+- Produces, read by the app: `mart_peec_pages` (`ACCOUNT_ID, event_date, url, title, classification, retrieval_count,
+  citation_count`) and `mart_peec_page_prompts` (`ACCOUNT_ID, event_date, url, prompt_id, model_channel_id, model_id,
+  retrieval_count, citation_count, mentioned_brand_ids`). Both cluster by `ACCOUNT_ID`.
+
+- [ ] **Step 1: Write the failing tests**: unique and not-null on each key; every `page_prompts` page is in `pages` that day, with
+  equal counts; a re-pulled day replaces the old one; job `peec-pull`, trigger `0 6 * * *` UTC, secret `peec-customer-token`,
+  created paused; a Sunday `peec-pull-deep` (`--days 120`) that passes the no-overlap rules; `tag:peec` in both builds.
+- [ ] **Step 2: Run** `dbt build --select tag:peec --target dev` and the three script tests. Expected: FAIL.
+- [ ] **Step 3: Implement** as in Tasks 8 and 9, then run again. Expected: PASS.
+- [ ] **Step 4: Commit** `feat(peec): models, schedules and alerts`. Push, open the PR into `dev`, check CI.
+- [ ] **Step 5: Paul, by hand, after it reaches `main`:** create the `peec-customer-token` secret and its grant, check the Neon
+  read-only role can read `clients.peec_customer_project_id`, run the deploy script. **Each needs Paul's yes.**
+- [ ] **Step 6: Fill history.** First list the production clients that have a Peec project (read-only) and show Paul. Then, per client,
+  find its first day with one `brands` by `date` request and fill from there: 2026-01-22 for Renaissance, 2025-03-28 for
+  Avenue Z (both checked 10 Dec: pages exist from that day). Check every day since is present, then resume the trigger and wait
+  for three clean nights.
+
+---
+
+# PR 6: the app reads Peec's page lists from BigQuery
+
+Branch `feat/aeo-peec-bq`. Needs PR 5's tables, and `historyFrom` from Task 10. If Peec goes first, add `historyFrom` here.
+
+### Task 14: One switch point, same rows
+
+**Files:**
+- Create: `lib/bq/peec.ts`, `lib/peec/page-source.ts`
+- Modify: `lib/bq/backend.ts` (`peec: 'DATA_BACKEND_PEEC'`), `lib/peec/coverage-projection.ts` (its walk), `lib/peec/url-citations.ts`
+  (`getOwnedUrlCitationsImpl`'s two walks), `lib/peec/cited-urls.ts` (the pages walk), `.env.example`, `vitest.config.ts` (add the new test)
+- Test: `lib/bq/peec.test.ts`, `lib/peec/page-source.test.ts`
+
+**Interfaces:**
+- Consumes: `fetchAllPagesChecked`, `walkReportingDuplicates`, `bqRows`, `martRef`, `assertCovers`, `historyFrom`, `BqUnavailable`,
+  `logBqFallback`.
+- Produces:
+
+```ts
+export type PeecScope = { slug: string | undefined; projectId: string | undefined }
+export type PeecPageGrain = 'page' | 'page-model' | 'page-prompt-model'
+/** One walk's result for an inclusive range, in the shape walkReportingDuplicates returns today. */
+export function peecPageRows(scope: PeecScope, range: { startDate: string; endDate: string }, grain: PeecPageGrain, label: string): Promise<{ rows: ApiUrlRow[]; complete: boolean; duplicateRows: number }>
+/** Throws BqUnavailable when it cannot answer. */
+export function readPeecPages(scope: { slug: string; projectId: string }, range: { startDate: string; endDate: string }, grain: PeecPageGrain): Promise<ApiUrlRow[]>
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// Vendor path: each grain sends the dimensions its caller sends today (none; model_channel_id + model_id; prompt_id + model_id).
+// Switch off, client not in BQ_CLIENTS, or no slug: bqRows is never called.
+// Range starts before historyFrom, or the mart holds nothing: vendor, 'unsupported'. Ends after the newest day: 'stale'.
+//   Ends today: vendor. bqRows rejects: 'error'. Each logs one bq_fallback line with served 'live'.
+// BigQuery path: complete true, duplicateRows 0.
+// Counts add up over the days. citation_rate and citation_avg = citation_count / retrieval_count, 0 when retrieval_count is 0.
+// classification and title: the newest day's value; title skips nulls.
+// mentioned_brands: every id seen on any day in the range, as [{ id }].
+// Order: retrieval_count descending, then url ascending, as Peec returns them.
+// An address with a quote, a newline, a tab, '|' or an emoji survives the packing.
+// coverage-projection, owned citations and cited-urls tests pass unchanged with the switch off.
+```
+
+- [ ] **Step 2: Run** `npx vitest run lib/bq lib/peec`. Expected: FAIL.
+- [ ] **Step 3: Implement.** Return the rows packed: group them into 64 buckets of `to_json_string(array_agg(struct(…)))` and unpack in
+  the app, then sort there. Packed, 50,570 test rows took 1.7 s; plain rows took 4 s. Coverage's tag, domain, brand and
+  `getUrlCitations` requests stay on Peec: each is one page of about 1 s. So do topics, models, brands and the trend.
+- [ ] **Step 4: Run** it and `npx tsc --noEmit`. Expected: PASS.
+- [ ] **Step 5: Commit** `feat(aeo): Peec page lists can come from BigQuery, off by default`
+
+### Task 15: Prove it, then switch on
+
+**Files:**
+- Modify: `scripts/bq-shadow-compare.ts`
+
+- [ ] **Step 1: Add the source `peec`**: `getCoverageProjection`, `getOwnedUrlCitations` and `getPeecCitedUrls` on the ranges of
+  Task 11. Print the live walk's `complete` and `duplicateRows` beside each result.
+- [ ] **Step 2: Run** `TZ=UTC CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/bq-shadow-compare.ts renaissance peec`, then
+  `avenue-z`. Expected: no difference on a range whose live walk was complete with 0 repeated rows. Otherwise at most
+  `duplicateRows` pages may differ, always with BigQuery holding the extra row: check three of them against a one-day Peec
+  request. Investigate anything else before going on.
+- [ ] **Step 3: Measure** coverage cold with a comparison. Expected: under 5 s at 30 days (9 to 14 s before) and under 8 s at 90 days
+  (24 to 30 s), with `complete: true` for Renaissance.
+- [ ] **Step 4: Check memory**: the 90-day Content Impact render stays under the function's limit on a preview deployment.
+- [ ] **Step 5: Commit** `test(aeo): compare Peec from BigQuery with the vendor`. Push, open the PR, check CI.
+- [ ] **Step 6: Switch on, with Paul's yes each time**, staging first: `DATA_BACKEND_PEEC=bq`, one client at a time through
+  `BQ_CLIENTS`, with the same warning as Task 11. Watch `bq_fallback` with `source=peec` for three days, then production.

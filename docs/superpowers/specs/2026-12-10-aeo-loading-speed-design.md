@@ -50,13 +50,32 @@ Checked 10 Dec by pulling single days, adding them up, and comparing with what t
 | Profound citation counts | Add up by page and model | 0 of 1,346 sites off |
 | Profound citation share | Each AI model's own share, averaged over the models | 0 of 2,517 sites off, 30 days |
 | Profound topic by model by brand grid | Join mentions to the day's answers | 0 of 27 cells off |
+| Peec page by prompt by model counts | Add up the days | 0 of 17,668 rows off, 7 days |
+| Peec page by tag | Give each prompt's pages that prompt's tags | 0 of 36,172 rows off |
+| Peec page type and title | The newest day's own value | 0 of 8,351 page types off; titles to confirm in the comparison |
+| Peec brands mentioned on a page | Every brand seen on any day | 0 of 8,351 pages off |
 
 **Speed.** Reads of marts we already have took 1.1 to 2.1 s each from a laptop, and they run side by side with no vendor
-limit. That puts an uncached Overview section at roughly 2 to 4 s. This is an estimate until the AEO tables exist.
+limit. That puts an uncached Overview section at roughly 2 to 4 s. This is an estimate until the AEO tables exist. A made-up
+result the size of Renaissance's 30-day coverage (50,570 rows) came back in 1.7 s when packed into a few rows, and 4 s unpacked.
 
-**Size.** About 12,300 Peec rows a day and 8,900 Profound rows a day for one client. That is small for BigQuery.
+**Where Peec is slow** (10 Dec, cold, one request group at a time, current and comparison period):
 
-**History.** Peec holds data from January 2026 for Renaissance. Profound's starts 13 March 2026 for Avenue Z.
+| Peec request | 30 days | 90 days | Why |
+|---|---|---|---|
+| Prompt coverage | 9 to 14 s | 24 to 30 s | Up to 12 pages of 10,000 rows, one after another |
+| The client's cited pages | 4 to 8 s | 11 to 21 s | The same |
+| Cited Sources | 3 to 5 s | 8 to 13 s | The same |
+| Brand table and trend | 10 to 16 s | 7 to 12 s | The yearly trend is read 500 rows at a time: 6 to 10 s, against 1 to 2 s in pages of 10,000 |
+| Models, topics | 2 to 3 s | 2 to 4 s | One to a few pages |
+
+So the trend needs a bigger page size, not BigQuery. The three page lists need BigQuery: at 90 days Renaissance's coverage hits
+the 12-page limit, so it can't show a number at all.
+
+**Size.** For one client, about 8,900 Profound rows a day and, for the Peec lists we move, 5,000 to 6,000. That is small for BigQuery.
+
+**History.** Peec holds data from 22 January 2026 for Renaissance and 28 March 2025 for Avenue Z. Profound's starts 13 March
+2026 for Avenue Z.
 
 ### 3.1 A bug this turned up
 
@@ -72,6 +91,13 @@ so it needs to be live before then.
 This must be fixed before any BigQuery comparison, or every figure would read as a mismatch. It changes numbers clients can
 see, so it ships on its own.
 
+### 3.2 A second bug: Peec lists cut short
+
+The Overview's yearly trend request stops at 10,000 rows. Avenue Z has 16,168, so its chart gets 213 of 344 days, and the
+competitor line is off by up to 8.2 points. Renaissance has 9,367 and is still whole. The per-prompt request stops at 5,000 rows,
+which loses the client's row for 12 of Avenue Z's 147 prompts and 8 of Renaissance's 100. Production sends the same requests.
+Reading both lists whole fixes the numbers, and reading them in big pages also removes most of the wait on the Peec Overview.
+
 ## 4. Goals, non-goals, anti-goals
 
 **Goals**
@@ -84,24 +110,26 @@ see, so it ships on its own.
 
 - PR Influence, Demand Overview, and the old Overview's own parts. They keep their live requests.
 - The Profound sentiment tile and section 05's Profound pages. They use Profound reports with no daily equivalent and stay live.
+- Peec's short requests (brands, models, topics, tags, and the capped page request behind momentum). They stay live.
 - New metrics, or storing answer text.
 
 **Anti-goals**
 
-- Any number changing because it came from BigQuery. (3.1 changes numbers on purpose and is separate.)
+- Any number changing because it came from BigQuery, except a Peec list that is cut short today (6.2). 3.1 and 3.2 change
+  numbers on purpose and are separate.
 - A page that silently shows fewer days than it says.
 
 ## 5. Approaches considered
 
 | | Approach | Trade-off | Verdict |
 |---|---|---|---|
-| A | **Fix the page first, then BigQuery, one provider at a time** | The quick part helps everyone within days; the warehouse part is built only for a provider clients will still use | **Recommended** |
+| A | **Fix the page first, then BigQuery, one provider at a time** | The quick part helps everyone within days; each provider is proven and switched on separately | **Recommended** |
 | B | BigQuery only | Content Impact would still wait for its slowest request, and nothing improves until the warehouse work is finished | Rejected |
 | C | Page fixes only | Quick and cheap, but a new range still takes 20 s or more to finish | Good first stop, not the end |
 | D | Store finished months in our own database, as Organic Social does | Only helps whole months; AEO has a free date range and any comparison | Rejected |
 
-Going on to BigQuery is worth it only if enough clients use these tabs. On the dev database two do today: Avenue Z (both
-providers) and Renaissance (Peec).
+Both providers go to BigQuery (Paul, 10 Dec: clients use Peec today). On the dev database two clients have these tabs: Avenue Z
+(both providers) and Renaissance (Peec). Production's list is checked before the Peec history is filled.
 
 ## 6. Design
 
@@ -122,11 +150,13 @@ Profound / Peec  ->  connector job (nightly)  ->  raw  ->  dbt  ->  marts  ->  a
 
 Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
 
-- **Order: Profound first.** Most clients are moving from Peec to Profound (Paul, 4 Dec), and Profound is the slower of the
-  two on the Overview. Peec is built only if Paul confirms a client will stay on it long enough to matter. Until then
-  Content Impact, which is Peec-only, relies on 6.1.
+- **Order: Profound, then Peec.** Profound is the slower of the two on the Overview, and most clients are moving to it (Paul,
+  4 Dec). Peec follows because clients use it today and Content Impact has no other source. Neither waits for the other: Peec can
+  go first if that suits.
+- **What Peec serves from BigQuery: the three page lists** (coverage, the client's cited pages, Cited Sources). Peec's other
+  requests take one page and 1 to 2 s, about what BigQuery takes, so they stay live.
 - **What is stored.** Daily counts, never rates, at the finest level the page reads (Profound citations by site and model,
-  not by page, since section 05 stays live). Every rate is worked out when read, as in section 3.
+  not by page, since section 05 stays live; Peec pages by prompt and model). Every rate is worked out when read, as in section 3.
 - **How the app reads it.** One switch point per provider, where the app asks the vendor for report rows. BigQuery returns
   rows in the same shape, so every calculation after it is untouched.
 - **When BigQuery can't answer exactly** (the range starts before our history, ends after the newest stored day, or the
@@ -136,13 +166,17 @@ Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
   ends yesterday on Profound already.
 - **Corrections by the vendor.** Nightly re-pull of the last 35 days and a weekly re-pull of 120, as for the other sources.
 - **Switching on.** Per provider and client, after three clean nights and a comparison of every figure on every range.
+- **Long ranges get a number they lack today.** Where Peec's list hits our page limit, coverage shows `--` and Cited Sources says
+  "Partial data for this period". BigQuery has every
+  row, so it shows the figure. Peec also drops a few rows when it reorders mid-read (up to 62 of about 120,000 for Renaissance at
+  90 days); daily pulls fit in one page, so they don't. These are the only allowed differences.
 
 ## 7. Risks
 
 | Risk | What handles it |
 |---|---|
 | A vendor changes old data, or a tracked brand is added later | Weekly 120-day re-pull; a full refill after a Peec brand is added |
-| A page of results is cut short or repeated | The connector checks the row count and repeated keys, and fails the run instead of writing |
+| A page of results is cut short or repeated | The connector fails the run instead of writing: Profound's row count must match; Peec gives none, so its two tables must add up to the same totals |
 | The nightly run fails | Same alerts as the other connectors; the app goes back to live requests |
 | The API key leaks | Secret Manager only; never logged; not forwarded on a redirect |
 | Pulls and page views share the vendor's rate limit | Pulls run at 05:45 and 06:00 UTC, one request at a time |
@@ -152,20 +186,21 @@ Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
 | # | PR | Repo | Done when |
 |---|---|---|---|
 | 0 | Profound end date fix | dashboard | The last day is included; a one-day range works; live before 1 January |
+| 0b | Peec lists read whole, in big pages | dashboard | Avenue Z's trend has every day; the Peec brand table in about 3 s, cold |
 | 1 | Content Impact by section | dashboard | Same page as before once loaded; first section in about 3 s, cold |
 | 2 | Overview sections start at once; staging warmer | dashboard | Sections 02 to 05 don't wait; staging's default view is warm |
 | 3 | Profound connector and tables | warehouse | Three clean nights, history filled from 13 March 2026 |
 | 4 | Profound read path, switched off | dashboard | Comparison shows no unexplained difference |
-| | **Stop: Paul decides on Peec** | | |
-| 5 | Peec connector and tables | warehouse | As 3, history from January 2026 |
-| 6 | Peec read path, switched off | dashboard | As 4; cold coverage under 5 s |
+| 5 | Peec connector and tables | warehouse | As 3, for every client with a Peec project, from each one's first day |
+| 6 | Peec read path, switched off | dashboard | As 4; coverage under 5 s cold, and complete at 90 days |
 
 Each PR goes into `dev` with its own review record.
 
 ## 9. Calls made while writing, for Paul to check
 
-1. **Profound before Peec**, and Peec only on your word.
+1. **Profound before Peec**, both planned. Only Peec's three page lists move; its short requests stay live.
 2. **When BigQuery can't answer, the page asks the vendor** instead of showing a notice.
 3. **Section 01's Overview tiles stay live.** Today's overview request stops at 2,000 rows, so a full count from BigQuery
    would change numbers. Section 01 still takes as long as it does now, but nothing waits for it.
-4. **The end date fix ships alone and first**, because it changes numbers clients see. Someone should tell Melena.
+4. **The two number fixes (0 and 0b) ship alone and first**, because they change numbers clients see, on old views too. Someone
+   should tell Melena.
