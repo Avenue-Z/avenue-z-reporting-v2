@@ -1,9 +1,9 @@
 # LinkedIn: No Live Fallback on BigQuery (C10): Code Review Record
 
 **Scope.** PR #741, branch `fix/linkedin-no-live-fallback`, cut from `dev` at `4f05c2c1`. C10 is one commit,
-`4f05c2c1..54da5379` (`git diff 4f05c2c1 54da5379`), and its body carries the edge-case table. C12 (finding 3) is two
-more commits, `54da5379..3bc2b9f4`, each with its own table: `56f467b4` keeps a rolling preset's length, and
-`3bc2b9f4` leaves a disjoint selection unshifted (Thomas's review). C10 touches 16 files:
+`4f05c2c1..54da5379` (`git diff 4f05c2c1 54da5379`), and its body carries the edge-case table. C12 (finding 3) is three
+more commits, `54da5379..39eaa7e5`: `56f467b4` keeps a rolling preset's length, `3bc2b9f4` leaves a disjoint
+selection unshifted (Thomas's review), each with its own table, and `39eaa7e5` adds his #739 case as a test. C10 touches 16 files:
 - `lib/linkedin/base.ts`;
 - `lib/bq/linkedin.ts`, `lib/bq/linkedin-window.ts` (new), `lib/bq/freshness.ts`, and one comment in `lib/bq/backend.ts`;
 - the LinkedIn page (`components/report-sections/linkedin-ads/index.tsx`) and the Paid Media Overview
@@ -192,7 +192,7 @@ PLAUSIBLE means the code path is confirmed but the trigger is not.
 |---|---|---|---|---|
 | 1 | ● | CONFIRMED | `lib/linkedin/kpis.ts:104`, `lib/bq/linkedin.ts:115` | On BigQuery, This Year has no comparison arrows until Jan 1, 2027: its prior period starts before the floor and is refused. |
 | 2 | ● | CONFIRMED | `lib/bq/linkedin.ts:23` | The floor is 2025-06-30, but live holds 77 earlier LinkedIn days. Last Year is shown from Jun 30 with the notice. |
-| 3 | ○ | RESOLVED in `56f467b4`, `3bc2b9f4` | `lib/bq/window.ts:57`, `lib/bq/linkedin-window.ts:36` | From 00:00 UTC until the nightly lands, a rolling preset's end moves back a day but its start does not, so reach reads "—" with the "preset only" tooltip. |
+| 3 | ○ | RESOLVED in `56f467b4`..`39eaa7e5` | `lib/bq/window.ts:57`, `lib/bq/linkedin-window.ts:36` | From 00:00 UTC until the nightly lands, a rolling preset's end moves back a day but its start does not, so reach reads "—" with the "preset only" tooltip. |
 | 4 | ○ | CONFIRMED | `lib/bq/linkedin.ts:35`, `lib/linkedin/creative.ts:16` | An unnamed creative (a Nov 2025 boosted post) reads "—" on BigQuery, where live shows its id. Pre-existing. |
 | 5 | ○ | CONFIRMED | `lib/linkedin/base.ts:40` | Conflicts with #721 in three places; resolution in §1.6. |
 | 6 | ○ | CONFIRMED | `lib/bq/backend.ts:24` | `logBqFallback`'s `served: 'live'` (and its default) has no caller left. |
@@ -217,13 +217,15 @@ PLAUSIBLE means the code path is confirmed but the trigger is not.
    notice is shown; only reach is a dash, for part of the night.
    *Fix:* follow #739 (C8, Meta), which keeps a rolling preset's length when its end is clipped. `clipTo` is shared,
    so take #739's shape rather than a second one.
-   *Resolved (C12, `56f467b4` and `3bc2b9f4`).* The real gap, from a read-only `bq` probe on 2026-12-10:
+   *Resolved (C12, `56f467b4`, `3bc2b9f4`, `39eaa7e5`).* The real gap, from a read-only `bq` probe on 2026-12-10:
    `linkedin-pull-trigger` runs at 05:30 UTC and `dbt-nightly-trigger` at 08:00. Snapshot-only pulls run at 11:30,
    17:30 and 23:30, and the reach mart is rebuilt at 00:45, 12:45 and 18:45. The reach mart holds only the newest
    pull, and a pull's rolling ranges end the day before it. So from 00:00 UTC until the 08:00 build, both daily marts
    and the reach mart's rows end the day before yesterday. A Last N Days preset cut at its end now keeps its N days
    (`lib/bq/linkedin-window.ts`), so it is the stored row: at 02:00 UTC on Dec 10, Last 30 Days is Nov 9–Dec 8, the
-   Dec 9 pull's `last_30_days`. A selection wholly after the newest day held is not shifted (Thomas's review). A
+   Dec 9 pull's `last_30_days`. A selection wholly after the newest day held is not shifted (Thomas's review): the start moves only while the
+   newest day is on or after the range's start, so with the marts stopping Dec 1, Last 7 Days on Dec 18 stays empty
+   rather than showing Nov 25–Dec 1. A
    preset cut at its end with no stored row says "waiting on today's snapshot" (`presetCut`), not preset-only.
    Custom ranges keep preset-only. With late marts, a Last N Days preset now keeps its length too, which is a
    behaviour change. The Overview's intersection keeps its shared window. `lib/bq/window.ts` is untouched, so #739
@@ -254,7 +256,7 @@ PLAUSIBLE means the code path is confirmed but the trigger is not.
 - Finding 2 (and with it finding 1): accept the 2025-06-30 floor, or backfill LinkedIn from 2024-08-29 first.
 
 **Done on #741 (C12):**
-- Finding 3: LinkedIn's rolling presets keep their length (`56f467b4`, `3bc2b9f4`). Once #739 and #741 are both in,
+- Finding 3: LinkedIn's rolling presets keep their length (`56f467b4`, `3bc2b9f4`, `39eaa7e5`). Once #739 and #741 are both in,
   move the length-keeping step, `presetCut` and `daysBefore` into `lib/bq/window.ts` as one helper, and give #739
   the disjoint-selection guard.
 - C4 path, its own PR: a late 05:30 snapshot pull while the marts are on time reads preset-only, not delayed, until
