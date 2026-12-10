@@ -17,7 +17,8 @@ export function bqEnabled(source: BqSource, slug: string): boolean {
 
 /**
  * One greppable line per BigQuery miss, so a reviewer can see which client missed, and why, at 3am.
- * `served` says what the viewer got instead: live Supermetrics (LinkedIn), or nothing (Google Ads since C3, Meta since C2).
+ * `served` says what the viewer got instead: nothing (Google Ads since C3, Meta since C2, LinkedIn since C10), or
+ * live Supermetrics, which no caller serves any more (the C1 LinkedIn fallback).
  * The event keeps its C1 name so the `reason=error` acceptance count still finds it.
  */
 export function logBqFallback(source: BqSource, slug: string, err: unknown, served: 'live' | 'none' = 'live'): void {

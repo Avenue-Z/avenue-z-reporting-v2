@@ -17,9 +17,9 @@ describe('health beacon (Paul, on Thomas\'s review of #513)', () => {
     expect(opts('reachPulledOn')?.healthCritical).toBe(false)
     expect(opts('reachRows')?.healthCritical).toBe(false)
   })
-  test('Meta sums stay health-critical; LinkedIn sums are not, because a miss is served live', () => {
+  test('Meta and LinkedIn sums are health-critical: since C10 neither serves a miss live', () => {
     for (const fn of ['readMetaMarts', 'readLinkedInMarts']) expect(cachedCalls.some((c) => c[1] === fn)).toBe(true)
     expect(opts('readMetaMarts')?.healthCritical).not.toBe(false)
-    expect(opts('readLinkedInMarts')?.healthCritical).toBe(false)
+    expect(opts('readLinkedInMarts')?.healthCritical).not.toBe(false)
   })
 })

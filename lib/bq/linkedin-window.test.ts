@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+vi.mock('./freshness', () => ({ freshThrough: vi.fn() }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
+
+import { freshThrough } from './freshness'
+import { getClientBySlug } from '@/lib/db/queries'
+import { linkedinWindow } from './linkedin-window'
+
+const warn = () => JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)
+
+// Noon UTC, as meta-window.test.ts: resolveDateRange is a day early east of UTC (the open toISO follow-up).
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+  vi.stubEnv('DATA_BACKEND_LINKEDIN', 'bq')
+  vi.stubEnv('BQ_CLIENTS', 'renaissance')
+  vi.mocked(freshThrough).mockReset().mockResolvedValue('2026-12-09')
+  vi.mocked(getClientBySlug).mockReset().mockResolvedValue({ linkedinConfig: { linkedinAdAccountId: '503368877' } } as never)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.mocked(console.warn).mockRestore()
+})
+
+describe('linkedinWindow (C10)', () => {
+  test('switched off: the range is untouched and neither BigQuery nor the database is asked', async () => {
+    vi.stubEnv('DATA_BACKEND_LINKEDIN', '')
+    expect(await linkedinWindow('renaissance', 'this_month')).toEqual({ dateRange: 'this_month', notice: null })
+    expect(freshThrough).not.toHaveBeenCalled()
+    expect(getClientBySlug).not.toHaveBeenCalled()
+  })
+
+  test('a client off the allowlist is untouched: the Overview asks for every client', async () => {
+    expect(await linkedinWindow('kind-patches', 'this_month')).toEqual({ dateRange: 'this_month', notice: null })
+    expect(getClientBySlug).not.toHaveBeenCalled()
+  })
+
+  test('a range the warehouse holds whole keeps its own string and shows no notice', async () => {
+    expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({ dateRange: 'last_30_days', notice: null })
+    expect(await linkedinWindow('renaissance', 'last_month')).toEqual({ dateRange: 'last_month', notice: null })
+  })
+
+  test.each([
+    ['this_week', 'custom:2026-12-07,2026-12-09'],
+    ['this_month', 'custom:2026-12-01,2026-12-09'],
+    ['this_quarter', 'custom:2026-10-01,2026-12-09'],
+    ['this_year', 'custom:2026-01-01,2026-12-09'],
+  ])('%s ends today: served through yesterday, with the notice (finding 6)', async (r, clipped) => {
+    expect(await linkedinWindow('renaissance', r)).toEqual({
+      dateRange: clipped,
+      notice: { kind: 'clipped', from: null, through: '2026-12-09', empty: false, late: false },
+    })
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
+  test('both marts the page reads are asked, for the account; the older newest day wins and is logged as stale', async () => {
+    vi.mocked(freshThrough).mockImplementation(async (t: string) => (t === 'mart_linkedin_creative_performance' ? '2026-12-05' : '2026-12-09'))
+    expect(await linkedinWindow('renaissance', 'this_month')).toEqual({
+      dateRange: 'custom:2026-12-01,2026-12-05',
+      notice: { kind: 'clipped', from: null, through: '2026-12-05', empty: false, late: true },
+    })
+    expect(freshThrough).toHaveBeenCalledWith('mart_linkedin_campaign_performance', '503368877')
+    expect(freshThrough).toHaveBeenCalledWith('mart_linkedin_creative_performance', '503368877')
+    expect(warn()).toMatchObject({ event: 'bq_fallback', source: 'linkedin', slug: 'renaissance', reason: 'stale', served: 'none' })
+    expect(warn().detail).toContain('mart_linkedin_creative_performance')
+  })
+
+  test('a mart one day behind before 10:00 UTC clips quietly: the 08:00 nightly may not have landed', async () => {
+    vi.setSystemTime(new Date('2026-12-10T09:30:00Z'))
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
+    expect((await linkedinWindow('renaissance', 'last_30_days')).notice).toMatchObject({ through: '2026-12-08', late: false })
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
+  test("a range starting before the account's history floor (Jun 30, 2025) is clipped to start on it", async () => {
+    expect(await linkedinWindow('renaissance', 'last_year')).toEqual({
+      dateRange: 'custom:2025-06-30,2025-12-31',
+      notice: { kind: 'clipped', from: '2025-06-30', through: null, empty: false, late: false },
+    })
+  })
+
+  test('a range entirely before the floor has nothing to fetch', async () => {
+    expect(await linkedinWindow('renaissance', 'custom:2025-01-01,2025-06-29')).toEqual({
+      dateRange: null,
+      notice: { kind: 'clipped', from: '2025-06-30', through: null, empty: true, late: false },
+    })
+  })
+
+  test('a range entirely after the newest day has nothing to fetch (This Week on a Monday)', async () => {
+    vi.setSystemTime(new Date('2026-12-07T12:00:00Z')) // a Monday
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-06')
+    expect(await linkedinWindow('renaissance', 'this_week')).toEqual({
+      dateRange: null,
+      notice: { kind: 'clipped', from: null, through: '2026-12-06', empty: true, late: false },
+    })
+  })
+
+  test('an account with no verified history is unavailable, never served as zeros', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ linkedinConfig: { linkedinAdAccountId: '504076678' } } as never)
+    expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({ dateRange: null, notice: { kind: 'unavailable' } })
+    expect(warn()).toMatchObject({ source: 'linkedin', reason: 'unsupported', served: 'none' })
+    expect(freshThrough).not.toHaveBeenCalled()
+  })
+
+  test('a client that does not run LinkedIn is untouched and logs nothing', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ linkedinConfig: null } as never)
+    expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({ dateRange: 'last_30_days', notice: null })
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
+  test.each([['custom:2026-1-1,2026-12-09'], ['custom:2026-01-01']])('a malformed range from the URL (%s) is unavailable, never served unclipped', async (r) => {
+    expect(await linkedinWindow('renaissance', r)).toEqual({ dateRange: null, notice: { kind: 'unavailable' } })
+    expect(warn()).toMatchObject({ source: 'linkedin', reason: 'unsupported', served: 'none' })
+  })
+
+  test.each([
+    ['the freshness lookup fails', () => vi.mocked(freshThrough).mockRejectedValue(new Error('503 backendError'))],
+    ['a mart holds nothing for the account', () => vi.mocked(freshThrough).mockResolvedValue(null)],
+    ['the client lookup fails', () => vi.mocked(getClientBySlug).mockRejectedValue(new Error('neon down'))],
+  ])('%s: unavailable, never an unclipped range', async (_why, arrange) => {
+    arrange()
+    expect(await linkedinWindow('renaissance', 'last_30_days')).toEqual({ dateRange: null, notice: { kind: 'unavailable' } })
+    expect(warn()).toMatchObject({ source: 'linkedin', served: 'none' })
+  })
+})

@@ -33,9 +33,8 @@ describe('readLinkedInMarts freshness', () => {
 
   test('every mart the read touches is checked for the account: the creative mart can be behind the campaign mart', async () => {
     await readLinkedInMarts(ACCOUNT, KPI, '2026-09-01', '2026-09-30')
-    const quiet = { healthCritical: false }
-    expect(assertCovers).toHaveBeenCalledWith('mart_linkedin_campaign_performance', ACCOUNT, '2026-09-30', quiet)
-    expect(assertCovers).toHaveBeenCalledWith('mart_linkedin_creative_performance', ACCOUNT, '2026-09-30', quiet)
+    expect(assertCovers).toHaveBeenCalledWith('mart_linkedin_campaign_performance', ACCOUNT, '2026-09-30')
+    expect(assertCovers).toHaveBeenCalledWith('mart_linkedin_creative_performance', ACCOUNT, '2026-09-30')
   })
 
   test('the creative mart behind alone refuses the read', async () => {
@@ -45,8 +44,8 @@ describe('readLinkedInMarts freshness', () => {
     await expect(readLinkedInMarts(ACCOUNT, KPI, '2026-09-01', '2026-09-30')).rejects.toMatchObject({ reason: 'stale' })
   })
 
-  test('a failed mart read is not health-critical: the caller serves it live, so the page is not down', () => {
-    expect(cachedOpts.get('readLinkedInMarts')).toMatchObject({ healthCritical: false })
+  test('a failed mart read is health-critical, as Meta: since C10 nothing serves it live, so the part is down', () => {
+    expect(cachedOpts.get('readLinkedInMarts')?.healthCritical).not.toBe(false)
   })
 })
 

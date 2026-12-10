@@ -44,11 +44,11 @@ describe('transformLinkedInKpis reach per state (C4)', () => {
   })
 })
 
-/** The account rows of the 2026-11-24 pull; last_year holds NULL reach, as LinkedIn returns for year-long ranges. */
+/** The account rows of the 2026-11-24 pull; this_year holds NULL reach, as LinkedIn returns for year-long ranges. */
 const SNAPSHOT = [
   { start: '2026-11-01', end: '2026-11-23', reach: 3000, frequency: 2 }, // this_month
   { start: '2026-10-01', end: '2026-10-31', reach: 2000, frequency: 2.5 }, // last_month
-  { start: '2025-01-01', end: '2025-12-31', reach: null, frequency: null }, // last_year
+  { start: '2026-01-01', end: '2026-11-23', reach: null, frequency: null }, // this_year (last_year starts before the C10 floor)
 ]
 function marts(o: { reach?: Error } = {}) {
   vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string>) => {
@@ -91,7 +91,7 @@ describe('LinkedIn reach by range through getLinkedInKpis (C4)', () => {
 
   test("a year-long preset whose reach is NULL reads — with the ~90-days note, as live", async () => {
     marts()
-    const k = await getLinkedInKpis('renaissance', 'custom:2025-01-01,2025-12-31', null)
+    const k = await getLinkedInKpis('renaissance', 'custom:2026-01-01,2026-11-23', null)
     expect(tile(k, 'reach')).toMatchObject({ value: '—', tooltip: NINETY_DAYS })
     expect(reachNotice(k)).toBeNull()
   })

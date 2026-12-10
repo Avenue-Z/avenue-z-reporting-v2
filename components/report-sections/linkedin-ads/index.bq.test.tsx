@@ -21,17 +21,25 @@ vi.mock('./geo-section', () => ({ LinkedInGeoSection: () => <div data-testid="pa
 import { bqRows } from '@/lib/bq/client'
 import { smQuery } from '@/lib/supermetrics/client'
 import { getClientBySlug } from '@/lib/db/queries'
+import { getCreativeTree } from '@/lib/linkedin/creative'
+import { getLinkedInGeoRows } from '@/lib/linkedin/geo'
 import { LinkedInAdsReport } from './index'
 
-/** BigQuery double: fresh marts, the reach snapshot pulled `pulled`, the reach lookup `reach`, one sums row. */
-function marts(o: { pulled?: string | Error; reach?: Record<string, unknown>[] } = {}) {
+/**
+ * BigQuery double: the marts hold `through` (yesterday by default, or the freshness probe throws), the reach
+ * snapshot pulled `pulled`, the reach lookup `reach`, one sums row (or `read` throws).
+ */
+function marts(o: { through?: string | Error; read?: Error; pulled?: string | Error; reach?: Record<string, unknown>[] } = {}) {
   vi.mocked(bqRows).mockImplementation(async (sql: string) => {
-    if (sql.includes('max(event_date)')) return [{ d: '2026-11-23' }]
+    if (sql.includes('max(event_date)')) { if (o.through instanceof Error) throw o.through; return [{ d: o.through ?? '2026-11-23' }] }
     if (sql.includes('max(pulled_on)')) { if (o.pulled instanceof Error) throw o.pulled; return [{ d: o.pulled ?? '2026-11-24' }] }
     if (sql.includes('reach_by_range')) return o.reach ?? []
+    if (o.read) throw o.read
     return [{ spend: 100, impressions: 6000 }]
   })
 }
+const reads = () => vi.mocked(bqRows).mock.calls.filter(([sql]) => !sql.includes('max(event_date)') && !sql.includes('max(pulled_on)'))
+const UNAVAILABLE = "Data delayed — LinkedIn data can't be loaded right now. Try again shortly."
 const page = async (dateRange: string) => render(await LinkedInAdsReport({ clientSlug: 'renaissance', dateRange }))
 
 beforeEach(() => {
@@ -43,6 +51,8 @@ beforeEach(() => {
   vi.mocked(getClientBySlug).mockResolvedValue({ linkedinConfig: { linkedinAdAccountId: '503368877' }, smApiKeyEnvVar: 'SM_KEY' } as never)
   vi.mocked(bqRows).mockReset()
   vi.mocked(smQuery).mockClear()
+  vi.mocked(getCreativeTree).mockClear()
+  vi.mocked(getLinkedInGeoRows).mockClear()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -74,5 +84,72 @@ describe('LinkedIn reach on BigQuery (C4): delayed or failed reach → notice, n
     expect(queryByRole('note')).toBeNull()
     expect(getAllByTestId('part')).toHaveLength(3)
     expect(smQuery).not.toHaveBeenCalled()
+  })
+})
+
+describe('LinkedIn on BigQuery (C10, finding 6): the page shows what the marts hold, never live', () => {
+  test('This Month ends today: every part is fetched through yesterday, with the notice, and reach is served', async () => {
+    marts({ reach: [{ reach: 2100, frequency: 2.9, pulled_on: '2026-11-24' }] })
+    const { getByRole, getAllByTestId } = await page('this_month')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 23, 2026, the latest day available.')
+    expect(getAllByTestId('part')).toHaveLength(3)
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-11-01,2026-11-23')
+    expect(getLinkedInGeoRows).toHaveBeenCalledWith('renaissance', 'custom:2026-11-01,2026-11-23')
+    expect(reads().every(([, p]) => p.end <= '2026-11-23')).toBe(true)
+    // The connector's this_month snapshot ends yesterday too, so the clipped window finds it.
+    expect(reads().some(([sql, p]) => sql.includes('reach_by_range') && p.start === '2026-11-01' && p.end === '2026-11-23')).toBe(true)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('stale marts clip further and say the data is delayed', async () => {
+    marts({ through: '2026-11-20' })
+    const { getAllByRole } = await page('last_30_days')
+    expect(getAllByRole('note')[0].textContent).toBe('Data delayed — showing through Nov 20, 2026.')
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2026-10-25,2026-11-20')
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('Last Year starts before the history floor: shown from Jun 30, 2025, and the page says so', async () => {
+    marts()
+    const { getAllByRole } = await page('last_year')
+    expect(getAllByRole('note')[0].textContent).toBe('LinkedIn history starts Jun 30, 2025, so this range is shown from then.')
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2025-06-30,2025-12-31')
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('BigQuery down: the notice, no parts, never live', async () => {
+    marts({ through: new Error('503 backendError') })
+    const { getByRole, queryAllByTestId } = await page('last_30_days')
+    expect(getByRole('note').textContent).toBe(UNAVAILABLE)
+    expect(queryAllByTestId('part')).toHaveLength(0)
+    expect(getCreativeTree).not.toHaveBeenCalled()
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('the sums read fails after the window: an error card plus the notice, never live', async () => {
+    marts({ read: new Error('Job timed out') })
+    const { getAllByRole, getAllByText } = await page('this_month')
+    expect(getAllByRole('note').map((n) => n.textContent)).toEqual(['Showing data through Nov 23, 2026, the latest day available.', UNAVAILABLE])
+    expect(getAllByText("Couldn't load this section.")).toHaveLength(1)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('nothing of the range in the warehouse yet (This Week on a Monday): the notice and no parts', async () => {
+    vi.setSystemTime(new Date('2026-11-23T12:00:00Z')) // a Monday
+    marts({ through: '2026-11-22' })
+    const { getByRole, queryAllByTestId } = await page('this_week')
+    expect(getByRole('note').textContent).toBe('Showing data through Nov 22, 2026, the latest day available, so this range has no data yet.')
+    expect(queryAllByTestId('part')).toHaveLength(0)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('switched off, the page is unchanged: live Supermetrics over the page range, no notice, no BigQuery', async () => {
+    vi.stubEnv('DATA_BACKEND_LINKEDIN', '')
+    const { queryByRole, getAllByTestId } = await page('this_month')
+    expect(queryByRole('note')).toBeNull()
+    expect(getAllByTestId('part')).toHaveLength(3)
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'this_month')
+    expect(smQuery).toHaveBeenCalled()
+    expect(bqRows).not.toHaveBeenCalled()
   })
 })

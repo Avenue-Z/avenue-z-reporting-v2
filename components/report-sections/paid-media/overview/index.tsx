@@ -14,6 +14,7 @@ import { PaidMediaTrendChart } from './trend'
 import { DataDelayedNotice } from '../data-delayed-notice'
 import { googleAdsWindow, type AdsNotice } from '@/lib/bq/googleads-window'
 import { metaWindow } from '@/lib/bq/meta-window'
+import { linkedinWindow } from '@/lib/bq/linkedin-window'
 import { bqEnabled } from '@/lib/bq/backend'
 import { AW_OVERVIEW_TABLES } from '@/lib/bq/googleads'
 import { META_OVERVIEW_TABLES } from '@/lib/bq/meta'
@@ -48,14 +49,15 @@ export async function PaidMediaOverviewReport({
   dateRange?: string
   compareRange?: string | null
 }) {
-  // On BigQuery, Paid Search (C3) and Meta (C2) show only what the warehouse holds, never live, checked on the
-  // marts the Overview reads. Then every channel, LinkedIn included, is cut to the days they all cover, so the
-  // blend never adds channels over different dates (#461 finding 1). Off BigQuery this is the page range.
-  const [ads, meta] = await Promise.all([
+  // On BigQuery, Paid Search (C3), Meta (C2) and LinkedIn (C10) show only what the warehouse holds, never live,
+  // checked on the marts the Overview reads. Then every channel is cut to the days they all cover, so the blend
+  // never adds channels over different dates (#461 finding 1). Off BigQuery this is the page range.
+  const [ads, meta, li] = await Promise.all([
     googleAdsWindow(clientSlug, dateRange, AW_OVERVIEW_TABLES),
     metaWindow(clientSlug, dateRange, META_OVERVIEW_TABLES),
+    linkedinWindow(clientSlug, dateRange),
   ])
-  const shared = overviewWindow(dateRange, [ads.dateRange, meta.dateRange, dateRange])
+  const shared = overviewWindow(dateRange, [ads.dateRange, meta.dateRange, li.dateRange])
   // A channel's own notice names its own newest day. Once the shared window stops earlier, that sentence is not
   // true of what is shown here (#643 review).
   const onOverview = (n: AdsNotice | null) => {
@@ -64,15 +66,17 @@ export async function PaidMediaOverviewReport({
   }
   const psRange = ads.dateRange && shared.dateRange
   const metaRange = meta.dateRange && shared.dateRange
-  const liRange = shared.dateRange
+  const liRange = li.dateRange && shared.dateRange
   const [o, trend] = await Promise.all([
-    getPaidMediaOverview(clientSlug, liRange ?? dateRange, compareRange, psRange, metaRange, liRange),
-    getPaidMediaTrend(clientSlug, liRange ?? dateRange, psRange, metaRange, liRange),
+    getPaidMediaOverview(clientSlug, shared.dateRange ?? dateRange, compareRange, psRange, metaRange, liRange),
+    getPaidMediaTrend(clientSlug, shared.dateRange ?? dateRange, psRange, metaRange, liRange),
   ])
   const ps = o.channels.find((c) => c.key === 'paid-search')
   const psFailedOnBq = !!psRange && ps?.configured && !ps.ok && bqEnabled('googleads', clientSlug)
   const mc = o.channels.find((c) => c.key === 'meta')
   const metaFailedOnBq = !!metaRange && mc?.configured && !mc.ok && bqEnabled('meta', clientSlug)
+  const lc = o.channels.find((c) => c.key === 'linkedin')
+  const liFailedOnBq = !!liRange && lc?.configured && !lc.ok && bqEnabled('linkedin', clientSlug)
 
   return (
     <div className="space-y-8">
@@ -86,6 +90,12 @@ export async function PaidMediaOverviewReport({
         <>
           <DataDelayedNotice notice={onOverview(meta.notice)} channel="Meta" source="Meta" />
           <DataDelayedNotice notice={metaFailedOnBq ? { kind: 'unavailable' } : null} source="Meta" />
+        </>
+      )}
+      {lc?.configured && (
+        <>
+          <DataDelayedNotice notice={onOverview(li.notice)} channel="LinkedIn" source="LinkedIn" />
+          <DataDelayedNotice notice={liFailedOnBq ? { kind: 'unavailable' } : null} source="LinkedIn" />
         </>
       )}
       <SharedWindowNote window={shared} />
