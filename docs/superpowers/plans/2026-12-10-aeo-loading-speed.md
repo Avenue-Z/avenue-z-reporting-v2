@@ -62,6 +62,21 @@ would fail whole, old and new Overview alike.
 - Produces: `profoundReportWindow(range: { startDate: string; endDate: string }, today?: string): { start_date: string; end_date: string } | null`.
   Takes an inclusive range. Null means the range holds no finished day: the caller uses `[]` and sends nothing.
 
+**Edge cases** (re-check each line before the first test; the final list goes in the commit body)
+
+Subject: the report dates in the five fetchers, the range helpers that feed them, and `profoundPost` / `profoundPostAll`.
+
+| # | Category | What breaks | Where | Disposition |
+|---|---|---|---|---|
+| 1 | external failure | 422 when start equals end: a one-day range, and 1 January's year to date, fail the whole Overview | `client.ts:530`, `visibility-v2.ts:112` | fix |
+| 2 | external failure | 422 for an end date after today, which "end plus one day" would send for a range ending today | new helper | fix |
+| 3 | external failure | Timeout, 429 and non-200 | `client.ts:79-110` | decline: already handled there |
+| 4 | operator visibility | A Profound error logs path and body text but not the client, on the v2 fetchers | `client.ts:101` | file |
+| 5 | bounds | One more day of rows per request; `profoundPostAll` stops at 50,000 and warns | `report-rows.ts:24` | decline |
+| 6 | input boundary | A custom range in the future or reversed | `parseDateRange` | fix: null, so no request |
+| 7 | state | Cached entries hold the short range for up to an hour | each fetcher's `version` | fix: bump |
+| 8 | security | None identified | | |
+
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
@@ -110,15 +125,33 @@ per-prompt request stops at 5,000 rows (Avenue Z has 20,727, Renaissance 8,700).
 - Test: `lib/peec/fetch-all-rows.test.ts`, `overview-compare.test.ts`, `visibility-v2.test.ts`, `topics-prompts-v2.test.ts`
 
 **Interfaces:**
-- Produces: `fetchAllRows(body, projectId?, maxRows = 100_000, pageSize = 10_000, signal?)`. Reaching `maxRows` with a full last page
-  logs `[peec] /reports/brands stopped at 100000 rows project=<id>`.
+- Produces: `fetchAllRows(body, projectId?, maxRows = 100_000, pageSize = 10_000, signal?)`. It does not log. Each caller warns in
+  the style the v2 fetchers use, naming the client. `getPeecOverviewImpl` gains
+  `[peec] overview <trend|YTD trend|prompt|prior prompt> rows hit 100000 for <slug>; figures may be partial`.
+
+**Edge cases** (re-check each line before the first test; the final list goes in the commit body)
+
+Subject: `fetchAllRows`, its callers, `peecPost` / `peecRequest`, and what `getPeecOverviewImpl` does with the rows.
+
+| # | Category | What breaks | Where | Disposition |
+|---|---|---|---|---|
+| 1 | bounds | The trend stops at 10,000 rows with no word of it | `client.ts:520` | fix |
+| 2 | bounds | The prompt rows stop at 5,000, current and prior | `client.ts:663`, `:683` | fix |
+| 3 | operator visibility | v1 never says a list was cut | `client.ts:687` | fix: warn, naming the client |
+| 4 | bounds | The result could pass the cache's 2 MB limit | `getPeecOverview` | fix: measured in Step 5 |
+| 5 | bounds | Domains stop at 5,000, queries at 2,000, domains by model at 10,000 | `client.ts:656`, `:664`, `:675` | file: other figures, not this PR |
+| 6 | external failure | 429, timeout, a failed page | `peecRequest` | decline: already retried there; a failed page still rejects |
+| 7 | input boundary | `page.data` missing is read as no rows | `client.ts:536` | decline: unchanged |
+| 8 | state | Rows can move between pages mid-read; 20 times fewer pages makes it rarer | `fetchAllRows` | decline: 0 rows differed, checked live |
+| 9 | state | Cached entries hold the short lists for up to an hour | `getOverview` `version` | fix: bump |
+| 10 | security | None identified | | |
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 // 16,168 rows: two requests, offsets 0 and 10,000, every row returned.
 // Exactly 10,000 rows: a second request, which returns none, and no warning.
-// More than maxRows: stops, and warns once.
+// More than maxRows: stops at maxRows. From getPeecOverview, that warns once, naming the client; a whole list warns never.
 // getPeecOverview: the client's prompt on row 5,001 is in trackedPrompts with its figures, current and prior.
 // getPeecOverview: a trend of 344 days x 47 brands gives 344 points in dailyVisibility.
 // visibility v2: the same trend is whole, in two requests.
