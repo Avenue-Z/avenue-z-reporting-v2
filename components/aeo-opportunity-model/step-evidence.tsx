@@ -7,7 +7,7 @@
 //     evidence records as `setupRevision`. Continue's draft write compares the two on the server (spec 5.3,
 //     updateDraftAction, ruling R22), so Continue makes no Peec call.
 // The step never writes the draft while Get evidence runs: everything that writes waits on one busy guard.
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   loadOpportunityEvidenceAction, openPitchAction, readPromptsAction, saveMatchesAction, suggestMatchesAction, updateDraftAction,
@@ -324,8 +324,10 @@ export function StepEvidence({ draft, rates, suggestOn = false }: { draft: Draft
   const needsEngines = askEngines
     || (channels !== null && channels.length > MAX_CHANNELS && scope !== null && scope.channelIds.length === 0)
   // Opens the section each time engines must be picked. Never closes it: the first engine ticked would otherwise shut it.
+  // A layout effect, so the section is open in the same commit that shows the line inside it. A plain effect runs
+  // later, and in that gap the line sat inside a closed section, hidden (it made the pick-engines test flaky on CI).
   const scopeRef = useRef<HTMLDetailsElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (needsEngines && scopeRef.current) scopeRef.current.open = true
   }, [needsEngines])
 
