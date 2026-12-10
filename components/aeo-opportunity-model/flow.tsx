@@ -1,7 +1,7 @@
 'use client'
 // The guided flow (spec 4, 5.2 to 5.5): a step header (the four steps, the "What to do" line and Back) over one step's
 // body. The step lives in the URL (`?step=`), so Back and the browser's own Back both move between steps.
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { btnCls } from '@/components/aeo-outbound/ui'
@@ -34,11 +34,15 @@ export const SAVED_PROSPECT_HELP = "This prospect is from the saved version and 
 // Step 2 of a sample draft (click-through item 2). A sample makes no calls and has no Get evidence button: Evidence shows
 // the sample's figures and "Sample data" (spec 11). My wording, wording approved 2026-12-09.
 export const SAMPLE_EVIDENCE_HELP = "This is sample data, so there's no evidence to get. Check what came back, then click Continue."
+// Step 2 while engines must be picked: a pitch with more than 20 starts with none (setup.ts, defaultScope), so the spec
+// line's "You don't need to set anything first" was wrong there (click-through 2026-12-10). My wording.
+export const PICK_ENGINES_HELP = "Pick up to 20 AI engines under Change what's included, then click Get evidence. It takes about a minute or two."
 
-/** The What to do line. `draft` is null on …/new. */
-export function stepHelp(step: Step, draft: Draft | null): string {
+/** The What to do line. `draft` is null on …/new. `pickEngines` is the evidence step's own "engines must be picked". */
+export function stepHelp(step: Step, draft: Draft | null, pickEngines = false): string {
   if (step === 'prospect' && draft) return draft.runId != null ? SAVED_PROSPECT_HELP : DRAFT_PROSPECT_HELP
   if (step === 'evidence' && draft?.source.kind === 'sample') return SAMPLE_EVIDENCE_HELP
+  if (step === 'evidence' && pickEngines) return PICK_ENGINES_HELP
   return STEP_HELP[step]
 }
 // Spec H1 names the four steps, in order.
@@ -100,6 +104,7 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
 }) {
   const router = useRouter()
   const leaving = useRef(false)
+  const [pickEngines, setPickEngines] = useState(false)
   const at = STEPS.findIndex((s) => s.id === step)
   const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : undefined
   // Ruling R26: on Assumptions and Results, Back first sends the edit still waiting and waits for this tab's writes on the
@@ -121,12 +126,12 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   }
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
-  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} />
+  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} onPickEngines={setPickEngines} />
   if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} fromResults={fromResults} />
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">
-      <Header step={step} help={stepHelp(step, draft)} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
+      <Header step={step} help={stepHelp(step, draft, pickEngines)} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
         onBack={step === 'assumptions' || step === 'results' ? onBack : undefined} />
       {/* The model lines the old page showed at its top (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:323-325), now on every step. */}
       {(model.fallback || model.notice || modelChanged) && (

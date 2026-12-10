@@ -162,6 +162,14 @@ it('live topics split a shared pool across topics and show missing as a dash', (
   expect(topics[2]).toMatchObject({ promptCount: 1, visibility: '60%', demand: '—', exposure: '—', value: '—' })
 })
 
+// Click-through 2026-12-10: a real pitch read "4,482,019.61" in the topics table, while every other figure is whole.
+it('topic demand is a whole number, like the KPI demand above it', () => {
+  const e = evidenceTopics()
+  const odd = { ...e, rows: e.rows.map((row) => (row.profoundVolume === 1000 ? { ...row, profoundVolume: 1001 } : row)) }
+  const topics = buildReport(liveReportSource(odd), reportInputs, MODEL_RATES).evidence.topics
+  expect(topics.map((row) => row.demand)).toEqual(['501', '501', '—'])
+})
+
 it('the sample gets one row per demand group, with no made-up visibility', () => {
   const topics = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.topics ?? []
   expect(topics).toHaveLength(SAMPLE_SOURCE.groups.length)

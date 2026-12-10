@@ -269,7 +269,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
   const topics = reportTopics(source, inputs, rates).map((row) => ({
-    topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, decimal),
+    topic: row.topic, promptCount: row.promptCount, visibility: show(row.visibility, percent), demand: show(row.demand, whole),
     exposure: show(row.exposure, whole), value: showDollars(row.value),
   }))
   // Audit finding 7: lines 2 to 4 are Method & Sources!B4:B5, Inputs!A16:A19 with E16:E19 (RATE_SOURCES), and brief p.2.
