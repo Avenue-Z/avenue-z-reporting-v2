@@ -5,7 +5,7 @@ const m = vi.hoisted(() => ({ access: vi.fn(), log: vi.fn() }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
 vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
 vi.mock('@/lib/aeo-outbound/settings-store', () => ({ recentSettingsLogQuery: m.log }))
-import SettingsPage from './page'
+import SettingsPage, { metadata } from './page'
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 const page = async () => render(await SettingsPage())
@@ -77,4 +77,8 @@ test('an unreadable problem is listed only from the third failed check in a row'
   await page()
   // The first letter is capitalised on display only.
   expect(screen.getByText("The tool couldn't read the sheet in the last 3 checks (Google error).")).toBeInTheDocument()
+})
+
+test('the settings tab has its own title (click-through 2026-12-10)', () => {
+  expect(metadata.title).toBe('New Business Settings')
 })

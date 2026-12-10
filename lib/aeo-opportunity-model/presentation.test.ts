@@ -25,7 +25,7 @@ it('keeps the sample presentation byte-identical apart from the new topics', asy
     .toBe('bfd0f8f5440c1d7563ad5591f742ee4ad472d6383d8667e37c8331ef08de0fbf')
   expect(createHash('sha256').update(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES)))).digest('hex'))
     .toBe('0de7d233cd9425be31019b2e8bd471f1e5e0d87cee2d669f488c80c9a5299a1b')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('b3d615f14c64a7b8495b8bbb4f2a71fecd53830c24cad30efd906ed4860a1f1e')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('4a5b1e1aedbbd90a49842210bba778ab2154b6f50fa9a31c2f99133b44d9af27')
 })
 
 it('item B4: the saved visibility detail names its count against the total when a prompt has no reading, and is unchanged otherwise', () => {
@@ -68,7 +68,7 @@ it('records the rates a version used, and leaves a presentation without them byt
   expect(recorded).toMatchObject({ version: 1, model: 'sample-v1', modelRates })
   expect(presentationSchema.parse(JSON.parse(JSON.stringify(recorded)))).toEqual(recorded)
   expect(makePresentation(prospect, inputs, report)).not.toHaveProperty('modelRates')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('b3d615f14c64a7b8495b8bbb4f2a71fecd53830c24cad30efd906ed4860a1f1e')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report, undefined, undefined))).toBe('4a5b1e1aedbbd90a49842210bba778ab2154b6f50fa9a31c2f99133b44d9af27')
 })
 
 it('puts the rates in one key order whatever order they arrive in, so the browser and the server hash the same bytes', async () => {
@@ -162,10 +162,15 @@ it('live topics split a shared pool across topics and show missing as a dash', (
   expect(topics[2]).toMatchObject({ promptCount: 1, visibility: '60%', demand: '—', exposure: '—', value: '—' })
 })
 
-it('the sample gets one Uncategorized row from observed', () => {
-  const topics = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.topics
-  expect(topics).toHaveLength(1)
-  expect(topics[0]).toMatchObject({ topic: 'Uncategorized', promptCount: SAMPLE_SOURCE.observed.promptCount })
+it('the sample gets one row per demand group, with no made-up visibility', () => {
+  const topics = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.topics ?? []
+  expect(topics).toHaveLength(SAMPLE_SOURCE.groups.length)
+  expect(topics.reduce((sum, row) => sum + row.promptCount, 0)).toBe(SAMPLE_SOURCE.observed.promptCount)
+  expect(topics.every((row) => row.visibility === '—')).toBe(true)
+  // Highest Base exposure first: protein powder's 336,993 a month (Topic View!D:E, 336,993 x 20% x 6.5 / 12).
+  expect(topics[0]).toMatchObject({ topic: 'Protein powder', promptCount: 4, demand: '336,993', exposure: '36,508' })
+  // The Ahrefs fallback group: 1,100 x the 20% factor.
+  expect(topics.find((row) => row.topic === 'Supplement certification')).toMatchObject({ promptCount: 2, demand: '220' })
 })
 
 it('an old saved presentation with only priorities still parses and keeps its priorities', () => {

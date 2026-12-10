@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/auth/page-access'
 import { outboundAccess } from '@/lib/aeo-outbound/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
@@ -8,6 +9,8 @@ import { isOpenProblem } from '@/lib/aeo-opportunity-model/sheet/problems'
 import { readSheetState } from '@/lib/aeo-opportunity-model/sheet/state-store'
 import { NoAccess, NotAdmin } from '@/components/aeo-outbound/no-access'
 import { SettingsForm, type SettingsLogEntry } from '@/components/aeo-outbound/settings-form'
+
+export const metadata: Metadata = { title: 'New Business Settings' }
 
 export default async function NewBusinessSettingsPage() {
   const session = await requireStaff()

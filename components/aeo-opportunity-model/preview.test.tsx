@@ -104,7 +104,8 @@ it('clarity round 2: a saved version stored with cents shows whole dollars and w
   expect(within(metricRow('Modeled customers')).getByText('3,478.7')).toBeVisible()
   expect(within(metricRow('Modeled visits')).getByText('61,030')).toBeVisible()
   expect(screen.queryByText('$1,739,347.23')).toBeNull()
-  expect(within(screen.getByRole('region', { name: 'Topics with the most opportunity' })).getByText('$110,173')).toBeVisible()
+  // Protein powder, the sample's top topic: 36,507.6 x 6.4% x 11.4% x $250 = $66,589.82, in whole dollars.
+  expect(within(screen.getByRole('region', { name: 'Topics with the most opportunity' })).getByText('$66,590')).toBeVisible()
   expect(screen.getAllByText('$250.00').length).toBeGreaterThan(0)
   expect(screen.getAllByText('$1.50').length).toBeGreaterThan(0)
 })
@@ -127,15 +128,17 @@ it('item B2 and B3: the saved view says the topics are an average month and dire
 
 it('a version saved with topics shows the topics table in place of the priorities, with Results columns and Not available for a missing number', () => {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
-  expect(report.evidence.topics).toHaveLength(1)
+  expect(report.evidence.topics).toHaveLength(SAMPLE_SOURCE.groups.length)
   render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
   const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
   expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
   const [row] = topics.getAllByRole('row').slice(1)
   const [shown] = report.evidence.topics!
-  expect(within(row).getByRole('rowheader').textContent).toBe('Uncategorized')
+  expect(within(row).getByRole('rowheader').textContent).toBe('Protein powder')
+  // The sample has no visibility per group: stored as a dash, shown as Not available, like the missing value.
+  expect(shown.visibility).toBe('\u2014')
   expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-    String(shown.promptCount), shown.visibility, shown.demand, shown.exposure, 'Not available',
+    String(shown.promptCount), 'Not available', shown.demand, shown.exposure, 'Not available',
   ])
   // No lifetime revenue: Results shows Not available there too, never a dash or $0.00 (step-results.test.tsx, Brief p.5).
   expect(shown.value).toBe('\u2014')

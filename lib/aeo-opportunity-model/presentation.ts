@@ -3,7 +3,7 @@ import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENA
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
-import { buildTopics, UNCATEGORIZED, type TopicPrompt, type TopicRow } from './topics'
+import { buildTopics, type TopicPrompt, type TopicRow } from './topics'
 import { RATE_SOURCES } from './contract'
 import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/components/aeo-opportunity-model/messages'
 
@@ -198,22 +198,28 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
   }
 }
 
-/** The built-in sample has no Peec prompts: one Uncategorized row from the observed totals. */
-function sampleTopics(source: ReportSource, demand: number | null, baseLift: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
-  const [row] = buildTopics([{ topic: null, visibility: source.observed.meanVisibility, demandShare: demand }], baseLift, rates, ltv)
-  return [{ ...row, topic: UNCATEGORIZED, promptCount: source.observed.promptCount }]
+/**
+ * The built-in sample has no Peec prompts, so it has no Peec topics. Each demand group stands in as a topic, with its own
+ * prompt count and pooled demand. The sample has no per-group visibility, so that column is missing (null), never the
+ * overall average (click-through 2026-12-10: one Uncategorized row read as thin on a screenshare).
+ */
+function sampleTopics(source: ReportSource, demand: ReturnType<typeof allocateDemand>, baseLift: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
+  const prompts: TopicPrompt[] = source.groups.flatMap((group, index) => Array.from({ length: group.promptCount }, () => ({
+    topic: group.label, visibility: null, demandShare: demand.rows[index]?.demandPerPrompt ?? null,
+  })))
+  return buildTopics(prompts, baseLift, rates, ltv)
 }
 
 /**
  * The one place the topic rows are built (results, the gate and the report all read it). A live prompt's demand share is
- * its group's `demandPerPrompt`, joined by group index so a label never decides it. The sample has no prompts, so its one
- * Uncategorized row comes from the observed totals.
+ * its group's `demandPerPrompt`, joined by group index so a label never decides it. The sample has no prompts, so each of
+ * its demand groups is a row (sampleTopics).
  */
 export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates): TopicRow[] {
   const demand = allocateDemand(source.groups, rates)
   const baseLift = inputs?.lifts.Base ?? null
   const ltv = inputs?.lifetimeRevenue ?? null
-  if (!source.prompts) return sampleTopics(source, demand.monthlyDemand, baseLift, rates, ltv)
+  if (!source.prompts) return sampleTopics(source, demand, baseLift, rates, ltv)
   const prompts: TopicPrompt[] = source.prompts.map(({ topic, visibility, group }) => ({
     topic, visibility, demandShare: group === null ? null : demand.rows[group]?.demandPerPrompt ?? null,
   }))
