@@ -117,7 +117,7 @@ describe('Meta reach by range (C4)', () => {
 // holds the Dec 7 pull, whose rolling rows end Dec 6, and the creative and geo marts hold through Dec 6.
 describe('a rolling preset before the nightly lands (finding 10)', () => {
   const realTz = process.env.TZ
-  /** The account rows of the 2026-12-07 pull (raw.meta_reach_by_range, read 2026-12-10). */
+  /** The account rows of the 2026-12-07 pull: its real dates (raw.meta_reach_by_range, read 2026-12-10), made-up figures. */
   const DEC_7_PULL = [
     { key: 'last_7_days', start: '2026-11-30', end: '2026-12-06', reach: 70000, frequency: 1.4 },
     { key: 'last_14_days', start: '2026-11-23', end: '2026-12-06', reach: 120000, frequency: 1.6 },

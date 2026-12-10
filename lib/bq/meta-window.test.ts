@@ -7,6 +7,7 @@ import { freshThrough } from './freshness'
 import { getClientBySlug } from '@/lib/db/queries'
 import { metaWindow, presetCut } from './meta-window'
 import { META_OVERVIEW_TABLES } from './meta'
+import { overviewWindow } from '@/lib/paid-media/overview-window'
 
 const warn = () => JSON.parse(vi.mocked(console.warn).mock.calls[0][0] as string)
 
@@ -177,6 +178,31 @@ describe('metaWindow', () => {
       dateRange: 'custom:2024-01-01,2024-02-05',
       notice: { kind: 'clipped', from: '2024-01-01', through: '2024-02-05', empty: false, late: true },
     })
+  })
+
+  // Thomas, #739: a rolling selection the marts do not reach at all stays empty. Shifting it back would show
+  // spend and impressions wholly outside the dates the reader chose.
+  test('a rolling preset the marts end before is empty, never moved back onto days outside it', async () => {
+    vi.setSystemTime(new Date('2026-12-18T12:00:00Z')) // Last 7 Days is Dec 11 to 17
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-01')
+    expect(await metaWindow('renaissance', 'last_7_days')).toEqual({
+      dateRange: null,
+      notice: { kind: 'clipped', from: null, through: '2026-12-01', empty: true, late: true },
+    })
+  })
+
+  test('on the Overview that empty Meta window is left out, so Paid Search and LinkedIn keep the whole selection', async () => {
+    // Moved back to Nov 25..Dec 1 instead, it shared no day with Dec 11..17 and blanked every channel.
+    vi.setSystemTime(new Date('2026-12-18T12:00:00Z'))
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-01')
+    const meta = await metaWindow('renaissance', 'last_7_days', META_OVERVIEW_TABLES)
+    expect(overviewWindow('last_7_days', ['last_7_days', meta.dateRange, 'last_7_days'])).toEqual({ dateRange: 'last_7_days', shared: null })
+  })
+
+  test('a rolling preset the marts reach only on its first day still keeps its N days', async () => {
+    vi.setSystemTime(new Date('2026-12-18T12:00:00Z'))
+    vi.mocked(freshThrough).mockResolvedValue('2026-12-11')
+    expect((await metaWindow('renaissance', 'last_7_days')).dateRange).toBe('custom:2026-12-05,2026-12-11')
   })
 
   test('a calendar preset is not rolling: its start stays put when its end moves', async () => {

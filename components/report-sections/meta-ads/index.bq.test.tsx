@@ -82,6 +82,16 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
     expect(smQuery).not.toHaveBeenCalled()
   })
 
+  test('a rolling preset the marts end before (Thomas, #739): no data yet, and nothing outside the selection is read', async () => {
+    vi.setSystemTime(new Date('2026-12-18T12:00:00Z')) // Last 7 Days is Dec 11 to 17
+    marts('2026-12-01')
+    const { getByRole, queryAllByTestId } = await page('last_7_days')
+    expect(getByRole('note').textContent).toBe('Data delayed — showing through Dec 1, 2026, so this range has no data yet.')
+    expect(queryAllByTestId('part')).toHaveLength(0)
+    expect(reads()).toHaveLength(0)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
   test('BigQuery down: the notice, no parts, never live', async () => {
     marts(new Error('503 backendError'))
     const { getByRole, queryAllByTestId } = await page('last_30_days')
