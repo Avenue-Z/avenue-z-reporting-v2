@@ -1,16 +1,16 @@
-# AEO on the Organic Social look: section analysis boxes, kit styling, a start month, and faster loading
+# AEO on the Organic Social look: section analysis boxes, kit styling and a start month
 
 Status: draft for Paul's approval, 2026-12-10. Requested by Paul. Read against `origin/dev` `20d6a0f5`.
 Tabs: AEO Overview v2 (`docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md`), Content Impact (redesigned in
 `2026-11-17-aeo-content-tab-redesign-design.md`) and Technical Audit. Builder check done; its findings are applied.
+Loading speed is a separate design: `2026-12-10-aeo-loading-speed-design.md`.
 
 ## 1. What was asked, and why
 
 Paul, 10 Dec: look at the new Organic Social tabs Thomas made and match, on the new AEO tabs, the branding and the fact
 that commentary goes per section. Then, on the follow-up questions: "it should match the way organic does it", "it should
 also match their styling", and "just like organic where the already existing dashboard views with commentary on it don't
-change, but the new ones from now on do". Then: Content Impact is in scope too, and why do these pages load so much slower
-than the others?
+change, but the new ones from now on do". Then: Content Impact is in scope too.
 
 So a client who moves between Organic Social and AEO sees one product, commentary sits next to what it explains, and no
 report a client already has changes.
@@ -39,7 +39,6 @@ report a client already has changes.
 2. All three tabs are drawn with the Organic Social design kit.
 3. Existing Overview and Content Impact views stay exactly as they are. Periods from a per-client start month on get the new
    page.
-4. A section shows as soon as its own data is in. No section waits for another section's data (section 8).
 
 **Non-goals**
 
@@ -174,8 +173,8 @@ last day, and an entry's month is the month its period ends in.**
 
 - **Writing.** In a new view, all three kinds of box save for the whole month on screen, with no date fields, as Organic's
   chart boxes do. This includes Insights, so no new entry can cross two months. Old views keep today's date fields.
-- **Reading.** Each box shows its entry for the month on screen. If there is none, it shows the newest earlier one. It
-  never shows text about a later month. Clients get approved entries only.
+- **Reading.** Each box shows its entry for the month on screen. If there is none, it shows the newest earlier approved one,
+  for staff as well as clients. It never shows text about a later month. Clients get approved entries only.
 - **The month is always printed on the box**, for clients and in the PDF too, for example "November 2026". Organic's
   clients only open finished months, while these tabs open on the last 30 days: early in December the newest text is
   November's. Without the fallback, clients would see no commentary for most of each month.
@@ -228,63 +227,28 @@ Brand colors in charts, the green and red of changes, and every word and number 
 stays, in the kit's type.
 
 Today the kit look on commentary boxes is refused outside Organic Social (`isOrganicSocialViewKey` in
-`commentary/index.tsx`). That check widens to the three AEO tabs in a new view only.
+`commentary/index.tsx`). That check stays: the new AEO boxes call the panel directly, so no other report can switch the look on.
 
 **PDF.** It prints the client's view, as today: approved text only, nothing for an empty box, each box unbroken. The same
 range gives the same old or new view as on screen.
 
 ## 8. Loading speed
 
-### 8.1 Why these pages are slow
-
-Measured on 10 Dec 2026: `dev` code, Renaissance, last 30 days, nothing cached, run locally and read-only, one or two runs
-each. Expect these to vary with Peec's speed.
-
-| Tab | First section appears | Whole page done |
-|---|---|---|
-| Content Impact | 22 s (26 s with a comparison on) | the same: it all appears at once |
-| Overview v2 | 8 to 9 s | 16 to 17 s |
-
-1. **Peec is the slow source.** Each GA4 request took about 1 s. Peec's took 5 to 23 s, because its results come in pages
-   that are read one after another. The slowest is prompt coverage (`getCoverageProjection`, 18 to 23 s).
-2. **Sections wait for data they don't use.** Content Impact waits for every request before drawing anything, so its GA4
-   tiles and the crawler chart, ready in about 2 s, wait for prompt coverage. On the Overview, sections 02 to 05 load
-   their own data but don't start until the v1 overview request, which only the KPI tiles need, has finished.
-3. **Staging is never warmed.** Production loads every report's last-30-days view hourly (`/api/cache-warm`), so most
-   visits there are served from the cache. Vercel runs scheduled jobs on production only, and the after-deploy warmer is
-   limited to production too. The cache key includes the day, so on staging the first visit each day to each date range and
-   comparison pays the full wait. Every result measured is under Next's 2 MB limit, so caching itself works.
-
-In production the default view should therefore be fast, but any other date range or a comparison is slow the first time.
-Technical Audit reads only our database and has none of these problems.
-
-### 8.2 What changes
-
-- **Content Impact:** each section, and each KPI tile that has its own source, loads behind its own placeholder and waits
-  only for the requests it uses. Shared requests are still made once.
-- **Overview:** sections 02 to 05 start with the page instead of after the overview request. If that request fails, only the
-  KPI tiles show a load-failed card; today the provider's whole tab does. Old views don't change.
-- **Staging:** an hourly GitHub Actions job calls staging's `/api/cache-warm`. Staging already has a `CRON_SECRET`; the
-  same value is needed as a GitHub secret, which Paul adds.
-- The PDF still waits for every section, as today.
-
-Not in this design: making the prompt coverage request itself faster (reading its pages in parallel could trip Peec's
-rate limit), or storing finished months' AEO data in our database, as Organic does for locked months. The second is the
-real fix for slow older ranges and deserves its own design.
+Moved to `2026-12-10-aeo-loading-speed-design.md`. One thing here depends on it: the Content Impact PR attaches a box to each
+section, so it comes after the speed work has split that page into sections.
 
 ## 9. How it ships
 
-Six feature PRs into `dev`, in order, each with its own review record. No client's Overview or Content Impact gets the new
+Five feature PRs into `dev`, in order, each with its own review record. No client's Overview or Content Impact gets the new
 look until its start month is set; 5.6 covers what promotion alone changes.
 
 | # | PR | Done when |
 |---|---|---|
-| 1 | Loading: Content Impact by section, Overview sections start at once, staging warmer | Same numbers before and after. Cold, Content Impact's first sections appear in about 3 s instead of 22 |
-| 2 | Start month: the rule, the separate v2 layout, the protected setting and the script | With no start month every page is byte-identical to its goldens (except the direct link page, 5.1). With one, old dates still are and new dates draw the new view, in both portals and the PDF |
-| 3 | Boxes on the Overview: 5 Analysis, Recommendations, the kit look, the month rules | The tests in section 10 pass |
-| 4 | Overview styling | Same values and labels before and after on the same fixture. Checked in the browser beside an Organic tab, desktop and mobile, and as a PDF |
-| 5 | Content Impact: styling, 5 Analysis boxes, Recommendations | As 3 and 4 |
-| 6 | Technical Audit: styling, 3 Analysis boxes, Recommendations, checklist | As 3 and 4 |
+| 1 | Start month: the rule, the separate v2 layout, the protected setting and the script | With no start month every page is byte-identical to its goldens (except the direct link page, 5.1). With one, old dates still are and new dates draw the new view, in both portals and the PDF |
+| 2 | Boxes on the Overview: 5 Analysis, Recommendations, the kit look, the month rules | The tests in section 10 pass |
+| 3 | Overview styling | Same values and labels before and after on the same fixture. Checked in the browser beside an Organic tab, desktop and mobile, and as a PDF |
+| 4 | Content Impact: styling, 5 Analysis boxes, Recommendations. After the speed design's PR 1 | As 2 and 3 |
+| 5 | Technical Audit: styling, 3 Analysis boxes, Recommendations, checklist | As 2 and 3 |
 
 ## 10. Tests that matter most
 
@@ -295,7 +259,6 @@ look until its start month is set; 5.6 covers what promotion alone changes.
 - Editing carried text creates a new draft and leaves the earlier entry unchanged.
 - A client admin's config save neither sets nor wipes `designFrom`.
 - A failed box read still draws every section.
-- A slow or failed Peec request leaves the GA4 sections of Content Impact drawn.
 - Existing Organic Social, v1 Overview and old-look Content Impact snapshots stay unchanged.
 
 ## 11. Calls made while writing, for Paul to check
@@ -308,7 +271,6 @@ look until its start month is set; 5.6 covers what promotion alone changes.
 4. **The v1 Overview code stays** (5.4), so the planned cleanup is dropped.
 5. **Technical Audit changes for all snapshots** (5.5), because no client has seen a snapshot.
 6. **New Insights entries cover one whole month** (6.2). Today staff can type any dates.
-7. **The loading work goes first** (8, 9). It also splits Content Impact into the sections the boxes attach to.
 
 To tell others: Tina, because 5.4 changes the rollout she was told about and QA now covers two views. Melena, because the
 Overview goes from one box to seven, and Danielle, because Content Impact does too. Thomas, because the kit gets a second user and his review covers these PRs.
