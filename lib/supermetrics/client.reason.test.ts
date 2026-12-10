@@ -205,3 +205,23 @@ describe('retries are unchanged', () => {
     expect(e.message).toBe('Supermetrics 500 CURRENCY: Currency conversion failed')
   })
 })
+
+// Paul's review of #547 (#550): the reason read is limited to what is left of the deadline, not a flat 2 seconds. It only
+// shows with a body that ignores the abort: otherwise the abort timer already ends the read at the deadline.
+describe('the reason read never outlasts the deadline', () => {
+  test('a 403 that arrives near the deadline with a body that ignores the abort rejects at the deadline, not 2s later', async () => {
+    const fetchImpl = (async () => {
+      await new Promise((r) => setTimeout(r, 250))
+      return new Response(new ReadableStream<Uint8Array>({ start() { /* never enqueues, never closes, no abort listener */ } }), { status: 403 })
+    }) as unknown as typeof fetch
+    const started = Date.now()
+    let caught: unknown
+    try { await smQuery(params, { fetchImpl, timeoutMs: 400, retryDelayMs: 1 }) } catch (e) { caught = e }
+    const took = Date.now() - started
+    expect(caught).toBeInstanceOf(SmQueryError)
+    expect(caught).not.toBeInstanceOf(SmTimeoutError)
+    expect((caught as Error).message).toBe('Supermetrics 403')
+    // The deadline is 400ms out. Without the clamp the read alone would take 2000ms more.
+    expect(took).toBeLessThan(700)
+  })
+})
