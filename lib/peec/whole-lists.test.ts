@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 /**
  * Task 2 of the AEO loading-speed work: Peec's date trend and per-prompt lists are read whole. Before, v1 stopped its daily
  * trend at 10,000 rows and its per-prompt rows at 5,000 with no word of it, so a client with many tracked brands lost
- * months of its year-to-date chart and some prompts lost the client's figures. Only `fetch` is faked (plus the cache
+ * months of its year-to-date chart and some prompts' visibility and share of voice read too high. Only `fetch` is faked (plus the cache
  * wrapper, the client lookup and the roster), so this runs the real paging loop through the real getPeecOverview and
  * getPeecVisibilityV2.
  */
@@ -75,7 +75,7 @@ const pagedRequests = (dims: string) => requests.filter((r) => r.dims === dims &
 const overviewWarnings = () => warn.mock.calls.map((c) => String(c[0])).filter((m) => m.startsWith('[peec] overview'))
 
 describe('getPeecOverview reads the trend and prompt lists whole', () => {
-  it('a 344-day x 47-brand year-to-date trend gives 344 points (it stopped at 10,000 rows, 212 days, before)', async () => {
+  it('a 344-day x 47-brand year-to-date trend gives 344 points (it stopped at 10,000 rows, 213 days, before)', async () => {
     const o = await getPeecOverview('c', RANGE)
     expect(o.dailyVisibility).toHaveLength(DAYS)
     expect(overviewWarnings()).toEqual([])
@@ -153,6 +153,31 @@ describe('rows Peec sends without their measures count as 0', () => {
     const o = await getPeecOverview('c', RANGE)
     const llm = o.llmBreakdown.find((l) => l.model === 'ChatGPT')!
     expect(llm.position).toBe(2)
+  })
+
+  it('v1 prompt: a mentioned row lacking the four position and sentiment fields does not cost its prompt the position from its other models', async () => {
+    lists = { date: 0, prompt_id: 1 }
+    const { position_sum, position_count, sentiment_sum, sentiment_count, ...lacking } = { ...mentioned, model: { id: 'gemini-scraper' }, model_channel: { id: 'google-1' } }
+    void [position_sum, position_count, sentiment_sum, sentiment_count]
+    sent = { '': [mentioned], [PROMPT_DIMS]: [mentioned, lacking] }
+    const o = await getPeecOverview('c', RANGE)
+    expect(o.trackedPrompts.find((x) => x.id === 'p0')!.position).toBe(2)
+  })
+
+  it('v1 overview: a window where no brand was named gives share of voice 0 and competitor average 0, not NaN', async () => {
+    lists = { date: 0, prompt_id: 0 }
+    sent = { '': [{ ...unmentioned, brand: { id: 'b1', name: 'Other 1' }, prompt: undefined }] }
+    const o = await getPeecOverview('c', RANGE)
+    expect(o.brandRankings[0].sov).toBe(0)
+    expect(o.competitorAverages.sov).toBe(0)
+  })
+
+  it('v2 visibility: a window where no brand was named gives share of voice 0, not NaN', async () => {
+    sent = { '': [{ ...unmentioned, brand: { id: 'b0', name: 'Brand' }, prompt: undefined }] }
+    const v = await getPeecVisibilityV2('c', 'last_30_days', 'previous_period')
+    const b = v.brands.find((x) => x.name === 'Brand')!
+    expect(b.sov).toBe(0)
+    expect(b.sovPrior).toBe(0)
   })
 
   it('v2 prompt performance: the same two rows give rank 2, not null', async () => {

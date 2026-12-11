@@ -17,6 +17,7 @@ import {
   aggregateBrandRows,
   aggToMetrics,
   fetchAllRows,
+  withDataFilled,
   peecPost,
   type ApiBrandRow,
   type ApiDomainRow,
@@ -201,8 +202,8 @@ async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compa
 
   const [roster, currentRes, priorRes, ytdRows] = await Promise.all([
     untilAborted(getPeecRoster(pid), signal),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid, signal),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid, signal),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid, signal).then(withDataFilled),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid, signal).then(withDataFilled),
     fetchAllRows({ ...ytd, dimensions: ['date'] }, pid, YTD_MAX_ROWS, undefined, signal),
   ])
   const [used, usedPrior] = await Promise.all([
@@ -236,7 +237,8 @@ export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisi
   // v4: priorOnly (brands with a comparison row and none this window), for the rank KPI's prior rank (PR #642 round 5).
   // v5: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
   // v6: tied brands share a rank (#656 review).
-  version: 'v6',
+  // v7: absent position/share-of-voice fields on rows Peec sends without a mention count as 0, not NaN.
+  version: 'v7',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

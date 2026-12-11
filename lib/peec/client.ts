@@ -518,9 +518,11 @@ function groupByDay(rows: ApiBrandRow[]): DailyPoint[] {
  *  function does not log). 100,000 is well above a year of daily rows for a project with dozens of brands. */
 export const PEEC_MAX_ROWS = 100_000
 
-/** Peec leaves these out of a row with no mention (and share_of_voice out when no brand was named at all), and adding an
- *  absent field gives NaN. They count as 0. visibility_count and visibility_total are always sent, so they are not
- *  defaulted: hiding their absence would hide a real fault. */
+/** Peec leaves position_sum, position_count, sentiment_sum and sentiment_count out of a row with no mention, and out of a
+ *  few mentioned rows; adding an absent field gives NaN. They count as 0 on every row (a count of 0 means no position is known,
+ *  and never becomes a figure). share_of_voice is absent only when no brand was named, so it is filled with 0 only on a row
+ *  with visibility_count 0; on a mentioned row it stays as sent, so a field Peec renames shows as missing, not as a real 0%.
+ *  visibility_count and visibility_total are always sent and never defaulted: hiding their absence would hide a real fault. */
 export function withMeasuresFilled(rows: ApiBrandRow[]): ApiBrandRow[] {
   return rows.map((r) => ({
     ...r,
@@ -528,9 +530,11 @@ export function withMeasuresFilled(rows: ApiBrandRow[]): ApiBrandRow[] {
     position_count: r.position_count ?? 0,
     sentiment_sum: r.sentiment_sum ?? 0,
     sentiment_count: r.sentiment_count ?? 0,
-    share_of_voice: r.share_of_voice ?? 0,
+    share_of_voice: r.share_of_voice ?? (r.visibility_count === 0 ? 0 : r.share_of_voice),
   }))
 }
+
+export const withDataFilled = (res: { data: ApiBrandRow[] }) => ({ ...res, data: withMeasuresFilled(res.data ?? []) })
 
 /** One page of 10,000 takes 1 to 2 s and returns the same rows as twenty pages of 500, so a long list is two requests, not
  *  thirty or more. A list whose size is an exact multiple of the page size sends one more request, which returns nothing. */
@@ -662,8 +666,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const pid = resolvedProjectId // shorthand
 
   const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsYTD] = await Promise.all([
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid).then(withDataFilled),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid).then(withDataFilled),
     // FB-059: limit raised 500 -> 5000. A live probe against Peec for the
     // Avenue Z project returned 4,202 unique domains, of which 22 are
     // classified COMPETITOR. At limit=500 only 11 surfaced because Peec sorts

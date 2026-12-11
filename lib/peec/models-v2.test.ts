@@ -503,3 +503,21 @@ describe('getPeecModelsV2: the chat_id decision under a capped domains pull (Tho
     warn.mockRestore()
   }, 30_000)
 })
+
+describe('getPeecModelsV2 rows Peec sends without share_of_voice', () => {
+  it('two channels of one model, one where no brand was named: the model\'s share of voice and the competitor average are numbers', async () => {
+    const post = vi.mocked(peecPost)
+    post.mockReset()
+    vi.mocked(getPeecRoster).mockResolvedValue(roster)
+    const noSov = (id: string, name: string) => {
+      const { share_of_voice, ...rest } = brow(id, name, 'chatgpt-b', 0, 1000, 0)
+      void share_of_voice
+      return rest as ApiBrandRow
+    }
+    const rows = [brow('r', 'Renaissance', CH, 200, 1000, 0.1), noSov('r', 'Renaissance'), brow('g', 'Guardian', CH, 300, 1000, 0.2), noSov('g', 'Guardian')]
+    post.mockImplementation(async (path) => ({ data: path === '/reports/brands' ? rows : domainRows }) as never)
+    const res = await getPeecModelsV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.models[0].sov.you).toBeCloseTo(5)
+    expect(res.models[0].sov.competitorAvg).toBeCloseTo(10)
+  })
+})

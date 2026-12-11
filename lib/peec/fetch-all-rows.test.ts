@@ -100,3 +100,14 @@ describe('fetchAllRows fills the measures Peec leaves out of unmentioned rows', 
     expect(r.visibility_total).toBeUndefined()
   })
 })
+
+describe('fetchAllRows fills share_of_voice only on an unmentioned row', () => {
+  it('leaves a mentioned row without share_of_voice as sent, so a renamed field shows as missing, not as 0%', async () => {
+    const mentionedNoSov = { brand: { id: 'b', name: 'B' }, visibility_count: 3, visibility_total: 30 }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [mentionedNoSov] }), { status: 200 })))
+    const [r] = await fetchAllRows({ dimensions: ['prompt_id'] }, 'or_test')
+    expect(r.share_of_voice).toBeUndefined()
+    // The position and sentiment fields are filled on every row: a count of 0 means no position is known.
+    expect(r).toMatchObject({ position_sum: 0, position_count: 0, sentiment_sum: 0, sentiment_count: 0 })
+  })
+})

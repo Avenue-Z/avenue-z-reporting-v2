@@ -14,7 +14,7 @@ import {
   type DomainShareRow,
 } from '@/lib/aeo/v2/used-as-source'
 import { AEO_MODELS, type AEOModel } from './models'
-import { normalizeSource, peecPost, type ApiBrandRow, type ApiDomainRow } from './client'
+import { normalizeSource, peecPost, withMeasuresFilled, type ApiBrandRow, type ApiDomainRow } from './client'
 import { getPeecRoster, type PeecRosterBrand } from './roster'
 
 const BRAND_LIMIT = 2_000
@@ -217,7 +217,7 @@ async function windowData(
     pagedDomains({ ...window, dimensions: MODEL_DIMS }, pid, 'domains', clientSlug),
   ])
   const rows = domains.rows
-  const brandRows = brandsRes.data ?? []
+  const brandRows = withMeasuresFilled(brandsRes.data ?? [])
   if (brandRows.length >= BRAND_LIMIT) console.warn(`[peec] model x brand rows hit ${BRAND_LIMIT} for ${clientSlug}`)
   // A brand with several matching domains on a model needs a per-answer count; one call per window covers every model.
   // A capped pull measures no brand (usedByModel), and its rows cannot say which brands have several, so it makes none.
@@ -278,7 +278,8 @@ async function getPeecModelsV2Impl(clientSlug: string, dateRange: string, compar
 
 export const getPeecModelsV2 = cached('peec', 'getModelsV2', getPeecModelsV2Impl, {
   // v5: the client by the shared exact-first rule (#653).
-  version: 'v5',
+  // v6: a row with no brand named has no share_of_voice from Peec; it counts as 0, not NaN.
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
