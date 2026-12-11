@@ -11,7 +11,7 @@ import { fetchAllRows, normalizeSource, peecGet, peecPromptTopic, type ApiBrandR
 import { getPeecRoster } from './roster'
 
 const MAX_ROWS = 50_000
-const PAGE_SIZE = 5_000
+const PAGE_SIZE = 10_000
 
 type PromptIn = { id: string; messages?: { content?: string }[]; tags?: { id: string }[] }
 
@@ -164,7 +164,9 @@ async function getPeecTopicsPromptsV2Impl(clientSlug: string, dateRange: string,
 export const getPeecTopicsPromptsV2 = cached('peec', 'getTopicsPromptsV2', getPeecTopicsPromptsV2Impl, {
   // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
   // v5: the client by the shared exact-first rule (#653).
-  version: 'v5',
+  // v6: the prompt rows are read in 10,000-row pages and measures Peec leaves out of unmentioned rows count as 0 (fetchAllRows), so
+  //     a prompt's position no longer reads as missing when all models are selected; v5 entries hold NaN there.
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

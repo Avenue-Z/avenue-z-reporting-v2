@@ -102,7 +102,7 @@ describe('getPeecVisibilityV2', () => {
       ? { data: [domain('renaissance.com'), domain('guardian.com')] } : { data: current }) as never)
     const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
     expect(chatCalls()).toHaveLength(0)
-    expect(fetchAll).toHaveBeenCalledWith(expect.objectContaining({ dimensions: ['date'] }), 'or_test', 20_000, undefined, expect.any(AbortSignal))
+    expect(fetchAll).toHaveBeenCalledWith(expect.objectContaining({ dimensions: ['date'] }), 'or_test', 50_000, undefined, expect.any(AbortSignal))
     expect(res.usedAsSourceBasis).toBe('answers')
     expect(res.roster).toEqual(['Renaissance', 'Guardian'])
     expect(res.brands.find((b) => b.name === 'Renaissance')?.usedAsSource).toBeCloseTo(10)
@@ -280,11 +280,11 @@ describe('getPeecVisibilityV2', () => {
     setup(['renaissance.com'])
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const ytd = [row('r', 'Renaissance', 0, 0, 0, '2026-01-01'), row('r', 'Renaissance', 1, 4, 0, '2026-01-02')]
-    fetchAll.mockResolvedValue(Array.from({ length: 20_000 }, (_, i) => ytd[i % 2]))
+    fetchAll.mockResolvedValue(Array.from({ length: 50_000 }, (_, i) => ytd[i % 2]))
     post.mockImplementation(async (path) => (path === '/reports/domains' ? { data: [] } : { data: current }) as never)
     const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
     expect(res.trend.find((t) => t.name === 'Renaissance')?.points).toEqual([{ date: '2026-01-02', visibility: 25 }])
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[peec] YTD trend rows hit 20000 for renaissance'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[peec] YTD trend rows hit 50000 for renaissance'))
     warn.mockRestore()
   })
 })
@@ -383,7 +383,7 @@ describe('getPeecVisibilityV2 windows', () => {
       '/reports/domains chat_id 2025-10-25..2025-11-23',
       '/reports/domains chat_id 2026-10-25..2026-11-23',
     ])
-    expect(fetchAll).toHaveBeenCalledWith({ start_date: '2026-01-01', end_date: '2026-11-30', dimensions: ['date'] }, 'or_test', 20_000, undefined, expect.any(AbortSignal))
+    expect(fetchAll).toHaveBeenCalledWith({ start_date: '2026-01-01', end_date: '2026-11-30', dimensions: ['date'] }, 'or_test', 50_000, undefined, expect.any(AbortSignal))
     // The domains report asks for its 10,000-row ceiling; the per-answer pull is filtered to the multi-row brand's domains.
     for (const [path, body] of post.mock.calls) {
       if (path !== '/reports/domains') continue

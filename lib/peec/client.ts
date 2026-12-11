@@ -514,11 +514,31 @@ function groupByDay(rows: ApiBrandRow[]): DailyPoint[] {
 
 // --- Paginated fetch for the selected date range ---
 
+/** The most rows one paged list reads. A list that reaches it may be cut, so each caller warns, naming its client (this
+ *  function does not log). 100,000 is well above a year of daily rows for a project with dozens of brands. */
+export const PEEC_MAX_ROWS = 100_000
+
+/** Peec leaves these out of a row with no mention (and share_of_voice out when no brand was named at all), and adding an
+ *  absent field gives NaN. They count as 0. visibility_count and visibility_total are always sent, so they are not
+ *  defaulted: hiding their absence would hide a real fault. */
+export function withMeasuresFilled(rows: ApiBrandRow[]): ApiBrandRow[] {
+  return rows.map((r) => ({
+    ...r,
+    position_sum: r.position_sum ?? 0,
+    position_count: r.position_count ?? 0,
+    sentiment_sum: r.sentiment_sum ?? 0,
+    sentiment_count: r.sentiment_count ?? 0,
+    share_of_voice: r.share_of_voice ?? 0,
+  }))
+}
+
+/** One page of 10,000 takes 1 to 2 s and returns the same rows as twenty pages of 500, so a long list is two requests, not
+ *  thirty or more. A list whose size is an exact multiple of the page size sends one more request, which returns nothing. */
 export async function fetchAllRows(
   body: Record<string, unknown>,
   projectId?: string,
-  maxRows = 10_000,
-  pageSize = 500,
+  maxRows = PEEC_MAX_ROWS,
+  pageSize = 10_000,
   signal?: AbortSignal,
 ): Promise<ApiBrandRow[]> {
   const limit = pageSize
@@ -532,7 +552,7 @@ export async function fetchAllRows(
       signal,
     )
     const rows = page.data ?? []
-    allRows.push(...rows)
+    allRows.push(...withMeasuresFilled(rows))
     if (rows.length < limit) break
     offset += limit
   }
@@ -657,10 +677,12 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     peecPost<{ data: ApiDomainRow[]; totalCount: number }>('/reports/domains', { ...current, limit: 5000 }, pid),
     peecPost<{ data: ApiDomainRow[]; totalCount: number }>('/reports/domains', { ...prior, limit: 5000 }, pid),
     // FB-023: prompt-level rows now ALSO dimensioned by model so the Winners/Losers
-    // compute can filter by the active model selection. Limit bumped from 2000 to
-    // 5000 because rows are now (prompt × model). Adjust upward if Peec returns
-    // truncated pages for clients with high prompt counts.
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current, dimensions: ['prompt_id', 'model_channel_id', 'model_id'], limit: 5000 }, pid),
+    // compute can filter by the active model selection. Rows are (prompt × model),
+    // so they are paged whole: a single 5,000-row request dropped the rows past 5,000,
+    // which are the unmentioned ones (Peec sends mentioned rows first), so a prompt's
+    // visibility and share of voice were averaged over only the models that named the
+    // client and came out too high.
+    fetchAllRows({ ...current, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] }, pid),
     peecPost<{ data: ApiQueryRow[]; totalCount: number }>('/queries/search', { ...current, limit: 2000 }, pid),
     // FB-005: include both model_channel_id and model_id so we can bucket by
     // the friendly scraper id (e.g. "gemini-scraper") instead of the channel id
@@ -680,7 +702,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     // FB-023: prior-period prompt-level rows, same model-dimensioned shape as the
     // current-period fetch above. Used for the rank delta in Winners/Losers, with
     // model-filter reactivity per Tina's literal text on CSV E11.
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior, dimensions: ['prompt_id', 'model_channel_id', 'model_id'], limit: 5000 }, pid),
+    fetchAllRows({ ...prior, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] }, pid),
     // Daily trend series (paginated), picker-bound + a YTD variant for the chart
     // (FB-022). Independent of the calls above (only need current/ytd/pid), so
     // fetched concurrently with the batch instead of serially afterward.
@@ -688,6 +710,10 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     fetchAllRows({ ...ytd,     dimensions: ['date'] }, pid),
   ])
 
+  // A list that reached the ceiling may be cut. Say so, naming the client (the legacy no-slug path is "(env)").
+  for (const [label, rows] of [['trend', trendRows], ['YTD trend', trendRowsYTD], ['prompt', promptBrandsRes], ['prior prompt', promptBrandsPriorRes]] as const) {
+    if (rows.length >= PEEC_MAX_ROWS) console.warn(`[peec] overview ${label} rows hit ${PEEC_MAX_ROWS} for ${clientSlug ?? '(env)'}; figures may be partial`)
+  }
 
   // --- The client ---
   // One name, by the rule every Peec and Profound tile uses (matchClientName, #653): the brand spelled exactly as
@@ -789,7 +815,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   type PromptMetric = { visibility: number; sov: number; position: number }
   type PromptModelAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const promptModelAggs = new Map<string, Map<AEOModel, PromptModelAgg>>()
-  for (const row of promptBrandsRes.data ?? []) {
+  for (const row of promptBrandsRes) {
     if (yourBrand && !isYouName(row.brand.name)) continue
     const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
     if (!uuid) continue
@@ -843,7 +869,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const priorPositionByUuidByModel = new Map<string, Partial<Record<AEOModel, number>>>()
   {
     const priorAggs = new Map<string, Map<AEOModel, { posSum: number; posCount: number }>>()
-    for (const row of promptBrandsPriorRes.data ?? []) {
+    for (const row of promptBrandsPriorRes) {
       if (yourBrand && !isYouName(row.brand.name)) continue
       const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
       if (!uuid) continue
@@ -924,7 +950,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // --- LLM breakdown (your brand + own domains per model_channel) ---
   type LLMAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const llmAggMap = new Map<string, LLMAgg>()
-  for (const row of llmBrandsRes.data ?? []) {
+  for (const row of withMeasuresFilled(llmBrandsRes.data ?? [])) {
     if (yourBrand && !isYouName(row.brand.name)) continue
     const rawId = row.model?.id ?? row.model_channel?.id ?? ''
     const model = normalizeSource(rawId)
@@ -1094,7 +1120,8 @@ export const getPeecOverview = cached(
     // v12: TrackedPrompt carries its Peec id (R-10, prompt gaps join coverage on it)
     // v13: the client is one name by the shared exact-first rule, never a substring (#653). v12 entries can count a
     //      brand that only contains the configured name as the client.
-    version: 'v13',
+    // v14: the daily trend and per-prompt rows are read whole (they stopped at 10,000 and 5,000 rows). v13 entries hold the cut lists.
+    version: 'v14',
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },

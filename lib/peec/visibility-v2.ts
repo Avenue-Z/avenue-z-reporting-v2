@@ -24,7 +24,7 @@ import {
 import { getPeecRoster, type PeecRosterBrand } from './roster'
 
 const DOMAIN_LIMIT = 10_000
-const YTD_MAX_ROWS = 20_000
+const YTD_MAX_ROWS = 50_000
 const CHAT_PAGES_MAX = 5
 const CHAT_MAX_ROWS = CHAT_PAGES_MAX * DOMAIN_LIMIT
 const DOMAIN_PAGES_MAX = 5
