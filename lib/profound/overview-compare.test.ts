@@ -62,6 +62,13 @@ describe('getProfoundOverview comparison windows', () => {
     expect(others(CURRENT, prior, YTD)).toEqual([])
   })
 
+  it('a range ending today sends equal numbers of finished days in both windows', async () => {
+    await getProfoundOverview('c', 'custom:2026-11-01,2026-11-30', 'previous_period')
+    // 30 Nov is today (unfinished): current is 1 Nov to 30 Nov (29 days), prior 2 Oct to 31 Oct (29 days)
+    expect(count('2026-11-01..2026-11-30')).toBe(7)
+    expect(count('2026-10-02..2026-10-31')).toBe(2)
+  })
+
   it('on 1 January the year to date holds no finished day: no request for it, the Overview still resolves', async () => {
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
     const res = await getProfoundOverview('c', 'last_30_days')
@@ -71,9 +78,9 @@ describe('getProfoundOverview comparison windows', () => {
     expect(res.competitorDailyVisibility).toEqual([])
   })
 
-  it('a range that has no finished day sends no current-window request, and the prior and year-to-date ones still go out', async () => {
+  it('today alone has no finished day, so neither it nor its comparison is sent; the year to date still goes out', async () => {
     const res = await getProfoundOverview('c', 'custom:2026-11-30,2026-11-30', 'previous_period')
-    expect(windows.sort()).toEqual(['2026-01-01..2026-11-30', '2026-11-29..2026-11-30', '2026-11-29..2026-11-30'])
+    expect(windows).toEqual(['2026-01-01..2026-11-30'])
     expect(res.brandRankings).toEqual([])
   })
 })

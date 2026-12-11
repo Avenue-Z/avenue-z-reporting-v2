@@ -11,7 +11,7 @@ import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/ae
 import { getProfoundAssets, type ProfoundAsset } from './assets'
 import { profoundPostAll, visibilityPromptsOnly, type ProfoundNamedRow } from './report-rows'
 import { usedAsSource } from './used-as-source'
-import { profoundReportWindow, forWindow, type ReportWindow } from './report-window'
+import { profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BRAND_METRICS = ['visibility_score', 'share_of_voice']
 const CITATION_METRICS = ['citation_share', 'count']
@@ -109,8 +109,7 @@ async function getProfoundVisibilityV2Impl(clientSlug: string, dateRange: string
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
   // Profound leaves a report's end date out, so each window is sent one day longer; null is a range with no finished day
   // (on 1 January the year to date is one), and nothing is sent for it.
-  const current = profoundReportWindow(mainDates)
-  const prior = profoundReportWindow(compareDates)
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
   const todayISO = new Date().toISOString().slice(0, 10)
   const ytd = profoundReportWindow({ startDate: `${todayISO.slice(0, 4)}-01-01`, endDate: todayISO }, todayISO)
 

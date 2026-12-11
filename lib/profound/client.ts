@@ -6,7 +6,7 @@ import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
-import { profoundReportWindow, forWindow, type ReportWindow } from './report-window'
+import { profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -522,8 +522,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   const compareDates = deriveCompareRange(range, compareMode) ?? mainDates
   // Profound leaves a report's end date out, so each window is sent one day longer (profoundReportWindow); null is a
   // range with no finished day, and the reports for that window are not sent.
-  const current = profoundReportWindow(mainDates)
-  const prior   = profoundReportWindow(compareDates)
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
   // FB-022 + FB-024: visibility trend chart is always YTD, pinned to TODAY
   // (Jan 1 of the current year through today's date), independent of the page

@@ -12,7 +12,7 @@ import type { CompareMode, PromptModelStat, PromptV2, TopicAnswers, TopicCell, T
 import { getProfoundAssets, type ProfoundAsset } from './assets'
 import { profoundModel } from './models'
 import { profoundPostAll, type ProfoundNamedRow } from './report-rows'
-import { profoundReportWindow, forWindow, type ReportWindow } from './report-window'
+import { profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const topicOf = (r: ProfoundNamedRow) => r.dims.topic || 'Other'
 const modelOf = (r: ProfoundNamedRow) => (r.dims.model ? profoundModel(r.dims.model) : null)
@@ -151,8 +151,7 @@ async function getProfoundTopicsPromptsV2Impl(clientSlug: string, dateRange: str
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
   // Profound leaves a report's end date out, so each window is sent one day longer; null is a range with no finished day,
   // and nothing is sent for it.
-  const current = profoundReportWindow(mainDates)
-  const prior = profoundReportWindow(compareDates)
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
   const report = (dates: ReportWindow | null, dimensions: string[], metrics: string[], filters?: unknown[]) => forWindow(dates, (w) =>
     profoundPostAll('/v1/reports/visibility', { category_id: categoryId, ...w, metrics, dimensions, ...(filters ? { filters } : {}) }))

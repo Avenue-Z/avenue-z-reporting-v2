@@ -249,7 +249,7 @@ describe('getProfoundModelsV2: comparison window', () => {
     expect(ends.sort()).toEqual(['2026-11-08', '2026-11-08', '2026-12-08', '2026-12-08', '2026-12-08'])
   })
 
-  it('a range with no finished day sends no current-window request (the ranking included)', async () => {
+  it('today alone has no finished day, so no request is sent for it or its comparison', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
     try {
@@ -257,8 +257,7 @@ describe('getProfoundModelsV2: comparison window', () => {
     } finally {
       vi.useRealTimers()
     }
-    expect((vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]).map(([, b]) => `${b.start_date}..${b.end_date}`))
-      .toEqual(['2026-11-29..2026-11-30', '2026-11-29..2026-11-30'])
+    expect(profoundPost).not.toHaveBeenCalled()
   })
 
   it.each([

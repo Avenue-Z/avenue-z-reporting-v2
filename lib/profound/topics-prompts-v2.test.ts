@@ -240,7 +240,7 @@ describe('getProfoundTopicsPromptsV2', () => {
     expect(new Set(ends)).toEqual(new Set(['2026-11-08', '2026-12-08']))
   })
 
-  it('a range with no finished day sends no current-window request (and none for the client\'s rows)', async () => {
+  it('today alone has no finished day, so no request is sent for it or its comparison', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
     try {
@@ -248,9 +248,7 @@ describe('getProfoundTopicsPromptsV2', () => {
     } finally {
       vi.useRealTimers()
     }
-    const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, { start_date: string; end_date: string }][]
-    expect(calls.length).toBeGreaterThan(0)
-    expect(calls.every(([, b]) => b.start_date === '2026-11-29' && b.end_date === '2026-11-30')).toBe(true)
+    expect(profoundPost).not.toHaveBeenCalled()
   })
 
   it('throws without a category and without assets', async () => {

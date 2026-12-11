@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { profoundReportWindow, forWindow } from './report-window'
+import { profoundReportWindow, profoundReportWindows, forWindow } from './report-window'
 
 const w = (s: string, e: string) => profoundReportWindow({ startDate: s, endDate: e }, '2026-12-10')
 
@@ -59,5 +59,36 @@ describe('forWindow', () => {
   it('sends the window it is given', async () => {
     const win = { start_date: '2026-12-01', end_date: '2026-12-08' }
     await expect(forWindow(win, async (x) => [x.end_date])).resolves.toEqual(['2026-12-08'])
+  })
+})
+
+describe('profoundReportWindows', () => {
+  const ws = (m: [string, string], c: [string, string]) =>
+    profoundReportWindows({ startDate: m[0], endDate: m[1] }, { startDate: c[0], endDate: c[1] }, '2026-12-10')
+  const win = (s: string, e: string) => ({ start_date: s, end_date: e })
+
+  it('a range ending before today: both windows gain their last day', () => {
+    expect(ws(['2026-12-03', '2026-12-09'], ['2026-11-26', '2026-12-02'])).toEqual({ current: win('2026-12-03', '2026-12-10'), prior: win('2026-11-26', '2026-12-03') })
+  })
+
+  it('a range ending today: the comparison drops the day the current one lost', () => {
+    expect(ws(['2026-12-01', '2026-12-10'], ['2026-11-21', '2026-11-30'])).toEqual({ current: win('2026-12-01', '2026-12-10'), prior: win('2026-11-21', '2026-11-30') })
+  })
+
+  it('a range ending in the future: the comparison drops every day the current one lost', () => {
+    expect(ws(['2026-12-01', '2026-12-31'], ['2026-10-31', '2026-11-30'])).toEqual({ current: win('2026-12-01', '2026-12-10'), prior: win('2026-10-31', '2026-11-09') })
+  })
+
+  it('today alone: both are null', () => {
+    expect(ws(['2026-12-10', '2026-12-10'], ['2026-12-09', '2026-12-09'])).toEqual({ current: null, prior: null })
+  })
+
+  it('previous year', () => {
+    expect(ws(['2026-12-01', '2026-12-10'], ['2025-12-01', '2025-12-10'])).toEqual({ current: win('2026-12-01', '2026-12-10'), prior: win('2025-12-01', '2025-12-10') })
+  })
+
+  it('no comparison (compare equal to main): both windows are equal', () => {
+    const { current, prior } = ws(['2026-12-01', '2026-12-10'], ['2026-12-01', '2026-12-10'])
+    expect(prior).toEqual(current)
   })
 })

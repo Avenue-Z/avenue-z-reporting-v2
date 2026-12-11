@@ -12,7 +12,7 @@ import { profoundModel } from './models'
 import { profoundPostAll, visibilityPromptsOnly, type ProfoundNamedRow } from './report-rows'
 import { usedAsSource } from './used-as-source'
 import { rankAssets } from './visibility-v2'
-import { profoundReportWindow, forWindow, type ReportWindow } from './report-window'
+import { profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BRAND_METRICS = ['visibility_score', 'share_of_voice']
 
@@ -162,8 +162,7 @@ async function getProfoundModelsV2Impl(clientSlug: string, dateRange: string, co
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
   // Profound leaves a report's end date out, so each window is sent one day longer; null is a range with no finished day,
   // and nothing is sent for it.
-  const current = profoundReportWindow(mainDates)
-  const prior = profoundReportWindow(compareDates)
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
   const brandFilter = [{ field: 'asset_name', operator: 'in', value: names }]
   const visibility = (dates: ReportWindow | null) => forWindow(dates, (w) =>
