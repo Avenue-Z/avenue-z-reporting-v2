@@ -12,6 +12,7 @@ import type { CompareMode, PromptModelStat, PromptV2, TopicAnswers, TopicCell, T
 import { getProfoundAssets, type ProfoundAsset } from './assets'
 import { profoundModel } from './models'
 import { profoundPostAll, type ProfoundNamedRow } from './report-rows'
+import { profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const topicOf = (r: ProfoundNamedRow) => r.dims.topic || 'Other'
 const modelOf = (r: ProfoundNamedRow) => (r.dims.model ? profoundModel(r.dims.model) : null)
@@ -148,15 +149,16 @@ async function getProfoundTopicsPromptsV2Impl(clientSlug: string, dateRange: str
 
   const mainDates = parseDateRange(dateRange)
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
-  const current = { start_date: mainDates.startDate, end_date: mainDates.endDate }
-  const prior = { start_date: compareDates.startDate, end_date: compareDates.endDate }
+  // Profound leaves a report's end date out, so each window is sent one day longer; null is a range with no finished day,
+  // and nothing is sent for it.
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
-  const report = (dates: { start_date: string; end_date: string }, dimensions: string[], metrics: string[], filters?: unknown[]) =>
-    profoundPostAll('/v1/reports/visibility', { category_id: categoryId, ...dates, metrics, dimensions, ...(filters ? { filters } : {}) })
-  const cells = (d: { start_date: string; end_date: string }) =>
+  const report = (dates: ReportWindow | null, dimensions: string[], metrics: string[], filters?: unknown[]) => forWindow(dates, (w) =>
+    profoundPostAll('/v1/reports/visibility', { category_id: categoryId, ...w, metrics, dimensions, ...(filters ? { filters } : {}) }))
+  const cells = (d: ReportWindow | null) =>
     report(d, ['topic', 'model', 'asset_name'], ['mentions_count', 'executions'], [{ field: 'asset_name', operator: 'in', value: names }])
-  const runs = (d: { start_date: string; end_date: string }) => report(d, ['prompt_id', 'prompt', 'topic', 'model'], ['executions'])
-  const youRows = (d: { start_date: string; end_date: string }, you: string | null): Promise<ProfoundNamedRow[]> =>
+  const runs = (d: ReportWindow | null) => report(d, ['prompt_id', 'prompt', 'topic', 'model'], ['executions'])
+  const youRows = (d: ReportWindow | null, you: string | null): Promise<ProfoundNamedRow[]> =>
     you === null ? Promise.resolve([]) : report(d, ['prompt_id', 'model'], ['mentions_count', 'average_position'], [{ field: 'asset_name', operator: 'is', value: you }])
 
   // The client's rows are filtered by name, and "you" is resolved over the assets in visibility-rank order (as slice 2 does),
@@ -172,7 +174,8 @@ async function getProfoundTopicsPromptsV2Impl(clientSlug: string, dateRange: str
 export const getProfoundTopicsPromptsV2 = cached('profound', 'getTopicsPromptsV2', getProfoundTopicsPromptsV2Impl, {
   // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
   // v5: the client by the shared exact-first rule (#653).
-  version: 'v5',
+  // v6: every report window ends one day later, since Profound leaves the end date out; v5 entries miss each range's last day.
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

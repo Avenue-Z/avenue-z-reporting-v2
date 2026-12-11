@@ -4,6 +4,7 @@
 // v1 citations report (source category per URL), mapped to lib/aeo/cited-urls.ts.
 import { cached } from '@/lib/cache'
 import { profoundPost } from '@/lib/profound/client'
+import { profoundReportWindow, type ReportWindow } from '@/lib/profound/report-window'
 import {
   emptyCitedUrls,
   joinWindows,
@@ -220,13 +221,12 @@ async function fetchStream(categoryId: string, w: IsoWindow): Promise<ProfoundSt
   return parseAnswerStream(await res.text())
 }
 
-async function fetchCategories(categoryId: string, w: IsoWindow): Promise<ProfoundCategoryRow[]> {
+async function fetchCategories(categoryId: string, w: ReportWindow): Promise<ProfoundCategoryRow[]> {
   const res = await profoundPost(
     '/v1/reports/citations',
     {
       category_id: categoryId,
-      start_date: w.startDate,
-      end_date: w.endDate,
+      ...w,
       metrics: ['count'],
       dimensions: ['citation_category', 'hostname', 'url'],
       filters: [VISIBILITY_V1],
@@ -248,13 +248,17 @@ async function getProfoundCitedUrlsImpl(
   prior: IsoWindow | null,
 ): Promise<CitedUrls> {
   if (windowsTooLong(current, prior)) return emptyCitedUrls('profound', { tooLong: true })
+  // The category report leaves its end date out, so it is sent one day longer. With no finished day (today alone) it has
+  // nothing, and the answers streamed without it would all read "Other", so nothing is sent. The stream is sent the range as given.
+  const categoryWindow = profoundReportWindow(current)
+  if (!categoryWindow) return emptyCitedUrls('profound')
   const { getClientBySlug } = await import('@/lib/db/queries')
   const categoryId = (await getClientBySlug(clientSlug))?.profoundCategoryId
   if (!categoryId) return emptyCitedUrls('profound')
-  const window = async (w: IsoWindow, withCategories: boolean): Promise<UrlWindow> => {
+  const window = async (w: IsoWindow, categories: ReportWindow | null): Promise<UrlWindow> => {
     const [stream, cats] = await Promise.all([
       fetchStream(categoryId, w),
-      withCategories ? fetchCategories(categoryId, w) : Promise.resolve([]),
+      categories ? fetchCategories(categoryId, categories) : Promise.resolve([]),
     ])
     const out = mapProfoundWindow(stream, cats)
     if (!out.complete) {
@@ -266,7 +270,7 @@ async function getProfoundCitedUrlsImpl(
     return out
   }
   try {
-    const [cur, pri] = await Promise.all([window(current, true), prior ? window(prior, false) : Promise.resolve(null)])
+    const [cur, pri] = await Promise.all([window(current, categoryWindow), prior ? window(prior, null) : Promise.resolve(null)])
     return joinWindows('profound', cur, pri)
   } catch (e) {
     console.error('[cited-sources] profound fetch failed', {
@@ -278,6 +282,7 @@ async function getProfoundCitedUrlsImpl(
 }
 
 export const getProfoundCitedUrls = cached('profound', 'getProfoundCitedUrls', getProfoundCitedUrlsImpl, {
-  version: 'v1',
+  // v2: the category report ends one day later, since Profound leaves the end date out; v1 entries miss the last day's categories.
+  version: 'v2',
   extractTags: ([slug]) => ({ client: slug }),
 })

@@ -1,6 +1,6 @@
 // lib/profound/cited-urls.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { joinWindows } from '@/lib/aeo/cited-urls'
+import { emptyCitedUrls, joinWindows } from '@/lib/aeo/cited-urls'
 
 vi.mock('@/lib/cache', () => ({ cached: (_v: string, _n: string, fn: unknown) => fn }))
 const getClientBySlug = vi.fn()
@@ -172,6 +172,31 @@ describe('getProfoundCitedUrls', () => {
     const v1 = calls.find(([u]) => u.includes('/v1/reports/citations'))![1]
     expect(v1.filters[0].field).toBe('analysis_type')
     expect(calls.some(([u]) => u.includes('/v1/reports/visibility'))).toBe(false)
+  })
+
+  it('the answer stream keeps the range as given; the category report ends one day later, as Profound leaves its end date out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    try {
+      await getProfoundCitedUrls('c', { startDate: '2026-11-08', endDate: '2026-12-07' }, null)
+    } finally {
+      vi.useRealTimers()
+    }
+    const bodies = (needle: string) => fetchMock.mock.calls.filter(([u]) => String(u).includes(needle)).map(([, init]) => JSON.parse(init.body as string))
+    expect(bodies('/v2/prompts/answers/stream').map((b) => b.end_date)).toEqual(['2026-12-07'])
+    expect(bodies('/v1/reports/citations').map((b) => b.end_date)).toEqual(['2026-12-08'])
+  })
+
+  it('a current range with no finished day sends nothing and returns the empty result', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    try {
+      const out = await getProfoundCitedUrls('c', { startDate: '2026-12-10', endDate: '2026-12-10' }, { startDate: '2026-12-09', endDate: '2026-12-09' })
+      expect(out).toEqual(emptyCitedUrls('profound'))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('stream request is no-store', async () => {
