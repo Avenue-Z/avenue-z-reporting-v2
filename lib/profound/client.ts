@@ -6,7 +6,7 @@ import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
-import { profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
+import { profoundToday, profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -528,9 +528,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // (Jan 1 of the current year through today's date), independent of the page
   // date picker. Earlier FB-022 used mainDates.endDate which still reacted to
   // custom historical ranges. Tina's literal ask: "make static to always show YTD."
-  const todayISO = new Date().toISOString().slice(0, 10)
-  // On 1 January this is null (start would equal end, which Profound refuses with a 422), so the trend is empty that day.
-  const ytd = profoundReportWindow({ startDate: `${todayISO.slice(0, 4)}-01-01`, endDate: todayISO }, todayISO)
+  // "Today" is Profound's (US Eastern). On its 1 January this is null (start would equal end, which Profound refuses with
+  // a 422), so the trend is empty that day.
+  const today = profoundToday()
+  const ytd = profoundReportWindow({ startDate: `${today.slice(0, 4)}-01-01`, endDate: today }, today)
 
   const base = (dates: ReportWindow) => ({
     category_id: categoryId,

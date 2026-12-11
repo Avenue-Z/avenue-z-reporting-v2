@@ -249,6 +249,24 @@ describe('getProfoundVisibilityV2 windows', () => {
     ])
   })
 
+  it('in the hours when UTC is a day ahead of US Eastern, nothing is sent past the Eastern today', async () => {
+    vi.setSystemTime(new Date('2026-12-11T02:43:00Z')) // 21:43 on 10 Dec in New York: Profound's today is 10 Dec
+    await getProfoundVisibilityV2('avenue-z', 'custom:2026-12-04,2026-12-10', 'previous_period')
+    expect(labels()).toEqual([
+      '/v1/reports/citations hostname 2026-11-27..2026-12-03',
+      '/v1/reports/citations hostname 2026-12-04..2026-12-10',
+      '/v1/reports/visibility asset_name 2026-11-27..2026-12-03',
+      '/v1/reports/visibility asset_name 2026-12-04..2026-12-10',
+      '/v1/reports/visibility asset_name+date 2026-01-01..2026-12-10',
+    ])
+  })
+
+  it('at 2 am UTC on 1 January it is still 31 December in New York: the year to date is the whole year', async () => {
+    vi.setSystemTime(new Date('2027-01-01T02:00:00Z'))
+    await getProfoundVisibilityV2('avenue-z', 'custom:2026-12-01,2026-12-30', 'previous_period')
+    expect(labels().filter((l) => l.includes('date'))).toEqual(['/v1/reports/visibility asset_name+date 2026-01-01..2026-12-31'])
+  })
+
   it('on 1 January the year to date holds no finished day: no request for it, and the trend is empty', async () => {
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
     const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')

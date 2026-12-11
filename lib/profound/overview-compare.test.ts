@@ -69,6 +69,22 @@ describe('getProfoundOverview comparison windows', () => {
     expect(count('2026-10-02..2026-10-31')).toBe(2)
   })
 
+  it('in the hours when UTC is a day ahead of US Eastern, nothing is sent past the Eastern today', async () => {
+    vi.setSystemTime(new Date('2026-12-11T02:43:00Z')) // 21:43 on 10 Dec in New York: Profound's today is 10 Dec
+    await getProfoundOverview('c', 'custom:2026-12-04,2026-12-10', 'previous_period')
+    // 6 finished days each: 4 to 9 Dec is sent as 4 to 10 Dec (end date left out), and the prior 27 Nov to 2 Dec as 27 Nov to 3 Dec
+    expect(count('2026-12-04..2026-12-10')).toBe(7)
+    expect(count('2026-11-27..2026-12-03')).toBe(2)
+    expect(count('2026-01-01..2026-12-10')).toBe(1)
+    expect(windows.every((w) => w.split('..')[1] <= '2026-12-10')).toBe(true)
+  })
+
+  it('at 2 am UTC on 1 January it is still 31 December in New York: the year to date is the whole year', async () => {
+    vi.setSystemTime(new Date('2027-01-01T02:00:00Z'))
+    await getProfoundOverview('c', 'custom:2026-12-01,2026-12-30', 'previous_period')
+    expect(count('2026-01-01..2026-12-31')).toBe(1)
+  })
+
   it('on 1 January the year to date holds no finished day: no request for it, the Overview still resolves', async () => {
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
     const res = await getProfoundOverview('c', 'last_30_days')

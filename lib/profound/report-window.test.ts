@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { profoundReportWindow, profoundReportWindows, forWindow } from './report-window'
+import { profoundToday, profoundReportWindow, profoundReportWindows, forWindow } from './report-window'
 
 const w = (s: string, e: string) => profoundReportWindow({ startDate: s, endDate: e }, '2026-12-10')
 
@@ -41,7 +41,7 @@ describe('profoundReportWindow', () => {
   describe('today', () => {
     afterEach(() => vi.useRealTimers())
 
-    it('defaults to the current UTC date', () => {
+    it('defaults to the current US Eastern date', () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-12-10T23:30:00Z'))
       expect(profoundReportWindow({ startDate: '2026-12-01', endDate: '2026-12-31' })?.end_date).toBe('2026-12-10')
@@ -90,5 +90,34 @@ describe('profoundReportWindows', () => {
   it('no comparison (compare equal to main): both windows are equal', () => {
     const { current, prior } = ws(['2026-12-01', '2026-12-10'], ['2026-12-01', '2026-12-10'])
     expect(prior).toEqual(current)
+  })
+})
+
+describe('profoundToday', () => {
+  const at = (iso: string) => profoundToday(new Date(iso))
+
+  it('is the US Eastern date, which is behind UTC until midnight Eastern', () => {
+    expect(at('2026-12-11T02:43:00Z')).toBe('2026-12-10')
+    expect(at('2026-12-11T04:59:59Z')).toBe('2026-12-10')
+    expect(at('2026-12-11T05:00:00Z')).toBe('2026-12-11')
+  })
+
+  it('handles daylight saving: midnight Eastern is 04:00 UTC in summer', () => {
+    expect(at('2026-07-02T03:59:59Z')).toBe('2026-07-01')
+    expect(at('2026-07-02T04:00:00Z')).toBe('2026-07-02')
+  })
+
+  it('is the Eastern date at the turn of the year', () => {
+    expect(at('2027-01-01T02:00:00Z')).toBe('2026-12-31')
+  })
+
+  it('defaults to now', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-11T02:43:00Z'))
+    try {
+      expect(profoundToday()).toBe('2026-12-10')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
