@@ -88,14 +88,18 @@ last day, so section 05's counts and its source categories cover different days.
 refuses (checked live 10 Dec), and one refused request fails the whole Profound Overview, old and new. The same fix covers it,
 so it needs to be live before then.
 
+**Profound's day is US Eastern** (found while building the fix, 11 Dec). It refuses the UTC date until midnight Eastern, so the
+year-to-date request already fails every evening from 7 pm Eastern (8 pm in summer). The same fix covers that too.
+
 This must be fixed before any BigQuery comparison, or every figure would read as a mismatch. It changes numbers clients can
 see, so it ships on its own.
 
 ### 3.2 A second bug: Peec lists cut short
 
 The Overview's yearly trend request stops at 10,000 rows. Avenue Z has 16,168, so its chart gets 213 of 344 days, and the
-competitor line is off by up to 8.2 points. Renaissance has 9,367 and is still whole. The per-prompt request stops at 5,000 rows,
-which loses the client's row for 12 of Avenue Z's 147 prompts and 8 of Renaissance's 100. Production sends the same requests.
+competitor line is off by up to 8.2 points. Renaissance has 9,367 and is still whole. The per-prompt request stops at 5,000 rows.
+The rows it drops are the ones without a mention, so some prompts' visibility and share of voice read **too high**. (Corrected
+11 Dec: this first said the cut lost some prompts' figures. Those prompts have no mentions.) Production sends the same requests.
 Reading both lists whole fixes the numbers, and reading them in big pages also removes most of the wait on the Peec Overview.
 
 ## 4. Goals, non-goals, anti-goals

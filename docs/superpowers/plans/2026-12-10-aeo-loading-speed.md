@@ -46,10 +46,16 @@ Branch `fix/profound-end-date`. Ships alone and first: it changes numbers client
 
 Checked live 10 Dec 2026: `/v1/reports/visibility` and `/v1/reports/citations` leave out `end_date`, refuse an end date after
 today, and refuse a start equal to the end (both 422). `/v2/reports/sentiment` and the answer stream include the end date.
+**"Today" is US Eastern:** Profound reads a date as midnight Eastern, so it refuses the UTC date until then (checked live 11 Dec).
 On 1 January the year-to-date request starts and ends the same day, so both `getProfoundOverview` and `getProfoundVisibilityV2`
 would fail whole, old and new Overview alike.
 
 ### Task 1: One helper for the report window
+
+> **Built: PR #747** (review record #748). Three things changed from the steps below. `today` defaults to `profoundToday()`, the
+> US Eastern date. `profoundReportWindows(main, compare, today?)` returns `{ current, prior }` with equal numbers of finished
+> days, and the four fetchers with a comparison use it. Cited Sources returns the empty result, and sends nothing, when the
+> range has no finished day.
 
 **Files:**
 - Create: `lib/profound/report-window.ts`
@@ -96,7 +102,7 @@ expect(profoundReportWindow({ startDate: '2026-02-28', endDate: '2026-02-28' }, 
 ```
 
 - [ ] **Step 2: Run** `npx vitest run lib/profound`. Expected: FAIL, module not found.
-- [ ] **Step 3: Implement.** Work in UTC days; `today` defaults to the current UTC date. The year to date becomes the range
+- [ ] **Step 3: Implement.** `today` defaults to the current US Eastern date. The year to date becomes the range
   1 January to today through the same helper, which sends what it sends now on every other day. Bump every changed fetcher's
   cache `version` with a one-line reason.
 - [ ] **Step 4: Run** `npx vitest run lib/profound components/report-sections/peec-ai components/report-sections/profound-ai`
@@ -118,6 +124,10 @@ trend gets 213 of 344 days. One page of 10,000 takes 1 to 2 s; the small pages t
 per-prompt request stops at 5,000 rows (Avenue Z has 20,727, Renaissance 8,700). Production sends the same requests.
 
 ### Task 2: Bigger pages and no silent cut
+
+> **Built: PR #749** (review record #750). `fetchAllRows` does not log; its callers do, naming the client. The prompt cut did not
+> lose any prompt's figures: it dropped rows without a mention, so some prompts read too high. Those rows also come without
+> their position fields, so `withMeasuresFilled` fills them wherever brand rows are added up.
 
 **Files:**
 - Modify: `lib/peec/client.ts` (`fetchAllRows`, and the two `prompt_id` requests in `getPeecOverviewImpl`), `lib/peec/visibility-v2.ts`
@@ -403,7 +413,7 @@ Branch `feat/aeo-profound-bq`. Needs PR 0 and PR 3's tables.
 - Test: `lib/bq/profound.test.ts`, `lib/profound/report-source.test.ts`
 
 **Interfaces:**
-- Consumes: `profoundReportWindow`, `profoundPostAll`, `bqRows`, `martRef`, `assertCovers`, `BqUnavailable`, `logBqFallback`.
+- Consumes: `profoundReportWindow`, `profoundReportWindows`, `profoundToday`, `profoundPostAll`, `bqRows`, `martRef`, `assertCovers`, `BqUnavailable`, `logBqFallback`.
 - Produces:
 
 ```ts
@@ -429,6 +439,8 @@ export function historyFrom(table: string, account: string): Promise<string | nu
 // Switch off, or client not in BQ_CLIENTS: bqRows is never called. Mart holds nothing for the category: vendor, 'unsupported'.
 // Range starts 2026-03-12 for a category held from 2026-03-13: vendor, one bq_fallback line, reason 'unsupported', served 'live'.
 // Mart newest day is 2026-12-08, range ends 2026-12-09: vendor, reason 'stale'.
+// The fetchers pass windows cut by profoundReportWindows, so current and prior hold equal numbers of days from either source.
+// A day is Profound's, US Eastern: at 02:43 UTC on 11 Dec, "today" is 10 Dec for both sources.
 // Range ends today: the vendor answers (marts end yesterday). The year to date ends yesterday, so BigQuery answers it.
 // bqRows rejects or times out: vendor, reason 'error'.
 // A range with no finished day: [], and neither source is called.
