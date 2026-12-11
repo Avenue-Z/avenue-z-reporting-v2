@@ -17,8 +17,6 @@ import { getClientBySlug } from '@/lib/db/queries'
 import type { ProfoundNamedRow } from './report-rows'
 import { profoundModel } from './models'
 import { buildProfoundTopicsPrompts, getProfoundTopicsPromptsV2 } from './topics-prompts-v2'
-import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import { profoundReportWindow } from './report-window'
 import { promptPerformanceRows } from '@/components/report-sections/peec-ai/v2/topics'
 
 const assets: ProfoundAsset[] = [
@@ -219,19 +217,22 @@ describe('getProfoundTopicsPromptsV2', () => {
   })
 
   it('asks for every report on both windows: the current range and the comparison window', async () => {
-    await getProfoundTopicsPromptsV2('avenue-z', 'last_30_days', 'previous_year')
+    // The clock is frozen because the end of each window is cut at Profound's today (US Eastern), which the real clock moves.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    try {
+      await getProfoundTopicsPromptsV2('avenue-z', 'custom:2026-10-31,2026-11-29', 'previous_year')
+    } finally {
+      vi.useRealTimers()
+    }
     type Body = { dimensions: string[]; start_date: string; end_date: string; filters?: unknown }
     const calls = vi.mocked(profoundPost).mock.calls as unknown as [string, Body][]
-    const main = parseDateRange('last_30_days')
-    const prior = deriveCompareRange('last_30_days', 'previous_year')!
-    // Each window is sent through the report-window helper (one day longer: Profound leaves the end date out).
-    const sentWindow = (r: typeof main) => { const x = profoundReportWindow(r)!; return `${x.start_date},${x.end_date}` }
-    const both = [sentWindow(main), sentWindow(prior)].sort()
-    expect(both[0]).not.toBe(both[1])
+    // 31 Oct to 29 Nov and the year before, each sent one day longer (Profound leaves the end date out).
+    const both = ['2026-10-31,2026-11-30', '2025-10-31,2025-11-30']
     const windows = (pick: (b: Body) => boolean) => calls.filter(([, b]) => pick(b)).map(([, b]) => `${b.start_date},${b.end_date}`).sort()
-    expect(windows((b) => b.dimensions.includes('prompt'))).toEqual(both) // runs
-    expect(windows((b) => b.dimensions.includes('asset_name'))).toEqual(both) // cells
-    expect(windows((b) => !b.dimensions.includes('asset_name') && !!b.filters)).toEqual(both) // the client's rows
+    expect(windows((b) => b.dimensions.includes('prompt')).sort()).toEqual([...both].sort()) // runs
+    expect(windows((b) => b.dimensions.includes('asset_name'))).toEqual([...both].sort()) // cells
+    expect(windows((b) => !b.dimensions.includes('asset_name') && !!b.filters)).toEqual([...both].sort()) // the client's rows
   })
 
   it('sends the day after a range ending 7 Dec, for the current and the prior window alike', async () => {
