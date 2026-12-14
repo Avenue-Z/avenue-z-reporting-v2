@@ -90,6 +90,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   // The pitch setup's revision as last read: undefined until read, null when the pitch has no setup yet.
   const [setupRevision, setSetupRevision] = useState<number | null | undefined>(undefined)
   const [channels, setChannels] = useState<Channel[] | null>(null)
+  // Engines with answers, as the step's first open read them. Only that effect sets it: Get evidence and Check matches
+  // read the pitch again but do not replace it (review log item 3).
+  const [enginesWithData, setEnginesWithData] = useState<string[] | null>(null)
   // The scope as the screen first showed it (on file, or defaultScope, less any engine the pitch no longer has), and
   // the scope on screen. The pitch's scope is written only when the two differ: the user changed it.
   const [baseScope, setBaseScope] = useState<SetupScope | null>(null)
@@ -131,6 +134,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
         // (openPitchAction). The local defaultScope is only a fallback for an answer without one.
         const base = result.setup?.scope ?? result.defaultScope ?? defaultScope(channelIds)
         setChannels(result.pitch.channels)
+        setEnginesWithData(result.pitch.enginesWithData)
         setSetupRevision(result.setup?.revision ?? null)
         // An engine the pitch no longer has can't be loaded, so it leaves the scope on screen (today's rule, evidence-step.tsx).
         const shown = { ...base, channelIds: base.channelIds.filter((id) => known.has(id)) }
@@ -379,7 +383,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
                   <p className="text-xs text-text-muted">{SCOPE_NOTE}</p>
                   {needsEngines && <p className="text-sm text-[#FFFC60]">{PICK_ENGINES}</p>}
                   {scope && channels && (
-                    <ScopeEditor scope={scope} channels={channels} disabled={busy} emptyHint={null}
+                    <ScopeEditor scope={scope} channels={channels} withData={enginesWithData} disabled={busy} emptyHint={null}
                       onChange={(change) => {
                         setScope({ ...scope, ...change })
                         setAskEngines(false)

@@ -514,6 +514,47 @@ test('matches dropped by the load are shown in the shipped words (R23)', async (
   expect(await screen.findByText('1 saved match belongs to prompts no longer in this pitch.')).toBeVisible()
 })
 
+// ---- The picker tags the engines with answers (preselect spec 3.3) ----
+
+const THREE = [{ id: 'a', description: 'Alpha' }, { id: 'b', description: 'Beta' }, { id: 'c', description: 'Gamma' }]
+const engineOrder = () => within(scopeSection()).getAllByRole('checkbox').map((box) => (box.closest('label') as HTMLElement).textContent)
+
+test('the picker lists engines with answers first, tagged Has answers, and the rest after', async () => {
+  const answer = opened({ setup: null, channels: THREE, defaultScope: { ...SCOPE, channelIds: ['c'] } })
+  actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: ['c'] } })
+  step()
+  await screen.findByRole('checkbox', { name: /Gamma/ })
+  expect(engineOrder()).toEqual(['GammaHas answers', 'Alpha', 'Beta'])
+  expect(screen.getAllByText('Has answers')).toHaveLength(1)
+})
+
+test('ticking an engine sends ids in the pitch order, whatever the display order', async () => {
+  const answer = opened({ setup: setup(5, MATCHES, { ...SCOPE, channelIds: ['c'] }), channels: THREE })
+  actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: ['c'] } })
+  step()
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Alpha/ }))
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction.mock.calls[0][0].scope.channelIds).toEqual(['a', 'c'])
+})
+
+test('with no list the picker is as today: pitch order, no tags', async () => {
+  const answer = opened({ channels: THREE })
+  actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: null } })
+  step()
+  await screen.findByRole('checkbox', { name: /Gamma/ })
+  expect(engineOrder()).toEqual(['Alpha', 'Beta', 'Gamma'])
+  expect(screen.queryByText('Has answers')).toBeNull()
+})
+
+test('an engine in the list that the pitch does not have is ignored', async () => {
+  const answer = opened({ channels: THREE })
+  actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: ['gone', 'b'] } })
+  step()
+  await screen.findByRole('checkbox', { name: /Beta/ })
+  expect(engineOrder()).toEqual(['BetaHas answers', 'Alpha', 'Gamma'])
+})
+
 // ---- Check matches ----
 
 test('Check matches re-reads the matches and the questions, and Save checks sends confirmedPromptIds, then asks to get evidence again', async () => {
