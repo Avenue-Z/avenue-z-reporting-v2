@@ -40,7 +40,7 @@ export const SETTINGS_ERRORS = {
 const LONG_DASH = /[\u2013\u2014]/
 export type SettingsField = keyof OutboundSettings
 export const SETTINGS_FIELD_LABELS: Record<SettingsField, string> = {
-  users: 'Who can use the tool',
+  users: 'Who can use the Outbound Snapshot',
   admins: 'Admins',
   sectionTitles: 'Section titles',
   fixedNextStep: 'Next step',

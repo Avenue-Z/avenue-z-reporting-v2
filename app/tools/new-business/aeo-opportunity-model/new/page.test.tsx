@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => ({ access: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
   listPitchesAction: vi.fn(async () => ({ ok: true, pitches: [] })), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
 }))
@@ -18,16 +18,16 @@ it('keeps the 300 second page limit the pitch reads ran under before (spec 4)', 
 })
 
 it('keeps the access gate: a refusal shows No access and no step', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   render(await Page())
-  expect(screen.getByText('This tool is limited to the New Business team.')).toBeVisible()
+  expect(screen.getByText('This tool is open to Avenue Z staff who sign in with an @avenuez.com email.')).toBeVisible()
   expect(screen.queryByRole('heading', { name: 'New opportunity' })).toBeNull()
 })
 
-it('an access check that could not run says so, not no access', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: [], reason: 'unavailable' })
+it('a refusal names no list to be added to: the tool has none', async () => {
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   render(await Page())
-  expect(screen.getByText("Couldn't check access just now. Reload in a moment.")).toBeVisible()
+  expect(screen.queryByText(/add you/)).toBeNull()
 })
 
 it('opens step 1 of a new opportunity with its What to do line', async () => {

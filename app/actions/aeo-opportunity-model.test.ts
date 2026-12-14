@@ -23,7 +23,7 @@ import { chatJson, OpenAiError } from '@/lib/openai/chat'
 import { revalidatePath } from 'next/cache'
 import {
   createDraftAction, deleteDraftAction, listOpportunitiesAction, listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction,
-  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction,
+  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction, checkModelSheetNowAction,
 } from './aeo-opportunity-model'
 
 const local = vi.hoisted(() => ({
@@ -135,18 +135,30 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs())
 afterAll(async () => local.pg.close())
 
-it('guards direct saves and presentation writes by staff role, the New Business list, and origin', async () => {
+it('guards direct saves and presentation writes by staff role, an Avenue Z email, and origin', async () => {
   const submitted = await request()
   vi.mocked(auth).mockResolvedValue(null as never)
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
   signIn('CLIENT_ADMIN')
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
-  signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com')
+  signIn('INTERNAL_ANALYST', 'staff@outside.example.test')
   expect(await markOpportunityPresentedAction(submitted.requestId)).toMatchObject({ ok: false, error: 'Access denied.' })
   signIn()
   local.origin = 'https://outside.example.test'
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
   expect(await savedVersionIds()).toEqual([])
+})
+
+it('lets any Avenue Z staff member on no list draft, save and present, but not run the admin sheet check', async () => {
+  const newcomer = 'newcomer@avenuez.com'
+  signIn('INTERNAL_ANALYST', newcomer)
+  const created = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect })
+  expect(created).toMatchObject({ ok: true })
+  const submitted = await request()
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  expect(await markOpportunityPresentedAction(submitted.requestId)).toEqual({ ok: true })
+  expect(await getSavedVersion(submitted.requestId)).toMatchObject({ presentedBy: newcomer })
+  expect(await checkModelSheetNowAction()).toEqual({ ok: false, error: 'Access denied.' })
 })
 
 it('saves and reopens the frozen report, and records the first presentation without changing it', async () => {
@@ -381,7 +393,7 @@ function peecReturns(rows: ReturnType<typeof peecRow>[]) {
 const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecEnginesWithData, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
 const saveRequest = (over: Record<string, unknown> = {}) => ({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }], ...over })
 
-it('refuses every new action for signed-out, client, unlisted and foreign-origin callers, with no vendor call', async () => {
+it('refuses every new action for signed-out, client, non Avenue Z and foreign-origin callers, with no vendor call', async () => {
   const calls: (() => Promise<unknown>)[] = [
     () => listPitchesAction(),
     () => openPitchAction('proj'),
@@ -393,7 +405,7 @@ it('refuses every new action for signed-out, client, unlisted and foreign-origin
     () => vi.mocked(auth).mockResolvedValue(null as never),
     () => signIn('CLIENT_VIEWER'),
     () => signIn('CLIENT_ADMIN'),
-    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => signIn('INTERNAL_ANALYST', 'staff@outside.example.test'),
     () => { signIn(); local.origin = 'https://outside.example.test' },
   ]
   for (const setup of setups) {
@@ -725,7 +737,7 @@ it('refuses every draft action without access, with no write, no vendor and no O
     () => vi.mocked(auth).mockResolvedValue(null as never),
     () => signIn('CLIENT_VIEWER'),
     () => signIn('CLIENT_ADMIN'),
-    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => signIn('INTERNAL_ANALYST', 'staff@outside.example.test'),
     () => { signIn(); local.origin = 'https://outside.example.test' },
   ]
   for (const setup of setups) {

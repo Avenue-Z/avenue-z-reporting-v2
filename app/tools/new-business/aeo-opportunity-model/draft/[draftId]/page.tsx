@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireStaff } from '@/lib/auth/page-access'
-import { outboundAccess } from '@/lib/aeo-outbound/access'
-import { NoAccess } from '@/components/aeo-outbound/no-access'
+import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
+import { ModelNoAccess } from '@/components/aeo-opportunity-model/no-access'
 import { draftIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getDraft, stepSchema, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { blankDollars } from '@/lib/aeo-opportunity-model/inputs'
@@ -29,8 +29,8 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const session = await requireStaff()
-  const access = await outboundAccess(session.user)
-  if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
+  const access = await opportunityAccess(session.user)
+  if (!access.ok) return <ModelNoAccess />
 
   const id = draftIdSchema.safeParse((await params).draftId)
   if (!id.success) notFound()
