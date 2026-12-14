@@ -80,8 +80,9 @@ function demandByPrompt(evidence: Evidence, source: ReportSource, rates: ModelRa
 /** `suggestOn`: whether AEO_OPPORTUNITY_SUGGEST lets Get evidence suggest terms with AI (Paul review fix 1). The server
  * enforces the switch in suggestMatches. This only hides the line that says AI is used. Off unless the page says so. */
 /** `onPickEngines` hears whether engines must be picked, so the page's What to do line can say so (flow.tsx). */
-export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }: {
-  draft: Draft; rates: ModelRates; suggestOn?: boolean; onPickEngines?: (pick: boolean) => void
+/** `openMatchesOnOpen`: the page was opened by Results' Check matches link (`matches=1`), so the table opens by itself once. */
+export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, openMatchesOnOpen = false }: {
+  draft: Draft; rates: ModelRates; suggestOn?: boolean; onPickEngines?: (pick: boolean) => void; openMatchesOnOpen?: boolean
 }) {
   const router = useRouter()
   const ids = useId()
@@ -389,6 +390,18 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   useEffect(() => {
     onPickEngines?.(needsEngines)
   }, [needsEngines, onPickEngines])
+  // Issue map finding 12: opened from Results' Check matches link, the table opens as if Check matches were clicked, once.
+  // It waits for the first read of the pitch (setupRevision is undefined until then), so openMatches never races it, and
+  // does nothing when that read failed (its error is on screen) or on a sample (no pitch). The ref keeps it to one run for
+  // the life of the step, whatever renders after.
+  const openedMatches = useRef(false)
+  useEffect(() => {
+    if (!openMatchesOnOpen || !pitchId || openedMatches.current || setupRevision === undefined) return
+    openedMatches.current = true
+    void openMatches()
+    // openMatches is a new function each render. Only the first read decides when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMatchesOnOpen, pitchId, setupRevision])
 
   return (
     <div className="space-y-4">
