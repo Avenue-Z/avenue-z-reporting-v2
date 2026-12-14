@@ -1,6 +1,6 @@
 # AEO on the Organic Social look: section analysis boxes, kit styling and a start month
 
-Status: draft for Paul's approval, 2026-12-10. Requested by Paul. Read against `origin/dev` `20d6a0f5`.
+Status: approved by Paul, 2026-12-14 (drafted 2026-12-10). Requested by Paul. Read against `origin/dev` `20d6a0f5`.
 Tabs: AEO Overview v2 (`docs/superpowers/specs/2026-11-24-aeo-overview-v2-design.md`), Content Impact (redesigned in
 `2026-11-17-aeo-content-tab-redesign-design.md`) and Technical Audit. Builder check done; its findings are applied.
 Loading speed is a separate design: `2026-12-10-aeo-loading-speed-design.md`.
