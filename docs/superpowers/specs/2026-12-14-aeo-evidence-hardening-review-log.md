@@ -24,3 +24,20 @@ Round 1: one fresh reviewer, both specs, fixed checklist. 5 MAJOR, 11 MINOR, no 
 9. Cache E8 vs 7: before the migration each load logs two lines (read and write), not one.
 10. Cache tests: name the store module and its `lib/db/schema.ts` entry.
 11. Cache 3.2: a kept answer's fields (now stated in 3.2's result shape paragraph; check in the plan).
+
+Round 2: changed lines only. 1 MAJOR, 4 MINOR.
+
+## MAJOR, fixed (one fix, no choice)
+- Cache 3.2: `mapWithConcurrency` rejects on the first throw while siblings run on, so their keeps were never awaited
+  and the stats moved after the error. Fixed: each term catches its own error, the loop ends after every started term
+  settles, keeps are awaited, then the first error is rethrown. Test 1 reworded to match.
+
+## MINOR, for the plan
+12. Cache 3.1: `volume` is nullable but nulls are never kept; make it not null, or say a null row reads as missing.
+13. Cache E6: with nulls not kept, the retry also asks every term that answered null.
+14. Engine 3.2: the save-before-suggest path re-runs `openPitchAction` (window and engines reads, up to 40 s) and saves
+    at `fresh.setup?.revision`, so a colleague's scope saved after this tab opened is overwritten. On the
+    `setupRevision === null` branch, skip the re-open and save with `expectedRevision: null` and `matches: []`, so a
+    concurrent save comes back as a conflict.
+15. Engine tests: a second Get evidence after the save makes no save; a save with no setup conflicts when another tab
+    saved first.

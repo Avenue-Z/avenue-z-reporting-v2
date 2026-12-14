@@ -72,9 +72,12 @@ A term is a staff-entered search term, already stored in pitch setups. Prompt te
 
 **Bounded store calls (review round 1).** The Profound loop checks the deadline only before each call
 (`demand.ts:33`), so a slow database must not be awaited inside it. `readKept` runs once, before the loop, with a 5 s cap
-(`STORE_BUDGET_MS = 5_000`); past the cap it counts as a failed read (section 4). `keep` is started for each answer
-without being awaited in the loop. After the loop ends, whether it finished or threw, all started keeps are awaited
-together under the same 5 s cap, and only then does `readMappedDemand` return or rethrow. A keep still running at the
+(`STORE_BUDGET_MS = 5_000`); past the cap it counts as a failed read (section 4). Each term's work catches its
+own error and records the first one, and no new term starts after it (round 2: `mapWithConcurrency` rejects as soon
+as one worker throws, `lib/concurrency.ts:43`, while terms in flight are still running). So the loop ends only after
+every started term has answered or failed. `keep` is started for each answer without being awaited in the loop. After
+the loop ends, all started keeps are awaited together under the same 5 s cap, then the stats are fixed, and only then
+does `readMappedDemand` return or rethrow the first recorded error. A keep still running at the
 cap is abandoned and logged as failed. Worst case, a load takes 10 s longer than today.
 
 **Result shape.** The result adds `profoundStats: { kept: number; asked: number }`. `EvidenceError` gains an optional
@@ -119,7 +122,8 @@ was never reached (a Peec failure, a refusal), both are 0.
 ## 6. Tests (written before the code)
 
 1. `readMappedDemand` with a fake store: kept rows skip Profound; misses are asked; each answer is kept as it arrives;
-   an error is not kept; a 429 on the third term leaves the first two kept and still throws `rate_limited`.
+   an error is not kept; with a 429 on one term, every term that answered, in flight or not, is kept before
+   `rate_limited` is thrown, and `profoundStats` on the error counts them.
 2. A null volume is not kept and still sends the row to the Ahrefs fallback.
 3. A store that never answers: `readKept` gives up at `STORE_BUDGET_MS` and every term is asked; a `keep` that never
    answers is abandoned at the cap and the read still returns.
