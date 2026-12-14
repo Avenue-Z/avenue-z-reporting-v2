@@ -1,0 +1,47 @@
+// The AEO start month rule (spec 5.1): from a per-client start month on, the AEO report tabs use the new view; earlier
+// pages keep the old one. Pure, no I/O. The config is jsonb and untrusted, so every input is `unknown`.
+import { resolveDateRange } from '@/lib/date-range'
+import type { DesignFrom } from '@/lib/organic-social/design-from'
+
+/** Config key for the new Overview's overrides. The KPI choice stays under `['peec-ai'].kpis`. */
+export const AEO_V2_CONFIG_KEY = 'peec-ai:v2'
+
+// The same month format as lib/organic-social/design-from.ts.
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Absent = no OWN designFrom key on `reportSectionConfig['peec-ai']`. A null/undefined/odd client row is absent. Any
+ *  present value that is not `YYYY-MM`, `null` included, is malformed. */
+export function parseAeoDesignFrom(client: unknown): DesignFrom {
+  const all = isPlainObject(client) ? client.reportSectionConfig : undefined
+  const cfg = isPlainObject(all) && Object.prototype.hasOwnProperty.call(all, 'peec-ai') ? all['peec-ai'] : undefined
+  if (!isPlainObject(cfg) || !Object.prototype.hasOwnProperty.call(cfg, 'designFrom')) return { kind: 'absent' }
+  const value = cfg.designFrom
+  return typeof value === 'string' && MONTH_RE.test(value) ? { kind: 'ok', month: value } : { kind: 'malformed', value }
+}
+
+/** The page's month: the month of the range's last day, resolved as the data fetchers do. Undefined = last_30_days. */
+export function aeoPageMonth(dateRange: string | undefined): string {
+  return resolveDateRange(dateRange ?? 'last_30_days').endDate.slice(0, 7)
+}
+
+/** The valid start month, or null when absent or malformed. */
+export function aeoStartMonth(client: unknown): string | null {
+  const d = parseAeoDesignFrom(client)
+  return d.kind === 'ok' ? d.month : null
+}
+
+/** True only for a valid start month and a page whose month is on or after it. Month keys compare as strings. */
+export function aeoNewView(client: unknown, dateRange: string | undefined): boolean {
+  const start = aeoStartMonth(client)
+  return start !== null && aeoPageMonth(dateRange) >= start
+}
+
+const escapeLineSeparators = (s: string) => s.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+
+/** The slug and the bad value only (cut to 32 characters, JSON-escaped): the config itself is never logged. */
+export function logMalformedAeoDesignFrom(slug: string, value: unknown): void {
+  const raw = typeof value === 'string' ? value : String(value)
+  console.error(`[aeo] designFrom setting is invalid slug=${slug} value=${escapeLineSeparators(JSON.stringify(raw.slice(0, 32)))}`)
+}
