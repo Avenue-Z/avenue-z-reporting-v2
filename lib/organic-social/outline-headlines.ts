@@ -10,13 +10,16 @@ import { outlineSpecsFor, type OutlineRow } from './outline-layout'
 import type { TotalMetric } from '@/lib/dash-social/types'
 import type { HeadlineKpi, PlatformHeadline } from './types'
 
-export type OutlineKpis = { kpis: Record<string, HeadlineKpi>; noData: boolean }
+/** `nullKeys`: the tile keys whose Dash value was null, before the 0 fill below, so a row can decide its own no data
+ *  (the YouTube Posts row, spec 2026-12-14-youtube-tab-design.md 4.2). */
+export type OutlineKpis = { kpis: Record<string, HeadlineKpi>; noData: boolean; nullKeys: ReadonlySet<string> }
 /** A row Dash does not offer: no value at all, shown blank with its flag. `value: null` keeps it
  *  from type-checking as a HeadlineKpi, so it can never reach a component that would print a number. */
 export type FlaggedKpi = { key: string; label: string; format: 'number'; value: null; unavailable: string }
 /** A tile of an outline tab: a real tile, or a flagged row. */
-export type OutlineKpi = (HeadlineKpi & { unavailable?: undefined }) | FlaggedKpi
-export type OutlineHeadline = Omit<PlatformHeadline, 'kpis'> & { kpis: OutlineKpi[] }
+export type OutlineKpi = (HeadlineKpi & { unavailable?: undefined; lowerIsBetter?: true }) | FlaggedKpi
+/** `nullKeys` is the built tiles' own, passed through: rows match it by `from ?? key`. */
+export type OutlineHeadline = Omit<PlatformHeadline, 'kpis'> & { kpis: OutlineKpi[]; nullKeys: ReadonlySet<string> }
 
 /** Pure. A requested metric missing from a 200 is a malformed payload: throw rather than show a
  *  made-up zero. Every metric present but null is a window with no data. */
@@ -29,6 +32,7 @@ export function buildOutlineKpis(
   const absent = named.filter(({ metric }) => !(metric in metrics)).map(({ metric }) => metric)
   if (absent.length) throw new Error(`${channel}: Dash omitted requested metric(s): ${absent.join(', ')}`)
   const noData = named.every(({ metric }) => metrics[metric]?.value == null)
+  const nullKeys = new Set(named.filter(({ metric }) => metrics[metric]?.value == null).map(({ spec }) => spec.key))
   const kpis: Record<string, HeadlineKpi> = {}
   for (const { spec, metric } of named) {
     const m = metrics[metric]
@@ -42,7 +46,7 @@ export function buildOutlineKpis(
       // No footnote: the Facebook one was removed for every client after the 2026-10-02 walkthrough.
     }
   }
-  return { kpis, noData }
+  return { kpis, noData, nullKeys }
 }
 
 /** The rows, in order, under the outline's labels. A flagged row has no tile behind it: it becomes
@@ -52,9 +56,9 @@ export function selectOutlineRows(channel: DashChannel, built: OutlineKpis, rows
     if (r.unavailable) return { key: r.key, label: r.label, format: 'number', value: null, unavailable: r.unavailable }
     const k = built.kpis[r.from ?? r.key]
     if (!k) throw new Error(`${channel}: no tile for outline row '${r.key}'`)
-    return { ...k, key: r.key, label: r.label }
+    return { ...k, key: r.key, label: r.label, ...(r.lowerIsBetter ? { lowerIsBetter: true as const } : {}) }
   })
-  return { channel, label: CHANNEL_LABEL[channel], kpis, noData: built.noData }
+  return { channel, label: CHANNEL_LABEL[channel], kpis, noData: built.noData, nullKeys: built.nullKeys }
 }
 
 export const getOutlineKpis = cache(async (

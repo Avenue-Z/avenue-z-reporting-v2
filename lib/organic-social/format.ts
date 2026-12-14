@@ -1,3 +1,6 @@
+import { num } from '@/lib/supermetrics/format'
+import { formatDuration } from './duration'
+
 /** Percent display for organic-social rate KPIs (engagement rate, effectiveness).
  *  These rates are non-negative and routinely below 1%, where plain whole-number rounding
  *  would hide a real rate as "0%". So: whole number at/above 1% (3.5% -> "4%"); one decimal
@@ -11,4 +14,10 @@
  *  the point. */
 export function pctCompact(n: number): string {
   return n < 1 ? n.toFixed(1) + '%' : Math.round(n) + '%'
+}
+
+/** An outline tile's value as text: a duration (YouTube, spec 2026-12-14-youtube-tab-design.md 4.2), a percent, or a number,
+ *  exactly as the tiles printed numbers and percents before. */
+export function tileValue(format: 'number' | 'percent' | 'duration', value: number): string {
+  return format === 'duration' ? formatDuration(value) : format === 'percent' ? pctCompact(value) : num(value)
 }

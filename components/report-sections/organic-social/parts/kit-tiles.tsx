@@ -6,7 +6,7 @@
 // copy of it. Server-safe.
 import { isValidElement, type ComponentProps, type ReactNode } from 'react'
 import { num } from '@/lib/organic-social/base'
-import { pctCompact } from '@/lib/organic-social/format'
+import { pctCompact, tileValue } from '@/lib/organic-social/format'
 import { expectsComparison } from '@/lib/organic-social/metrics'
 import { metricDefinition, sharedTileDefinition } from '@/lib/organic-social/metric-definitions'
 import type { PlatformHeadline } from '@/lib/organic-social/types'
@@ -15,7 +15,7 @@ import { KpiTile } from '../design/charts'
 import kit from '../design/kit.module.css'
 import { NoData } from '../no-data'
 import { PlatformHeadlines, gridColsBase, gridColsMd } from '../platform-headlines'
-import { OutlineHeadlines, OutlineTiles } from '../outline-tiles'
+import { HeadedTiles, OutlineHeadlines, OutlineTiles } from '../outline-tiles'
 import s from './kit-tiles.module.css'
 
 /** A blank value that keeps the tile's height, as outline-tiles.tsx's BLANK. */
@@ -73,8 +73,9 @@ export function KitOutlineTiles({ kpis, channel }: { kpis: OutlineKpi[]; channel
           key={k.key}
           title={k.label}
           tooltip={metricDefinition(channel, k.key)}
-          value={k.format === 'percent' ? pctCompact(k.value) : num(k.value)}
+          value={tileValue(k.format, k.value)}
           delta={k.delta}
+          invertDelta={k.lowerIsBetter}
           wholeDelta
           comparisonExpected={expectsComparison(k.key)}
           subValue={k.footnote}
@@ -96,6 +97,18 @@ export function KitOutlineHeadlines({ headline }: { headline: OutlineHeadline })
   )
 }
 
+/** outline-tiles.tsx `HeadedTiles`, with the kit: the heading in the Data label's class, and its one child kitted. */
+function KitHeadedTiles({ heading, children }: ComponentProps<typeof HeadedTiles>) {
+  return (
+    <div className={`${kit.root} ${kit.tight} space-y-6`}>
+      <section data-export-block="" className="space-y-3">
+        <h3 className={s.label}>{heading}</h3>
+        {asKit(children)}
+      </section>
+    </div>
+  )
+}
+
 /** Swaps the drawing element a tiles section returned for its kit twin, and passes everything else through untouched:
  *  a fallback card, the no-data card, or nothing. Matched by component, so a section that one day returned something
  *  else would show it as it is, and the kit part tests (which look for the kit's classes) would fail. */
@@ -104,5 +117,6 @@ export function asKit(node: ReactNode): ReactNode {
   if (node.type === PlatformHeadlines) return <KitPlatformHeadlines {...(node.props as ComponentProps<typeof PlatformHeadlines>)} />
   if (node.type === OutlineHeadlines) return <KitOutlineHeadlines {...(node.props as ComponentProps<typeof OutlineHeadlines>)} />
   if (node.type === OutlineTiles) return <KitOutlineTiles {...(node.props as ComponentProps<typeof OutlineTiles>)} />
+  if (node.type === HeadedTiles) return <KitHeadedTiles {...(node.props as ComponentProps<typeof HeadedTiles>)} />
   return node
 }

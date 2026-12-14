@@ -4,11 +4,12 @@
 // which Renaissance reads, are not touched. Keyed by channel name so the TikTok rows can sit
 // here before TikTok joins CHANNELS; they switch on when it does.
 import { PLATFORM_KPIS, type DashChannel, type KpiSpec } from './metrics'
+import { tiles } from './youtube/contract'
 
 /** A row of the outline. `unavailable` marks a row Dash does not offer: it is shown blank with
  *  that flag and never requested (Jasmine's rule for missing data: "flag it for review and leave
  *  it blank"). `from` reads another tile of the same tab. */
-export type OutlineRow = { key: string; label: string; unavailable?: string; from?: string }
+export type OutlineRow = { key: string; label: string; unavailable?: string; from?: string; lowerIsBetter?: true }
 
 /** No outline row carries this flag today. It was on Facebook Profile Views and TikTok Reposts,
  *  neither of which Dash offers; Jasmine settled both on 2026-09-22 ("for FB, we can just remove all
@@ -49,6 +50,10 @@ export const OUTLINE_KPI_OVERRIDES: Partial<Record<string, Record<string, KpiSpe
 }
 
 const row = (key: string, label: string): OutlineRow => ({ key, label })
+/** YouTube's rows are the contract's tiles, never typed here. A tile the outline reads as good when it falls carries it. */
+function youtubeRows(section: 'data' | 'posts'): OutlineRow[] {
+  return tiles(section).map((e) => ({ ...row(e.key!, e.label), ...(e.lowerIsBetter ? { lowerIsBetter: true as const } : {}) }))
+}
 const notInDash = (key: string, label: string): OutlineRow => ({ key, label, unavailable: NOT_IN_DASH })
 const DATA_HEAD = [
   row('followers', 'Total Followers'), row('netNewFollowers', 'Net New Followers'), row('exposure', 'Views'),
@@ -65,6 +70,8 @@ const STANDARD: Partial<Record<string, OutlineRow[]>> = {
   // TikTok has no Video Views row: it was the Views tile under a second label, since every TikTok
   // post is a video (Paul, 2026-10-15).
   TIKTOK: [...DATA_HEAD, PROFILE_VIEWS],
+  // YouTube's outline Data row, from the contract (spec 2026-12-14-youtube-tab-design.md 4.2).
+  YOUTUBE: youtubeRows('data'),
 }
 
 export const OUTLINE_DATA_ROWS: Record<OutlineVariant, Partial<Record<string, OutlineRow[]>>> = {
@@ -83,6 +90,14 @@ export const OUTLINE_BREAKDOWN_ROWS: Partial<Record<string, OutlineRow[]>> = {
   FACEBOOK: PAGE_BREAKDOWN,
   LINKEDIN: PAGE_BREAKDOWN,
   TIKTOK: [row('likes', 'Likes'), COMMENTS, SHARES, row('favorites', 'Favorites'), row('completionRate', 'Completion Rate')],
+  // YouTube's outline page 2 row: the metrics of the videos published in the period (spec 4.2).
+  YOUTUBE: youtubeRows('posts'),
+}
+
+/** A heading over a channel's breakdown row, drawn in the Data label's style. Only YouTube has one: its two Video Views
+ *  tiles are told apart by it, as in the outline (spec 4.3). Every other channel's row has no heading, as today. */
+export const OUTLINE_BREAKDOWN_HEADING: Partial<Record<string, string>> = {
+  YOUTUBE: 'Posts Published During Reporting Period',
 }
 
 /** A Data row that comes from its own Dash request, not the tiles' one. Instagram "Video Views"
