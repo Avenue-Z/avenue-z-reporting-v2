@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
+import { evidenceSchema, type Evidence } from '@/lib/aeo-opportunity-model/evidence'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 
 const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn(), runModel: vi.fn(), openPitch: vi.fn(), readPrompts: vi.fn() }))
@@ -26,11 +27,22 @@ const HELP = {
   evidence: "Click Get evidence. It takes about a minute or two. You don't need to set anything first.",
   assumptions: 'Set how much visibility could grow in each case, then enter the industry average LTV and CPC. Then click See results.',
 }
+const EVIDENCE: Evidence = evidenceSchema.parse({
+  version: 2, pitch: { id: 'or_abc', name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: 5,
+  loadedAt: new Date().toISOString(),
+  peec: { startDate: '2026-11-08', endDate: '2026-12-07', engines: ['ChatGPT'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requests: [] },
+  observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
+  competitors: { status: 'none-tracked' },
+  rows: [{ promptId: 'p1', topic: 'Protein', visibility: 0.2, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: null, ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'checked' }],
+})
+// Stored at Assumptions, so it has evidence: a pitch draft with none opens on Evidence (staging 2026-12-14).
 const stored = (over: Partial<Draft> = {}): Draft => ({
   id: ID, runId: null, source: { kind: 'pitch', pitchId: 'or_abc' },
   prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'nowsports.com', market: 'US' }, step: 'assumptions',
   inputs: { lifts: { Low: '', Base: '', High: '' }, lifetimeRevenue: '', costPerClick: '', scenario: 'Base' },
-  evidence: null, token: null, revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
+  evidence: EVIDENCE, token: 'a'.repeat(64), revision: 3, updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'tina@avenuez.com', ...over,
 })
 
 type Search = Record<string, string | string[]>
@@ -99,9 +111,15 @@ it('a step that is not one of the four opens the stored step', async () => {
   expect(screen.getByText(HELP.evidence)).toBeVisible()
 })
 
-it('a missing draft is not found', async () => {
+// Staging 2026-12-14: a deleted draft's link showed the bare 404 with no way back. A save deletes the draft too (store.ts).
+it('a missing draft says it was deleted or saved as a version and links to the hub', async () => {
   m.get.mockResolvedValue(null)
-  expect(await thrown()).toBe('not found')
+  expect(await thrown()).toBe('no throw')
+  await open({ step: 'results' })
+  expect(screen.getByText('This draft was deleted or saved as a version.')).toBeVisible()
+  expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+  expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull()
+  expect(m.read).not.toHaveBeenCalled()
 })
 
 it('an id that is not a draft id is not found and reads nothing', async () => {
@@ -200,5 +218,55 @@ it('audit finding 4: ?step=results with a blank CPC opens at Assumptions too', a
 it('audit finding 4: a draft with both figures opens at Results as stored', async () => {
   m.get.mockResolvedValue(stored({ step: 'results', inputs: dollars('250.00', '1.50') }))
   await open()
+  expect(screen.getByText(RESULTS_HELP)).toBeVisible()
+})
+
+// ---- Staging 2026-12-14: a typed ?step= can't skip Evidence on a pitch draft with no evidence ----
+
+const current = () => screen.getByRole('list', { name: 'Steps' }).querySelector('[aria-current="step"]')?.textContent
+
+it('a pitch draft with no evidence that asks for Assumptions or Results opens on Evidence, and the header ticks nothing past it', async () => {
+  const both = dollars('250.00', '1.50')
+  const cases: [Partial<Draft>, Search][] = [
+    [{ step: 'evidence' }, { step: 'assumptions' }],
+    [{ step: 'evidence', inputs: both }, { step: 'results' }],
+    // The stored step is held to the same rule, and it comes before the blank LTV rule.
+    [{ step: 'results', inputs: both }, {}],
+    [{ step: 'results', inputs: dollars('', '1.50') }, { step: 'results' }],
+  ]
+  for (const [over, search] of cases) {
+    m.get.mockResolvedValue(stored({ evidence: null, token: null, ...over }))
+    await open(search)
+    expect(screen.getByText(HELP.evidence)).toBeVisible()
+    expect(current()).toBe('2 Evidence')
+    expect(screen.queryByText('✓ Evidence')).toBeNull()
+    expect(screen.queryByText(HELP.assumptions)).toBeNull()
+    expect(screen.queryByText(RESULTS_HELP)).toBeNull()
+    cleanup()
+  }
+})
+
+it('a pitch draft with no evidence still opens Prospect and Evidence as asked', async () => {
+  m.get.mockResolvedValue(stored({ evidence: null, token: null, step: 'evidence' }))
+  await open({ step: 'prospect' })
+  expect(screen.getByText('Enter or check the project name, brand and domain. Then click Continue.')).toBeVisible()
+})
+
+it('a pitch draft with evidence opens Assumptions and Results as asked', async () => {
+  m.get.mockResolvedValue(stored({ inputs: dollars('250.00', '1.50') }))
+  await open({ step: 'assumptions' })
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  cleanup()
+  await open({ step: 'results' })
+  expect(screen.getByText(RESULTS_HELP)).toBeVisible()
+  expect(current()).toBe('4 Results')
+})
+
+it('a sample draft has no evidence to get, so it opens Assumptions and Results as asked', async () => {
+  m.get.mockResolvedValue(stored({ source: { kind: 'sample' }, evidence: null, token: null, inputs: dollars('250.00', '1.50') }))
+  await open({ step: 'assumptions' })
+  expect(screen.getByText(HELP.assumptions)).toBeVisible()
+  cleanup()
+  await open({ step: 'results' })
   expect(screen.getByText(RESULTS_HELP)).toBeVisible()
 })

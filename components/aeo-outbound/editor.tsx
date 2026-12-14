@@ -32,6 +32,7 @@ import { ProgressChecklist } from './progress-checklist'
 import { RETRY_MESSAGE, SaveQueue, type SaveState, type SendMeta, type SendResult } from './save-queue'
 import { TEST_LINK_NOTE, shareUrl } from '@/lib/aeo-outbound/share-link'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from './ui'
+import { OUTBOUND_HUB_PATH } from '@/lib/aeo-outbound/hub-path'
 import { useGenerationProgress } from './use-generation-progress'
 import { useLeaveGuard } from './use-leave-guard'
 
@@ -464,7 +465,7 @@ export function OutboundEditor(props: OutboundEditorProps) {
   })
   const doDiscard = () => run(async () => {
     const r = await discardSnapshotAction(id)
-    if (r.ok) router.push('/tools/new-business')
+    if (r.ok) router.push(OUTBOUND_HUB_PATH)
     else setMessage(actionError(r.error))
   })
 
@@ -483,7 +484,7 @@ export function OutboundEditor(props: OutboundEditorProps) {
     <div ref={rootRef} {...{ [EDITOR_MARKER]: '' }} className="pb-4">
       <div ref={toolbarRef} className="sticky top-0 z-20 -mx-8 -mt-8 mb-4 border-b border-white/[0.06] bg-black px-8 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/tools/new-business" onClick={(e) => { if (unsaved) { e.preventDefault(); setDialog({ kind: 'leave', then: () => router.push('/tools/new-business') }) } }} className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-white">
+          <Link href={OUTBOUND_HUB_PATH} onClick={(e) => { if (unsaved) { e.preventDefault(); setDialog({ kind: 'leave', then: () => router.push(OUTBOUND_HUB_PATH) }) } }} className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-white">
             <ArrowLeft className="h-4 w-4" aria-hidden />Back
           </Link>
           <span className="text-sm font-semibold text-white">{brand}</span>

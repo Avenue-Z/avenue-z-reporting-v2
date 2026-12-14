@@ -444,6 +444,27 @@ it('names Profound, not Peec, when only the Profound month is refused, with no v
   expect(await readSetup('proj')).toBeNull()
 })
 
+it('asks for up to 20 engines when more than 20 are sent, with no vendor call or save', async () => {
+  const PICK = 'Pick up to 20 AI engines, then Get evidence.'
+  const many = Array.from({ length: 21 }, (_, i) => `c${i}`)
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  // Too many engines alone, and too many engines with an unfinished Profound month: the engines are named first.
+  for (const scope of [{ ...SCOPE, channelIds: many }, { ...SCOPE, channelIds: many, profoundMonth: thisMonth }]) {
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: PICK })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: PICK })
+  }
+  // Exactly 20 is allowed, so it is never refused for its engines.
+  const twenty = { ...SCOPE, channelIds: many.slice(0, 20), endDate: '2099-01-01' }
+  expect(await readPromptsAction({ projectId: 'proj', scope: twenty })).toEqual({ ok: false, error: INVALID })
+  // A Peec date problem or a duplicate engine alongside too many engines still gets the Peec message.
+  for (const scope of [{ ...SCOPE, channelIds: many, endDate: '2099-01-01' }, { ...SCOPE, channelIds: [...many, 'c0'] }]) {
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: INVALID })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: INVALID })
+  }
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
+})
+
 it('refuses a project ID with a newline or a space, with no vendor call', async () => {
   for (const projectId of ['proj\nresult=ok', 'proj x']) {
     expect(await loadOpportunityEvidenceAction({ projectId, revision: 1 })).toEqual({ ok: false, error: INVALID })

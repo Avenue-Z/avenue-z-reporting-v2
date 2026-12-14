@@ -82,7 +82,7 @@ test('a draft loads the editable view into a sandboxed iframe', async () => {
   expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-popups allow-popups-to-escape-sandbox')
   expect(views()).toEqual([`/api/aeo-outbound/reports/${ID}/view`])
   expect(screen.getByRole('link', { name: 'Open full size' })).toHaveAttribute('href', `/api/aeo-outbound/reports/${ID}/view?mode=preview`)
-  expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business')
+  expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
   expect(within(screen.getByRole('toolbar', { name: 'Snapshot actions' })).getAllByRole('button')[0]).toHaveTextContent('Edit')
 })
 
@@ -342,7 +342,7 @@ test('a failed snapshot shows its reason with Rerun and Discard and no iframe', 
   expect(screen.getByRole('dialog')).toHaveTextContent('Discard the snapshot for Acme? It is removed from the hub.')
   fireEvent.click(screen.getByRole('button', { name: 'Discard snapshot' }))
   await waitFor(() => expect(actions.discardSnapshotAction).toHaveBeenCalledWith(ID))
-  await waitFor(() => expect(push).toHaveBeenCalledWith('/tools/new-business'))
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/tools/new-business/aeo-outbound-snapshot'))
 })
 
 test('a stale approve closes the dialog, stops saving and offers a reload', async () => {
@@ -445,7 +445,7 @@ test('with an unsaved edit the browser warns on unload, and Back and Rerun open 
   expect(push).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('link', { name: 'Back' }))
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
-  expect(push).toHaveBeenCalledWith('/tools/new-business')
+  expect(push).toHaveBeenCalledWith('/tools/new-business/aeo-outbound-snapshot')
   fireEvent.click(screen.getByRole('button', { name: 'Rerun' }))
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
   await waitFor(() => expect(push).toHaveBeenCalledWith(`/tools/new-business/${NEW_ID}`))

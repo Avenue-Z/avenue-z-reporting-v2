@@ -1,4 +1,6 @@
 // Every message the hub and editor show, each from the spec (cited) or the task brief.
+import { OUTBOUND_TOOL } from '@/lib/aeo-outbound/hub-path'
+
 /** §8: pages and the 403 answer. */
 export const ACCESS_MESSAGE = 'This tool is limited to the New Business team.'
 /** Spec v1.1 §19.7 (A3): the settings could not be read, so access could not be checked; never shown as no access. */
@@ -158,4 +160,4 @@ export const WHO_CAN_USE = 'Who can use it'
 export const WHO_CAN_USE_NOTE = 'People who can open the AEO Outbound Snapshot, and who can change these settings. Any Avenue Z staff member can open the AEO Opportunity Model.'
 export const SNAPSHOT_GONE = 'This snapshot no longer exists'
 export const SNAPSHOT_GONE_NOTE = 'It may have been discarded, or the link is wrong.'
-export const BACK_TO_HUB = 'Back to New Business'
+export const BACK_TO_HUB = `Back to ${OUTBOUND_TOOL.name}`
