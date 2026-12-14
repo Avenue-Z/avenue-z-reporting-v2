@@ -220,6 +220,9 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
   }
 
   const evidenceHref = draftHref(draft.id, 'evidence')
+  // Issue map finding 12: the suggested label's Check matches asks Evidence to open its matches table (`matches=1`, read by
+  // the draft page), so it lands on the table rather than on a second Check matches button.
+  const matchesHref = `${evidenceHref}&matches=1`
   const view = result?.view ?? null
   const raw = result ? result.gate.results[scenario] : null
   const selected = view?.report.results?.[scenario]
@@ -248,7 +251,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
           {draft.source.kind === 'sample' ? (
             <p className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>
           ) : suggested && (
-            <SuggestedLabel><Link href={evidenceHref} className="underline">{CHECK_MATCHES}</Link></SuggestedLabel>
+            <SuggestedLabel><Link href={matchesHref} className="underline">{CHECK_MATCHES}</Link></SuggestedLabel>
           )}
           {evidence && <StaleNotes evidence={evidence} now={openedAt} />}
 

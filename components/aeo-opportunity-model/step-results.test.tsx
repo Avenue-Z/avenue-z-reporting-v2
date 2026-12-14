@@ -287,10 +287,11 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(screen.queryByText(SUGGESTED)).toBeNull()
   })
 
-  test('suggested matches show the label with a Check matches link to Evidence, checked ones do not', () => {
+  test('suggested matches show the label with a Check matches link that opens the table on Evidence, checked ones do not', () => {
     render(<StepResults draft={pitchDraft()} model={MODEL} />)
     expect(screen.getByText(SUGGESTED)).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Check matches' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+    // Issue map finding 12: the link asks Evidence to open its matches table, so there is no second button to find.
+    expect(screen.getByRole('link', { name: 'Check matches' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence&matches=1`)
     cleanup()
     render(<StepResults draft={pitchDraft({ evidence: evidence('checked') })} model={MODEL} />)
     expect(screen.queryByText(SUGGESTED)).toBeNull()

@@ -1015,3 +1015,56 @@ test('C1: a load that finds the draft deleted says so, not the conflict line', a
   expect(screen.queryByText(DRAFT_CONFLICT)).toBeNull()
   expect(push).not.toHaveBeenCalled()
 })
+
+// ---- Results' Check matches link opens the table (issue map finding 12, 2026-12-14) ----
+
+const flagged = (d: Draft) => render(<StepEvidence draft={d} rates={MODEL_RATES} openMatchesOnOpen />)
+
+test('opened from Results with the matches flag, the step reads the questions and shows the table with no click', async () => {
+  flagged(loadedDraft())
+  expect(await screen.findByRole('heading', { name: 'Matches' })).toBeVisible()
+  expect(screen.getByRole('checkbox', { name: `Looks right ${Q1}` })).toBeVisible()
+  expect(actions.readPromptsAction).toHaveBeenCalledTimes(1)
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
+  // The first open's read, then Check matches' own fresh read of the matches, in that order.
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(2)
+  // The step is unlocked again once the table is open.
+  await waitFor(() => expect(continueButton()).toBeEnabled())
+})
+
+test('the matches flag opens the table once: later renders read nothing again', async () => {
+  const d = loadedDraft()
+  const { rerender } = flagged(d)
+  await screen.findByRole('heading', { name: 'Matches' })
+  rerender(<StepEvidence draft={d} rates={MODEL_RATES} openMatchesOnOpen />)
+  rerender(<StepEvidence draft={{ ...d }} rates={MODEL_RATES} openMatchesOnOpen />)
+  await act(async () => { await Promise.resolve() })
+  expect(actions.readPromptsAction).toHaveBeenCalledTimes(1)
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(2)
+})
+
+test('without the matches flag the table stays closed until Check matches is clicked', async () => {
+  step(loadedDraft())
+  await opens()
+  await act(async () => { await Promise.resolve() })
+  expect(screen.queryByRole('heading', { name: 'Matches' })).toBeNull()
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
+})
+
+test('the matches flag does nothing on a sample draft', async () => {
+  flagged(draft({ source: { kind: 'sample' } }))
+  await act(async () => { await Promise.resolve() })
+  expect(actions.openPitchAction).not.toHaveBeenCalled()
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+  expect(screen.queryByRole('heading', { name: 'Matches' })).toBeNull()
+})
+
+test('the matches flag does nothing when the first read of the pitch fails: its error shows and no questions are read', async () => {
+  actions.openPitchAction.mockResolvedValue({ ok: false, error: 'Peec is not answering right now.' })
+  flagged(loadedDraft())
+  expect(await screen.findByText('Peec is not answering right now.')).toBeVisible()
+  await act(async () => { await Promise.resolve() })
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+})

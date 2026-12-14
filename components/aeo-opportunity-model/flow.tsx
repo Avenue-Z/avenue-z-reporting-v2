@@ -93,7 +93,7 @@ export function NewOpportunityFlow() {
 }
 
 /** Any step of a draft. Back is the step before. Step 1 has no Back (C6). */
-export function Flow({ draft, step, model, modelChanged = false, fromResults = false, suggestOn = false }: {
+export function Flow({ draft, step, model, modelChanged = false, fromResults = false, suggestOn = false, openMatches = false }: {
   draft: Draft; step: Step; model: ToolModel; admin: boolean
   /** The page sent the draft back from Results to Assumptions because LTV or CPC is blank (audit finding 4). */
   fromResults?: boolean
@@ -101,6 +101,8 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   suggestOn?: boolean
   /** The draft's run was last saved on other rates than `model` (the draft route works it out, ruling R25). */
   modelChanged?: boolean
+  /** `?matches=1` on Evidence: Results' Check matches link, so Evidence opens its matches table (issue map finding 12). */
+  openMatches?: boolean
 }) {
   const router = useRouter()
   const leaving = useRef(false)
@@ -126,7 +128,7 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   }
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
-  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} onPickEngines={setPickEngines} />
+  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} onPickEngines={setPickEngines} openMatchesOnOpen={openMatches} />
   if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} fromResults={fromResults} />
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
