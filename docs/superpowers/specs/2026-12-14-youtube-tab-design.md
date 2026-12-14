@@ -73,7 +73,7 @@ zone) is our report's own chrome (month picker, served month, comparison month),
 and post blocks, a "Posts this period" or "Activity this period" tag, and "1.20M" style compact numbers. The other
 Organic Social tabs show none of these, and the approved look wins on presentation (Thomas, 2026-12-14: "conforming it
 to what we currently have across the other tabs"). Every YouTube metric Dash offers is organic plus promoted (fact 2), so
-each tile's tooltip says so instead. The xlsx's per-post sheet carries 16 more columns than the dashboard's cards
+each tile's tooltip says so instead. The xlsx's per-post sheet carries 17 more columns than the dashboard's cards
 show (section 2a, decision 5).
 
 ### 2a. Coverage: every data point in the outline exports
@@ -101,7 +101,7 @@ the tab or carries a reason.
 | Per card: link | CONTENT "Post URL" | The card's link (4.5) |
 | CONTENT "Dash Social URL" | xlsx only | Not shown: a link into Dash, which clients cannot open |
 | CONTENT "Media Type", "Visibility" | xlsx only | Media type is the Shorts or video badge. Visibility is not shown |
-| CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 16 columns | **Open: decision 5** |
+| CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 17 columns | **Open: decision 5** |
 | Brand, Platform, Sort By, Metric, tag columns | xlsx labels | The tab and section headings |
 | "Organic + promoted", "Posts this period", "Activity this period" | PDF pills | Not shown as pills (section 2). Each tooltip says "Organic and promoted" |
 
@@ -393,6 +393,6 @@ Settled 2026-12-14 (Thomas: "good with whatever the plan has, as long as all of 
 are all accounted for"): the approved look on presentation, six videos per list, duration format on the cards,
 November compared with October.
 
-5. **Open.** The 16 per-video columns in the xlsx's content sheet that the dashboard cards do not show (section 2a).
+5. **Open.** The 17 per-video columns in the xlsx's content sheet that the dashboard cards do not show (section 2a).
    They are in Jasmine's export, so under the coverage bar they need a home on the tab or Thomas's call that they stay
    in Dash.
