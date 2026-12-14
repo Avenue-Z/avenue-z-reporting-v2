@@ -14,7 +14,7 @@ import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS,
 import { defaultScope, keepCurrentMatches, matchesSchema, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { createDraft, deleteDraft, draftProspectSchema, draftSourceSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
-import { suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
+import { KEY_BROKEN_MESSAGE, OUT_OF_CREDIT_MESSAGE, suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
 import { chatJson } from '@/lib/openai/chat'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
@@ -476,9 +476,11 @@ export async function suggestMatchesAction(request: unknown) {
       return { ok: false, error: NO_PROMPTS_MESSAGE } as const
     }
     // Spec 6.3 (ruling R16): when every observed prompt ends Needs a term no load is made, so this answers as a refusal.
+    // When that is because the ChatGPT key is out of credit or broken, say so: only Thomas can fix it (2026-12-14).
     if (observedMatched === 0) {
       refused('suggest', 'no_terms')
-      return { ok: false, error: NO_TERMS_MESSAGE } as const
+      const ownerFix = suggestFailed === OUT_OF_CREDIT_MESSAGE || suggestFailed === KEY_BROKEN_MESSAGE
+      return { ok: false, error: ownerFix ? suggestFailed : NO_TERMS_MESSAGE } as const
     }
     return { ok: true, revision, suggested, checked, needsTerm, failed: suggestFailed } as const
   } catch (error) {
