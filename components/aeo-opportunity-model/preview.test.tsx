@@ -297,3 +297,11 @@ it('audit finding 4: a version saved before LTV and CPC were required, with both
   expect(assumptions.queryByText('—')).toBeNull()
   expect(assumptions.queryByText('$0.00')).toBeNull()
 })
+
+// ---- Staging issue A (2026-12-14): the back link must land on a tab that lists the opportunity ----
+it('issue A: the back link opens the hub\'s All tab as All opportunities, since a presented run is not on the Saved tab', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null })
+  const back = screen.getByRole('link', { name: '‹ All opportunities' })
+  expect(back).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model')
+  expect(screen.queryByRole('link', { name: 'Saved versions' })).toBeNull()
+})

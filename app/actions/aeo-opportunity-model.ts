@@ -221,7 +221,7 @@ export async function saveOpportunityVersionAction(request: unknown) {
     // The schema makes draftRevision present whenever draftId is, so `own` always has its revision here.
     const draft = own === null || draftRevision === undefined ? null : { id: own, revision: draftRevision }
     const id = await saveVersion({ id: requestId, runId, presentation, fingerprint, staff: access.email, draft })
-    if (!id) return { ok: false, error: 'This save could not be confirmed. Open Saved versions or reload before trying again.' } as const
+    if (!id) return { ok: false, error: 'This save could not be confirmed. Open All opportunities or reload before trying again.' } as const
     revalidateHub()
     return { ok: true, id } as const
   } catch (error) {
