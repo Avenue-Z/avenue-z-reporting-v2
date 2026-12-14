@@ -11,7 +11,7 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { defaultScope, keepCurrentMatches, matchesSchema, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
+import { defaultScope, keepCurrentMatches, matchesSchema, MAX_CHANNELS, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { createDraft, deleteDraft, draftProspectSchema, draftSourceSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { KEY_BROKEN_MESSAGE, OUT_OF_CREDIT_MESSAGE, suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
@@ -64,7 +64,16 @@ const PROFOUND_MONTH_MESSAGE = 'Pick a Profound month that has already ended.'
 function scopeRefusal(raw: unknown) {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return malformed
   const lastMonth = defaultScope([]).profoundMonth
-  return scopeSchema().safeParse({ ...raw, profoundMonth: lastMonth }).success ? { ok: false, error: PROFOUND_MONTH_MESSAGE } as const : malformed
+  if (scopeSchema().safeParse({ ...raw, profoundMonth: lastMonth }).success) return { ok: false, error: PROFOUND_MONTH_MESSAGE } as const
+  // More than MAX_CHANNELS engines asks for engines, as the page does for none (staging, 2026-12-14). Same swap test: the
+  // first MAX_CHANNELS and last month must pass, so a date problem or a duplicate engine still gets the Peec message. It
+  // comes before the Profound month, which staff can only fix once the engines are.
+  const ids = (raw as { channelIds?: unknown }).channelIds
+  if (Array.isArray(ids) && ids.length > MAX_CHANNELS && new Set(ids).size === ids.length
+    && scopeSchema().safeParse({ ...raw, channelIds: ids.slice(0, MAX_CHANNELS), profoundMonth: lastMonth }).success) {
+    return { ok: false, error: PICK_ENGINES_MESSAGE } as const
+  }
+  return malformed
 }
 /** One log line per failure. `reason` is a fixed code, never prompt text, a secret or a raw error message. */
 const refused = (action: string, reason: string) => console.error(`[aeo-opportunity-model] ${action} failed reason=${reason}`)

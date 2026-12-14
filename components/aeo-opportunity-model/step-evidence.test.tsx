@@ -702,6 +702,29 @@ test('Get evidence on a pitch with no setup and no engine ticked asks for engine
   expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
 })
 
+// Staging 2026-12-14: 21 ticked engines got the generic scope message from the server. Too many asks for engines, as none does.
+test('Get evidence with more than 20 engines ticked asks for engines, tells the page, and calls nothing', async () => {
+  const many = Array.from({ length: 21 }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+  const twenty = { ...SCOPE, channelIds: many.slice(0, 20).map((c) => c.id) }
+  actions.openPitchAction.mockResolvedValue(opened({ setup: setup(5, MATCHES, twenty), channels: many }))
+  const onPickEngines = vi.fn()
+  render(<StepEvidence draft={draft()} rates={MODEL_RATES} suggestOn onPickEngines={onPickEngines} />)
+  await opens()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Engine 20' }))
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(PICK_ENGINES)).toBeVisible()
+  expect(scopeSection()).toHaveAttribute('open')
+  expect(onPickEngines).toHaveBeenLastCalledWith(true)
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
+  expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+  // Unticking one clears the line, and the page hears it.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Engine 0' }))
+  expect(screen.queryByText(PICK_ENGINES)).toBeNull()
+  expect(onPickEngines).toHaveBeenLastCalledWith(false)
+})
+
 test('Get evidence on a pitch with no setup saves the shown scope first, with expectedRevision null and no matches', async () => {
   actions.openPitchAction.mockResolvedValue(noSetup())
   step()
