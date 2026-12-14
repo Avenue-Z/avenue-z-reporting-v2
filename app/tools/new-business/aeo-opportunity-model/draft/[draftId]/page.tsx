@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { requireStaff } from '@/lib/auth/page-access'
-import { outboundAccess } from '@/lib/aeo-outbound/access'
-import { NoAccess } from '@/components/aeo-outbound/no-access'
+import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
+import { ModelNoAccess } from '@/components/aeo-opportunity-model/no-access'
 import { draftIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getDraft, stepSchema, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { blankDollars } from '@/lib/aeo-opportunity-model/inputs'
@@ -29,8 +29,8 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const session = await requireStaff()
-  const access = await outboundAccess(session.user)
-  if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
+  const access = await opportunityAccess(session.user)
+  if (!access.ok) return <ModelNoAccess />
 
   const id = draftIdSchema.safeParse((await params).draftId)
   if (!id.success) notFound()
@@ -43,7 +43,8 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
   }
   if (!draft) notFound()
 
-  const asked = stepSchema.safeParse(first((await searchParams).step))
+  const search = await searchParams
+  const asked = stepSchema.safeParse(first(search.step))
   const wanted = asked.success ? asked.data : draft.step
   // Audit finding 4: LTV and CPC are required. A draft saved before that with either blank opens at Assumptions, which
   // names the blank field, never at Results with the blank (brief p.5: a blank is never shown as 0).
@@ -62,5 +63,8 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
     return null
   })
   const modelChanged = saved !== null && saved !== model.id
-  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} fromResults={step !== wanted} suggestOn={suggestEnabled()} />
+  // Results' Check matches link (issue map finding 12): `?matches=1` on Evidence opens the matches table. Only that exact
+  // value, and only on Evidence; anything else is ignored.
+  const openMatches = step === 'evidence' && first(search.matches) === '1'
+  return <Flow key={draft.id} draft={draft} step={step} model={model} admin={access.admin} modelChanged={modelChanged} fromResults={step !== wanted} suggestOn={suggestEnabled()} openMatches={openMatches} />
 }

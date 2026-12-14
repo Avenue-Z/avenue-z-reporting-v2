@@ -29,7 +29,7 @@ test('the form shows the current settings, the env admins and the note', () => {
   render(<SettingsForm {...base} />)
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   expect(screen.getByText('Changes apply to snapshots generated from now on. Existing drafts and sent links keep their words.')).toBeInTheDocument()
-  expect(screen.getByLabelText('Who can use the tool')).toHaveValue('ana@avenuez.com')
+  expect(screen.getByLabelText('Who can use the Outbound Snapshot')).toHaveValue('ana@avenuez.com')
   expect(screen.getByText('Always admins: ryan@avenuez.com.')).toBeInTheDocument()
   expect(screen.getByLabelText('Sources section title')).toHaveValue('Cited Sources')
   expect(screen.getByLabelText('The same sentence on every report')).toBeChecked()
@@ -104,9 +104,9 @@ test('the bar has Back to New Business and Save settings, and the four cards com
   expect(screen.getByLabelText('Next-step sentence')).toHaveAttribute('rows', '4')
 })
 
-test('the Who can use it note says one list covers both tools', () => {
+test('the Who can use it note says the list covers the Outbound Snapshot only, and the model is open to staff', () => {
   render(<SettingsForm {...base} />)
-  expect(screen.getByText('People who can open the AEO Outbound Snapshot and the AEO Opportunity Model, and who can change these settings.')).toBeInTheDocument()
+  expect(screen.getByText('People who can open the AEO Outbound Snapshot, and who can change these settings. Any Avenue Z staff member can open the AEO Opportunity Model.')).toBeInTheDocument()
 })
 
 test('with an unsaved change Back asks; Stay keeps the page and Leave pushes', () => {

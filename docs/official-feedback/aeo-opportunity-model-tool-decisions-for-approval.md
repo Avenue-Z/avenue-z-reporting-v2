@@ -7,7 +7,7 @@ The [v2 brief](https://docs.google.com/document/d/1DJW1qEn6JZGV0QTEZMD_NG8SE-FxU
 | Decision | Status | Choice |
 | --- | --- | --- |
 | Evidence intake | Updated pilot plan Dec 3, 2026 | Use read-only Peec, Profound, and Ahrefs APIs after the matched prospect dashboard check. Staff preview evidence and confirm mappings. The pilot starts with the verified U.S. market and ChatGPT demand slice. The earlier export checklist remains available for offline reference, and the Google Sheet remains the calculation reference and demo. |
-| Pilot scope | Approved Dec 3, 2026 | Designated New Business staff, in-session preparation, and live screenshares. Saved runs, PDF exports, and prospect links are follow-up scope. |
+| Pilot scope | Approved Dec 3, 2026. Access opened Dec 14, 2026 | Any signed-in Avenue Z staff member, in-session preparation, and live screenshares. Until #770 (Dec 14, 2026) it was designated New Business staff. Saved runs, PDF exports, and prospect links are follow-up scope. |
 | Horizon and topic ranking | Workbook baseline | Use the 12-month model and Base-only directional topic priorities. Revisit if the pilot uncovers a concrete need. |
 | Currency, competitor headroom, and evidence limits | Planning defaults | Use USD. Show the competitor gap where available and flag targets above it. Show evidence date and coverage, keep missing values distinct from measured zeros, and present the outcomes that available inputs support. |
 | Prospect-facing benchmark source notes | Research matches documented | Keep 20% and 6.40% as fixed pilot assumptions. Similarweb’s audience comparison and Profound’s observed visit rate provide plausible numerical matches. Neither establishes a general or prospect-specific rate for the model. |

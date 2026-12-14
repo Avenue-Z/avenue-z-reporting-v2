@@ -37,10 +37,19 @@ export const GET_EVIDENCE = 'Get evidence'
 export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search term for any question without one.'
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
+/** Issue E (staging, 2026-12-14): Continue when the project and brand pass and only the domain fails, after
+ * normalizeDomain. The server keeps PROSPECT_INVALID. */
+export const DOMAIN_INVALID = 'Enter a domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
 export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
-/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it. */
-export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it.
+ * Every save of the pitch's setup moves that revision: its matches (a tick of Looks right included) or its dates and
+ * engines. So this names the change, not a changed term (click-through 2026-12-14: the old words said the terms
+ * changed after a tick that changed none). */
+export const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
+/** Save checks on a draft with evidence runs Get evidence by itself (click-through 2026-12-14): while it runs, and once done. */
+export const CHECKS_SAVED_UPDATING = 'Checks saved. Getting evidence again so the numbers use them.'
+export const CHECKS_SAVED_DONE = 'Checks saved. The numbers now use them.'
 /** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 /** Preselect spec 3.3 and 7 (D1): the tag on an engine that has answers for the pitch, in the engine picker. */
@@ -185,6 +194,11 @@ export const TOPICS_TITLE = 'Topics with the most opportunity'
  * in place of "one month at the Base lift".
  */
 export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+/**
+ * Staging 2026-12-14: in place of the topics table when its only row is Uncategorized, which happens when no prompt in the
+ * pitch carries a Peec topic (buildTopics, topics.ts). That one row only repeats the summary, so there is nothing to rank.
+ */
+export const TOPICS_NONE = "This pitch has no Peec topics, so there's no topic breakdown."
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
@@ -219,3 +233,5 @@ export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing 
 /** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
 export const MODEL_CHANGED = 'The model has changed since this version was saved.'
 export const SCENARIO_LEGEND = 'Displayed scenario'
+/** Every page's refusal (lib/aeo-opportunity-model/access.ts): the tool has no list, so it names none to be added to. */
+export const MODEL_ACCESS_MESSAGE = 'This tool is open to Avenue Z staff who sign in with an @avenuez.com email.'

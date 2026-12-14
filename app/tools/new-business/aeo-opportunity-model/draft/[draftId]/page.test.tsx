@@ -1,21 +1,21 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
 
-const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn(), runModel: vi.fn() }))
+const m = vi.hoisted(() => ({ access: vi.fn(), get: vi.fn(), read: vi.fn(), runModel: vi.fn(), openPitch: vi.fn(), readPrompts: vi.fn() }))
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   notFound: () => { throw new Error('not found') },
 }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/drafts-store', async (original) => ({ ...await original<object>(), getDraft: m.get }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/current', () => ({ readCurrentModel: m.read }))
 vi.mock('@/lib/aeo-opportunity-model/store', () => ({ latestRunModelId: m.runModel }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({
-  listPitchesAction: vi.fn(), openPitchAction: vi.fn(), createDraftAction: vi.fn(), updateDraftAction: vi.fn(),
+  listPitchesAction: vi.fn(), openPitchAction: m.openPitch, createDraftAction: vi.fn(), updateDraftAction: vi.fn(), readPromptsAction: m.readPrompts,
 }))
 import Page, { maxDuration } from './page'
 
@@ -53,9 +53,9 @@ it('keeps the page limit at 300 seconds (spec 4)', () => {
 })
 
 it('keeps the access gate: a refusal shows No access and reads no draft', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   await open()
-  expect(screen.getByText('This tool is limited to the New Business team.')).toBeVisible()
+  expect(screen.getByText('This tool is open to Avenue Z staff who sign in with an @avenuez.com email.')).toBeVisible()
   expect(m.get).not.toHaveBeenCalled()
 })
 
@@ -63,6 +63,27 @@ it('opens the step named in the URL', async () => {
   await open({ step: 'evidence' })
   expect(m.get).toHaveBeenCalledWith(ID)
   expect(screen.getByText(HELP.evidence)).toBeVisible()
+})
+
+// Issue map finding 12: Results' Check matches link adds matches=1, and Evidence then opens its matches table by itself.
+it('passes ?matches=1 on the Evidence step through, so the step reads the questions with no click', async () => {
+  m.openPitch.mockResolvedValue({
+    ok: true, pitch: { id: 'or_abc', name: 'Now Sports', brand: { name: 'Now Sports', domains: ['nowsports.com'] }, channels: [{ id: 'ch-1', description: 'ChatGPT' }] },
+    setup: null, defaultScope: { startDate: '2026-11-08', endDate: '2026-12-07', channelIds: ['ch-1'], profoundMonth: '2026-11' },
+  })
+  m.readPrompts.mockResolvedValue({ ok: true, rows: [] })
+  await open({ step: 'evidence', matches: '1' })
+  await waitFor(() => expect(m.readPrompts).toHaveBeenCalledTimes(1))
+  cleanup()
+  m.readPrompts.mockClear()
+  // Without the flag, or with any other value, nothing is read until Check matches is clicked.
+  for (const search of [{ step: 'evidence' }, { step: 'evidence', matches: 'yes' }] as Search[]) {
+    m.openPitch.mockClear()
+    await open(search)
+    await waitFor(() => expect(m.openPitch).toHaveBeenCalledTimes(1))
+    cleanup()
+  }
+  expect(m.readPrompts).not.toHaveBeenCalled()
 })
 
 it('with no ?step= opens the stored step', async () => {
