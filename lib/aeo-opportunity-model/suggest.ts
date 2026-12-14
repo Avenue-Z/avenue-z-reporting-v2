@@ -123,15 +123,17 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   const rows = prompts.rows
 
   let setup = await deps.readSetup(input.projectId)
+  // The caller fixed input.scope before the Peec read above, so someone may have saved another scope since. The same
+  // rule as the retry below (ruling R11): their change wins, before any chat call or save. It comes before the
+  // nothing-to-send exit too (Paul's review of #751): rows were read under input.scope, so counts against their matches
+  // would mix two scopes, and the action's no_prompts and no_terms refusals are worked out from those counts.
+  if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
   const { kept } = keepCurrentMatches(setup?.matches ?? [], new Set(rows.map((row) => row.promptId)))
   const stored = new Set(kept.map((match) => match.promptId))
   // Only observed prompts with no stored match are sent (spec 6.1). Every stored match, suggested or checked, stays.
   // With the switch off nothing is sent: the branch below returns the stored revision and counts (Paul review fix 1).
   const needed = suggestEnabled() ? rows.filter((row) => row.visibility !== null && !stored.has(row.promptId)) : []
   if (needed.length === 0) return { ok: true, revision: setup?.revision ?? null, ...counts(rows, kept), failed: null }
-  // The caller fixed input.scope before the Peec read above, so someone may have saved another scope since. The same
-  // rule as the retry below (ruling R11): their change wins, before any chat call or save.
-  if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
 
   const calls: PitchPromptRow[][] = []
   for (let i = 0; i < needed.length; i += BATCH_SIZE) calls.push(needed.slice(i, i + BATCH_SIZE))

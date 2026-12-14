@@ -367,6 +367,28 @@ describe('suggestMatches', () => {
     expect(saveSetup).not.toHaveBeenCalled()
   })
 
+  // Paul's review of #751: the same rule holds when nothing would be sent, so the off switch and a pitch with every
+  // question matched answer the scope change too, instead of counts worked out from the old scope's rows.
+  it.each([
+    ['the switch is off', () => vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '0'), [checked('p1', 'protein powder')]],
+    ['every observed question already has a match', () => {}, [checked('p1', 'protein powder'), checked('p2', 'whey')]],
+  ])('a scope changed before the first read while %s: scope_changed, no chat call, no save', async (_what, arrange, matches) => {
+    arrange()
+    const theirs: PitchSetup = { ...setupWith(matches, 4), scope: { ...SCOPE, profoundMonth: '2026-10' } }
+    const { d, chat, saveSetup } = deps({ setups: [theirs] })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: false, error: CONFLICT, reason: 'scope_changed' })
+    expect(chat).not.toHaveBeenCalled()
+    expect(saveSetup).not.toHaveBeenCalled()
+  })
+
+  it('with no setup yet and nothing to send, there is no scope to compare, so it answers ok with no revision', async () => {
+    vi.stubEnv('AEO_OPPORTUNITY_SUGGEST', '0')
+    const { d, chat, saveSetup } = deps({ setups: [null] })
+    expect(await suggestMatches(INPUT, d)).toEqual({ ok: true, revision: null, suggested: 0, checked: 0, needsTerm: 2, observedMatched: 0, failed: null })
+    expect(chat).not.toHaveBeenCalled()
+    expect(saveSetup).not.toHaveBeenCalled()
+  })
+
   it('engines in another order at the first read are the same scope, so it suggests and saves', async () => {
     const reordered: PitchSetup = { ...setupWith([], 3), scope: { ...SCOPE, channelIds: ['c1', 'c2'] } }
     const { d, saveSetup } = deps({ setups: [reordered] })
