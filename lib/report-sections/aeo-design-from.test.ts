@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { resolveDateRange } from '@/lib/date-range'
-import { aeoNewView, aeoPageMonth, logMalformedAeoDesignFrom } from './aeo-design-from'
+import { aeoDesignFromWriteProblem, aeoNewView, aeoPageMonth, logMalformedAeoDesignFrom } from './aeo-design-from'
 
 const error = vi.spyOn(console, 'error')
 beforeEach(() => {
@@ -40,4 +40,20 @@ test('a malformed value logs the slug and at most 32 characters of it', () => {
 test('a line separator in the value is escaped in the log', () => {
   logMalformedAeoDesignFrom('acme', 'a\u2028b')
   expect(error.mock.calls[0][0]).toBe('[aeo] designFrom setting is invalid slug=acme value="a\\u2028b"')
+})
+
+test('aeoDesignFromWriteProblem', () => {
+  const p = aeoDesignFromWriteProblem
+  expect(p({}, '2026-13', [])).toMatch('must be YYYY-MM')
+  expect(p({ 'peec-ai': { designFrom: '2026-12' } }, '2027-01', [])).toMatch('already has')
+  expect(p({}, '2026-12', [{ viewKey: 'peec-ai', periodEnd: '2026-12-03' }])).toMatch('approved commentary')
+  expect(p({}, '2026-12', [{ viewKey: 'peec-ai:content-impact', periodEnd: '2027-01-31' }])).toMatch('approved commentary')
+  expect(
+    p({}, '2026-12', [
+      { viewKey: 'peec-ai', periodEnd: '2026-11-30' },
+      { viewKey: 'peec-ai:pr-influence', periodEnd: '2026-12-31' },
+    ]),
+  ).toBeNull()
+  expect(p(null, '2026-12', [])).toBeNull() // a client with no config yet
+  expect(p('broken', '2026-12', [])).toMatch('is not an object')
 })

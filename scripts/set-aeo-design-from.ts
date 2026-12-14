@@ -1,0 +1,107 @@
+// scripts/set-aeo-design-from.ts
+//
+// Turns on the new AEO Overview and Content Impact view for one client from a start month on, by setting
+// clients.report_section_config['peec-ai'].designFrom. This is the only thing that writes that key (the settings save
+// refuses it). Without --apply it writes nothing.
+//
+// Run from the repo root (CACHE_DISABLE=1 because the db module's cached() paths need the Next cache otherwise):
+//   CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
+//
+// Refuses (exit 1) when the month is not YYYY-MM, the client already has a designFrom, or an approved, undeleted
+// Overview or Content Impact entry ends in the start month or later. The write sets that one jsonb path inside a
+// fresh read and touches no other key. It prints the database host name, never the connection string.
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { db } from '@/lib/db/client'
+import { clients, reportCommentary } from '@/lib/db/schema'
+import { aeoDesignFromWriteProblem } from '@/lib/report-sections/aeo-design-from'
+
+const VIEW_KEYS = ['peec-ai', 'peec-ai:content-impact']
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function dbHost(): string {
+  try {
+    return new URL(process.env.DATABASE_URL ?? '').hostname || 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+async function read(slug: string) {
+  const row = await db.query.clients.findFirst({ where: eq(clients.slug, slug) })
+  if (!row) return null
+  const approved = await db
+    .select({ viewKey: reportCommentary.viewKey, periodEnd: reportCommentary.periodEnd })
+    .from(reportCommentary)
+    .where(
+      and(
+        eq(reportCommentary.clientId, row.id),
+        inArray(reportCommentary.viewKey, VIEW_KEYS),
+        eq(reportCommentary.status, 'approved'),
+        isNull(reportCommentary.deletedAt),
+      ),
+    )
+  return { row, approved }
+}
+
+function problemFor(read1: NonNullable<Awaited<ReturnType<typeof read>>>, month: string): string | null {
+  const cfg = read1.row.reportSectionConfig
+  const peec = isPlainObject(cfg) ? cfg['peec-ai'] : undefined
+  if (peec !== undefined && !isPlainObject(peec)) return "report_section_config['peec-ai'] is not an object"
+  return aeoDesignFromWriteProblem(cfg, month, read1.approved)
+}
+
+async function main(): Promise<number> {
+  const args = process.argv.slice(2)
+  const apply = args.includes('--apply')
+  const [slug, month, ...rest] = args.filter((a) => a !== '--apply')
+  if (!slug || !month || rest.length > 0) {
+    console.error('Usage: CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]')
+    return 1
+  }
+  console.log(`Database host: ${dbHost()}`)
+
+  const first = await read(slug)
+  if (!first) {
+    console.error(`client "${slug}" not found`)
+    return 1
+  }
+  const oldValue = (first.row.reportSectionConfig as Record<string, Record<string, unknown> | undefined> | null)?.['peec-ai']?.designFrom
+  const problem = problemFor(first, month)
+  if (problem) {
+    console.error(`Refused for ${slug}: ${problem}`)
+    return 1
+  }
+  console.log(`${slug}: designFrom ${oldValue === undefined ? '(not set)' : JSON.stringify(oldValue)} -> ${JSON.stringify(month)}`)
+  if (!apply) {
+    console.log('Dry run: nothing written. Pass --apply to write.')
+    return 0
+  }
+
+  // A fresh read right before the write, so an entry approved since the first read still blocks it.
+  const fresh = await read(slug)
+  const freshProblem = fresh ? problemFor(fresh, month) : 'client disappeared'
+  if (freshProblem) {
+    console.error(`Refused for ${slug} on the fresh read: ${freshProblem}`)
+    return 1
+  }
+  // One jsonb path: creates 'peec-ai' if missing, leaves every other key as it is. The WHERE re-checks "no designFrom".
+  const updated = await db
+    .update(clients)
+    .set({
+      reportSectionConfig: sql`jsonb_set(
+        jsonb_set(coalesce(${clients.reportSectionConfig}, '{}'::jsonb), '{peec-ai}', coalesce(${clients.reportSectionConfig}->'peec-ai', '{}'::jsonb)),
+        '{peec-ai,designFrom}', to_jsonb(${month}::text))`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(clients.slug, slug), sql`NOT (coalesce(${clients.reportSectionConfig}->'peec-ai', '{}'::jsonb) ? 'designFrom')`))
+    .returning({ id: clients.id })
+  if (updated.length === 0) {
+    console.error(`Nothing written for ${slug}: designFrom appeared between the read and the write.`)
+    return 1
+  }
+  console.log(`Written. The page can take up to five minutes to change (the db cache).`)
+  return 0
+}
+
+main().then((c) => process.exit(c)).catch((e) => { console.error(e instanceof Error ? e.message : 'failed'); process.exit(1) })

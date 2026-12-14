@@ -45,3 +45,28 @@ export function logMalformedAeoDesignFrom(slug: string, value: unknown): void {
   const raw = typeof value === 'string' ? value : String(value)
   console.error(`[aeo] designFrom setting is invalid slug=${slug} value=${escapeLineSeparators(JSON.stringify(raw.slice(0, 32)))}`)
 }
+
+const hasOwn = (o: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(o, k)
+
+/** The view keys whose approved commentary the start month hides: the Overview and Content Impact. */
+const AEO_START_VIEW_KEYS = ['peec-ai', 'peec-ai:content-impact']
+
+/** Why the start-month script must not write `designFrom` into this report_section_config, or null when it may. Refuses
+ *  a value that is not `YYYY-MM`, a config that is not an object (null/undefined = a client with no config yet is fine),
+ *  a `peec-ai` entry that already has designFrom (moving it is its own change), and a month at or before the month of any
+ *  approved, undeleted Overview or Content Impact entry (the old view would hide it). `approved` is those rows only. */
+export function aeoDesignFromWriteProblem(
+  config: unknown,
+  designFrom: string,
+  approved: { viewKey: string; periodEnd: string }[],
+): string | null {
+  if (typeof designFrom !== 'string' || !MONTH_RE.test(designFrom)) return `designFrom must be YYYY-MM, got ${JSON.stringify(designFrom)}`
+  if (config !== null && config !== undefined && !isPlainObject(config)) return 'report_section_config is not an object'
+  const peec = isPlainObject(config) && hasOwn(config, 'peec-ai') ? config['peec-ai'] : undefined
+  if (isPlainObject(peec) && hasOwn(peec, 'designFrom')) {
+    return `report_section_config['peec-ai'] already has designFrom (${JSON.stringify(peec.designFrom)}); moving it is its own change`
+  }
+  const hit = approved.find((a) => AEO_START_VIEW_KEYS.includes(a.viewKey) && a.periodEnd.slice(0, 7) >= designFrom)
+  if (hit) return `approved commentary on ${hit.viewKey} ends ${hit.periodEnd.slice(0, 7)}, on or after ${designFrom}; the old view would hide it`
+  return null
+}
