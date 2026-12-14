@@ -6,6 +6,7 @@ import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
+import { profoundToday, profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -519,17 +520,20 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   const range = dateRange ?? 'last_30_days'
   const mainDates = parseDateRange(range)
   const compareDates = deriveCompareRange(range, compareMode) ?? mainDates
-  const current = { start_date: mainDates.startDate, end_date: mainDates.endDate }
-  const prior   = { start_date: compareDates.startDate, end_date: compareDates.endDate }
+  // Profound leaves a report's end date out, so each window is sent one day longer (profoundReportWindow); null is a
+  // range with no finished day, and the reports for that window are not sent.
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
   // FB-022 + FB-024: visibility trend chart is always YTD, pinned to TODAY
   // (Jan 1 of the current year through today's date), independent of the page
   // date picker. Earlier FB-022 used mainDates.endDate which still reacted to
   // custom historical ranges. Tina's literal ask: "make static to always show YTD."
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  // "Today" is Profound's (US Eastern). On its 1 January this is null (start would equal end, which Profound refuses with
+  // a 422), so the trend is empty that day.
+  const today = profoundToday()
+  const ytd = profoundReportWindow({ startDate: `${today.slice(0, 4)}-01-01`, endDate: today }, today)
 
-  const base = (dates: { start_date: string; end_date: string }) => ({
+  const base = (dates: ReportWindow) => ({
     category_id: categoryId,
     ...dates,
     pagination: { limit: 2000 },
@@ -559,8 +563,8 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // are sent again with that row's own name, so the tables describe the row the rankings marked (#654). That holds
   // whether Profound's `is` filter ignores case or not.
   const brandFilter = (name: string) => (name ? { filters: [{ field: 'asset_name', operator: 'is', value: name }] } : {})
-  const modelReport = (name: string) => report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter(name) })
-  const promptReport = (name: string) => report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter(name) })
+  const modelReport = (name: string) => forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter(name) }))
+  const promptReport = (name: string) => forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter(name) }))
 
   const [
     currentBrandsRes,
@@ -574,17 +578,17 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
-    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER }),
-    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
+    forWindow(prior, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' })),
     modelReport(yourBrand),
-    report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    report('/v1/reports/citations', { ...base(prior), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    report('/v1/reports/citations', { ...base(current), metrics: ['citation_share'], dimensions: ['citation_category'] }),
+    forWindow(current, (w) => report('/v1/reports/citations', { ...base(w), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] })),
+    forWindow(prior, (w) => report('/v1/reports/citations', { ...base(w), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] })),
+    forWindow(current, (w) => report('/v1/reports/citations', { ...base(w), metrics: ['citation_share'], dimensions: ['citation_category'] })),
     promptReport(yourBrand),
-    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] })),
     // FB-022: YTD trend for the visibility chart.
-    report('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    forWindow(ytd, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' })),
   ])
 
   // --- Brand rankings ---
@@ -748,7 +752,8 @@ export const getProfoundOverview = cached(
     // v10 = the model and prompt reports filter on the matched ranking's own spelling (#654), and the client rule is
     //       shared with Peec (#653). v9 entries for a case or spacing variant hold reports filtered on the configured spelling.
     // v11: the trend lines pick the client by matchClientName, not a substring (#656 review).
-    version: 'v11',
+    // v12: every report window ends one day later, since Profound leaves the end date out; v11 entries miss each range's last day.
+    version: 'v12',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )
