@@ -525,7 +525,7 @@ test('the picker lists engines with answers first, tagged Has answers, and the r
   actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: ['c'] } })
   step()
   await screen.findByRole('checkbox', { name: /Gamma/ })
-  expect(engineOrder()).toEqual(['GammaHas answers', 'Alpha', 'Beta'])
+  expect(engineOrder()).toEqual(['Gamma Has answers', 'Alpha', 'Beta'])
   expect(screen.getAllByText('Has answers')).toHaveLength(1)
 })
 
@@ -553,7 +553,7 @@ test('an engine in the list that the pitch does not have is ignored', async () =
   actions.openPitchAction.mockResolvedValue({ ...answer, pitch: { ...answer.pitch, enginesWithData: ['gone', 'b'] } })
   step()
   await screen.findByRole('checkbox', { name: /Beta/ })
-  expect(engineOrder()).toEqual(['BetaHas answers', 'Alpha', 'Gamma'])
+  expect(engineOrder()).toEqual(['Beta Has answers', 'Alpha', 'Gamma'])
 })
 
 // ---- Check matches ----
@@ -593,6 +593,18 @@ test('Check matches with no engine shows the pick-engines line, opens the scope 
   expect(actions.readPromptsAction).not.toHaveBeenCalled()
   // The step is unlocked again: Get evidence can be clicked.
   await waitFor(() => expect(getEvidence()).toBeEnabled())
+})
+
+test('Get evidence on a pitch with no setup and no engine ticked asks for engines and calls neither save nor suggest', async () => {
+  actions.openPitchAction.mockResolvedValue(noSetup({ ...SCOPE, channelIds: [] }))
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(PICK_ENGINES)).toBeVisible()
+  expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
 })
 
 test('Get evidence on a pitch with no setup saves the shown scope first, with expectedRevision null and no matches', async () => {
@@ -653,9 +665,8 @@ test('Check matches does not replace the picker\'s engines with answers', async 
   step()
   await screen.findByRole('checkbox', { name: /Gamma/ })
   fireEvent.click(screen.getByRole('button', { name: 'Check matches' }))
-  await screen.findByText('Looks right ' + Q1).catch(() => undefined)
   await waitFor(() => expect(actions.readPromptsAction).toHaveBeenCalled())
-  expect(engineOrder()).toEqual(['GammaHas answers', 'Alpha', 'Beta'])
+  expect(engineOrder()).toEqual(['Gamma Has answers', 'Alpha', 'Beta'])
   expect(screen.getAllByText('Has answers')).toHaveLength(1)
 })
 

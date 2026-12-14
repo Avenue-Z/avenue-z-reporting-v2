@@ -59,7 +59,7 @@ export function ScopeEditor({ scope, channels, withData, disabled, emptyHint, on
                   onChange({ channelIds: channels.map(({ id }) => id).filter((id) => next.has(id)) })
                 }} />
               {channel.description}
-              {tagged.has(channel.id) && <span className="text-xs text-white/50">{HAS_ANSWERS}</span>}
+              {tagged.has(channel.id) && <>{' '}<span className="text-xs text-white/50">{HAS_ANSWERS}</span></>}
             </label>
           ))}
         </div>

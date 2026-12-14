@@ -179,18 +179,21 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       // item 14), so suggest finds a saved scope and never builds a default that could differ from the ticked engines. The
       // revision it answers makes a second Get evidence with the same scope save nothing (item 15). A save that loses to
       // another tab answers its conflict message and suggest does not run.
-      if (setupRevision === null && scope && scope.channelIds.length > 0) {
+      // No engine ticked asks for engines before anything is saved or suggested: on a pitch with no setup, suggest would build
+      // its own default from a fresh Peec read and could tick engines staff never saw. A saved scope is never empty
+      // (scopeSchema, setup.ts), so this only meets a default scope.
+      if (scope && scope.channelIds.length === 0) {
+        setAskEngines(true)
+        setPhase(null)
+        return
+      }
+      if (setupRevision === null && scope) {
         const saved = await saveMatchesAction({ projectId: pitchId, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
         if (!saved.ok) return stop(saved.error)
         setScopeDropped(saved.dropped)
         setBaseScope(scope)
         setSetupRevision(saved.revision)
       } else if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
-        if (scope.channelIds.length === 0) {
-          setAskEngines(true)
-          setPhase(null)
-          return
-        }
         const fresh = await openPitchAction(pitchId)
         if (!fresh.ok) return stop(fresh.error)
         const saved = await saveMatchesAction({
