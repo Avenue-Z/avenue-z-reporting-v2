@@ -60,7 +60,7 @@ function toVideo(post: unknown, account: YoutubeVideo['account']): YoutubeVideo 
     isShort: at(post, fieldOf('C3')) === true,
     title,
     caption: str(at(post, fieldOf('C7'))) ?? '',
-    publishedAt: str(at(post, fieldOf('C4'))) ?? '',
+    publishedAt: asUtc(str(at(post, fieldOf('C4'))) ?? ''),
     thumbnail: thumbnailOf(post),
     url: str(at(post, fieldOf('C11'))),
     account,
@@ -70,6 +70,12 @@ function toVideo(post: unknown, account: YoutubeVideo['account']): YoutubeVideo 
 
 /** Every video published in the window, in Dash's DESC order by TOTAL_VIDEO_VIEWS. React-cached, so the lists, the cards
  *  and the graph peaks of one render share the one request. A failed request throws. */
+/** Dash's source_created_at is UTC but often carries no offset (`2026-12-10T14:00:14`), which a browser would read as its
+ *  own local time. A date and time with no offset gets `Z`; anything else is kept as sent. */
+export function asUtc(at: string): string {
+  return /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(at) ? `${at}Z` : at
+}
+
 export const getYoutubeVideoAnswer = cache((slug: string, dateRange: string): Promise<YoutubeVideo[]> =>
   youtubeGuarded({ slug, part: 'posts' }, () => videoAnswer(slug, dateRange)))
 

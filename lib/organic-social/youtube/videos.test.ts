@@ -52,6 +52,15 @@ describe('getYoutubeVideoAnswer', () => {
     expect(b.isShort).toBe(true)
   })
 
+  // Dash sends source_created_at with no offset; it is UTC (the golden check, 2026-12-14: 14:00:14 from Dash is 09:00:14 New
+  // York in the dashboard's own export). Left bare, a browser reads it as its own local time.
+  test('a publish time with no offset is marked UTC; one with an offset is kept as sent', async () => {
+    getContent.mockResolvedValue(answer([{ ...raw(5, 9), source_created_at: '2026-12-10T14:00:14' }, raw(6, 3)]))
+    const [a, b] = await getYoutubeVideoAnswer('s9', RANGE)
+    expect(a.publishedAt).toBe('2026-12-10T14:00:14Z')
+    expect(b.publishedAt).toBe('2026-11-03T23:30:00+00:00')
+  })
+
   test('every More stats key is present; a missing field is null; percentages keep the fraction', async () => {
     getContent.mockResolvedValue(answer([raw(3, 10)]))
     const [v] = await getYoutubeVideoAnswer('s3', RANGE)
