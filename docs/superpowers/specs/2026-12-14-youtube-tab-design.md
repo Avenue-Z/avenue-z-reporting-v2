@@ -339,6 +339,66 @@ Instagram, with YouTube's data:
   two days after, `lock-sweep.ts:15,29`) tries again. A lock store read failure throws, as every lock read does. YouTube
   only.
 
+### 4.8 The data contract (strict, enforced)
+
+Thomas's bar (2026-12-14): the tab maps exactly what Jasmine built, every tile she had, under a strict contract. The
+contract follows the AEO tab's pattern, the repo's one enforced contract: a TypeScript file is the single source of
+truth, a runtime gate enforces it, and a YAML copy for contract-core is generated from it with a test that fails on drift
+(`lib/organic-social/aeo-informed/contract.ts:1-5`, `contract-yaml.test.ts:21-30`,
+`docs/contracts/aeo-informed-social/README.md`). contract-core is Python and cannot run in the app, so the gate is ours.
+
+**`lib/organic-social/youtube/contract.ts`** holds, closed and in outline order:
+
+1. **`OUTLINE`**: one entry per element of Jasmine's dashboard, 50 in all. Each entry has its id, the outline's exact
+   words (as printed in her PDF), the label we draw, where it sits in her exports (PDF page, xlsx sheet and column), the
+   Dash source (metric name and report type, or post field), the unit, the format, the section and the order. Every
+   YouTube tile spec, outline row, graph, post card field and More stats row is built from this list, never typed a
+   second time.
+
+   | Ids | Elements | Count |
+   |---|---|---|
+   | A1 to A6 | All published posts tiles (section 2) | 6 |
+   | G1 to G4 | Daily graphs (section 2) | 4 |
+   | P1 to P10 | Posts published during reporting period tiles (section 2) | 10 |
+   | V1, V2 | Top and lowest performing posts, ranked by `TOTAL_VIDEO_VIEWS` | 2 |
+   | C1 to C11 | Card fields: thumbnail, length, Shorts or video, date and time, avatar, account name, title and description, Avg. view duration, Engagements, Video views, link | 11 |
+   | M1 to M17 | More stats rows (4.5) | 17 |
+
+2. **`RAW`**: the Dash answers the tab reads, each field the tab uses with its kind (number, string, boolean, date),
+   nullability and bounds (counts and durations are 0 or more, net new may be negative, the two percentages 0 or more
+   with no upper bound). Three answers: the tiles' `TOTAL_GROUPED_METRIC` (the 16 metrics under the brand), the four
+   `GRAPH` series (date key to number or null), and the `CONTENT` posts (the `youtube` fields C and M read, plus
+   `source_created_at`, `image.sizes` and `data[brandId].name` and `.avatar`). Raw answers are open: Dash may add keys.
+3. **`OUTPUTS`**: the shapes the parts draw (the Data row, the Posts row, a graph series, a video card with its More
+   stats), closed: a missing or extra field is a violation.
+4. **`CONTRACT_VERSION`**, part of every YouTube lock key, as the AEO tab's is (CLAUDE.md, AEO lock key entry), so a
+   contract change never reads an answer stored under an older shape.
+
+**The gate (`lib/organic-social/youtube/gate.ts`) runs in enforce mode on every answer before a part draws it.** New
+channel, nothing to protect, so no observe period. A violation shows that part's kit error card, logs
+`[organic-social] youtube contract violation` with the slug, part, element id, field and rule (never the brand id or a
+value), and is never locked (it never reaches the store). The other parts draw. A field Dash leaves out that the
+contract marks optional reads the kit's blank mark.
+
+**Generated YAML** in `docs/contracts/youtube-tab/` (contract.yaml, a schema per answer and output, a README), from
+`scripts/gen-youtube-contract.ts`, as the AEO tab's (`scripts/gen-aeo-contract.ts`). Public repo: element ids, names,
+Dash metric names and rules only, never a number or brand id.
+
+**What makes it strict (each is a test, written first):**
+
+1. **Pinned outline.** `OUTLINE` equals a pinned list of the 50 ids with the outline's exact words and Dash sources.
+   Removing, renaming or reordering an element fails.
+2. **One source.** `PLATFORM_KPIS.YOUTUBE`, the YouTube Data and Posts rows, the graph list, the card fields and the
+   More stats rows are each derived from `OUTLINE`, and a test proves each derived list equals its slice of it.
+3. **Every element drawn, nothing extra.** A render test on a recorded APFM-shaped answer (synthetic numbers) walks the
+   YouTube tab and finds all 50 elements by label, in order, and no other tile, graph or card row.
+4. **Every RAW rule rejects.** For each rule a sample that breaks it fails the gate, as `contract.test.ts` does for AEO.
+5. **YAML in sync.** The committed YAML equals what `contract.ts` generates, no stray file.
+6. **Golden match (private, read-only, before staging).** For Jasmine's own week, the getters' output for every one of
+   the 50 elements equals her PDF and xlsx: tile values and changes, every graph day, both lists in order, every card
+   field, every More stats number. This also settles the card click rate unit (4.5). It runs again on November before
+   production.
+
 ### 4.7 Config writes (not part of the code PR)
 
 APFM staging, then production, each on Thomas's go with a guarded script: append `youtube` to
@@ -357,6 +417,7 @@ Jasmine's approval on staging.
 | No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. |
 | A month before the first month | The "starts with" card, no request. |
 | A malformed `channelStartMonth` | Logged with the slug, ignored (`designFrom` decides). |
+| An answer breaks the contract | That part's error card, logged with slug, part, element and rule, never locked (4.8). |
 | Lock store outage | As every tab: the locking client throws and the part shows its error card. |
 
 ## 6. Edge cases
@@ -411,6 +472,7 @@ Jasmine's approval on staging.
 23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a missing field blank, and
     the card on every other channel unchanged.
 24. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
+25. Contract: the six strictness tests of 4.8, and the gate's failure row in section 5.
 
 ## 8. Out of scope
 
