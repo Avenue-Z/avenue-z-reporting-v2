@@ -71,3 +71,33 @@ CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <sl
   `CACHE_DISABLE=1` is needed because the script reaches `cached()` paths outside Next.
 - Apply it to **staging Neon only** until the account lead approves, then production. Before turning a client on, save its
   current `peec-ai` overrides to a private note.
+
+### How `order` works
+
+`order` is **not** a final ordering of just the ids listed: `resolveSection` (`lib/report-sections/resolve.ts`) places the
+listed ids first, then every other id in template order. So list **every id from the top of the page down to the last one
+that has to move**. A new id (`extraParts`) that `order` doesn't list lands after every template id, below the footer.
+This applies to the new Overview's overrides under `report_section_config['peec-ai:v2']` as well as to the old view's
+`['peec-ai']`.
+
+### Staging rules
+
+- Never hand-edit `kpis` (see Section 01 below): `saveReportSectionConfig` rejects it, and `setAeoKpis` is the only writer.
+- Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or
+  remove only the entries you added); do not delete the key, which would also drop any pre-existing override.
+- Edit with the SQL editor on the staging branch.
+- Do not run `db:seed`: it overwrites `enabled_reports` (see the Neon migrate and seed warnings).
+
+### Section 01 · Snapshot KPIs
+
+- The KPI choice lives in `report_section_config['peec-ai'].kpis`, for both the old view and the new one. Melena sets it with
+  **Edit KPIs** on the dashboard; the staff-only action `setAeoKpis` (`app/actions/aeo-kpis.ts`) saves it. Never hand-edit it
+  in SQL: `saveReportSectionConfig` rejects a `kpis` key and preserves the stored one. Absent `kpis` = the default five.
+- The start-month script (`scripts/set-aeo-design-from.ts`) changes only `['peec-ai'].designFrom` and leaves `kpis` untouched.
+- `leads` follow `clients.ga4_config.leadEvents` when at least one lead event has a `sourceEvents` entry (`hasLeadEvents`), else
+  GA4 key events (the choice lives in `summarizeAiKpis`, `lib/ga4/ai-kpis.ts`).
+- Profound: visibility, share of voice and rank come from the visibility report (Visibility-type prompts by construction).
+  Sentiment comes from `/v2/reports/sentiment` (Sentiment-type prompts by construction) through
+  `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is
+  unavailable on Profound (no per-answer retrieval metric).
+- The GA4 KPI and Profound sentiment fetches run only when the layout includes `kpi-cards@2`.
