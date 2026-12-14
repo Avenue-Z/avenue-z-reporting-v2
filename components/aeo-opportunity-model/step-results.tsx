@@ -34,7 +34,7 @@ import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { DraftSaveQueue, markDraftLeaving, registerDraftFlush, writeDraft, type DraftSaveState, type SendResult } from './draft-save-queue'
 import type { ToolModel } from './flow'
 import {
-  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
+  CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, EVIDENCE_MAX_AGE_MS, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_UNIT, liftSummary,
   LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT, EVIDENCE_NOTE,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, STEP_LABELS, TERMS_CHANGED,
@@ -122,6 +122,11 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
   const evidence = draft.source.kind === 'pitch' ? draft.evidence : null
   // When the page opened, for the old-source notes: fixed so a render never flips a note mid-call.
   const [openedAt] = useState(() => Date.now())
+  // Issue map finding 5: evidence loaded more than a day before the page opened is old, and an unreadable load time counts
+  // as old. The same rule as Evidence's line (step-evidence.tsx, dayOld) and Save's refusal (saveOpportunityVersionAction),
+  // said here so Tina learns it before Save refuses. A sample has no evidence, so it never shows.
+  const loadedAt = evidence ? Date.parse(evidence.loadedAt) : null
+  const dayOld = loadedAt !== null && (!Number.isFinite(loadedAt) || openedAt - loadedAt > EVIDENCE_MAX_AGE_MS)
   const source = useMemo<ReportSource | null>(
     () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : evidence ? liveReportSource(evidence) : null),
     [draft.source.kind, evidence],
@@ -252,6 +257,12 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
             <p className="text-sm font-semibold text-white">{SAMPLE_DATA}</p>
           ) : suggested && (
             <SuggestedLabel><Link href={matchesHref} className="underline">{CHECK_MATCHES}</Link></SuggestedLabel>
+          )}
+          {/* Beside the other warnings, above the numbers. A warning only: the numbers stay and nothing is blocked. */}
+          {dayOld && (
+            <p role="status" className="text-sm text-[#FFFC60]">
+              <span>{DAY_OLD}</span> <Link href={evidenceHref} className="font-semibold text-white underline">{GET_EVIDENCE}</Link>
+            </p>
           )}
           {evidence && <StaleNotes evidence={evidence} now={openedAt} />}
 
