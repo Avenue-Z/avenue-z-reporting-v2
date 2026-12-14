@@ -121,7 +121,7 @@ speed-up here.
 
 Checked live 10 Dec 2026: the yearly trend request reads 500 rows at a time and stops at 10,000. Avenue Z has 16,168, so its
 trend gets 213 of 344 days. One page of 10,000 takes 1 to 2 s; the small pages take 6 to 10 s and return the same rows. The
-per-prompt request stops at 5,000 rows (Avenue Z has 20,727, Renaissance 8,700). Production sends the same requests.
+per-prompt request stops at 5,000 rows (Avenue Z has 20,727; a second client is under 10,000). Production sends the same requests.
 
 ### Task 2: Bigger pages and no silent cut
 
