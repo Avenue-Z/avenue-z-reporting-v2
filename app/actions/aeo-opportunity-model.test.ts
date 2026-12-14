@@ -9,7 +9,7 @@ import { buildEvidence, liveReportSource, type Evidence } from '@/lib/aeo-opport
 import { signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { defaultScope } from '@/lib/aeo-opportunity-model/setup'
-import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
@@ -37,6 +37,7 @@ vi.mock('@/lib/aeo-opportunity-model/vendors/peec', () => ({
   listPeecPitches: vi.fn(),
   readPeecPitch: vi.fn(),
   readPeecDataWindow: vi.fn(),
+  readPeecEnginesWithData: vi.fn(),
   readPeecVisibility: vi.fn(),
 }))
 vi.mock('@/lib/aeo-opportunity-model/vendors/demand', () => ({ readMappedDemand: vi.fn() }))
@@ -125,6 +126,8 @@ beforeEach(async () => {
   vi.mocked(listPeecPitches).mockReset()
   vi.mocked(readPeecPitch).mockReset()
   vi.mocked(readPeecDataWindow).mockReset().mockResolvedValue(null)
+  // No engine has answers unless a test says so: the default is then today's rule.
+  vi.mocked(readPeecEnginesWithData).mockReset().mockResolvedValue([])
   vi.mocked(readPeecVisibility).mockReset()
   vi.mocked(readMappedDemand).mockReset()
   signIn()
@@ -375,7 +378,7 @@ function peecReturns(rows: ReturnType<typeof peecRow>[]) {
   vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
   vi.mocked(readPeecVisibility).mockResolvedValue(visibilityOf(rows) as never)
 }
-const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
+const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecEnginesWithData, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
 const saveRequest = (over: Record<string, unknown> = {}) => ({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }], ...over })
 
 it('refuses every new action for signed-out, client, unlisted and foreign-origin callers, with no vendor call', async () => {
@@ -468,7 +471,7 @@ it('opens a new pitch with setup null, and a saved one with its setup', async ()
   peecReturns([peecRow('p1')])
   expect(await openPitchAction('proj')).toEqual({
     ok: true, setup: null, defaultScope: defaultScope(['c1']),
-    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] },
+    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }], enginesWithData: null },
   })
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
   vi.mocked(readPeecDataWindow).mockClear()
@@ -496,6 +499,67 @@ it('falls back to the last 30 days, with one log line, when the data window cann
   expect(await openPitchAction('proj')).toMatchObject({ ok: true, setup: null, defaultScope: defaultScope(['c1']) })
   expect(spy.mock.calls).toEqual([['[aeo-opportunity-model] data window failed reason=timeout']])
   spy.mockRestore()
+})
+
+// Engine preselect (spec 3.2 and 4): the default scope starts on the engines that have answers.
+const manyChannels = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+const pitchWith = (channels: { id: string; description: string }[]) => ({ ...peecPitch, channels })
+
+it('a pitch with no setup opens with the engines that have answers', async () => {
+  const channels = manyChannels(27)
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(channels) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockResolvedValue(['ch-5'])
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: { channelIds: ['ch-5'] }, pitch: { enginesWithData: ['ch-5'] } })
+  expect(vi.mocked(readPeecEnginesWithData).mock.calls[0][2]).toEqual(WINDOW)
+})
+
+it('a saved scope makes no engines read and returns enginesWithData null', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: null, pitch: { enginesWithData: null } })
+  expect(readPeecEnginesWithData).not.toHaveBeenCalled()
+})
+
+it("a failed engines read keeps today's default, returns null, and logs one line with the pitch id", async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(manyChannels(27)) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: { channelIds: [], ...WINDOW }, pitch: { enginesWithData: null } })
+  expect(spy).toHaveBeenCalledTimes(1)
+  const line = String(spy.mock.calls[0][0])
+  expect(line.startsWith('[aeo-opportunity-model] engines with data failed reason=')).toBe(true)
+  expect(line).toContain('project=proj')
+  spy.mockRestore()
+})
+
+it('an engine not in the pitch fails the read, and the open still succeeds with today\'s default', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockRejectedValue(new EvidenceError('Peec', 'invalid_response'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: defaultScope(['c1'], undefined, WINDOW), pitch: { enginesWithData: null } })
+  expect(String(spy.mock.calls[0][0])).toContain('invalid_response')
+  spy.mockRestore()
+})
+
+it('no window found means no engines read', async () => {
+  peecReturns([peecRow('p1')])
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, pitch: { enginesWithData: null } })
+  expect(readPeecEnginesWithData).not.toHaveBeenCalled()
+})
+
+it('suggest with no saved setup uses the same default engines', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(manyChannels(27)) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockResolvedValue(['ch-5'])
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein powder' }) as never)
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toMatchObject({ ok: true, revision: 1 })
+  expect(vi.mocked(readPeecVisibility).mock.calls[0][2]).toMatchObject({ channelIds: ['ch-5'] })
 })
 
 it('maps a setup read failure on open to the read message', async () => {
