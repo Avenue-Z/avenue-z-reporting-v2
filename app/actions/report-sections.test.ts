@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { applyPinVersion, applyUnfreeze, computeFreeze, computePromotion } from '@/lib/report-sections/mutations'
 import type { SectionTemplate } from '@/lib/report-sections/types'
 import type { ResolvedPart } from '@/lib/report-sections/types'
+import { PgDialect } from 'drizzle-orm/pg-core'
+import type { SQL } from 'drizzle-orm'
 
 const T: SectionTemplate = {
   order: [{ id: 'a', version: 1 }, { id: 'b', version: 1 }],
@@ -171,6 +173,11 @@ vi.mock('@/lib/db/queries', () => ({
 
 import { saveReportSectionConfig, setClientVisible } from './report-sections'
 
+// persist() writes an SQL expression (the stored designFrom wins, see report-sections.persist.test.ts); its bound
+// parameter is the config the writer sent.
+const sent = () =>
+  JSON.parse(new PgDialect().sqlToQuery(h.set.mock.calls[0][0].reportSectionConfig as SQL).params[0] as string)
+
 const VK = 'peec-ai:content-impact'
 const asRole = (role: string, clientSlug: string | null = null) => {
   h.session = { user: { role, clientSlug } }
@@ -194,7 +201,7 @@ describe('clientVisible guards', () => {
     h.cfg = { [VK]: { clientVisible: ['prompt-gaps'] } }
     const r = await saveReportSectionConfig('acme', VK, { sharedParts: [] })
     expect(r.ok).toBe(true)
-    const saved = h.set.mock.calls[0][0].reportSectionConfig
+    const saved = sent()
     expect(saved[VK].clientVisible).toEqual(['prompt-gaps'])
   })
 
@@ -228,7 +235,7 @@ describe('clientVisible guards', () => {
   test('setClientVisible persists for INTERNAL_ADMIN', async () => {
     const r = await setClientVisible('acme', VK, 'prompt-gaps', true)
     expect(r.ok).toBe(true)
-    expect(h.set.mock.calls[0][0].reportSectionConfig[VK].clientVisible).toEqual(['prompt-gaps'])
+    expect(sent()[VK].clientVisible).toEqual(['prompt-gaps'])
   })
 })
 
@@ -251,7 +258,7 @@ describe('the kpis guards', () => {
     asRole('CLIENT_ADMIN', 'acme')
     const r = await saveReportSectionConfig('acme', 'peec-ai', { hidden: [] })
     expect(r.ok).toBe(true)
-    expect(h.set.mock.calls[0][0].reportSectionConfig['peec-ai'].kpis).toEqual(['ai-leads'])
+    expect(sent()['peec-ai'].kpis).toEqual(['ai-leads'])
   })
 
   test('saveReportSectionConfig keeps both kpis and clientVisible, and an empty kpis list is still refused', async () => {
@@ -260,7 +267,7 @@ describe('the kpis guards', () => {
     expect(await saveReportSectionConfig('acme', 'peec-ai', { kpis: [] })).toEqual({ ok: false, error: 'kpis is set with setAeoKpis' })
     expect(h.set).not.toHaveBeenCalled()
     expect((await saveReportSectionConfig('acme', 'peec-ai', { hidden: ['footer'] })).ok).toBe(true)
-    const saved = h.set.mock.calls[0][0].reportSectionConfig['peec-ai']
+    const saved = sent()['peec-ai']
     expect(saved.kpis).toEqual(['ai-leads'])
     expect(saved.clientVisible).toEqual(['prompt-gaps'])
     expect(saved.hidden).toEqual(['footer'])
@@ -285,7 +292,7 @@ describe('the designFrom guards', () => {
   test('saveReportSectionConfig preserves designFrom', async () => {
     h.cfg = { 'peec-ai': { designFrom: '2026-12' } }
     expect((await saveReportSectionConfig('acme', 'peec-ai', { hidden: ['footer'] })).ok).toBe(true)
-    expect(h.set.mock.calls[0][0].reportSectionConfig['peec-ai'].designFrom).toBe('2026-12')
+    expect(sent()['peec-ai'].designFrom).toBe('2026-12')
   })
 })
 
@@ -308,7 +315,7 @@ describe('peec-ai:v2 saves', () => {
 
   test('a part outside the v2 template can be added, and hidden saves under its own key', async () => {
     expect((await saveReportSectionConfig('acme', 'peec-ai:v2', { extraParts: [{ id: 'winners-losers', version: 1 }], hidden: ['footer'] })).ok).toBe(true)
-    const saved = h.set.mock.calls[0][0].reportSectionConfig
+    const saved = sent()
     expect(saved['peec-ai:v2']).toMatchObject({ extraParts: [{ id: 'winners-losers', version: 1 }], hidden: ['footer'] })
     expect(saved['peec-ai']).toBeUndefined()
   })

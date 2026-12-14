@@ -1,7 +1,7 @@
 'use server'
 
 import { updateTag } from 'next/cache'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clients, sectionTemplates } from '@/lib/db/schema'
 import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
@@ -36,7 +36,18 @@ async function authorize(slug: string): Promise<Result & { cfg?: ReportSectionCo
 }
 
 async function persist(slug: string, cfg: ReportSectionConfig): Promise<Result> {
-  await db.update(clients).set({ reportSectionConfig: cfg, updatedAt: new Date() }).where(eq(clients.slug, slug))
+  // `cfg` is built from getClientBySlug, cached ~5min, but scripts/set-aeo-design-from.ts writes ['peec-ai'].designFrom
+  // outside the app. So in this same UPDATE the stored designFrom wins over whatever `cfg` carries: kept when stored
+  // (re-creating 'peec-ai' if `cfg` lacks it or it isn't an object), dropped when not. With none stored and a `cfg`
+  // 'peec-ai' that isn't an object, `cfg` is written as sent.
+  const next = sql`${JSON.stringify(cfg)}::jsonb`
+  const stored = sql`(${clients.reportSectionConfig} #> '{peec-ai,designFrom}')`
+  const nextPeec = sql`(case when jsonb_typeof(${next}->'peec-ai') = 'object' then ${next}->'peec-ai' end)`
+  const reportSectionConfig = sql`case
+    when ${stored} is null then coalesce(jsonb_set(${next}, '{peec-ai}', ${nextPeec} - 'designFrom'), ${next})
+    else jsonb_set(${next}, '{peec-ai}', coalesce(${nextPeec}, '{}'::jsonb) || jsonb_build_object('designFrom', ${stored}))
+  end`
+  await db.update(clients).set({ reportSectionConfig, updatedAt: new Date() }).where(eq(clients.slug, slug))
   // Same targeted bust as saveDashboardConfig: getClientBySlug is cached ~5min via
   // the 'db' tag, so without this the next render re-reads the stale config.
   updateTag('db')
