@@ -57,15 +57,22 @@ export const storedMatchesSchema = z.array(matchRow.extend({
 
 /**
  * The pitch's own data window when the server found one (readPeecDataWindow), else the last 30 days ending yesterday
- * (UTC). The Profound month is the previous UTC month either way. Every engine is checked when the pitch has no more
- * than the scope allows, otherwise none, so staff pick them rather than hit a refusal on save.
+ * (UTC). The Profound month is the previous UTC month either way.
+ *
+ * Engines (spec 3.2): `withData` is the engines with answers over that window, from the Peec read. When it keeps 1 to
+ * MAX_CHANNELS of `channelIds`, those engines are ticked, in `channelIds` order. Otherwise (none, more than MAX_CHANNELS,
+ * or `null` when the read was not made or failed) every engine is checked when the pitch has no more than the scope
+ * allows, otherwise none, so staff pick them rather than hit a refusal on save.
  */
-export function defaultScope(channelIds: string[], now: Date = new Date(), window: { startDate: string; endDate: string } | null = null): SetupScope {
+export function defaultScope(channelIds: string[], now: Date = new Date(), window: { startDate: string; endDate: string } | null = null, withData: string[] | null = null): SetupScope {
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAY_MS)
   const start = new Date(end.getTime() - 29 * DAY_MS)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
   const dates = window ?? { startDate: dayOf(start), endDate: dayOf(end) }
-  return { ...dates, channelIds: channelIds.length > MAX_CHANNELS ? [] : channelIds, profoundMonth: monthOf(previousMonth) }
+  const withAnswers = withData ? channelIds.filter((id) => withData.includes(id)) : []
+  const engines = withAnswers.length >= 1 && withAnswers.length <= MAX_CHANNELS ? withAnswers
+    : channelIds.length > MAX_CHANNELS ? [] : channelIds
+  return { ...dates, channelIds: engines, profoundMonth: monthOf(previousMonth) }
 }
 
 /** Keep only matches whose prompt is still observed in the scope. */

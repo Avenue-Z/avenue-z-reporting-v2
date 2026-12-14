@@ -43,6 +43,8 @@ export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start ag
 export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
 /** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+/** Preselect spec 3.3 and 7 (D1): the tag on an engine that has answers for the pitch, in the engine picker. */
+export const HAS_ANSWERS = 'Has answers'
 /** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
 export const NOT_AVAILABLE = 'Not available'
 /** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded.

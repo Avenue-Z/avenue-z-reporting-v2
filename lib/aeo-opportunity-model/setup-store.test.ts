@@ -111,6 +111,16 @@ describe('setup', () => {
     expect(defaultScope(ids(21), now).channelIds).toEqual([])
     expect(scopeSchema(now).safeParse(defaultScope(ids(20), now)).success).toBe(true)
   })
+  it("ticks the engines with answers when 1 to 20 have them, and today's rule otherwise", () => {
+    const now = new Date('2026-12-08T12:00:00Z')
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `ch-${i}`)
+    expect(defaultScope(ids(27), now, null, ['ch-3', 'ch-1']).channelIds).toEqual(['ch-1', 'ch-3'])
+    expect(defaultScope(ids(27), now, null, ['ch-1', 'gone']).channelIds).toEqual(['ch-1'])
+    expect(defaultScope(ids(27), now, null, []).channelIds).toEqual([])
+    expect(defaultScope(ids(3), now, null, []).channelIds).toEqual(ids(3))
+    expect(defaultScope(ids(27), now, null, ids(21)).channelIds).toEqual([])
+    for (const n of [3, 20, 27]) expect(defaultScope(ids(n), now, null, null)).toEqual(defaultScope(ids(n), now))
+  })
   it('refuses an end date after today and the current month', () => {
     const now = new Date('2026-12-08T12:00:00Z')
     const schema = scopeSchema(now)
