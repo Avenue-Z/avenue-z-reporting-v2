@@ -161,8 +161,9 @@ export async function PeecAIReport({
   deltas,
 }: { clientSlug?: string; dateRange?: string; models?: AEOModel[] | null; audience: ReportAudience; compareRange?: string | null; deltas?: string | null }) {
   const config = clientSlug ? await getClientBySlug(clientSlug) : null
-  // Template + override first: whether the layout is v2 decides which compare window the fetchers use.
-  const { template, override, isV2 } = await resolveAeoOverviewLayout(config)
+  // Template + override first: whether the layout is v2 decides which compare window the fetchers use. The page's range
+  // decides old or new view (the start month rule), the same range the report pages resolve the picker by.
+  const { template, override, isV2 } = await resolveAeoOverviewLayout(config, dateRange)
   const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
   const resolvedLayout = resolveSection(template, override)
   const peecConfigured = !!config?.peecCustomerProjectId
@@ -183,7 +184,8 @@ export async function PeecAIReport({
   // now and run alongside the main fetches below; they are settled after it. v1 layouts make no extra request.
   // With compare 'none' every delta is hidden, so the prior windows are not fetched; with a model filter the
   // Profound sentiment tile shows "--", so it is not fetched at all.
-  const saved = readSavedKpis(override?.kpis, clientSlug ?? '')
+  // The KPI choice lives under 'peec-ai' in both views: the new view's override ('peec-ai:v2') has none.
+  const saved = readSavedKpis(config?.reportSectionConfig?.['peec-ai']?.kpis, clientSlug ?? '')
   const hasKpiStrip = resolvedLayout.some((r) => r.id === 'kpi-cards' && r.version === 2)
   const wantsGa4Kpi = saved === null || saved.some((id) => KPI_CATALOG[id].source === 'ga4')
   const kpiPriorIso = compare === 'none' ? null : compareIso
