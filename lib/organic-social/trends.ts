@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { buildTrendSeries } from './trend-series'
 import { dashClientFor, isoRange, isoRangeTz } from './base'
-import { CHANNEL_LABEL, metricForKey, resolveTargets, channelErrorPolicy, type DashChannel } from './metrics'
+import { CHANNEL_LABEL, CHANNELS_SKIP_UNREPORTED, metricForKey, resolveTargets, channelErrorPolicy, type DashChannel } from './metrics'
 import { getGraphData } from './graph-guard'
 import type { GraphMetric } from '@/lib/dash-social/types'
 import type { DayWindow, TrendSeries } from './types'
@@ -49,5 +49,6 @@ export const getEngagementTrend = cache(async (
     }),
   )
 
-  return buildTrendSeries(perChannel)
+  // YouTube draws reported days only (CHANNELS_SKIP_UNREPORTED); every other channel's missing day is 0, as before.
+  return buildTrendSeries(perChannel, channel != null && CHANNELS_SKIP_UNREPORTED.has(channel) ? { gapFill: 'skip' } : undefined)
 })

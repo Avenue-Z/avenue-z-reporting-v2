@@ -55,6 +55,10 @@ export function resolveChannels(allowlist?: string[] | null): DashChannel[] {
  *  on a platform subpage (scoped). A scoped view for a channel outside the client's allowlist has
  *  nothing to show and is a routing/config error — throw so it surfaces as an error card rather
  *  than a silent empty state (PR #168 review R2 #2). Unscoped returns `channels` unchanged. */
+/** Channels whose daily graphs draw reported days only: an unreported day is a gap, never a filled 0 or a carried value
+ *  (spec 2026-12-14-youtube-tab-design.md 4.4). Every other channel keeps its gap rule. */
+export const CHANNELS_SKIP_UNREPORTED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
+
 /** Channels Overview never shows (spec 2026-12-14-youtube-tab-design.md 4.1): YouTube has its own tab and no Overview
  *  KPIs, so it is dropped from every Overview getter and the KPI Check-In. Every other channel set is returned unchanged. */
 const OVERVIEW_EXCLUDED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])

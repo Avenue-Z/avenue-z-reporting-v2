@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { buildTrendSeries } from './trend-series'
 import { dashClientFor, isoRange, isoRangeTz } from './base'
-import { CHANNEL_LABEL, metricForKey, resolveTargets, channelErrorPolicy, type DashChannel } from './metrics'
+import { CHANNEL_LABEL, CHANNELS_SKIP_UNREPORTED, metricForKey, resolveTargets, channelErrorPolicy, type DashChannel } from './metrics'
 import { getGraphData } from './graph-guard'
 import type { GraphMetric } from '@/lib/dash-social/types'
 import type { DayWindow, TrendSeries } from './types'
@@ -61,5 +61,7 @@ export const getFollowerGraph = cache(async (
   // count, never plot a fabricated 0 (the "don't fabricate a zero" hazard the headline
   // builder throws to avoid). gapFill:'carry' does exactly that. NET_NEW_FOLLOWERS is a
   // flow, like daily engagements, so a missing day is 0.
-  return buildTrendSeries(perChannel, { gapFill: key === 'followers' ? 'carry' : 'zero' })
+  // YouTube draws reported days only (CHANNELS_SKIP_UNREPORTED); it is never on Overview, so a scoped call decides.
+  const skip = channel != null && CHANNELS_SKIP_UNREPORTED.has(channel)
+  return buildTrendSeries(perChannel, { gapFill: skip ? 'skip' : key === 'followers' ? 'carry' : 'zero' })
 })

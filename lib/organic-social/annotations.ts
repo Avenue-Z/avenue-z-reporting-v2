@@ -1,6 +1,7 @@
 import type { TrendSeries } from './types'
 import type { Creative, TopContentPost } from './content-types'
 import type { DashChannel } from './metrics'
+import { formatDuration } from './duration'
 
 /** One day worth calling out on a trend chart. */
 export interface Peak {
@@ -135,11 +136,15 @@ export function dayLabel(date: string): string {
  * report covers one month. The deck separates the engagement label with a dash; a pipe is
  * used on both so the two charts read the same way.
  */
-export function annotationLabel(date: string, value: number, chart: AnnotationChart): string {
+export function annotationLabel(date: string, value: number, chart: AnnotationChart, channel: DashChannel | null = null): string {
   const when = dayLabel(date)
   const amount = value.toLocaleString('en-US')
-  if (chart === 'followers') return `${when} | +${amount} Follower${value === 1 ? '' : 's'}`
-  return `${when} | ${amount} Engagement${value === 1 ? '' : 's'}`
+  const s = value === 1 ? '' : 's'
+  // YouTube's graphs (spec 2026-12-14-youtube-tab-design.md 4.3): subscribers, a duration, views. Every other label is unchanged.
+  if (chart === 'avg-view-duration') return `${when} | ${formatDuration(value)} Avg. View Duration`
+  if (chart === 'video-views') return `${when} | ${amount} View${s}`
+  if (chart === 'followers') return `${when} | +${amount} ${channel === 'YOUTUBE' ? 'Subscriber' : 'Follower'}${s}`
+  return `${when} | ${amount} Engagement${s}`
 }
 
 /**
@@ -163,9 +168,9 @@ export function topPostByDate(posts: TopContentPost[]): Map<string, TopContentPo
 
 /** Peaks plus their labels and posts. `posts` is null when the post fetch failed, in which
  *  case every annotation still builds, just without a thumbnail. */
-export function buildAnnotations(peaks: Peak[], posts: TopContentPost[] | null, chart: AnnotationChart): Annotation[] {
+export function buildAnnotations(peaks: Peak[], posts: TopContentPost[] | null, chart: AnnotationChart, channel: DashChannel | null = null): Annotation[] {
   const byDate = posts ? topPostByDate(posts) : new Map<string, TopContentPost>()
-  return peaks.map((p) => ({ ...p, label: annotationLabel(p.date, p.value, chart), post: byDate.get(p.date) ?? null }))
+  return peaks.map((p) => ({ ...p, label: annotationLabel(p.date, p.value, chart, channel), post: byDate.get(p.date) ?? null }))
 }
 
 /** What the chart (a client component) receives for one annotation: its label, its day, and

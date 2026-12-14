@@ -1,3 +1,4 @@
+import { channelGraphTitle } from '@/lib/organic-social/youtube/graphs'
 import { Suspense } from 'react'
 import type { PartImpl } from '@/lib/report-sections/types'
 import { getEngagementTrend } from '@/lib/organic-social/trends'
@@ -49,7 +50,7 @@ export async function TrendSectionV2({ clientSlug, dateRange, channel, role, ema
   if (!trend.data) return <Fallback kind={trend.error!} />
   const { start, end } = isoRange(dateRange)
   const peaks = pickPeaks(trend.data, { limit: ANNOTATION_LIMIT.engagements, from: start, to: end })
-  const built = buildAnnotations(peaks, posts.data ?? null, 'engagements')
+  const built = buildAnnotations(peaks, posts.data ?? null, 'engagements', channel)
   // Notes first, then hides over the merged list, so a hide still removes a day's note.
   const noted = await withNotes({
     clientSlug, channel, chart: 'engagements', role, email: email ?? null, series: trend.data,
@@ -63,7 +64,7 @@ export async function TrendSectionV2({ clientSlug, dateRange, channel, role, ema
       annotations={toChartAnnotations(items)}
       annotationControls={controls}
       noteControls={noted.controls}
-      title={`${CHANNEL_LABEL[channel]} Engagement Graph`}
+      title={channelGraphTitle(channel, 'engagements') ?? `${CHANNEL_LABEL[channel]} Engagement Graph`}
     />
   )
 }

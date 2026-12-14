@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { CHART_COLORS } from '@/lib/constants'
 import { money } from '@/lib/paid-media/format'
+import { formatDuration } from '@/lib/organic-social/duration'
 import { PIN_CARD_WIDTH, PIN_LINE_COLOR, PIN_STUB } from './pins'
 import { useExportMode } from '@/components/export/export-mode'
 
@@ -59,8 +60,9 @@ interface LineChartProps {
    *  extra wrapper, and the chart is unchanged. */
   callouts?: ChartCallout[]
   height?: number
-  /** 'currency-cents' formats the Y axis + tooltip via money(); default = raw number. */
-  valueFormat?: 'currency-cents'
+  /** 'currency-cents' formats the Y axis + tooltip via money(); 'duration' (seconds, the YouTube tab) via formatDuration;
+   *  default = raw number. */
+  valueFormat?: 'currency-cents' | 'duration'
   /** 'month-day' prints x values that are yyyy-mm-dd days as month/day ("9/16") on the x axis and in the hover box.
    *  The data, marks, callouts and notes keep the raw key. A string, like valueFormat, so a Server Component can pass
    *  it. Absent: no formatter is passed to Recharts, and the chart renders exactly as before this prop existed. */
@@ -271,7 +273,9 @@ function areaTop(el: HTMLElement): number {
 export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 300, valueFormat, xFormat, shaded, frameless, animate = true }: LineChartProps) {
   const yDomain = niceYDomain(data, yKeys)
   const fmt =
-    valueFormat === 'currency-cents' ? (v?: number | string) => (v !== undefined ? money(Number(v)) : '') : undefined
+    valueFormat === 'currency-cents' ? (v?: number | string) => (v !== undefined ? money(Number(v)) : '')
+    : valueFormat === 'duration' ? (v?: number | string) => (v !== undefined ? formatDuration(Number(v)) : '')
+    : undefined
   // Spread only when asked for, so a chart without xFormat hands Recharts exactly the props it did before.
   const xTicks = xFormat === 'month-day' ? { tickFormatter: (v: string | number) => formatMonthDay(v) } : {}
   const xLabel = xFormat === 'month-day'
