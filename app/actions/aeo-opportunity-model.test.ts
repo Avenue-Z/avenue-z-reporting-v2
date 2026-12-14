@@ -416,6 +416,22 @@ it('refuses malformed input on every new action with the one scope message', asy
   expect(vendorCalls()).toBe(0)
 })
 
+it('names Profound, not Peec, when only the Profound month is refused, with no vendor call or save', async () => {
+  const PROFOUND = 'Pick a Profound month that has already ended.'
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  for (const profoundMonth of [thisMonth, '2099-01', '']) {
+    const scope = { ...SCOPE, profoundMonth }
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: PROFOUND })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: PROFOUND })
+  }
+  // A Peec date problem alongside it still gets the Peec message, which names the dates.
+  const both = { ...SCOPE, endDate: '2099-01-01', profoundMonth: thisMonth }
+  expect(await readPromptsAction({ projectId: 'proj', scope: both })).toEqual({ ok: false, error: INVALID })
+  expect(await saveMatchesAction(saveRequest({ scope: both }))).toEqual({ ok: false, error: INVALID })
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
+})
+
 it('refuses a project ID with a newline or a space, with no vendor call', async () => {
   for (const projectId of ['proj\nresult=ok', 'proj x']) {
     expect(await loadOpportunityEvidenceAction({ projectId, revision: 1 })).toEqual({ ok: false, error: INVALID })
