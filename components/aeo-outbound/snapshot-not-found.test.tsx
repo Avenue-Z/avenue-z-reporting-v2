@@ -7,5 +7,5 @@ test('the not-found page names the problem, explains it and links back to the hu
   render(<SnapshotNotFound />)
   expect(screen.getByRole('heading', { level: 1, name: 'This snapshot no longer exists' })).toBeInTheDocument()
   expect(screen.getByText('It may have been discarded, or the link is wrong.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Back to New Business' })).toHaveAttribute('href', '/tools/new-business')
+  expect(screen.getByRole('link', { name: 'Back to New Business' })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
 })

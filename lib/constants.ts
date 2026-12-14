@@ -3,6 +3,7 @@ import { resolveChannels, type DashChannel } from '@/lib/organic-social/metrics'
 import { hasInfluencerTab, INFLUENCER_TAB_ID, INSTAGRAM_TAB_ID } from '@/lib/organic-social/influencer-tab'
 import { hasAeoInformedTab } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
+import { OUTBOUND_HUB_PATH } from '@/lib/aeo-outbound/hub-path'
 
 /** Chart color mapping — consistent across all charts */
 export const CHART_COLORS = {
@@ -401,7 +402,7 @@ export const TEAMS: TeamDef[] = [
       {
         slug: 'aeo-outbound-snapshot',
         name: 'AEO Outbound Snapshot',
-        url: '/tools/new-business',
+        url: OUTBOUND_HUB_PATH,
         description: 'One-page AI visibility snapshots for prospects.',
       },
       {

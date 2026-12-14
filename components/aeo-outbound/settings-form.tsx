@@ -11,6 +11,7 @@ import {
   RECENT_CHANGES, REPORT_CONTENT, REPORT_CONTENT_NOTE, REPORT_WORDS, REPORT_WORDS_NOTE, WHO_CAN_USE, WHO_CAN_USE_NOTE, LEAVE, LEAVE_UNSAVED, STAY, SAVED, SAVE_SETTINGS, SAVING, SECOND_SECTION, SETTINGS_INVALID, SETTINGS_NOTE, SETTINGS_TITLE, USERS_HELP, alwaysAdmins, changeLine,
 } from './messages'
 import { ConfirmDialog } from './confirm-dialog'
+import { OUTBOUND_HUB_PATH } from '@/lib/aeo-outbound/hub-path'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from './ui'
 import { useLeaveGuard } from './use-leave-guard'
 
@@ -55,7 +56,7 @@ export function SettingsForm(p: SettingsFormProps) {
     <div>
       <div className="sticky top-0 z-20 -mx-8 -mt-8 mb-4 border-b border-white/[0.06] bg-black px-8 py-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/tools/new-business" className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-white">
+          <Link href={OUTBOUND_HUB_PATH} className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-white">
             <ArrowLeft className="h-4 w-4" aria-hidden />Back
           </Link>
           <span className="text-sm font-semibold text-white">{SETTINGS_TITLE}</span>

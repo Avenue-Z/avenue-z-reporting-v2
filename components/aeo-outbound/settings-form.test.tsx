@@ -97,7 +97,7 @@ test('both names are text inputs that Save sends, and their errors show next to 
 
 test('the bar has Back to New Business and Save settings, and the four cards come in order', () => {
   render(<SettingsForm {...base} />)
-  expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business')
+  expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
   expect(screen.getByRole('button', { name: 'Save settings' })).toBeInTheDocument()
   const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
   expect(names).toEqual(['Report words', 'Report content', 'Who can use it', 'Recent changes'])
@@ -119,7 +119,7 @@ test('with an unsaved change Back asks; Stay keeps the page and Leave pushes', (
   expect(push).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('link', { name: 'Back' }))
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }))
-  expect(push).toHaveBeenCalledWith('/tools/new-business')
+  expect(push).toHaveBeenCalledWith('/tools/new-business/aeo-outbound-snapshot')
 })
 
 test('an unchanged form, or a change put back, does not stop Back', () => {
