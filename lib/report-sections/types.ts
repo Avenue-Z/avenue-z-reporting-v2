@@ -30,6 +30,9 @@ export type SectionOverride = {
   /** AEO Overview v2 Snapshot KPIs (peec-ai only): the ids the client's strip shows, catalog order, at most 5.
    *  Absent = never saved (defaults apply); [] = staff chose none. Written only by setAeoKpis. */
   kpis?: KpiId[]
+  /** AEO new-look start month (peec-ai only), YYYY-MM: report months from here on use the Organic Social look.
+   *  Written only by scripts/set-aeo-design-from.ts, never by a config save. */
+  designFrom?: string
 }
 
 /** Per-client report config. A key is EITHER a section slug (body composition,

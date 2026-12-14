@@ -266,3 +266,25 @@ describe('the kpis guards', () => {
     expect(saved.hidden).toEqual(['footer'])
   })
 })
+
+describe('the designFrom guards', () => {
+  beforeEach(() => {
+    h.set.mockClear()
+    h.cfg = {}
+    asRole('CLIENT_ADMIN', 'acme')
+  })
+
+  test('saveReportSectionConfig rejects designFrom in body', async () => {
+    expect(await saveReportSectionConfig('acme', 'peec-ai', { designFrom: '2020-01' })).toEqual({
+      ok: false,
+      error: 'designFrom is set with scripts/set-aeo-design-from.ts',
+    })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  test('saveReportSectionConfig preserves designFrom', async () => {
+    h.cfg = { 'peec-ai': { designFrom: '2026-12' } }
+    expect((await saveReportSectionConfig('acme', 'peec-ai', { hidden: ['footer'] })).ok).toBe(true)
+    expect(h.set.mock.calls[0][0].reportSectionConfig['peec-ai'].designFrom).toBe('2026-12')
+  })
+})
