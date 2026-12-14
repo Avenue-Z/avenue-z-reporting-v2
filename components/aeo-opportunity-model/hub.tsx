@@ -39,6 +39,10 @@ export const headlineParts = (h: { scenario: string; label: string; value: strin
 // Not in the spec or the mockup (UNVERIFIED copy, listed for Thomas).
 export const KEEP_DRAFT = 'Keep draft'
 export const NO_MATCH = 'No opportunities match.'
+/** An empty tab with no search (staging 2026-12-14): nothing to clear, so plain copy for the tab. All keeps HUB_EMPTY. */
+export const TAB_EMPTY: Record<Exclude<HubTab, 'all'>, string> = {
+  drafts: 'No drafts yet.', saved: 'No saved opportunities yet.', presented: 'No presented opportunities yet.',
+}
 export const NO_BRAND = 'No brand yet'
 export const deleteDraftTitle = (brand: string) => `Delete the draft for ${brand}? It can't be undone.`
 
@@ -188,7 +192,10 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
     setDialog(row)
   }
 
-  const noneAtAll = initial.counts.all === 0 && !q
+  // No search: an empty list is the tab being empty, never a filter to clear. A hub with nothing at all says so on every
+  // tab (spec 5.1's line, as before), and so does All, also while a just-deleted last row waits for the refresh. A search
+  // with no rows keeps NO_MATCH and Clear filters.
+  const emptyLine = q ? null : tab === 'all' || initial.counts.all === 0 ? HUB_EMPTY : TAB_EMPTY[tab]
   return (
     <>
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
@@ -278,8 +285,8 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
             })}
           </tbody>
         </table>
-        {noneAtAll && rows.length === 0 && <p className="px-4 py-6 text-sm text-text-muted">{HUB_EMPTY}</p>}
-        {!noneAtAll && rows.length === 0 && (
+        {emptyLine !== null && rows.length === 0 && <p className="px-4 py-6 text-sm text-text-muted">{emptyLine}</p>}
+        {emptyLine === null && rows.length === 0 && (
           <p className="flex items-center gap-2 px-4 py-6 text-sm text-text-muted">
             {NO_MATCH}
             <button type="button" className={btnCls} onClick={clearFilters}>{CLEAR_FILTERS}</button>
