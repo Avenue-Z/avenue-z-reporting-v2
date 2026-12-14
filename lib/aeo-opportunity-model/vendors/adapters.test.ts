@@ -8,7 +8,7 @@ import { batches, readAhrefsVolumes } from './ahrefs'
 import type { KeptVolume, VolumeStore } from '../profound-volume-store'
 import { readMappedDemand, STORE_BUDGET_MS } from './demand'
 import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from './peec'
-import { profoundMonthWindow, readProfoundVolume } from './profound'
+import { profoundMonthWindow, profoundSettingsKey, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
 
 const projects = [
@@ -559,10 +559,11 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const log = vi.fn()
     const result = await readMappedDemand([term('1', ' A '), term('2', 'b'), term('3', 'c', 'proxy c')], { month: MONTH, organizationId: ORG },
       { profound, ahrefs, store }, { log })
-    expect(store.readKept).toHaveBeenCalledWith(['a', 'b', 'c'], MONTH)
+    // Issue #757: kept under the request settings, organization included. Spelled out so a format change is a decision.
+    expect(store.readKept).toHaveBeenCalledWith(['a', 'b', 'c'], MONTH, `USA|chatgpt.com|phrase_match|${ORG}`)
     expect(profound.mock.calls.map(([input]) => input.keyword)).toEqual(['b', 'c'])
     expect(store.keep).toHaveBeenCalledTimes(1)
-    expect(store.keep).toHaveBeenCalledWith({ keywordKey: 'b', month: MONTH, volume: 20, fetchedAt: new Date(RETRIEVED) })
+    expect(store.keep).toHaveBeenCalledWith({ keywordKey: 'b', month: MONTH, settingsKey: `USA|chatgpt.com|phrase_match|${ORG}`, volume: 20, fetchedAt: new Date(RETRIEVED) })
     expect(result.profoundStats).toEqual({ kept: 1, asked: 2 })
     expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried, row.ahrefsVolume])).toEqual([[10, false, null], [20, false, null], [null, true, 5]])
     expect(ahrefs).toHaveBeenCalledWith(['proxy c'])
@@ -575,7 +576,8 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const profound = answering({ 'running shoes': 30 })
     const result = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { month: MONTH },
       { profound, ahrefs: noAhrefs(), store })
-    expect(store.readKept).toHaveBeenCalledWith(['running shoes'], MONTH)
+    expect(store.readKept).toHaveBeenCalledWith(['running shoes'], MONTH, 'USA|chatgpt.com|phrase_match|-')
+    expect(store.keep.mock.calls[0][0].settingsKey).toBe('USA|chatgpt.com|phrase_match|-')
     expect(profound).toHaveBeenCalledTimes(1)
     expect(keptKeys(store)).toEqual(['running shoes'])
     expect(result.profoundStats).toEqual({ kept: 0, asked: 1 })
@@ -705,8 +707,14 @@ describe('readMappedDemand keeps Profound volumes', () => {
     store.readKept.mockRejectedValue(new Error('down'))
     const log = vi.fn()
     await readMappedDemand([term('1', 'x')], { month: '2026-10<script>' }, { profound: answering({ x: 1 }), ahrefs: noAhrefs(), store }, { log })
-    expect(store.readKept).toHaveBeenCalledWith(['x'], '2026-10<script>')
+    expect(store.readKept).toHaveBeenCalledWith(['x'], '2026-10<script>', 'USA|chatgpt.com|phrase_match|-')
     expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=invalid']])
+  })
+
+  it('profoundSettingsKey names every request setting the answer depends on, in a fixed order', () => {
+    expect(profoundSettingsKey()).toBe('USA|chatgpt.com|phrase_match|-')
+    expect(profoundSettingsKey(ORG)).toBe(`USA|chatgpt.com|phrase_match|${ORG}`)
+    expect(profoundSettingsKey(ORG)).not.toBe(profoundSettingsKey())
   })
 
   it('with no store the read behaves as today', async () => {

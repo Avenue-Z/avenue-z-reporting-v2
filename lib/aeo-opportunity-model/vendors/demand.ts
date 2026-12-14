@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { mapWithConcurrency } from '../../concurrency'
 import { volumeStore, type KeptVolume, type VolumeStore } from '../profound-volume-store'
 import { keywordKey, readAhrefsVolumes } from './ahrefs'
-import { MATCH_TYPE, PLATFORM, profoundMonthWindow, readProfoundVolume, REGION } from './profound'
+import { MATCH_TYPE, PLATFORM, profoundMonthWindow, profoundSettingsKey, readProfoundVolume, REGION } from './profound'
 import { EvidenceError, type ProfoundStats } from './request'
 
 const PROFOUND_CONCURRENCY = 4
@@ -70,6 +70,8 @@ export async function readMappedDemand(
     if (profoundTerm) terms.set(keywordKey(profoundTerm), profoundTerm)
   }
   const { store } = clients
+  // The settings this read asks Profound under. A kept row is used only when it was fetched under the same ones (#757).
+  const settingsKey = profoundSettingsKey(scope.organizationId)
   const logMonth = /^\d{4}-\d{2}$/.test(scope.month) ? scope.month : 'invalid'
   const stats: ProfoundStats = { kept: 0, asked: 0 }
   const withStats = <E extends EvidenceError>(error: E) => {
@@ -81,7 +83,7 @@ export async function readMappedDemand(
   try {
     const fromStore = new Map<string, ProfoundAnswer>()
     if (store && terms.size) {
-      const read = await capped(() => store.readKept([...terms.keys()], scope.month), STORE_BUDGET_MS)
+      const read = await capped(() => store.readKept([...terms.keys()], scope.month, settingsKey), STORE_BUDGET_MS)
       if (!read.ok) log(`${LOG} profound_kept_read_failed month=${logMonth}`)
       const kept = read.ok ? read.value : new Map<string, KeptVolume>()
       const hits = [...terms].filter(([key]) => kept.has(key))
@@ -111,7 +113,7 @@ export async function readMappedDemand(
         const answer = await clients.profound({ ...scope, keyword: term })
         asked.set(key, answer)
         if (store && answer.volume !== null) {
-          const row = { keywordKey: key, month: scope.month, volume: answer.volume, fetchedAt: new Date(answer.retrievedAt) }
+          const row = { keywordKey: key, month: scope.month, settingsKey, volume: answer.volume, fetchedAt: new Date(answer.retrievedAt) }
           keepsRunning++
           keeps.push(Promise.resolve().then(() => store.keep(row)).then(
             () => { keepsRunning-- },

@@ -1104,8 +1104,10 @@ export const aeoModelSheetState = pgTable('aeo_model_sheet_state', {
 export const aeoOpportunityProfoundVolumes = pgTable('aeo_opportunity_profound_volumes', {
   keywordKey: text('keyword_key').notNull(),
   month: text('month').notNull(),
+  // profoundSettingsKey (vendors/profound.ts): region, platform, match type and organization (issue #757).
+  settingsKey: text('settings_key').notNull(),
   volume: doublePrecision('volume').notNull(),
   fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
 }, (t) => [
-  primaryKey({ columns: [t.keywordKey, t.month] }),
+  primaryKey({ columns: [t.keywordKey, t.month, t.settingsKey] }),
 ])

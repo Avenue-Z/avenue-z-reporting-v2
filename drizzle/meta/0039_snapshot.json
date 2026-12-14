@@ -1,5 +1,5 @@
 {
-  "id": "39109545-ac29-4b22-8030-9c0f4438eb41",
+  "id": "fb873f64-6a3d-48b2-bbf4-39694af78883",
   "prevId": "23788974-c24c-4788-a337-4a6888f5e216",
   "version": "7",
   "dialect": "postgresql",
@@ -316,6 +316,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "settings_key": {
+          "name": "settings_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "volume": {
           "name": "volume",
           "type": "double precision",
@@ -332,11 +338,12 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "aeo_opportunity_profound_volumes_keyword_key_month_pk": {
-          "name": "aeo_opportunity_profound_volumes_keyword_key_month_pk",
+        "aeo_opportunity_profound_volumes_keyword_key_month_settings_key_pk": {
+          "name": "aeo_opportunity_profound_volumes_keyword_key_month_settings_key_pk",
           "columns": [
             "keyword_key",
-            "month"
+            "month",
+            "settings_key"
           ]
         }
       },
