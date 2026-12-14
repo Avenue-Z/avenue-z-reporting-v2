@@ -1,0 +1,43 @@
+# One tile of the Data or Posts row (HeadlineKpi). value is a percent already times 100 for a percent tile, seconds for a duration tile.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: youtube.tiles
+version: 1.0.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "key",
+      "label",
+      "value",
+      "format"
+    ],
+    "properties": {
+      "key": {
+        "type": "string",
+        "minLength": 1
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1
+      },
+      "value": {
+        "type": "number"
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "number",
+          "percent",
+          "duration"
+        ]
+      },
+      "delta": {
+        "type": "number"
+      },
+      "lowerIsBetter": {
+        "type": "boolean"
+      }
+    }
+  }

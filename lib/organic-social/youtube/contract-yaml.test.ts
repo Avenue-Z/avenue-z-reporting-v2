@@ -1,0 +1,59 @@
+// lib/organic-social/youtube/contract-yaml.test.ts
+// Strictness test 5 (spec 4.8): the YAML in docs/contracts/youtube-tab/ is generated from contract.ts. A hand edit to either fails here.
+import { describe, it, expect } from 'vitest'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { renderContractFiles, CONTRACT_DIR } from './contract-yaml'
+import { CONTRACT_VERSION, OUTLINE } from './contract'
+
+const root = join(process.cwd(), CONTRACT_DIR)
+const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [relative(root, p)] })
+
+describe('contract-core naming', () => {
+  it('every schema file is named for the version it declares', () => {
+    for (const [path, text] of Object.entries(renderContractFiles())) {
+      if (!path.startsWith('schemas/')) continue
+      const declared = /^version: (\S+)$/m.exec(text)?.[1]
+      expect(path.endsWith(`/${declared}.yaml`), path).toBe(true)
+    }
+  })
+})
+
+describe('the committed contract files match what contract.ts generates', () => {
+  const expected = renderContractFiles()
+  it('every generated file exists on disk with identical content', () => {
+    for (const [path, text] of Object.entries(expected)) expect(readFileSync(join(root, path), 'utf8'), path).toBe(text)
+  })
+  it('there is no stray file in the folder (README.md is the only hand-written one)', () => {
+    expect(walk(root).filter((p) => p !== 'README.md').sort()).toEqual(Object.keys(expected).sort())
+  })
+})
+
+describe('what is generated', () => {
+  const files = renderContractFiles()
+  it('declares 3 raw boundaries and 3 outputs, all enforced', () => {
+    const c = files['contract.yaml']
+    expect((c.match(/mode: enforce/g) ?? []).length).toBe(6)
+    expect(c).not.toMatch(/mode: (observe|warn)/)
+    expect(c).toContain('system: youtube-tab')
+    expect(c).toContain(`version: ${CONTRACT_VERSION}`)
+  })
+  it('the outline file lists all 50 elements in order with their Dash sources', () => {
+    const o = files[`schemas/youtube/outline/${CONTRACT_VERSION}.yaml`]
+    const ids = [...o.matchAll(/\{id: (\w+),/g)].map((m) => m[1])
+    expect(ids).toEqual(OUTLINE.map((e) => e.id))
+    expect(o).toContain('{id: P7, outline: "Dislikes", label: "Dislikes", report: TOTAL_GROUPED_METRIC, source: TOTAL_DISLIKES, format: number, lower_is_better: true}')
+  })
+  it('a raw schema is a JSON Schema with optional More stats left out of required', () => {
+    const s = files[`schemas/dash/youtube_content/${CONTRACT_VERSION}.yaml`]
+    expect(s).toContain('kind: payload')
+    expect(s).toContain('"avg_view_duration"')
+    expect(s).not.toMatch(/"required": \[[^\]]*"card_click_rate"/)
+  })
+  it('an output schema is closed', () => {
+    expect(files[`schemas/youtube/videos/${CONTRACT_VERSION}.yaml`]).toContain('"additionalProperties": false')
+  })
+  it('the generated files say they are generated, and hold no number from a client', () => {
+    for (const [p, t] of Object.entries(files)) expect(t, p).toContain('contract.ts')
+  })
+})

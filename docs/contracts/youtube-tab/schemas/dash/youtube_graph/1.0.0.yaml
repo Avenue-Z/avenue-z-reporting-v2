@@ -1,0 +1,90 @@
+# Raw GET /reports/data report_type=GRAPH time_scale=DAILY. Open on extra keys. metrics[METRIC][series] = { YYYY-MM-DD: number or null }. An unreported day is an absent key or null, drawn as a gap.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: dash.youtube_graph
+version: 1.0.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "metrics": {
+              "type": "object",
+              "properties": {
+                "SUBSCRIBERS_NET_NEW": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "AVG_VIEW_DURATION": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                },
+                "VIEWS": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                },
+                "ENGAGEMENTS": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "propertyNames": {
+                      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
