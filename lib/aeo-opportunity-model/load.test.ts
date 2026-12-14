@@ -18,18 +18,18 @@ const visibilityOf = (rows: ReturnType<typeof peecRow>[], observedCount = rows.l
   scope: { country: 'US', startDate: '2026-11-01', endDate: '2026-11-30', channels: [{ id: 'c1', description: 'ChatGPT' }] },
   retrievedAt: 'x', rows, observedCount, zeroCount: 0, meanVisibility: observedCount ? 0.5 : null, competitors,
 })
-const demandOf = (matches: Match[]) => ({
-  profound: [], ahrefs: null,
+const demandOf = (matches: Match[], profoundStats = { kept: 0, asked: 0 }) => ({
+  profound: [], ahrefs: null, profoundStats,
   rows: matches.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
 })
 
-function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; peecError?: unknown; clock?: () => number; competitors?: Competitors } = {}) {
+function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; profoundStats?: { kept: number; asked: number }; peecError?: unknown; clock?: () => number; competitors?: Competitors } = {}) {
   const lines: string[] = []
   const rows = over.rows ?? [peecRow('p1'), peecRow('p2')]
   const setup = over.setup === undefined ? setupWith([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }]) : over.setup
   const readMappedDemand = vi.fn(async (kept: Match[], ..._rest: unknown[]) => {
     if (over.demandError) throw over.demandError
-    return demandOf(kept)
+    return demandOf(kept, over.profoundStats)
   })
   const d = {
     readSetup: vi.fn(async () => setup),
@@ -82,7 +82,7 @@ describe('loadEvidence', () => {
     expect(result.promptText.p1).toContain('SECRET-PROMPT-TEXT')
     expect(readMappedDemand.mock.calls[0][0]).toEqual([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null, status: 'checked', checkedBy: null }])
     expect(readMappedDemand.mock.calls[0][1]).toEqual({ month: '2026-11' })
-    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 profound_kept=0 profound_asked=0 ms=0 result=ok'])
   })
 
   it('a failed competitor call still loads: unavailable in the evidence, its code handed back for the log, never in the load line', async () => {
@@ -92,7 +92,7 @@ describe('loadEvidence', () => {
     if (!result.ok) return
     expect(result.evidence.competitors).toEqual({ status: 'unavailable' })
     expect(result.competitorFailure).toBe('timeout')
-    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 ms=0 result=ok'])
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 profound_kept=0 profound_asked=0 ms=0 result=ok'])
   })
 
   it.each([
@@ -167,7 +167,7 @@ describe('loadEvidence', () => {
     })
     const { d, lines } = deps({ demandError: error })
     expect(await loadEvidence(input, d)).toMatchObject({ ok: false })
-    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=2 ahrefs_units=100 ms=0 result=Ahrefs:invalid_response'])
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=2 ahrefs_units=100 profound_kept=0 profound_asked=0 ms=0 result=Ahrefs:invalid_response'])
   })
 
   it('logs unknown units when the failed Ahrefs request reported none', async () => {
@@ -176,13 +176,41 @@ describe('loadEvidence', () => {
     })
     const { d, lines } = deps({ demandError: error })
     await loadEvidence(input, d)
-    expect(lines[0]).toContain('ahrefs_requests=2 ahrefs_units=unknown ms=0 result=Ahrefs:rate_limited')
+    expect(lines[0]).toContain('ahrefs_requests=2 ahrefs_units=unknown profound_kept=0 profound_asked=0 ms=0 result=Ahrefs:rate_limited')
+  })
+
+  it('logs profound_kept and profound_asked after ahrefs_units on a successful load', async () => {
+    const { d, lines } = deps({ profoundStats: { kept: 3, asked: 2 } })
+    await loadEvidence(input, d)
+    expect(lines[0]).toContain('ahrefs_units=0 profound_kept=3 profound_asked=2 ms=0 result=ok')
+  })
+
+  it('logs them from the error when the demand read throws', async () => {
+    const error = Object.assign(new EvidenceError('Profound', 'rate_limited', 429), { profoundStats: { kept: 1, asked: 4 } })
+    const { d, lines } = deps({ demandError: error })
+    await loadEvidence(input, d)
+    expect(lines[0]).toContain('profound_kept=1 profound_asked=4 ms=0 result=Profound:rate_limited')
+  })
+
+  it('logs them from an Ahrefs error that carries both usage and profoundStats', async () => {
+    const error = Object.assign(new EvidenceError('Ahrefs', 'timeout'), {
+      usage: { units: 50, requests: [{ units: 50, cache: null }] }, profoundStats: { kept: 2, asked: 5 },
+    })
+    const { d, lines } = deps({ demandError: error })
+    await loadEvidence(input, d)
+    expect(lines[0]).toContain('ahrefs_requests=1 ahrefs_units=50 profound_kept=2 profound_asked=5 ms=0 result=Ahrefs:timeout')
+  })
+
+  it('logs 0 and 0 when the demand read was never reached', async () => {
+    const { d, lines } = deps({ observed: 0 })
+    await loadEvidence(input, d)
+    expect(lines[0]).toContain('profound_kept=0 profound_asked=0 ms=0 result=no_prompts')
   })
 
   it('maps a Peec error and logs it', async () => {
     const { d, lines } = deps({ peecError: new EvidenceError('Peec', 'rate_limited', 429, '30') })
     expect(await loadEvidence(input, d)).toEqual({ ok: false, error: 'Peec is busy. Try again in 30 seconds.' })
-    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=0 profound_terms=0 ahrefs_requests=0 ahrefs_units=unknown ms=0 result=Peec:rate_limited'])
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=0 profound_terms=0 ahrefs_requests=0 ahrefs_units=unknown profound_kept=0 profound_asked=0 ms=0 result=Peec:rate_limited'])
   })
 
   it('never surfaces a ZodError from buildEvidence', async () => {
