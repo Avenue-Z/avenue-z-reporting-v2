@@ -61,14 +61,18 @@ A client gets the new look on the Overview and Content Impact tabs from a per-cl
 - The settings save refuses `designFrom`. Only the script writes it:
 
 ```
-CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
+npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
 ```
 
-  Without `--apply` it prints the database host, the old and new value, and writes nothing. It refuses a month that is
+  Without `--apply` it prints the database host and database name, the old and new value, and writes nothing. Check both
+  against the Neon branch you meant before `--apply`: neither names the branch by itself. It refuses a month that is
   not `YYYY-MM`, a client that already has a `designFrom` (moving it is its own change), and a start month at or before the
   end of any approved, undeleted Overview or Content Impact commentary (the old view would hide it). With `--apply` it sets
   that one jsonb path in a fresh read and nothing else. The page can take up to five minutes to change (the `db` cache).
-  `CACHE_DISABLE=1` is needed because the script reaches `cached()` paths outside Next.
+  No `CACHE_DISABLE=1` is needed: the script imports only the db client, the schema, `lib/date-range` and types.
+- The database is authoritative for `designFrom`: every config save (`persist` in `app/actions/report-sections.ts`) keeps
+  the stored value and never writes its own, so a save can neither overwrite a value the script set nor restore one
+  removed in SQL, even from a five-minute-old cached row.
 - Apply it to **staging Neon only** until the account lead approves, then production. Before turning a client on, save its
   current `peec-ai` overrides to a private note.
 
@@ -83,7 +87,8 @@ This applies to the new Overview's overrides under `report_section_config['peec-
 ### Staging rules
 
 - Never hand-edit `kpis` (see Section 01 below): `saveReportSectionConfig` rejects it, and `setAeoKpis` is the only writer.
-- Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or
+- Before applying a staging override, save the client's current `peec-ai` override (and its `peec-ai:v2` override when
+  the override is for the new view). Revert by restoring that saved value (or
   remove only the entries you added); do not delete the key, which would also drop any pre-existing override.
 - Edit with the SQL editor on the staging branch.
 - Do not run `db:seed`: it overwrites `enabled_reports` (see the Neon migrate and seed warnings).

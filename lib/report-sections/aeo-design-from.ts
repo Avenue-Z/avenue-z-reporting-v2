@@ -21,9 +21,18 @@ export function parseAeoDesignFrom(client: unknown): DesignFrom {
   return typeof value === 'string' && MONTH_RE.test(value) ? { kind: 'ok', month: value } : { kind: 'malformed', value }
 }
 
-/** The page's month: the month of the range's last day, resolved as the data fetchers do. Undefined = last_30_days. */
-export function aeoPageMonth(dateRange: string | undefined): string {
-  return resolveDateRange(dateRange ?? 'last_30_days').endDate.slice(0, 7)
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** The page's month: the month of the range's last day, resolved as the data fetchers do. Undefined = last_30_days.
+ *  Null when the range (it comes from the URL) does not resolve to a `YYYY-MM-DD` last day: the caller shows the old view. */
+export function aeoPageMonth(dateRange: string | undefined): string | null {
+  let end: string
+  try {
+    end = resolveDateRange(dateRange ?? 'last_30_days').endDate
+  } catch {
+    return null
+  }
+  return DAY_RE.test(end) ? end.slice(0, 7) : null
 }
 
 /** The valid start month, or null when absent or malformed. */
@@ -32,10 +41,12 @@ export function aeoStartMonth(client: unknown): string | null {
   return d.kind === 'ok' ? d.month : null
 }
 
-/** True only for a valid start month and a page whose month is on or after it. Month keys compare as strings. */
+/** True only for a valid start month and a page whose month is known and on or after it. Month keys compare as strings. */
 export function aeoNewView(client: unknown, dateRange: string | undefined): boolean {
   const start = aeoStartMonth(client)
-  return start !== null && aeoPageMonth(dateRange) >= start
+  if (start === null) return false
+  const month = aeoPageMonth(dateRange)
+  return month !== null && month >= start
 }
 
 const escapeLineSeparators = (s: string) => s.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')

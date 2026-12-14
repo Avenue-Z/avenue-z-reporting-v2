@@ -4,12 +4,15 @@
 // clients.report_section_config['peec-ai'].designFrom. This is the only thing that writes that key (the settings save
 // refuses it). Without --apply it writes nothing.
 //
-// Run from the repo root (CACHE_DISABLE=1 because the db module's cached() paths need the Next cache otherwise):
-//   CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
+// Run from the repo root (no CACHE_DISABLE=1 needed: it imports only lib/db/client, the schema, lib/date-range and
+// types, so it reaches no cached() path):
+//   npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
 //
 // Refuses (exit 1) when the month is not YYYY-MM, the client already has a designFrom, or an approved, undeleted
 // Overview or Content Impact entry ends in the start month or later. The write sets that one jsonb path inside a
-// fresh read and touches no other key. It prints the database host name, never the connection string.
+// fresh read and touches no other key. It prints the database host name and current_database(), never the connection
+// string. Check both before --apply: a Neon endpoint host does not name its branch (dev, staging, production), and
+// branches can share a database name, so compare them with the branch you meant in the Neon console.
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clients, reportCommentary } from '@/lib/db/schema'
@@ -56,10 +59,12 @@ async function main(): Promise<number> {
   const apply = args.includes('--apply')
   const [slug, month, ...rest] = args.filter((a) => a !== '--apply')
   if (!slug || !month || rest.length > 0) {
-    console.error('Usage: CACHE_DISABLE=1 npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]')
+    console.error('Usage: npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]')
     return 1
   }
   console.log(`Database host: ${dbHost()}`)
+  const dbName = ((await db.execute(sql`select current_database() as name`)).rows[0] as { name?: unknown } | undefined)?.name
+  console.log(`Database: ${String(dbName ?? 'unknown')}`)
 
   const first = await read(slug)
   if (!first) {

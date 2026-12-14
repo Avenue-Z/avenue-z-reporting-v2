@@ -26,6 +26,17 @@ test('presets resolve like the fetchers', () => {
   expect(aeoPageMonth(undefined)).toBe(aeoPageMonth('last_30_days'))
 })
 
+// A garbled URL range must not take down the page (aeoNewView runs at page level) or pick the new view by string compare.
+test.each([
+  'custom:2026-12-01', // no comma: resolveDateRange throws
+  'custom:2026-11-01,garbage', // 'garba' >= '2026-12'
+  'custom:2026-11-01,2026-12-31x',
+  'custom:2026-11-01,',
+])('%s has no page month and is the old view', (range) => {
+  expect(aeoPageMonth(range)).toBeNull()
+  expect(aeoNewView(c('2026-12'), range)).toBe(false)
+})
+
 test.each([undefined, null, '2026-13', '2026-1', 202612, '', {}])('%s means the old view', (v) =>
   expect(aeoNewView(c(v), 'custom:2027-01-01,2027-01-31')).toBe(false))
 
