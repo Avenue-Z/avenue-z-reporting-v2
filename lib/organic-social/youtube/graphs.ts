@@ -2,6 +2,7 @@
 // YouTube's two extra daily graphs and every YouTube graph title (spec docs/superpowers/specs/2026-12-14-youtube-tab-design.md
 // 4.3 and 4.4), all read from the contract. The follower graph part draws a channel's extra graphs after its own, so the
 // outline's order (net new, avg view duration, video views, engagements) needs no layout change.
+import { assertYoutubeAnswer, assertYoutubeOutput, youtubeGuarded } from './gate'
 import { cache } from 'react'
 import { buildTrendSeries } from '../trend-series'
 import { dashClientFor, isoRange } from '../base'
@@ -35,6 +36,15 @@ type GraphData = { metrics?: Record<string, GraphMetric> }
 /** One DAILY GRAPH request for one metric on one channel over the UTC month (the follower graph's window), unreported days
  *  left as gaps. A channel outside the allowlist, or a failed request, throws: the part shows its fallback card. */
 export const getChannelDailyGraph = cache(async (slug: string, dateRange: string, channel: DashChannel, metric: string): Promise<TrendSeries> => {
+  const part = EXTRA_DAILY_GRAPHS[channel]?.find((g) => g.metric === metric)?.chart ?? metric
+  return youtubeGuarded({ slug, part }, async () => {
+    const series = await dailyGraph(slug, dateRange, channel, metric, part)
+    for (const p of series.points) assertYoutubeOutput('graphs', p, { slug, part })
+    return series
+  })
+})
+
+async function dailyGraph(slug: string, dateRange: string, channel: DashChannel, metric: string, part: string): Promise<TrendSeries> {
   const { client, brandId, channels } = await dashClientFor(slug)
   resolveTargets(channels, channel)
   const { start, end } = isoRange(dateRange)
@@ -47,6 +57,7 @@ export const getChannelDailyGraph = cache(async (slug: string, dateRange: string
     startDate: start,
     endDate: end,
   })
+  assertYoutubeAnswer('graph', res, { slug, part })
   const daily = (res.data as GraphData).metrics?.[metric]?.ALL_CHANNELS
   return buildTrendSeries([{ label: CHANNEL_LABEL[channel], daily: daily ?? null }], { gapFill: 'skip' })
-})
+}

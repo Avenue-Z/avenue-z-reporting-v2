@@ -2,6 +2,7 @@
 // tab for the channel's shared tile metrics plus its outline extras, in the same request shape as
 // getPlatformHeadlines, built as buildPlatformHeadline builds except the change (outlineDelta, by
 // the prior's size) and the footnote (none: removed from the outline tabs after the 2026-10-02 walkthrough). Both parts call getOutlineKpis alike, so React's cache makes it one request.
+import { assertYoutubeAnswer, assertYoutubeOutput, youtubeGuarded } from './youtube/gate'
 import { cache } from 'react'
 import { dashClientFor, isoRangeTz, resolveCompareIso } from './base'
 import { CHANNEL_LABEL, metricFor, resolveTargets, type DashChannel, type KpiSpec } from './metrics'
@@ -67,6 +68,12 @@ export const getOutlineKpis = cache(async (
   compareRange: string | null,
   channel: DashChannel,
 ): Promise<OutlineKpis> => {
+  // YouTube's tiles run through the contract gate (spec 2026-12-14-youtube-tab-design.md 4.7); every other channel as before.
+  if (channel === 'YOUTUBE') return youtubeGuarded({ slug, part: 'tiles' }, () => outlineKpis(slug, dateRange, compareRange, channel))
+  return outlineKpis(slug, dateRange, compareRange, channel)
+})
+
+async function outlineKpis(slug: string, dateRange: string, compareRange: string | null, channel: DashChannel): Promise<OutlineKpis> {
   const { client, brandId, channels } = await dashClientFor(slug)
   resolveTargets(channels, channel) // a tab outside the client's allowlist throws, as the tiles do
   const specs = outlineSpecsFor(channel)
@@ -90,6 +97,9 @@ export const getOutlineKpis = cache(async (
   // brand entry with every requested metric. A window with no data at all came back all null; a quiet
   // window still reports account-level metrics (ACCOUNT_METRICS, locking-client.ts). So a missing
   // entry is malformed and the error card is right. (#254's absent key was the GRAPH report.)
+  if (channel === 'YOUTUBE') assertYoutubeAnswer('tiles', res, { slug, part: 'tiles' })
   if (!metrics) throw new Error(`${channel}: Dash returned no metrics for this brand`)
-  return buildOutlineKpis(channel, metrics, specs)
-})
+  const built = buildOutlineKpis(channel, metrics, specs)
+  if (channel === 'YOUTUBE') for (const k of Object.values(built.kpis)) assertYoutubeOutput('tiles', k, { slug, part: 'tiles' })
+  return built
+}

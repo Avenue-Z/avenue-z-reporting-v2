@@ -1,4 +1,5 @@
 import { cache } from 'react'
+import { assertYoutubeAnswer, checkYoutubeSeries, logYoutubeFailure } from './youtube/gate'
 import { buildTrendSeries } from './trend-series'
 import { dashClientFor, isoRange, isoRangeTz } from './base'
 import { CHANNEL_LABEL, CHANNELS_SKIP_UNREPORTED, metricForKey, resolveTargets, channelErrorPolicy, type DashChannel } from './metrics'
@@ -41,14 +42,17 @@ export const getEngagementTrend = cache(async (
           startDate: start,
           endDate: end,
         })
+        if (channel === 'YOUTUBE') assertYoutubeAnswer('graph', res, { slug, part: 'engagements' })
         const daily = (res.data as GraphData).metrics?.[metric]?.ALL_CHANNELS
         return { label, daily: daily ?? null }
       } catch (e) {
+        if (channel === 'YOUTUBE') logYoutubeFailure(e, { slug, part: 'engagements' })
         return onTrendChannelError(e, scoped, label)
       }
     }),
   )
 
   // YouTube draws reported days only (CHANNELS_SKIP_UNREPORTED); every other channel's missing day is 0, as before.
-  return buildTrendSeries(perChannel, channel != null && CHANNELS_SKIP_UNREPORTED.has(channel) ? { gapFill: 'skip' } : undefined)
+  const series = buildTrendSeries(perChannel, channel != null && CHANNELS_SKIP_UNREPORTED.has(channel) ? { gapFill: 'skip' } : undefined)
+  return channel === 'YOUTUBE' ? checkYoutubeSeries(series, { slug, part: 'engagements' }) : series
 })

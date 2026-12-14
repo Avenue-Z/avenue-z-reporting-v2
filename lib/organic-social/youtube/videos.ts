@@ -3,6 +3,7 @@
 // TOTAL_VIDEO_VIEWS, sort_order DESC, limit 500, through the same client, cache and lock as every Dash read. The shared
 // fetchTopContent is not used: it ranks by engagements and its post type carries no YouTube fields. Fields are read
 // through the contract's `source.field` paths, so the contract stays the one list of what is read.
+import { assertYoutubeAnswer, assertYoutubeOutput, youtubeGuarded } from './gate'
 import { cache } from 'react'
 import { dashClientFor, isoRangeTz } from '../base'
 import type { TopContentPost } from '../content-types'
@@ -69,21 +70,27 @@ function toVideo(post: unknown, account: YoutubeVideo['account']): YoutubeVideo 
 
 /** Every video published in the window, in Dash's DESC order by TOTAL_VIDEO_VIEWS. React-cached, so the lists, the cards
  *  and the graph peaks of one render share the one request. A failed request throws. */
-export const getYoutubeVideoAnswer = cache(async (slug: string, dateRange: string): Promise<YoutubeVideo[]> => {
+export const getYoutubeVideoAnswer = cache((slug: string, dateRange: string): Promise<YoutubeVideo[]> =>
+  youtubeGuarded({ slug, part: 'posts' }, () => videoAnswer(slug, dateRange)))
+
+async function videoAnswer(slug: string, dateRange: string): Promise<YoutubeVideo[]> {
   const { client, brandId } = await dashClientFor(slug)
   const { start, end } = isoRangeTz(dateRange)
   const res = await client.getContent({
     brandId, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS',
     startDate: start, endDate: end, limit: YOUTUBE_VIDEO_LIMIT, sortOrder: 'DESC',
   })
+  assertYoutubeAnswer('content', res, { slug, part: 'posts' })
   const content = Array.isArray(res.data?.content) ? res.data.content : []
   if (content.length >= YOUTUBE_VIDEO_LIMIT) {
     console.warn(`[organic-social] youtube videos capped slug=${slug} month=${start.slice(0, 7)}`)
   }
   const brand = res.data?.[String(brandId)]
   const account = { name: str(at(brand, fieldOf('C6').replace('data[brandId].', ''))), avatar: str(at(brand, fieldOf('C5').replace('data[brandId].', ''))) }
-  return content.map((p) => toVideo(p, account))
-})
+  const videos = content.map((p) => toVideo(p, account))
+  for (const v of videos) assertYoutubeOutput('videos', v, { slug, part: 'posts' })
+  return videos
+}
 
 /** Top: the first six in Dash's order. Lowest: the last six, lowest first. No resort, so ties keep Dash's order; with
  *  six or fewer videos both lists hold every video, in opposite orders. */

@@ -64,7 +64,7 @@ describe('getYoutubeVideoAnswer', () => {
   })
 
   test('no brand entry, no thumbnail, no link: nulls, never a guess', async () => {
-    getContent.mockResolvedValue(answer([{ ...raw(4, 5), image: null, youtube: { views: 5, engagements: null, is_short: null } }], null))
+    getContent.mockResolvedValue(answer([{ ...raw(4, 5), image: null, youtube: { views: 5, engagements: null, avg_view_duration: null, duration: null, is_short: null, caption: null, youtube_link: null } }], null))
     const [v] = await getYoutubeVideoAnswer('s4', RANGE)
     expect(v).toMatchObject({ views: 5, engagements: null, avgViewDuration: null, length: null, isShort: false, title: '',
       caption: '', thumbnail: null, url: null, account: { name: null, avatar: null } })

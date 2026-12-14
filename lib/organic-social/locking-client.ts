@@ -6,6 +6,8 @@ import type { DashSocialClient } from '@/lib/dash-social/client'
 import type { ContentResponse, ReportsDataParams, ReportsDataResponse } from '@/lib/dash-social/types'
 import { priorParams, requestKey, requestPeriodEnd } from './lock-day'
 import { readLock, writeLock } from './response-lock-store'
+import { CONTRACT_VERSION, validateRaw } from './youtube/contract'
+import { youtubeMonthGateParams } from './youtube/gate'
 
 export type DashReader = Pick<DashSocialClient, 'getReportsData' | 'getContent' | 'getMedia'>
 /** `from` is the first day a request can lock (the 1st of firstMonth, lockedFrom). A request ending before it is read
@@ -71,13 +73,35 @@ export function withLockedBaseline(answer: unknown, prior: unknown): unknown {
   return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, k in p ? withLockedBaseline(v, p[k]) : v]))
 }
 
+/** A YouTube request: `channels` (reports) or `channel` (content) is YOUTUBE. */
+const isYoutube = (p: Record<string, unknown>): boolean =>
+  (Array.isArray(p.channels) && p.channels.includes('YOUTUBE')) || p.channel === 'YOUTUBE'
+
+/** The key a request is locked under. A YouTube key also carries the contract version, so a contract change re-captures
+ *  every YouTube month (it never serves an answer checked against the old rules) and no other channel's key moves. */
+export function lockKey(method: string, params: Record<string, unknown>): string {
+  return requestKey(method, isYoutube(params) ? { ...params, contract: CONTRACT_VERSION } : params)
+}
+
+/** A YouTube answer is lockable only when it passes the contract, and the month's gate request only once its series holds
+ *  the month's last day (Dash reports YouTube about two days late). */
+function youtubeComplete(method: string, p: Record<string, unknown>, res: unknown, isGate: boolean, end: string): boolean {
+  const kind = method === 'getContent' ? 'content' : p.reportType === 'GRAPH' ? 'graph' : 'tiles'
+  if (!validateRaw(kind, res).ok) return false
+  if (!isGate) return true
+  const days = (res as { data?: { metrics?: Record<string, { ALL_CHANNELS?: Record<string, unknown> }> } }).data?.metrics?.SUBSCRIBERS_NET_NEW?.ALL_CHANNELS
+  return days?.[end] != null
+}
+
 export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashReader {
   const tag = (end: string, key: string) => `slug=${opts.slug} period_end=${end} key=${key.slice(0, 12)}`
   async function locked<T>(method: string, params: object, complete: (res: unknown) => boolean, live: () => Promise<T>, capture: () => Promise<T>): Promise<T> {
     const p = params as Record<string, unknown>
     const end = requestPeriodEnd(p)
     if (!end || !opts.settled || end > opts.settled || (opts.from !== null && end < opts.from)) return live()
-    const key = requestKey(method, p)
+    const key = lockKey(method, p)
+    const youtube = isYoutube(p)
+    const gateKey = youtube && typeof p.brandId === 'number' ? lockKey('getReportsData', youtubeMonthGateParams(p.brandId, end) as unknown as Record<string, unknown>) : null
     let answer: unknown
     // Fail closed, and say so: a lock store outage must never quietly serve live numbers, and on
     // Overview the per-channel error policy swallows the throw, so the log line is the only signal.
@@ -88,6 +112,15 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
     if (hit) {
       answer = hit.response
     } else {
+      // YouTube: nothing of a month locks before its gate request has (spec 2026-12-14-youtube-tab-design.md 4.7), so a
+      // locked tile, graph or list never shows a month Dash had not finished reporting.
+      if (youtube && key !== gateKey) {
+        const gate = gateKey ? await store('read', () => deps.read(opts.clientId, gateKey)) : null
+        if (!gate) {
+          console.warn(`[organic-social] lock skipped (youtube month incomplete) ${tag(end, key)}`)
+          return live()
+        }
+      }
       // Not `live()`: the answer about to be stored permanently must come from Dash now, not from
       // whatever the data cache still holds. And unlike the reads around it, a failure here is
       // otherwise silent, because the sweep that drives most captures is a cron whose pages return
@@ -99,7 +132,7 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
         console.error(`[organic-social] lock capture failed ${tag(end, key)}`)
         throw e
       }
-      if (!complete(res)) {
+      if (!complete(res) || (youtube && !youtubeComplete(method, p, res, key === gateKey, end))) {
         console.warn(`[organic-social] lock skipped (incomplete answer) ${tag(end, key)}`)
         return res
       }
@@ -108,7 +141,7 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
     }
     const prior = priorParams(p)
     if (prior) {
-      const before = await store('read', () => deps.read(opts.clientId, requestKey(method, prior)))
+      const before = await store('read', () => deps.read(opts.clientId, lockKey(method, prior)))
       if (before) answer = withLockedBaseline(answer, before.response)
     }
     return answer as T

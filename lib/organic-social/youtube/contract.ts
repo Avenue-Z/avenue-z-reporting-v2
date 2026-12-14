@@ -262,20 +262,20 @@ export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknow
     return OK
   }
   if (answer === 'graph') {
-    if (!data) return fail('G1', 'data', 'required')
-    for (const entry of Object.values(data)) {
-      if (!isObj(entry) || !isObj(entry.metrics)) continue
-      for (const s of RAW.graph.series) {
-        const byChannel = entry.metrics[s.name]
-        if (byChannel === undefined) continue
-        if (!isObj(byChannel)) return fail(s.element!, s.name, 'kind')
-        for (const days of Object.values(byChannel)) {
-          if (!isObj(days)) return fail(s.element!, s.name, 'kind')
-          for (const [day, v] of Object.entries(days)) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(s.element!, s.name, 'date')
-            const r = check(s, true, v, s.name, s.element!)
-            if (!r.ok) return r
-          }
+    // data.metrics[METRIC][series][day], the shape every graph getter reads (followers.ts:9). A metric not asked for is
+    // absent and skipped; a requested one Dash left out is an empty series, not a violation.
+    const metrics = data && isObj(data.metrics) ? data.metrics : null
+    if (!metrics) return fail('G1', 'data.metrics', 'required')
+    for (const s of RAW.graph.series) {
+      const byChannel = metrics[s.name]
+      if (byChannel === undefined) continue
+      if (!isObj(byChannel)) return fail(s.element!, s.name, 'kind')
+      for (const days of Object.values(byChannel)) {
+        if (!isObj(days)) return fail(s.element!, s.name, 'kind')
+        for (const [day, v] of Object.entries(days)) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(s.element!, s.name, 'date')
+          const r = check(s, true, v, s.name, s.element!)
+          if (!r.ok) return r
         }
       }
     }

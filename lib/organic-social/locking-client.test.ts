@@ -1,6 +1,8 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { completeContent, completeReportsData, lockingClient, withLockedBaseline, type DashReader } from './locking-client'
-import { lockedFrom, requestKey } from './lock-day'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { completeContent, completeReportsData, lockKey, lockingClient, withLockedBaseline, type DashReader } from './locking-client'
+import { lockedFrom, priorParams, requestKey } from './lock-day'
+import { youtubeMonthGateParams } from './youtube/gate'
+import { CONTRACT_VERSION } from './youtube/contract'
 import { ytdConfig, ytdLockedMonths } from './ytd'
 import { buildPlatformHeadline } from './headline-build'
 import { normalizePost } from './top-content'
@@ -419,4 +421,82 @@ test('spec §7 lock requests: with firstMonth 2026-07 and the floor at January, 
   expect(deps.capture.getReportsData.mock.calls.map(startOf)).toEqual(['2026-07', '2026-08', '2026-09'])
   expect(deps.write.mock.calls.map((w) => w[2])).toEqual(['2026-07-31', '2026-08-31', '2026-09-30'])
   expect(deps.read).toHaveBeenCalledTimes(3)
+})
+
+// ---- YouTube (spec 2026-12-14-youtube-tab-design.md 4.7): a month locks only once Dash has reported its last day, and only
+// an answer that passes the contract. Every other channel is exactly as above.
+describe('YouTube locking', () => {
+  const NOV_OPTS = { ...OPTS, settled: '2026-11-30' }
+  const gate = youtubeMonthGateParams(BRAND, '2026-11-30')
+  const gateKey = lockKey('getReportsData', gate as unknown as Record<string, unknown>)
+  const gateAnswer = (last: number | null) => ({ data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-29': 3, ...(last === null ? {} : { '2026-11-30': last }) } } } } })
+  const views: ReportsDataParams = { brandId: BRAND, channels: ['YOUTUBE'], reportType: 'GRAPH', timeScale: 'DAILY', metrics: ['VIEWS'], startDate: '2026-11-01', endDate: '2026-11-30' }
+  const viewsAnswer = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10 } } } } }
+  const ytContent = { brandId: BRAND, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' as const }
+
+  test('a YouTube key carries the contract version; no other channel key does', () => {
+    const ig = { ...SEPT } as unknown as Record<string, unknown>
+    expect(lockKey('getReportsData', ig)).toBe(requestKey('getReportsData', ig))
+    const yt = views as unknown as Record<string, unknown>
+    expect(lockKey('getReportsData', yt)).toBe(requestKey('getReportsData', { ...yt, contract: CONTRACT_VERSION }))
+    expect(lockKey('getReportsData', yt)).not.toBe(requestKey('getReportsData', yt))
+    expect(lockKey('getContent', ytContent)).toBe(requestKey('getContent', { ...ytContent, contract: CONTRACT_VERSION }))
+  })
+
+  test('the gate request is stored only when its series holds the last day', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.capture.getReportsData.mockResolvedValueOnce(gateAnswer(null)).mockResolvedValueOnce(gateAnswer(0))
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(gate)).toEqual(gateAnswer(null))
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(await c.getReportsData(gate)).toEqual(gateAnswer(0))
+    expect(deps.write).toHaveBeenCalledTimes(1)
+    expect(deps.write.mock.calls[0][1]).toBe(gateKey)
+  })
+
+  test('before the gate is stored, every other YouTube request of the month is served live and not stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    inner.getReportsData.mockResolvedValue(viewsAnswer)
+    inner.getContent.mockResolvedValue({ data: { content: [] } })
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(viewsAnswer)
+    expect(await c.getContent(ytContent)).toEqual({ data: { content: [] } })
+    expect(deps.capture.getReportsData).not.toHaveBeenCalled()
+    expect(deps.capture.getContent).not.toHaveBeenCalled()
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(warn.mock.calls.filter((x) => String(x[0]).startsWith('[organic-social] lock skipped (youtube month incomplete)'))).toHaveLength(2)
+  })
+
+  test('once the gate is stored, a YouTube request finds it and is stored too', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => (key === gateKey ? { response: gateAnswer(1) } : null))
+    deps.capture.getReportsData.mockResolvedValue(viewsAnswer)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(viewsAnswer)
+    expect(deps.write).toHaveBeenCalledTimes(1)
+    expect(deps.write.mock.calls[0][1]).toBe(lockKey('getReportsData', views as unknown as Record<string, unknown>))
+  })
+
+  test('an answer failing the contract is never stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => (key === gateKey ? { response: gateAnswer(1) } : null))
+    const bad = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': -1 } } } } }
+    deps.capture.getReportsData.mockResolvedValue(bad)
+    deps.capture.getContent.mockResolvedValue({ data: { content: [{ id: 1 }] } })
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    await c.getReportsData(views)
+    await c.getContent(ytContent)
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  test('the prior-period baseline is read under the YouTube key', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    const tiles: ReportsDataParams = { ...SEPT, channels: ['YOUTUBE'], metrics: ['SUBSCRIBERS_TOTAL'], startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', contextStartDate: '2026-10-01T04:00:00Z', contextEndDate: '2026-10-31T04:00:00Z' }
+    const prior = priorParams(tiles as unknown as Record<string, unknown>)!
+    const own = lockKey('getReportsData', tiles as unknown as Record<string, unknown>)
+    deps.read.mockImplementation(async (_c, key) => (key === own ? { response: { data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 9, context: 1 } } } } } }
+      : key === lockKey('getReportsData', prior) ? { response: { data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 7, context: 0 } } } } } } : null))
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(tiles)).toEqual({ data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 9, context: 7 } } } } })
+  })
 })

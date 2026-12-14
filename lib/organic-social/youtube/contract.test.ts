@@ -122,7 +122,8 @@ const tileMetrics = [...tiles('data'), ...tiles('posts')].map((e) => e.source.me
 const goodTiles = () => ({
   data: { [BRAND]: { data_type: 'BRAND', metrics: Object.fromEntries(tileMetrics.map((m) => [m, { value: 5, context: 4, context_change: 0.25 }])) } },
 })
-const goodGraph = () => ({ data: { YOUTUBE: { data_type: 'CHANNEL', metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-02': null } } } } } })
+// The shape Dash sends and every graph getter reads: data.metrics[METRIC].ALL_CHANNELS[day] (followers.ts:9).
+const goodGraph = () => ({ data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-02': null } as Record<string, number | null> } } } })
 const goodVideo = () => ({
   id: 7,
   source: 'YOUTUBE',
@@ -191,11 +192,16 @@ describe('RAW rules reject', () => {
   })
   it('a graph day that is not a date, or a negative count, fails', () => {
     const g = goodGraph()
-    ;(g.data.YOUTUBE.metrics.VIEWS.ALL_CHANNELS as Record<string, unknown>)['not-a-day'] = 3
+    g.data.metrics.VIEWS.ALL_CHANNELS['not-a-day'] = 3
     expect(validateRaw('graph', g)).toMatchObject({ ok: false, element: 'G3', rule: 'date' })
     const n = goodGraph()
-    n.data.YOUTUBE.metrics.VIEWS.ALL_CHANNELS['2026-11-01'] = -1
+    n.data.metrics.VIEWS.ALL_CHANNELS['2026-11-01'] = -1
     expect(validateRaw('graph', n)).toMatchObject({ ok: false, element: 'G3', rule: 'min' })
+  })
+  it('a graph answer without its metrics, or a series not shaped by channel, fails', () => {
+    expect(validateRaw('graph', { data: {} })).toMatchObject({ ok: false, element: 'G1', field: 'data.metrics', rule: 'required' })
+    expect(validateRaw('graph', { data: { metrics: { VIEWS: 5 } } })).toMatchObject({ ok: false, element: 'G3', rule: 'kind' })
+    expect(validateRaw('graph', { data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-01': -4 } } } } })).toEqual({ ok: true })
   })
   it('a content answer without its post list fails', () => {
     expect(validateRaw('content', { data: {} })).toMatchObject({ ok: false, rule: 'required' })
