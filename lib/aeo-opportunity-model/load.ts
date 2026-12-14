@@ -105,7 +105,9 @@ export async function loadEvidence(input: { projectId: string; revision: number 
       throw new Refusal(OVER_AHREFS_REQUESTS_MESSAGE, 'over_ahrefs_requests')
     }
 
-    const demand = await deps.readMappedDemand(kept, { month: setup.scope.profoundMonth }, undefined, { deadline, now: deps.now })
+    const demand = await deps.readMappedDemand(kept, { month: setup.scope.profoundMonth }, undefined, {
+      deadline, now: deps.now, log: (line: string) => deps.log(`${line} project=${input.projectId}`),
+    })
     stats.profoundKept = demand.profoundStats.kept
     stats.profoundAsked = demand.profoundStats.asked
     stats.ahrefsRequests = demand.ahrefs?.usage?.requests.length ?? 0

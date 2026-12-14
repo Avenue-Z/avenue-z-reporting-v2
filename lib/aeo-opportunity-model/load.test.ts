@@ -23,11 +23,13 @@ const demandOf = (matches: Match[], profoundStats = { kept: 0, asked: 0 }) => ({
   rows: matches.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
 })
 
-function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; profoundStats?: { kept: number; asked: number }; peecError?: unknown; clock?: () => number; competitors?: Competitors } = {}) {
+function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; profoundStats?: { kept: number; asked: number }; peecError?: unknown; clock?: () => number; competitors?: Competitors; storeLines?: string[] } = {}) {
   const lines: string[] = []
   const rows = over.rows ?? [peecRow('p1'), peecRow('p2')]
   const setup = over.setup === undefined ? setupWith([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }]) : over.setup
   const readMappedDemand = vi.fn(async (kept: Match[], ..._rest: unknown[]) => {
+    const opts = _rest[2] as { log?: (line: string) => void } | undefined
+    for (const line of over.storeLines ?? []) opts?.log?.(line)
     if (over.demandError) throw over.demandError
     return demandOf(kept, over.profoundStats)
   })
@@ -180,9 +182,19 @@ describe('loadEvidence', () => {
   })
 
   it('logs profound_kept and profound_asked after ahrefs_units on a successful load', async () => {
-    const { d, lines } = deps({ profoundStats: { kept: 3, asked: 2 } })
+    const { d, lines } = deps({ profoundStats: { kept: 1, asked: 0 } })
     await loadEvidence(input, d)
-    expect(lines[0]).toContain('ahrefs_units=0 profound_kept=3 profound_asked=2 ms=0 result=ok')
+    expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 profound_kept=1 profound_asked=0 ms=0 result=ok'])
+  })
+
+  it('tags the Profound store log lines with the project', async () => {
+    const storeLines = [
+      '[aeo-opportunity-model] profound_kept_read_failed month=2026-11',
+      '[aeo-opportunity-model] profound_keep_failed month=2026-11 count=2',
+    ]
+    const { d, lines } = deps({ storeLines })
+    await loadEvidence(input, d)
+    expect(lines.slice(0, 2)).toEqual(storeLines.map((l) => `${l} project=proj`))
   })
 
   it('logs them from the error when the demand read throws', async () => {
