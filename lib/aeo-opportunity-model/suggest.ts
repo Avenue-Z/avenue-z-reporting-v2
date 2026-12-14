@@ -129,6 +129,9 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   // With the switch off nothing is sent: the branch below returns the stored revision and counts (Paul review fix 1).
   const needed = suggestEnabled() ? rows.filter((row) => row.visibility !== null && !stored.has(row.promptId)) : []
   if (needed.length === 0) return { ok: true, revision: setup?.revision ?? null, ...counts(rows, kept), failed: null }
+  // The caller fixed input.scope before the Peec read above, so someone may have saved another scope since. The same
+  // rule as the retry below (ruling R11): their change wins, before any chat call or save.
+  if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
 
   const calls: PitchPromptRow[][] = []
   for (let i = 0; i < needed.length; i += BATCH_SIZE) calls.push(needed.slice(i, i + BATCH_SIZE))
@@ -163,7 +166,7 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
     if (attempt === 1) {
       setup = await deps.readSetup(input.projectId)
       // The conflicting save changed the scope (ruling R11): saving ours would revert it and drop matches checked under
-      // it, so their change wins and nothing is saved.
+      // it, so their change wins and nothing is saved. The first read is checked the same way above.
       if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
     }
     const merged = merge(setup, rows, suggestions)
