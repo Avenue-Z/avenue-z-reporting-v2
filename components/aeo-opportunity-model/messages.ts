@@ -185,6 +185,11 @@ export const TOPICS_TITLE = 'Topics with the most opportunity'
  * in place of "one month at the Base lift".
  */
 export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+/**
+ * Staging 2026-12-14: in place of the topics table when its only row is Uncategorized, which happens when no prompt in the
+ * pitch carries a Peec topic (buildTopics, topics.ts). That one row only repeats the summary, so there is nothing to rank.
+ */
+export const TOPICS_NONE = "This pitch has no Peec topics, so there's no topic breakdown."
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
