@@ -68,6 +68,7 @@ export interface DashContentPost {
   linkedin?: Record<string, unknown> | null
   twitter?: Record<string, unknown> | null
   tiktok?: Record<string, unknown> | null
+  youtube?: Record<string, unknown> | null
 }
 export interface ContentResponse {
   data: { content: DashContentPost[] }

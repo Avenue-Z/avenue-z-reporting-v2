@@ -26,7 +26,7 @@ type Deps = { read: typeof readLock; write: typeof writeLock; capture: DashReade
  *  post-level metric was null on the no-post days. So a null here is a transient blank from
  *  Dash, not a quiet month, and locking it would show a wrong number for good (it happened on
  *  staging: a follower tile locked as 0). */
-const ACCOUNT_METRICS: readonly string[] = ['TOTAL_FOLLOWERS', 'NET_NEW_FOLLOWERS', 'PROFILE_VIEWS', 'PAGE_VIEWS_ALL_POSTS']
+const ACCOUNT_METRICS: readonly string[] = ['TOTAL_FOLLOWERS', 'NET_NEW_FOLLOWERS', 'PROFILE_VIEWS', 'PAGE_VIEWS_ALL_POSTS', 'SUBSCRIBERS_TOTAL', 'SUBSCRIBERS_NET_NEW']
 
 /** The shape every reader needs (headlines.ts:41, followers.ts:41, trends.ts:40, the outline
  *  getters), so an incomplete 200 is never locked. */

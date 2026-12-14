@@ -21,10 +21,9 @@ test('allowlist is case-insensitive', () => {
 })
 
 test('unknown entries are ignored', () => {
-  // 'youtube' is the stand-in for unsupported: Dash returns a youtube sub-object and
-  // base.ts maps it for display, but it is not in CHANNELS. 'tiktok' used to play this
-  // role and cannot any more, now that it is a supported channel.
-  expect(resolveChannels(['youtube', 'twitter'])).toEqual(['TWITTER'])
+  // 'pinterest' is the stand-in for unsupported. 'tiktok' and then 'youtube' used to play this role and cannot any
+  // more, now that both are supported channels.
+  expect(resolveChannels(['pinterest', 'twitter'])).toEqual(['TWITTER'])
   expect(resolveChannels(['tiktok', 'twitter'])).toEqual(['TWITTER', 'TIKTOK'])
 })
 
@@ -33,7 +32,7 @@ test('unknown entries are ignored', () => {
 // answer to "report only these (unsupported) channels"; the safeguard against a typo'd config
 // is validation at config-write time, not masking it here. Inert today (no client sets `channels`).
 test('an all-unknown allowlist collapses to [] (not a fallback to every channel)', () => {
-  expect(resolveChannels(['youtube', 'myspace'])).toEqual([])
+  expect(resolveChannels(['pinterest', 'myspace'])).toEqual([])
 })
 
 // resolveTargets (review R2 #2): the empty-targets hole is now a surfaced error, not a blank.

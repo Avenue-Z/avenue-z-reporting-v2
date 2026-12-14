@@ -16,6 +16,7 @@ export const CHART_COLORS = {
   email: '#FFFC60', // yellow — email
   linkedin: '#60FDFF', // cyan — LinkedIn
   tiktok: '#FF6B8A', // pink — TikTok
+  youtube: '#FF3B3B', // red, YouTube
   snapchat: '#FFFC60', // yellow — Snapchat
   reddit: '#FF4500', // orange-red — Reddit
   bingAds: '#00A4EF', // Microsoft blue — Bing/Microsoft Ads

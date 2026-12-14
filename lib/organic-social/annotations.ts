@@ -42,9 +42,10 @@ export function pickPeaks(
   return candidates.slice(0, limit).sort((a, b) => a.date.localeCompare(b.date))
 }
 
-export type AnnotationChart = 'followers' | 'engagements'
-/** Every annotated chart, the one allowlist hides and notes both check (Paul's review of #273, C12). */
-export const ANNOTATION_CHARTS: readonly AnnotationChart[] = ['followers', 'engagements']
+export type AnnotationChart = 'followers' | 'engagements' | 'avg-view-duration' | 'video-views'
+/** Every annotated chart, the one allowlist hides and notes both check (Paul's review of #273, C12). The last two are
+ *  YouTube's extra daily graphs (spec 2026-12-14-youtube-tab-design.md 4.3). */
+export const ANNOTATION_CHARTS: readonly AnnotationChart[] = ['followers', 'engagements', 'avg-view-duration', 'video-views']
 
 /** The YTD Review graphs' note charts (spec 2026-10-06-os-ytd-notes-design.md): written notes only, never hides or
  *  peaks, so they are not in ANNOTATION_CHARTS. A month's note is stored on that month's 1st. */
@@ -119,7 +120,7 @@ export interface NoteControls {
 }
 
 /** Every Follower Growth slide in the deck calls out 2 days; every Engagement slide 3. */
-export const ANNOTATION_LIMIT: Record<AnnotationChart, number> = { followers: 2, engagements: 3 }
+export const ANNOTATION_LIMIT: Record<AnnotationChart, number> = { followers: 2, engagements: 3, 'avg-view-duration': 2, 'video-views': 2 }
 
 /** `8/14`: the date half of every label. No leading zeros and no year, since a report covers one
  *  month. A day shown only for its note uses this alone, because its value can be a zero or a

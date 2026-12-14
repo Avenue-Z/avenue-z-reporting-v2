@@ -30,6 +30,7 @@ export const CHANNEL_COLOR: Record<string, string> = {
   X: PALETTE[2],
   LinkedIn: PALETTE[3],
   TikTok: CHART_COLORS.tiktok,
+  YouTube: CHART_COLORS.youtube,
 }
 export const colorFor = (channel: string) => CHANNEL_COLOR[channel] ?? PALETTE[0]
 

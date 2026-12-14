@@ -82,6 +82,7 @@ function subObject(post: DashContentPost, channel: DashChannel): Record<string, 
     case 'LINKEDIN':  return post.linkedin ?? null
     case 'TWITTER':   return post.twitter ?? null
     case 'TIKTOK':    return post.tiktok ?? null
+    case 'YOUTUBE':   return post.youtube ?? null
   }
 }
 
@@ -92,6 +93,7 @@ function captionUrl(sub: Record<string, unknown> | null, channel: DashChannel): 
   const urlKey = channel === 'LINKEDIN' ? 'linkedin_link'
     : channel === 'TWITTER' ? 'permalink_url'
     : channel === 'TIKTOK' ? 'share_url'
+    : channel === 'YOUTUBE' ? 'youtube_link'
     : 'url'
   return { caption: String(sub[capKey] ?? ''), url: str(sub[urlKey]) }
 }
