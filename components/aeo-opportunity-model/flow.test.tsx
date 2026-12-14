@@ -6,7 +6,8 @@ import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sh
 import { DraftCannotOpen, Flow, NewOpportunityFlow, STEP_HELP, type ToolModel } from './flow'
 import { DRAFT_CORRUPT } from './messages'
 import { clearDraftWrites } from './draft-save-queue'
-import { openPitchAction } from '@/app/actions/aeo-opportunity-model'
+import { loadOpportunityEvidenceAction, openPitchAction, suggestMatchesAction } from '@/app/actions/aeo-opportunity-model'
+import { evidenceSchema } from '@/lib/aeo-opportunity-model/evidence'
 
 const { push, updateDraftAction, saveOpportunityVersionAction } = vi.hoisted(() => ({ push: vi.fn(), updateDraftAction: vi.fn(), saveOpportunityVersionAction: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
@@ -97,6 +98,63 @@ test('step 2 of a pitch draft keeps the spec line (item 2)', () => {
   flow('evidence')
   expect(screen.getByText(SPEC_HELP.evidence)).toBeVisible()
   expect(screen.queryByText(SAMPLE_EVIDENCE)).toBeNull()
+})
+
+// Click-through 2026-12-14: once the evidence was in, step 2 still said "Click Get evidence", beside a yellow "not yet
+// checked" note and Check matches (200), so it read as if the 200 matches had to be checked first. My wording: written out
+// here so a change cannot pass by changing both.
+const READY_HELP = 'The evidence is in. Click Continue. Check matches is optional, only if a search term looks wrong.'
+const SCOPE = { startDate: '2026-11-08', endDate: '2026-12-07', channelIds: ['ch-1'], profoundMonth: '2026-11' }
+const loaded = (over: { setupRevision?: number; loadedAt?: string } = {}) => evidenceSchema.parse({
+  version: 2, pitch: { id: 'or_abc', name: 'Now Sports' }, brandName: 'Now Sports', setupRevision: over.setupRevision ?? 5,
+  loadedAt: over.loadedAt ?? new Date().toISOString(),
+  peec: { startDate: SCOPE.startDate, endDate: SCOPE.endDate, engines: ['ChatGPT'] },
+  profound: { month: '2026-11', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+  ahrefs: { retrievedAt: null, units: null, requests: [] },
+  observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.2, visibleChats: 4, totalChats: 20 },
+  competitors: { status: 'none-tracked' },
+  rows: [{ promptId: 'p1', topic: null, visibility: 0.2, profoundTerm: 'protein powder', profoundVolume: 1000, ahrefsKeyword: 'protein powder',
+    ahrefsVolume: null, ahrefsQueried: false, matchStatus: 'suggested' }],
+})
+const openedAt = (revision: number) => ({
+  ok: true, pitch: { id: 'or_abc', name: 'Now Sports', brand: { name: 'Now Sports', domains: [] }, channels: [{ id: 'ch-1', description: 'ChatGPT' }] },
+  setup: { projectId: 'or_abc', scope: SCOPE, matches: [], revision, updatedBy: 'tina@avenuez.com', updatedAt: '2026-12-08T15:00:00.000Z' },
+  defaultScope: null,
+}) as never
+const opened = () => waitFor(() => expect(openPitchAction).toHaveBeenCalled()).then(() => act(async () => {}))
+
+test('step 2 says to click Continue once the evidence is in and current (click-through 2026-12-14)', async () => {
+  vi.mocked(openPitchAction).mockResolvedValue(openedAt(5))
+  flow('evidence', { evidence: loaded(), token: 'b'.repeat(64) })
+  expect(await screen.findByText(READY_HELP)).toBeVisible()
+  expect(screen.queryByText(SPEC_HELP.evidence)).toBeNull()
+})
+
+test.each([
+  ['the matches changed after it loaded, so Continue is locked', { setupRevision: 5 }, 6],
+  ['it is more than a day old, so it says to get it again', { loadedAt: '2026-01-01T00:00:00.000Z' }, 5],
+])('step 2 keeps the spec line when the evidence is in but %s', async (_name, over, revision) => {
+  vi.mocked(openPitchAction).mockResolvedValue(openedAt(revision))
+  flow('evidence', { evidence: loaded(over), token: 'b'.repeat(64) })
+  await opened()
+  expect(screen.getByText(SPEC_HELP.evidence)).toBeVisible()
+  expect(screen.queryByText(READY_HELP)).toBeNull()
+})
+
+test('step 2 switches to the Continue line when Get evidence finishes, not while it runs', async () => {
+  vi.mocked(openPitchAction).mockResolvedValue(openedAt(5))
+  vi.mocked(suggestMatchesAction).mockResolvedValue({ ok: true, revision: 7, suggested: 1, checked: 0, needsTerm: 0, failed: null } as never)
+  let finish: (value: unknown) => void = () => {}
+  vi.mocked(loadOpportunityEvidenceAction).mockReturnValue(new Promise((done) => { finish = done }) as never)
+  flow('evidence')
+  await opened()
+  expect(screen.getByText(SPEC_HELP.evidence)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Get evidence' }))
+  await waitFor(() => expect(loadOpportunityEvidenceAction).toHaveBeenCalled())
+  expect(screen.queryByText(READY_HELP)).toBeNull()
+  await act(async () => finish({ ok: true, evidence: loaded({ setupRevision: 7 }), token: 'a'.repeat(64), promptText: { p1: 'Q' }, droppedMatches: 0, revision: 9 }))
+  expect(await screen.findByText(READY_HELP)).toBeVisible()
+  expect(screen.queryByText(SPEC_HELP.evidence)).toBeNull()
 })
 
 test('step 1 of a saved opportunity draft says its prospect cannot be changed (item 1)', () => {
