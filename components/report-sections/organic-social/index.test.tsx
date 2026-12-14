@@ -460,3 +460,48 @@ test('a part with no export form is wrapped as one export block; the others are 
   const wrapped = Object.fromEntries(el.props.children.filter((c) => c != null).map((c) => [c.key, 'data-export-block' in c.props]))
   expect(wrapped).toEqual({ 'platform-headlines@1': false, 'engagement-breakdown@1': true, 'top-content@2': false })
 })
+
+// The YouTube tab's first month (spec 2026-12-14-youtube-tab-design.md 4.6): a served month before it shows the no data card
+// and renders no part, so no Dash request is sent.
+describe('the YouTube tab before its first month', () => {
+  const YT = { slug: 'c', reportSectionConfig: {}, dashSocialConfig: { brandId: 1, channels: ['instagram', 'youtube'], reportingMonths: { firstMonth: '2026-08' }, designFrom: '2026-11', channelStartMonth: { youtube: '2026-11' } } }
+  let seen: OrganicSocialCtx[] = []
+  let restoreLookup: () => void = () => {}
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-20T14:00:00Z'))
+    seen = []
+    const registry = await import('@/lib/report-sections/registry')
+    const spy = vi.spyOn(registry, 'lookup').mockReturnValue({ render: (c: OrganicSocialCtx) => { seen.push(c); return null } } as never)
+    restoreLookup = () => spy.mockRestore()
+    getSectionTemplate.mockResolvedValue(null)
+    vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN' } } as never)
+  })
+  afterEach(() => { restoreLookup(); vi.useRealTimers(); vi.mocked(auth).mockReset(); vi.restoreAllMocks() })
+  const ytCtx = (dateRange: string) => buildOrganicSocialCtx({ clientSlug: 'c', channel: 'YOUTUBE', dateRange, compareRange: 'previous_year' })
+
+  test('October: the no data card says when YouTube starts, and no part renders', async () => {
+    getClientBySlug.mockResolvedValue(YT)
+    const out = await OrganicSocialBody({ ctx: ytCtx('custom:2026-10-01,2026-10-31') }) as ReactElement
+    expect(findByName(out, 'NoData')?.props).toEqual({ message: 'YouTube reporting starts with November 2026.' })
+    expect(seen).toEqual([])
+  })
+  test('November: the parts render on the served month', async () => {
+    getClientBySlug.mockResolvedValue(YT)
+    await OrganicSocialBody({ ctx: ytCtx('custom:2026-11-01,2026-11-30') })
+    expect(seen.length).toBeGreaterThan(0)
+    for (const c of seen) expect(c.dateRange).toBe('custom:2026-11-01,2026-11-30')
+  })
+  test('a malformed channelStartMonth is logged once with the slug, and designFrom decides', async () => {
+    getClientBySlug.mockResolvedValue({ ...YT, dashSocialConfig: { ...YT.dashSocialConfig, channelStartMonth: { youtube: 'soon' } } })
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const out = await OrganicSocialBody({ ctx: ytCtx('custom:2026-10-01,2026-10-31') }) as ReactElement
+    expect(findByName(out, 'NoData')?.props).toEqual({ message: 'YouTube reporting starts with November 2026.' })
+    expect(err.mock.calls).toEqual([['[organic-social] channelStartMonth malformed slug=c']])
+  })
+  test('another tab is untouched by channelStartMonth: Instagram in October renders its parts', async () => {
+    getClientBySlug.mockResolvedValue(YT)
+    await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: 'INSTAGRAM', dateRange: 'custom:2026-10-01,2026-10-31', compareRange: 'previous_year' }) })
+    expect(seen.length).toBeGreaterThan(0)
+  })
+})

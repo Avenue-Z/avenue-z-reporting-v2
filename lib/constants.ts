@@ -3,6 +3,7 @@ import { resolveChannels, type DashChannel } from '@/lib/organic-social/metrics'
 import { hasInfluencerTab, INFLUENCER_TAB_ID, INSTAGRAM_TAB_ID } from '@/lib/organic-social/influencer-tab'
 import { hasAeoInformedTab } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
+import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
 
 /** Chart color mapping — consistent across all charts */
 export const CHART_COLORS = {
@@ -255,6 +256,9 @@ export const ORGANIC_SOCIAL_SUBSECTIONS: { id: string | null; label: string; cha
   // Last among the platform tabs. Offered only to a client whose allowlist names
   // TikTok: a client with no allowlist resolves to the four original channels (DEFAULT_CHANNELS).
   { id: 'organic-tiktok',      label: 'TikTok',    channel: 'TIKTOK' },
+  // After TikTok (spec 2026-12-14-youtube-tab-design.md 4.1). Offered only by hasYoutubeTab (youtube in the allowlist, locked
+  // months and a valid designFrom), or by youtubeTab on the portal's trimmed record; the allowlist alone never offers it.
+  { id: 'organic-youtube',     label: 'YouTube',   channel: 'YOUTUBE' },
   // The AEO Informed Social tab (spec 2026-11-12): the client's social sources as AI answer engines cite them, from Peec. Last. Offered only
   // by hasAeoInformedTab (the client's aeoInformedSocial setting and a Peec project). No channel, so with Overview hidden the report still
   // opens on the first platform tab.
@@ -276,6 +280,8 @@ export type OrganicTabsClient = {
   aeoInformedTab?: boolean
   /** The Social Listening tab, computed on the server for a trimmed record (toPortalSidebarClient), which carries it only when true. */
   socialListeningTab?: boolean
+  /** The YouTube tab, computed on the server for a trimmed record (toPortalSidebarClient), which carries it only when true. */
+  youtubeTab?: boolean
 }
 
 /** With Overview hidden the report opens on the first tab, which must stay a platform tab, so the Influencer tab (no
@@ -297,8 +303,10 @@ export function organicSocialSubsections(client: OrganicTabsClient) {
   const influencer = hasInfluencerTab(client)
   const aeo = hasAeoInformedTab(client)
   const socialListening = hasSocialListeningTab(client)
+  const youtube = client.youtubeTab === true || hasYoutubeTab(client)
   const subs = visibleSubsections(ORGANIC_SOCIAL_SUBSECTIONS, client.hiddenReports)
-    .filter((s) => (s.view === 'influencer' ? influencer : s.view === 'aeo-informed' ? aeo : s.view === 'social-listening' ? socialListening : s.channel == null || allowed.includes(s.channel)))
+    .filter((s) => (s.view === 'influencer' ? influencer : s.view === 'aeo-informed' ? aeo : s.view === 'social-listening' ? socialListening
+      : s.channel === 'YOUTUBE' ? youtube : s.channel == null || allowed.includes(s.channel)))
   // A client can hide Overview (ORGANIC_OVERVIEW_TAB_ID); its report then opens on its first
   // platform tab. Overview is kept anyway when no platform tab is left, so a client never ends
   // up with no tabs. visibleSubsections is shared with the other sections and still keeps theirs.
