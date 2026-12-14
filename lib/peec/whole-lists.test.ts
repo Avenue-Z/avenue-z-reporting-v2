@@ -19,6 +19,7 @@ import { promptPerformanceRows } from '@/components/report-sections/peec-ai/v2/t
 import { getPeecVisibilityV2 } from './visibility-v2'
 
 const RANGE = 'custom:2026-10-31,2026-11-29'
+const CURRENT_START = '2026-10-31'
 const BRANDS = 47
 const DAYS = 344 // Jan 1 to Dec 10 of a 365-day year
 /** Every brand has a row on every day, as Peec reports a date trend. */
@@ -38,6 +39,8 @@ let warn: ReturnType<typeof vi.spyOn>
 let lists: { date: number; prompt_id: number }
 /** Rows to send for one dimension list instead of the generated ones (keyed by the dimensions joined with commas). */
 let sent: Record<string, unknown[]>
+/** Like `sent`, but only for requests whose window does not start on the current window's first day (the prior window). */
+let sentPrior: Record<string, unknown[]>
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -47,6 +50,7 @@ beforeEach(() => {
   requests = []
   lists = { date: BRANDS * DAYS, prompt_id: 5_001 }
   sent = {}
+  sentPrior = {}
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { body?: string }) => {
     const body = init?.body ? JSON.parse(init.body) as { dimensions?: string[]; offset?: number; limit?: number; start_date?: string } : {}
     const path = url.replace(/^.*\/(reports|queries|prompts|tags)/, '/$1').replace(/\?.*$/, '')
@@ -54,7 +58,8 @@ beforeEach(() => {
     const offset = body.offset ?? 0
     requests.push({ path, dims, start: body.start_date, offset, limit: body.limit })
     let data: unknown[] = []
-    if (path === '/reports/brands' && sent[dims]) data = offset === 0 ? sent[dims] : []
+    if (path === '/reports/brands' && sentPrior[dims] && body.start_date !== CURRENT_START) data = offset === 0 ? sentPrior[dims] : []
+    else if (path === '/reports/brands' && sent[dims]) data = offset === 0 ? sent[dims] : []
     else if (path === '/reports/brands' && (dims === 'date' || dims === 'prompt_id,model_channel_id,model_id') && body.limit) {
       const key = dims === 'date' ? 'date' : 'prompt_id'
       const n = Math.max(0, Math.min(body.limit, lists[key] - offset))
@@ -170,6 +175,18 @@ describe('rows Peec sends without their measures count as 0', () => {
     const o = await getPeecOverview('c', RANGE)
     expect(o.brandRankings[0].sov).toBe(0)
     expect(o.competitorAverages.sov).toBe(0)
+  })
+
+  it('v1 overview: a prior window where no brand was named gives a share-of-voice change of 20, not NaN', async () => {
+    lists = { date: 0, prompt_id: 0 }
+    sent = { '': [{ ...mentioned, prompt: undefined }] }
+    sentPrior = { '': [{ ...unmentioned, prompt: undefined }] }
+    const o = await getPeecOverview('c', RANGE)
+    // The two windows really were asked apart, so the prior reply is the unmentioned row.
+    expect(new Set(requests.filter((r) => r.path === '/reports/brands' && r.dims === '').map((r) => r.start)).size).toBe(2)
+    const you = o.brandRankings.find((b) => b.isYou)!
+    expect(you.hasPrior).toBe(true)
+    expect(you.sovDelta).toBeCloseTo(20)
   })
 
   it('v2 visibility: a window where no brand was named gives share of voice 0, not NaN', async () => {
