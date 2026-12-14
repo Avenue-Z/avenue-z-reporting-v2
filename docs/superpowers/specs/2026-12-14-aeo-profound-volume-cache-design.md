@@ -50,20 +50,20 @@ lands one first):
 |---|---|---|
 | `keyword_key` | text, not null | `keywordKey(term)`: trimmed, lower case (`keyword-key.ts:2`). The key `demand.ts` already de-duplicates on |
 | `month` | text, not null | `YYYY-MM`, always a finished month (`scopeSchema` refuses the current one, `setup.ts`) |
+| `settings_key` | text, not null | `profoundSettingsKey(organizationId)`: region, platform, match type and organization joined with `|` (D3) |
 | `volume` | double precision, null (Profound's schema allows any non-negative number, `profound.ts:18`) | Profound's Month row volume, or null when it has none (`profound.ts:81`) |
 | `fetched_at` | timestamptz, not null | when Profound answered |
 
-Primary key (`keyword_key`, `month`). Region `USA`, platform `chatgpt.com` and match type `phrase_match` are constants
-today (`profound.ts:6-8`), so they are not columns. If any becomes a setting, they join the key in that change.
+Primary key (`keyword_key`, `month`, `settings_key`) (D3).
 
 A term is a staff-entered search term, already stored in pitch setups. Prompt text is never stored here.
 
 ### 3.2 Reading
 
-`readMappedDemand` (`vendors/demand.ts`) gains a store dependency with two calls: `readKept(keys, month)` and
+`readMappedDemand` (`vendors/demand.ts`) gains a store dependency with two calls: `readKept(keys, month, settingsKey)` and
 `keep(rows)`. Before calling Profound it reads the kept rows for every distinct term and the setup's month.
 
-- A kept row younger than `KEEP_DAYS` (D1) is used as the answer. No Profound call.
+- A kept row younger than its keep (D1) is used as the answer. No Profound call.
 - Every other term is asked of Profound exactly as today, 4 at a time, under the same deadline.
 - Each successful Profound answer with a volume is kept as soon as it arrives. A null volume is not kept (D2). So when
   a term hits a 429, every term that had already answered (including any still in flight, which run to completion,
@@ -143,5 +143,11 @@ read and write fail and the tool behaves as today (section 4), so code can deplo
 ## 8. Decided (2026-12-14)
 
 - D1. Keep limit: 30 days from `fetched_at` (`KEEP_DAYS = 30`). Profound's docs do not say whether a finished month is
-  revised, so a kept answer is asked again at most once a month.
+  revised, so a kept answer is asked again at most once a month. Changed after Paul's review of #755: an answer fetched
+  before 7 days have passed since its month ended (`EARLY_DAYS`, 00:00 UTC on the 1st, as `profoundMonthWindow` counts)
+  is kept 1 day (`EARLY_KEEP_DAYS`), since a partial figure is likeliest then. Unverified either way until the same
+  terms are asked for 2026-12 on 2027-01-01 to 03 and again mid-January.
 - D2. A null volume is never kept. Early in the next month a null may only mean "not computed yet".
+- D3. Added after Paul's review of #755 (issue #757): the key includes `settings_key`, so a row is served only under the
+  region, platform, match type and organization it was fetched with. `organizationId` was already a parameter
+  (`profound.ts:24`), so leaving it out could serve one organization's answer to another.
