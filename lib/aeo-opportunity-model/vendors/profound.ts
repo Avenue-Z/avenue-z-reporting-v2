@@ -3,9 +3,9 @@ import { decodeEvidence, EvidenceError, requestEvidence, requireEvidenceKey } fr
 
 const SOURCE = 'Profound'
 const ENDPOINT = 'https://api.tryprofound.com/v2/prompt-volumes/volume/on-the-fly'
-const REGION = 'USA'
-const PLATFORM = 'chatgpt.com'
-const MATCH_TYPE = 'phrase_match'
+export const REGION = 'USA'
+export const PLATFORM = 'chatgpt.com'
+export const MATCH_TYPE = 'phrase_match'
 const date = z.iso.date()
 const responseSchema = z.object({
   info: z.object({ total_rows: z.number().int().nonnegative(), truncated: z.boolean() }),

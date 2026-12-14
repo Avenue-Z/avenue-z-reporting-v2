@@ -5,7 +5,8 @@ import { loadEvidence, readPitchPrompts, type LoadDeps } from '../load'
 import { allocateDemand, MODEL_RATES } from '../model'
 import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
-import { readMappedDemand } from './demand'
+import type { KeptVolume, VolumeStore } from '../profound-volume-store'
+import { readMappedDemand, STORE_BUDGET_MS } from './demand'
 import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from './peec'
 import { profoundMonthWindow, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
@@ -520,6 +521,227 @@ describe('Ahrefs evidence and demand fallback', () => {
     const mappings = [{ promptId: '1', profoundTerm: 'term', ahrefsKeyword: 'approved' }]
     await expect(readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })).rejects.toMatchObject({ code: 'timeout' })
     expect(ahrefs).not.toHaveBeenCalled()
+  })
+})
+
+describe('readMappedDemand keeps Profound volumes', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  const MONTH = '2026-10'
+  const ORG = '3f1c2a6e-8b4d-4c1e-9f2a-6d5b7c8e9a10'
+  const RETRIEVED = '2026-11-02T10:00:00.000Z'
+  const answerOf = (keyword: string, volume: number | null) => ({
+    source: 'Profound', keyword,
+    scope: { month: MONTH, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match', ...profoundMonthWindow(MONTH), organizationId: ORG },
+    retrievedAt: RETRIEVED, volume,
+  }) as Awaited<ReturnType<typeof readProfoundVolume>>
+  const answering = (volumes: Record<string, number | null>) =>
+    vi.fn(async (input: Parameters<typeof readProfoundVolume>[0]) => answerOf(input.keyword, volumes[input.keyword] ?? null))
+  const fakeStore = (kept: Record<string, KeptVolume> = {}) => ({
+    readKept: vi.fn<VolumeStore['readKept']>(async (keys) => new Map(keys.flatMap((key) => (key in kept ? [[key, kept[key]] as const] : [])))),
+    keep: vi.fn<VolumeStore['keep']>(async () => {}),
+  })
+  const noAhrefs = () => vi.fn(async () => ({ rows: [], usage: null, retrievedAt: null, country: 'us' }))
+  const term = (promptId: string, profoundTerm: string, ahrefsKeyword: string | null = null) => ({ promptId, profoundTerm, ahrefsKeyword })
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void
+    let reject!: (error: unknown) => void
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+    return { promise, resolve, reject }
+  }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const keptKeys = (store: ReturnType<typeof fakeStore>) => store.keep.mock.calls.map(([row]) => row.keywordKey)
+
+  it('uses kept answers, asks Profound only for the rest, and keeps each answer with a volume', async () => {
+    const store = fakeStore({ a: { volume: 10, fetchedAt: '2026-11-20T00:00:00.000Z' } })
+    const profound = answering({ b: 20, c: null })
+    const ahrefs = vi.fn(async (terms: readonly string[]) => ({ rows: terms.map((keyword) => ({ keyword, volume: 5 })), usage: null, retrievedAt: null, country: 'us' }) as Awaited<ReturnType<typeof readAhrefsVolumes>>)
+    const log = vi.fn()
+    const result = await readMappedDemand([term('1', ' A '), term('2', 'b'), term('3', 'c', 'proxy c')], { month: MONTH, organizationId: ORG },
+      { profound, ahrefs, store }, { log })
+    expect(store.readKept).toHaveBeenCalledWith(['a', 'b', 'c'], MONTH)
+    expect(profound.mock.calls.map(([input]) => input.keyword)).toEqual(['b', 'c'])
+    expect(store.keep).toHaveBeenCalledTimes(1)
+    expect(store.keep).toHaveBeenCalledWith({ keywordKey: 'b', month: MONTH, volume: 20, fetchedAt: new Date(RETRIEVED) })
+    expect(result.profoundStats).toEqual({ kept: 1, asked: 2 })
+    expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried, row.ahrefsVolume])).toEqual([[10, false, null], [20, false, null], [null, true, 5]])
+    expect(ahrefs).toHaveBeenCalledWith(['proxy c'])
+    expect(result.profound).toContainEqual({ ...answerOf('A', 10), retrievedAt: '2026-11-20T00:00:00.000Z' })
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('treats terms differing only in case and spaces as one key', async () => {
+    const store = fakeStore()
+    const profound = answering({ 'running shoes': 30 })
+    const result = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { month: MONTH },
+      { profound, ahrefs: noAhrefs(), store })
+    expect(store.readKept).toHaveBeenCalledWith(['running shoes'], MONTH)
+    expect(profound).toHaveBeenCalledTimes(1)
+    expect(keptKeys(store)).toEqual(['running shoes'])
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 1 })
+
+    const warm = fakeStore({ 'running shoes': { volume: 30, fetchedAt: RETRIEVED } })
+    const again = vi.fn<typeof readProfoundVolume>()
+    const reloaded = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { month: MONTH },
+      { profound: again, ahrefs: noAhrefs(), store: warm })
+    expect(again).not.toHaveBeenCalled()
+    expect(reloaded.rows.map((row) => row.profoundVolume)).toEqual([30, 30])
+    expect(reloaded.profoundStats).toEqual({ kept: 1, asked: 0 })
+  })
+
+  it('on a 429, every term that answered, in flight or not, is kept before rate_limited is thrown', async () => {
+    const store = fakeStore()
+    const pending = new Map(['t1', 't2', 't3', 't4'].map((keyword) => [keyword, deferred<ReturnType<typeof answerOf>>()]))
+    const profound = vi.fn((input: Parameters<typeof readProfoundVolume>[0]) => pending.get(input.keyword)!.promise)
+    const ahrefs = noAhrefs()
+    let settled = false
+    const read = readMappedDemand(['t1', 't2', 't3', 't4'].map((keyword, i) => term(String(i), keyword, 'proxy')), { month: MONTH },
+      { profound, ahrefs, store }).finally(() => { settled = true })
+    const outcome = read.catch((error: unknown) => error)
+    await flush()
+    expect(profound).toHaveBeenCalledTimes(4)
+    pending.get('t2')!.reject(new EvidenceError('Profound', 'rate_limited', 429, '30'))
+    await flush()
+    expect(settled).toBe(false)
+    for (const keyword of ['t1', 't3', 't4']) pending.get(keyword)!.resolve(answerOf(keyword, 7))
+    const error = await outcome
+    expect(error).toBeInstanceOf(EvidenceError)
+    expect(error).toMatchObject({ code: 'rate_limited', retryAfter: '30', profoundStats: { kept: 0, asked: 4 } })
+    expect(keptKeys(store).sort()).toEqual(['t1', 't3', 't4'])
+    expect(ahrefs).not.toHaveBeenCalled()
+  })
+
+  it('starts no new term after the first failure', async () => {
+    const store = fakeStore()
+    const keywords = ['t1', 't2', 't3', 't4', 't5', 't6']
+    const pending = new Map(keywords.map((keyword) => [keyword, deferred<ReturnType<typeof answerOf>>()]))
+    const profound = vi.fn((input: Parameters<typeof readProfoundVolume>[0]) => pending.get(input.keyword)!.promise)
+    const outcome = readMappedDemand(keywords.map((keyword, i) => term(String(i), keyword)), { month: MONTH }, { profound, ahrefs: noAhrefs(), store })
+      .catch((error: unknown) => error)
+    await flush()
+    pending.get('t1')!.reject(new EvidenceError('Profound', 'timeout'))
+    await flush()
+    for (const keyword of ['t2', 't3', 't4']) pending.get(keyword)!.resolve(answerOf(keyword, 1))
+    expect(await outcome).toMatchObject({ code: 'timeout', profoundStats: { kept: 0, asked: 4 } })
+    expect(profound.mock.calls.map(([input]) => input.keyword)).toEqual(['t1', 't2', 't3', 't4'])
+    expect(keptKeys(store).sort()).toEqual(['t2', 't3', 't4'])
+  })
+
+  it('a kept read that fails or passes STORE_BUDGET_MS asks every term', async () => {
+    const failing = fakeStore()
+    failing.readKept.mockRejectedValue(new Error('relation "aeo_opportunity_profound_volumes" does not exist'))
+    const log = vi.fn()
+    const profound = answering({ x: 1, y: 2 })
+    const result = await readMappedDemand([term('1', 'x'), term('2', 'y')], { month: MONTH }, { profound, ahrefs: noAhrefs(), store: failing }, { log })
+    expect(profound).toHaveBeenCalledTimes(2)
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 2 })
+    expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=2026-10']])
+
+    vi.useFakeTimers()
+    const hanging = fakeStore()
+    hanging.readKept.mockReturnValue(new Promise(() => {}))
+    const slowLog = vi.fn()
+    const asked = answering({ x: 1, y: 2 })
+    let done = false
+    const read = readMappedDemand([term('1', 'x'), term('2', 'y')], { month: MONTH }, { profound: asked, ahrefs: noAhrefs(), store: hanging }, { log: slowLog })
+      .finally(() => { done = true })
+    await vi.advanceTimersByTimeAsync(STORE_BUDGET_MS - 1)
+    expect(asked).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    const slow = await read
+    expect(done).toBe(true)
+    expect(asked).toHaveBeenCalledTimes(2)
+    expect(slow.profoundStats).toEqual({ kept: 0, asked: 2 })
+    expect(slowLog.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=2026-10']])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a keep that fails or never settles does not fail the read, and is abandoned at STORE_BUDGET_MS', async () => {
+    vi.useFakeTimers()
+    const store = fakeStore()
+    store.keep.mockImplementation(async (row) => {
+      if (row.keywordKey === 'fails') throw new Error('connection refused')
+      if (row.keywordKey === 'hangs') await new Promise(() => {})
+    })
+    const log = vi.fn()
+    let done = false
+    const read = readMappedDemand([term('1', 'fails'), term('2', 'hangs'), term('3', 'works')], { month: MONTH },
+      { profound: answering({ fails: 1, hangs: 2, works: 3 }), ahrefs: noAhrefs(), store }, { log }).finally(() => { done = true })
+    await vi.advanceTimersByTimeAsync(STORE_BUDGET_MS - 1)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const result = await read
+    expect(result.rows.map((row) => row.profoundVolume)).toEqual([1, 2, 3])
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 3 })
+    expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_keep_failed month=2026-10 count=2']])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('still returns when the table is missing, logging one read failure and one keep failure (review focus 5)', async () => {
+    const store = fakeStore()
+    const missing = () => new Error('relation "aeo_opportunity_profound_volumes" does not exist')
+    store.readKept.mockRejectedValue(missing())
+    store.keep.mockRejectedValue(missing())
+    const log = vi.fn()
+    const result = await readMappedDemand([term('1', 'secret one'), term('2', 'secret two'), term('3', 'secret null', 'proxy')], { month: MONTH },
+      { profound: answering({ 'secret one': 1, 'secret two': 2 }), ahrefs: noAhrefs(), store }, { log })
+    expect(result.rows.map((row) => row.profoundVolume)).toEqual([1, 2, null])
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 3 })
+    expect(log.mock.calls).toEqual([
+      ['[aeo-opportunity-model] profound_kept_read_failed month=2026-10'],
+      ['[aeo-opportunity-model] profound_keep_failed month=2026-10 count=2'],
+    ])
+    expect(log.mock.calls.flat().join('\n')).not.toMatch(/secret|relation/)
+  })
+
+  it('with no store the read behaves as today', async () => {
+    const profound = answering({ x: 4 })
+    const log = vi.fn()
+    const result = await readMappedDemand([term('1', 'x'), term('2', 'y', 'proxy')], { month: MONTH }, { profound, ahrefs: noAhrefs() }, { log })
+    expect(profound).toHaveBeenCalledTimes(2)
+    expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried])).toEqual([[4, false], [null, true]])
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 2 })
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('does not read the store when there are no Profound terms', async () => {
+    const store = fakeStore()
+    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'proxy' }], { month: MONTH },
+      { profound: vi.fn<typeof readProfoundVolume>(), ahrefs: noAhrefs(), store })
+    expect(store.readKept).not.toHaveBeenCalled()
+    expect(result.profoundStats).toEqual({ kept: 0, asked: 0 })
+  })
+
+  it('wraps an unexpected Profound failure as request_failed and carries the counts', async () => {
+    const profound = vi.fn<typeof readProfoundVolume>().mockRejectedValue(new TypeError('boom'))
+    const error = await readMappedDemand([term('1', 'x')], { month: MONTH }, { profound, ahrefs: noAhrefs(), store: fakeStore() })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(EvidenceError)
+    expect(error).toMatchObject({ source: 'Profound', code: 'request_failed', profoundStats: { kept: 0, asked: 1 } })
+  })
+
+  it('does not count a term skipped at the deadline as asked', async () => {
+    const started: string[] = []
+    const profound = vi.fn(async (input: Parameters<typeof readProfoundVolume>[0]) => {
+      started.push(input.keyword)
+      return answerOf(input.keyword, null)
+    })
+    const now = () => (started.length >= 1 ? 2_000 : 0)
+    const mappings = Array.from({ length: 10 }, (_, i) => term(String(i), `term ${i}`))
+    const error = await readMappedDemand(mappings, { month: MONTH }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now })
+      .catch((e: unknown) => e)
+    expect(error).toMatchObject({ source: 'Profound', code: 'timeout', profoundStats: { kept: 0, asked: started.length } })
+  })
+
+  it('an Ahrefs error after the Profound phase keeps its usage and gains the Profound counts', async () => {
+    const store = fakeStore({ a: { volume: 0, fetchedAt: RETRIEVED } })
+    const failure = new EvidenceError('Ahrefs', 'rate_limited', 429)
+    failure.usage = { units: null, requests: [{ units: null, cache: null }] }
+    const ahrefs = vi.fn(async () => { throw failure })
+    const error = await readMappedDemand([term('1', 'a'), term('2', 'b', 'proxy')], { month: MONTH },
+      { profound: answering({}), ahrefs, store }).catch((e: unknown) => e)
+    expect(error).toBe(failure)
+    expect(error).toMatchObject({ source: 'Ahrefs', code: 'rate_limited', usage: failure.usage, profoundStats: { kept: 1, asked: 1 } })
   })
 })
 
