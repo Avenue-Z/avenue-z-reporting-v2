@@ -53,6 +53,8 @@ type LineState = 'waiting' | 'running' | 'done'
 type Channel = { id: string; description: string }
 type Table = { rows: PromptRow[]; matches: Match[]; scope: SetupScope; revision: number | null }
 
+/** 1 to MAX_CHANNELS engines, as scopeSchema (setup.ts) allows. Outside that the page asks staff to pick engines. */
+const enginesInRange = (scope: SetupScope) => scope.channelIds.length >= 1 && scope.channelIds.length <= MAX_CHANNELS
 const scopeKey = (scope: SetupScope) => JSON.stringify([scope.startDate, scope.endDate, [...scope.channelIds].sort(), scope.profoundMonth])
 const toInput = ({ promptId, profoundTerm, ahrefsKeyword }: Match): MatchInput => ({ promptId, profoundTerm, ahrefsKeyword })
 
@@ -219,8 +221,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
       // another tab answers its conflict message and suggest does not run.
       // No engine ticked asks for engines before anything is saved or suggested: on a pitch with no setup, suggest would build
       // its own default from a fresh Peec read and could tick engines staff never saw. A saved scope is never empty
-      // (scopeSchema, setup.ts), so this only meets a default scope.
-      if (scope && scope.channelIds.length === 0) {
+      // (scopeSchema, setup.ts), so this only meets a default scope. More than MAX_CHANNELS ticked asks the same way, before any
+      // call: the server would refuse that scope (staging, 2026-12-14).
+      if (scope && !enginesInRange(scope)) {
         setAskEngines(true)
         setPhase(null)
         setAfterSave(null)
@@ -331,9 +334,11 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
       const current = fresh.setup?.revision ?? null
       followSaved(current, fresh.setup?.scope ?? null, fresh.pitch.channels)
       const tableScope = fresh.setup?.scope ?? fresh.defaultScope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
-      // No engine ticked: the pick-engines line shows and the section opens, and the prompts read is not made (spec 3.4).
+      // No engine ticked, or more than MAX_CHANNELS: the pick-engines line shows and the section opens, and the prompts read is
+      // not made (spec 3.4). Neither a saved scope (scopeSchema) nor a default (defaultScope, setup.ts) goes over the cap, so
+      // that half only guards.
       // The finally below unlocks.
-      if (tableScope.channelIds.length === 0) {
+      if (!enginesInRange(tableScope)) {
         setAskEngines(true)
         return
       }

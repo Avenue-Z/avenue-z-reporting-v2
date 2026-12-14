@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { HubRow } from '@/lib/aeo-opportunity-model/store'
+import type { HubRow, HubTab } from '@/lib/aeo-opportunity-model/store'
 import { Hub, type HubProps } from './hub'
 
 const { refresh, push, actions } = vi.hoisted(() => ({
@@ -240,16 +240,40 @@ test('a failed Show older shows the action error and keeps the button', async ()
   expect(screen.getByRole('button', { name: 'Show older' })).toBeEnabled()
 })
 
-test('search is server-side: typing pushes ?q= on this tab after a pause, and a tab or search with no rows says so', async () => {
+test('search is server-side: typing pushes ?q= on this tab after a pause, and a search with no rows says so', async () => {
   vi.useFakeTimers()
   hub({ tab: 'drafts', q: '', initial: { rows: [], counts: { ...COUNTS, all: 4 }, next: null } })
-  expect(screen.getByText('No opportunities match.')).toBeVisible()
   const search = screen.getByRole('searchbox', { name: 'Search' })
   expect(search).toHaveAttribute('placeholder', 'Search prospect, brand or who made it')
   fireEvent.change(search, { target: { value: ' Acme  co ' } })
   expect(push).not.toHaveBeenCalled()
   await act(async () => { vi.advanceTimersByTime(300) })
   expect(push).toHaveBeenLastCalledWith(`${PATH}?tab=drafts&q=Acme%20co`)
+  cleanup()
+  hub({ tab: 'drafts', q: 'Acme co', initial: { rows: [], counts: { ...COUNTS, all: 4 }, next: null } })
+  expect(screen.getByText('No opportunities match.')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(push).toHaveBeenLastCalledWith(PATH)
+})
+
+// Staging 2026-12-14: an empty tab with no search said "No opportunities match." and offered Clear filters, with no filter set.
+test('an empty tab with no search says so plainly, with no Clear filters', () => {
+  const copy: [HubTab, string][] = [
+    ['drafts', 'No drafts yet.'],
+    ['saved', 'No saved opportunities yet.'],
+    ['presented', 'No presented opportunities yet.'],
+    // All with rows elsewhere but none on this page (a delete before the refresh lands) keeps the hub's own empty line.
+    ['all', 'No opportunities yet. Click New opportunity to start one.'],
+  ]
+  for (const [tab, line] of copy) {
+    hub({ tab, q: '', initial: { rows: [], counts: { ...COUNTS, all: 4 }, next: null } })
+    expect(screen.getByText(line)).toBeVisible()
+    expect(screen.queryByText('No opportunities match.')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+    cleanup()
+  }
+  // A hub with nothing at all keeps spec 5.1's line on every tab.
+  hub({ tab: 'drafts', q: '', initial: { rows: [], counts: COUNTS, next: null } })
+  expect(screen.getByText('No opportunities yet. Click New opportunity to start one.')).toBeVisible()
+  expect(screen.queryByText('No drafts yet.')).toBeNull()
 })

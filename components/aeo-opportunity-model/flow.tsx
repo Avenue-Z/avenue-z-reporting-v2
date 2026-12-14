@@ -148,12 +148,12 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   )
 }
 
-/** A stored draft that fails to parse (getDraft throws `draft-parse`). */
-export function DraftCannotOpen() {
+/** A draft the page can't show: one that fails to parse (getDraft throws `draft-parse`), or with `line`, one that is gone. */
+export function DraftCannotOpen({ line = DRAFT_CORRUPT }: { line?: string } = {}) {
   return (
     <div className="space-y-3">
       <Link href={OPPORTUNITY_PATH} className="text-xs text-text-muted hover:text-white">{ALL_OPPORTUNITIES}</Link>
-      <p role="status" className="text-sm text-white">{DRAFT_CORRUPT}</p>
+      <p role="status" className="text-sm text-white">{line}</p>
     </div>
   )
 }
