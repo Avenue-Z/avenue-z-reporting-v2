@@ -37,11 +37,17 @@ export const SAMPLE_EVIDENCE_HELP = "This is sample data, so there's no evidence
 // Step 2 while engines must be picked: a pitch with more than 20 starts with none (setup.ts, defaultScope), so the spec
 // line's "You don't need to set anything first" was wrong there (click-through 2026-12-10). My wording.
 export const PICK_ENGINES_HELP = "Pick up to 20 AI engines under Change what's included, then click Get evidence. It takes about a minute or two."
+// Step 2 once the evidence is in and Continue would take it (click-through 2026-12-14): the spec line still said "Click Get
+// evidence" beside the "not yet checked" note and Check matches, which read as if every match had to be checked first.
+// My wording.
+export const EVIDENCE_READY_HELP = 'The evidence is in. Click Continue. Check matches is optional, only if a search term looks wrong.'
 
-/** The What to do line. `draft` is null on …/new. `pickEngines` is the evidence step's own "engines must be picked". */
-export function stepHelp(step: Step, draft: Draft | null, pickEngines = false): string {
+/** The What to do line. `draft` is null on …/new. `pickEngines` is the evidence step's own "engines must be picked".
+ * `evidenceReady` is the evidence step's own "the evidence is in, current, and not loading" (step-evidence.tsx). */
+export function stepHelp(step: Step, draft: Draft | null, pickEngines = false, evidenceReady = false): string {
   if (step === 'prospect' && draft) return draft.runId != null ? SAVED_PROSPECT_HELP : DRAFT_PROSPECT_HELP
   if (step === 'evidence' && draft?.source.kind === 'sample') return SAMPLE_EVIDENCE_HELP
+  if (step === 'evidence' && evidenceReady) return EVIDENCE_READY_HELP
   if (step === 'evidence' && pickEngines) return PICK_ENGINES_HELP
   return STEP_HELP[step]
 }
@@ -107,7 +113,8 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   const router = useRouter()
   const leaving = useRef(false)
   const [pickEngines, setPickEngines] = useState(false)
-  const at = STEPS.findIndex((s) => s.id === step)
+  const [evidenceReady, setEvidenceReady] = useState(false)
+  const at =STEPS.findIndex((s) => s.id === step)
   const back = at > 0 ? draftHref(draft.id, STEPS[at - 1].id) : undefined
   // Ruling R26: on Assumptions and Results, Back first sends the edit still waiting and waits for this tab's writes on the
   // draft, so the step before is rendered from the newest row. A click with a modifier keeps the browser's own handling.
@@ -128,12 +135,12 @@ export function Flow({ draft, step, model, modelChanged = false, fromResults = f
   }
   let body: ReactNode = null
   if (step === 'prospect') body = <StepProspect draft={draft} />
-  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} onPickEngines={setPickEngines} openMatchesOnOpen={openMatches} />
+  if (step === 'evidence') body = <StepEvidence draft={draft} rates={model.config.rates} suggestOn={suggestOn} onPickEngines={setPickEngines} onEvidenceReady={setEvidenceReady} openMatchesOnOpen={openMatches} />
   if (step === 'assumptions') body = <StepAssumptions draft={draft} config={model.config} fromResults={fromResults} />
   if (step === 'results') body = <StepResults draft={draft} model={model} />
   return (
     <div className="min-w-0 text-white">
-      <Header step={step} help={stepHelp(step, draft, pickEngines)} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
+      <Header step={step} help={stepHelp(step, draft, pickEngines, evidenceReady)} title={draft.prospect.project.trim() || NEW_OPPORTUNITY} back={back}
         onBack={step === 'assumptions' || step === 'results' ? onBack : undefined} />
       {/* The model lines the old page showed at its top (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:323-325), now on every step. */}
       {(model.fallback || model.notice || modelChanged) && (
