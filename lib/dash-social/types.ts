@@ -71,6 +71,8 @@ export interface DashContentPost {
   youtube?: Record<string, unknown> | null
 }
 export interface ContentResponse {
-  data: { content: DashContentPost[] }
+  /** `content` is the post list. A brand entry keyed by the brand id may sit beside it (`{ name, avatar, data_type }`,
+   *  read by the YouTube card header); a type change only, nothing else reads it. */
+  data: { content: DashContentPost[]; [brandId: string]: unknown }
   product_category?: unknown
 }

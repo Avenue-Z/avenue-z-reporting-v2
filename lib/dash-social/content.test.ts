@@ -29,3 +29,17 @@ test('getContent sets report_type=CONTENT and the single channel + metric', asyn
   expect(urls[0]).toContain('channels=LINKEDIN')
   expect(urls[0]).toContain('metrics=ENGAGEMENTS_BY_POST')
 })
+
+// YouTube tab (spec 2026-12-14-youtube-tab-design.md 4.5): sortOrder is optional and left out when unset, so every existing
+// CONTENT request (and the lock key built from its params) is byte for byte the same.
+test('getContent without sortOrder builds exactly the URL it always has', async () => {
+  const { client, urls } = captureClient()
+  await client.getContent({ brandId: 26952, channel: 'INSTAGRAM', metric: 'TOTAL_ENGAGEMENTS', startDate: '2026-06-01', endDate: '2026-06-30', limit: 500 })
+  expect(urls[0].split('?')[1]).toBe('brand_ids=26952&channels=INSTAGRAM&metrics=TOTAL_ENGAGEMENTS&report_type=CONTENT&start_date=2026-06-01&end_date=2026-06-30&limit=500')
+})
+
+test('getContent with sortOrder adds sort_order', async () => {
+  const { client, urls } = captureClient()
+  await client.getContent({ brandId: 26952, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' })
+  expect(new URL(urls[0]).searchParams.get('sort_order')).toBe('DESC')
+})
