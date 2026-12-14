@@ -95,7 +95,7 @@ test('both names are text inputs that Save sends, and their errors show next to 
   expect(save.mock.calls[0][0]).toEqual(expect.objectContaining({ sidebarWordmark: 'AEO Lens', series: 'AEO Lens Report' }))
 })
 
-test('the bar has Back to New Business and Save settings, and the four cards come in order', () => {
+test('the bar has Back to the AEO Outbound Snapshot hub and Save settings, and the four cards come in order', () => {
   render(<SettingsForm {...base} />)
   expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
   expect(screen.getByRole('button', { name: 'Save settings' })).toBeInTheDocument()
