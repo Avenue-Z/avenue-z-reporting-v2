@@ -147,6 +147,23 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     return () => { live = false }
   }, [pitchId])
 
+  // Paul's review of #754 (issue #756). The page holds three copies of the pitch's state: the setup's revision, the scope
+  // as saved (baseScope) and the scope on screen. Every time it learns the saved state again (a re-read after a lost
+  // first save, Check matches, Save checks), all three follow it, so the picker shows the scope suggest and the load will
+  // use (suggestMatchesAction reads the saved one). Two exceptions keep today's rules: a picker edit not saved yet stays,
+  // and Get evidence saves it; with no scope saved there is nothing to follow, so the picker keeps what it shows and Get
+  // evidence saves that. An engine the pitch no longer has leaves the scope, as on the first open.
+  function followSaved(setupAt: number | null, saved: SetupScope | null, known: Channel[] | null) {
+    setSetupRevision(setupAt)
+    if (!saved) return
+    const ids = known ? new Set(known.map((channel) => channel.id)) : null
+    const shown = ids ? { ...saved, channelIds: saved.channelIds.filter((id) => ids.has(id)) } : saved
+    // The picker is disabled while any call runs, so scope and baseScope here are what the screen showed when it started.
+    const edited = scope !== null && baseScope !== null && scopeKey(scope) !== scopeKey(baseScope)
+    setBaseScope(shown)
+    if (!edited) setScope(shown)
+  }
+
   function lock() {
     if (busyRef.current) return false
     busyRef.current = true
@@ -189,7 +206,18 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       }
       if (setupRevision === null && scope) {
         const saved = await saveMatchesAction({ projectId: pitchId, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
-        if (!saved.ok) return stop(saved.error)
+        if (!saved.ok) {
+          // Usually someone saved first. Read the pitch again and follow what is saved, so the next press works and the
+          // picker shows the scope it will use. The save's own message stays: a failed re-read changes nothing, and the
+          // next press saves again, which is right for a save that failed for another reason.
+          try {
+            const fresh = await openPitchAction(pitchId)
+            if (fresh.ok) followSaved(fresh.setup?.revision ?? null, fresh.setup?.scope ?? null, fresh.pitch.channels)
+          } catch {
+            // Nothing to follow.
+          }
+          return stop(saved.error)
+        }
         setScopeDropped(saved.dropped)
         setBaseScope(scope)
         setSetupRevision(saved.revision)
@@ -275,7 +303,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
         return
       }
       const current = fresh.setup?.revision ?? null
-      setSetupRevision(current)
+      followSaved(current, fresh.setup?.scope ?? null, fresh.pitch.channels)
       const tableScope = fresh.setup?.scope ?? fresh.defaultScope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
       // No engine ticked: the pick-engines line shows and the section opens, and the prompts read is not made (spec 3.4).
       // The finally below unlocks.
@@ -306,7 +334,8 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
       if (!result.ok) return result.error
       // The setup moved on, so the loaded evidence is now out of date and the step asks to Get evidence again (spec 5.3).
-      setSetupRevision(result.revision)
+      // The scope saved is the table's, so the picker follows it (issue #756).
+      followSaved(result.revision, table.scope, channels)
       setTable({ ...table, matches: result.matches, revision: result.revision })
       return null
     } catch {
