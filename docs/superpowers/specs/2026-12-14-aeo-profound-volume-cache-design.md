@@ -63,7 +63,7 @@ A term is a staff-entered search term, already stored in pitch setups. Prompt te
 `readMappedDemand` (`vendors/demand.ts`) gains a store dependency with two calls: `readKept(keys, month)` and
 `keep(rows)`. Before calling Profound it reads the kept rows for every distinct term and the setup's month.
 
-- A kept row younger than the keep limit (D1) is used as the answer. No Profound call.
+- A kept row younger than `KEEP_DAYS` (D1) is used as the answer. No Profound call.
 - Every other term is asked of Profound exactly as today, 4 at a time, under the same deadline.
 - Each successful Profound answer with a volume is kept as soon as it arrives. A null volume is not kept (D2). So when
   a term hits a 429, every term that had already answered (including any still in flight, which run to completion,
@@ -140,13 +140,8 @@ was never reached (a Peec failure, a refusal), both are 0.
 Migration `0039` applies on staging and production only on my written go, in journal order. Until it is applied the
 read and write fail and the tool behaves as today (section 4), so code can deploy before the migration without harm.
 
-## 8. Open for me
+## 8. Decided (2026-12-14)
 
-- D2. Null answers (review round 1). A null means Profound had no Month row for that term (`profound.ts:74`, `:81`).
-  Early in the next month it may only mean "not computed yet", and nothing measured says when a month's row appears.
-  Options: never keep a null (my pick, written above: a null costs one call per load but is never stuck), or keep it
-  with a short limit such as 3 days.
-
-- D1. Keep limit. Profound's docs do not say whether a finished month is revised. Options: keep forever (fewest calls),
-  or ask again after 30 days (catches a revision, costs one call per term per month at most). My pick: 30 days, because a
-  revised figure we never see is worse than one extra call a month.
+- D1. Keep limit: 30 days from `fetched_at` (`KEEP_DAYS = 30`). Profound's docs do not say whether a finished month is
+  revised, so a kept answer is asked again at most once a month.
+- D2. A null volume is never kept. Early in the next month a null may only mean "not computed yet".

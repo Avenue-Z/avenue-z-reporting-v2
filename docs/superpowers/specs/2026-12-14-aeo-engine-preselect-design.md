@@ -138,8 +138,7 @@ does (`step-evidence.tsx:328-336`). After 3.2 this only happens when the engines
 8. The engines read gives up after `ENGINES_BUDGET_MS` on a client with no deadline, and the open falls back to today's rule.
 9. Existing tests for the 20-engine rule (`setup.test.ts`) still pass unchanged with `withData` omitted.
 
-## 7. Open for me
+## 7. Decided (2026-12-14)
 
-- D1. Tag text: "Has answers" is my placeholder. Fine, or another word Tina would read faster?
-- D2. Should engines with no answers be hidden behind "Show all engines" instead of listed after? Listing keeps today's
-  freedom to pick; hiding is cleaner for Tina. My pick: list them after, unhidden.
+- D1. The tag reads "Has answers".
+- D2. Engines with no answers are listed after the tagged ones, not hidden.
