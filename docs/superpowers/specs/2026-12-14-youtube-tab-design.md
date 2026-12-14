@@ -73,8 +73,8 @@ zone) is our report's own chrome (month picker, served month, comparison month),
 and post blocks, a "Posts this period" or "Activity this period" tag, and "1.20M" style compact numbers. The other
 Organic Social tabs show none of these, and the approved look wins on presentation (Thomas, 2026-12-14: "conforming it
 to what we currently have across the other tabs"). Every YouTube metric Dash offers is organic plus promoted (fact 2), so
-each tile's tooltip says so instead. The xlsx's per-post sheet carries 17 more columns than the dashboard's cards
-show (section 2a, decision 5).
+each tile's tooltip says so instead. The xlsx's per-post sheet carries 17 more numbers per video than the dashboard's
+cards show. They go in a "More stats" section on each card (section 2a, 4.5).
 
 ### 2a. Coverage: every data point in the outline exports
 
@@ -101,7 +101,7 @@ the tab or carries a reason.
 | Per card: link | CONTENT "Post URL" | The card's link (4.5) |
 | CONTENT "Dash Social URL" | xlsx only | Not shown: a link into Dash, which clients cannot open |
 | CONTENT "Media Type", "Visibility" | xlsx only | Media type is the Shorts or video badge. Visibility is not shown |
-| CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 17 columns | **Open: decision 5** |
+| CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 17 columns | "More stats" on each card (4.5) |
 | Brand, Platform, Sort By, Metric, tag columns | xlsx labels | The tab and section headings |
 | "Organic + promoted", "Posts this period", "Activity this period" | PDF pills | Not shown as pills (section 2). Each tooltip says "Organic and promoted" |
 
@@ -287,6 +287,37 @@ Instagram, with YouTube's data:
   (`components/report-sections/organic-social/post-card.tsx`). If the kit card names its metrics in code, it gains an
   optional metrics list whose default is today's, so no other tab changes. A length badge (`m:ss`) and a Shorts icon go
   where the kit card puts media badges.
+- **More stats (Thomas, 2026-12-14).** Each card has a "More stats" section under its three metrics, holding the 17
+  numbers Jasmine's xlsx has for every video and the dashboard card does not show, in the xlsx's order:
+
+  | Label | Field on `youtube` | Format |
+  |---|---|---|
+  | Card Click Rate | `card_click_rate` | percent |
+  | Card Clicks | `card_clicks` | number |
+  | Card Impressions | `card_impressions` | number |
+  | Card Teaser Click Rate | `card_teaser_click_rate` | percent |
+  | Card Teaser Clicks | `card_teaser_clicks` | number |
+  | Card Teaser Impressions | `card_teaser_impressions` | number |
+  | Subscribers Gained | `subscribers_gained` | number |
+  | Subscribers Lost | `subscribers_lost` | number |
+  | Watch Time | `est_seconds_watched` | duration |
+  | Premium Watch Time | `est_premium_seconds_watched` | duration |
+  | Likes | `likes` | number |
+  | Dislikes | `dislikes` | number |
+  | Premium Views | `premium_views` | number |
+  | Comments | `comments` | number |
+  | Shares | `shares` | number |
+  | Added to Playlist | `videos_added_to_playlist` | number |
+  | Avg. Percentage Viewed | `avg_view_percentage` | percent (fraction times 100) |
+
+  All 17 fields are on the same CONTENT answer, so no new request. A read-only probe (2026-12-14, private) matched 11 of
+  them exactly against the xlsx for every video in its window, and found all six card fields present and equal (every
+  video in that window has no card activity, so they are all zero there). **Unverified:** whether the two card click
+  rates arrive as a fraction or already as a percent, because a zero cannot tell. The golden check before staging
+  settles it on a month with card activity, or the unit stays as a fraction like `avg_view_percentage`.
+  On screen the section is closed by default and opens with one click, so the cards keep the approved look at a glance.
+  In the PDF export it prints open, so no number is hidden on paper. It uses the card's own label and value row style.
+  A field Dash leaves out reads the kit's blank mark, never a made-up 0.
 - A month with no videos shows the kit's empty state in both lists.
 
 ### 4.6 Months
@@ -377,7 +408,9 @@ Jasmine's approval on staging.
 21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole.
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
-23. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
+23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a missing field blank, and
+    the card on every other channel unchanged.
+24. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
 
 ## 8. Out of scope
 
@@ -393,6 +426,4 @@ Settled 2026-12-14 (Thomas: "good with whatever the plan has, as long as all of 
 are all accounted for"): the approved look on presentation, six videos per list, duration format on the cards,
 November compared with October.
 
-5. **Open.** The 17 per-video columns in the xlsx's content sheet that the dashboard cards do not show (section 2a).
-   They are in Jasmine's export, so under the coverage bar they need a home on the tab or Thomas's call that they stay
-   in Dash.
+5. **Settled.** The 17 per-video numbers in the xlsx go in a "More stats" section on each card (Thomas, 2026-12-14).
