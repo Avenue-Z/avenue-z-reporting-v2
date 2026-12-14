@@ -123,6 +123,11 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   const rows = prompts.rows
 
   let setup = await deps.readSetup(input.projectId)
+  // The caller fixed input.scope before the Peec read above, so someone may have saved another scope since. The same
+  // rule as the retry below (ruling R11): their change wins, before any chat call or save. It comes before the
+  // nothing-to-send exit too (Paul's review of #751): rows were read under input.scope, so counts against their matches
+  // would mix two scopes, and the action's no_prompts and no_terms refusals are worked out from those counts.
+  if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
   const { kept } = keepCurrentMatches(setup?.matches ?? [], new Set(rows.map((row) => row.promptId)))
   const stored = new Set(kept.map((match) => match.promptId))
   // Only observed prompts with no stored match are sent (spec 6.1). Every stored match, suggested or checked, stays.
@@ -163,7 +168,7 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
     if (attempt === 1) {
       setup = await deps.readSetup(input.projectId)
       // The conflicting save changed the scope (ruling R11): saving ours would revert it and drop matches checked under
-      // it, so their change wins and nothing is saved.
+      // it, so their change wins and nothing is saved. The first read is checked the same way above.
       if (setup && !sameScope(setup.scope, input.scope)) return { ok: false, error: CONFLICT_MESSAGE, reason: 'scope_changed' }
     }
     const merged = merge(setup, rows, suggestions)
