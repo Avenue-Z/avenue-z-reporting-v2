@@ -83,14 +83,17 @@ export function lockKey(method: string, params: Record<string, unknown>): string
   return requestKey(method, isYoutube(params) ? { ...params, contract: CONTRACT_VERSION } : params)
 }
 
-/** A YouTube answer is lockable only when it passes the contract, and the month's gate request only once its series holds
- *  the month's last day (Dash reports YouTube about two days late). */
-function youtubeComplete(method: string, p: Record<string, unknown>, res: unknown, isGate: boolean, end: string): boolean {
+/** A YouTube answer is lockable only when it passes the contract, and a graph only once every metric it asked for holds
+ *  the month's last day (Dash reports YouTube about two days late, and the metrics need not arrive together). The gate
+ *  request is the net new graph, so the same rule proves the month itself. A last day Dash sent as null (an average on a
+ *  day with no views) keeps that graph live, never locked short. */
+function youtubeComplete(method: string, p: Record<string, unknown>, res: unknown, end: string): boolean {
   const kind = method === 'getContent' ? 'content' : p.reportType === 'GRAPH' ? 'graph' : 'tiles'
   if (!validateRaw(kind, res).ok) return false
-  if (!isGate) return true
-  const days = (res as { data?: { metrics?: Record<string, { ALL_CHANNELS?: Record<string, unknown> }> } }).data?.metrics?.SUBSCRIBERS_NET_NEW?.ALL_CHANNELS
-  return days?.[end] != null
+  if (kind !== 'graph') return true
+  const metrics = (res as { data?: { metrics?: Record<string, { ALL_CHANNELS?: Record<string, unknown> }> } }).data?.metrics
+  const asked = Array.isArray(p.metrics) ? (p.metrics as string[]) : []
+  return asked.length > 0 && asked.every((m) => metrics?.[m]?.ALL_CHANNELS?.[end] != null)
 }
 
 export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashReader {
@@ -132,7 +135,7 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
         console.error(`[organic-social] lock capture failed ${tag(end, key)}`)
         throw e
       }
-      if (!complete(res) || (youtube && !youtubeComplete(method, p, res, key === gateKey, end))) {
+      if (!complete(res) || (youtube && !youtubeComplete(method, p, res, end))) {
         console.warn(`[organic-social] lock skipped (incomplete answer) ${tag(end, key)}`)
         return res
       }

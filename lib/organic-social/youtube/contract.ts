@@ -134,7 +134,7 @@ const bound = (metric: string) => (metric === 'SUBSCRIBERS_NET_NEW' ? {} : { min
 export const RAW = {
   tiles: {
     path: 'GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true',
-    note: 'Under the brand entry (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value and context are checked. Every requested metric must be present.',
+    note: 'Under the brand entry (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.',
     fields: [...tiles('data'), ...tiles('posts')].map((e) => f(e.source.metric!, 'number', { nullable: true, ...bound(e.source.metric!), element: e.id })),
   },
   graph: {
@@ -253,6 +253,7 @@ export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknow
     for (const s of RAW.tiles.fields) {
       const m = metrics[s.name]
       if (!isObj(m)) return fail(s.element!, s.name, 'required')
+      if (!('value' in m)) return fail(s.element!, s.name, 'required')
       for (const part of ['value', 'context'] as const) {
         if (!(part in m)) continue
         const r = check(s, true, m[part], s.name, s.element!)

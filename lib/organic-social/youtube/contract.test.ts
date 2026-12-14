@@ -182,6 +182,21 @@ describe('RAW rules reject', () => {
       expect(validateRaw('content', c), s.name).toMatchObject({ ok: false, field: s.name, rule: 'kind' })
     }
   })
+  // Final review, 2026-12-14: a metric with no value key drew 0 (buildOutlineKpis) and could lock. value is required
+  // (null allowed); context stays optional (a month with no comparison window sends none).
+  it('a tile metric without a value key fails; one without a context key passes', () => {
+    for (const s of RAW.tiles.fields) {
+      const t = goodTiles()
+      delete (t.data[BRAND].metrics[s.name] as Record<string, unknown>).value
+      expect(validateRaw('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'required' })
+    }
+    const t = goodTiles()
+    for (const m of Object.values(t.data[BRAND].metrics)) delete (m as Record<string, unknown>).context
+    expect(validateRaw('tiles', t)).toEqual({ ok: true })
+    const n = goodTiles()
+    ;(n.data[BRAND].metrics[RAW.tiles.fields[0].name] as Record<string, unknown>).value = null
+    expect(validateRaw('tiles', n)).toEqual({ ok: true })
+  })
   it('every required tile metric rejects its absence, and a tile answer without the brand entry fails', () => {
     for (const s of RAW.tiles.fields) {
       const t = goodTiles()

@@ -431,7 +431,7 @@ describe('YouTube locking', () => {
   const gateKey = lockKey('getReportsData', gate as unknown as Record<string, unknown>)
   const gateAnswer = (last: number | null) => ({ data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-29': 3, ...(last === null ? {} : { '2026-11-30': last }) } } } } })
   const views: ReportsDataParams = { brandId: BRAND, channels: ['YOUTUBE'], reportType: 'GRAPH', timeScale: 'DAILY', metrics: ['VIEWS'], startDate: '2026-11-01', endDate: '2026-11-30' }
-  const viewsAnswer = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10 } } } } }
+  const viewsAnswer = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-30': 12 } } } } }
   const ytContent = { brandId: BRAND, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' as const }
 
   test('a YouTube key carries the contract version; no other channel key does', () => {
@@ -475,6 +475,22 @@ describe('YouTube locking', () => {
     expect(await c.getReportsData(views)).toEqual(viewsAnswer)
     expect(deps.write).toHaveBeenCalledTimes(1)
     expect(deps.write.mock.calls[0][1]).toBe(lockKey('getReportsData', views as unknown as Record<string, unknown>))
+  })
+
+  // Final review, 2026-12-14: the gate proves only that subscribers reached the month's last day. Each of the other graphs
+  // must hold its own last day too, or a metric Dash reports a day later would lock a month missing its last point.
+  test('a YouTube graph is stored only when its own series holds the last day, even with the gate stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => (key === gateKey ? { response: gateAnswer(1) } : null))
+    const noLast = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10 } } } } }
+    const nullLast = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-30': null } } } } }
+    deps.capture.getReportsData.mockResolvedValueOnce(noLast).mockResolvedValueOnce(nullLast).mockResolvedValueOnce(viewsAnswer)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(noLast)
+    expect(await c.getReportsData(views)).toEqual(nullLast)
+    expect(deps.write).not.toHaveBeenCalled()
+    await c.getReportsData(views)
+    expect(deps.write).toHaveBeenCalledTimes(1)
   })
 
   test('an answer failing the contract is never stored', async () => {

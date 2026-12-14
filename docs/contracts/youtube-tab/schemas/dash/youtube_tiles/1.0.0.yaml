@@ -1,4 +1,4 @@
-# Raw GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true. Open on extra keys. Under the brand entry (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value and context are checked. Every requested metric must be present.
+# Raw GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true. Open on extra keys. Under the brand entry (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: dash.youtube_tiles
 version: 1.0.0
