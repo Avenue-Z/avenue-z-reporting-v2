@@ -38,7 +38,13 @@ function dateString(date: Date) {
   return date.toISOString().slice(0, 10)
 }
 
-/** Profound's dates select event weeks. Include the week crossing the first of the month. */
+/**
+ * Profound's dates select event weeks. Include the week crossing the first of the month, and end on its last day.
+ * Probed 2026-12-14 (docs/findings/2026-12-14-aeo-vendor-date-bounds.md): the Month row then counts only that month's
+ * days, prorating the crossing weeks by day; starting on the 1st drops that month's share of the crossing week, and
+ * ending before the last day returns no Month row. So these bounds are the month exactly. The kept-volume store is
+ * keyed by month alone because of this: change the window and the settings key must change too (date-ranges.test.ts).
+ */
 export function profoundMonthWindow(month: string, currentDate = new Date()) {
   const firstDay = `${month}-01`
   if (!date.safeParse(firstDay).success || month >= dateString(currentDate).slice(0, 7)) {
