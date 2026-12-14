@@ -39,8 +39,14 @@ export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search t
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
 export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
-/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it. */
-export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+/** Spec 5.3: the evidence's setupRevision is not the pitch's current one. Continue shows it and Save refuses with it.
+ * Every save of the pitch's setup moves that revision: its matches (a tick of Looks right included) or its dates and
+ * engines. So this names the change, not a changed term (click-through 2026-12-14: the old words said the terms
+ * changed after a tick that changed none). */
+export const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
+/** Save checks on a draft with evidence runs Get evidence by itself (click-through 2026-12-14): while it runs, and once done. */
+export const CHECKS_SAVED_UPDATING = 'Checks saved. Getting evidence again so the numbers use them.'
+export const CHECKS_SAVED_DONE = 'Checks saved. The numbers now use them.'
 /** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 /** Preselect spec 3.3 and 7 (D1): the tag on an engine that has answers for the pitch, in the engine picker. */

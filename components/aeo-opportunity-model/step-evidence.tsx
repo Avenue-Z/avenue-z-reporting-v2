@@ -24,7 +24,7 @@ import { defaultScope, MAX_CHANNELS, type Match, type MatchInput, type SetupScop
 import { MatchTable, type PromptRow, type RowDemand } from './match-table'
 import { writeDraft } from './draft-save-queue'
 import {
-  CHECK_MATCHES, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, GET_EVIDENCE_AI, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
+  CHECK_MATCHES, CHECKS_SAVED_DONE, CHECKS_SAVED_UPDATING, CONTINUE, DAY_OLD, DRAFT_CONFLICT, droppedNote, EVIDENCE_MAX_AGE_MS, GET_EVIDENCE, GET_EVIDENCE_AI, KPI_LABELS, noDemandLine, NOT_AVAILABLE, PICK_ENGINES,
   SAMPLE_DATA, TERMS_CHANGED,
 } from './messages'
 import { SuggestedLabel } from './suggested-label'
@@ -110,6 +110,10 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   const [table, setTable] = useState<Table | null>(null)
   const [tableError, setTableError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Save checks on a draft with evidence asks for Get evidence to run once the save's state is on screen (the effect
+  // below), so it reads the revision and scope the save left. `afterSave` is the line that says so: null, running, done.
+  const [refreshQueued, setRefreshQueued] = useState(false)
+  const [afterSave, setAfterSave] = useState<'running' | 'done' | null>(null)
   // Set before any await and cleared when the call ends (or, after a successful Continue, never), so no two writes overlap.
   const busyRef = useRef(false)
   // The draft's revision. Taken from the draft, then from each answer that changes the draft (the load, Continue).
@@ -147,6 +151,17 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     return () => { live = false }
   }, [pitchId])
 
+  // Runs Get evidence once after a Save checks asked for it. An effect, not a call from saveChecks: there the revision and
+  // scope are still the ones from before the save, and Get evidence must read the ones the save left (followSaved).
+  // saveChecks keeps the lock for it, so no click can start anything in between.
+  useEffect(() => {
+    if (!refreshQueued) return
+    setRefreshQueued(false)
+    void getEvidence(true)
+    // getEvidence is a new function each render. Only the queued flag decides when this runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshQueued])
+
   // Paul's review of #754 (issue #756). The page holds three copies of the pitch's state: the setup's revision, the scope
   // as saved (baseScope) and the scope on screen. Every time it learns the saved state again (a re-read after a lost
   // first save, Check matches, Save checks), all three follow it, so the picker shows the scope suggest and the load will
@@ -175,8 +190,12 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     setBusy(false)
   }
 
-  async function getEvidence() {
-    if (!pitchId || !lock()) return
+  /** `fromSave`: run by Save checks (the effect below), not by a click. Only it shows the saved line. */
+  async function getEvidence(fromSave = false) {
+    if (!pitchId) return
+    // A run from Save checks takes over the lock saveChecks kept (no gap a click could take). Any other run locks here.
+    if (!fromSave && !lock()) return
+    setAfterSave(fromSave ? 'running' : null)
     setError('')
     setNote('')
     setMoveError('')
@@ -188,6 +207,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     const stop = (message: string) => {
       setError(message === 'conflict' ? DRAFT_CONFLICT : message)
       setStopped(true)
+      setAfterSave(null)
     }
     try {
       // A scope changed under "Change what's included" is saved to the pitch first, so suggest and the load read it
@@ -202,6 +222,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       if (scope && scope.channelIds.length === 0) {
         setAskEngines(true)
         setPhase(null)
+        setAfterSave(null)
         return
       }
       if (setupRevision === null && scope) {
@@ -238,6 +259,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
         if (suggested.error === PICK_ENGINES) {
           setAskEngines(true)
           setPhase(null)
+          setAfterSave(null)
           return
         }
         return stop(suggested.error)
@@ -260,6 +282,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       setSetupRevision(loaded.evidence.setupRevision)
       setTable(null)
       setPhase('done')
+      if (fromSave) setAfterSave('done')
     } catch {
       stop(ACTION_FAILED)
     } finally {
@@ -270,6 +293,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function onContinue() {
     if (!lock()) return
     setMoveError('')
+    setAfterSave(null)
     let moved = false
     try {
       // The server refuses the move with TERMS_CHANGED when the stored evidence is not on the pitch's current matches
@@ -294,6 +318,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function openMatches() {
     if (!pitchId || !lock()) return
     setTableError('')
+    setAfterSave(null)
     try {
       // The matches are read fresh (suggest may have changed them), and the question text is read again from Peec (spec 9).
       // With no evidence yet the table gets no demand, so every row reads Not loaded yet (clarity round 4).
@@ -330,6 +355,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function saveChecks(matches: MatchInput[], confirmedPromptIds: string[]): Promise<string | null> {
     if (!pitchId || !table) return null
     if (!lock()) return null
+    setAfterSave(null)
+    // True once Get evidence is queued: the lock then stays held and passes to it (getEvidence's fromSave).
+    let handedOff = false
     try {
       const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
       if (!result.ok) return result.error
@@ -337,11 +365,19 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       // The scope saved is the table's, so the picker follows it (issue #756).
       followSaved(result.revision, table.scope, channels)
       setTable({ ...table, matches: result.matches, revision: result.revision })
+      // Every save moves the revision, a tick of Looks right included, so evidence already loaded is now out of date.
+      // Get it again straight away rather than leave Continue locked (click-through 2026-12-14). With no evidence yet
+      // there is nothing out of date and Get evidence stays the user's click.
+      if (evidence !== null) {
+        setAfterSave('running')
+        setRefreshQueued(true)
+        handedOff = true
+      }
       return null
     } catch {
       return ACTION_FAILED
     } finally {
-      unlock()
+      if (!handedOff) unlock()
     }
   }
 
@@ -417,6 +453,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
                 {/* Reachable before any evidence (final review C1): the refusals that name Check matches must be actionable. */}
                 {evidence === null && checkMatchesButton}
               </div>
+              {afterSave && <p role="status" className="text-sm text-white">{afterSave === 'running' ? CHECKS_SAVED_UPDATING : CHECKS_SAVED_DONE}</p>}
               {suggestOn && <p className="text-xs text-text-muted">{GET_EVIDENCE_AI}</p>}
               {tableError && <p role="alert" className="text-sm text-[#FF6B6B]">{tableError}</p>}
               {note && <p role="status" className="text-sm text-[#FFFC60]">{note}</p>}
@@ -470,6 +507,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
 
       {table && (
         <div className={`${cardCls} min-w-0`}>
+          {/* The table stays on screen, locked, while Save checks gets the evidence again, so the line shows here too. */}
+          {/* Not a second status region: the Get evidence card's line is the one read out. */}
+          {afterSave === 'running' && <p className="mb-3 text-sm text-white">{CHECKS_SAVED_UPDATING}</p>}
           {/* Keyed by the setup revision: after Save checks the table starts again from what the server stored. */}
           <MatchTable key={table.revision ?? 'none'} rows={table.rows} matches={table.matches} demand={evidence === null ? null : demand} disabled={busy} onSave={saveChecks} />
         </div>
