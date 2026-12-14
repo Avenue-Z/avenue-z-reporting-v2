@@ -625,6 +625,8 @@ const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
 const AUTOSAVE_INPUT = 'Check the prospect details and assumptions.'
 const GET_EVIDENCE_FIRST = 'Get evidence before saving.'
 const SUGGEST_FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
+const OUT_OF_CREDIT = "Search terms couldn't be suggested: this tool's ChatGPT account is out of credit. Contact Thomas to turn it back on. Until then, you can add search terms yourself under Check matches."
+const KEY_BROKEN = "Search terms couldn't be suggested: this tool's ChatGPT key isn't working. Contact Thomas to fix it. Until then, you can add search terms yourself under Check matches."
 const GENERIC_LOAD = 'Could not load the evidence. Try again.'
 const OPPORTUNITY = '/tools/new-business/aeo-opportunity-model'
 const typedProspect = { project: '  Pitch One ', brand: 'Brand', domain: 'Example.TEST', market: 'US' as const }
@@ -905,8 +907,30 @@ it('on an OpenAI failure keeps the stored matches, passes the 6.3 copy through a
   vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-billing', 429, null, null))
   let result: unknown
   const lines = await errorLines(async () => { result = await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' }) })
-  expect(result).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: SUGGEST_FAILED })
+  expect(result).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: OUT_OF_CREDIT })
   expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=openai-billing project=proj prompts=1'])
+})
+
+it('a passing OpenAI failure passes the 6.3 copy through', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-unavailable', 503, null, null))
+  let result: unknown
+  await errorLines(async () => { result = await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' }) })
+  expect(result).toMatchObject({ ok: true, failed: SUGGEST_FAILED })
+})
+
+// A new pitch has no stored terms, so out of credit there means every prompt ends without one. The refusal must still
+// say to contact Thomas, not the no-terms copy, or the person using the tool never learns why (2026-12-14).
+it.each([
+  ['openai-billing', 429, OUT_OF_CREDIT],
+  ['openai-auth', 401, KEY_BROKEN],
+] as const)('when every prompt ends without a term because of %s, answers the contact copy instead of the no-terms copy', async (code, status, message) => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError(code, status, null, null))
+  const lines = await errorLines(async () => expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: message }))
+  expect(lines).toContain('[aeo-opportunity-model] suggest failed reason=no_terms')
+  expect(readMappedDemand).not.toHaveBeenCalled()
 })
 
 it('when every prompt ends without a term, answers the no-terms copy so no load is made', async () => {

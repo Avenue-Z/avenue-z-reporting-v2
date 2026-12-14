@@ -93,7 +93,8 @@ describe('chatJson retries (spec 7.6)', () => {
     expect(sleeps).toEqual([2500])
   })
 
-  it.each(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'])(
+  // api_key_spend_limit_exceeded: a key over its own hard monthly limit (OpenAI's spend limits guide, read 2026-12-14).
+  it.each(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'api_key_spend_limit_exceeded'])(
     '429 %s is billing, never retried', async (code) => {
       queue(err(429, code))
       await expect(chatJson(base)).rejects.toMatchObject({ code: 'openai-billing' })

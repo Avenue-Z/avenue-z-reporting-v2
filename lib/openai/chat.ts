@@ -10,7 +10,8 @@ export const CALL_TIMEOUT_MS = 75_000
 /** All of one chatJson's attempts and waits fit in this, so a step stays inside its 200 s lease (spec 7.2). */
 export const CALL_DEADLINE_MS = 150_000
 const MAX_WAIT_MS = 10_000
-const BILLING_CODES = new Set(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'])
+// api_key_spend_limit_exceeded is a key over its own hard monthly limit (OpenAI's spend limits guide, read 2026-12-14).
+const BILLING_CODES = new Set(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'api_key_spend_limit_exceeded'])
 
 export type ChatUsage = { input: number; cached: number; output: number; reasoning: number }
 const ZERO: ChatUsage = { input: 0, cached: 0, output: 0, reasoning: 0 }

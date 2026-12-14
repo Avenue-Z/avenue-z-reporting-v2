@@ -13,6 +13,8 @@ const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1
 const STAFF = 'staff@avenuez.com'
 const INPUT = { projectId: 'proj', scope: SCOPE, staff: STAFF }
 const FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
+const OUT_OF_CREDIT = "Search terms couldn't be suggested: this tool's ChatGPT account is out of credit. Contact Thomas to turn it back on. Until then, you can add search terms yourself under Check matches."
+const KEY_BROKEN = "Search terms couldn't be suggested: this tool's ChatGPT key isn't working. Contact Thomas to fix it. Until then, you can add search terms yourself under Check matches."
 const TOO_MANY = 'This pitch has too many different questions to suggest terms for. Add them under Check matches.'
 const CONFLICT = "Someone else is changing this pitch's search terms. Try again in a minute."
 const SYSTEM = 'Map each question to a 1 to 3 word lowercase search head term. Reuse a term across questions about the same thing. Return every id once.'
@@ -261,7 +263,9 @@ describe('suggestMatches', () => {
     const { d, saveSetup, lines } = deps({ rows, answer: (q, n) => (n === 1 ? new OpenAiError(code, null, null, null) : echo(q)) })
     const out = await suggestMatches(INPUT, d)
     expect(savedMatches(saveSetup)).toHaveLength(50)
-    expect(out).toEqual({ ok: true, revision: 4, suggested: 50, checked: 0, needsTerm: 20, observedMatched: 50, failed: FAILED })
+    // Out of credit and a broken key each tell the user to contact Thomas; every other failure is the passing message.
+    const failed = code === 'openai-billing' ? OUT_OF_CREDIT : code === 'openai-auth' ? KEY_BROKEN : FAILED
+    expect(out).toEqual({ ok: true, revision: 4, suggested: 50, checked: 0, needsTerm: 20, observedMatched: 50, failed })
     expect(lines).toEqual([`[aeo-opportunity-model] suggest failed reason=${code} project=proj prompts=20`])
   })
 
@@ -284,7 +288,16 @@ describe('suggestMatches', () => {
     const { d, saveSetup } = deps({ setups: [setupWith([], 7)], answer: () => new OpenAiError('openai-billing', 429, null, null) })
     const out = await suggestMatches(INPUT, d)
     expect(saveSetup).not.toHaveBeenCalled()
-    expect(out).toEqual({ ok: true, revision: 7, suggested: 0, checked: 0, needsTerm: 2, observedMatched: 0, failed: FAILED })
+    expect(out).toEqual({ ok: true, revision: 7, suggested: 0, checked: 0, needsTerm: 2, observedMatched: 0, failed: OUT_OF_CREDIT })
+  })
+
+  it.each([
+    ['out of credit wins over a broken key and a passing failure', ['openai-unavailable', 'openai-auth', 'openai-billing'], OUT_OF_CREDIT],
+    ['a broken key wins over a passing failure', ['openai-unavailable', 'openai-auth', 'openai-unavailable'], KEY_BROKEN],
+  ] as const)('across several calls, %s', async (_what, codes, message) => {
+    const rows = Array.from({ length: 150 }, (_, i) => peecRow(`p${i}`))
+    const { d } = deps({ rows, answer: (_q, n) => new OpenAiError(codes[n], 429, null, null) })
+    expect(await suggestMatches(INPUT, d)).toMatchObject({ ok: true, failed: message })
   })
 
   it('makes no chat call and no save when no prompt needs a suggestion', async () => {
