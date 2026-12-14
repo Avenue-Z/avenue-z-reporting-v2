@@ -5,7 +5,7 @@ import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { auth } from '@/auth'
-import { outboundAccess } from '@/lib/aeo-outbound/access'
+import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
@@ -128,8 +128,9 @@ async function ownDraft(draftId: string | undefined, runId: string | null): Prom
 async function authorizeWrite() {
   const h = await headers()
   if (!originAllowed(h.get('origin'), h.get('host'))) return { ok: false, error: 'Access denied.' } as const
-  const access = await outboundAccess((await auth())?.user)
-  if (!access.ok) return { ok: false, error: access.reason === 'unavailable' ? 'Could not verify access. Try again.' : 'Access denied.' } as const
+  // Any Avenue Z staff member (no list); admin from AEO_OUTBOUND_USERS and the Settings admins (lib/aeo-opportunity-model/access.ts).
+  const access = await opportunityAccess((await auth())?.user)
+  if (!access.ok) return { ok: false, error: 'Access denied.' } as const
   return { ok: true, email: access.email, admin: access.admin } as const
 }
 

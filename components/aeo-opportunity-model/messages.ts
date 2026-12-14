@@ -233,3 +233,5 @@ export const MODEL_FALLBACK = "Couldn't read the latest model settings. Showing 
 /** Sheet-sync spec :237, word for word, at the top of the page as the old one showed it (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:325). */
 export const MODEL_CHANGED = 'The model has changed since this version was saved.'
 export const SCENARIO_LEGEND = 'Displayed scenario'
+/** Every page's refusal (lib/aeo-opportunity-model/access.ts): the tool has no list, so it names none to be added to. */
+export const MODEL_ACCESS_MESSAGE = 'This tool is open to Avenue Z staff who sign in with an @avenuez.com email.'

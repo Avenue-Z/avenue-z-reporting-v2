@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('not found') },
 }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/drafts-store', async (original) => ({ ...await original<object>(), getDraft: m.get }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/current', () => ({ readCurrentModel: m.read }))
@@ -53,9 +53,9 @@ it('keeps the page limit at 300 seconds (spec 4)', () => {
 })
 
 it('keeps the access gate: a refusal shows No access and reads no draft', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   await open()
-  expect(screen.getByText('This tool is limited to the New Business team.')).toBeVisible()
+  expect(screen.getByText('This tool is open to Avenue Z staff who sign in with an @avenuez.com email.')).toBeVisible()
   expect(m.get).not.toHaveBeenCalled()
 })
 

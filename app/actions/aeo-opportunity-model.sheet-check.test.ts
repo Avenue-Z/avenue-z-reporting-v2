@@ -5,7 +5,7 @@ const m = vi.hoisted(() => ({ check: vi.fn(), access: vi.fn(), revalidate: vi.fn
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ origin: 'https://staff.example.test', host: 'staff.example.test' }) }))
 vi.mock('next/cache', () => ({ revalidatePath: m.revalidate }))
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'a@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/run', () => ({ checkModelSheet: m.check }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 import { checkModelSheetNowAction } from './aeo-opportunity-model'
@@ -21,7 +21,7 @@ it('refuses a non-admin and runs no check', async () => {
 })
 
 it('refuses someone with no access and runs no check', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: [], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   expect(await checkModelSheetNowAction()).toEqual({ ok: false, error: 'Access denied.' })
   expect(m.check).not.toHaveBeenCalled()
 })
