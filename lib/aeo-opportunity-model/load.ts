@@ -106,8 +106,8 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     }
 
     const demand = await deps.readMappedDemand(kept, { month: setup.scope.profoundMonth }, undefined, { deadline, now: deps.now })
-    stats.profoundKept = demand.profoundStats?.kept ?? 0
-    stats.profoundAsked = demand.profoundStats?.asked ?? 0
+    stats.profoundKept = demand.profoundStats.kept
+    stats.profoundAsked = demand.profoundStats.asked
     stats.ahrefsRequests = demand.ahrefs?.usage?.requests.length ?? 0
     stats.ahrefsUnits = demand.ahrefs ? demand.ahrefs.usage?.units ?? 'unknown' : 0
 

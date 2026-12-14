@@ -563,7 +563,7 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
   const matches = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }, { promptId: 'gone', profoundTerm: 'x', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }]
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches, staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -583,7 +583,7 @@ it('a failed competitor call still loads, unavailable, and logs one code line wi
   vi.mocked(readPeecVisibility).mockResolvedValue({ ...visibilityOf([peecRow('p1'), peecRow('p2')]), competitors: { status: 'unavailable', code: 'incomplete' } } as never)
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -955,7 +955,7 @@ it('loads evidence into the draft and returns its new revision', async () => {
   peecReturns([peecRow('p1')])
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const draftId = await pitchDraft()
   vi.mocked(revalidatePath).mockClear()
@@ -989,7 +989,7 @@ it('answers conflict and writes no evidence when the draft changed during the lo
   const draftId = await pitchDraft()
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
     await local.pg.query('update aeo_opportunity_drafts set revision = revision + 1 where id = $1', [draftId])
-    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+    return { profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -1005,7 +1005,7 @@ it('Paul review fix 3 and #728: a tab behind the draft gets a conflict before an
   peecReturns([peecRow('p1')])
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const draftId = await pitchDraft()
   // Another tab moved the draft to 5. This tab still holds 4. The setup's revision (1) is a different number and stays.
@@ -1030,7 +1030,7 @@ it('C1: a draft deleted during the load answers deleted, writes no evidence and 
   const draftId = await pitchDraft()
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
     await local.pg.query('delete from aeo_opportunity_drafts where id = $1', [draftId])
-    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+    return { profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {

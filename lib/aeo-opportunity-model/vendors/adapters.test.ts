@@ -273,7 +273,7 @@ describe('only the evidence load makes the competitor request (Task 4 fix round 
     const deps = {
       readSetup: vi.fn(async () => ({ projectId: 'pitch', scope: SETUP_SCOPE, matches: [], revision: 1, updatedBy: 'staff@avenuez.com', updatedAt: '2026-12-01T00:00:00.000Z' })),
       peec: () => client, readPeecPitch, readPeecVisibility,
-      readMappedDemand: vi.fn(async () => ({ profound: [], ahrefs: null, rows: [] })),
+      readMappedDemand: vi.fn(async () => ({ profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: [] })),
       now: () => 1_000_000, log: () => {},
     } as unknown as LoadDeps
     const result = await loadEvidence({ projectId: 'pitch', revision: 1 }, deps)
