@@ -5,7 +5,8 @@ import { useId } from 'react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
 import { roundShown, type DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
-import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NOTE, TOPICS_TITLE } from './messages'
+import { UNCATEGORIZED } from '@/lib/aeo-opportunity-model/topics'
+import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NONE, TOPICS_NOTE, TOPICS_TITLE } from './messages'
 
 /** One topic row as shown: the five figures are display strings. */
 export type TopicCells = { topic: string; promptCount: number; visibility: string; demand: string; exposure: string; value: string }
@@ -25,8 +26,24 @@ export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): 
   }))
 }
 
+/**
+ * A pitch whose prompts carry no Peec topic builds one Uncategorized row (buildTopics, topics.ts), which restates the summary
+ * and ranks nothing (staging 2026-12-14). Display only: the rows, the gate and the stored report keep that row. A mix with an
+ * Uncategorized row is a real breakdown (Topic View!A7), so it keeps the table.
+ */
+export const noTopicBreakdown = (rows: readonly TopicCells[]) => rows.length === 1 && rows[0].topic === UNCATEGORIZED
+
 export function TopicsTable({ rows }: { rows: TopicCells[] }) {
   const id = useId()
+  if (noTopicBreakdown(rows)) {
+    // The heading stays so the section is where it always is; the intro and caveat speak of rows and figures, so they go.
+    return (
+      <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
+        <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
+        <p className="px-5 pb-4 pt-1 text-sm text-white/70">{TOPICS_NONE}</p>
+      </section>
+    )
+  }
   return (
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
       <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
