@@ -1,3 +1,5 @@
+'use client'
+// A test renders the client component with function props. The directive keeps check:rsc from reading this file as a Server Component.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
