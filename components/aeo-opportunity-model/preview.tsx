@@ -20,6 +20,7 @@ import {
   MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
+import { StaleNotes } from './stale-notes'
 import { SuggestedLabel } from './suggested-label'
 import { savedTopicRows, TopicsTable } from './topics-table'
 
@@ -256,6 +257,10 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
         <p className="text-sm text-white/75">{prospect.brand} · {prospect.domain} · {report.market} · {report.months}-month model</p>
         <p className="text-sm font-semibold text-brand-cyan">Saved screenshare version · {report.label}</p>
       </header>
+      {/* Staging issue B: Results' old-source warnings, measured from when the evidence was loaded, never today. A version
+          is a snapshot, so it reads the same each time it is opened, and the server and the browser render the same
+          text. A sample stores no source and shows none, as on Results. */}
+      {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       <Summary stats={report.summary} />
       <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} />
       <Comparison results={report.results} selected={inputs.scenario} />

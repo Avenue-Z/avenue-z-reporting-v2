@@ -9,7 +9,8 @@ export type StaleSource =
   | { source: 'profound'; month: string; newest: string }
   | { source: 'ahrefs'; checkedAt: string }
 
-type Dates = { peec: { endDate: string }; profound: { month: string }; ahrefs: { retrievedAt: string | null } }
+/** The three dates the rules read. A live evidence and a saved version's source (presentation.ts) both carry them. */
+export type Dates = { peec: { endDate: string }; profound: { month: string }; ahrefs: { retrievedAt: string | null } }
 
 /**
  * The brief asks the page to flag stale data rather than present it as current. These are warnings, never refusals:
