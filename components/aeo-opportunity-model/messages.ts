@@ -38,7 +38,7 @@ export const GET_EVIDENCE_AI = 'Get evidence first uses AI to suggest a search t
 /** The copy when prospectSchema refuses a prospect (the old preview's save copy, preview.tsx). */
 export const PROSPECT_INVALID = 'Enter a project name, brand name, and domain such as example.com.'
 /** Issue E (staging, 2026-12-14): Continue when the project and brand pass and only the domain fails, after
- * normalizeDomain. The server keeps PROSPECT_INVALID. UNVERIFIED wording: Thomas has not seen it yet. */
+ * normalizeDomain. The server keeps PROSPECT_INVALID. */
 export const DOMAIN_INVALID = 'Enter a domain such as example.com.'
 /** A stored draft that fails to parse. Not in the spec. Thomas decides the final words (controller ruling 4). */
 export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start again."
