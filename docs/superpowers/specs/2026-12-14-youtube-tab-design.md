@@ -84,8 +84,8 @@ the tab or carries a reason.
 
 | Outline data point | Where it is in the export | On the tab |
 |---|---|---|
-| The 16 tile values (A1 to A6, P1 to P10) | PDF tiles, METRICS "Reporting Value" | The 16 tiles (4.2) |
-| The 16 change values | PDF line under each tile, METRICS "Difference" | Each tile's change, `outlineDelta`, whole percent (4.2) |
+| The 16 tile values (A1 to A6, P1 to P10) | PDF tiles, METRICS "Reporting Value" | The 16 tiles (4.2). Avg. percentage viewed uses the kit's percent rule (`pctCompact`), so Dash's "28.38%" reads "28%", as Engagement Rate does on every tab |
+| The 16 change values | PDF line under each tile, METRICS "Difference" | Each tile's change, `outlineDelta`, whole percent, one decimal under 1% (so Subscribers' -0.31% reads "↓ 0.3%" where Dash prints "↓ 0%"), the kit's rule on every tab (4.2) |
 | "-%" on a zero prior | PDF Comments tile, METRICS "-" | The kit's no-prior mark (4.2) |
 | The 16 comparison values | METRICS "Comparison Value" (the PDF prints none) | Behind each change. Not printed, as on her dashboard |
 | Reporting and comparison dates, time zone | PDF header, METRICS columns I, J, L, M | The month picker and "vs" label of the served month |
@@ -97,13 +97,16 @@ the tab or carries a reason.
 | Per card: date and time | PDF cards, CONTENT "Post Date" | New York date and time (4.5) |
 | Per card: account avatar and name | PDF cards | From `data[brandId]` (4.5) |
 | Per card: title and description | PDF cards, CONTENT "Caption" | The card's caption (4.5) |
-| Per card: Avg. view duration, Engagements, Video views | PDF cards, CONTENT columns R, W, AD | The card's three metrics (4.5) |
+| Per card: Avg. view duration, Engagements, Video views | PDF cards, CONTENT columns R, W, AD | The card's three metrics (4.5). The duration uses the tiles' pattern ("5m:49s"), not Dash's raw seconds ("349.00") |
 | Per card: link | CONTENT "Post URL" | The card's link (4.5) |
 | CONTENT "Dash Social URL" | xlsx only | Not shown: a link into Dash, which clients cannot open |
 | CONTENT "Media Type", "Visibility" | xlsx only | Media type is the Shorts or video badge. Visibility is not shown |
 | CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 17 columns | "More stats" on each card (4.5) |
 | Brand, Platform, Sort By, Metric, tag columns | xlsx labels | The tab and section headings |
 | "Organic + promoted", "Posts this period", "Activity this period" | PDF pills | Not shown as pills (section 2). Each tooltip says "Organic and promoted" |
+| Section headings "All published posts" and "Video performance" | PDF pages 1 and 3 | The kit's own headings: "Data" over the six tiles, as on every tab, and the two list headings directly, with no extra heading above them |
+| The grid button on each Posts tile | PDF pages 2 and 3 | Not shown: it opens Dash's own drill-down, which clients cannot open. The per-video numbers it leads to are on the cards and in More stats |
+| The lists' sort control ("↓ Video views", "↑ Video views") | PDF pages 3 and 4 | Not shown as a control: the lists are always ranked by video views, as the outline's are (4.5) |
 
 ## 3. Facts the design rests on (measured 2026-12-14)
 
