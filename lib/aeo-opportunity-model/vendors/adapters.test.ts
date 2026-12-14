@@ -7,7 +7,7 @@ import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import type { KeptVolume, VolumeStore } from '../profound-volume-store'
 import { readMappedDemand, STORE_BUDGET_MS } from './demand'
-import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from './peec'
+import { listPeecPitches, peecEvidenceClient, ENGINES_BUDGET_MS, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from './peec'
 import { profoundMonthWindow, profoundSettingsKey, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
 
@@ -41,7 +41,7 @@ const havingOf = (body: unknown) => (body as { having?: { values: string[] }[] }
  * `report` answers the own-brand report (its `having` lists the own brand), `rivals` the competitor report. A function
  * answer gets the request body. Every page after the first is empty.
  */
-function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand], rivals: Answer = { data: [] }, clientOpts: Omit<PeecClientOptions, 'fetch'> = {}) {
+function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand], rivals: Answer = { data: [] }, clientOpts: Omit<PeecClientOptions, 'fetch'> = {}, channelList: unknown[] = [channel]) {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input))
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
@@ -51,7 +51,7 @@ function peecFixture(report: Answer = ownAnswer, brandList: unknown[] = [brand],
       case 'brands':
         if (!body) return Response.json({ data: brandList })
         return answer(havingOf(body)?.includes(brand.id) ? report : rivals, body)
-      case 'model-channels': return Response.json({ data: [channel] })
+      case 'model-channels': return Response.json({ data: channelList })
       case 'topics': return Response.json({ data: [{ id: 'topic-a', name: 'Example topic' }] })
       case 'prompts': return Response.json({
         data: url.searchParams.get('is_archived') === 'true'
@@ -141,6 +141,53 @@ describe('Peec evidence', () => {
     await expect(readPeecDataWindow(other.client, await readPeecPitch(other.client, 'pitch'))).rejects.toMatchObject({ code: 'invalid_response' })
     const bad = peecFixture({ data: [{ brand: { id: brand.id }, date: 'September', visibility_total: 3 }] })
     await expect(readPeecDataWindow(bad.client, await readPeecPitch(bad.client, 'pitch'))).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  describe('engines with answers', () => {
+    const engineB = { id: 'engine-b', description: 'Second engine' }
+    const window = { startDate: '2026-09-17', endDate: '2026-09-29' }
+    const row = (id: string | null, total: number, brandId = brand.id) =>
+      ({ brand: { id: brandId }, model_channel: id === null ? null : { id }, visibility_total: total })
+    const engines = (report: Answer, opts: Omit<PeecClientOptions, 'fetch'> = {}) =>
+      peecFixture(report, [brand], { data: [] }, opts, [channel, engineB])
+
+    it('reads the engines the own brand has answers on, in the pitch order, in one report', async () => {
+      const { client, fetcher } = engines({ data: [row('engine-b', 5), row('engine-a', 3), row(null, 4)] })
+      const pitch = await readPeecPitch(client, 'pitch')
+      expect(await readPeecEnginesWithData(client, pitch, window)).toEqual(['engine-a', 'engine-b'])
+      expect(reportBodies(fetcher)[0]).toEqual({        project_id: 'pitch', start_date: '2026-09-17', end_date: '2026-09-29', dimensions: ['model_channel_id'],
+        filters: [{ field: 'country_code', operator: 'in', values: ['US'] }],
+        having: [{ field: 'brand_id', operator: 'in', values: [brand.id] }], limit: 500, offset: 0,
+      })
+    })
+
+    it('leaves out engines with no answers and rows with no engine, and returns [] when none has answers', async () => {
+      const some = engines({ data: [row('engine-a', 0), row('engine-b', 2)] })
+      expect(await readPeecEnginesWithData(some.client, await readPeecPitch(some.client, 'pitch'), window)).toEqual(['engine-b'])
+      const none = engines({ data: [row('engine-a', 0), row(null, 4)] })
+      expect(await readPeecEnginesWithData(none.client, await readPeecPitch(none.client, 'pitch'), window)).toEqual([])
+    })
+
+    it('refuses a row for another brand or an engine the pitch does not have', async () => {
+      const other = engines({ data: [row('engine-a', 3, 'rival-a')] })
+      await expect(readPeecEnginesWithData(other.client, await readPeecPitch(other.client, 'pitch'), window))
+        .rejects.toMatchObject({ code: 'invalid_response' })
+      const unknown = engines({ data: [row('engine-z', 3)] })
+      await expect(readPeecEnginesWithData(unknown.client, await readPeecPitch(unknown.client, 'pitch'), window))
+        .rejects.toMatchObject({ code: 'invalid_response' })
+    })
+
+    it('gives up after ENGINES_BUDGET_MS on a client with no deadline', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      vi.setSystemTime(new Date('2026-12-14T12:00:00Z'))
+      const { client } = engines(() => new Promise<Response>(() => {}), { now: () => Date.now() })
+      const pitch = await readPeecPitch(client, 'pitch')
+      const started = Date.now()
+      const result = readPeecEnginesWithData(client, pitch, window).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(ENGINES_BUDGET_MS)
+      expect(await result).toMatchObject({ code: 'timeout' })
+      expect(Date.now() - started).toBeLessThanOrEqual(ENGINES_BUDGET_MS + 50)
+    })
   })
 
   it('own parity: the same own answer gives the identical whole own result, with or without competitors', async () => {

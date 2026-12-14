@@ -168,6 +168,9 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(card.getByText('Modeled commercial value')).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Brief p.5 (Model logic and interpretation to preserve): the two lines sit right after the caveat.
+    const note = card.getByText('Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.')
+    expect(caveat.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   test('the three KPI cards carry the mockup labels, with missing demand counted apart from measured zeros', () => {

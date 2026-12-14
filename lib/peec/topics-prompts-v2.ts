@@ -1,6 +1,5 @@
 // AEO Overview v2, section 04 (Peec): per-(topic, brand, model) visibility counts for the matrix and the client brand's
-// per-prompt stats for Prompt Performance, for the current and comparison windows. Unlike v1's single 5,000-row page
-// (223 of Renaissance's 300 prompt x model cells), this pages through every row. Topic = the prompt's first subject tag (v1's
+// per-prompt stats for Prompt Performance, for the current and comparison windows, from every row (paged). Topic = the prompt's first subject tag (v1's
 // peecPromptTopic); a prompt v1 would place by keyword inference goes under Other here.
 import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
@@ -11,7 +10,7 @@ import { fetchAllRows, normalizeSource, peecGet, peecPromptTopic, type ApiBrandR
 import { getPeecRoster } from './roster'
 
 const MAX_ROWS = 50_000
-const PAGE_SIZE = 5_000
+const PAGE_SIZE = 10_000
 
 type PromptIn = { id: string; messages?: { content?: string }[]; tags?: { id: string }[] }
 
@@ -164,7 +163,9 @@ async function getPeecTopicsPromptsV2Impl(clientSlug: string, dateRange: string,
 export const getPeecTopicsPromptsV2 = cached('peec', 'getTopicsPromptsV2', getPeecTopicsPromptsV2Impl, {
   // v4: the result gained missingBrand; v3: brands; v2: topicAnswers (lib/cache.ts: bump on a shape change).
   // v5: the client by the shared exact-first rule (#653).
-  version: 'v5',
+  // v6: the prompt rows are read in 10,000-row pages and measures Peec leaves out of unmentioned rows count as 0 (fetchAllRows), so
+  //     a prompt's position no longer reads as missing when all models are selected; v5 entries have the fields missing or null there.
+  version: 'v6',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

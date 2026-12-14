@@ -90,6 +90,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   // The pitch setup's revision as last read: undefined until read, null when the pitch has no setup yet.
   const [setupRevision, setSetupRevision] = useState<number | null | undefined>(undefined)
   const [channels, setChannels] = useState<Channel[] | null>(null)
+  // Engines with answers, as the step's first open read them. Only that effect sets it: Get evidence and Check matches
+  // read the pitch again but do not replace it (review log item 3).
+  const [enginesWithData, setEnginesWithData] = useState<string[] | null>(null)
   // The scope as the screen first showed it (on file, or defaultScope, less any engine the pitch no longer has), and
   // the scope on screen. The pitch's scope is written only when the two differ: the user changed it.
   const [baseScope, setBaseScope] = useState<SetupScope | null>(null)
@@ -131,6 +134,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
         // (openPitchAction). The local defaultScope is only a fallback for an answer without one.
         const base = result.setup?.scope ?? result.defaultScope ?? defaultScope(channelIds)
         setChannels(result.pitch.channels)
+        setEnginesWithData(result.pitch.enginesWithData)
         setSetupRevision(result.setup?.revision ?? null)
         // An engine the pitch no longer has can't be loaded, so it leaves the scope on screen (today's rule, evidence-step.tsx).
         const shown = { ...base, channelIds: base.channelIds.filter((id) => known.has(id)) }
@@ -142,6 +146,23 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     })()
     return () => { live = false }
   }, [pitchId])
+
+  // Paul's review of #754 (issue #756). The page holds three copies of the pitch's state: the setup's revision, the scope
+  // as saved (baseScope) and the scope on screen. Every time it learns the saved state again (a re-read after a lost
+  // first save, Check matches, Save checks), all three follow it, so the picker shows the scope suggest and the load will
+  // use (suggestMatchesAction reads the saved one). Two exceptions keep today's rules: a picker edit not saved yet stays,
+  // and Get evidence saves it; with no scope saved there is nothing to follow, so the picker keeps what it shows and Get
+  // evidence saves that. An engine the pitch no longer has leaves the scope, as on the first open.
+  function followSaved(setupAt: number | null, saved: SetupScope | null, known: Channel[] | null) {
+    setSetupRevision(setupAt)
+    if (!saved) return
+    const ids = known ? new Set(known.map((channel) => channel.id)) : null
+    const shown = ids ? { ...saved, channelIds: saved.channelIds.filter((id) => ids.has(id)) } : saved
+    // The picker is disabled while any call runs, so scope and baseScope here are what the screen showed when it started.
+    const edited = scope !== null && baseScope !== null && scopeKey(scope) !== scopeKey(baseScope)
+    setBaseScope(shown)
+    if (!edited) setScope(shown)
+  }
 
   function lock() {
     if (busyRef.current) return false
@@ -171,12 +192,36 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     try {
       // A scope changed under "Change what's included" is saved to the pitch first, so suggest and the load read it
       // (scope is stored once per pitch, spec 5.3). The pitch's matches go back as they are, read fresh, so none is lost.
-      if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
-        if (scope.channelIds.length === 0) {
-          setAskEngines(true)
-          setPhase(null)
-          return
+      // A pitch with no setup saves the scope on screen first, with no matches and no re-open (preselect spec 3.2, review log
+      // item 14), so suggest finds a saved scope and never builds a default that could differ from the ticked engines. The
+      // revision it answers makes a second Get evidence with the same scope save nothing (item 15). A save that loses to
+      // another tab answers its conflict message and suggest does not run.
+      // No engine ticked asks for engines before anything is saved or suggested: on a pitch with no setup, suggest would build
+      // its own default from a fresh Peec read and could tick engines staff never saw. A saved scope is never empty
+      // (scopeSchema, setup.ts), so this only meets a default scope.
+      if (scope && scope.channelIds.length === 0) {
+        setAskEngines(true)
+        setPhase(null)
+        return
+      }
+      if (setupRevision === null && scope) {
+        const saved = await saveMatchesAction({ projectId: pitchId, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
+        if (!saved.ok) {
+          // Usually someone saved first. Read the pitch again and follow what is saved, so the next press works and the
+          // picker shows the scope it will use. The save's own message stays: a failed re-read changes nothing, and the
+          // next press saves again, which is right for a save that failed for another reason.
+          try {
+            const fresh = await openPitchAction(pitchId)
+            if (fresh.ok) followSaved(fresh.setup?.revision ?? null, fresh.setup?.scope ?? null, fresh.pitch.channels)
+          } catch {
+            // Nothing to follow.
+          }
+          return stop(saved.error)
         }
+        setScopeDropped(saved.dropped)
+        setBaseScope(scope)
+        setSetupRevision(saved.revision)
+      } else if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
         const fresh = await openPitchAction(pitchId)
         if (!fresh.ok) return stop(fresh.error)
         const saved = await saveMatchesAction({
@@ -258,8 +303,14 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
         return
       }
       const current = fresh.setup?.revision ?? null
-      setSetupRevision(current)
+      followSaved(current, fresh.setup?.scope ?? null, fresh.pitch.channels)
       const tableScope = fresh.setup?.scope ?? fresh.defaultScope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
+      // No engine ticked: the pick-engines line shows and the section opens, and the prompts read is not made (spec 3.4).
+      // The finally below unlocks.
+      if (tableScope.channelIds.length === 0) {
+        setAskEngines(true)
+        return
+      }
       const prompts = await readPromptsAction({ projectId: pitchId, scope: tableScope })
       if (!prompts.ok) {
         setTableError(prompts.error)
@@ -283,7 +334,8 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
       if (!result.ok) return result.error
       // The setup moved on, so the loaded evidence is now out of date and the step asks to Get evidence again (spec 5.3).
-      setSetupRevision(result.revision)
+      // The scope saved is the table's, so the picker follows it (issue #756).
+      followSaved(result.revision, table.scope, channels)
       setTable({ ...table, matches: result.matches, revision: result.revision })
       return null
     } catch {
@@ -379,7 +431,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
                   <p className="text-xs text-text-muted">{SCOPE_NOTE}</p>
                   {needsEngines && <p className="text-sm text-[#FFFC60]">{PICK_ENGINES}</p>}
                   {scope && channels && (
-                    <ScopeEditor scope={scope} channels={channels} disabled={busy} emptyHint={null}
+                    <ScopeEditor scope={scope} channels={channels} withData={enginesWithData} disabled={busy} emptyHint={null}
                       onChange={(change) => {
                         setScope({ ...scope, ...change })
                         setAskEngines(false)

@@ -296,6 +296,12 @@ needs OpenAI's approval. **Gate, not yet passed:** this account's own settings (
 were not checked, because only the account owner can see them. Before the first live suggest call, Thomas confirms
 there that data sharing is off and records the date here.
 
+**Gate passed, 2026-12-14.** I checked the organization's own settings (the account has one OpenAI organization). Data
+controls, Sharing: model feedback, evaluation and fine-tuning data, and inputs and outputs are all Disabled. Data retention,
+API call logging: Enabled per call, so a call is logged only if it asks to be, and `chat.ts` sets no `store`. Suggest now
+uses its own key, `AEO_OPPORTUNITY_OPENAI_API_KEY`, from an OpenAI project of its own, and never the shared
+`OPENAI_API_KEY` (`OPENAI_KEY_ENV`, `lib/aeo-opportunity-model/suggest.ts`; `keyEnv`, `lib/openai/chat.ts`).
+
 **The switch (Paul's review of #720, fix 1).** Suggest is behind `AEO_OPPORTUNITY_SUGGEST`, off by default: it runs only
 when the trimmed value is `1` (`suggestEnabled`, `lib/aeo-opportunity-model/suggest.ts`). The check is in `suggestMatches`
 on the server, so no client path reaches OpenAI. Off, nothing is sent, Get evidence loads on the stored terms only, and
