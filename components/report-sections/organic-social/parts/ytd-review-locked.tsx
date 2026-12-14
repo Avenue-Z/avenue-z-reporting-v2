@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { hasYtdBlock } from '@/lib/organic-social/youtube/availability'
 import type { PartImpl } from '@/lib/report-sections/types'
 import { getClientBySlug } from '@/lib/db/queries'
 import { getOutlineKpis } from '@/lib/organic-social/outline-headlines'
@@ -24,7 +25,7 @@ const NO_SHEET: YtdTab = { followers: {}, views: {} }
  *  carry the slug, never the sheet id, the tab or a value. */
 export async function YtdLockedReviewSection({ ctx }: { ctx: OrganicSocialCtx }) {
   const { clientSlug, channel, dateRange, compareRange } = ctx
-  if (!channel) return null
+  if (!channel || !hasYtdBlock(channel)) return null
   let client: Awaited<ReturnType<typeof getClientBySlug>>
   try { client = await getClientBySlug(clientSlug) } catch { logYtdClientReadFailed(4, clientSlug); return <Fallback kind="error" /> }
   if (!client) {

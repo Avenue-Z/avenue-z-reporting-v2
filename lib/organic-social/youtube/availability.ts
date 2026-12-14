@@ -4,7 +4,7 @@
 // database or anything server-only. The config is jsonb and untrusted at runtime, so every input is `unknown`.
 import { hasReportingMonths } from '../reporting-months'
 import { parseDesignFrom } from '../design-from'
-import { resolveChannels } from '../metrics'
+import { resolveChannels, type DashChannel } from '../metrics'
 
 export const YOUTUBE_TAB_ID = 'organic-youtube'
 
@@ -61,4 +61,10 @@ export function youtubeStartText(month: string): string {
 /** The slug only: the config holds the brand id, never logged. */
 export function logMalformedChannelStartMonth(slug: string): void {
   console.error(`[organic-social] channelStartMonth malformed slug=${slug}`)
+}
+
+/** Whether a platform tab draws the Year to Date block. Not on YouTube (spec 2026-12-14-youtube-tab-design.md 4.6): the outline
+ *  has no YTD view and the YTD sheets carry no YouTube column. Every other channel keeps its block. */
+export function hasYtdBlock(channel: DashChannel | null): boolean {
+  return channel !== 'YOUTUBE'
 }
