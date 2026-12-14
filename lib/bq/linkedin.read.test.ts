@@ -75,13 +75,13 @@ describe('readLinkedInMarts reach (C4)', () => {
 })
 
 describe('readLinkedInMarts history floor (C10)', () => {
-  test('a start before the account floor (Jun 30, 2025) is refused with no BigQuery call', async () => {
-    await expect(readLinkedInMarts(ACCOUNT, ['spend'], '2025-06-29', '2025-07-31')).rejects.toMatchObject({ name: 'BqUnavailable', reason: 'unsupported' })
+  test('a start before the account floor (Aug 29, 2024) is refused with no BigQuery call', async () => {
+    await expect(readLinkedInMarts(ACCOUNT, ['spend'], '2024-08-28', '2024-09-30')).rejects.toMatchObject({ name: 'BqUnavailable', reason: 'unsupported' })
     expect(bqRows).not.toHaveBeenCalled()
   })
   test('a start on the floor is read', async () => {
     marts()
-    expect(await readLinkedInMarts(ACCOUNT, ['spend'], '2025-06-30', '2025-07-31')).toEqual([{ spend: '100' }])
+    expect(await readLinkedInMarts(ACCOUNT, ['spend'], '2024-08-29', '2024-09-30')).toEqual([{ spend: '100' }])
   })
   test('an account with no verified history is refused, never served as zeros', async () => {
     await expect(readLinkedInMarts('504076678', ['spend'], '2026-11-01', '2026-11-23')).rejects.toMatchObject({ reason: 'unsupported' })

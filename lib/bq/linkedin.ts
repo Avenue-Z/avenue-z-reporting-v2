@@ -15,12 +15,11 @@ const CREATIVE = 'mart_linkedin_creative_performance'
 export const LI_TABLES: readonly string[] = [CAMPAIGN, CREATIVE]
 
 /**
- * First day each account's marts are known to answer exactly (C10). Renaissance's connector backfill starts on
- * 2025-06-30 in both marts (read-only probe, 2026-12-10); its July 2025 spend equals live Supermetrics to the cent.
- * Supermetrics also holds 77 earlier days (2024-08-29 to 2025-06-29) the marts do not, so the floor is the first
- * day the marts hold, not the account's start. An account not listed is never served.
+ * First day each account's marts are known to answer exactly (C10). Renaissance's is its first day of delivery,
+ * 2024-08-29: the connector backfilled the 77 days before 2025-06-30 that legacy raw never had (data-warehouse #251).
+ * Do not ship this before both marts match live Supermetrics on those 77 days. An account not listed is never served.
  */
-const LI_HISTORY_FROM_BY_ACCOUNT: Record<string, string> = { '503368877': '2025-06-30' }
+const LI_HISTORY_FROM_BY_ACCOUNT: Record<string, string> = { '503368877': '2024-08-29' }
 
 export function linkedinHistoryFrom(accountId: string): string | null {
   return Object.hasOwn(LI_HISTORY_FROM_BY_ACCOUNT, accountId) ? LI_HISTORY_FROM_BY_ACCOUNT[accountId] : null
