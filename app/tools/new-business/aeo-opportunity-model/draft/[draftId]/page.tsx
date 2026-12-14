@@ -12,6 +12,7 @@ import { latestRunModelId } from '@/lib/aeo-opportunity-model/store'
 import { suggestEnabled } from '@/lib/aeo-opportunity-model/suggest'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { DraftCannotOpen, Flow, type ToolModel } from '@/components/aeo-opportunity-model/flow'
+import { DRAFT_GONE } from '@/components/aeo-opportunity-model/messages'
 
 export const metadata: Metadata = { title: 'AEO Opportunity Model Tool' }
 // Suggest and load run as server actions under this page's limit (spec 4, 5.3).
@@ -21,8 +22,10 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 /**
  * Any step of a draft (spec 4). The step comes from `?step=`, so Back works; a missing or unknown step opens the
- * draft's stored step. A pitch draft with no evidence never opens past Evidence. A missing draft is not found. A stored draft that fails to parse (getDraft logs its id and
- * throws `draft-parse`) gets one line and a link to the hub. Any other read failure throws to the error page.
+ * draft's stored step. A pitch draft with no evidence never opens past Evidence. An id that is not a draft id is not
+ * found. A draft id with no draft (deleted, or cleared by a save) and a stored draft that fails to parse (getDraft logs
+ * its id and throws `draft-parse`) each get one line and a link to the hub. Any other read failure throws to the error
+ * page.
  */
 export default async function AeoOpportunityDraftPage({ params, searchParams }: {
   params: Promise<{ draftId: string }>
@@ -41,7 +44,7 @@ export default async function AeoOpportunityDraftPage({ params, searchParams }: 
     if (error instanceof Error && error.message === 'draft-parse') return <DraftCannotOpen />
     throw error
   }
-  if (!draft) notFound()
+  if (!draft) return <DraftCannotOpen line={DRAFT_GONE} />
 
   const search = await searchParams
   const asked = stepSchema.safeParse(first(search.step))

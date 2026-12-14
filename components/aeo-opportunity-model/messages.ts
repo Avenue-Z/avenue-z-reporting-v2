@@ -22,6 +22,11 @@ export const EVIDENCE_MAX_AGE_MS = 24 * 3_600_000
 export const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
 /** Round A (Thomas, 2026-12-08), word for word: a draft write or read that finds no draft. The actions answer it as the error. */
 export const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
+/**
+ * The draft page when no draft has that id (staging 2026-12-14): it was deleted, or a save cleared it (store.ts,
+ * saveVersion). Not DRAFT_DELETED, which the steps match as an action's error. UNVERIFIED wording: Thomas has not seen it yet.
+ */
+export const DRAFT_GONE = 'This draft was deleted or saved as a version.'
 /** Round A (Thomas, 2026-12-08), word for word: the autosave's refusal of a malformed draft write (updateDraftAction only). */
 export const DRAFT_INPUTS_INVALID = 'Check the prospect details and assumptions.'
 /** Round A (Thomas, 2026-12-08), word for word: a pitch draft's save with no evidence. */

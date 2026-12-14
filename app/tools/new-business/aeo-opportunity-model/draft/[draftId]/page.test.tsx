@@ -111,9 +111,15 @@ it('a step that is not one of the four opens the stored step', async () => {
   expect(screen.getByText(HELP.evidence)).toBeVisible()
 })
 
-it('a missing draft is not found', async () => {
+// Staging 2026-12-14: a deleted draft's link showed the bare 404 with no way back. A save deletes the draft too (store.ts).
+it('a missing draft says it was deleted or saved as a version and links to the hub', async () => {
   m.get.mockResolvedValue(null)
-  expect(await thrown()).toBe('not found')
+  expect(await thrown()).toBe('no throw')
+  await open({ step: 'results' })
+  expect(screen.getByText('This draft was deleted or saved as a version.')).toBeVisible()
+  expect(screen.getByRole('link', { name: '‹ All opportunities' })).toHaveAttribute('href', PATH)
+  expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull()
+  expect(m.read).not.toHaveBeenCalled()
 })
 
 it('an id that is not a draft id is not found and reads nothing', async () => {
