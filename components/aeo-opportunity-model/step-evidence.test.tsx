@@ -34,8 +34,10 @@ const CHANNELS = [{ id: 'ch-1', description: 'ChatGPT' }]
 const CHECKLIST = ['How often AI mentions them', 'A search term for each question', 'How many people ask AI about it', 'Google search volume where AI demand is missing']
 const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
 const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
-const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+const TERMS_CHANGED = 'The matches for this pitch were saved after these numbers were loaded. Get evidence again to update them.'
 const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+const CHECKS_SAVED_UPDATING = 'Checks saved. Getting evidence again so the numbers use them.'
+const CHECKS_SAVED_DONE = 'Checks saved. The numbers now use them.'
 const SUGGESTED_LABEL = 'Based on suggested matches, not yet checked.'
 // Spec 9.
 const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
@@ -558,23 +560,84 @@ test('an engine in the list that the pitch does not have is ignored', async () =
 
 // ---- Check matches ----
 
-test('Check matches re-reads the matches and the questions, and Save checks sends confirmedPromptIds, then asks to get evidence again', async () => {
+// Opens Check matches on a draft with evidence, ticks Looks right on the first question and clicks Save checks.
+async function saveOneCheck() {
   step(loadedDraft())
   await opens()
   fireEvent.click(screen.getByRole('button', { name: 'Check matches (3)' }))
-  const box = await screen.findByRole('checkbox', { name: `Looks right ${Q1}` })
-  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
-  fireEvent.click(box)
+  fireEvent.click(await screen.findByRole('checkbox', { name: `Looks right ${Q1}` }))
   fireEvent.click(screen.getByRole('button', { name: 'Save checks' }))
   await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1))
+}
+
+test('Check matches re-reads the matches and the questions, and Save checks sends confirmedPromptIds', async () => {
+  await saveOneCheck()
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
   expect(actions.saveMatchesAction).toHaveBeenCalledWith({
     projectId: PITCH, expectedRevision: 5, scope: SCOPE, confirmedPromptIds: ['p1'],
     matches: MATCHES.map(({ promptId, profoundTerm, ahrefsKeyword }) => ({ promptId, profoundTerm, ahrefsKeyword })),
   })
-  // The setup moved to revision 6, so the evidence (revision 5) is out of date.
-  expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
+  // The save starts Get evidence by itself. Let it finish here, so none of it runs into the next test.
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+})
+
+test('Save checks on a draft with evidence gets the evidence again by itself, once, and Continue then works', async () => {
+  await saveOneCheck()
+  // The save moved the setup to revision 6. Get evidence runs at once, on the saved revision, with no click.
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+  expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1)
+  expect(actions.suggestMatchesAction.mock.invocationCallOrder[0]).toBeGreaterThan(actions.saveMatchesAction.mock.invocationCallOrder[0])
+  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledWith(expect.objectContaining({ projectId: PITCH, revision: 7, draftId: ID }))
+  // The load answered evidence on revision 7, the setup's revision: nothing is out of date.
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+  await waitFor(() => expect(continueButton()).toBeEnabled())
+  expect(screen.queryByText(TERMS_CHANGED)).toBeNull()
+  expect(screen.queryByText(CHECKS_SAVED_UPDATING)).toBeNull()
+  // No second save, suggest or load follows.
+  await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+  expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
+  expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1)
+  expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1)
+})
+
+test('while the evidence is got again after Save checks, the step says why and Continue stays off', async () => {
+  const load = deferred<ReturnType<typeof loadAnswer>>()
+  actions.loadOpportunityEvidenceAction.mockReturnValue(load.promise)
+  await saveOneCheck()
+  expect((await screen.findAllByText(CHECKS_SAVED_UPDATING))[0]).toBeVisible()
   expect(continueButton()).toBeDisabled()
-  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  await act(async () => { load.resolve(loadAnswer()) })
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+  expect(screen.queryByText(CHECKS_SAVED_UPDATING)).toBeNull()
+})
+
+test('a Save checks the server refuses gets no evidence', async () => {
+  actions.saveMatchesAction.mockResolvedValue({ ok: false, error: CONFLICT })
+  await saveOneCheck()
+  expect(await screen.findByText(CONFLICT)).toBeVisible()
+  await act(async () => { await new Promise((done) => setTimeout(done, 20)) })
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+  expect(screen.queryByText(CHECKS_SAVED_UPDATING)).toBeNull()
+})
+
+test('when getting the evidence again after Save checks fails, the error shows, the old numbers are out of date and Continue stays off', async () => {
+  actions.loadOpportunityEvidenceAction.mockResolvedValue({ ok: false, error: 'Peec did not answer. Try again.' })
+  await saveOneCheck()
+  expect(await screen.findByText('Peec did not answer. Try again.')).toBeVisible()
+  expect(screen.getByText(TERMS_CHANGED)).toBeVisible()
+  expect(continueButton()).toBeDisabled()
+  expect(screen.queryByText(CHECKS_SAVED_UPDATING)).toBeNull()
+  expect(screen.queryByText(CHECKS_SAVED_DONE)).toBeNull()
+})
+
+test('the saved line goes when Get evidence is clicked by hand', async () => {
+  await saveOneCheck()
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText(CHECKS_SAVED_DONE)).toBeNull()
 })
 
 // ---- Check matches with no engines, and the shown scope saved before suggest (preselect spec 3.2, 3.4) ----
