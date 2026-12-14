@@ -73,8 +73,37 @@ zone) is our report's own chrome (month picker, served month, comparison month),
 and post blocks, a "Posts this period" or "Activity this period" tag, and "1.20M" style compact numbers. The other
 Organic Social tabs show none of these, and the approved look wins on presentation (Thomas, 2026-12-14: "conforming it
 to what we currently have across the other tabs"). Every YouTube metric Dash offers is organic plus promoted (fact 2), so
-each tile's tooltip says so instead. The xlsx's per-post sheet carries more columns (subscribers gained and lost,
-premium, cards and more) than the dashboard's cards show. The tab follows the dashboard's cards.
+each tile's tooltip says so instead. The xlsx's per-post sheet carries 16 more columns than the dashboard's cards
+show (section 2a, decision 5).
+
+### 2a. Coverage: every data point in the outline exports
+
+Thomas's bar (2026-12-14): every data point in Jasmine's dashboard is accounted for, in our look. Checked line by line
+against both exports (PDF pages 1 to 4, xlsx sheets METRICS, GRAPHS and YOUTUBE CONTENT). Every row below is either on
+the tab or carries a reason.
+
+| Outline data point | Where it is in the export | On the tab |
+|---|---|---|
+| The 16 tile values (A1 to A6, P1 to P10) | PDF tiles, METRICS "Reporting Value" | The 16 tiles (4.2) |
+| The 16 change values | PDF line under each tile, METRICS "Difference" | Each tile's change, `outlineDelta`, whole percent (4.2) |
+| "-%" on a zero prior | PDF Comments tile, METRICS "-" | The kit's no-prior mark (4.2) |
+| The 16 comparison values | METRICS "Comparison Value" (the PDF prints none) | Behind each change. Not printed, as on her dashboard |
+| Reporting and comparison dates, time zone | PDF header, METRICS columns I, J, L, M | The month picker and "vs" label of the served month |
+| The four daily series, every day | PDF graphs, GRAPHS sheet (one row per day per metric) | The four graphs, one point per reported day (4.4) |
+| Unreported days ("-" in GRAPHS) | GRAPHS rows with no value | Gaps, never 0 (4.4) |
+| Top performing list, its order | PDF page 3, CONTENT rows "Top Performing" | Top Performing Posts, same order (4.5) |
+| Lowest performing list, its order | PDF page 4, CONTENT rows "Lowest Performing" | Lowest Performing Posts, same order (4.5) |
+| Per card: thumbnail, length, Shorts or video icon | PDF cards | The kit card's image and badges (4.5) |
+| Per card: date and time | PDF cards, CONTENT "Post Date" | New York date and time (4.5) |
+| Per card: account avatar and name | PDF cards | From `data[brandId]` (4.5) |
+| Per card: title and description | PDF cards, CONTENT "Caption" | The card's caption (4.5) |
+| Per card: Avg. view duration, Engagements, Video views | PDF cards, CONTENT columns R, W, AD | The card's three metrics (4.5) |
+| Per card: link | CONTENT "Post URL" | The card's link (4.5) |
+| CONTENT "Dash Social URL" | xlsx only | Not shown: a link into Dash, which clients cannot open |
+| CONTENT "Media Type", "Visibility" | xlsx only | Media type is the Shorts or video badge. Visibility is not shown |
+| CONTENT per-video columns not on the cards: card clicks, impressions and click rate (and their teaser versions), subscribers gained and lost, watch time, premium watch time, premium views, likes, dislikes, comments, shares, added to playlist, avg percentage viewed | xlsx only, 16 columns | **Open: decision 5** |
+| Brand, Platform, Sort By, Metric, tag columns | xlsx labels | The tab and section headings |
+| "Organic + promoted", "Posts this period", "Activity this period" | PDF pills | Not shown as pills (section 2). Each tooltip says "Organic and promoted" |
 
 ## 3. Facts the design rests on (measured 2026-12-14)
 
@@ -120,11 +149,14 @@ the look is new except a duration format (4.2) and one section label (4.3).
   `CHART_COLORS.youtube` beside TikTok's, so its graphs do not take the Instagram fallback (`:34`). The value is picked
   from the kit palette in the plan and shown to Thomas at the dev look.
 - **YouTube is not on Overview.** Overview's tiles need an engagement rate (`OVERVIEW_KPI_KEYS`, `metrics.ts:197`), and
-  Dash has none for YouTube. The one filter point is `resolveTargets` (`metrics.ts:55-61`): with no channel (Overview)
-  it returns the client's channels without YouTube. Every Organic Social getter calls it (`followers.ts:34`,
-  `trends.ts:26`, `headlines.ts:20`, `outline-headlines.ts:67`, `top-content.ts:157` and `:231`,
-  `outline-media.ts:44`), so Overview's tiles, graphs, top content and KPI Check-In never request or draw YouTube. A
-  client that names YouTube sees the Overview it sees today.
+  Dash has none for YouTube. Two filter points, both leaving YouTube out:
+  1. `resolveTargets` (`metrics.ts:55-61`) with no channel (Overview) returns the client's channels without YouTube.
+     Every Dash getter calls it (`followers.ts:34`, `trends.ts:26`, `headlines.ts:20`, `outline-headlines.ts:67`,
+     `top-content.ts:157` and `:231`, `outline-media.ts:44`).
+  2. KPI Check-In builds its cards from the tab list instead (`parts/kpi-check-in.tsx:60`,
+     `organicSocialSubsections`), so it gets the same Overview channel filter there. Without it a YouTube tab would make
+     the KPI sheet layout fail for the whole card set.
+  A client that names YouTube sees the Overview, KPI Check-In included, it sees today.
 
 ### 4.2 Tiles (`PLATFORM_KPIS.YOUTUBE`)
 
@@ -150,29 +182,33 @@ outline fixes the family per tile:
 | `shares` | Shares | `TOTAL_SHARES` | number | Posts |
 | `playlistAdds` | Added to Playlist | `TOTAL_VIDEOS_ADDED_TO_PLAYLIST` | number | Posts |
 
-- Labels use the title case the other tabs use. The Data row is YouTube's outline rows (`outline-layout.ts`, the
-  `OutlineRow` lists read by `outlineSpecsFor`, `:103`). The Posts row is YouTube's `OUTLINE_BREAKDOWN_ROWS` entry
+- Labels use the title case the other tabs use. The Data row is YouTube's entry in `OUTLINE_DATA_ROWS`
+  (`outline-layout.ts:70`). The Posts row is YouTube's `OUTLINE_BREAKDOWN_ROWS` entry
   (`outline-layout.ts:81`), drawn by the engagement breakdown part (`parts/engagement-breakdown.tsx:35`).
 - **Values, changes and blanks follow the kit outline tiles exactly** (`parts/kit-tiles.tsx:65-85`): `num()` for
-  numbers, `pctCompact` for percent, whole-percent change (`wholeDelta`, `:78`), `outlineDelta` for the change
-  (fact 7), no change shown when the prior is 0 or absent, the standard arrow colours on every tile. The outline's
-  compact numbers, its "-%" and its inverted colour on Dislikes are not carried over (reasoned omission, section 2).
+  numbers, `pctCompact` for percent (`lib/organic-social/format.ts:12-14`), whole-percent change (`wholeDelta`, `:78`),
+  `outlineDelta` for the change (fact 7). A prior of 0 shows the kit's no-prior mark (`design/charts.tsx:22,145`), our
+  form of the outline's "-%". Dislikes sets the kit tile's existing `invertDelta` (`design/charts.tsx:136,143`), so a
+  fall reads green, as in the outline. Only the outline's compact numbers ("1.20M") are not carried over: our tiles
+  print the full number (section 2).
 - **`duration` is the one new format**, added to `KpiSpec.format` (`metrics.ts:89`) and to the kit tiles' value switch
   (`kit-tiles.tsx:40` and `:76`). Seconds in, the outline's pattern out: under a minute `42.5s` (one decimal, none when
   whole), under an hour `2m:5s`, under a day `5h:12m`, a day or more `3d:2h` (two largest units, whole, unpadded). The
   outline shows no value between an hour and a day and no single-digit unit, so `5h:12m` and `2m:5s` are unverified
   against Dash's own rendering.
-- **Percent for P3** uses the kit's `pctCompact` on the fraction times 100. A value above 100% is shown as is.
-- **Empty values.** As every outline tile (`outline-headlines.ts:31-35`): a row whose metrics are all null is that row's
-  "no data" state, and a single null in a row with values reads 0. The Posts row's "no data" is decided over its own ten
-  metrics, so a month with no new videos shows the kit's no data card under the Posts label while the Data row has
-  values. This replaces the breakdown's "renders nothing on no data" (`engagement-breakdown.tsx:14`) for YouTube only.
+- **Percent for P3** is the fraction times 100 through `pctCompact` (so `0.2512` reads `25%`, `1.2` reads `120%`). A
+  value above 100% is shown as is.
+- **Empty values.** Today `noData` covers the whole outline request (`outline-headlines.ts:31`) and a single null reads
+  0 (`:35`). YouTube adds one new rule: the Posts row's "no data" is decided over its own ten metrics, so a month with
+  no new videos shows the kit's no data card under the Posts label while the Data row keeps its values. This replaces
+  the breakdown's "renders nothing on no data" (`engagement-breakdown.tsx:14`) for YouTube only. A single null in a row
+  with values reads 0, as today.
 - **Tooltips.** Jasmine's metric appendix has no YouTube rows (`metric-definitions.ts:1-22`), so each YouTube tile's
   tooltip is Dash's own metric description (saved privately with the docs read on 2026-12-14), in plain words, ending
   "Organic and promoted." Wording goes to Thomas at the dev look.
-- **Lock completeness.** `SUBSCRIBERS_TOTAL` joins `ACCOUNT_METRICS` (`locking-client.ts:29`): it is never null for a
-  connected channel, so a null blocks the lock as Total Followers does. `SUBSCRIBERS_NET_NEW` does not join (it is null
-  on an account's first days, as Net New Followers is not listed today).
+- **Lock completeness.** `SUBSCRIBERS_TOTAL` and `SUBSCRIBERS_NET_NEW` join `ACCOUNT_METRICS`
+  (`locking-client.ts:29`), as `TOTAL_FOLLOWERS` and `NET_NEW_FOLLOWERS` are there today: a connected channel always
+  reports them, so a null blocks the lock.
 
 ### 4.3 Layout: APFM's platform tab, as it is
 
@@ -184,10 +220,10 @@ Instagram, with YouTube's data:
 |---|---|---|---|
 | 1 | ytd-review@5 | Draws nothing: the outline has no year to date and the team's YTD sheet has no YouTube column | none |
 | 2 | platform-headlines@4 | The Data block: "Data" label, the six Data tiles | A1 to A6 |
-| 3 | follower-graph@3 | The follower graph card with net new subscribers, then the two YouTube graph cards below it, each with its analysis box | G1, G2, G3 |
-| 4 | engagement-trend@3 | The engagement graph card with daily engagements | G4 |
-| 5 | engagement-breakdown@2 | The Posts row, under a label in the Data block's style, "Posts Published During Reporting Period" | P1 to P10 |
-| 6 | top-content@4 | "Top Performing Videos" then "Lowest Performing Videos", the kit post cards | V1, V2 |
+| 3 | follower-graph@3 | Three graph cards: "YouTube Subscribers Net New Over Time", "YouTube Avg. View Duration Over Time", "YouTube Video Views Over Time", each with notes and its analysis box | G1, G2, G3 |
+| 4 | engagement-trend@3 | "YouTube Engagements Over Time", daily engagements, notes and its box | G4 |
+| 5 | engagement-breakdown@2 | The Posts row, under a label in the Data block's style, "Posts Published During Reporting Period" (the outline's page 2 heading) | P1 to P10 |
+| 6 | top-content@4 | "Top Performing Posts" then "Lowest Performing Posts" (the outline's words), the kit post cards | V1, V2 |
 | then | commentary@2, recommendations@2 | As on every tab | approved design |
 
 - **Why the extra graphs sit in the follower graph part.** The outline's order is net new, avg view duration, video
@@ -195,6 +231,12 @@ Instagram, with YouTube's data:
   channel's extra daily graphs after its own keeps that order with no layout change. A code map lists them
   (`EXTRA_DAILY_GRAPHS.YOUTUBE`: avg view duration, video views). Every other channel has none, so its follower graph is
   unchanged. Each extra graph is its own kit chart card, its own export block, its own analysis box.
+- **Titles.** The graph titles are the outline's, with the channel name in front as every tab's graph title has
+  (`parts/follower-graph.tsx:79`). Today's follower graph title rule stays for every other channel.
+- **Notes, hides and peaks on all four graphs,** as on the other tabs' graphs. `AnnotationChart`
+  (`lib/organic-social/annotations.ts:45`) gains `avg-view-duration` and `video-views`. The posts behind a graph's
+  peaks come from the YouTube posts getter (4.5): on YouTube `graphPosts` (`lib/organic-social/graph-posts.ts:13-14`)
+  reads it instead of `fetchTopContentFrozen`, so the tab sends one CONTENT request in all.
 - **The Posts label** is the only new piece of markup: an optional heading per channel on the breakdown row
   (`OUTLINE_BREAKDOWN_HEADING.YOUTUBE`), drawn with the Data label's class (`kit-tiles.tsx:30,92`). No other channel
   has one. The two "Video Views" tiles are told apart by it, as in the outline.
@@ -205,10 +247,13 @@ Instagram, with YouTube's data:
   `channelStartMonth.youtube` and `designFrom` (4.6). For APFM both are November 2026.
 - **Analysis boxes.** YouTube's box ids are listed per channel instead of from the `CHANNELS` flatMap
   (`chart-boxes.ts:30-37`): `youtube:followers`, `youtube:avg-view-duration`, `youtube:video-views`,
-  `youtube:engagements`. `ChartKind` (`:15`) gains `avg-view-duration` and `video-views`. YouTube gets no year to date
-  ids and no `overview:kpi-youtube` (4.1), so `kpi-kit.tsx:28-29` never meets it. Every existing id keeps its place: the
-  list grows from 26 to 30 with the four appended, and the tests that pin it
-  (`chart-boxes.test.ts:7`, `lib/commentary/views.test.ts:150`) change on purpose by exactly those four.
+  `youtube:engagements`. `ChartKind` (`:15`) gains `avg-view-duration` and `video-views`, and the box labels follow the
+  graph titles (YouTube's entries beside `KIND_LABEL`, `:62-67`, so `youtube:followers` reads "Subscribers Net New Over
+  Time", not "Follower Growth Graph"). YouTube gets no year to date ids and no `overview:kpi-youtube` (4.1), so
+  `kpi-kit.tsx:28-29` never meets it. Every existing id keeps its place: the list grows from 26 to 30 with the four
+  appended (`chart-boxes.test.ts:7`). The Insights and Recommendations views iterate `CHANNELS`
+  (`lib/commentary/views.ts:105`, `:114`), so YouTube adds its two, and `lib/commentary/views.test.ts:154` moves from
+  56 to 58 on purpose.
 - **Export.** No new part version, so `EXPORT_LAYOUT` (`parts/export-layout.ts:12-35`) keeps its entries. Each extra
   graph card and the Posts label with its row are their own export blocks, as each kit graph and tile row is.
 
@@ -216,24 +261,27 @@ Instagram, with YouTube's data:
 
 - One GRAPH request per graph, `DAILY`, the window the part already uses (the follower graph's UTC month,
   `followers.ts:36`). Fact 3: every window gives the same YouTube numbers, so no window code changes.
-- **An unreported day is a gap.** Unreported days are absent keys (fact 4). YouTube's graphs draw the reported days
-  only. The chart carries no point for a missing day, in the in-progress month or anywhere. Every other channel's gap
-  rule (`followers.ts:64`) is unchanged.
+- **An unreported day is a gap.** Unreported days are absent keys (fact 4), and a day present with a null value is
+  treated the same. YouTube's graphs draw reported values only, never a filled 0, on all four graphs (a 0 would be wrong
+  for an average). Every other channel's gap rule (`followers.ts:64`) is unchanged.
 - The avg view duration graph's axis and labels use the duration format. Net new can go below zero.
 
 ### 4.5 Posts
 
-- **A separate YouTube getter.** The shared `fetchTopContent` sorts by engagements (`top-content.ts:203`), `getContent`
-  sends no `sort_order` (`lib/dash-social/client.ts:113-126`), and the post types carry no YouTube fields
-  (`content-types.ts:15-31`, `lib/dash-social/types.ts:53-73`). Changing them would change every channel's request, so
-  YouTube gets its own getter: one CONTENT request, `TOTAL_VIDEO_VIEWS`, `sort_order` DESC, limit 500, the same
-  client, cache and lock. The probe proved this order matches the outline's top list. Lowest is the same answer
-  reversed, so no second request. Its post type holds views, engagements, avg view duration, length, Shorts flag,
-  title and description, publish time (UTC, shown in New York to the minute), thumbnail, link, and the brand's name and
-  avatar from `data[brandId]`. `ContentResponse` gains `data[brandId]` as an optional field, a type change only.
-- **Counts.** Five in each list, as the other tabs' Top 5 (APFM's top content threshold is 5). Dash's dashboard showed
-  up to six by default. With five or fewer videos both lists show all of them, in opposite orders. Ties keep Dash's
-  order.
+- **A separate YouTube getter.** The shared `fetchTopContent` sorts by engagements (`top-content.ts:203`) and the
+  post types carry no YouTube fields (`content-types.ts:15-31`, `lib/dash-social/types.ts:53-73`), so YouTube gets its
+  own getter: one CONTENT request, `TOTAL_VIDEO_VIEWS`, `sort_order` DESC, limit 500, the same client, cache and lock.
+  `getContent` (`lib/dash-social/client.ts:113-126`) gains an optional `sortOrder`, left out of the query and the
+  params when unset, so every existing CONTENT request and lock key is byte for byte the same (pinned by a test). The
+  probe proved DESC matches the outline's top list. Lowest is the same answer reversed, so no second request. Its post
+  type holds views, engagements, avg view duration, length, Shorts flag, title and description, publish time (UTC,
+  shown in New York to the minute), thumbnail, link, and the brand's name and avatar from `data[brandId]`.
+  `ContentResponse` gains `data[brandId]` as an optional field, a type change only. The five
+  `Record<DashChannel, …>` maps in `content-types.ts` (`:44`, `:64`, `:108`, `:128`, `:156`) and the `subObject` switch
+  (`top-content.ts:78-85`) get YouTube entries so they compile, read only by the YouTube getter.
+- **Counts.** Six in each list, the number Dash's dashboard shows, so no video the outline would list is dropped. The
+  kit card grid wraps them as it wraps any count. With six or fewer videos both lists show all of them, in opposite
+  orders. Ties keep Dash's order.
 - **The card is the kit post card** with YouTube's three metrics (Avg. View Duration in the duration format,
   Engagements, Video Views) in place of Effectiveness, Engagement Rate, Engagements and Views
   (`components/report-sections/organic-social/post-card.tsx`). If the kit card names its metrics in code, it gains an
@@ -244,16 +292,21 @@ Instagram, with YouTube's data:
 ### 4.6 Months
 
 - **First month.** A new optional key, `dash_social_config.channelStartMonth` (`{ "youtube": "2026-11" }`). The YouTube
-  tab's first month is the later of it and `designFrom`. For a served month (or, for a client without locked months, a
-  range whose last day falls) before that, the tab shows the kit's no data card, "YouTube reporting starts with November
-  2026.", and sends no Dash request. Absent key: `designFrom` alone decides. Other channels never read the key.
+  tab is offered only to a client on locked months (`hasReportingMonths`) with a valid `designFrom`, because the kit
+  needs a served month (`design-from.ts:25-28`). Its first month is the later of `channelStartMonth.youtube` and
+  `designFrom`. A served month before that shows the kit's no data card, "YouTube reporting starts with November 2026.",
+  and sends no Dash request. Without the key, `designFrom` is the first month. The guarded config write refuses a client
+  that is not on locked months or has no valid `designFrom`.
 - **November's change** compares with October as Dash returns it, the same as the first month of every other tab.
 - **Locks.** YouTube requests get their own lock keys. No existing request changes, so `lock-key-pin.test.ts` is
   untouched.
-- **A short month never locks.** Before storing any YouTube request for a finished month, the locking client reads the
-  month's net new subscribers GRAPH answer, through the same cache. If the month's last day is absent, the request is
-  served live and not stored, logged `lock skipped (youtube last day missing)` with the slug and month. The next view
-  or the lock sweep (lock day to two days after, `lock-sweep.ts:15,29`) tries again. YouTube only.
+- **A short month never locks.** A YouTube month is complete once its net new subscribers GRAPH answer (the follower
+  graph's own request, UTC month) holds the month's last day. That request locks only when its own answer holds the
+  last day. Every other YouTube request for that month is stored only if that GRAPH request is already stored, which
+  the locking client checks in the lock store. Otherwise it is served live and not stored, logged
+  `lock skipped (youtube month incomplete)` with the slug and month, and the next view or the lock sweep (lock day to
+  two days after, `lock-sweep.ts:15,29`) tries again. A lock store read failure throws, as every lock read does. YouTube
+  only.
 
 ### 4.7 Config writes (not part of the code PR)
 
@@ -296,43 +349,50 @@ Jasmine's approval on staging.
 1. `PLATFORM_KPIS.YOUTUBE`: the 16 specs, in order, same metric both bases. Data and Posts rows list them as above.
 2. The YouTube tile request is pinned (its metrics and shape).
 3. Duration: `42.5` is `42.5s`, `42` is `42s`, `125.4` is `2m:5s`, `18720` is `5h:12m`, `266400` is `3d:2h`, plus E10.
-4. Percent: `0.2512` and `1.2` through `pctCompact`.
+4. Percent: `0.2512` reads `25%`, `1.2` reads `120%`.
 5. Kit tiles: a YouTube duration tile renders the duration string, every other tile's rendering is unchanged.
-6. Changes E1 to E3 on YouTube tiles through the kit tile.
+6. Changes E1 to E3 on YouTube tiles through the kit tile, the no-prior mark on a zero prior, Dislikes inverted.
 7. Empty values: all ten Posts metrics null gives the no data card under the label, one null reads 0.
-8. Graphs: absent days draw no point. Instagram's net new graph still fills 0.
-9. Follower graph part on YouTube draws three cards in order, each with its box. On Instagram it draws one, unchanged.
+8. Graphs: absent and null days draw no point on all four. Instagram's net new graph still fills 0.
+9. Follower graph part on YouTube draws three cards in order with the outline's titles, each with notes and its box.
+   On Instagram it draws one, unchanged.
 10. YTD parts draw nothing on YouTube and are unchanged on every other channel, Renaissance's @4 and @6 included.
-11. Posts getter: its request (DESC, limit 500), top and lowest from one answer, five each, the four-video case, empty
-    month, ties, more than 500 logged.
+11. Posts getter: its request (DESC, limit 500), top and lowest from one answer, six each, the four-video case, empty
+    month, ties, more than 500 logged. An existing channel's CONTENT request and lock key are unchanged (no
+    `sort_order`). A YouTube tab sends one CONTENT request in all (graph peaks included).
 12. Post card: YouTube metrics, length `12:34` from 754, Shorts icon from `is_short`, New York time from UTC, link,
     brand name and avatar. The card on Instagram is unchanged.
 13. Posts label shows on YouTube only.
-14. Overview: a client naming YouTube makes no YouTube request and draws the same Overview.
-15. First month: before, on and after, the later of key and `designFrom`, absent, malformed, no request before it.
-16. Lock: `SUBSCRIBERS_TOTAL` null blocks a lock. A month with its last day absent is not stored and is logged.
+14. Overview: a client naming YouTube makes no YouTube request and draws the same Overview and KPI Check-In.
+15. First month: before, on and after, the later of key and `designFrom`, absent, malformed, no request before it,
+    no tab without locked months or a valid `designFrom`.
+16. Lock: a null subscriber metric blocks a lock. The net new GRAPH locks only with the last day. Other YouTube requests
+    are not stored until it is, and are logged.
 17. Lock keys: `lock-key-pin.test.ts` untouched and green, a new pin for a YouTube month's keys.
-18. Chart boxes: exactly the four YouTube ids appended, no YTD or Overview KPI id for YouTube.
+18. Chart boxes: exactly the four YouTube ids appended with their labels, no YTD or Overview KPI id for YouTube.
+    Commentary views grow by exactly two.
 19. Failures: each row of section 5, including the 4xx log carrying no brand id.
 20. Allowlist and Renaissance: no YouTube tab without the key, and Renaissance's pages byte-identical before and after
     (the existing golden tests and the read-only Renaissance fingerprint probe).
 21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole.
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
+23. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
 
 ## 8. Out of scope
 
-- Metrics Dash has that the outline's dashboard does not draw: Shorts versus long-form splits
-  (`MULTI_METRIC_MEDIA_TYPE`), and the per-post columns in the xlsx's content sheet (subscribers gained and lost,
-  premium, cards).
+- Metrics Dash has that neither export holds: Shorts versus long-form splits (`MULTI_METRIC_MEDIA_TYPE`) and the rest
+  of Dash's YouTube catalogue.
 - A year to date block for YouTube, and YouTube in the KPI or YTD sheets.
 - Joy of Life and UHG: config only, once YouTube is connected for them in Dash (Joy of Life's brand returns no YouTube
   data today, and UHG is not onboarded).
 
 ## 9. Decisions for Thomas
 
-1. Follow the approved look over the outline in three places: no Dislikes colour flip, no "-%" on a zero prior, plain
-   numbers instead of "1.20M". (Spec default: the approved look, per 2026-12-14.)
-2. Five videos per list, as every tab, against Dash's six.
-3. Avg. View Duration on the post card in the duration format, where Dash prints raw seconds.
-4. November's change compares with October from Dash.
+Settled 2026-12-14 (Thomas: "good with whatever the plan has, as long as all of the data points from the outline ...
+are all accounted for"): the approved look on presentation, six videos per list, duration format on the cards,
+November compared with October.
+
+5. **Open.** The 16 per-video columns in the xlsx's content sheet that the dashboard cards do not show (section 2a).
+   They are in Jasmine's export, so under the coverage bar they need a home on the tab or Thomas's call that they stay
+   in Dash.
