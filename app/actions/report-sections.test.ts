@@ -288,3 +288,28 @@ describe('the designFrom guards', () => {
     expect(h.set.mock.calls[0][0].reportSectionConfig['peec-ai'].designFrom).toBe('2026-12')
   })
 })
+
+// The new Overview's template lives in code (AEO_OVERVIEW_V2_TEMPLATE), not in section_templates, so a 'peec-ai:v2' save
+// must check extraParts against it: a part the template already has is re-versioned with `versions`, never added twice.
+describe('peec-ai:v2 saves', () => {
+  beforeEach(() => {
+    h.set.mockClear()
+    h.cfg = {}
+    asRole('CLIENT_ADMIN', 'acme')
+  })
+
+  test('an extraParts pin of a part the v2 template already has is refused', async () => {
+    expect(await saveReportSectionConfig('acme', 'peec-ai:v2', { extraParts: [{ id: 'kpi-cards', version: 2 }] })).toEqual({
+      ok: false,
+      error: 'extraParts id "kpi-cards" already in template — use versions to re-version',
+    })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  test('a part outside the v2 template can be added, and hidden saves under its own key', async () => {
+    expect((await saveReportSectionConfig('acme', 'peec-ai:v2', { extraParts: [{ id: 'winners-losers', version: 1 }], hidden: ['footer'] })).ok).toBe(true)
+    const saved = h.set.mock.calls[0][0].reportSectionConfig
+    expect(saved['peec-ai:v2']).toMatchObject({ extraParts: [{ id: 'winners-losers', version: 1 }], hidden: ['footer'] })
+    expect(saved['peec-ai']).toBeUndefined()
+  })
+})

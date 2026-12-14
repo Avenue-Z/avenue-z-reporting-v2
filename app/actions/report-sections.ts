@@ -13,6 +13,8 @@ import { lookup } from '@/lib/report-sections/registry'
 import { resolveSection } from '@/lib/report-sections/resolve'
 import type { PartRegistry, ReportSectionConfig } from '@/lib/report-sections/types'
 import { SHARED_PARTS } from '@/components/report-sections/shared/parts/registry'
+import { AEO_OVERVIEW_V2_TEMPLATE } from '@/components/report-sections/peec-ai/template'
+import { AEO_V2_CONFIG_KEY } from '@/lib/report-sections/aeo-design-from'
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -87,7 +89,8 @@ export async function saveReportSectionConfig(slug: string, section: string, raw
   if (raw && typeof raw === 'object' && 'designFrom' in raw) {
     return { ok: false, error: 'designFrom is set with scripts/set-aeo-design-from.ts' }
   }
-  const template = await getSectionTemplate(section)
+  // The new AEO Overview's template is code, not a section_templates row: check its extraParts against that.
+  const template = section === AEO_V2_CONFIG_KEY ? AEO_OVERVIEW_V2_TEMPLATE : await getSectionTemplate(section)
   const templateIds = (template?.order ?? []).map((p) => p.id)
   let parsedSection: ReportSectionConfig[string]
   try {
