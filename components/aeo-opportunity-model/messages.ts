@@ -111,6 +111,9 @@ export const SAVE_FAILED = 'Could not save the version. Try again.'
 // Step 4, Results (spec 5.5, 8, 10).
 /** The caveat under the chart (brief p.4 Caveat-forward, audit finding 6). Results, the saved view and the gate in the save use this one constant. */
 export const RESULTS_CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
+/** Brief p.5 (Model logic and interpretation to preserve), audit finding 6: shown right after the caveat on the results
+ *  and the saved view. Display only: not part of the gate, the stored version or the methodology lines. */
+export const EVIDENCE_NOTE = 'Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.'
 /** Spec 8 (bug 3), word for word: under the chart while a lift is invalid. */
 export const SHOWING_LAST_VALID = 'Showing the last valid lifts'
 /** Spec 10, word for word: in place of the numbers when the gate finds an error. `items` are the rule codes. */
