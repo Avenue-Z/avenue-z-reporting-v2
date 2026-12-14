@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
 // Thomas's run on #461, as a test: the real Overview, rollup and shared window; faked are the two warehouse
@@ -222,6 +222,14 @@ describe('PaidMediaOverviewReport with LinkedIn on BigQuery (C10, finding 6)', (
 })
 
 describe('PaidMediaOverviewReport with a LinkedIn preset that keeps its length (C12)', () => {
+  // The page resolves Last 30 Days from today, so the dates below hold only on this day.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T02:00:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   test("LinkedIn's earlier start never widens the shared window: every channel starts where the others do", async () => {
     // Last 30 Days at 02:00 UTC on Dec 10: Paid Search and Meta cut at the end only (Nov 10 to Dec 8), LinkedIn keeps
     // its 30 days (Nov 9 to Dec 8). The blend is the days every channel holds.
