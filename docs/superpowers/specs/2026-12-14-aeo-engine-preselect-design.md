@@ -74,7 +74,13 @@ The pitch payload `openPitchAction` returns (`aeo-opportunity-model.ts:294-299`,
 `enginesWithData: string[] | null`: the list read for the default scope, or `null` when it was not read (saved scope,
 no window, or a failed read). A saved scope does not trigger the read, so opening a saved pitch makes no new call.
 
-The suggest action builds a default scope through the same function (`:448`), so it gets the same engines.
+**The shown scope is saved before suggest runs (review round 1).** Today Get evidence saves the scope only when it
+differs from the one shown at open (`step-evidence.tsx:174`), and suggest otherwise builds the default again with its
+own Peec reads (`aeo-opportunity-model.ts:445-448`). With this change that second build could differ from what staff
+saw (one of its two reads fails), so the saved scope would not match the ticked engines. Fix: Get evidence also takes
+the save path when the pitch has no setup (`setupRevision === null`) and the shown scope has at least one engine. Suggest
+then finds a saved scope and never builds a default on that path. Its own default build (`:446-449`) stays for a caller
+with no setup.
 
 ### 3.3 The picker marks them
 
@@ -94,8 +100,11 @@ does (`step-evidence.tsx:328-336`). After 3.2 this only happens when the engines
 
 - The engines read is extra. Its failure never blocks opening a pitch: the default falls back to today's rule and one
   log line names the pitch id and the error code, never prompt text.
-- It runs on the same Peec client and deadline as the window read, so it adds no new timeout of its own. Measured cost:
-  one request, about 0.6 s.
+- It has its own budget, `ENGINES_BUDGET_MS = 10_000`, through `client.limited(ENGINES_BUDGET_MS, MAX_ROWS)` (review
+  round 1: `openPitchAction`'s client has no deadline, `aeo-opportunity-model.ts:288`, and `limited` starts its budget
+  from now, `lib/aeo-outbound/peec.ts:90-91`, so reusing `BUDGET_MS` could add 30 s to every open). Measured cost: one
+  request, 0.5 to 0.6 s. Under suggest's shared 60 s deadline (`:443-444`) the earlier of the two applies, as `limited`
+  already takes the minimum. Worst case, an open takes 10 s longer than today, then falls back to today's rule.
 - Peec's 429 handling is the shared client's: up to 3 attempts, waiting on `X-RateLimit-Reset` capped at 20 s
   (`lib/aeo-outbound/peec.ts`). No new retry.
 
@@ -124,7 +133,10 @@ does (`step-evidence.tsx:328-336`). After 3.2 this only happens when the engines
 5. `ScopeEditor`: with a list, tagged engines render first with "Has answers"; ticking sends ids in `pitch.channels`
    order; with `null` the render is unchanged.
 6. `openMatches`: an empty scope shows `PICK_ENGINES`, opens the scope section, and makes no prompts call.
-7. Existing tests for the 20-engine rule (`setup.test.ts`) still pass unchanged with `withData` omitted.
+7. Get evidence with no saved setup and the default engines unchanged saves the shown scope before calling suggest;
+   with a saved setup and an unchanged scope it saves nothing (today's behaviour).
+8. The engines read gives up after `ENGINES_BUDGET_MS` on a client with no deadline, and the open falls back to today's rule.
+9. Existing tests for the 20-engine rule (`setup.test.ts`) still pass unchanged with `withData` omitted.
 
 ## 7. Open for me
 

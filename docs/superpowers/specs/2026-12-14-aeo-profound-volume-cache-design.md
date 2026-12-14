@@ -65,11 +65,23 @@ A term is a staff-entered search term, already stored in pitch setups. Prompt te
 
 - A kept row younger than the keep limit (D1) is used as the answer. No Profound call.
 - Every other term is asked of Profound exactly as today, 4 at a time, under the same deadline.
-- Each successful Profound answer, null volume included, is kept as soon as it arrives, before the next term starts.
-  So when term 120 hits a 429, terms 1 to 119 are already kept and the retry asks only for what is left.
+- Each successful Profound answer with a volume is kept as soon as it arrives. A null volume is not kept (D2). So when
+  a term hits a 429, every term that had already answered (including any still in flight, which run to completion,
+  `lib/concurrency.ts:13-17`) is kept, and the retry asks only for what is left.
 - An error is never kept.
 
-The result has the same shape as today, so `buildEvidence` and the load are unchanged apart from the log.
+**Bounded store calls (review round 1).** The Profound loop checks the deadline only before each call
+(`demand.ts:33`), so a slow database must not be awaited inside it. `readKept` runs once, before the loop, with a 5 s cap
+(`STORE_BUDGET_MS = 5_000`); past the cap it counts as a failed read (section 4). `keep` is started for each answer
+without being awaited in the loop. After the loop ends, whether it finished or threw, all started keeps are awaited
+together under the same 5 s cap, and only then does `readMappedDemand` return or rethrow. A keep still running at the
+cap is abandoned and logged as failed. Worst case, a load takes 10 s longer than today.
+
+**Result shape.** The result adds `profoundStats: { kept: number; asked: number }`. `EvidenceError` gains an optional
+`profoundStats` of the same type, set when `readMappedDemand` rethrows, the way Ahrefs `usage` rides on it today
+(`vendors/request.ts:9`, read at `load.ts:126-130`). A kept answer fills the `demand.profound` entry with the term as
+the setup spells it, the scope from `profoundMonthWindow(month)`, and `retrievedAt` from `fetched_at`. Nothing in
+`evidence.ts` reads `demand.profound`, so the evidence is unchanged.
 
 ### 3.3 Writing
 
@@ -78,7 +90,9 @@ ask Profound and both upsert: the last write wins and both answers are the same 
 
 ### 3.4 Log line
 
-The load's log line (`load.ts:75-78`) gains `profound_kept=N profound_asked=M`, with N + M = `profound_terms`.
+The load's log line (`load.ts:75-78`) gains `profound_kept=N profound_asked=M`. On success N + M = `profound_terms`. On a
+failed load they come from the error's `profoundStats`, and M counts terms asked, answered or not. When the demand read
+was never reached (a Peec failure, a refusal), both are 0.
 
 ## 4. Failure handling
 
@@ -96,7 +110,7 @@ The load's log line (`load.ts:75-78`) gains `profound_kept=N profound_asked=M`, 
 | E1 | Same pitch reloaded in the same hour | 0 Profound calls, `profound_asked=0` |
 | E2 | Two pitches share a term and month | Second pitch asks 0 for that term |
 | E3 | "Running Shoes " then "running shoes" | Same key, one call |
-| E4 | Kept volume is null | Used as null: the Ahrefs fallback runs for that row as today (`demand.ts:39`) |
+| E4 | Profound answers null for a term | Not kept (D2); the Ahrefs fallback runs as today (`demand.ts:39`); the term is asked again next load |
 | E5 | Term kept for October, setup changed to November | November is a new key, asked once |
 | E6 | Load fails at term 120 on a 429 | 119 kept; the retry asks 81 |
 | E7 | Kept row older than the keep limit | Asked again and the row replaced |
@@ -106,13 +120,16 @@ The load's log line (`load.ts:75-78`) gains `profound_kept=N profound_asked=M`, 
 
 1. `readMappedDemand` with a fake store: kept rows skip Profound; misses are asked; each answer is kept as it arrives;
    an error is not kept; a 429 on the third term leaves the first two kept and still throws `rate_limited`.
-2. Null volume is kept and still sends the row to the Ahrefs fallback.
-3. A kept row past the keep limit is asked again and replaced.
-4. A store read error asks Profound for every term; a store write error does not fail the read.
-5. The store module: upsert on (`keyword_key`, `month`) replaces volume and `fetched_at`; a read returns only the asked
+2. A null volume is not kept and still sends the row to the Ahrefs fallback.
+3. A store that never answers: `readKept` gives up at `STORE_BUDGET_MS` and every term is asked; a `keep` that never
+   answers is abandoned at the cap and the read still returns.
+4. `profoundStats` is on the result and on a rethrown `EvidenceError`, and the load's log line uses each.
+5. A kept row past the keep limit is asked again and replaced.
+6. A store read error asks Profound for every term; a store write error does not fail the read.
+7. The store module: upsert on (`keyword_key`, `month`) replaces volume and `fetched_at`; a read returns only the asked
    keys for the asked month; a bad stored row reads as missing.
-6. The load's log line carries `profound_kept` and `profound_asked` and they add up to `profound_terms`.
-7. The store test runs the real migration SQL on PGlite, as `drafts-store.test.ts:2-4` does for `0038`: the table and its key exist and the upsert works.
+8. The load's log line carries `profound_kept` and `profound_asked` and they add up to `profound_terms`.
+9. The store test runs the real migration SQL on PGlite, as `drafts-store.test.ts:2-4` does for `0038`: the table and its key exist and the upsert works.
 
 ## 7. Rollout
 
@@ -120,6 +137,11 @@ Migration `0039` applies on staging and production only on my written go, in jou
 read and write fail and the tool behaves as today (section 4), so code can deploy before the migration without harm.
 
 ## 8. Open for me
+
+- D2. Null answers (review round 1). A null means Profound had no Month row for that term (`profound.ts:74`, `:81`).
+  Early in the next month it may only mean "not computed yet", and nothing measured says when a month's row appears.
+  Options: never keep a null (my pick, written above: a null costs one call per load but is never stuck), or keep it
+  with a short limit such as 3 days.
 
 - D1. Keep limit. Profound's docs do not say whether a finished month is revised. Options: keep forever (fewest calls),
   or ask again after 30 days (catches a revision, costs one call per term per month at most). My pick: 30 days, because a
