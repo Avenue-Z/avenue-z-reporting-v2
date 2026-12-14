@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CheckFailed, OpenAiError, chatJson, checkModelAccess } from './chat'
 
-type Call = { url: string; body: Record<string, unknown> | null }
+type Call = { url: string; body: Record<string, unknown> | null; auth: string | undefined }
 const calls: Call[] = []
 const sleeps: number[] = []
 const sleep = async (ms: number) => { sleeps.push(ms) }
@@ -14,8 +14,8 @@ const err = (status: number, code: string | null, type = 'x', headers: Record<st
   new Response(JSON.stringify({ error: { code, type, message: 'SECRET detail' } }), { status, headers })
 
 function queue(...responses: (Response | Error)[]) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body?: string }) => {
-    calls.push({ url, body: init?.body ? JSON.parse(init.body) : null })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body?: string; headers?: Record<string, string> }) => {
+    calls.push({ url, body: init?.body ? JSON.parse(init.body) : null, auth: init?.headers?.Authorization })
     const r = responses.shift()
     if (!r) throw new Error('no more responses')
     if (r instanceof Error) throw r
@@ -39,6 +39,25 @@ describe('chatJson request', () => {
     expect(body.max_completion_tokens).toBe(1000)
     expect('temperature' in body || 'top_p' in body).toBe(false)
     expect(body.messages).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: '{"a":1}' }])
+    expect(calls[0].auth).toBe('Bearer sk-test-made-up')
+  })
+
+  it('keyEnv sends the key from that variable, not OPENAI_API_KEY', async () => {
+    process.env.CHAT_TEST_OWN_KEY = 'sk-own-made-up'
+    try {
+      queue(ok({ ok: true }))
+      await chatJson({ ...base, keyEnv: 'CHAT_TEST_OWN_KEY' })
+      expect(calls[0].auth).toBe('Bearer sk-own-made-up')
+    } finally {
+      delete process.env.CHAT_TEST_OWN_KEY
+    }
+  })
+
+  it('keyEnv with its variable unset fails as openai-auth without a call, even with OPENAI_API_KEY set', async () => {
+    delete process.env.CHAT_TEST_OWN_KEY
+    queue()
+    await expect(chatJson({ ...base, keyEnv: 'CHAT_TEST_OWN_KEY' })).rejects.toMatchObject({ code: 'openai-auth' })
+    expect(calls).toHaveLength(0)
   })
 
   it('a missing key fails as openai-auth without a call', async () => {
@@ -74,7 +93,8 @@ describe('chatJson retries (spec 7.6)', () => {
     expect(sleeps).toEqual([2500])
   })
 
-  it.each(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'])(
+  // api_key_spend_limit_exceeded: a key over its own hard monthly limit (OpenAI's spend limits guide, read 2026-12-14).
+  it.each(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'api_key_spend_limit_exceeded'])(
     '429 %s is billing, never retried', async (code) => {
       queue(err(429, code))
       await expect(chatJson(base)).rejects.toMatchObject({ code: 'openai-billing' })

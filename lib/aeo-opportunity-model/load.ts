@@ -71,11 +71,11 @@ export type LoadResult =
 
 export async function loadEvidence(input: { projectId: string; revision: number }, deps: LoadDeps): Promise<LoadResult> {
   const started = deps.now()
-  const stats = { prompts: 0, profoundTerms: 0, ahrefsRequests: 0, ahrefsUnits: 'unknown' as number | 'unknown' }
+  const stats = { prompts: 0, profoundTerms: 0, ahrefsRequests: 0, ahrefsUnits: 'unknown' as number | 'unknown', profoundKept: 0, profoundAsked: 0 }
   const finish = (result: string) => deps.log(
     `[aeo-opportunity-model] load project=${input.projectId} revision=${input.revision} prompts=${stats.prompts} ` +
     `profound_terms=${stats.profoundTerms} ahrefs_requests=${stats.ahrefsRequests} ahrefs_units=${stats.ahrefsUnits} ` +
-    `ms=${deps.now() - started} result=${result}`)
+    `profound_kept=${stats.profoundKept} profound_asked=${stats.profoundAsked} ms=${deps.now() - started} result=${result}`)
   try {
     const setup = await deps.readSetup(input.projectId)
     if (!setup || setup.revision !== input.revision) throw new Refusal(STALE_MESSAGE, 'stale_setup')
@@ -105,7 +105,11 @@ export async function loadEvidence(input: { projectId: string; revision: number 
       throw new Refusal(OVER_AHREFS_REQUESTS_MESSAGE, 'over_ahrefs_requests')
     }
 
-    const demand = await deps.readMappedDemand(kept, { month: setup.scope.profoundMonth }, undefined, { deadline, now: deps.now })
+    const demand = await deps.readMappedDemand(kept, { month: setup.scope.profoundMonth }, undefined, {
+      deadline, now: deps.now, log: (line: string) => deps.log(`${line} project=${input.projectId}`),
+    })
+    stats.profoundKept = demand.profoundStats.kept
+    stats.profoundAsked = demand.profoundStats.asked
     stats.ahrefsRequests = demand.ahrefs?.usage?.requests.length ?? 0
     stats.ahrefsUnits = demand.ahrefs ? demand.ahrefs.usage?.units ?? 'unknown' : 0
 
@@ -122,6 +126,10 @@ export async function loadEvidence(input: { projectId: string; revision: number 
     if (error instanceof Refusal) {
       finish(error.result)
       return { ok: false, error: error.message }
+    }
+    if (error instanceof EvidenceError && error.profoundStats) {
+      stats.profoundKept = error.profoundStats.kept
+      stats.profoundAsked = error.profoundStats.asked
     }
     if (error instanceof EvidenceError && error.usage) {
       stats.ahrefsRequests = error.usage.requests.length

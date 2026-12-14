@@ -30,6 +30,7 @@ export default defineConfig({
       'lib/peec/no-peec-project.test.ts',
       'lib/peec/models.test.ts',
       'lib/peec/overview-compare.test.ts',
+      'lib/peec/whole-lists.test.ts',
       'lib/peec/overview-has-prior.test.ts',
       'lib/peec/roster.test.ts',
       'lib/peec/fetch-all-rows.test.ts',

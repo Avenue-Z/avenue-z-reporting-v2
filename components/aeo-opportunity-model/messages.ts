@@ -43,6 +43,8 @@ export const DRAFT_CORRUPT = "This draft can't be opened. Delete it and start ag
 export const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
 /** Spec 5.3: a pitch with more than 20 engines, where defaultScope picks none. */
 export const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
+/** Preselect spec 3.3 and 7 (D1): the tag on an engine that has answers for the pitch, in the engine picker. */
+export const HAS_ANSWERS = 'Has answers'
 /** Plan global constraint (Brief p.5): a missing number shows this, never 0. */
 export const NOT_AVAILABLE = 'Not available'
 /** Clarity round 4: Check matches before any evidence. Demand isn't missing yet, it hasn't been loaded.
@@ -111,6 +113,9 @@ export const SAVE_FAILED = 'Could not save the version. Try again.'
 // Step 4, Results (spec 5.5, 8, 10).
 /** The caveat under the chart (brief p.4 Caveat-forward, audit finding 6). Results, the saved view and the gate in the save use this one constant. */
 export const RESULTS_CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
+/** Brief p.5 (Model logic and interpretation to preserve), audit finding 6: shown right after the caveat on the results
+ *  and the saved view. Display only: not part of the gate, the stored version or the methodology lines. */
+export const EVIDENCE_NOTE = 'Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.'
 /** Spec 8 (bug 3), word for word: under the chart while a lift is invalid. */
 export const SHOWING_LAST_VALID = 'Showing the last valid lifts'
 /** Spec 10, word for word: in place of the numbers when the gate finds an error. `items` are the rule codes. */

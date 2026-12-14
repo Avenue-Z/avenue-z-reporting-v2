@@ -7,6 +7,8 @@ const COUNTRY = 'US'
 const PAGE_SIZE = 500
 const MAX_ROWS = 10_000
 const BUDGET_MS = 30_000
+/** The engines read is extra and has its own short budget, so an open never waits BUDGET_MS on it (spec 4). */
+export const ENGINES_BUDGET_MS = 10_000
 /** How far back the default scope looks for a pitch's data: the outbound snapshot's MAX_LOOKBACK_DAYS (aeo-outbound/config.ts). */
 const DATA_LOOKBACK_DAYS = 400
 const DAY_MS = 86_400_000
@@ -118,6 +120,32 @@ export async function readPeecDataWindow(client: PeecClient, pitch: PeecPitch, n
   if (rows.some((row) => row.brand.id !== pitch.ownBrand.id)) throw new EvidenceError(SOURCE, 'invalid_response')
   const days = rows.filter((row) => row.visibility_total > 0).map((row) => row.date).sort()
   return days.length ? { startDate: days[0], endDate: days[days.length - 1] } : null
+}
+
+const engineDay = z.object({ brand: identifier, model_channel: identifier.nullish(), visibility_total: z.number().int().nonnegative() })
+
+/**
+ * The ids of the pitch's engines the own brand has any US answer on in the window, in `pitch.channels` order (spec 3.1).
+ * One report by engine, so a row with no engine is skipped. An empty list is a valid answer. Its own budget (spec 4).
+ */
+export async function readPeecEnginesWithData(client: PeecClient, pitch: PeecPitch, window: { startDate: string; endDate: string }) {
+  const rows = await pages(client.limited(ENGINES_BUDGET_MS, MAX_ROWS), engineDay, (row) => `${row.brand.id}:${row.model_channel?.id ?? ''}`, '/reports/brands', {
+    project_id: pitch.id,
+    start_date: window.startDate,
+    end_date: window.endDate,
+    dimensions: ['model_channel_id'],
+    filters: [{ field: 'country_code', operator: 'in', values: [COUNTRY] }],
+    having: [{ field: 'brand_id', operator: 'in', values: [pitch.ownBrand.id] }],
+  }, 'POST')
+  const known = new Set(pitch.channels.map((row) => row.id))
+  const withAnswers = new Set<string>()
+  for (const row of rows) {
+    if (row.brand.id !== pitch.ownBrand.id) throw new EvidenceError(SOURCE, 'invalid_response')
+    if (!row.model_channel) continue
+    if (!known.has(row.model_channel.id)) throw new EvidenceError(SOURCE, 'invalid_response')
+    if (row.visibility_total > 0) withAnswers.add(row.model_channel.id)
+  }
+  return pitch.channels.map((row) => row.id).filter((channelId) => withAnswers.has(channelId))
 }
 
 type PeecPitch = Awaited<ReturnType<typeof readPeecPitch>>

@@ -148,7 +148,7 @@ describe('getPeecTopicsPromptsV2', () => {
     const calls = vi.mocked(fetchAllRows).mock.calls
     expect(calls).toHaveLength(2)
     expect(calls[0][0]).toMatchObject({ dimensions: ['prompt_id', 'model_channel_id', 'model_id'] })
-    expect(calls[0].slice(1)).toEqual(['or_test', 50_000, 5_000])
+    expect(calls[0].slice(1)).toEqual(['or_test', 50_000, 10_000])
   })
   it('fetches the comparison window, not the current one, as the prior rows', async () => {
     await getPeecTopicsPromptsV2('renaissance', 'last_30_days', 'previous_year')
@@ -158,7 +158,7 @@ describe('getPeecTopicsPromptsV2', () => {
     expect(cur).toMatchObject({ start_date: main.startDate, end_date: main.endDate })
     expect(pri).toMatchObject({ start_date: want.startDate, end_date: want.endDate, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] })
     expect(pri.start_date).not.toBe(cur.start_date)
-    expect(vi.mocked(fetchAllRows).mock.calls[1].slice(1)).toEqual(['or_test', 50_000, 5_000])
+    expect(vi.mocked(fetchAllRows).mock.calls[1].slice(1)).toEqual(['or_test', 50_000, 10_000])
   })
   it('fails closed without a configured project', async () => {
     const q = await import('@/lib/db/queries')

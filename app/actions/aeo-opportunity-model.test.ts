@@ -9,7 +9,7 @@ import { buildEvidence, liveReportSource, type Evidence } from '@/lib/aeo-opport
 import { signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { defaultScope } from '@/lib/aeo-opportunity-model/setup'
-import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
@@ -37,6 +37,7 @@ vi.mock('@/lib/aeo-opportunity-model/vendors/peec', () => ({
   listPeecPitches: vi.fn(),
   readPeecPitch: vi.fn(),
   readPeecDataWindow: vi.fn(),
+  readPeecEnginesWithData: vi.fn(),
   readPeecVisibility: vi.fn(),
 }))
 vi.mock('@/lib/aeo-opportunity-model/vendors/demand', () => ({ readMappedDemand: vi.fn() }))
@@ -125,6 +126,8 @@ beforeEach(async () => {
   vi.mocked(listPeecPitches).mockReset()
   vi.mocked(readPeecPitch).mockReset()
   vi.mocked(readPeecDataWindow).mockReset().mockResolvedValue(null)
+  // No engine has answers unless a test says so: the default is then today's rule.
+  vi.mocked(readPeecEnginesWithData).mockReset().mockResolvedValue([])
   vi.mocked(readPeecVisibility).mockReset()
   vi.mocked(readMappedDemand).mockReset()
   signIn()
@@ -375,7 +378,7 @@ function peecReturns(rows: ReturnType<typeof peecRow>[]) {
   vi.mocked(readPeecPitch).mockResolvedValue(peecPitch as never)
   vi.mocked(readPeecVisibility).mockResolvedValue(visibilityOf(rows) as never)
 }
-const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
+const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecEnginesWithData, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
 const saveRequest = (over: Record<string, unknown> = {}) => ({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }], ...over })
 
 it('refuses every new action for signed-out, client, unlisted and foreign-origin callers, with no vendor call', async () => {
@@ -468,7 +471,7 @@ it('opens a new pitch with setup null, and a saved one with its setup', async ()
   peecReturns([peecRow('p1')])
   expect(await openPitchAction('proj')).toEqual({
     ok: true, setup: null, defaultScope: defaultScope(['c1']),
-    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] },
+    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }], enginesWithData: null },
   })
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
   vi.mocked(readPeecDataWindow).mockClear()
@@ -496,6 +499,67 @@ it('falls back to the last 30 days, with one log line, when the data window cann
   expect(await openPitchAction('proj')).toMatchObject({ ok: true, setup: null, defaultScope: defaultScope(['c1']) })
   expect(spy.mock.calls).toEqual([['[aeo-opportunity-model] data window failed reason=timeout']])
   spy.mockRestore()
+})
+
+// Engine preselect (spec 3.2 and 4): the default scope starts on the engines that have answers.
+const manyChannels = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `ch-${i}`, description: `Engine ${i}` }))
+const pitchWith = (channels: { id: string; description: string }[]) => ({ ...peecPitch, channels })
+
+it('a pitch with no setup opens with the engines that have answers', async () => {
+  const channels = manyChannels(27)
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(channels) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockResolvedValue(['ch-5'])
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: { channelIds: ['ch-5'] }, pitch: { enginesWithData: ['ch-5'] } })
+  expect(vi.mocked(readPeecEnginesWithData).mock.calls[0][2]).toEqual(WINDOW)
+})
+
+it('a saved scope makes no engines read and returns enginesWithData null', async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: null, pitch: { enginesWithData: null } })
+  expect(readPeecEnginesWithData).not.toHaveBeenCalled()
+})
+
+it("a failed engines read keeps today's default, returns null, and logs one line with the pitch id", async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(manyChannels(27)) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: { channelIds: [], ...WINDOW }, pitch: { enginesWithData: null } })
+  expect(spy).toHaveBeenCalledTimes(1)
+  const line = String(spy.mock.calls[0][0])
+  expect(line.startsWith('[aeo-opportunity-model] engines with data failed reason=')).toBe(true)
+  expect(line).toContain('project=proj')
+  spy.mockRestore()
+})
+
+it('an engine not in the pitch fails the read, and the open still succeeds with today\'s default', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockRejectedValue(new EvidenceError('Peec', 'invalid_response'))
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, defaultScope: defaultScope(['c1'], undefined, WINDOW), pitch: { enginesWithData: null } })
+  expect(String(spy.mock.calls[0][0])).toContain('invalid_response')
+  spy.mockRestore()
+})
+
+it('no window found means no engines read', async () => {
+  peecReturns([peecRow('p1')])
+  expect(await openPitchAction('proj')).toMatchObject({ ok: true, pitch: { enginesWithData: null } })
+  expect(readPeecEnginesWithData).not.toHaveBeenCalled()
+})
+
+it('suggest with no saved setup uses the same default engines', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue(pitchWith(manyChannels(27)) as never)
+  vi.mocked(readPeecDataWindow).mockResolvedValue(WINDOW)
+  vi.mocked(readPeecEnginesWithData).mockResolvedValue(['ch-5'])
+  vi.mocked(chatJson).mockResolvedValue(answer({ p1: 'protein powder' }) as never)
+  expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toMatchObject({ ok: true, revision: 1 })
+  expect(vi.mocked(readPeecVisibility).mock.calls[0][2]).toMatchObject({ channelIds: ['ch-5'] })
 })
 
 it('maps a setup read failure on open to the read message', async () => {
@@ -563,7 +627,7 @@ it('loads evidence and returns a token verifyEvidence accepts', async () => {
   const matches = [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }, { promptId: 'gone', profoundTerm: 'x', ahrefsKeyword: null, status: 'checked' as const, checkedBy: staff }]
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches, staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -583,7 +647,7 @@ it('a failed competitor call still loads, unavailable, and logs one code line wi
   vi.mocked(readPeecVisibility).mockResolvedValue({ ...visibilityOf([peecRow('p1'), peecRow('p2')]), competitors: { status: 'unavailable', code: 'incomplete' } } as never)
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -625,6 +689,8 @@ const DRAFT_DELETED = 'This draft was deleted. Start a new one from the hub.'
 const AUTOSAVE_INPUT = 'Check the prospect details and assumptions.'
 const GET_EVIDENCE_FIRST = 'Get evidence before saving.'
 const SUGGEST_FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
+const OUT_OF_CREDIT = "Search terms couldn't be suggested: this tool's ChatGPT account is out of credit. Contact Thomas to turn it back on. Until then, you can add search terms yourself under Check matches."
+const KEY_BROKEN = "Search terms couldn't be suggested: this tool's ChatGPT key isn't working. Contact Thomas to fix it. Until then, you can add search terms yourself under Check matches."
 const GENERIC_LOAD = 'Could not load the evidence. Try again.'
 const OPPORTUNITY = '/tools/new-business/aeo-opportunity-model'
 const typedProspect = { project: '  Pitch One ', brand: 'Brand', domain: 'Example.TEST', market: 'US' as const }
@@ -905,8 +971,30 @@ it('on an OpenAI failure keeps the stored matches, passes the 6.3 copy through a
   vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-billing', 429, null, null))
   let result: unknown
   const lines = await errorLines(async () => { result = await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' }) })
-  expect(result).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: SUGGEST_FAILED })
+  expect(result).toEqual({ ok: true, revision: 1, suggested: 0, checked: 1, needsTerm: 1, failed: OUT_OF_CREDIT })
   expect(lines).toEqual(['[aeo-opportunity-model] suggest failed reason=openai-billing project=proj prompts=1'])
+})
+
+it('a passing OpenAI failure passes the 6.3 copy through', async () => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError('openai-unavailable', 503, null, null))
+  let result: unknown
+  await errorLines(async () => { result = await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' }) })
+  expect(result).toMatchObject({ ok: true, failed: SUGGEST_FAILED })
+})
+
+// A new pitch has no stored terms, so out of credit there means every prompt ends without one. The refusal must still
+// say to contact Thomas, not the no-terms copy, or the person using the tool never learns why (2026-12-14).
+it.each([
+  ['openai-billing', 429, OUT_OF_CREDIT],
+  ['openai-auth', 401, KEY_BROKEN],
+] as const)('when every prompt ends without a term because of %s, answers the contact copy instead of the no-terms copy', async (code, status, message) => {
+  peecReturns([peecRow('p1'), peecRow('p2')])
+  vi.mocked(chatJson).mockRejectedValue(new OpenAiError(code, status, null, null))
+  const lines = await errorLines(async () => expect(await suggestMatchesAction({ draftId: await pitchDraft(), pitchId: 'proj' })).toEqual({ ok: false, error: message }))
+  expect(lines).toContain('[aeo-opportunity-model] suggest failed reason=no_terms')
+  expect(readMappedDemand).not.toHaveBeenCalled()
 })
 
 it('when every prompt ends without a term, answers the no-terms copy so no load is made', async () => {
@@ -955,7 +1043,7 @@ it('loads evidence into the draft and returns its new revision', async () => {
   peecReturns([peecRow('p1')])
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const draftId = await pitchDraft()
   vi.mocked(revalidatePath).mockClear()
@@ -989,7 +1077,7 @@ it('answers conflict and writes no evidence when the draft changed during the lo
   const draftId = await pitchDraft()
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
     await local.pg.query('update aeo_opportunity_drafts set revision = revision + 1 where id = $1', [draftId])
-    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+    return { profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {
@@ -1005,7 +1093,7 @@ it('Paul review fix 3 and #728: a tab behind the draft gets a conflict before an
   peecReturns([peecRow('p1')])
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
-    profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
   })) as never)
   const draftId = await pitchDraft()
   // Another tab moved the draft to 5. This tab still holds 4. The setup's revision (1) is a different number and stays.
@@ -1030,7 +1118,7 @@ it('C1: a draft deleted during the load answers deleted, writes no evidence and 
   const draftId = await pitchDraft()
   vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => {
     await local.pg.query('delete from aeo_opportunity_drafts where id = $1', [draftId])
-    return { profound: [], ahrefs: null, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
+    return { profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })) }
   }) as never)
   const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   try {

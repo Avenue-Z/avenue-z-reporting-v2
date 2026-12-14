@@ -3,10 +3,15 @@ import type { ZodType } from 'zod'
 export type EvidenceSource = 'Peec' | 'Profound' | 'Ahrefs'
 type EvidenceErrorCode = 'configuration' | 'invalid_scope' | 'invalid_response' | 'incomplete' | 'rate_limited' | 'timeout' | 'request_failed'
 
+/** Distinct Profound terms served from kept volumes, and Profound calls made (answered or failed). */
+export type ProfoundStats = { kept: number; asked: number }
+
 /** Safe to surface to the staff workflow. Vendor bodies, identifiers and credentials stay out of errors. */
 export class EvidenceError extends Error {
   /** Set by the Ahrefs reader when it fails after sending requests, so the load log still reports the spend. */
   usage?: { units: number | null; requests: { units: number | null; cache: string | null }[] }
+  /** Set by readMappedDemand when it rethrows after the Profound phase started, so the load log still reports it. */
+  profoundStats?: ProfoundStats
 
   constructor(
     readonly source: EvidenceSource,

@@ -36,7 +36,7 @@ import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_UNIT, liftSummary,
-  LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT,
+  LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT, EVIDENCE_NOTE,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, STEP_LABELS, TERMS_CHANGED,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -325,6 +325,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                     <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless animate={false} />
                   </figure>
                   <p className="text-xs text-white/70">{RESULTS_CAVEAT}</p>
+                  <p className="text-xs text-white/70">{EVIDENCE_NOTE}</p>
                   {selected.capped && <p className="text-sm text-[#FFFC60]">{cappedLine(scenario)}</p>}
                   {current === null && <p role="status" className="text-sm text-[#FFFC60]">{SHOWING_LAST_VALID}</p>}
                 </>
