@@ -20,6 +20,7 @@ const costPerVisit = (t: Record<string, string>) =>
 export function transformLinkedInKpis(
   totals: Record<string, string>,
   compare: Record<string, string> | null,
+  presetCut = false,
 ): Kpi[] {
   const d = (id: string) => delta(n(totals, id), compare ? n(compare, id) : undefined)
   const cv = (id: string) => (compare ? n(compare, id) : undefined)
@@ -30,7 +31,9 @@ export function transformLinkedInKpis(
   const reachRaw = totals['approximateUniqueImpressions']
   const reachAvailable = reachRaw != null && reachRaw !== ''
   // A BigQuery row whose reach was not served says why (lib/bq/reach); only stale or failed is told on the page.
-  const state = totals[REACH_STATE_KEY] as ReachState | undefined
+  // A preset cut at its end with no stored row is waiting on today's snapshot, not a custom range (C12, as #739).
+  const found = totals[REACH_STATE_KEY] as ReachState | undefined
+  const state = found === 'preset-only' && presetCut ? 'delayed' : found
   const reachNote = state ? REACH_TOOLTIP[state] : 'LinkedIn only reports Reach for date ranges up to ~90 days.'
   const reachState = state === 'delayed' || state === 'unavailable' ? state : undefined
 
@@ -81,6 +84,7 @@ export async function getLinkedInKpis(
   slug: string,
   dateRange: string,
   compareRange: string | null,
+  presetCut = false,
 ): Promise<Kpi[]> {
   const fields = [
     'spend',
@@ -104,5 +108,5 @@ export async function getLinkedInKpis(
     compareIso ? linkedinQuery(slug, fields, compareIso).then((r) => r[0] ?? {}).catch(() => null) : Promise.resolve(null),
   ])
 
-  return transformLinkedInKpis(main, cmp)
+  return transformLinkedInKpis(main, cmp, presetCut)
 }

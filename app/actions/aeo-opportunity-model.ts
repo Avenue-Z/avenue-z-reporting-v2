@@ -11,13 +11,13 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
 import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
-import { defaultScope, keepCurrentMatches, matchesSchema, projectIdSchema, scopeSchema, stampChecks } from '@/lib/aeo-opportunity-model/setup'
+import { defaultScope, keepCurrentMatches, matchesSchema, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
 import { createDraft, deleteDraft, draftProspectSchema, draftSourceSchema, getDraft, inputsSchema, setDraftEvidence, stepSchema, updateDraft, type Draft } from '@/lib/aeo-opportunity-model/drafts-store'
-import { suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
+import { KEY_BROKEN_MESSAGE, OUT_OF_CREDIT_MESSAGE, suggestMatches, type SuggestDeps } from '@/lib/aeo-opportunity-model/suggest'
 import { chatJson } from '@/lib/openai/chat'
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
-import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
+import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from '@/lib/aeo-opportunity-model/vendors/peec'
 import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, presentationFingerprint, presentationSourceKey, prospectSchema, saveVersionSchema, savedSource, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
@@ -265,18 +265,31 @@ type PeecPitchRead = Awaited<ReturnType<typeof readPeecPitch>>
 /**
  * A pitch's scope before anyone saves one: the days Peec has data for it (readPeecDataWindow), so a pitch run months ago
  * is found (click-through 2026-12-10). When that read fails the scope falls back to the last 30 days, with one log line.
+ * With a window it also reads which engines have answers there and starts on those (spec 3.2). That read failing keeps
+ * today's engine rule, with one log line carrying the pitch id, and `enginesWithData` is null. It is null too without a window.
  */
-async function pitchDefaultScope(client: ReturnType<typeof peecEvidenceClient>, pitch: PeecPitchRead) {
+async function pitchDefaultScope(client: ReturnType<typeof peecEvidenceClient>, pitch: PeecPitchRead): Promise<{ scope: SetupScope; enginesWithData: string[] | null }> {
   let window: Awaited<ReturnType<typeof readPeecDataWindow>> = null
   try {
     window = await readPeecDataWindow(client, pitch)
   } catch (error) {
     failed('data window', error)
   }
-  return defaultScope(pitch.channels.map((channel) => channel.id), new Date(), window)
+  let enginesWithData: string[] | null = null
+  if (window) {
+    try {
+      enginesWithData = await readPeecEnginesWithData(client, pitch, window)
+    } catch (error) {
+      refused('engines with data', `${errorLabel(error)} project=${pitch.id}`)
+    }
+  }
+  return { scope: defaultScope(pitch.channels.map((channel) => channel.id), new Date(), window, enginesWithData), enginesWithData }
 }
 
-/** `defaultScope` is the scope the page starts from when the pitch has no saved one, and null when it has. */
+/**
+ * `defaultScope` is the scope the page starts from when the pitch has no saved one, and null when it has.
+ * `pitch.enginesWithData` is the list read for that default, or null when none was read (saved scope, no window, failed read).
+ */
 export async function openPitchAction(projectId: unknown) {
   const access = await authorizeWrite()
   if (!access.ok) return access
@@ -291,7 +304,7 @@ export async function openPitchAction(projectId: unknown) {
     failed('open pitch', error)
     return { ok: false, error: evidenceMessage(error) } as const
   }
-  const pitch = {
+  const basePitch = {
     id: found.id,
     name: found.name,
     brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
@@ -304,8 +317,10 @@ export async function openPitchAction(projectId: unknown) {
     failed('open pitch setup', error)
     return { ok: false, error: SETUP_READ_MESSAGE } as const
   }
-  // A saved scope is used as it is, so its pitch's data window is never read.
-  return { ok: true, pitch, setup, defaultScope: setup ? null : await pitchDefaultScope(client, found) } as const
+  // A saved scope is used as it is, so its pitch's data window and engines are never read.
+  const initial = setup ? null : await pitchDefaultScope(client, found)
+  const pitch = { ...basePitch, enginesWithData: initial?.enginesWithData ?? null }
+  return { ok: true, pitch, setup, defaultScope: initial?.scope ?? null } as const
 }
 
 const promptsRequestSchema = z.object({ projectId: projectIdSchema, scope: z.unknown() })
@@ -445,7 +460,7 @@ export async function suggestMatchesAction(request: unknown) {
     let scope = (await readSetup(pitchId))?.scope
     if (!scope) {
       const client = peec(deadline)
-      scope = await pitchDefaultScope(client, await readPeecPitch(client, pitchId))
+      scope = (await pitchDefaultScope(client, await readPeecPitch(client, pitchId))).scope
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
@@ -461,9 +476,11 @@ export async function suggestMatchesAction(request: unknown) {
       return { ok: false, error: NO_PROMPTS_MESSAGE } as const
     }
     // Spec 6.3 (ruling R16): when every observed prompt ends Needs a term no load is made, so this answers as a refusal.
+    // When that is because the ChatGPT key is out of credit or broken, say so: only Thomas can fix it (2026-12-14).
     if (observedMatched === 0) {
       refused('suggest', 'no_terms')
-      return { ok: false, error: NO_TERMS_MESSAGE } as const
+      const ownerFix = suggestFailed === OUT_OF_CREDIT_MESSAGE || suggestFailed === KEY_BROKEN_MESSAGE
+      return { ok: false, error: ownerFix ? suggestFailed : NO_TERMS_MESSAGE } as const
     }
     return { ok: true, revision, suggested, checked, needsTerm, failed: suggestFailed } as const
   } catch (error) {

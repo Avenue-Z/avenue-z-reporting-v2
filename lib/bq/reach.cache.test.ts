@@ -12,14 +12,15 @@ import './linkedin'
 const opts = (fn: string) => cachedCalls.find((c) => c[1] === fn)?.[3] as { healthCritical?: boolean } | undefined
 
 describe('health beacon (Paul, on Thomas\'s review of #513)', () => {
-  test('a reach failure never raises the page-down alert: both reach fetchers are not health-critical', () => {
+  test('a reach or geography failure never raises the page-down alert: the snapshot fetchers are not health-critical', () => {
     // The tile already degrades to — with a notice and a bq_fallback line; a down alert is the wrong severity.
     expect(opts('reachPulledOn')?.healthCritical).toBe(false)
     expect(opts('reachRows')?.healthCritical).toBe(false)
+    expect(opts('linkedinRegionRows')?.healthCritical).toBe(false)
   })
-  test('Meta sums stay health-critical; LinkedIn sums are not, because a miss is served live', () => {
+  test('Meta and LinkedIn sums are health-critical: since C10 neither serves a miss live', () => {
     for (const fn of ['readMetaMarts', 'readLinkedInMarts']) expect(cachedCalls.some((c) => c[1] === fn)).toBe(true)
     expect(opts('readMetaMarts')?.healthCritical).not.toBe(false)
-    expect(opts('readLinkedInMarts')?.healthCritical).toBe(false)
+    expect(opts('readLinkedInMarts')?.healthCritical).not.toBe(false)
   })
 })

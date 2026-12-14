@@ -17,7 +17,7 @@ import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, SEARCH_VALUE,
+  MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { SuggestedLabel } from './suggested-label'
@@ -193,6 +193,7 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
             <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+          <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
             <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless />

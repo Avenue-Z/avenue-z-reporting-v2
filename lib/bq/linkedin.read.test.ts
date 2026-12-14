@@ -47,7 +47,7 @@ describe('readLinkedInMarts reach (C4)', () => {
   })
   test("a NULL reach (a year-long range) is served as '', as live returns it, so the tile keeps its ~90-days note", async () => {
     marts({ reach: [{ reach: null, frequency: null }] })
-    const [row] = await readLinkedInMarts(ACCOUNT, KPI, '2025-01-01', '2025-12-31')
+    const [row] = await readLinkedInMarts(ACCOUNT, KPI, '2026-01-01', '2026-11-23') // this_year; last_year starts before the floor
     expect(row.approximateUniqueImpressions).toBe('')
     expect(row._reach).toBeUndefined()
   })
@@ -72,4 +72,26 @@ describe('readLinkedInMarts reach (C4)', () => {
     await readLinkedInMarts(ACCOUNT, ['spend', 'impressions'], '2026-11-01', '2026-11-23')
     expect(sqls().some((s) => s.includes('reach_by_range'))).toBe(false)
   })
+})
+
+describe('readLinkedInMarts history floor (C10)', () => {
+  test('a start before the account floor (Jun 30, 2025) is refused with no BigQuery call', async () => {
+    await expect(readLinkedInMarts(ACCOUNT, ['spend'], '2025-06-29', '2025-07-31')).rejects.toMatchObject({ name: 'BqUnavailable', reason: 'unsupported' })
+    expect(bqRows).not.toHaveBeenCalled()
+  })
+  test('a start on the floor is read', async () => {
+    marts()
+    expect(await readLinkedInMarts(ACCOUNT, ['spend'], '2025-06-30', '2025-07-31')).toEqual([{ spend: '100' }])
+  })
+  test('an account with no verified history is refused, never served as zeros', async () => {
+    await expect(readLinkedInMarts('504076678', ['spend'], '2026-11-01', '2026-11-23')).rejects.toMatchObject({ reason: 'unsupported' })
+    expect(bqRows).not.toHaveBeenCalled()
+  })
+  test.each([['2026-1-1', '2026-10-31'], ['2026-10-01', '2026-10-1'], ['2026-10-01', 'undefined']])(
+    'a date that is not YYYY-MM-DD (%s..%s) is refused: it would sort wrong as text',
+    async (start, end) => {
+      await expect(readLinkedInMarts(ACCOUNT, ['spend'], start, end)).rejects.toMatchObject({ reason: 'unsupported' })
+      expect(bqRows).not.toHaveBeenCalled()
+    },
+  )
 })

@@ -23,6 +23,12 @@ describe('overviewWindow (#461 finding 1, #466 finding 2)', () => {
       .toEqual({ dateRange: 'custom:2026-04-01,2026-11-16', shared: { start: '2026-04-01', end: '2026-11-16' } })
   })
 
+  test("Meta's rolling window moved back a day (finding 10) never widens the Overview: it starts on the page's start", () => {
+    // 02:00 UTC Dec 8, Last 30 Days: page Nov 8..Dec 7; Paid Search and Meta through Dec 6; Meta keeps its 30 days.
+    expect(overviewWindow('custom:2026-11-08,2026-12-07', ['custom:2026-11-08,2026-12-06', 'custom:2026-11-07,2026-12-06', 'custom:2026-11-08,2026-12-07']))
+      .toEqual({ dateRange: 'custom:2026-11-08,2026-12-06', shared: { start: '2026-11-08', end: '2026-12-06' } })
+  })
+
   test('both ends at once: the latest start and the earliest end', () => {
     expect(overviewWindow('custom:2026-01-01,2026-11-17', ['custom:2026-02-27,2026-11-16', 'custom:2026-01-01,2026-11-14', 'custom:2026-01-01,2026-11-17']))
       .toEqual({ dateRange: 'custom:2026-02-27,2026-11-14', shared: { start: '2026-02-27', end: '2026-11-14' } })

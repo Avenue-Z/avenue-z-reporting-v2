@@ -77,8 +77,18 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
     marts('2026-11-12')
     const { getByRole } = await page('last_30_days')
     expect(getByRole('note').textContent).toBe('Data delayed — showing through Nov 12, 2026.')
-    expect(readRanges()).toContain('2026-10-18,2026-11-12')
+    expect(readRanges()).toContain('2026-10-14,2026-11-12') // Last 30 Days keeps its 30 days (finding 10)
     expect(readRanges().every((r) => r.split(',')[1] <= '2026-11-12')).toBe(true)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test('a rolling preset the marts end before (Thomas, #739): no data yet, and nothing outside the selection is read', async () => {
+    vi.setSystemTime(new Date('2026-12-18T12:00:00Z')) // Last 7 Days is Dec 11 to 17
+    marts('2026-12-01')
+    const { getByRole, queryAllByTestId } = await page('last_7_days')
+    expect(getByRole('note').textContent).toBe('Data delayed — showing through Dec 1, 2026, so this range has no data yet.')
+    expect(queryAllByTestId('part')).toHaveLength(0)
+    expect(reads()).toHaveLength(0)
     expect(smQuery).not.toHaveBeenCalled()
   })
 
@@ -134,6 +144,16 @@ describe('Meta on BigQuery (C2): stale → notice, failure → notice, never liv
     const { getByRole, getAllByTestId } = await page('last_30_days')
     expect(getByRole('note').textContent).toBe("Data delayed — Meta reach and frequency can't be loaded right now. Try again shortly.")
     expect(getAllByTestId('part')).toHaveLength(3)
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+
+  test("a preset cut at its end with no stored reach row (finding 10): the page says reach is waiting on today's snapshot", async () => {
+    marts('2026-11-16', 'ok', { rows: [{ cost: 1 }] })
+    const { getAllByRole } = await page('this_month')
+    expect(getAllByRole('note').map((n) => n.textContent)).toEqual([
+      'Showing data through Nov 16, 2026, the latest day available.',
+      "Data delayed — Meta reach and frequency are waiting on today's snapshot, so they show — for now.",
+    ])
     expect(smQuery).not.toHaveBeenCalled()
   })
 

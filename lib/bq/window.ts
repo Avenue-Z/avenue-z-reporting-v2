@@ -32,7 +32,8 @@ export async function oldestThrough(tables: readonly string[], account: string):
   return { through: days[at]!, table: tables[at] }
 }
 
-function daysBefore(iso: string, n: number): string {
+/** The YYYY-MM-DD day `n` days before `iso`, counted in UTC days. */
+export function daysBefore(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() - n)
   return d.toISOString().slice(0, 10)

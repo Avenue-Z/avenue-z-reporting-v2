@@ -28,6 +28,8 @@ it('renders the stored figures and records that staff presented them', async () 
   const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('44.38%')).toBeVisible()
   expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
+  // Brief p.5: a saved version carries the same two interpretation lines as the live results.
+  expect(projection.getByText('Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.')).toBeVisible()
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('radio')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Mark presented' }))

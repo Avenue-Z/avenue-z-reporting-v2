@@ -3,9 +3,19 @@ import { decodeEvidence, EvidenceError, requestEvidence, requireEvidenceKey } fr
 
 const SOURCE = 'Profound'
 const ENDPOINT = 'https://api.tryprofound.com/v2/prompt-volumes/volume/on-the-fly'
-const REGION = 'USA'
-const PLATFORM = 'chatgpt.com'
-const MATCH_TYPE = 'phrase_match'
+export const REGION = 'USA'
+export const PLATFORM = 'chatgpt.com'
+export const MATCH_TYPE = 'phrase_match'
+
+/**
+ * Every request setting a volume depends on besides the keyword and month (issue #757), as one key for the kept-volume
+ * store. A kept row is served only under the same settings, so changing a setting, or passing an organization, asks
+ * Profound again instead of serving an answer to a different question. The organization is a UUID (lookupSchema), so it
+ * never holds the separator.
+ */
+export function profoundSettingsKey(organizationId?: string): string {
+  return [REGION, PLATFORM, MATCH_TYPE, organizationId ?? '-'].join('|')
+}
 const date = z.iso.date()
 const responseSchema = z.object({
   info: z.object({ total_rows: z.number().int().nonnegative(), truncated: z.boolean() }),
