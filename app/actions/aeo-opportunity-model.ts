@@ -52,6 +52,20 @@ const deleted = { ok: false, error: DRAFT_DELETED } as const
 
 const revisionSchema = z.number().int().min(1).max(2_147_483_647)
 const malformed = { ok: false, error: MALFORMED_MESSAGE } as const
+/** The Profound month picker has no limit, so the month in progress (or a later or blank one) reaches the server. */
+const PROFOUND_MONTH_MESSAGE = 'Pick a Profound month that has already ended.'
+
+/**
+ * The refusal for a scope that failed scopeSchema. When the Profound month is its only problem, the answer names Profound:
+ * the Peec message would send staff to the dates and engines (staging, 2026-12-14). It checks by swapping in last month,
+ * which always passes, rather than by reading zod's issue paths: zod 4 can skip the object's date checks once a field
+ * has failed, so the paths alone would hide a Peec problem behind the month.
+ */
+function scopeRefusal(raw: unknown) {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return malformed
+  const lastMonth = defaultScope([]).profoundMonth
+  return scopeSchema().safeParse({ ...raw, profoundMonth: lastMonth }).success ? { ok: false, error: PROFOUND_MONTH_MESSAGE } as const : malformed
+}
 /** One log line per failure. `reason` is a fixed code, never prompt text, a secret or a raw error message. */
 const refused = (action: string, reason: string) => console.error(`[aeo-opportunity-model] ${action} failed reason=${reason}`)
 const failed = (action: string, error: unknown) => refused(action, errorLabel(error))
@@ -332,7 +346,7 @@ export async function readPromptsAction(request: unknown) {
   const parsed = promptsRequestSchema.safeParse(request)
   if (!parsed.success) return malformed
   const scope = scopeSchema().safeParse(parsed.data.scope)
-  if (!scope.success) return malformed
+  if (!scope.success) return scopeRefusal(parsed.data.scope)
   try {
     const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data }, peecDeps)
     if (!result.ok) {
@@ -360,7 +374,7 @@ export async function saveMatchesAction(request: unknown) {
   const parsed = saveMatchesRequestSchema.safeParse(request)
   if (!parsed.success) return malformed
   const scope = scopeSchema().safeParse(parsed.data.scope)
-  if (!scope.success) return malformed
+  if (!scope.success) return scopeRefusal(parsed.data.scope)
   const matches = matchesSchema.safeParse(parsed.data.matches)
   if (!matches.success) return malformed
   const { projectId, expectedRevision, confirmedPromptIds } = parsed.data
