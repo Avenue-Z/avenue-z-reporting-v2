@@ -271,8 +271,9 @@ test.each([
   fireEvent.change(term, { target: { value: 'protein powder' } })
   fireEvent.click(screen.getByRole('checkbox', { name: `Looks right ${Q1}` }))
   fireEvent.click(screen.getByRole('button', { name: 'Save checks' }))
-  await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1))
-  expect(actions.saveMatchesAction).toHaveBeenCalledWith({
+  // Two saves now: the first Get evidence saved the shown scope of this no-setup pitch (preselect spec 3.2), then Save checks.
+  await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(2))
+  expect(actions.saveMatchesAction).toHaveBeenLastCalledWith({
     projectId: PITCH, expectedRevision: null, scope: expect.objectContaining({ channelIds: ['ch-1'] }), confirmedPromptIds: ['p1'],
     matches: [{ promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder' }],
   })
@@ -574,6 +575,88 @@ test('Check matches re-reads the matches and the questions, and Save checks send
   expect(await screen.findByText(TERMS_CHANGED)).toBeVisible()
   expect(continueButton()).toBeDisabled()
   expect(actions.updateDraftAction).not.toHaveBeenCalled()
+})
+
+// ---- Check matches with no engines, and the shown scope saved before suggest (preselect spec 3.2, 3.4) ----
+
+const NO_SETUP_SCOPE = { ...SCOPE, channelIds: ['ch-1'] }
+const noSetup = (defaultScope: SetupScope = NO_SETUP_SCOPE) => opened({ setup: null, defaultScope })
+const CONFLICT = 'Someone else changed these matches. Reload them before saving.'
+
+test('Check matches with no engine shows the pick-engines line, opens the scope section, and reads no prompts', async () => {
+  actions.openPitchAction.mockResolvedValue(noSetup({ ...SCOPE, channelIds: [] }))
+  step()
+  await opens()
+  fireEvent.click(screen.getByRole('button', { name: 'Check matches' }))
+  expect(await screen.findByText(PICK_ENGINES)).toBeVisible()
+  expect(scopeSection()).toHaveAttribute('open')
+  expect(actions.readPromptsAction).not.toHaveBeenCalled()
+  // The step is unlocked again: Get evidence can be clicked.
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+})
+
+test('Get evidence on a pitch with no setup saves the shown scope first, with expectedRevision null and no matches', async () => {
+  actions.openPitchAction.mockResolvedValue(noSetup())
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
+  expect(actions.saveMatchesAction).toHaveBeenCalledWith({
+    projectId: PITCH, expectedRevision: null, scope: NO_SETUP_SCOPE, matches: [], confirmedPromptIds: [],
+  })
+  expect(actions.saveMatchesAction.mock.invocationCallOrder[0]).toBeLessThan(actions.suggestMatchesAction.mock.invocationCallOrder[0])
+  // The step's own open only: the save path does not re-open the pitch.
+  expect(actions.openPitchAction).toHaveBeenCalledTimes(1)
+})
+
+test('a second Get evidence after that save makes no save', async () => {
+  actions.openPitchAction.mockResolvedValue(noSetup())
+  actions.suggestMatchesAction.mockResolvedValue({ ok: true, revision: 6, suggested: 1, checked: 1, needsTerm: 1, failed: null })
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(2))
+  expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
+})
+
+test('when another tab saved first, the conflict message shows and suggest is not called', async () => {
+  actions.openPitchAction.mockResolvedValue(noSetup())
+  actions.saveMatchesAction.mockResolvedValue({ ok: false, error: CONFLICT })
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  expect(await screen.findByText(CONFLICT)).toBeVisible()
+  expect(actions.suggestMatchesAction).not.toHaveBeenCalled()
+  expect(actions.loadOpportunityEvidenceAction).not.toHaveBeenCalled()
+})
+
+test('a saved pitch with an unchanged scope makes no save, as today', async () => {
+  step()
+  await opens()
+  await screen.findByLabelText('Peec start date')
+  fireEvent.click(getEvidence())
+  await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).not.toHaveBeenCalled()
+})
+
+test('Check matches does not replace the picker\'s engines with answers', async () => {
+  const first = noSetup({ ...SCOPE, channelIds: ['c'] })
+  const withList = (list: string[] | null) => ({ ...first, pitch: { ...first.pitch, channels: THREE, enginesWithData: list } })
+  actions.openPitchAction.mockResolvedValueOnce(withList(['c'])).mockResolvedValue(withList(null))
+  step()
+  await screen.findByRole('checkbox', { name: /Gamma/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Check matches' }))
+  await screen.findByText('Looks right ' + Q1).catch(() => undefined)
+  await waitFor(() => expect(actions.readPromptsAction).toHaveBeenCalled())
+  expect(engineOrder()).toEqual(['GammaHas answers', 'Alpha', 'Beta'])
+  expect(screen.getAllByText('Has answers')).toHaveLength(1)
 })
 
 // ---- two tabs on one draft (plan Review Focus 2) ----

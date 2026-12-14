@@ -175,7 +175,17 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
     try {
       // A scope changed under "Change what's included" is saved to the pitch first, so suggest and the load read it
       // (scope is stored once per pitch, spec 5.3). The pitch's matches go back as they are, read fresh, so none is lost.
-      if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
+      // A pitch with no setup saves the scope on screen first, with no matches and no re-open (preselect spec 3.2, review log
+      // item 14), so suggest finds a saved scope and never builds a default that could differ from the ticked engines. The
+      // revision it answers makes a second Get evidence with the same scope save nothing (item 15). A save that loses to
+      // another tab answers its conflict message and suggest does not run.
+      if (setupRevision === null && scope && scope.channelIds.length > 0) {
+        const saved = await saveMatchesAction({ projectId: pitchId, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
+        if (!saved.ok) return stop(saved.error)
+        setScopeDropped(saved.dropped)
+        setBaseScope(scope)
+        setSetupRevision(saved.revision)
+      } else if (scope && baseScope && scopeKey(scope) !== scopeKey(baseScope)) {
         if (scope.channelIds.length === 0) {
           setAskEngines(true)
           setPhase(null)
@@ -264,6 +274,12 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       const current = fresh.setup?.revision ?? null
       setSetupRevision(current)
       const tableScope = fresh.setup?.scope ?? fresh.defaultScope ?? defaultScope(fresh.pitch.channels.map((channel) => channel.id))
+      // No engine ticked: the pick-engines line shows and the section opens, and the prompts read is not made (spec 3.4).
+      // The finally below unlocks.
+      if (tableScope.channelIds.length === 0) {
+        setAskEngines(true)
+        return
+      }
       const prompts = await readPromptsAction({ projectId: pitchId, scope: tableScope })
       if (!prompts.ok) {
         setTableError(prompts.error)
