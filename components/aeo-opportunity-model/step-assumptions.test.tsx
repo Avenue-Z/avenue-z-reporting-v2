@@ -38,7 +38,7 @@ const PITCH = 'or_now'
 
 // Spec 9 and spec 5.3, word for word. Written out so a change to the constants cannot pass by changing both.
 const DRAFT_CONFLICT = 'Someone else changed this draft. Reload it.'
-const TERMS_CHANGED = 'The matches for this pitch were saved after these numbers were loaded. Get evidence again to update them.'
+const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
 // Spec 5.5, word for word.
 const NO_COMPETITORS = 'No competitors tracked in this pitch'
 // Task 4 fix round (Thomas, 2026-12-08, option B), word for word.

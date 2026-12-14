@@ -153,7 +153,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
 
   // Runs Get evidence once after a Save checks asked for it. An effect, not a call from saveChecks: there the revision and
   // scope are still the ones from before the save, and Get evidence must read the ones the save left (followSaved).
-  // A Get evidence already running holds the lock, so this one starts nothing (getEvidence's lock).
+  // saveChecks keeps the lock for it, so no click can start anything in between.
   useEffect(() => {
     if (!refreshQueued) return
     setRefreshQueued(false)
@@ -192,7 +192,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
 
   /** `fromSave`: run by Save checks (the effect below), not by a click. Only it shows the saved line. */
   async function getEvidence(fromSave = false) {
-    if (!pitchId || !lock()) return
+    if (!pitchId) return
+    // A run from Save checks takes over the lock saveChecks kept (no gap a click could take). Any other run locks here.
+    if (!fromSave && !lock()) return
     setAfterSave(fromSave ? 'running' : null)
     setError('')
     setNote('')
@@ -291,6 +293,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function onContinue() {
     if (!lock()) return
     setMoveError('')
+    setAfterSave(null)
     let moved = false
     try {
       // The server refuses the move with TERMS_CHANGED when the stored evidence is not on the pitch's current matches
@@ -315,6 +318,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function openMatches() {
     if (!pitchId || !lock()) return
     setTableError('')
+    setAfterSave(null)
     try {
       // The matches are read fresh (suggest may have changed them), and the question text is read again from Peec (spec 9).
       // With no evidence yet the table gets no demand, so every row reads Not loaded yet (clarity round 4).
@@ -351,6 +355,9 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
   async function saveChecks(matches: MatchInput[], confirmedPromptIds: string[]): Promise<string | null> {
     if (!pitchId || !table) return null
     if (!lock()) return null
+    setAfterSave(null)
+    // True once Get evidence is queued: the lock then stays held and passes to it (getEvidence's fromSave).
+    let handedOff = false
     try {
       const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
       if (!result.ok) return result.error
@@ -361,12 +368,16 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       // Every save moves the revision, a tick of Looks right included, so evidence already loaded is now out of date.
       // Get it again straight away rather than leave Continue locked (click-through 2026-12-14). With no evidence yet
       // there is nothing out of date and Get evidence stays the user's click.
-      if (evidence !== null) setRefreshQueued(true)
+      if (evidence !== null) {
+        setAfterSave('running')
+        setRefreshQueued(true)
+        handedOff = true
+      }
       return null
     } catch {
       return ACTION_FAILED
     } finally {
-      unlock()
+      if (!handedOff) unlock()
     }
   }
 
@@ -497,7 +508,8 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines }:
       {table && (
         <div className={`${cardCls} min-w-0`}>
           {/* The table stays on screen, locked, while Save checks gets the evidence again, so the line shows here too. */}
-          {afterSave === 'running' && <p role="status" className="mb-3 text-sm text-white">{CHECKS_SAVED_UPDATING}</p>}
+          {/* Not a second status region: the Get evidence card's line is the one read out. */}
+          {afterSave === 'running' && <p className="mb-3 text-sm text-white">{CHECKS_SAVED_UPDATING}</p>}
           {/* Keyed by the setup revision: after Save checks the table starts again from what the server stored. */}
           <MatchTable key={table.revision ?? 'none'} rows={table.rows} matches={table.matches} demand={evidence === null ? null : demand} disabled={busy} onSave={saveChecks} />
         </div>

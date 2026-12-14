@@ -681,7 +681,7 @@ const PROSPECT_COPY = 'Enter a project name, brand name, and domain such as exam
 const CORRUPT = "This draft can't be opened. Delete it and start again."
 const DRAFT_DELETE = 'Could not delete the draft. Try again.'
 const LIST_FAILED = 'Could not load the list. Try again.'
-const TERMS_CHANGED = 'The matches for this pitch were saved after these numbers were loaded. Get evidence again to update them.'
+const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
 const NO_TERMS = 'No search terms yet. Add some under Check matches, then Get evidence.'
 const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 // Round A (Thomas, 2026-12-08), word for word.

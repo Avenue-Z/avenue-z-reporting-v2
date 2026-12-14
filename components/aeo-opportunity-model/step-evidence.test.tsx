@@ -34,7 +34,7 @@ const CHANNELS = [{ id: 'ch-1', description: 'ChatGPT' }]
 const CHECKLIST = ['How often AI mentions them', 'A search term for each question', 'How many people ask AI about it', 'Google search volume where AI demand is missing']
 const SCOPE_SUMMARY = "Change what's included (dates, AI engines, demand month)"
 const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
-const TERMS_CHANGED = 'The matches for this pitch were saved after these numbers were loaded. Get evidence again to update them.'
+const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
 const DAY_OLD = 'This evidence is more than a day old. Get it again.'
 const CHECKS_SAVED_UPDATING = 'Checks saved. Getting evidence again so the numbers use them.'
 const CHECKS_SAVED_DONE = 'Checks saved. The numbers now use them.'
@@ -598,6 +598,38 @@ test('Save checks on a draft with evidence gets the evidence again by itself, on
   expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
   expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1)
   expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1)
+})
+
+test('the Get evidence that Save checks starts reads the state the save left, not the state before it', async () => {
+  // A pitch with no setup row yet: the table opens at revision null and Save checks inserts revision 6. Read from before
+  // the save, Get evidence would see no setup and insert the scope again (expectedRevision null), a second save.
+  actions.openPitchAction.mockResolvedValue(opened({ setup: null }))
+  await saveOneCheck()
+  expect(actions.saveMatchesAction).toHaveBeenCalledWith(expect.objectContaining({ expectedRevision: null }))
+  await waitFor(() => expect(actions.loadOpportunityEvidenceAction).toHaveBeenCalledTimes(1))
+  expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+})
+
+test('nothing can be clicked between Save checks and the Get evidence it starts', async () => {
+  const load = deferred<ReturnType<typeof loadAnswer>>()
+  actions.loadOpportunityEvidenceAction.mockReturnValue(load.promise)
+  await saveOneCheck()
+  // From the save's answer to the load's, Get evidence and Check matches stay off.
+  await screen.findAllByText(CHECKS_SAVED_UPDATING)
+  expect(getEvidence()).toBeDisabled()
+  expect(screen.getByRole('button', { name: /^Check matches/ })).toBeDisabled()
+  await act(async () => { load.resolve(loadAnswer()) })
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+})
+
+test('the saved line goes when Check matches is opened again', async () => {
+  await saveOneCheck()
+  expect(await screen.findByText(CHECKS_SAVED_DONE)).toBeVisible()
+  await waitFor(() => expect(getEvidence()).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: /^Check matches/ }))
+  await screen.findByRole('checkbox', { name: `Looks right ${Q1}` })
+  expect(screen.queryByText(CHECKS_SAVED_DONE)).toBeNull()
 })
 
 test('while the evidence is got again after Save checks, the step says why and Continue stays off', async () => {
