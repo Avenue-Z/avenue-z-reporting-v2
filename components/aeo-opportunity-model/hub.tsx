@@ -39,7 +39,8 @@ export const headlineParts = (h: { scenario: string; label: string; value: strin
 // Not in the spec or the mockup (UNVERIFIED copy, listed for Thomas).
 export const KEEP_DRAFT = 'Keep draft'
 export const NO_MATCH = 'No opportunities match.'
-/** An empty tab with no search (staging 2026-12-14): nothing to clear, so plain copy for the tab. All keeps HUB_EMPTY. */
+/** An empty tab with no search (staging 2026-12-14): nothing to clear, so plain copy for the tab. All keeps HUB_EMPTY.
+ * My wording, approved 2026-12-14. */
 export const TAB_EMPTY: Record<Exclude<HubTab, 'all'>, string> = {
   drafts: 'No drafts yet.', saved: 'No saved opportunities yet.', presented: 'No presented opportunities yet.',
 }
