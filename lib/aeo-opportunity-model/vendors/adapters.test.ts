@@ -603,11 +603,17 @@ describe('readMappedDemand keeps Profound volumes', () => {
     pending.get('t2')!.reject(new EvidenceError('Profound', 'rate_limited', 429, '30'))
     await flush()
     expect(settled).toBe(false)
+    // t1's keep finishes only after the 429, so the rethrow has to wait for it, not just for it to start.
+    const slowKeep = deferred<void>()
+    store.keep.mockImplementation(async (row) => { if (row.keywordKey === 't1') await slowKeep.promise })
     for (const keyword of ['t1', 't3', 't4']) pending.get(keyword)!.resolve(answerOf(keyword, 7))
+    await flush()
+    expect(keptKeys(store).sort()).toEqual(['t1', 't3', 't4'])
+    expect(settled).toBe(false)
+    slowKeep.resolve()
     const error = await outcome
     expect(error).toBeInstanceOf(EvidenceError)
     expect(error).toMatchObject({ code: 'rate_limited', retryAfter: '30', profoundStats: { kept: 0, asked: 4 } })
-    expect(keptKeys(store).sort()).toEqual(['t1', 't3', 't4'])
     expect(ahrefs).not.toHaveBeenCalled()
   })
 
@@ -692,6 +698,15 @@ describe('readMappedDemand keeps Profound volumes', () => {
       ['[aeo-opportunity-model] profound_keep_failed month=2026-10 count=2'],
     ])
     expect(log.mock.calls.flat().join('\n')).not.toMatch(/secret|relation/)
+  })
+
+  it('logs a malformed month as invalid, never the raw value', async () => {
+    const store = fakeStore()
+    store.readKept.mockRejectedValue(new Error('down'))
+    const log = vi.fn()
+    await readMappedDemand([term('1', 'x')], { month: '2026-10<script>' }, { profound: answering({ x: 1 }), ahrefs: noAhrefs(), store }, { log })
+    expect(store.readKept).toHaveBeenCalledWith(['x'], '2026-10<script>')
+    expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=invalid']])
   })
 
   it('with no store the read behaves as today', async () => {
