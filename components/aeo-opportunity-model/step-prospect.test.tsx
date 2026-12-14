@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Draft } from '@/lib/aeo-opportunity-model/drafts-store'
-import { StepProspect } from './step-prospect'
+import { normalizeDomain, StepProspect } from './step-prospect'
 import { clearDraftWrites } from './draft-save-queue'
 
 const { push, replace, actions } = vi.hoisted(() => ({
@@ -120,7 +120,7 @@ test('picking a pitch fills the project with its name, and the brand and first u
   await pickNowSports()
   expect(actions.openPitchAction).toHaveBeenCalledWith('or_now')
   expect(field('Project name').value).toBe('Now Sports')
-  // The first domain is a URL with a path, which prospectSchema refuses, so the second is used.
+  // The first domain is a URL with a path. normalizeDomain cuts it to nowsports.com, which prospectSchema accepts.
   expect(field('Domain').value).toBe('nowsports.com')
   expect(screen.getByText('United States')).toBeVisible()
   expect(screen.getByText(/^12-month model\./)).toBeVisible()
@@ -174,10 +174,102 @@ test('Continue stays off until a pitch is picked', async () => {
 test('Continue refuses a prospect that fails prospectSchema, inline, and creates nothing', async () => {
   render(<StepProspect draft={null} />)
   await pickNowSports()
+  type('Project name', '  ')
+  fireEvent.click(continueButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a project name, brand name, and domain such as example.com.')
+  expect(actions.createDraftAction).not.toHaveBeenCalled()
+})
+
+// ---- issue E (staging, 2026-12-14): a URL pasted into Domain ----
+
+test.each([
+  ['https://www.abbvie.com/', 'www.abbvie.com'],
+  ['HTTPS://WWW.AbbVie.com:443/us/en?ref=x#top', 'www.abbvie.com'],
+  ['  http://abbvie.com.  ', 'abbvie.com'],
+  ['abbvie.com/us', 'abbvie.com'],
+  ['abbvie.com?x=1', 'abbvie.com'],
+  ['abbvie.com#a', 'abbvie.com'],
+  ['abbvie.com:8080', 'abbvie.com'],
+  ['//abbvie.com/path', 'abbvie.com'],
+  ['www.abbvie.com', 'www.abbvie.com'],
+  ['', ''],
+  ['https://', ''],
+  ['not a domain', 'not a domain'],
+  ['user@abbvie.com', 'user@abbvie.com'],
+])('normalizeDomain(%j) is %j', (raw, clean) => {
+  expect(normalizeDomain(raw)).toBe(clean)
+})
+
+test('a pasted URL with a scheme, port and path is cleaned to the domain, shown in the field, and accepted', async () => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  type('Domain', 'https://www.AbbVie.com:443/us/en?ref=x#top')
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(`${PATH}/draft/${NEW_ID}?step=evidence`))
+  expect(field('Domain').value).toBe('www.abbvie.com')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(actions.createDraftAction).toHaveBeenCalledWith({
+    source: { kind: 'pitch', pitchId: 'or_now' },
+    prospect: { project: 'Now Sports', brand: 'Now Sports Brand', domain: 'www.abbvie.com', market: 'US' },
+  })
+})
+
+test('a pasted URL on a draft is cleaned and written as the domain', async () => {
+  render(<StepProspect draft={draft()} />)
+  type('Domain', 'https://www.abbvie.com/')
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=evidence`))
+  expect(field('Domain').value).toBe('www.abbvie.com')
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({
+    draftId: ID, revision: 3, step: 'evidence',
+    prospect: { project: 'Now Sports', brand: 'Now Sports', domain: 'www.abbvie.com', market: 'US' },
+  })
+})
+
+test.each(['not a domain', 'https://abbvie/', 'user@abbvie.com', 'https://user:pass@abbvie.com/', ''])(
+  'a domain %j that still fails after cleaning shows the domain line, not the catch-all, and creates nothing',
+  async (value) => {
+    render(<StepProspect draft={null} />)
+    await pickNowSports()
+    type('Domain', value)
+    fireEvent.click(continueButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a domain such as example.com.')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('project name')
+    expect(actions.createDraftAction).not.toHaveBeenCalled()
+  },
+)
+
+test('a cleaned domain that still fails is shown cleaned in the field', async () => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  type('Domain', 'HTTPS://AbbVie/us')
+  fireEvent.click(continueButton())
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a domain such as example.com.')
+  expect(field('Domain').value).toBe('abbvie')
+})
+
+test.each([['Project name'], ['Brand']])('a blank %s keeps the catch-all line, even with a bad domain too', async (label) => {
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  type(label, '')
   type('Domain', 'not a domain')
   fireEvent.click(continueButton())
   expect(await screen.findByRole('alert')).toHaveTextContent('Enter a project name, brand name, and domain such as example.com.')
   expect(actions.createDraftAction).not.toHaveBeenCalled()
+})
+
+test('picking a pitch whose only domain is a full URL fills the cleaned domain', async () => {
+  actions.openPitchAction.mockResolvedValue(opened({ domains: ['https://www.abbvie.com/us/en?x=1'] }))
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  expect(field('Domain').value).toBe('www.abbvie.com')
+})
+
+test('picking a pitch skips a domain that still fails after cleaning, for the next usable one', async () => {
+  actions.openPitchAction.mockResolvedValue(opened({ domains: ['https://abbvie/', 'not a domain', 'http://abbvie.com:80/'] }))
+  render(<StepProspect draft={null} />)
+  await pickNowSports()
+  expect(field('Domain').value).toBe('abbvie.com')
 })
 
 test('Continue creates the draft on the pitch with the checked prospect, moves it to Evidence, then opens Evidence in place of …/new', async () => {
