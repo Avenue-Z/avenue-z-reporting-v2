@@ -82,9 +82,11 @@ function demandByPrompt(evidence: Evidence, source: ReportSource, rates: ModelRa
 /** `suggestOn`: whether AEO_OPPORTUNITY_SUGGEST lets Get evidence suggest terms with AI (Paul review fix 1). The server
  * enforces the switch in suggestMatches. This only hides the line that says AI is used. Off unless the page says so. */
 /** `onPickEngines` hears whether engines must be picked, so the page's What to do line can say so (flow.tsx). */
+/** `onEvidenceReady` hears whether the evidence is in and Continue would take it, so the What to do line can say so (flow.tsx). */
 /** `openMatchesOnOpen`: the page was opened by Results' Check matches link (`matches=1`), so the table opens by itself once. */
-export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, openMatchesOnOpen = false }: {
-  draft: Draft; rates: ModelRates; suggestOn?: boolean; onPickEngines?: (pick: boolean) => void; openMatchesOnOpen?: boolean
+export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, onEvidenceReady, openMatchesOnOpen = false }: {
+  draft: Draft; rates: ModelRates; suggestOn?: boolean; onPickEngines?: (pick: boolean) => void
+  onEvidenceReady?: (ready: boolean) => void; openMatchesOnOpen?: boolean
 }) {
   const router = useRouter()
   const ids = useId()
@@ -431,6 +433,14 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
   useEffect(() => {
     onPickEngines?.(needsEngines)
   }, [needsEngines, onPickEngines])
+  // Ready: evidence is on screen, its matches are the pitch's current ones (Continue is not locked by `stale`), it is not a
+  // day old (DAY_OLD says to get it again), no engines must be picked, and Get evidence is not running. `setupRevision`
+  // is undefined until the pitch is read, so nothing is ready before that read.
+  const loading = busy && (phase === 'suggest' || phase === 'load')
+  const evidenceReady = evidence !== null && setupRevision !== undefined && !stale && !dayOld && !needsEngines && !loading
+  useEffect(() => {
+    onEvidenceReady?.(evidenceReady)
+  }, [evidenceReady, onEvidenceReady])
   // Issue map finding 12: opened from Results' Check matches link, the table opens as if Check matches were clicked, once.
   // It waits for the first read of the pitch (setupRevision is undefined until then), so openMatches never races it, and
   // does nothing when that read failed (its error is on screen) or on a sample (no pitch). The ref keeps it to one run for
