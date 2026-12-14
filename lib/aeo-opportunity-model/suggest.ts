@@ -12,13 +12,15 @@ import type { PitchSetup, saveSetup } from './setup-store'
 export const BATCH_SIZE = 50
 
 /**
- * Paul's review fix 1: suggest sends prompt text to OpenAI, and spec 6.5's Data controls gate is not passed yet. So it
- * runs only with AEO_OPPORTUNITY_SUGGEST set to 1 (trimmed). Read at call time, never at module load. Off, suggestMatches
+ * Paul's review fix 1: suggest sends prompt text to OpenAI, so it is gated on spec 6.5's Data controls check (passed
+ * 2026-12-14). It runs only with AEO_OPPORTUNITY_SUGGEST set to 1 (trimmed). Read at call time, never at module load. Off, suggestMatches
  * sends nothing, and prompts with no stored term stay Needs a term.
  */
 export function suggestEnabled(): boolean {
   return process.env.AEO_OPPORTUNITY_SUGGEST?.trim() === '1'
 }
+/** The tool's own OpenAI key, in a project of its own (2026-12-14). Never the shared OPENAI_API_KEY. */
+export const OPENAI_KEY_ENV = 'AEO_OPPORTUNITY_OPENAI_API_KEY'
 export const QUESTION_CHARS = 300
 export const MAX_COMPLETION_TOKENS = 8_000
 export const MAX_SUGGESTED_TERMS = 200
@@ -134,6 +136,7 @@ export async function suggestMatches(input: { projectId: string; scope: SetupSco
   for (let i = 0; i < needed.length; i += BATCH_SIZE) calls.push(needed.slice(i, i + BATCH_SIZE))
   const settled = await Promise.allSettled(calls.map((call) => deps.chat<Answer>({
     model: PAID_MODEL,
+    keyEnv: OPENAI_KEY_ENV,
     name: 'search_terms',
     system: SYSTEM,
     user: { questions: call.map((row) => ({ id: row.promptId, topic: row.topic, text: cut(row.text, QUESTION_CHARS) })) },

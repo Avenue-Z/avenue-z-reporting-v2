@@ -31,6 +31,9 @@ export class CheckFailed extends Error {
 export type ChatJsonInput<T> = {
   model: string; name: string; system: string; user: unknown; schema: object; check: (v: T) => boolean; maxCompletionTokens: number
   timeoutMs?: number; deadlineMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number; now?: () => number
+  /** The name of the environment variable that holds this caller's key. Default OPENAI_API_KEY. Unset, the call fails as
+   *  openai-auth and never falls back to another key, so a caller with its own key stays isolated. */
+  keyEnv?: string
 }
 export type ChatJsonResult<T> = { value: T; modelServed: string; requestId: string | null; usage: ChatUsage }
 
@@ -60,7 +63,7 @@ function classify(status: number, body: Body | null): { code: PaidErrorCode; tra
 /** One call: at most one retry for a passing error (waiting `Retry-After` up to 10 s, else 2 s plus jitter), one for a
  *  refusal, one for an answer that fails its check. Billing, auth and request errors are never retried. */
 export async function chatJson<T>(o: ChatJsonInput<T>): Promise<ChatJsonResult<T>> {
-  const key = process.env.OPENAI_API_KEY
+  const key = process.env[o.keyEnv ?? 'OPENAI_API_KEY']
   if (!key) throw new OpenAiError('openai-auth', null, null, null)
   const sleep = o.sleep ?? realSleep
   const random = o.random ?? Math.random

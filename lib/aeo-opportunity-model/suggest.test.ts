@@ -124,6 +124,8 @@ describe('suggestMatches', () => {
     expect(call.model).toBe(PAID_MODEL)
     expect(call.system).toBe(SYSTEM)
     expect(call.maxCompletionTokens).toBe(8_000)
+    // Its own OpenAI key, never the shared OPENAI_API_KEY (Paid Ads Sentiment's).
+    expect(call.keyEnv).toBe('AEO_OPPORTUNITY_OPENAI_API_KEY')
     expect(call.user).toEqual({ questions: [
       { id: 'p1', topic: 'SECRET-TOPIC p1', text: 'SECRET-PROMPT-TEXT p1' },
       { id: 'p2', topic: 'SECRET-TOPIC p2', text: 'SECRET-PROMPT-TEXT p2' },
