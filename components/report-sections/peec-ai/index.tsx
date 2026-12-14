@@ -32,6 +32,7 @@ import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
 import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
+import { aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
@@ -163,7 +164,7 @@ export async function PeecAIReport({
   const config = clientSlug ? await getClientBySlug(clientSlug) : null
   // Template + override first: whether the layout is v2 decides which compare window the fetchers use. The page's range
   // decides old or new view (the start month rule), the same range the report pages resolve the picker by.
-  const { template, override, isV2 } = await resolveAeoOverviewLayout(config, dateRange)
+  const { template, override, isV2, newView } = await resolveAeoOverviewLayout(config, dateRange)
   const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
   const resolvedLayout = resolveSection(template, override)
   const peecConfigured = !!config?.peecCustomerProjectId
@@ -332,9 +333,13 @@ export async function PeecAIReport({
     sections[p] = <LoadFailed message={`Couldn't load ${p === 'peec' ? 'Peec AI' : 'Profound'} data. Try again in a few minutes.`} />
   }
 
+  // An old view leaves out the commentary written for the new one (spec 6.2). The new view's boxes come in a later PR;
+  // until then it keeps today's Insights box. No start month: nothing changes.
+  const oldViewStart = newView ? null : aeoStartMonth(config)
+
   return (
     <>
-      {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} />}
+      {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />}
       <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} />
     </>
   )
