@@ -665,7 +665,8 @@ export function readPeecPages(scope: { slug: string; projectId: string }, range:
 // Switch off, client not in BQ_CLIENTS, or no slug: bqRows is never called.
 // Warm cache across a rebuild, for every grain: Task 10's four steps, with a fake warehouse holding pages and page prompts. At step
 //   3 the vendor walks the whole range; nothing from the short marts is returned and `complete` is the walk's own. Once with the
-//   9th dropped from both marts and once from page_prompts only. One bqRows call per read, holding the days mart and the data marts.
+//   9th dropped from both marts, and once from page_prompts only: a grain that reads page_prompts goes to the vendor, one that
+//   reads only pages is still whole and stays on BigQuery. One bqRows call per read, holding the days mart and the data marts.
 // Interior gap, for every grain: the marts hold rows for 8 and 10 December and mart_peec_days lacks the 9th. The vendor walks the
 //   whole range and its result is returned, its own `complete` and `duplicateRows` included; one line, reason 'gap'.
 // The 9th recorded with 0 and 0 and no pages on it: BigQuery answers with complete true, and the vendor is not called.
@@ -682,9 +683,9 @@ export function readPeecPages(scope: { slug: string; projectId: string }, range:
 
 - [ ] **Step 2: Run** `npx vitest run lib/bq lib/peec`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `readPeecPages` goes through `coveredSql` and `coveredRows` as in Task 10, naming every mart its grain reads, so
-  `complete: true` always means every day is in the rows returned. `report` returns the rows packed: group them into 64 buckets of `to_json_string(array_agg(struct(…)))` and unpack in
-  the app, then sort there. Packed, 50,570 test rows took 1.7 s; plain rows took 4 s. Coverage's tag, domain, brand and
-  `getUrlCitations` requests stay on Peec: each is one page of about 1 s. So do topics, models, brands and the trend.
+  `complete: true` always means every day is in the rows returned. `report` returns the rows
+  packed: group them into 64 buckets of `to_json_string(array_agg(struct(…)))` and unpack in the app, then sort there. Packed,
+  50,570 test rows took 1.7 s; plain rows took 4 s. Coverage's tag, domain, brand and `getUrlCitations` requests stay on Peec: each is one page of about 1 s. So do topics, models, brands and the trend.
 - [ ] **Step 4: Run** it and `npx tsc --noEmit`. Expected: PASS.
 - [ ] **Step 5: Run the real SQL**: `scripts/bq-coverage-check.ts peec`, every grain, the cases of Task 10 Step 5. Paste the output
   in the PR.
