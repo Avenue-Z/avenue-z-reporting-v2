@@ -17,7 +17,7 @@ export const LI_TABLES: readonly string[] = [CAMPAIGN, CREATIVE]
 /**
  * First day each account's marts are known to answer exactly (C10). Renaissance's is its first day of delivery,
  * 2024-08-29: the connector backfilled the 77 days before 2025-06-30 that legacy raw never had (data-warehouse #251).
- * Do not ship this before both marts match live Supermetrics on those 77 days. An account not listed is never served.
+ * Both marts matched live Supermetrics on all 77 days (2026-12-15). An account not listed is never served.
  */
 const LI_HISTORY_FROM_BY_ACCOUNT: Record<string, string> = { '503368877': '2024-08-29' }
 
