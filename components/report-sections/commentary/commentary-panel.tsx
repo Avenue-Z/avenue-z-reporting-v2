@@ -58,6 +58,8 @@ export function CommentaryPanel({
   look,
   periodLabel,
   periodEndBefore,
+  carriedFrom,
+  clientEntry,
 }: {
   clientSlug: string
   viewKey: CommentaryViewKey
@@ -80,6 +82,13 @@ export function CommentaryPanel({
   periodLabel?: string
   /** An old AEO view (`YYYY-MM`, the client's start month): the editor refuses an end date in this month or later. */
   periodEndBefore?: string
+  /** The month the one shown entry is carried from ("November 2026"), when the month on screen has no text of its own. It
+   *  shows in place of `periodLabel`. The entry is another month's, so Edit opens a new entry for `defaultPeriod` prefilled
+   *  with its text, and Approve, Revoke and Delete draft are not offered on it. */
+  carriedFrom?: string
+  /** What the PDF export prints, with its month, in place of looking `clientEntryId` up in `entries`: staff can have a draft
+   *  on screen while a client still sees an earlier month's text. Never drawn outside the export. */
+  clientEntry?: { entry: CommentaryEntry; monthLabel: string }
 }) {
   const router = useRouter()
   const [collapsed, setCollapsed] = useState(false)
@@ -95,7 +104,7 @@ export function CommentaryPanel({
   const selected = entries.find((e) => e.id === selectedId) ?? null
   const exportMode = useExportMode()
 
-  if (exportMode) return <ExportCommentary entry={entries.find((e) => e.id === clientEntryId) ?? null} title={labels.title} periodLabel={periodLabel} {...(look ? { look } : {})} />
+  if (exportMode) return <ExportCommentary entry={clientEntry?.entry ?? entries.find((e) => e.id === clientEntryId) ?? null} title={labels.title} periodLabel={clientEntry?.monthLabel ?? carriedFrom ?? periodLabel} {...(look ? { look } : {})} />
   const K = look === 'kit'
 
   function refresh() {
@@ -170,7 +179,7 @@ export function CommentaryPanel({
           {editing !== 'new' && selected && editing !== selected.id && (
             <article className="space-y-3">
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-text-muted">{periodLabel ?? `Reporting period: ${fmt(selected.periodStart)} – ${fmt(selected.periodEnd)}`}</span>
+                <span className="text-text-muted">{carriedFrom ?? periodLabel ?? `Reporting period: ${fmt(selected.periodStart)} – ${fmt(selected.periodEnd)}`}</span>
                 {entryNotes?.[selected.id] && (
                   <span className={K ? kit.edited : 'rounded bg-white/10 px-2 py-0.5 font-semibold text-text-muted'}>{entryNotes[selected.id]}</span>
                 )}
@@ -195,13 +204,13 @@ export function CommentaryPanel({
               {capabilities.canEdit && (
                 <div className="flex flex-wrap items-center gap-2">
                   <PanelButton look={look} onClick={() => setEditing(selected.id)}>Edit</PanelButton>
-                  {capabilities.canApprove && selected.status === 'draft' && (
+                  {capabilities.canApprove && !carriedFrom && selected.status === 'draft' && (
                     <PanelButton look={look} onClick={() => doApprove(selected.id)} disabled={isPending}>Approve</PanelButton>
                   )}
-                  {capabilities.canApprove && selected.status === 'approved' && (
+                  {capabilities.canApprove && !carriedFrom && selected.status === 'approved' && (
                     <PanelButton look={look} tone="ghost" onClick={() => doRevoke(selected.id)} disabled={isPending}>Revoke</PanelButton>
                   )}
-                  {selected.status === 'draft' && (
+                  {!carriedFrom && selected.status === 'draft' && (
                     <PanelButton look={look} tone="ghost" onClick={() => doDelete(selected.id)} disabled={isPending}>Delete draft</PanelButton>
                   )}
                 </div>
@@ -210,7 +219,7 @@ export function CommentaryPanel({
           )}
 
           {editing !== 'new' && selected && editing === selected.id && (
-            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} entry={selected} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
+            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} {...(carriedFrom ? { prefillHtml: selected.bodyHtml } : { entry: selected })} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
           )}
 
           {capabilities.canApprove && history.length > 0 && (
