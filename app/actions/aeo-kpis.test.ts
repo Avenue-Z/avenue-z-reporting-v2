@@ -100,7 +100,7 @@ describe('setAeoKpis', () => {
   })
 
   test('a change made in the database after the app cached the row is kept (no stale write-back)', async () => {
-    // Stands in for a SQL edit (MAINTAINING.md) that busts no cache tag: the save reads nothing from the app's cache.
+    // Stands in for a hand SQL edit on the staging branch that busts no cache tag: the save reads nothing from the app's cache.
     await seed({ acme: { 'peec-ai': { hidden: ['footer'] } } })
     await pg.query(`UPDATE "clients" SET report_section_config = jsonb_set(report_section_config, '{peec-ai,versions}', '{"kpi-cards": 2}') WHERE slug = 'acme'`)
     await setAeoKpis('acme', ['visibility'])

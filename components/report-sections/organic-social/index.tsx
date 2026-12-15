@@ -17,6 +17,8 @@ import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock
 import { noMonthsText, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { drawnVersion } from '@/lib/organic-social/kit-wraps'
 import { kitActive, logMalformedDesignFrom, parseDesignFrom } from '@/lib/organic-social/design-from'
+import { logMalformedChannelStartMonth, parseChannelStartMonth, youtubeFirstMonth, youtubeStartText } from '@/lib/organic-social/youtube/availability'
+import { NoData } from './no-data'
 import { NoMonths } from './no-months'
 import { AeoInformedSection } from './aeo-informed/section'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
@@ -205,6 +207,16 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   const designFrom = lockReadFailed ? null : parseDesignFrom(lockClient)
   if (designFrom?.kind === 'malformed') logMalformedDesignFrom(rctx.clientSlug, designFrom.value)
   if (locked && !locked.month) return <NoMonths text={noMonthsText(locked, viewerForRole(role))} />
+  // The YouTube tab before its first month (spec 2026-12-14-youtube-tab-design.md 4.6): the no data card, before any part
+  // renders, so no Dash request is sent. A malformed channelStartMonth is logged and designFrom decides. YouTube only.
+  if (rctx.channel === 'YOUTUBE') {
+    if (!lockReadFailed && parseChannelStartMonth(lockClient).kind === 'malformed') logMalformedChannelStartMonth(rctx.clientSlug)
+    const first = lockReadFailed ? null : youtubeFirstMonth(lockClient)
+    const monthKey = locked?.month?.key ?? null
+    if (first === null || monthKey === null || monthKey < first) {
+      return <NoData message={first === null ? 'No data for this period.' : youtubeStartText(first)} />
+    }
+  }
   // The kit only on a served month on or after designFrom; before it, each kit part draws the version it wraps, which is
   // exactly what the client drew before its pin. A failed client read means no kit.
   const kit = !lockReadFailed && kitActive(lockClient, locked?.month?.key ?? null)

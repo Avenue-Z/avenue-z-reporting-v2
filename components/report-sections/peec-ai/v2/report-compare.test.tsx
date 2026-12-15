@@ -5,6 +5,7 @@ import { deriveCompareRange, parseDateRange } from '@/lib/ga4/client'
 import { AI_SOURCE_FILTER } from '@/lib/ga4/ai-kpis'
 import type { KpiInputs } from '../ctx'
 import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
+import { AEO_OVERVIEW_V2_TEMPLATE, PEEC_TEMPLATE } from '../template'
 
 const getPeecOverview = vi.fn()
 const getProfoundOverview = vi.fn()
@@ -17,6 +18,7 @@ const clients: Record<string, { section?: Record<string, unknown>; profoundCateg
 
 vi.mock('@/lib/db/queries', () => ({
   getClientBySlug: vi.fn(async (slug: string) => ({
+    slug,
     peecCustomerProjectId: 'p',
     profoundCategoryId: clients[slug]?.profoundCategoryId === undefined ? 'pc' : clients[slug].profoundCategoryId,
     ga4PropertyId: 'g',
@@ -368,6 +370,41 @@ describe('PeecAIReport rank KPI tracked brands', () => {
     expect(await kpiOf(out, 'peec').tracked).toEqual({ status: 'ok', data: { tracked: 'peec' } })
     expect(err).toHaveBeenCalledWith('[aeo-kpis] profound tracked brands failed slug=r-reject range=last_30_days error=TypeError')
     err.mockRestore()
+  })
+})
+
+// The start month rule (spec 5.1, 5.2): a page whose last day is in or after designFrom draws the v2 code template, its
+// compare options and the KPI choice saved under 'peec-ai' (the 'peec-ai:v2' override has no kpis). Uses the real v2 map.
+describe('PeecAIReport start month', () => {
+  type El = { props: { children?: unknown; sections?: Record<string, El>; kpi?: KpiInputs; template?: unknown } }
+  const peecOf = (out: unknown): El => {
+    const children = (out as El).props.children as (El | false | undefined)[]
+    return children.find((c): c is El => !!c && !!c.props.sections)!.props.sections!.peec
+  }
+  const DEC = 'custom:2026-12-01,2026-12-09'
+  const NOV = 'custom:2026-11-01,2026-11-30'
+
+  it('a December range draws the v2 template and passes the saved KPIs from peec-ai to the strip', async () => {
+    clients['sm-dec'] = { section: { designFrom: '2026-12', kpis: ['visibility'] } }
+    const peec = peecOf(await v1({ audience: 'internal', clientSlug: 'sm-dec', dateRange: DEC }))
+    expect(peec.props.kpi!.saved).toEqual(['visibility'])
+    expect(peec.props.template).toEqual(AEO_OVERVIEW_V2_TEMPLATE)
+  })
+
+  it('a November range is the old view: the PEEC template, and compareRange is ignored as on v1', async () => {
+    clients['sm-nov'] = { section: { designFrom: '2026-12', kpis: ['visibility'] } }
+    const peec = peecOf(await v1({ audience: 'internal', clientSlug: 'sm-nov', dateRange: NOV, compareRange: 'previous_year' }))
+    expect(peec.props.template).toEqual(PEEC_TEMPLATE)
+    expect(callsFor(getPeecOverview, 'sm-nov')).toEqual([['sm-nov', NOV]])
+  })
+
+  it('in the new view the compare options apply, defaulting to previous_period', async () => {
+    clients['sm-yoy'] = { section: { designFrom: '2026-12' } }
+    await v1({ audience: 'internal', clientSlug: 'sm-yoy', dateRange: DEC, compareRange: 'previous_year' })
+    expect(callsFor(getPeecOverview, 'sm-yoy')).toEqual([['sm-yoy', DEC, 'previous_year']])
+    clients['sm-default'] = { section: { designFrom: '2026-12' } }
+    const peec = peecOf(await v1({ audience: 'internal', clientSlug: 'sm-default', dateRange: DEC }))
+    expect(peec.props).toMatchObject({ compare: 'previous_period', showDeltas: true })
   })
 })
 

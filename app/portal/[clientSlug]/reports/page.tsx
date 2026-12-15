@@ -287,8 +287,9 @@ export default async function PortalReportPage({
     : (REPORT_NAMES[activeSection] ?? activeSection)
 
   // The v2 compare options (the default Previous Period label, an explicit No Comparison) are for a v2 AEO Overview
-  // only: a v1 client's header stays exactly as it was (PR 532 review, finding 2).
-  const aeoOverviewV2 = activeSection === 'peec-ai' && !subsection && (await resolveAeoOverviewLayout(client)).isV2
+  // only: a v1 client's header stays exactly as it was (PR 532 review, finding 2). Resolved by the range the report
+  // gets, so the start month rule can't pick one view for the header and another for the page.
+  const aeoOverviewV2 = activeSection === 'peec-ai' && !subsection && (await resolveAeoOverviewLayout(client, servedDateRange)).isV2
 
   // The Export PDF stamp states a period only where the page range applies, which is exactly where
   // the header below shows a date picker: Executive Overview, Pacing etc. keep their own window, so a

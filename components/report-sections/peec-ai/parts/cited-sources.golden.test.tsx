@@ -114,7 +114,7 @@ test('the part wraps the section in Suspense with an export-pending skeleton and
   expect(container.firstChild).toMatchSnapshot()
 })
 
-// The staging override MAINTAINING.md gives for slice 4 resolves to the order it documents.
+// A staging override that hides domains-row and adds cited-sources resolves to the order below.
 test('MAINTAINING slice 4 override puts cited-sources where domains-row was', () => {
   const resolved = resolveSection(PEEC_TEMPLATE, {
     hidden: ['competitor-visibility', 'competitor-gaps', 'domains-row'],

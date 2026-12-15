@@ -1,14 +1,18 @@
 import { expect, test } from 'vitest'
 import {
   PLATFORM_KPIS, OVERVIEW_KPI_KEYS, REPORTING_BASIS,
-  kpiFor, metricFor, metricForKey, CHANNELS, type DashChannel,
+  kpiFor, metricFor, metricForKey, CHANNELS, OVERVIEW_CHANNELS, type DashChannel,
 } from './metrics'
+
+// YouTube has its own tab and no Overview KPIs (spec 2026-12-14-youtube-tab-design.md 4.1), so the Overview-key tests
+// below run over the channels Overview shows. YouTube's tiles are pinned in youtube/channel.test.ts.
+const OVERVIEW_PLATFORMS = OVERVIEW_CHANNELS(CHANNELS) as Exclude<DashChannel, 'YOUTUBE'>[]
 
 // The all-posts column MUST equal the exact metric names the shipped code used
 // (copied from the pre-M2 CHANNEL_METRICS). This is the "no numbers move" guard
 // for M2a; it also pins the by-post column so M2b's flip is a data change, not a
 // name discovery. Source: findings §6.2 / §7.1 (see the plan's reference table).
-const EXPECTED: Record<DashChannel, Record<string, { allPosts: string; byPost: string }>> = {
+const EXPECTED: Record<Exclude<DashChannel, 'YOUTUBE'>, Record<string, { allPosts: string; byPost: string }>> = {
   INSTAGRAM: {
     followers:       { allPosts: 'TOTAL_FOLLOWERS',   byPost: 'TOTAL_FOLLOWERS' },
     netNewFollowers: { allPosts: 'NET_NEW_FOLLOWERS', byPost: 'NET_NEW_FOLLOWERS' },
@@ -139,7 +143,7 @@ test('the non-TikTok channels are untouched by TikTok changes', () => {
 
 // (A) Both basis columns are pinned data — this test never changes at the flip.
 test('PLATFORM_KPIS pins both basis columns for every Overview KPI', () => {
-  for (const channel of CHANNELS) {
+  for (const channel of OVERVIEW_PLATFORMS) {
     for (const key of OVERVIEW_KPI_KEYS) {
       const spec = kpiFor(channel, key)
       expect(spec.metric.allPosts).toBe(EXPECTED[channel][key].allPosts)
@@ -151,14 +155,14 @@ test('PLATFORM_KPIS pins both basis columns for every Overview KPI', () => {
 // (B) Overview asks for exactly its five keys, and every channel supplies them.
 test('every channel supplies all five Overview KPIs', () => {
   expect(OVERVIEW_KPI_KEYS).toEqual(['followers','netNewFollowers','exposure','engagements','engagementRate'])
-  for (const channel of CHANNELS) {
+  for (const channel of OVERVIEW_PLATFORMS) {
     for (const key of OVERVIEW_KPI_KEYS) expect(() => kpiFor(channel, key)).not.toThrow()
   }
 })
 
 // (C) The resolver honors the active basis — basis-agnostic, survives the flip.
 test('metricForKey resolves through the active REPORTING_BASIS', () => {
-  for (const channel of CHANNELS) {
+  for (const channel of OVERVIEW_PLATFORMS) {
     for (const key of OVERVIEW_KPI_KEYS) {
       expect(metricForKey(channel, key)).toBe(kpiFor(channel, key).metric[REPORTING_BASIS])
       expect(metricFor(kpiFor(channel, key))).toBe(kpiFor(channel, key).metric[REPORTING_BASIS])

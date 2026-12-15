@@ -48,6 +48,9 @@ export const CONTENT_METRIC: Record<DashChannel, string> = {
   LINKEDIN: 'ENGAGEMENTS_BY_POST',
   // Probed live 2026-09-15: TOTAL_ENGAGEMENTS returns 200 on CONTENT for TIKTOK.
   TIKTOK: 'TOTAL_ENGAGEMENTS',
+  // YouTube (spec 2026-12-14-youtube-tab-design.md 4.5) reads its posts through its own getter (youtube/videos.ts); this
+  // entry only keeps the map complete and is read by YouTube alone.
+  YOUTUBE: 'TOTAL_VIDEO_VIEWS',
 }
 
 /**
@@ -76,6 +79,9 @@ export const CONTENT_ENGAGEMENT_FIELD: Record<DashChannel, string> = {
   //    in a month of probed posts (2026-09-15). There is no
   //    `total_engagements_public` on this channel.
   TIKTOK: 'total_engagements',
+  // YouTube (spec 2026-12-14-youtube-tab-design.md 4.5) reads its posts through its own getter (youtube/videos.ts); this
+  // entry only keeps the map complete and is read by YouTube alone.
+  YOUTUBE: 'engagements',
 }
 
 /**
@@ -114,6 +120,9 @@ export const CONTENT_IMPRESSIONS_FIELD: Record<DashChannel, string> = {
   //    Chosen over bare `views` for the same reason as Facebook: it stays organic-only
   //    if paid ever appears, rather than silently folding paid into an organic column.
   TIKTOK: 'organic_views',
+  // YouTube (spec 2026-12-14-youtube-tab-design.md 4.5) reads its posts through its own getter (youtube/videos.ts); this
+  // entry only keeps the map complete and is read by YouTube alone.
+  YOUTUBE: 'views',
 }
 
 /**
@@ -142,6 +151,9 @@ export const CONTENT_ENGAGEMENT_RATE_FIELD: Record<DashChannel, string> = {
   //    The mean of `views_based_engagement_rate` (= engagements/views) did not.
   //    Note the profile KPI is a mean of per-post rates, not a ratio of sums.
   TIKTOK: 'engagement_rate',
+  // YouTube (spec 2026-12-14-youtube-tab-design.md 4.5) reads its posts through its own getter (youtube/videos.ts); this
+  // entry only keeps the map complete and is read by YouTube alone.
+  YOUTUBE: 'engagement_rate',
 }
 
 /**
@@ -165,4 +177,7 @@ export const CONTENT_EFFECTIVENESS_FIELD: Record<DashChannel, string | null> = {
   // TikTok effectiveness KPI either (EFFECTIVENESS and AVG_EFFECTIVENESS both 400 at
   // the profile level), so there is nothing to reconcile a displayed value against.
   TIKTOK: null,
+  // YouTube (spec 2026-12-14-youtube-tab-design.md 4.5) reads its posts through its own getter (youtube/videos.ts); this
+  // entry only keeps the map complete and is read by YouTube alone.
+  YOUTUBE: null,
 }

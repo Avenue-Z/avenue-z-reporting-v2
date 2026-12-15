@@ -30,8 +30,11 @@ export const CHANNEL_COLOR: Record<string, string> = {
   X: PALETTE[2],
   LinkedIn: PALETTE[3],
   TikTok: CHART_COLORS.tiktok,
+  YouTube: CHART_COLORS.youtube,
 }
 export const colorFor = (channel: string) => CHANNEL_COLOR[channel] ?? PALETTE[0]
+/** The LineChart props for a value format: none for a number, so every chart today hands LineChart exactly what it did. */
+const lineFormat = (f: 'number' | 'duration') => (f === 'duration' ? { valueFormat: 'duration' as const } : {})
 
 const hasOwn = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key)
 
@@ -47,8 +50,11 @@ function dropAgreed(overrides: Record<string, boolean>, annotations: ChartAnnota
 // before the prop existed, with no button, no row and no dots. That is what keeps every
 // client still pinned to v1 of these parts, Renaissance included, unchanged.
 export function ChannelTrendChart({
-  title, series, annotations, annotationControls, noteControls, shaded, frameless,
-}: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; annotationControls?: AnnotationControls; noteControls?: NoteControls } & ChartLook) {
+  title, series, annotations, annotationControls, noteControls, shaded, frameless, valueFormat = 'number',
+}: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; annotationControls?: AnnotationControls; noteControls?: NoteControls
+  /** 'duration' prints the axis and hover in seconds as durations (YouTube's avg view duration). A string, not a
+   *  function, because this is a client component. Default 'number': the chart hands LineChart no format, as before. */
+  valueFormat?: 'number' | 'duration' } & ChartLook) {
   // This chart's state is per view: each tab and each month gets its own instance, because both report
   // pages wrap the section in a Suspense keyed on the tab and the month (app/dashboard and app/portal
   // .../reports/page.tsx). Keep that key. The legend below is seeded once, on mount, so without the key it
@@ -155,7 +161,7 @@ export function ChannelTrendChart({
   // The controls' kit look (round 3, decision (d)): `shaded` is set only by the kit versions (asKitChart,
   // parts/trends-kit.tsx), so it is the kit look here too. Without it every control below is exactly as before.
   const controlLook: ControlLook = shaded ? 'kit' : undefined
-  if (exportMode) return <ExportChannelTrendChart title={title} series={series} annotations={annotations} {...look} />
+  if (exportMode) return <ExportChannelTrendChart title={title} series={series} annotations={annotations} valueFormat={valueFormat} {...look} />
 
   return (
     <section className="space-y-3">
@@ -240,6 +246,7 @@ export function ChannelTrendChart({
           ) : (
             <LineChart
               {...look}
+              {...lineFormat(valueFormat)}
               data={series.points}
               xKey="date"
               xFormat="month-day"
@@ -265,7 +272,7 @@ export function ChannelTrendChart({
 /** The chart as the PDF export prints it (spec 2026-10-06 §7): title, legend and chart as one unbreakable
  *  block; the annotations a client sees, numbered in date order, as a mark at each day's point and a list
  *  under the chart. No hover cards, toggles or note editors. */
-function ExportChannelTrendChart({ title, series, annotations, shaded, frameless }: { title: string; series: TrendSeries; annotations?: ChartAnnotation[] } & ChartLook) {
+function ExportChannelTrendChart({ title, series, annotations, shaded, frameless, valueFormat = 'number' }: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; valueFormat?: 'number' | 'duration' } & ChartLook) {
   const printable = (annotations ?? []).filter(isClientVisible).sort((a, b) => a.date.localeCompare(b.date))
   const onSeries = new Set(series.points.map((p) => String(p.date)))
   // Only a day with a point gets a mark, so only those are numbered: the chart's numbers never skip, and the list shows
@@ -287,7 +294,7 @@ function ExportChannelTrendChart({ title, series, annotations, shaded, frameless
                 </span>
               ))}
             </div>
-            <LineChart {...lookOf({ shaded, frameless })} data={series.points} xKey="date" yKeys={yKeys} marks={marks} xFormat="month-day" />
+            <LineChart {...lookOf({ shaded, frameless })} {...lineFormat(valueFormat)} data={series.points} xKey="date" yKeys={yKeys} marks={marks} xFormat="month-day" />
           </>
         )}
       </div>

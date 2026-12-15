@@ -1,6 +1,7 @@
 import type { TrendSeries } from './types'
 import type { Creative, TopContentPost } from './content-types'
 import type { DashChannel } from './metrics'
+import { formatDuration } from './duration'
 
 /** One day worth calling out on a trend chart. */
 export interface Peak {
@@ -42,9 +43,10 @@ export function pickPeaks(
   return candidates.slice(0, limit).sort((a, b) => a.date.localeCompare(b.date))
 }
 
-export type AnnotationChart = 'followers' | 'engagements'
-/** Every annotated chart, the one allowlist hides and notes both check (Paul's review of #273, C12). */
-export const ANNOTATION_CHARTS: readonly AnnotationChart[] = ['followers', 'engagements']
+export type AnnotationChart = 'followers' | 'engagements' | 'avg-view-duration' | 'video-views'
+/** Every annotated chart, the one allowlist hides and notes both check (Paul's review of #273, C12). The last two are
+ *  YouTube's extra daily graphs (spec 2026-12-14-youtube-tab-design.md 4.3). */
+export const ANNOTATION_CHARTS: readonly AnnotationChart[] = ['followers', 'engagements', 'avg-view-duration', 'video-views']
 
 /** The YTD Review graphs' note charts (spec 2026-10-06-os-ytd-notes-design.md): written notes only, never hides or
  *  peaks, so they are not in ANNOTATION_CHARTS. A month's note is stored on that month's 1st. */
@@ -119,7 +121,7 @@ export interface NoteControls {
 }
 
 /** Every Follower Growth slide in the deck calls out 2 days; every Engagement slide 3. */
-export const ANNOTATION_LIMIT: Record<AnnotationChart, number> = { followers: 2, engagements: 3 }
+export const ANNOTATION_LIMIT: Record<AnnotationChart, number> = { followers: 2, engagements: 3, 'avg-view-duration': 2, 'video-views': 2 }
 
 /** `8/14`: the date half of every label. No leading zeros and no year, since a report covers one
  *  month. A day shown only for its note uses this alone, because its value can be a zero or a
@@ -134,11 +136,15 @@ export function dayLabel(date: string): string {
  * report covers one month. The deck separates the engagement label with a dash; a pipe is
  * used on both so the two charts read the same way.
  */
-export function annotationLabel(date: string, value: number, chart: AnnotationChart): string {
+export function annotationLabel(date: string, value: number, chart: AnnotationChart, channel: DashChannel | null = null): string {
   const when = dayLabel(date)
   const amount = value.toLocaleString('en-US')
-  if (chart === 'followers') return `${when} | +${amount} Follower${value === 1 ? '' : 's'}`
-  return `${when} | ${amount} Engagement${value === 1 ? '' : 's'}`
+  const s = value === 1 ? '' : 's'
+  // YouTube's graphs (spec 2026-12-14-youtube-tab-design.md 4.3): subscribers, a duration, views. Every other label is unchanged.
+  if (chart === 'avg-view-duration') return `${when} | ${formatDuration(value)} Avg. View Duration`
+  if (chart === 'video-views') return `${when} | ${amount} View${s}`
+  if (chart === 'followers') return `${when} | +${amount} ${channel === 'YOUTUBE' ? 'Subscriber' : 'Follower'}${s}`
+  return `${when} | ${amount} Engagement${s}`
 }
 
 /**
@@ -162,9 +168,9 @@ export function topPostByDate(posts: TopContentPost[]): Map<string, TopContentPo
 
 /** Peaks plus their labels and posts. `posts` is null when the post fetch failed, in which
  *  case every annotation still builds, just without a thumbnail. */
-export function buildAnnotations(peaks: Peak[], posts: TopContentPost[] | null, chart: AnnotationChart): Annotation[] {
+export function buildAnnotations(peaks: Peak[], posts: TopContentPost[] | null, chart: AnnotationChart, channel: DashChannel | null = null): Annotation[] {
   const byDate = posts ? topPostByDate(posts) : new Map<string, TopContentPost>()
-  return peaks.map((p) => ({ ...p, label: annotationLabel(p.date, p.value, chart), post: byDate.get(p.date) ?? null }))
+  return peaks.map((p) => ({ ...p, label: annotationLabel(p.date, p.value, chart, channel), post: byDate.get(p.date) ?? null }))
 }
 
 /** What the chart (a client component) receives for one annotation: its label, its day, and

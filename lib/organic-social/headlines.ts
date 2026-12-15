@@ -4,6 +4,7 @@ import { resolveTargets, channelErrorPolicy, OVERVIEW_KPI_KEYS, platformKpiKeys,
 import { buildPlatformHeadline, metricNamesFor, type DeltaBasis } from './headline-build'
 import type { TotalMetric } from '@/lib/dash-social/types'
 import type { PlatformHeadline } from './types'
+import { refuseYoutube } from './youtube/gate'
 
 /** Scoped (single-channel) views surface Dash failures as errors; Overview drops the bad channel. */
 export const onChannelError = (e: unknown, scoped: boolean): null => channelErrorPolicy(scoped, e, null)
@@ -16,6 +17,7 @@ export const getPlatformHeadlines = cache(async (
   /** How each change is measured (headline-build.ts). Not part of the Dash request, so lock keys are unchanged. */
   basis: DeltaBasis = 'signed',
 ): Promise<PlatformHeadline[]> => {
+  if (channel === 'YOUTUBE') refuseYoutube(slug, 'platform-headlines')
   const { client, brandId, channels } = await dashClientFor(slug)
   const targets = resolveTargets(channels, channel)
   const scoped = channel != null

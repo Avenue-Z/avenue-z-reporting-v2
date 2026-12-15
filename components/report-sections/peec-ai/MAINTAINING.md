@@ -45,135 +45,65 @@ Rendering a client reads **that client's own** `report_section_config`. There's 
 mutable state, so customizing client X can never affect client Y. `promoteToTemplate` is the
 only write that touches shared state (the template).
 
-## Overview v2 layout (staging)
+## The start month (new Overview and Content Impact view)
 
-The redesigned AEO Overview is built as new parts (and new versions of existing parts) that reach
-a client **only** through that client's `report_section_config['peec-ai']`:
+A client gets the new look on the Overview and Content Impact tabs from a per-client start month on:
+`report_section_config['peec-ai'].designFrom`, `YYYY-MM`. Design: `docs/superpowers/specs/2026-12-10-aeo-organic-look-design.md`.
 
-- `extraParts`: new part ids the template doesn't have (`[{ "id": "...", "version": 1 }]`).
-- `versions`: pin an existing part to a new version (`{ "<part>": 2 }`).
-- `hidden`: part ids removed from the layout.
-- `order`: the ids that go first, in this order. It is **not** a final ordering of just the ids
-  listed: `resolveSection` (`lib/report-sections/resolve.ts`) places the listed ids first, then
-  every other id in template order. So list **every id from the top of the page down to the last
-  one that has to move**. `order: ["<new-part-id>"]` alone puts the new part above the synopsis.
+- A page uses the new view when the month of its **last day** is on or after the start month. Earlier pages, and every
+  client with no `designFrom`, keep the old view. So does a range that is not two real dates in order. A missing or
+  malformed value (`2026-13`, `null`) means the old view; one line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
+- Commentary follows the same split: the old view hides entries whose `periodEnd` is in the start month or later, and a
+  save that would be hidden is refused with a reason.
+- The new Overview's layout overrides live under `report_section_config['peec-ai:v2']`; the KPI choice stays under
+  `['peec-ai'].kpis`. The old view's `versions`, `order`, `hidden` and `extraParts` under `['peec-ai']` are untouched
+  by the start month.
+- The settings save refuses `designFrom`. Only the script writes it:
 
-Apply it to **staging Neon only** until the account lead approves. The production flip is slice 7
-(spec section 4). Slice 1 added no parts: the compare/deltas
-plumbing is live for every client but only honored on the v2 layout (v1 pages, cache keys and export bodies are unchanged, and the picker only writes `compareRange` when the user changes Compare to).
-
-Staging override shape. `competitor-visibility` and `competitor-gaps` are the removals every v2
-layout makes. Leave `domains-row` (the sources table) in place until slice 4 ships the URL table,
-and hide it in that slice. Add the v1 part each later slice replaces as that slice lands, and list
-its replacement in `extraParts`/`versions`/`order`. Omit `versions`/`extraParts`/`order` until a
-slice adds a part.
-
-Example: a slice adds `<new-part-id>` (v1) to sit right after the KPI cards, and moves
-`kpi-cards` to v2. The new part is the last id that has to move, so `order` lists everything
-above it too:
-
-```json
-{
-  "peec-ai": {
-    "hidden": ["competitor-visibility", "competitor-gaps"],
-    "versions": { "kpi-cards": 2 },
-    "extraParts": [{ "id": "<new-part-id>", "version": 1 }],
-    "order": ["overview-synopsis", "kpi-cards", "<new-part-id>"]
-  }
-}
+```
+npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [--apply]
 ```
 
-That resolves to `overview-synopsis@1 → kpi-cards@2 → <new-part-id>@1 → visibility-chart@1 →
-llm-breakdown@1 → winners-losers@1 → brand-rankings@1 → domains-row@1 → footer@1`. With
-`"order": ["<new-part-id>"]` it would resolve to `<new-part-id>@1 → overview-synopsis@1 → …`.
+  Without `--apply` it prints the database host and database name, the old and new value, and writes nothing. Check both
+  against the Neon branch you meant before `--apply`: neither names the branch by itself. It refuses a month that is
+  not `YYYY-MM`, a client that already has a `designFrom` (moving it is its own change), and a start month at or before the
+  end of any approved, undeleted Overview or Content Impact commentary (the old view would hide it). With `--apply` it sets
+  that one jsonb path and nothing else, and the write itself re-checks the last two, so commentary approved while the
+  script runs still blocks it. The page can take up to five minutes to change (the `db` cache).
+  No `CACHE_DISABLE=1` is needed: the script imports only the db client, the schema, `lib/date-range` and types.
+- The database is authoritative for `designFrom`: every config save (`persist` in `app/actions/report-sections.ts`) keeps
+  the stored value and never writes its own, so a save can neither overwrite a value the script set nor restore one
+  removed in SQL, even from a five-minute-old cached row.
+- Apply it to **staging Neon only** until the account lead approves, then production. Before turning a client on, save its
+  current `peec-ai` overrides to a private note.
 
-**Slice 2 (02 Visibility vs Competitors)** adds `visibility-chart@2` and `brand-rankings@2`, and moves the brand table
-directly under the trend chart. **Read the client's current staging override first and add only these entries**: slices
-4 and 6 edit the same JSON in parallel, so never paste over it. `brand-rankings` is the last id that moves, so `order` lists
-every id down to it:
+### How `order` works
 
-```json
-{
-  "peec-ai": {
-    "hidden": ["competitor-visibility", "competitor-gaps"],
-    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
-    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings"]
-  }
-}
-```
+`order` is **not** a final ordering of just the ids listed: `resolveSection` (`lib/report-sections/resolve.ts`) places the
+listed ids first, then every other id in template order. So list **every id from the top of the page down to the last one
+that has to move**. A new id (`extraParts`) that `order` doesn't list lands after every template id, below the footer.
+This applies to the new Overview's overrides under `report_section_config['peec-ai:v2']` as well as to the old view's
+`['peec-ai']`.
 
-That resolves to `overview-synopsis@1 → kpi-cards@1 → visibility-chart@2 → brand-rankings@2 → llm-breakdown@1 →
-winners-losers@1 → domains-row@1 → footer@1`.
+### Staging rules
 
-**Slice 3 (04 Topics & Prompts)** adds `topic-matrix@1` and `prompt-performance@1` (new ids, so `extraParts`) and replaces
-`winners-losers`. Add only these entries to the current staging override: both ids in `extraParts`, `"winners-losers"` in
-`hidden`, and the two new ids in `order` right after `llm-breakdown` (new ids not in `order` would land after the footer):
-
-```json
-{
-  "peec-ai": {
-    "hidden": ["competitor-visibility", "competitor-gaps", "winners-losers"],
-    "versions": { "visibility-chart": 2, "brand-rankings": 2 },
-    "extraParts": [{ "id": "topic-matrix", "version": 1 }, { "id": "prompt-performance", "version": 1 }],
-    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings", "llm-breakdown", "topic-matrix", "prompt-performance"]
-  }
-}
-```
-
-That resolves to `… → brand-rankings@2 → llm-breakdown@1 → topic-matrix@1 → prompt-performance@1 → domains-row@1 → footer@1`.
-
-**Slice 5 (03 Performance by AI Model)** adds `llm-breakdown@2` (one gauge per AI model). Add only `"llm-breakdown": 2`
-to `versions` in the current staging override; `llm-breakdown` already sits between 02 and 04, so `order` is unchanged:
-
-```json
-{
-  "peec-ai": {
-    "hidden": ["competitor-visibility", "competitor-gaps", "winners-losers"],
-    "versions": { "visibility-chart": 2, "brand-rankings": 2, "llm-breakdown": 2 },
-    "extraParts": [{ "id": "topic-matrix", "version": 1 }, { "id": "prompt-performance", "version": 1 }],
-    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "brand-rankings", "llm-breakdown", "topic-matrix", "prompt-performance"]
-  }
-}
-```
-
-**Two "Citation share" numbers on a Profound client (Avenue Z) until slice 6.** Until slice 6 replaces `kpi-cards@1`, a
-Profound client on the v2 layout sees two different figures with similar names, and they are not expected to agree:
-
-- the v1 **Citation Share** KPI tile (`kpi-cards@1`): the client's share of citation counts across **all** prompts,
-  matching the client's `clients.domain` exactly;
-- the brand table's **Citation share %** (`brand-rankings@2`): the share of citations from **Visibility** prompts that point
-  at any of the brand's Profound asset domains (website and alternate domains, subdomains included).
-
-Say so to anyone QAing the staging page.
-
-**Slice 4 (05 · Cited Sources).** `cited-sources@1` replaces `domains-row`: add `domains-row` to
-`hidden` and `cited-sources` to `extraParts`. An extra id that `order` doesn't list lands after
-every template id, i.e. below the footer, so `order` lists every id down to `cited-sources`. With
-slice 4 alone:
-
-```json
-{
-  "peec-ai": {
-    "hidden": ["competitor-visibility", "competitor-gaps", "domains-row"],
-    "extraParts": [{ "id": "cited-sources", "version": 1 }],
-    "order": ["overview-synopsis", "kpi-cards", "visibility-chart", "llm-breakdown",
-              "winners-losers", "brand-rankings", "cited-sources"]
-  }
-}
-```
-
-That resolves to `overview-synopsis@1 → … → brand-rankings@1 → cited-sources@1 → footer@1`.
-Merge it with the other slices' entries (their ids keep their own place in `order`). Slice 4 makes
-no template change, so production stays on `domains-row@1` until the flip (slice 7).
-
-Before applying a staging override, save the client's current `peec-ai` override. Revert by restoring that saved value (or remove only the v2 entries); do not delete the key, which would also drop any pre-existing override. Edit with the SQL editor on the staging branch
-(see the Neon migrate and seed warnings: do not run `db:seed`, it overwrites `enabled_reports`).
+- Never hand-edit `kpis` (see Section 01 below): `saveReportSectionConfig` rejects it, and `setAeoKpis` is the only writer.
+- Before applying a staging override, save the client's current `peec-ai` override (and its `peec-ai:v2` override when
+  the override is for the new view). Revert by restoring that saved value (or
+  remove only the entries you added); do not delete the key, which would also drop any pre-existing override.
+- Edit with the SQL editor on the staging branch.
+- Do not run `db:seed`: it overwrites `enabled_reports` (see the Neon migrate and seed warnings).
 
 ### Section 01 · Snapshot KPIs
 
-- Turn it on with `versions: { "kpi-cards": 2 }` in the client's `report_section_config['peec-ai']` (staging Neon only until the account lead approves).
-- The KPI choice lives in the same override's `kpis`. Melena sets it with **Edit KPIs** on the staging dashboard; the staff-only action `setAeoKpis` (`app/actions/aeo-kpis.ts`) saves it. Never hand-edit it in SQL: `saveReportSectionConfig` rejects a `kpis` key and preserves the stored one. Absent `kpis` = the default five.
-- Slice 7's flip script must leave `kpis` untouched (it clears only `versions`, `order`, `hidden` and `extraParts` entries).
-- `leads` follow `clients.ga4_config.leadEvents` when at least one lead event has a `sourceEvents` entry (`hasLeadEvents`), else GA4 key events (the choice lives in `summarizeAiKpis`, `lib/ga4/ai-kpis.ts`).
-- Profound: visibility, share of voice and rank come from the visibility report (Visibility-type prompts by construction). Sentiment comes from `/v2/reports/sentiment` (Sentiment-type prompts by construction) through `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is unavailable on Profound (no per-answer retrieval metric).
+- The KPI choice lives in `report_section_config['peec-ai'].kpis`, for both the old view and the new one. Melena sets it with
+  **Edit KPIs** on the dashboard; the staff-only action `setAeoKpis` (`app/actions/aeo-kpis.ts`) saves it. Never hand-edit it
+  in SQL: `saveReportSectionConfig` rejects a `kpis` key and preserves the stored one. Absent `kpis` = the default five.
+- The start-month script (`scripts/set-aeo-design-from.ts`) changes only `['peec-ai'].designFrom` and leaves `kpis` untouched.
+- `leads` follow `clients.ga4_config.leadEvents` when at least one lead event has a `sourceEvents` entry (`hasLeadEvents`), else
+  GA4 key events (the choice lives in `summarizeAiKpis`, `lib/ga4/ai-kpis.ts`).
+- Profound: visibility, share of voice and rank come from the visibility report (Visibility-type prompts by construction).
+  Sentiment comes from `/v2/reports/sentiment` (Sentiment-type prompts by construction) through
+  `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is
+  unavailable on Profound (no per-answer retrieval metric).
 - The GA4 KPI and Profound sentiment fetches run only when the layout includes `kpi-cards@2`.

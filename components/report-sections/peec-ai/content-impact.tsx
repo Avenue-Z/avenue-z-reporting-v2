@@ -32,6 +32,7 @@ import SlopeChart from '@/components/report-sections/peec-ai/slope-chart'
 import type { ReportAudience } from './ctx'
 import { ContentPerformanceTable } from './content-performance-table'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
+import { aeoNewView, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
 import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
 import { filterCompetitorDomains, isBrandAbsent } from '@/lib/peec/competitor-tables'
@@ -243,7 +244,10 @@ export async function ContentImpactReport({
   audience: ReportAudience
 }) {
   // A client with no Peec project has no data for this tab; render nothing that could fetch.
-  if (lacksPeecProject((await getClientBySlug(clientSlug)) ?? {})) return <PeecOnlyTabNotice />
+  const clientRow = await getClientBySlug(clientSlug)
+  if (lacksPeecProject(clientRow ?? {})) return <PeecOnlyTabNotice />
+  // An old view leaves out the commentary written for the new one (spec 6.2); the same range the tab draws by.
+  const oldViewStart = aeoNewView(clientRow, dateRange) ? null : aeoStartMonth(clientRow)
 
   const effectiveRange = dateRange ?? 'last_30_days'
 
@@ -996,7 +1000,7 @@ export async function ContentImpactReport({
   return (
     <div className="flex flex-col gap-6">
 
-      <SharedPartsHeader viewKey="peec-ai:content-impact" clientSlug={clientSlug} />
+      <SharedPartsHeader viewKey="peec-ai:content-impact" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />
 
       <SectionHeader
         icon={FileText}

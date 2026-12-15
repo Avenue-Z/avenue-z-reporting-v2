@@ -75,17 +75,21 @@ describe('linkedinWindow (C10)', () => {
     expect(console.warn).not.toHaveBeenCalled()
   })
 
-  test("a range starting before the account's history floor (Jun 30, 2025) is clipped to start on it", async () => {
-    expect(await linkedinWindow('renaissance', 'last_year')).toEqual({
-      dateRange: 'custom:2025-06-30,2025-12-31',
-      notice: { kind: 'clipped', from: '2025-06-30', through: null, empty: false, late: false },
+  test("a range starting before the account's history floor (Aug 29, 2024) is clipped to start on it", async () => {
+    expect(await linkedinWindow('renaissance', 'custom:2024-01-01,2024-12-31')).toEqual({
+      dateRange: 'custom:2024-08-29,2024-12-31',
+      notice: { kind: 'clipped', from: '2024-08-29', through: null, empty: false, late: false },
     })
   })
 
+  test('Last Year is after the floor: shown whole, with no notice', async () => {
+    expect(await linkedinWindow('renaissance', 'last_year')).toEqual({ dateRange: 'last_year', notice: null })
+  })
+
   test('a range entirely before the floor has nothing to fetch', async () => {
-    expect(await linkedinWindow('renaissance', 'custom:2025-01-01,2025-06-29')).toEqual({
+    expect(await linkedinWindow('renaissance', 'custom:2024-01-01,2024-08-28')).toEqual({
       dateRange: null,
-      notice: { kind: 'clipped', from: '2025-06-30', through: null, empty: true, late: false },
+      notice: { kind: 'clipped', from: '2024-08-29', through: null, empty: true, late: false },
     })
   })
 
@@ -175,8 +179,8 @@ describe('a rolling preset keeps its length when its end is cut (C12)', () => {
   test('the history floor still clamps a shifted start, and says so', async () => {
     vi.mocked(freshThrough).mockResolvedValue('2026-12-08')
     expect(await linkedinWindow('renaissance', 'last_900_days')).toEqual({
-      dateRange: 'custom:2025-06-30,2026-12-08',
-      notice: { kind: 'clipped', from: '2025-06-30', through: '2026-12-08', empty: false, late: false },
+      dateRange: 'custom:2024-08-29,2026-12-08',
+      notice: { kind: 'clipped', from: '2024-08-29', through: '2026-12-08', empty: false, late: false },
     })
   })
 
@@ -227,8 +231,8 @@ describe('presetCut (C12)', () => {
     ['a calendar preset cut at its end', 'last_month', cut(), true],
     ['a custom range cut at its end', 'custom:2026-11-01,2026-12-09', cut(), false],
     ['a bare YYYY-MM-DD,YYYY-MM-DD range', '2026-11-01,2026-12-09', cut(), false],
-    ['a preset cut by the floor', 'last_year', cut({ from: '2025-06-30', through: null }), false],
-    ['a preset cut at both ends', 'last_900_days', cut({ from: '2025-06-30' }), false],
+    ['a preset cut by the floor', 'last_900_days', cut({ from: '2024-08-29', through: null }), false],
+    ['a preset cut at both ends', 'last_900_days', cut({ from: '2024-08-29' }), false],
     ['an empty window', 'this_week', cut({ empty: true }), false],
     ['no notice', 'last_30_days', null, false],
     ['unavailable', 'last_30_days', { kind: 'unavailable' as const }, false],
