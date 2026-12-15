@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import type { BrandRowV2, UsedAsSourceBasis } from '@/lib/aeo/v2/types'
 import { PEEC, PROFOUND } from '@/lib/peec/metric-definitions'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { SortableTable, type SortableColumn } from '../sortable-table'
 import { deltaColumn } from './delta-columns'
 import { FALLBACK_COLOR } from './brand-colors'
@@ -106,23 +107,28 @@ export function BrandTableV2({
   ]
 
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-bg-surface">
-      <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-5 py-4" data-export-keep-with-next="">
-        <p className="text-xs font-bold uppercase tracking-widest text-text-muted">Which brands appear most often in AI answers?</p>
-        <InfoTooltip text={`Brand visibility across all brands tracked. ${defs.visibility.text}`} />
+    <div className={kit.card}>
+      <div className={kit.cardHead} data-export-keep-with-next="">
+        <div className="flex items-center gap-1.5">
+          <h3>Which brands appear most often in AI answers?</h3>
+          <InfoTooltip text={`Brand visibility across all brands tracked. ${defs.visibility.text}`} />
+        </div>
       </div>
-      {note && <p className="px-5 pt-3 text-xs text-text-muted">{note}</p>}
-      <SortableTable
-        columns={columns}
-        rows={rows}
-        rowKey={(r) => r.name}
-        defaultSortKey="rank"
-        defaultSortDir="asc"
-        initialPageSize={10}
-        pinnedRow={(r) => r.isYou}
-        rowClassName={(r) => (r.isYou ? 'bg-white/[0.03]' : '')}
-        emptyMessage="No brand rankings available."
-      />
+      <div className={kit.cardBody}>
+        {note && <p className="mb-3 text-xs text-text-muted">{note}</p>}
+        <SortableTable
+          look="kit"
+          columns={columns}
+          rows={rows}
+          rowKey={(r) => r.name}
+          defaultSortKey="rank"
+          defaultSortDir="asc"
+          initialPageSize={10}
+          pinnedRow={(r) => r.isYou}
+          rowClassName={(r) => (r.isYou ? 'bg-white/[0.03]' : '')}
+          emptyMessage="No brand rankings available."
+        />
+      </div>
     </div>
   )
 }

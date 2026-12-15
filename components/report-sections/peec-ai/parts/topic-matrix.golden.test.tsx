@@ -15,7 +15,8 @@ vi.mock('@/lib/aeo/v2/topics-prompts', () => ({ getTopicsPromptsV2: vi.fn() }))
 import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { getTopicsPromptsV2 } from '@/lib/aeo/v2/topics-prompts'
 import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
-import { TopicMatrixSection } from '../v2/topics-section'
+import kit from '../../organic-social/design/kit.module.css'
+import { PromptPerformanceSection, TopicMatrixSection } from '../v2/topics-section'
 import { topicMatrixV1 } from './topic-matrix'
 import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
 import { buildPeecTopicsPrompts } from '@/lib/peec/topics-prompts-v2'
@@ -215,4 +216,29 @@ test('the part passes the page model filter, Show deltas and comparison through 
   const el = topicMatrixV1.render(ctx, { id: 'topic-matrix', version: 1, label: 'Visibility by topic' }) as ReactElement<{ children: ReactNode }>
   const suspense = Children.only(el.props.children) as ReactElement<{ children: ReactNode }>
   expect((Children.only(suspense.props.children) as ReactElement<{ ctx: unknown }>).props.ctx).toEqual(pick(ctx))
+})
+
+test('the matrix is a kit card: its title a heading kept with the grid in the PDF, no line under it', async () => {
+  const { container, getByRole } = render(<>{await TopicMatrixSection({ ctx: pick(CTX) })}</>)
+  const card = container.firstElementChild!
+  expect(card.className).toBe(kit.card)
+  expect([...card.children].map((el) => el.className)).toEqual([kit.cardHead, kit.cardBody])
+  expect(card.children[0].hasAttribute('data-export-keep-with-next')).toBe(true)
+  expect(getByRole('heading', { level: 3 }).textContent).toBe('Where does the brand show up by topic?')
+})
+
+test('an empty section 04 card is the same card with its muted line', async () => {
+  vi.mocked(getTopicsPromptsV2).mockResolvedValue({ ...TOPICS, cells: [], topicAnswers: [], prompts: [] })
+  for (const [Section, title, line] of [
+    [TopicMatrixSection, 'Where does the brand show up by topic?', 'No topic data for this period.'],
+    [PromptPerformanceSection, 'How is the brand ranking on each tracked prompt?', 'No prompt data for this period.'],
+  ] as const) {
+    const { container, getByRole, unmount } = render(<>{await Section({ ctx: pick(CTX) })}</>)
+    const card = container.firstElementChild!
+    expect(card.className).toBe(kit.card)
+    expect(card.hasAttribute('data-export-block')).toBe(true)
+    expect(getByRole('heading', { level: 3 }).textContent).toBe(title)
+    expect(card.querySelector(`.${kit.cardBody}`)!.textContent).toBe(line)
+    unmount()
+  }
 })

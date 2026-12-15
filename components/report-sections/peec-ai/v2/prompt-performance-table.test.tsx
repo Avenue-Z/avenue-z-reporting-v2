@@ -130,6 +130,9 @@ test('entering or leaving the answers reads Newly ranked (good) or No longer ran
   expect(dropped.querySelector('span')!.className).toContain('text-[#FF4444]')
   expect(deltaCell(container, 'new').textContent).toBe('New')
   expect(deltaCell(container, 'gained').textContent).toBe('↑ 2 places')
+  // A number and its unit stay on one line; the two long labels may wrap.
+  expect(deltaCell(container, 'gained').querySelector('span')!.className).toContain('whitespace-nowrap')
+  expect(entered.querySelector('span')!.className).not.toContain('whitespace-nowrap')
 })
 
 test('entered and dropped land under Gained and Lost', () => {
