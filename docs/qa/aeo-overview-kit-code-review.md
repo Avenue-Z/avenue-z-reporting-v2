@@ -91,7 +91,7 @@ Locations are under `components/report-sections/peec-ai/`.
 
 **6. The overlap with PR 2 (#789).**
 - *Mechanism:* #789 adds the Insights, Recommendations and section boxes in the same few lines where this PR adds the page frame.
-- *Fix:* whichever merges second puts both tab boxes inside `AeoPage`, which gives its children 40px spacing. #789 alone has no space above its Recommendations box. Then check that spacing in the browser and the PDF.
+- *Fix:* whichever merges second puts both tab boxes inside `AeoPage`, which gives its children 40px spacing. #789 alone has no space above its Recommendations box. A section's own box should also sit 12px under its last card; #789 leaves 24px. Then check the spacing in the browser and the PDF.
 
 **7. The hydration warning.**
 - *Mechanism:* `Math.sin` and `Math.cos` can round the last digit differently in two JavaScript engines. This PR doesn't touch that code.
