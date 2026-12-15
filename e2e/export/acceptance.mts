@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from '@auth/core/jwt'
 import { ExportNotReadyError, renderPdf, CONTENT_WIDTH, EXPORT_PAGE_CSS } from '../../lib/export/render-pdf'
-import { countLinks, fontsOf, lightCorners, linksIn, outsideBox, pagesOf, printedDifference, readPdf } from './pdf-check'
+import { countLinks, fontsOf, lightCorners, linksIn, outsideBox, pagesOf, printedDifference, readPdf, splitCardPages } from './pdf-check'
 import { exportPair } from './pair'
 
 const out = mkdtempSync(join(tmpdir(), 'export-acceptance-'))
@@ -204,6 +204,16 @@ if (!process.env.AUTH_SECRET) {
     check(text.includes('Follower Growth, Year to Date'), `${name}: YTD Review printed`) // its title's tracking splits "YTD"
     // An annotation's label starts with its day; the day printed again before it read "8/25 · 8/25 | …".
     check(!/(\d{1,2}\/\d{1,2}) · \1\b/.test(text), `${name}: each annotation's day prints once`)
+  }
+
+  // The YouTube tab prints its cards' More stats open, so a row of cards is nearly a page tall: no card may split. Needs a
+  // database where the client's YouTube tab is on and the month is at or after its first (APFM: November 2026).
+  const youtube = await exportAs({ role: 'CLIENT_VIEWER', email: 'acceptance@localhost', clientSlug: 'a-place-for-mom' },
+    { clientSlug: 'a-place-for-mom', section: 'organic-social', subsection: 'organic-youtube', dateRange: process.env.YOUTUBE_MONTH ?? 'custom:2026-11-01,2026-11-30' }, 'apfm-youtube')
+  if (youtube) {
+    const cards = youtube.pdf.words.filter((w, i) => w.text === 'More' && youtube.pdf.words[i + 1]?.text === 'stats').length
+    const split = splitCardPages(youtube.pdf)
+    check(cards > 0 && split.length === 0, `apfm-youtube: every post card whole on one page (${cards} cards, split on pages: ${split.join(', ') || 'none'})`)
   }
 
   // AEO (PDF export PR 2): every tab of a client with all four (Peec and Profound) and Renaissance's two, each as a staff

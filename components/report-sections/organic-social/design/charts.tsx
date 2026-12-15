@@ -105,11 +105,13 @@ export function Change({ v, unit, label, invert, neutral, noPrior, zeroDash, one
 /** A tile. `tooltip` draws the shared hover hint beside the title, as KpiCard does (kpi-card.tsx:49); `noChange` drops
  *  the change line, as KpiCard does when there is no delta and no comparison is expected; `noPrior`, `zeroDash` and
  *  `oneDecimal` are passed to `Change`. All absent: the tile is as before. */
-export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal, tone }: {
+export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutral, tooltip, noPrior, zeroDash, noChange, oneDecimal, tone, valueSize }: {
   title: string; value: string; delta: number | null | undefined; unit?: '%' | 'pts'; label: string; sub?: string; invert?: boolean; neutral?: boolean
   tooltip?: string; noPrior?: string; zeroDash?: boolean; noChange?: boolean; oneDecimal?: boolean
   /** A sentiment dot before the title (the Paid Ads Sentiment tiles). Absent: the tile draws exactly as before. */
   tone?: 'pos' | 'neu' | 'neg'
+  /** The value's font size in px, for a value too long for its tile. Absent: the kit's own (30px). */
+  valueSize?: number
 }) {
   return (
     <div className={s.kpi} data-export-block="">
@@ -120,7 +122,7 @@ export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutr
       ) : (
         <p className={s.t}>{title}</p>
       )}
-      <p className={s.v}>{value}</p>
+      <p className={s.v} {...(valueSize ? { style: { fontSize: valueSize } } : {})}>{value}</p>
       {!noChange && (
         <p className={s.d}><Change v={delta} unit={unit} label={label} invert={invert} neutral={neutral} noPrior={noPrior} zeroDash={zeroDash} oneDecimal={oneDecimal} /></p>
       )}
@@ -133,7 +135,7 @@ export function Kpi({ title, value, delta, unit = '%', label, sub, invert, neutr
  *  same title, hint, value, change line (arrow, precision, dash, label) and note, with the change coloured the same way.
  *  `kpi-tile.test.tsx` proves that across every combination of KpiCard's props. So a new part version swaps KpiCard for
  *  KpiTile and changes the look only. */
-export function KpiTile({ title, value, delta, invertDelta, prefix, suffix, tooltip, deltaLabel = 'vs prior period', comparisonExpected, subValue, wholeDelta }: ComponentProps<typeof KpiCard>) {
+export function KpiTile({ title, value, delta, invertDelta, prefix, suffix, tooltip, deltaLabel = 'vs prior period', comparisonExpected, subValue, wholeDelta, valueSize }: ComponentProps<typeof KpiCard> & { valueSize?: number }) {
   return (
     <Kpi
       title={title}
@@ -147,6 +149,7 @@ export function KpiTile({ title, value, delta, invertDelta, prefix, suffix, tool
       oneDecimal={!wholeDelta}
       noChange={delta === undefined && !comparisonExpected}
       sub={subValue}
+      {...(valueSize ? { valueSize } : {})}
     />
   )
 }

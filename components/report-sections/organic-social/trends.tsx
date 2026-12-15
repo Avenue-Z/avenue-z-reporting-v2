@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LineChart } from '@/components/charts/line-chart'
 import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { isEmptyTrend } from '@/lib/organic-social/trend-series'
+import { isEmptyTrend, isYoutubeSeries } from '@/lib/organic-social/trend-series'
 import type { TrendSeries } from '@/lib/organic-social/types'
 import { isClientVisible, type AnnotationControls, type ChartAnnotation, type NoteControls } from '@/lib/organic-social/annotations'
 import { NoData } from './no-data'
@@ -298,7 +298,7 @@ function ExportChannelTrendChart({ title, series, annotations, shaded, frameless
           </>
         )}
       </div>
-      {printable.length > 0 && !isEmptyTrend(series) && <ExportAnnotationList items={printable} numbers={numbers} />}
+      {printable.length > 0 && !isEmptyTrend(series) && <ExportAnnotationList items={printable} numbers={numbers} {...(isYoutubeSeries(series) ? { spaced: true } : {})} />}
     </section>
   )
 }

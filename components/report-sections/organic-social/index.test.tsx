@@ -499,6 +499,22 @@ describe('the YouTube tab before its first month', () => {
     expect(findByName(out, 'NoData')?.props).toEqual({ message: 'YouTube reporting starts with November 2026.' })
     expect(err.mock.calls).toEqual([['[organic-social] channelStartMonth malformed slug=c']])
   })
+  // The empty Year to Date slot left a second 40px gap above the tiles (seen on staging, 2026-12-15).
+  test('YouTube gets no empty Year to Date slot; Instagram keeps its block', async () => {
+    getSectionTemplate.mockResolvedValue({ order: [{ id: 'ytd-review', version: 5 }, { id: 'platform-headlines', version: 4 }, { id: 'top-content', version: 4 }], labels: {}, thresholds: {} })
+    const asked = async (ctx: OrganicSocialCtx) => {
+      getClientBySlug.mockResolvedValue(YT)
+      const registry = await import('@/lib/report-sections/registry')
+      vi.mocked(registry.lookup).mockClear()
+      await OrganicSocialBody({ ctx })
+      return vi.mocked(registry.lookup).mock.calls.map((c) => c[1])
+    }
+    const nov = 'custom:2026-11-01,2026-11-30'
+    const youtube = await asked(ytCtx(nov))
+    const instagram = await asked(buildOrganicSocialCtx({ clientSlug: 'c', channel: 'INSTAGRAM', dateRange: nov, compareRange: 'previous_year' }))
+    expect(instagram).toContain('ytd-review')
+    expect(youtube).toEqual(instagram.filter((id) => id !== 'ytd-review'))
+  })
   test('another tab is untouched by channelStartMonth: Instagram in October renders its parts', async () => {
     getClientBySlug.mockResolvedValue(YT)
     await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: 'INSTAGRAM', dateRange: 'custom:2026-10-01,2026-10-31', compareRange: 'previous_year' }) })

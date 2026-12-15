@@ -30,7 +30,7 @@ function violation(element: string, field: string, rule: string, ctx: Ctx): neve
 export function assertYoutubeAnswer(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest, ctx: Ctx): void {
   const v = validateRaw(answer, value, req)
   if (!v.ok) violation(v.element, v.field, v.rule, ctx)
-  if (answer !== 'content' && youtubeNotConnected(answer, value, req)) {
+  if (youtubeNotConnected(answer, value, req)) {
     console.warn(`[organic-social] youtube not connected in Dash slug=${ctx.slug} part=${ctx.part}`)
   }
 }

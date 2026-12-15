@@ -50,6 +50,13 @@ export function outsideBox(pdf: PdfText, margin = 28.8, tolerance = 2): Word[] {
   })
 }
 
+/** Pages holding part of a post card: a card opens its stats with "More stats" and ends with "View post", so a page with
+ *  more of one than the other starts or ends a card it does not hold whole. Only for cards that carry both (YouTube's). */
+export function splitCardPages(pdf: PdfText): number[] {
+  const count = (page: number, a: string, b: string) => pdf.words.filter((w, i) => w.page === page && w.text === a && pdf.words[i + 1]?.text === b).length
+  return pdf.pages.map((_, i) => i + 1).filter((p) => count(p, 'More', 'stats') !== count(p, 'View', 'post'))
+}
+
 /** Link annotations in the file (each is a `/URI` action). */
 export function countLinks(bytes: Buffer): number {
   return (bytes.toString('latin1').match(/\/URI\s*\(/g) ?? []).length
