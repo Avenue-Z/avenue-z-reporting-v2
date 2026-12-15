@@ -42,7 +42,7 @@ function build(evidence: Evidence | 'sample', shared: Assumptions = inputs): Gat
   const { monthlyDemand } = allocateDemand(source.groups, MODEL_RATES)
   const results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
     baseline: source.observed.meanVisibility, monthlyDemand, liftPoints: assumptions.lifts[s],
-    lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates: MODEL_RATES,
+    lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates: MODEL_RATES, horizon: 12,
   })])) as GateInput['results']
   return {
     prospect: { ...prospect }, evidence, inputs: assumptions, rates: { ...MODEL_RATES }, results,

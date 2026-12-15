@@ -194,7 +194,7 @@ export const TOPICS_TITLE = 'Topics with the most opportunity'
 /**
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
  * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
- * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:133-136).
+ * (months + 1) / (2 * months), the ramp averaged across the months of the forecast (baseTopicPriority, model.ts).
  * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
  * in place of "one month at the Base lift".
  */

@@ -6,7 +6,7 @@
 // 1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w, cells read 2026-12-08). "none" means the sheet has no such cell, said as such.
 // Field specs reuse the AEO Informed Social shape so contract-validate.ts checks both (review log item 3).
 import type { FieldSpec } from '@/lib/organic-social/aeo-informed/contract'
-import { MODEL_MONTHS, SCENARIOS, type ModelRates } from './model'
+import { DEFAULT_HORIZON, SCENARIOS, type ModelRates } from './model'
 
 export const CONTRACT_VERSION = '1.0.0'
 
@@ -60,7 +60,7 @@ export const GROUPS = {
       f('domain', 'string', P2_CLASS_1, 'Inputs!B6', { minLength: 1 }),
       f('market', 'string', P2_CLASS_1, 'Inputs!B7', { oneOf: ['US'] }),
       f('scenario', 'string', P2_CLASS_1, 'Inputs!B8', { oneOf: SCENARIOS }),
-      f('horizonMonths', 'int', P2_CLASS_1, 'Inputs!B9', { oneOf: [MODEL_MONTHS] }),
+      f('horizonMonths', 'int', P2_CLASS_1, 'Inputs!B9', { oneOf: [DEFAULT_HORIZON] }),
       f('evidenceDate', 'string', P2_CLASS_1, 'Inputs!B10', { minLength: 1 }),
     ],
   },
@@ -138,7 +138,7 @@ export const GROUPS = {
     brief: P4_STEP_4, workbook: 'Monthly Model!B4, Monthly Model!D4/K4/R4',
     note: '13 points, month 0 (today) to month 12, from today\'s visibility to today\'s plus the lift, capped at 100% (model.ts ramp).',
     fields: [
-      f('month', 'int', P4_STEP_4, 'Monthly Model!B4', { min: 0, max: MODEL_MONTHS }),
+      f('month', 'int', P4_STEP_4, 'Monthly Model!B4', { min: 0, max: DEFAULT_HORIZON }),
       f('visibility', 'float', P4_STEP_4, 'Monthly Model!D4/K4/R4', { min: 0, max: 1 }),
     ],
   },

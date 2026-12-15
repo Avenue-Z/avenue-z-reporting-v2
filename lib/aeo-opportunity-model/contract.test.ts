@@ -60,7 +60,7 @@ describe('the contract groups (spec 10)', () => {
     ])
   })
   it('the outputs and ramp groups describe exactly what projectScenario returns', () => {
-    const result = projectScenario({ baseline: 0.1, monthlyDemand: 100, liftPoints: 20, lifetimeRevenue: 10, costPerClick: 1, rates: MODEL_RATES })
+    const result = projectScenario({ baseline: 0.1, monthlyDemand: 100, liftPoints: 20, lifetimeRevenue: 10, costPerClick: 1, rates: MODEL_RATES, horizon: 12 })
     const { ramp, ...rest } = result
     expect(GROUPS.outputs.fields.map((f) => f.name).sort()).toEqual(Object.keys(rest).sort())
     expect(GROUPS.ramp_points.fields.map((f) => f.name).sort()).toEqual(Object.keys(ramp[0]).sort())

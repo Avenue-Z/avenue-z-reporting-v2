@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
+import { allocateDemand, baseTopicPriority, DEFAULT_HORIZON, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
@@ -207,7 +207,7 @@ function sampleTopics(source: ReportSource, demand: ReturnType<typeof allocateDe
   const prompts: TopicPrompt[] = source.groups.flatMap((group, index) => Array.from({ length: group.promptCount }, () => ({
     topic: group.label, visibility: null, demandShare: demand.rows[index]?.demandPerPrompt ?? null,
   })))
-  return buildTopics(prompts, baseLift, rates, ltv)
+  return buildTopics(prompts, baseLift, rates, ltv, DEFAULT_HORIZON)
 }
 
 /**
@@ -223,7 +223,7 @@ export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'sc
   const prompts: TopicPrompt[] = source.prompts.map(({ topic, visibility, group }) => ({
     topic, visibility, demandShare: group === null ? null : demand.rows[group]?.demandPerPrompt ?? null,
   }))
-  return buildTopics(prompts, baseLift, rates, ltv)
+  return buildTopics(prompts, baseLift, rates, ltv, DEFAULT_HORIZON)
 }
 
 /** The working preview and the saved view use the same numbers, labels and chart points. */
@@ -240,7 +240,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
-      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates, horizon: DEFAULT_HORIZON,
     })
     const values = {
       visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
@@ -265,7 +265,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     monthlyDemand: show(row.monthlyDemand, decimal), source: row.source === 'Ahrefs' ? 'Ahrefs fallback' : row.source ?? 'Unavailable',
   }))
   const priorities = demand.rows
-    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
+    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base, DEFAULT_HORIZON) : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
   const topics = reportTopics(source, inputs, rates).map((row) => ({
@@ -276,10 +276,10 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
-    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
+    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${DEFAULT_HORIZON} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
     `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.`,
   ]
-  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
+  return { label: source.label, market: source.market, months: DEFAULT_HORIZON, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }
 
 /**

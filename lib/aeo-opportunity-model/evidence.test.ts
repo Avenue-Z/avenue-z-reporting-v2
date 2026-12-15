@@ -32,7 +32,7 @@ describe('groupEvidence', () => {
     expect(groups.map((g) => g.promptCount).sort()).toEqual([...COUNTS].sort())
     const demand = allocateDemand(groups, MODEL_RATES)
     expect(demand.monthlyDemand).toBe(557556)
-    const project = (liftPoints: number) => projectScenario({ baseline: 0.14386106549899652, monthlyDemand: demand.monthlyDemand, liftPoints, lifetimeRevenue: 1, costPerClick: 1, rates: MODEL_RATES })
+    const project = (liftPoints: number) => projectScenario({ baseline: 0.14386106549899652, monthlyDemand: demand.monthlyDemand, liftPoints, lifetimeRevenue: 1, costPerClick: 1, rates: MODEL_RATES, horizon: 12 })
     expect(project(10).exposure!).toBeCloseTo(476794.75, 2)
     expect(project(20).exposure!).toBeCloseTo(953589.49, 2)
     expect(project(30).exposure!).toBeCloseTo(1430384.24, 2)

@@ -10,7 +10,7 @@
 // A violation names a rule code and a place, never a value from the data. It never throws. Codes only reach logs (spec 10).
 import { validateRow, validateRows, type FieldViolation } from '@/lib/organic-social/aeo-informed/contract-validate'
 import { GROUPS, PANEL_GROUPS, RATE_SOURCES, showsSuggestedLabel, type GroupName, type PanelEntry } from './contract'
-import { allocateDemand, MODEL_MONTHS, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
+import { allocateDemand, DEFAULT_HORIZON, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
 import { hasCents, liftsSchema, reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
 import { liveReportSource, type Evidence } from './evidence'
 import { SAMPLE_SOURCE } from './preview-example'
@@ -94,7 +94,7 @@ export function resultGateInput({ prospect, evidence, inputs, rates, panel, cave
     const { monthlyDemand } = allocateDemand(source.groups, rates)
     results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand, liftPoints: inputs.lifts[s],
-      lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick, rates,
+      lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick, rates, horizon: DEFAULT_HORIZON,
     })])) as GateInput['results']
     topics = reportTopics(source, inputs, rates)
   } catch {
@@ -143,7 +143,7 @@ export function runGate(input: GateInput): GateViolation[] {
   // ---- 1. the typed contract, group by group ----
   check('project_details', {
     project: prospect.project, brand: prospect.brand, domain: prospect.domain, market: prospect.market,
-    scenario: inputs.scenario, horizonMonths: MODEL_MONTHS, evidenceDate: source.sourcePeriods[0]?.date,
+    scenario: inputs.scenario, horizonMonths: DEFAULT_HORIZON, evidenceDate: source.sourcePeriods[0]?.date,
   }, 'project')
   const [peec, profound, ahrefs] = source.sourcePeriods
   check('evidence', {
@@ -208,7 +208,7 @@ export function runGate(input: GateInput): GateViolation[] {
     // The recount. projectScenario refuses a lift or an input out of range, which contract_field already reports.
     let expected: ReturnType<typeof projectScenario> | null = null
     try {
-      expected = projectScenario({ baseline, monthlyDemand: demand.monthlyDemand, liftPoints: inputs.lifts[s], lifetimeRevenue: ltv, costPerClick: cpc, rates })
+      expected = projectScenario({ baseline, monthlyDemand: demand.monthlyDemand, liftPoints: inputs.lifts[s], lifetimeRevenue: ltv, costPerClick: cpc, rates, horizon: DEFAULT_HORIZON })
     } catch { expected = null }
     if (expected) {
       for (const k of OUTPUT_FIELDS) {
@@ -224,14 +224,14 @@ export function runGate(input: GateInput): GateViolation[] {
       if (ramp.length !== 0 || o.finalVisibility !== null) err('ramp_points', at('ramp'))
       continue
     }
-    if (ramp.length !== MODEL_MONTHS + 1) { err('ramp_points', at('ramp')); continue }
+    if (ramp.length !== DEFAULT_HORIZON + 1) { err('ramp_points', at('ramp')); continue }
     const lift = typeof inputs.lifts[s] === 'number' ? inputs.lifts[s] / 100 : NaN
     ramp.forEach((point: unknown, month) => {
       if (!isObj(point)) return
-      const want = Math.min(1, baseline + lift * month / MODEL_MONTHS)
+      const want = Math.min(1, baseline + lift * month / DEFAULT_HORIZON)
       if (point.month !== month || !same(point.visibility, want)) err('ramp_points', `${at('ramp')}[${month}]`)
     })
-    const last: unknown = ramp[MODEL_MONTHS]
+    const last: unknown = ramp[DEFAULT_HORIZON]
     if (typeof o.finalVisibility !== 'number' || !isObj(last) || !same(o.finalVisibility, last.visibility)) err('ramp_points', at('finalVisibility'))
   }
 
