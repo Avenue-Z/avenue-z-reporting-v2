@@ -1,0 +1,804 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`without look, the markup is as it was > in the PDF: a page of rows, the pinned row and how many there are 1`] = `
+"<div data-export-table="" data-export-block="">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">#</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">Brand</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">Used as a source %</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">Note</th>
+</tr>
+</thead>
+<tbody>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 1</td>
+<td class="px-4 py-3 text-right">70</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 1</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#2</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 2</td>
+<td class="px-4 py-3 text-right">65</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 2</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#3</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 3</td>
+<td class="px-4 py-3 text-right">60</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 3</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#4</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 4</td>
+<td class="px-4 py-3 text-right">
+</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 4</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#5</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 5</td>
+<td class="px-4 py-3 text-right">50</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 5</td>
+</tr>
+<tr data-export-row="" data-pinned="" class="border-t border-dashed border-white/20 bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#7</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+</tbody>
+</table>
+<p data-export-table-more="" class="px-5 py-3 text-xs text-text-muted">Showing 5 of 7</p>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > in the PDF: every row, free to split between pages 1`] = `
+"<div data-export-table="">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">#</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">Brand</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">Used as a source %</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">Note</th>
+</tr>
+</thead>
+<tbody>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 1</td>
+<td class="px-4 py-3 text-right">70</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 1</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#2</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 2</td>
+<td class="px-4 py-3 text-right">65</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 2</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#3</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 3</td>
+<td class="px-4 py-3 text-right">60</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 3</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#4</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 4</td>
+<td class="px-4 py-3 text-right">
+</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 4</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#5</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 5</td>
+<td class="px-4 py-3 text-right">50</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 5</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#6</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 6</td>
+<td class="px-4 py-3 text-right">45</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 6</td>
+</tr>
+<tr data-export-row="" class="border-b border-white/[0.03] bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#7</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+</tbody>
+</table>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > in the PDF: no rows 1`] = `
+"<div data-export-table="" data-export-block="">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">#</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">Brand</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">Used as a source %</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">Note</th>
+</tr>
+</thead>
+<tbody>
+<tr data-export-row="">
+<td colspan="4" class="px-4 py-8 text-center text-xs text-text-muted">Nothing here.</td>
+</tr>
+</tbody>
+</table>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: a filter, then one that matches nothing > no match 1`] = `
+"<div class="overflow-hidden">
+<div class="flex items-center justify-between border-b border-white/[0.04] px-4 py-2">
+<span class="text-[11px] font-semibold text-text-muted">0 of 7 rows match 1 filter</span>
+<button class="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted transition-colors hover:text-white">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-3 w-3" aria-hidden="true">
+<path d="M18 6 6 18">
+</path>
+<path d="m6 6 12 12">
+</path>
+</svg> Clear all filters</button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up h-3 w-3" aria-hidden="true">
+<path d="m5 12 7-7 7 7">
+</path>
+<path d="M12 19V5">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-brand-cyan" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="true" aria-controls="radix-id" data-state="open" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td colspan="4" class="px-4 py-8 text-center text-xs text-text-muted">No rows match the current filters.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: a filter, then one that matches nothing > one match 1`] = `
+"<div class="overflow-hidden">
+<div class="flex items-center justify-between border-b border-white/[0.04] px-4 py-2">
+<span class="text-[11px] font-semibold text-text-muted">1 of 7 rows match 1 filter</span>
+<button class="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted transition-colors hover:text-white">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-x h-3 w-3" aria-hidden="true">
+<path d="M18 6 6 18">
+</path>
+<path d="m6 6 12 12">
+</path>
+</svg> Clear all filters</button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up h-3 w-3" aria-hidden="true">
+<path d="m5 12 7-7 7 7">
+</path>
+<path d="M12 19V5">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-brand-cyan" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="true" aria-controls="radix-id" data-state="open" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: a page of rows, the pinned row and See all 1`] = `
+"<div class="overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up h-3 w-3" aria-hidden="true">
+<path d="m5 12 7-7 7 7">
+</path>
+<path d="M12 19V5">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 1</td>
+<td class="px-4 py-3 text-right">70</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 1</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#2</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 2</td>
+<td class="px-4 py-3 text-right">65</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 2</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#3</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 3</td>
+<td class="px-4 py-3 text-right">60</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 3</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#4</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 4</td>
+<td class="px-4 py-3 text-right">
+</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 4</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#5</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 5</td>
+<td class="px-4 py-3 text-right">50</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 5</td>
+</tr>
+<tr data-pinned="" class="border-t border-dashed border-white/20 transition-colors hover:bg-white/[0.02] bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#7</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-white/[0.04] px-5 py-3">
+<button class="text-xs font-semibold text-text-muted transition-colors hover:text-white">See all 7 rows</button>
+</div>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: clickable rows 1`] = `
+"<div class="overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up h-3 w-3" aria-hidden="true">
+<path d="m5 12 7-7 7 7">
+</path>
+<path d="M12 19V5">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] cursor-pointer">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 1</td>
+<td class="px-4 py-3 text-right">70</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 1</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] cursor-pointer">
+<td class="px-4 py-3 text-center">
+<b>#2</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 2</td>
+<td class="px-4 py-3 text-right">65</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 2</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] cursor-pointer">
+<td class="px-4 py-3 text-center">
+<b>#3</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 3</td>
+<td class="px-4 py-3 text-right">60</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 3</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] cursor-pointer">
+<td class="px-4 py-3 text-center">
+<b>#4</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 4</td>
+<td class="px-4 py-3 text-right">
+</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 4</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] cursor-pointer">
+<td class="px-4 py-3 text-center">
+<b>#5</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 5</td>
+<td class="px-4 py-3 text-right">50</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 5</td>
+</tr>
+<tr data-pinned="" class="border-t border-dashed border-white/20 transition-colors hover:bg-white/[0.02] cursor-pointer bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#7</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-white/[0.04] px-5 py-3">
+<button class="text-xs font-semibold text-text-muted transition-colors hover:text-white">See all 7 rows</button>
+</div>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: every row, sorted the other way 1`] = `
+"<div class="overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down h-3 w-3" aria-hidden="true">
+<path d="M12 5v14">
+</path>
+<path d="m19 12-7 7-7-7">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] bg-white/[0.03]">
+<td class="px-4 py-3 text-center">
+<b>#1</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 7</td>
+<td class="px-4 py-3 text-right">40</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 7</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#2</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 6</td>
+<td class="px-4 py-3 text-right">45</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 6</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#3</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 5</td>
+<td class="px-4 py-3 text-right">50</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 5</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#4</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 4</td>
+<td class="px-4 py-3 text-right">
+</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 4</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#5</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 3</td>
+<td class="px-4 py-3 text-right">60</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 3</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#6</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 2</td>
+<td class="px-4 py-3 text-right">65</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 2</td>
+</tr>
+<tr class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]">
+<td class="px-4 py-3 text-center">
+<b>#7</b>
+</td>
+<td class="px-4 py-3 text-left">Brand 1</td>
+<td class="px-4 py-3 text-right">70</td>
+<td class="px-4 py-3 text-left whitespace-normal break-words">Note 1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-white/[0.04] px-5 py-3">
+<button class="text-xs font-semibold text-text-muted transition-colors hover:text-white">Show less</button>
+</div>
+</div>"
+`;
+
+exports[`without look, the markup is as it was > on screen: no rows 1`] = `
+"<div class="overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-sm">
+<thead>
+<tr class="border-b border-white/[0.04]">
+<th style="width: 3rem;" class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-center">
+<span class="inline-flex items-center gap-1.5 justify-center">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white text-white" aria-label="Sort by #">#<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up h-3 w-3" aria-hidden="true">
+<path d="m5 12 7-7 7 7">
+</path>
+<path d="M12 19V5">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Brand">Brand<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Brand" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right">
+<span class="inline-flex items-center gap-1.5 justify-end">
+<button class="group inline-flex items-center gap-1 transition-colors hover:text-white" aria-label="Sort by Used as a source %">Used as a source %<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-down h-3 w-3 opacity-30 group-hover:opacity-100" aria-hidden="true">
+<path d="m21 16-4 4-4-4">
+</path>
+<path d="M17 20V4">
+</path>
+<path d="m3 8 4-4 4 4">
+</path>
+<path d="M7 4v16">
+</path>
+</svg>
+</button>
+<span class="inline-flex h-3.5 w-3.5 cursor-default items-center justify-center rounded-full border border-white/20 text-[9px] font-bold leading-none text-text-muted flex-shrink-0" data-state="closed" data-slot="tooltip-trigger">?</span>
+<button class="flex h-4 w-4 items-center justify-center rounded transition-colors hover:bg-white/[0.06] text-text-muted/40 hover:text-text-muted" aria-label="Filter Used as a source %" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="radix-id" data-state="closed" data-slot="popover-trigger">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-funnel h-2.5 w-2.5" aria-hidden="true">
+<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z">
+</path>
+</svg>
+</button>
+</span>
+</th>
+<th class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted whitespace-nowrap text-center">
+<span class="inline-flex items-center gap-1.5 justify-start">
+<span>Note</span>
+</span>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td colspan="4" class="px-4 py-8 text-center text-xs text-text-muted">Nothing here.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>"
+`;
