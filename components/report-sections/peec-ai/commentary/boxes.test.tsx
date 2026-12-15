@@ -336,6 +336,39 @@ describe('the snapshot view', () => {
     expect(screen.getByText('Snapshot: Nov 1, 2026')).toBeTruthy()
   })
 
+  test.each([['section', section, KPIS], ['Insights', (p: AeoBoxPeriod) => tabBox('insights', p), 'peec-ai']] as const)(
+    'staff get that one date only in the %s box, and only an approver its history', async (_name, draw, viewKey) => {
+      h.rows = [
+        entry('snap', '<p>November snapshot.</p>', { ...DAY, viewKey }),
+        entry('oct', '<p>October snapshot.</p>', { periodStart: '2026-10-01', periodEnd: '2026-10-01', viewKey }),
+        entry('month', '<p>November, the month.</p>', { ...NOV, viewKey, status: 'draft' }),
+      ]
+      for (const [email, versions] of [[EDITOR, []], [APPROVER, ['snap']]] as const) {
+        h.email = email
+        newRender()
+        const props = panel(await draw(SNAP)) as { entries: CommentaryEntry[]; history: { versions: { entry: CommentaryEntry }[] }[] }
+        expect(props.entries.map((e) => e.id)).toEqual(['snap'])
+        expect(props.history.flatMap((g) => g.versions.map((v) => v.entry.id))).toEqual(versions)
+      }
+    })
+
+  test('a new entry is saved for the snapshot\'s date, with no date inputs, in a section box and in Recommendations', async () => {
+    const day = { clientSlug: 'acme', periodStart: '2026-11-01', periodEnd: '2026-11-01' }
+    const box = render(await section(SNAP))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add analysis' }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '<p>New text.</p>' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(h.save).toHaveBeenCalledWith({ ...day, viewKey: KPIS, bodyHtml: '<p>New text.</p>' }))
+    box.unmount()
+    // Not Insights: its editor opens on an outline, which it refuses to save untouched.
+    const { container } = render(await tabBox('recommendations', SNAP))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add recommendations' }))
+    expect(await screen.findByText('Snapshot: Nov 1, 2026')).toBeTruthy()
+    expect(container.querySelectorAll('input[type="date"]')).toHaveLength(0)
+    fireEvent.click(screen.getByText('Save draft'))
+    await vi.waitFor(() => expect(h.save).toHaveBeenLastCalledWith(expect.objectContaining({ ...day, viewKey: 'peec-ai:recommendations' })))
+  })
+
   // A section box shows one entry and has no list to pick from, so what the checklist counts has to be the one it opens on.
   describe('staff get a waiting draft first', () => {
     const approved = (viewKey: CommentaryEntry['viewKey'] = KPIS) => entry('ok', '<p>Approved text.</p>', { ...DAY, viewKey, updatedAt: '2026-11-09T00:00:00.000Z', approvedAt: '2026-11-09T00:00:00.000Z' })
