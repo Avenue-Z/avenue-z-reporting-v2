@@ -21,7 +21,7 @@ const draftRow = (over: Partial<HubRow> = {}): HubRow => ({
 })
 const runRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'run', id: ID(2), runId: ID(2), brand: 'Prospect C', domain: 'prospectc.com', status: 'Saved', draftInProgress: false,
-  step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }, versionCount: 2, matches: 'Checked',
+  step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K', months: 12 }, versionCount: 2, matches: 'Checked',
   updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, ...over,
 })
 const props = (over: Partial<HubProps> = {}): HubProps => ({
@@ -93,8 +93,16 @@ test('a sample draft has no evidence line: Sample data in Matches says it, and N
 })
 
 test('clarity round 2: a saved row stored with cents shows its headline in whole dollars', () => {
-  hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23' } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
+  hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23', months: 12 } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
   expect(screen.getByText('$1,739,347 modeled commercial value')).toBeVisible()
+})
+
+test('a saved row names a forecast length that is not 12, so two lengths never read as the same kind of figure', () => {
+  const headline = { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }
+  hub({ initial: { rows: [runRow({ headline: { ...headline, months: 24 } }), runRow({ id: ID(4), runId: ID(4), headline: { ...headline, months: 12 } })], counts: { ...COUNTS, all: 2 }, next: null } })
+  const line = (id: string) => rowEl(id).getByText('$412K modeled commercial value').parentElement
+  expect(line(ID(2))).toHaveTextContent(/^Base, 24 months: \$412K modeled commercial value$/)
+  expect(line(ID(4))).toHaveTextContent(/^Base: \$412K modeled commercial value$/)
 })
 
 test('a saved row shows its headline and version count, and Open goes to its newest version, not the run id', () => {

@@ -4,6 +4,7 @@ import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { isConstraintViolation } from '@/lib/aeo-outbound/store'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts, aeoOpportunityRuns as runs, aeoOpportunityVersions as versions } from '@/lib/db/schema'
+import { DEFAULT_HORIZON } from './model'
 import { presentationSchema, type Presentation } from './presentation'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 
@@ -84,8 +85,8 @@ export type HubCursor = { updatedAt: string; id: string }
 export type HubRow = {
   kind: 'draft' | 'run'; id: string; runId: string | null; brand: string; domain: string
   status: 'Draft' | 'Saved' | 'Presented'; draftInProgress: boolean; step: string | null; evidenceLoaded: boolean
-  /** The newest version's headline, read under the scenario it was saved on. */
-  headline: { scenario: string; label: string; value: string } | null; versionCount: number
+  /** The newest version's headline, read under the scenario it was saved on, and the months it totals. */
+  headline: { scenario: string; label: string; value: string; months: number } | null; versionCount: number
   matches: 'Suggested' | 'Checked' | 'None yet' | 'Sample data'; updatedAt: string; updatedBy: string
   /** The newest version, the one Open shows (its headline is the row's). Null on a draft row. */
   latestVersionId: string | null
@@ -112,7 +113,8 @@ function hubSql(): SQL {
         v.payload #>> '{source,suggestedCount}' as suggested_count,
         v.payload #>> '{inputs,scenario}' as headline_scenario,
         v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'label' as headline_label,
-        v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'value' as headline_value
+        v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'value' as headline_value,
+        v.payload #>> '{report,months}' as headline_months
       from aeo_opportunity_versions v
       order by v.run_id, v.saved_at desc, v.id desc
     ),
@@ -125,7 +127,7 @@ function hubSql(): SQL {
         coalesce(d.prospect ->> 'brand', '') as brand, coalesce(d.prospect ->> 'domain', '') as domain,
         coalesce(d.prospect ->> 'project', '') as project,
         'Draft' as status, false as draft_in_progress, d.step, (d.evidence is not null) as evidence_loaded,
-        null::text as headline_scenario, null::text as headline_label, null::text as headline_value, 0 as version_count,
+        null::text as headline_scenario, null::text as headline_label, null::text as headline_value, null::text as headline_months, 0 as version_count,
         case
           when d.source ->> 'kind' = 'sample' then 'Sample data'
           when d.evidence is null then 'None yet'
@@ -139,7 +141,7 @@ function hubSql(): SQL {
       union all
       select 'run', r.id, r.id, r.brand, r.domain, r.project,
         case when t.presented then 'Presented' else 'Saved' end, (o.id is not null), null, false,
-        l.headline_scenario, l.headline_label, l.headline_value, t.version_count,
+        l.headline_scenario, l.headline_label, l.headline_value, l.headline_months, t.version_count,
         case
           when l.payload_version is distinct from '2' then 'Sample data'
           when coalesce(l.suggested_count::int, 0) > 0 then 'Suggested'
@@ -165,7 +167,7 @@ function searchWhere(q: string | null): SQL {
 type HubSqlRow = {
   kind: 'draft' | 'run'; id: string; run_id: string | null; brand: string; domain: string; status: HubRow['status']
   draft_in_progress: boolean; step: string | null; evidence_loaded: boolean
-  headline_scenario: string | null; headline_label: string | null; headline_value: string | null
+  headline_scenario: string | null; headline_label: string | null; headline_value: string | null; headline_months: string | null
   version_count: number; matches: HubRow['matches']; updated_at: string; updated_by: string
   latest_version_id: string | null; draft_id: string | null
 }
@@ -181,7 +183,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
     : sql`true`
   const [page, totals] = await Promise.all([
     db.execute(sql`${hubSql()}
-      select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_scenario, headline_label, headline_value,
+      select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_scenario, headline_label, headline_value, headline_months,
         version_count, matches, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as updated_at, updated_by,
         latest_version_id, draft_id
       from hub where ${tab} and ${searchWhere(q)} and ${below}
@@ -193,7 +195,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
     kind: r.kind, id: r.id, runId: r.run_id, brand: r.brand, domain: r.domain, status: r.status,
     draftInProgress: r.draft_in_progress, step: r.step, evidenceLoaded: r.evidence_loaded,
     headline: r.headline_scenario === null || r.headline_label === null || r.headline_value === null
-      ? null : { scenario: r.headline_scenario, label: r.headline_label, value: r.headline_value },
+      ? null : { scenario: r.headline_scenario, label: r.headline_label, value: r.headline_value, months: Number(r.headline_months ?? DEFAULT_HORIZON) },
     versionCount: r.version_count, matches: r.matches, updatedAt: r.updated_at, updatedBy: r.updated_by,
     latestVersionId: r.latest_version_id, draftId: r.draft_id,
   }))

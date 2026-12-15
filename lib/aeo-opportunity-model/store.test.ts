@@ -294,6 +294,21 @@ describe('listOpportunities', () => {
     })
   })
 
+  it('a run reads the forecast length of its newest version, and a version that stores none reads 12', async () => {
+    const at = (months?: number) => {
+      const payload = live('Base', { label: 'L', value: 'V' })
+      return months === undefined ? payload : { ...payload, report: { ...payload.report, months } }
+    }
+    const months = async () => (await listOpportunities({ tab: 'all' })).rows[0].headline?.months
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: at() })
+    expect(await months()).toBe(12)
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: at(24) })
+    expect(await months()).toBe(24)
+    await version({ id: uuid(3), runId: RUN, savedAt: '2026-12-03T10:00:00Z', payload: at(12) })
+    expect(await months()).toBe(12)
+  })
+
   it('a run carries its newest version id to open, and its open draft id when it has one (ruling R17)', async () => {
     await run(RUN)
     await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: live('Base', { label: 'Old', value: '1' }) })
