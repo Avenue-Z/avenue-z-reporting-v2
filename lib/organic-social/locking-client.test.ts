@@ -1,6 +1,8 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { completeContent, completeReportsData, lockingClient, withLockedBaseline, type DashReader } from './locking-client'
-import { lockedFrom, requestKey } from './lock-day'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { completeContent, completeReportsData, lockKey, lockingClient, withLockedBaseline, type DashReader } from './locking-client'
+import { lockedFrom, priorParams, requestKey } from './lock-day'
+import { youtubeMonthGateParams, youtubeMonthProofParams } from './youtube/gate'
+import { CONTRACT_VERSION, RAW } from './youtube/contract'
 import { ytdConfig, ytdLockedMonths } from './ytd'
 import { buildPlatformHeadline } from './headline-build'
 import { normalizePost } from './top-content'
@@ -419,4 +421,184 @@ test('spec §7 lock requests: with firstMonth 2026-07 and the floor at January, 
   expect(deps.capture.getReportsData.mock.calls.map(startOf)).toEqual(['2026-07', '2026-08', '2026-09'])
   expect(deps.write.mock.calls.map((w) => w[2])).toEqual(['2026-07-31', '2026-08-31', '2026-09-30'])
   expect(deps.read).toHaveBeenCalledTimes(3)
+})
+
+// ---- YouTube (spec 2026-12-14-youtube-tab-design.md 4.7): a month locks only once Dash has reported its last day, and only
+// an answer that passes the contract. Every other channel is exactly as above.
+describe('YouTube locking', () => {
+  const NOV_OPTS = { ...OPTS, settled: '2026-11-30' }
+  const gate = youtubeMonthGateParams(BRAND, '2026-11-30')
+  const gateKey = lockKey('getReportsData', gate as unknown as Record<string, unknown>)
+  const gateAnswer = (last: number | null) => ({ data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-29': 3, ...(last === null ? {} : { '2026-11-30': last }) } } } } })
+  const views: ReportsDataParams = { brandId: BRAND, channels: ['YOUTUBE'], reportType: 'GRAPH', timeScale: 'DAILY', metrics: ['VIEWS'], startDate: '2026-11-01', endDate: '2026-11-30' }
+  const viewsAnswer = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-30': 12 } } } } }
+  const ytContent = { brandId: BRAND, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' as const }
+
+  test('a YouTube key carries the contract version; no other channel key does', () => {
+    const ig = { ...SEPT } as unknown as Record<string, unknown>
+    expect(lockKey('getReportsData', ig)).toBe(requestKey('getReportsData', ig))
+    const yt = views as unknown as Record<string, unknown>
+    expect(lockKey('getReportsData', yt)).toBe(requestKey('getReportsData', { ...yt, contract: CONTRACT_VERSION }))
+    expect(lockKey('getReportsData', yt)).not.toBe(requestKey('getReportsData', yt))
+    expect(lockKey('getContent', ytContent)).toBe(requestKey('getContent', { ...ytContent, contract: CONTRACT_VERSION }))
+  })
+
+  test('the gate request is stored only when its series holds the last day', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.capture.getReportsData.mockResolvedValueOnce(gateAnswer(null)).mockResolvedValueOnce(gateAnswer(0))
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(gate)).toEqual(gateAnswer(null))
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(await c.getReportsData(gate)).toEqual(gateAnswer(0))
+    expect(deps.write).toHaveBeenCalledTimes(1)
+    expect(deps.write.mock.calls[0][1]).toBe(gateKey)
+  })
+
+  test('before the gate is stored, every other YouTube request of the month is served live and not stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    inner.getReportsData.mockResolvedValue(viewsAnswer)
+    inner.getContent.mockResolvedValue({ data: { content: [] } })
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(viewsAnswer)
+    expect(await c.getContent(ytContent)).toEqual({ data: { content: [] } })
+    expect(deps.capture.getReportsData).not.toHaveBeenCalled()
+    expect(deps.capture.getContent).not.toHaveBeenCalled()
+    expect(deps.write).not.toHaveBeenCalled()
+    expect(warn.mock.calls.filter((x) => String(x[0]).startsWith('[organic-social] lock skipped (youtube month incomplete)'))).toHaveLength(2)
+  })
+
+  test('once the gate is stored, a YouTube request finds it and is stored too', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => (key === gateKey ? { response: gateAnswer(1) } : null))
+    deps.capture.getReportsData.mockResolvedValue(viewsAnswer)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(viewsAnswer)
+    expect(deps.write).toHaveBeenCalledTimes(1)
+    expect(deps.write.mock.calls[0][1]).toBe(lockKey('getReportsData', views as unknown as Record<string, unknown>))
+  })
+
+  // Final review, 2026-12-14: the gate proves only that subscribers reached the month's last day. Each of the other graphs
+  // must hold its own last day too, or a metric Dash reports a day later would lock a month missing its last point.
+  test('a YouTube graph is stored only when its own series holds the last day, even with the gate stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => (key === gateKey ? { response: gateAnswer(1) } : null))
+    const noLast = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10 } } } } }
+    const nullLast = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': 10, '2026-11-30': null } } } } }
+    deps.capture.getReportsData.mockResolvedValueOnce(noLast).mockResolvedValueOnce(nullLast).mockResolvedValueOnce(viewsAnswer)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(views)).toEqual(noLast)
+    expect(await c.getReportsData(views)).toEqual(nullLast)
+    expect(deps.write).not.toHaveBeenCalled()
+    await c.getReportsData(views)
+    expect(deps.write).toHaveBeenCalledTimes(1)
+  })
+
+  // PR 779 review (blocking): the tiles are month totals, so they can be short of the last day with nothing in them to show
+  // it. Stored short they would disagree with the graphs for good and become the next month's comparison.
+  const proofKeys = youtubeMonthProofParams(BRAND, '2026-11-30').map((p) => lockKey('getReportsData', p as unknown as Record<string, unknown>))
+  const ytTiles: ReportsDataParams = { brandId: BRAND, channels: ['YOUTUBE'], reportType: 'TOTAL_GROUPED_METRIC', aggregateBy: 'BRAND', requirePosts: true,
+    metrics: RAW.tiles.fields.map((f) => f.name), startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z' }
+  const tilesAnswer = (over: Record<string, number | null> = {}) => ({ data: { [BRAND]: { data_type: 'BRAND',
+    metrics: Object.fromEntries(RAW.tiles.fields.map((f) => [f.name, { value: f.name in over ? over[f.name] : 1000, context: null }])) } } })
+  const tilesKey = lockKey('getReportsData', ytTiles as unknown as Record<string, unknown>)
+  /** A store that keeps what is written, as the real one does. */
+  const keeping = (deps: ReturnType<typeof depsFake>, stored: string[]) => {
+    const rows = new Map<string, unknown>(stored.map((k) => [k, gateAnswer(1)]))
+    deps.read.mockImplementation(async (_c, key) => (rows.has(key) ? { response: rows.get(key) } : null))
+    deps.write.mockImplementation(async (_c, key, _e, res) => { rows.set(key, res); return res })
+    return rows
+  }
+
+  test('the tiles and the video list wait for the Video Views and Engagements graphs, not the month gate alone', async () => {
+    for (const stored of [[gateKey], [gateKey, proofKeys[0]], [gateKey, proofKeys[1]], proofKeys]) {
+      const inner = innerFake(); const deps = depsFake()
+      keeping(deps, stored)
+      inner.getReportsData.mockResolvedValue(tilesAnswer()); inner.getContent.mockResolvedValue({ data: { content: [] } })
+      const c = lockingClient(inner, NOV_OPTS, deps)
+      expect(await c.getReportsData(ytTiles)).toEqual(tilesAnswer())
+      await c.getContent(ytContent)
+      expect(deps.capture.getReportsData).not.toHaveBeenCalled()
+      expect(deps.capture.getContent).not.toHaveBeenCalled()
+      expect(deps.write).not.toHaveBeenCalled()
+    }
+    const inner = innerFake(); const deps = depsFake()
+    const rows = keeping(deps, [gateKey, ...proofKeys])
+    deps.capture.getReportsData.mockResolvedValue(tilesAnswer()); deps.capture.getContent.mockResolvedValue({ data: { content: [] } })
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    await c.getReportsData(ytTiles); await c.getContent(ytContent)
+    expect([...rows.keys()].slice(3)).toEqual([tilesKey, lockKey('getContent', ytContent)])
+  })
+
+  test("the review's case: views reach Nov 29 first, then Nov 30 arrives; the stored tile is the whole month", async () => {
+    const inner = innerFake(); const deps = depsFake()
+    const rows = keeping(deps, [gateKey, proofKeys[1]])
+    const short = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-29': 1000 } } } } }
+    const whole = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-29': 1000, '2026-11-30': 500 } } } } }
+    let dash = { graph: short, tiles: tilesAnswer({ VIEWS: 1000 }) }
+    const read = async (p: ReportsDataParams) => (p.reportType === 'GRAPH' ? dash.graph : dash.tiles) as never
+    inner.getReportsData.mockImplementation(read); deps.capture.getReportsData.mockImplementation(read)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    const render = async () => { await c.getReportsData(views); return c.getReportsData(ytTiles) }
+    expect(await render()).toEqual(tilesAnswer({ VIEWS: 1000 }))
+    expect(rows.has(tilesKey)).toBe(false)
+    dash = { graph: whole, tiles: tilesAnswer({ VIEWS: 1500 }) }
+    expect(await render()).toEqual(tilesAnswer({ VIEWS: 1500 }))
+    expect(rows.get(tilesKey)).toEqual(tilesAnswer({ VIEWS: 1500 }))
+  })
+
+  test('a month with a day of negative engagements still locks its graph, its tiles and its list', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    const rows = keeping(deps, [gateKey, proofKeys[0]])
+    const graph = { data: { metrics: { ENGAGEMENTS: { ALL_CHANNELS: { '2026-11-03': -2, '2026-11-30': 4 } } } } }
+    deps.capture.getReportsData.mockImplementation(async (p) => (p.reportType === 'GRAPH' ? graph : tilesAnswer({ TOTAL_DISLIKES: -1 })) as never)
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    await c.getReportsData({ ...views, metrics: ['ENGAGEMENTS'] })
+    await c.getReportsData(ytTiles)
+    expect([...rows.keys()].slice(2)).toEqual([proofKeys[1], tilesKey])
+  })
+
+  // The graphs prove the month has numbers, so a Data tile without one is a blank from Dash, not a quiet month.
+  test('tiles with a blank Data value are never stored; a blank Posts value (no new videos) or an average of no views is fine', async () => {
+    const stores = async (over: Record<string, number | null>) => {
+      const deps = depsFake()
+      const rows = keeping(deps, [gateKey, ...proofKeys])
+      deps.capture.getReportsData.mockResolvedValue(tilesAnswer(over))
+      await lockingClient(innerFake(), NOV_OPTS, deps).getReportsData(ytTiles)
+      return rows.has(tilesKey)
+    }
+    for (const m of ['SUBSCRIBERS_TOTAL', 'SUBSCRIBERS_NET_NEW', 'AVG_VIEW_DURATION', 'ENGAGEMENTS', 'ESTIMATED_SECONDS_WATCHED', 'VIEWS']) expect(await stores({ [m]: null }), m).toBe(false)
+    expect(await stores({ TOTAL_VIDEO_VIEWS: null, TOTAL_LIKES: null })).toBe(true)
+    expect(await stores({ VIEWS: 0, AVG_VIEW_DURATION: null })).toBe(true)
+  })
+
+  test('an answer is stored only when it holds the brand asked for', async () => {
+    const deps = depsFake()
+    const rows = keeping(deps, [gateKey, ...proofKeys])
+    deps.capture.getReportsData.mockResolvedValue({ data: { ...tilesAnswer().data, [BRAND]: { data_type: 'BRAND', metrics: { ...tilesAnswer().data[BRAND].metrics, VIEWS: { value: -5, context: null } } }, 1: tilesAnswer().data[BRAND] } })
+    await lockingClient(innerFake(), NOV_OPTS, deps).getReportsData(ytTiles)
+    expect(rows.has(tilesKey)).toBe(false)
+  })
+
+  test('an answer failing the contract is never stored', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    deps.read.mockImplementation(async (_c, key) => ([gateKey, ...proofKeys].includes(key) ? { response: gateAnswer(1) } : null))
+    const bad = { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-01': -1 } } } } }
+    deps.capture.getReportsData.mockResolvedValue(bad)
+    deps.capture.getContent.mockResolvedValue({ data: { content: [{ id: 1 }] } })
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    await c.getReportsData(views)
+    await c.getContent(ytContent)
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  test('the prior-period baseline is read under the YouTube key', async () => {
+    const inner = innerFake(); const deps = depsFake()
+    const tiles: ReportsDataParams = { ...SEPT, channels: ['YOUTUBE'], metrics: ['SUBSCRIBERS_TOTAL'], startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', contextStartDate: '2026-10-01T04:00:00Z', contextEndDate: '2026-10-31T04:00:00Z' }
+    const prior = priorParams(tiles as unknown as Record<string, unknown>)!
+    const own = lockKey('getReportsData', tiles as unknown as Record<string, unknown>)
+    deps.read.mockImplementation(async (_c, key) => (key === own ? { response: { data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 9, context: 1 } } } } } }
+      : key === lockKey('getReportsData', prior) ? { response: { data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 7, context: 0 } } } } } } : null))
+    const c = lockingClient(inner, NOV_OPTS, deps)
+    expect(await c.getReportsData(tiles)).toEqual({ data: { [BRAND]: { metrics: { SUBSCRIBERS_TOTAL: { value: 9, context: 7 } } } } })
+  })
 })

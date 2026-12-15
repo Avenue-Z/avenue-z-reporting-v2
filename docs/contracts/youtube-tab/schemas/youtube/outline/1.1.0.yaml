@@ -1,0 +1,56 @@
+# The 50 elements of the outline dashboard, in its order. Every YouTube tile, graph, card field and More stats row is built from this list.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: youtube.outline
+version: 1.1.0
+kind: reference
+elements:
+  - {id: A1, outline: "Subscribers", label: "Subscribers", report: TOTAL_GROUPED_METRIC, source: SUBSCRIBERS_TOTAL, format: number}
+  - {id: A2, outline: "Subscribers - net new", label: "Subscribers - Net New", report: TOTAL_GROUPED_METRIC, source: SUBSCRIBERS_NET_NEW, format: number}
+  - {id: A3, outline: "Avg. view duration", label: "Avg. View Duration", report: TOTAL_GROUPED_METRIC, source: AVG_VIEW_DURATION, format: duration}
+  - {id: A4, outline: "Engagements", label: "Engagements", report: TOTAL_GROUPED_METRIC, source: ENGAGEMENTS, format: number}
+  - {id: A5, outline: "Watch time", label: "Watch Time", report: TOTAL_GROUPED_METRIC, source: ESTIMATED_SECONDS_WATCHED, format: duration}
+  - {id: A6, outline: "Video views", label: "Video Views", report: TOTAL_GROUPED_METRIC, source: VIEWS, format: number}
+  - {id: G1, outline: "Subscribers - net new over time", label: "Subscribers Net New Over Time", report: GRAPH, source: SUBSCRIBERS_NET_NEW, format: number}
+  - {id: G2, outline: "Avg. view duration over time", label: "Avg. View Duration Over Time", report: GRAPH, source: AVG_VIEW_DURATION, format: duration}
+  - {id: G3, outline: "Video views over time", label: "Video Views Over Time", report: GRAPH, source: VIEWS, format: number}
+  - {id: G4, outline: "Engagements over time", label: "Engagements Over Time", report: GRAPH, source: ENGAGEMENTS, format: number}
+  - {id: P1, outline: "Video views", label: "Video Views", report: TOTAL_GROUPED_METRIC, source: TOTAL_VIDEO_VIEWS, format: number}
+  - {id: P2, outline: "Avg. view duration", label: "Avg. View Duration", report: TOTAL_GROUPED_METRIC, source: TOTAL_AVG_VIEW_DURATION, format: duration}
+  - {id: P3, outline: "Avg. percentage viewed", label: "Avg. Percentage Viewed", report: TOTAL_GROUPED_METRIC, source: TOTAL_AVG_VIEW_PERCENTAGE, format: percent}
+  - {id: P4, outline: "Watch time", label: "Watch Time", report: TOTAL_GROUPED_METRIC, source: TOTAL_ESTIMATED_SECONDS_WATCHED, format: duration}
+  - {id: P5, outline: "Engagements", label: "Engagements", report: TOTAL_GROUPED_METRIC, source: TOTAL_ENGAGEMENTS, format: number}
+  - {id: P6, outline: "Likes", label: "Likes", report: TOTAL_GROUPED_METRIC, source: TOTAL_LIKES, format: number}
+  - {id: P7, outline: "Dislikes", label: "Dislikes", report: TOTAL_GROUPED_METRIC, source: TOTAL_DISLIKES, format: number, lower_is_better: true}
+  - {id: P8, outline: "Comments", label: "Comments", report: TOTAL_GROUPED_METRIC, source: TOTAL_COMMENTS, format: number}
+  - {id: P9, outline: "Shares", label: "Shares", report: TOTAL_GROUPED_METRIC, source: TOTAL_SHARES, format: number}
+  - {id: P10, outline: "Added to playlist", label: "Added to Playlist", report: TOTAL_GROUPED_METRIC, source: TOTAL_VIDEOS_ADDED_TO_PLAYLIST, format: number}
+  - {id: V1, outline: "Top performing posts", label: "Top Performing Posts", report: CONTENT, source: TOTAL_VIDEO_VIEWS, format: text}
+  - {id: V2, outline: "Lowest performing posts", label: "Lowest Performing Posts", report: CONTENT, source: TOTAL_VIDEO_VIEWS, format: text}
+  - {id: C1, outline: "Thumbnail", label: "Thumbnail", report: CONTENT, source: image.sizes, format: image}
+  - {id: C2, outline: "Length", label: "Length", report: CONTENT, source: youtube.duration, format: badge}
+  - {id: C3, outline: "Shorts or video icon", label: "Shorts", report: CONTENT, source: youtube.is_short, format: badge}
+  - {id: C4, outline: "Publish date and time", label: "Published", report: CONTENT, source: source_created_at, format: datetime}
+  - {id: C5, outline: "Account avatar", label: "Account avatar", report: CONTENT, source: data[brandId].avatar, format: image}
+  - {id: C6, outline: "Account name", label: "Account name", report: CONTENT, source: data[brandId].name, format: text}
+  - {id: C7, outline: "Title and description", label: "Caption", report: CONTENT, source: youtube.caption, format: text}
+  - {id: C8, outline: "Avg. view duration", label: "Avg. View Duration", report: CONTENT, source: youtube.avg_view_duration, format: duration}
+  - {id: C9, outline: "Engagements", label: "Engagements", report: CONTENT, source: youtube.engagements, format: number}
+  - {id: C10, outline: "Video views", label: "Video Views", report: CONTENT, source: youtube.views, format: number}
+  - {id: C11, outline: "Post URL", label: "Link", report: CONTENT, source: youtube.youtube_link, format: url}
+  - {id: M1, outline: "Card click rate", label: "Card Click Rate", report: CONTENT, source: youtube.card_click_rate, format: percent}
+  - {id: M2, outline: "Card clicks", label: "Card Clicks", report: CONTENT, source: youtube.card_clicks, format: number}
+  - {id: M3, outline: "Card impressions", label: "Card Impressions", report: CONTENT, source: youtube.card_impressions, format: number}
+  - {id: M4, outline: "Card teaser click rate", label: "Card Teaser Click Rate", report: CONTENT, source: youtube.card_teaser_click_rate, format: percent}
+  - {id: M5, outline: "Card teaser clicks", label: "Card Teaser Clicks", report: CONTENT, source: youtube.card_teaser_clicks, format: number}
+  - {id: M6, outline: "Card teaser impressions", label: "Card Teaser Impressions", report: CONTENT, source: youtube.card_teaser_impressions, format: number}
+  - {id: M7, outline: "Subscribers gained", label: "Subscribers Gained", report: CONTENT, source: youtube.subscribers_gained, format: number}
+  - {id: M8, outline: "Subscribers lost", label: "Subscribers Lost", report: CONTENT, source: youtube.subscribers_lost, format: number}
+  - {id: M9, outline: "Watch time", label: "Watch Time", report: CONTENT, source: youtube.est_seconds_watched, format: duration}
+  - {id: M10, outline: "Premium watch time", label: "Premium Watch Time", report: CONTENT, source: youtube.est_premium_seconds_watched, format: duration}
+  - {id: M11, outline: "Likes", label: "Likes", report: CONTENT, source: youtube.likes, format: number}
+  - {id: M12, outline: "Dislikes", label: "Dislikes", report: CONTENT, source: youtube.dislikes, format: number}
+  - {id: M13, outline: "Premium views", label: "Premium Views", report: CONTENT, source: youtube.premium_views, format: number}
+  - {id: M14, outline: "Comments", label: "Comments", report: CONTENT, source: youtube.comments, format: number}
+  - {id: M15, outline: "Shares", label: "Shares", report: CONTENT, source: youtube.shares, format: number}
+  - {id: M16, outline: "Added to playlist", label: "Added to Playlist", report: CONTENT, source: youtube.videos_added_to_playlist, format: number}
+  - {id: M17, outline: "Avg. percentage viewed", label: "Avg. Percentage Viewed", report: CONTENT, source: youtube.avg_view_percentage, format: percent}

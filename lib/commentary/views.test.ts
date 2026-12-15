@@ -142,17 +142,17 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
       expect(recommendationsViewKeyFor(k)).toBeNull()
     }
   })
-  test('the registry gained exactly the chart box keys (26); nothing else starts with the box prefix', async () => {
+  test('the registry gained exactly the chart box keys (30); nothing else starts with the box prefix', async () => {
     const { CHART_BOX_IDS, CHART_BOX_PREFIX } = await import('@/lib/organic-social/chart-boxes')
     const keys = Object.keys(COMMENTARY_VIEWS).filter((k) => !k.startsWith('organic-social:aeo-informed:chart:')) // the 15 AEO graph boxes: aeo-tab/boxes.test.ts
     const boxKeys = keys.filter((k) => k.startsWith(CHART_BOX_PREFIX))
     expect(boxKeys).toHaveLength(CHART_BOX_IDS.length)
-    expect(CHART_BOX_IDS).toHaveLength(26)
+    expect(CHART_BOX_IDS).toHaveLength(30)
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
     // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
-    // snapshot page (#534).
-    // Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1).
-    expect(keys.length - boxKeys.length).toBe(72)
+    // snapshot page (#534). Then YouTube's channel view and its Recommendations view (spec 2026-12-14-youtube-tab-design.md
+    // 4.3), 58 in all. Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1): 74.
+    expect(keys.length - boxKeys.length).toBe(74)
   })
 })
 
