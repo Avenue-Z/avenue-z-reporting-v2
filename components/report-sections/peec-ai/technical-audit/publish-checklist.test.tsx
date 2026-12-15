@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { buildChecklist } from '@/lib/technical-audit/checklist'
+import kit from '../../organic-social/design/kit.module.css'
 import { PublishChecklist } from './publish-checklist'
 
 const refresh = vi.fn()
@@ -88,5 +89,22 @@ describe('PublishChecklist', () => {
     render(<PublishChecklist {...props} items={missing} status="draft" />)
     fireEvent.change(screen.getByLabelText('Upload GSC Page indexing'), { target: { files: [new File(['x'], 'a.xlsx')] } })
     expect((await screen.findByRole('alert')).textContent).toContain("isn't a Search Console export")
+  })
+
+  it('is a kit card with kit buttons, dimmed and disabled while an action runs', async () => {
+    publishSnapshot.mockReturnValue(new Promise(() => {}))
+    const { container } = render(<PublishChecklist {...props} items={missing} status="draft" />)
+    expect(container.firstElementChild!.className).toBe(kit.card)
+    expect(screen.getByRole('heading', { name: 'Before you publish' }).className).toBe('')
+    const look = (name: string) => [...screen.getByRole('button', { name }).classList]
+    expect(look('Publish')).toEqual([kit.btn, kit.primary, 'disabled:opacity-50'])
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    expect(look('Publish anyway')).toEqual([kit.btn, kit.primary, 'disabled:opacity-50'])
+    expect(look('Cancel')).toEqual([kit.btn, 'disabled:opacity-50'])
+    fireEvent.click(screen.getByRole('button', { name: 'Publish anyway' }))
+    for (const name of ['Publish anyway', 'Cancel']) expect(screen.getByRole('button', { name })).toBeDisabled()
+    cleanup()
+    render(<PublishChecklist {...props} items={complete} status="published" />)
+    expect(look('Unpublish')).toEqual([kit.btn, 'disabled:opacity-50'])
   })
 })

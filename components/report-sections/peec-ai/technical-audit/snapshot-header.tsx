@@ -4,6 +4,7 @@
 // stale line is left out (a staff export prints what a client sees).
 import { usePathname, useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { ViewRun } from '@/lib/technical-audit/view'
 import { fmtDate } from './format'
 
@@ -64,7 +65,7 @@ export function SnapshotHeader(p: SnapshotHeaderProps) {
   ]
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.06] bg-bg-surface p-6">
+    <div className={`${kit.card} flex flex-col gap-3`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {exportMode ? (
           <p className="text-sm font-bold text-white">{label(p.snapshots[selectedIdx], selectedIdx)}</p>
@@ -74,7 +75,7 @@ export function SnapshotHeader(p: SnapshotHeaderProps) {
             <select
               value={p.selectedDate}
               onChange={(e) => select(e.target.value)}
-              className="rounded-xl border border-white/10 bg-bg-surface px-3 py-2 text-sm font-bold text-white focus:border-[#60FDFF] focus:outline-none"
+              className={`${kit.field} px-3 py-2 text-sm font-bold`}
             >
               {p.snapshots.map((s, i) => <option key={s.date} value={s.date}>{label(s, i)}</option>)}
             </select>

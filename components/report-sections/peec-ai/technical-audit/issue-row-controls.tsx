@@ -3,11 +3,11 @@
 // PDF export (the list decides). Errors show inline; no window.confirm (browser dialogs break the headless export).
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { setIssueHidden, setIssueOverride } from '@/app/actions/tech-audit'
 
 const NOTE_MAX = 280
 const BAD = '#FF4444'
-const BTN = 'rounded-full px-3 py-1 text-xs font-bold text-white disabled:opacity-50'
 
 export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, note }: {
   clientSlug: string
@@ -38,11 +38,11 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
   return (
     <div data-print-hidden className="mt-2 flex flex-col gap-2">
       <div className="flex gap-2">
-        <button type="button" disabled={pending} onClick={() => save({ hidden: !hidden })} className={BTN} style={{ background: '#3a3a3a' }}>
+        <button type="button" disabled={pending} onClick={() => save({ hidden: !hidden })} className={kit.tbtn}>
           {hidden ? 'Unhide' : 'Hide'}
         </button>
         {!editing && (
-          <button type="button" disabled={pending} onClick={() => { setDraft(note ?? ''); setError(null); setEditing(true) }} className={BTN} style={{ background: '#3a3a3a' }}>
+          <button type="button" disabled={pending} onClick={() => { setDraft(note ?? ''); setError(null); setEditing(true) }} className={kit.tbtn}>
             {note ? 'Edit note' : 'Add note'}
           </button>
         )}
@@ -56,13 +56,13 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
             disabled={pending}
             onChange={(e) => setDraft(e.target.value)}
             rows={2}
-            className="w-full rounded-xl border border-white/10 bg-bg-surface px-3 py-2 text-sm text-white"
+            className={`${kit.field} w-full px-3 py-2 text-sm`}
           />
           <div className="flex items-center gap-2">
-            <button type="button" disabled={pending} onClick={() => save({ note: draft }, () => setEditing(false))} className={BTN} style={{ background: '#60FF80', color: '#000' }}>
+            <button type="button" disabled={pending} onClick={() => save({ note: draft }, () => setEditing(false))} className={`${kit.tbtn} ${kit.primary}`}>
               Save note
             </button>
-            <button type="button" disabled={pending} onClick={() => { setError(null); setEditing(false) }} className={BTN} style={{ background: '#3a3a3a' }}>
+            <button type="button" disabled={pending} onClick={() => { setError(null); setEditing(false) }} className={`${kit.tbtn} ${kit.ghost}`}>
               Cancel
             </button>
             <span className="text-xs text-text-muted">{draft.length}/{NOTE_MAX}</span>
