@@ -54,7 +54,7 @@ A client gets the new look on the Overview and Content Impact tabs from a per-cl
   client with no `designFrom`, keep the old view. So does a range that is not two real dates in order. A missing or
   malformed value (`2026-13`, `null`) means the old view; one line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
 - Commentary follows the same split: the old view hides entries whose `periodEnd` is in the start month or later, and a
-  save that would be hidden is refused with a reason.
+  save that would be hidden is refused with a reason. The new Overview draws its own boxes (below).
 - The new Overview's layout overrides live under `report_section_config['peec-ai:v2']`; the KPI choice stays under
   `['peec-ai'].kpis`. The old view's `versions`, `order`, `hidden` and `extraParts` under `['peec-ai']` are untouched
   by the start month.
@@ -76,6 +76,24 @@ npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [-
   removed in SQL, even from a five-minute-old cached row.
 - Apply it to **staging Neon only** until the account lead approves, then production. Before turning a client on, save its
   current `peec-ai` overrides to a private note.
+
+### The new Overview's commentary boxes
+
+`PeecAIReport` draws these in the new view only; an old view, or a client with no start month, keeps the one shared
+Insights box. The boxes are in `commentary/boxes.tsx`; how commentary itself works is in `lib/commentary/ENGINEERS.md`.
+
+| Box | Where | View key |
+|---|---|---|
+| Insights | above the provider tabs | `peec-ai` (the key the old view uses too) |
+| Analysis, one per section | after the section's last part | `peec-ai:section:kpis`, `:visibility`, `:models`, `:topics`, `:sources` (sections 01 to 05, `OVERVIEW_SECTION_BOX` in `v2/sections.ts`) |
+| Recommendations | below the provider tabs | `peec-ai:recommendations` |
+
+- One pin turns all of them on: `commentary` in `report_section_config['peec-ai'].sharedParts`.
+- The text belongs to the section, not the provider: a client with Peec and Profound sees the same text under both tabs.
+- A section that is not on the page has no box. If `order` splits a section in two, the box goes after the second half.
+- The page's month is the month of its last day, and an entry's month is the month its period ends in. With nothing for
+  the page's month, a box shows the newest earlier approved text, labelled with its month.
+- Never rename a box id. It is part of the stored view key, so its text would no longer be found.
 
 ### How `order` works
 
