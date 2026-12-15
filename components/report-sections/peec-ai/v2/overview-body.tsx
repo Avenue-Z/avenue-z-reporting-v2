@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ResolvedPart } from '@/lib/report-sections/types'
 import { AeoSectionHead } from '../design/frames'
+import f from '../design/frames.module.css'
 import { OVERVIEW_SECTIONS, type OverviewSectionId, type PartGroup } from './sections'
 
 export function OverviewBody({
@@ -17,12 +18,12 @@ export function OverviewBody({
     // 40px between sections. min-w-0: a table wider than its column scrolls in its card instead of widening the page.
     <div className="min-w-0 space-y-10">
       {groups.map((g, i) => {
-        const parts = g.parts.map((r) => (
-          <div key={`${r.id}@${r.version}`}>{renderPart(r)}</div>
-        ))
         // A per-client order can split a section into two groups: its box goes after the last one.
         const isLast = !groups.slice(i + 1).some((later) => later.section === g.section)
         const box = g.section !== null && isLast ? boxFor?.(g.section) : null
+        const parts = g.parts.map((r, n) => (
+          <div key={`${r.id}@${r.version}`} {...(box && n === g.parts.length - 1 ? { className: f.overBox } : {})}>{renderPart(r)}</div>
+        ))
         if (g.section === null || !g.showHeader) {
           return <div key={i} className="space-y-6">{parts}{box}</div>
         }

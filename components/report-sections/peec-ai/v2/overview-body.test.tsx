@@ -51,3 +51,12 @@ test('without boxFor the markup has nothing of the boxes', () => {
     '<div class="space-y-6"><div><p>bespoke</p></div></div><div class="space-y-6"><div><p>c</p></div></div></div>',
   )
 })
+
+test('only the part straight above a box is marked for the 12px, once per section', () => {
+  const marked = (parts: ResolvedPart[], boxFor?: (id: string) => ReactNode) =>
+    [...draw(parts, boxFor).querySelectorAll(`.${f.overBox}`)].map((el) => [el.textContent, el.nextElementSibling?.textContent])
+  expect(marked([p('syn', 1), p('a', 2), p('b', 2), p('c', 2), p('footer', 1)], box)).toEqual([['a', 'box 01'], ['c', 'box 02']])
+  // Split by a reorder: the second half holds the box, so nothing in the first half is marked.
+  expect(marked([p('b', 2), p('bespoke', 1), p('c', 2)], box)).toEqual([['c', 'box 02']])
+  expect(marked([p('a', 2), p('b', 2)])).toEqual([])
+})

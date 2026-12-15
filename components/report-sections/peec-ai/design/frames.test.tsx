@@ -151,6 +151,17 @@ describe('AeoPage', () => {
     expect(onPage.map((r) => r.body).join(' ')).not.toMatch(/\b(display|gap|float|overflow)\s*:/)
   })
 
+  test('a section\'s box sits 12px under the part above it, as under an Organic Social chart, and nothing is added without one', () => {
+    const rule = rulesOf(OWN_SHEET).find((r) => r.selector.startsWith('.overBox'))!
+    const organic = rulesOf('components/report-sections/organic-social/design/frames.module.css').find((r) => r.selector === '.item')!
+    expect(rule.body).toBe('margin-bottom: 12px;')
+    expect(organic.body).toContain('gap: 12px;')
+    const part = (under: ReactNode) => render(<div><div className={f.overBox} />{under}</div>).container.querySelector(`.${f.overBox}`)!
+    const selector = rule.selector.replaceAll('.overBox', `.${f.overBox}`)
+    expect(part(<aside />).matches(selector)).toBe(true)
+    expect(part(null).matches(selector)).toBe(false)
+  })
+
   // kit.module.css sizes every svg under its root, outside any cascade layer, so it beats Tailwind's h-3 w-3 and would
   // stretch the sort icons and the trend chart. jsdom has no layers, so this reads the two stylesheets.
   test('an svg gets its Tailwind size back: the rule outranks every svg rule of the kit by specificity', () => {
@@ -312,6 +323,6 @@ test('every class used from this folder\'s stylesheet is defined in it', () => {
     const alias = /import\s+(\w+)\s+from\s+['"](?:\.\/|\.{1,2}\/design\/)frames\.module\.css['"]/.exec(src)?.[1]
     return alias ? [...src.matchAll(new RegExp(`\\b${alias}\\.(\\w+)`, 'g'))].map((m) => m[1]) : []
   })
-  expect(new Set(used)).toEqual(new Set(['page', 'kicker', 'title', 'tile', 'tileHead', 'switch', 'radio', 'table']))
+  expect(new Set(used)).toEqual(new Set(['page', 'overBox', 'kicker', 'title', 'tile', 'tileHead', 'switch', 'radio', 'table']))
   expect(used.filter((name) => !defined.has(name))).toEqual([])
 })

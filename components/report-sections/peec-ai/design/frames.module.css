@@ -6,6 +6,11 @@
    box still loading) take no space, so the first visible block has none above it. */
 .page > :not([hidden]) ~ :not([hidden]) { margin-top: 40px; }
 
+/* A section's last part, with the section's commentary box under it: 12px between them, as between an Organic Social chart
+   and its box, instead of the 24px between two parts. This beats Tailwind's space-y-6 because that is in a cascade layer. A
+   box with nothing to show draws no element, so the part is then the last child and has no margin. */
+.overBox:not(:last-child) { margin-bottom: 12px; }
+
 /* The kit sizes every svg under its .root to fill its card, for its own hand-drawn charts. That rule is in no cascade layer,
    so it beats Tailwind's sizes (which are) and would stretch the sort icons and the trend chart here. `revert-layer` steps
    back to the Tailwind values. The class is doubled so the rule outranks the kit's by specificity, whatever order the two
