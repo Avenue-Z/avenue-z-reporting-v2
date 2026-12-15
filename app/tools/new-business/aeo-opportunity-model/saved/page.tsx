@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { requireStaff } from '@/lib/auth/page-access'
-import { outboundAccess } from '@/lib/aeo-outbound/access'
-import { NoAccess } from '@/components/aeo-outbound/no-access'
+import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
+import { ModelNoAccess } from '@/components/aeo-opportunity-model/no-access'
 import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
 
 /**
@@ -10,7 +10,7 @@ import { OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
  */
 export default async function AeoOpportunityHistoryPage() {
   const session = await requireStaff()
-  const access = await outboundAccess(session.user)
-  if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
+  const access = await opportunityAccess(session.user)
+  if (!access.ok) return <ModelNoAccess />
   redirect(`${OPPORTUNITY_PATH}?tab=saved`)
 }

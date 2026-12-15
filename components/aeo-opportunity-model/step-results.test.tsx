@@ -287,10 +287,11 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(screen.queryByText(SUGGESTED)).toBeNull()
   })
 
-  test('suggested matches show the label with a Check matches link to Evidence, checked ones do not', () => {
+  test('suggested matches show the label with a Check matches link that opens the table on Evidence, checked ones do not', () => {
     render(<StepResults draft={pitchDraft()} model={MODEL} />)
     expect(screen.getByText(SUGGESTED)).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Check matches' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+    // Issue map finding 12: the link asks Evidence to open its matches table, so there is no second button to find.
+    expect(screen.getByRole('link', { name: 'Check matches' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence&matches=1`)
     cleanup()
     render(<StepResults draft={pitchDraft({ evidence: evidence('checked') })} model={MODEL} />)
     expect(screen.queryByText(SUGGESTED)).toBeNull()
@@ -302,6 +303,39 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(screen.queryByRole('region', { name: 'Where visibility could go' })).toBeNull()
     expect(screen.queryByText(/%/)).toBeNull()
     expect(screen.getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+  })
+})
+
+// Issue map finding 5 (2026-12-14): evidence over a day old let Tina walk to Results and only Save version said so. Results
+// now says it at the top, the way Evidence does (step-evidence.tsx), and blocks nothing.
+describe('issue map finding 5: evidence over a day old says so on Results', () => {
+  const DAY_OLD = 'This evidence is more than a day old. Get it again.'
+  const loadedHoursAgo = (hours: number) => pitchDraft({ evidence: { ...evidence(), loadedAt: new Date(Date.now() - hours * 3_600_000).toISOString() } })
+
+  test('evidence loaded 25 hours ago shows the line with a Get evidence link, and the numbers and Save stay', async () => {
+    render(<StepResults draft={loadedHoursAgo(25)} model={MODEL} />)
+    const line = screen.getByText(DAY_OLD).closest('p') as HTMLElement
+    expect(line).toBeVisible()
+    expect(within(line).getByRole('link', { name: 'Get evidence' })).toHaveAttribute('href', `${PATH}/draft/${ID}?step=evidence`)
+    // Nothing is blocked: the numbers are still worth showing.
+    expect(screen.getByRole('region', { name: 'Key figures' })).toBeVisible()
+    await waitFor(() => expect(saveButton()).toBeEnabled())
+  })
+
+  test('evidence whose load time cannot be read counts as old, as on Evidence and in the save action', () => {
+    render(<StepResults draft={pitchDraft({ evidence: { ...evidence(), loadedAt: 'not a date' } })} model={MODEL} />)
+    expect(screen.getByText(DAY_OLD)).toBeVisible()
+  })
+
+  test('evidence loaded 23 hours ago shows no line', () => {
+    render(<StepResults draft={loadedHoursAgo(23)} model={MODEL} />)
+    expect(screen.queryByText(DAY_OLD)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Get evidence' })).toBeNull()
+  })
+
+  test('a sample draft shows no line', () => {
+    show()
+    expect(screen.queryByText(DAY_OLD)).toBeNull()
   })
 })
 

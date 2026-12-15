@@ -3,9 +3,9 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { after } from 'next/server'
 import { requireStaff } from '@/lib/auth/page-access'
-import { outboundAccess } from '@/lib/aeo-outbound/access'
+import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
 import { errorLabel } from '@/lib/aeo-outbound/log'
-import { NoAccess } from '@/components/aeo-outbound/no-access'
+import { ModelNoAccess } from '@/components/aeo-opportunity-model/no-access'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { OPPORTUNITY_PATH, versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { HUB_TABS, getSavedVersion, listOpportunities, type HubTab } from '@/lib/aeo-opportunity-model/store'
@@ -72,8 +72,8 @@ export default async function AeoOpportunityModelPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const session = await requireStaff()
-  const access = await outboundAccess(session.user)
-  if (!access.ok) return <NoAccess admins={access.admins} unavailable={access.reason === 'unavailable'} />
+  const access = await opportunityAccess(session.user)
+  if (!access.ok) return <ModelNoAccess />
 
   const current = await readCurrentModel()
   checkAfterResponse(current.ok ? current.checkedAt : null)

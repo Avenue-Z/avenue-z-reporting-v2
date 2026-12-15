@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`redirect ${url}`) },
 }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/current', () => ({ readCurrentModel: m.read }))
 vi.mock('@/lib/aeo-opportunity-model/sheet/run', async (original) => ({ ...await original<object>(), checkModelSheet: m.check }))
@@ -54,7 +54,7 @@ afterEach(() => {
 })
 
 it('keeps the access gate: a refusal shows No access and reads no list', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: ['boss@avenuez.com'], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   await open()
   expect(screen.queryByRole('heading', { name: 'AEO Opportunity Model' })).toBeNull()
   expect(m.list).not.toHaveBeenCalled()
@@ -199,7 +199,7 @@ it('/saved and /saved?before= both redirect to the Saved tab first page, droppin
 })
 
 it('/saved keeps the access gate before redirecting', async () => {
-  m.access.mockResolvedValue({ ok: false, admins: [], reason: 'forbidden' })
+  m.access.mockResolvedValue({ ok: false, reason: 'forbidden' })
   render(await SavedListPage() as React.ReactElement)
   expect(screen.queryByRole('heading', { name: 'AEO Opportunity Model' })).toBeNull()
 })

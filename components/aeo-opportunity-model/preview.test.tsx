@@ -208,6 +208,53 @@ it('R33: a sample version shows no label', () => {
   expect(screen.queryByText(LABEL)).toBeNull()
 })
 
+// ---- Staging issue B (2026-12-14): the saved view keeps Results' old-source warnings ----
+// A saved version is a snapshot, so its age is measured from the evidence's loadedAt, never today: it reads the same each
+// time it is opened, and the server and the browser render the same text. liveSource loads on 2026-12-08.
+const STALE = /more than 30 days ago|newest full month/
+function stored(source: Partial<SavedSource>) {
+  const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
+  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, { ...liveSource(0), ...source })} isPresented />)
+}
+
+it('issue B: a live version with old sources shows Results\' warnings near the top, measured from when it was loaded', () => {
+  stored({
+    peec: { startDate: '2026-10-02', endDate: '2026-10-31', engines: ['chatgpt'] },
+    profound: { month: '2026-10', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: '2026-11-01T09:00:00.000Z', units: 10, requestCount: 1 },
+  })
+  const peec = screen.getByText('Peec visibility is from October 31, 2026, more than 30 days ago.')
+  expect(peec).toBeVisible()
+  expect(screen.getByText('Profound demand is for October 2026, and November 2026 is the newest full month.')).toBeVisible()
+  expect(screen.getByText('Ahrefs volume was checked November 1, 2026, more than 30 days ago.')).toBeVisible()
+  // Above the figures, where Results puts them (step-results.tsx).
+  const figures = screen.getByRole('region', { name: 'Where visibility could go' })
+  expect(peec.compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+it('issue B: sources that were recent when the evidence was loaded show nothing, however long ago that was', () => {
+  stored({
+    loadedAt: '2025-03-10T12:00:00.000Z',
+    peec: { startDate: '2025-02-08', endDate: '2025-03-09', engines: ['chatgpt'] },
+    profound: { month: '2025-02', region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    ahrefs: { retrievedAt: '2025-03-10T11:00:00.000Z', units: 10, requestCount: 1 },
+  })
+  expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
+  expect(screen.queryByText(STALE)).toBeNull()
+})
+
+it('issue B: a version whose loadedAt does not parse shows no warnings and still renders', () => {
+  stored({ loadedAt: 'not a date', peec: { startDate: '2020-01-01', endDate: '2020-01-31', engines: ['chatgpt'] } })
+  expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
+  expect(screen.queryByText(STALE)).toBeNull()
+})
+
+it('issue B: a sample version shows no warnings, as Results shows none for the sample', () => {
+  saved(base)
+  expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
+  expect(screen.queryByText(STALE)).toBeNull()
+})
+
 // ---- Audit finding 5: the saved view uses the same labels as Results ----
 
 it('audit finding 5: the saved view shows the brief and sheet labels, and none of the old ones', () => {
@@ -296,4 +343,12 @@ it('audit finding 4: a version saved before LTV and CPC were required, with both
   expect(assumptions.getAllByText('Not entered')).toHaveLength(2)
   expect(assumptions.queryByText('—')).toBeNull()
   expect(assumptions.queryByText('$0.00')).toBeNull()
+})
+
+// ---- Staging issue A (2026-12-14): the back link must land on a tab that lists the opportunity ----
+it('issue A: the back link opens the hub\'s All tab as All opportunities, since a presented run is not on the Saved tab', () => {
+  saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null })
+  const back = screen.getByRole('link', { name: '‹ All opportunities' })
+  expect(back).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model')
+  expect(screen.queryByRole('link', { name: 'Saved versions' })).toBeNull()
 })

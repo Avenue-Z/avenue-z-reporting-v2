@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { createDraftAction, listPitchesAction, openPitchAction, updateDraftAction } from '@/app/actions/aeo-opportunity-model'
 import { ACTION_FAILED } from '@/components/aeo-outbound/messages'
 import { recordDraftRevision, writeDraft } from './draft-save-queue'
-import { CONTINUE, DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
+import { CONTINUE, DOMAIN_INVALID, DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
 import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
@@ -40,6 +40,22 @@ type Pitch = { id: string; name: string }
 /** What the picked pitches filled in, and the pitch that last did. Brand and domain stay as the last pitch with a brand filled them. */
 type Filled = { pitchId: string; project: string; brand?: string; domain?: string }
 type Written = { ok: true; href: string; replace?: boolean } | { ok: false; error: string }
+
+/**
+ * Issue E (staging, 2026-12-14): the domain as typed or pasted, cut down to the host so a URL from the browser bar passes.
+ * Trims and lowercases, drops a leading `scheme://` (or `//`), everything from the first `/`, `?` or `#`, a `:port` and a
+ * trailing dot. `www.` stays. It only cleans: whatever is left still has to pass prospectSchema, which is unchanged because
+ * it is the stored contract for every saved version.
+ */
+export function normalizeDomain(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\//, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d*$/, '')
+    .replace(/\.$/, '')
+}
 
 /** `draft` is null on …/new: no draft exists until Continue or the sample link makes one. */
 export function StepProspect({ draft }: { draft: Draft | null }) {
@@ -102,14 +118,14 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
     const { brand } = result.pitch
     // Project defaults to the pitch name (spec 5.2). Brand and domain follow today's rule (`onEvidence` in preview.tsx):
     // a pitch with no brand name leaves them and the earlier fill as they were, else its brand and the first domain
-    // prospectSchema accepts.
+    // prospectSchema accepts once normalizeDomain has cut it to the host (issue E).
     const project = result.pitch.name
     if (!brand.name) {
       setFilled((earlier) => ({ ...earlier, pitchId: pitch.id, project }))
       setProspect((current) => ({ ...current, project }))
       return
     }
-    const domain = brand.domains.map((value) => prospectSchema.shape.domain.safeParse(value)).find((parsed) => parsed.success)
+    const domain = brand.domains.map((value) => prospectSchema.shape.domain.safeParse(normalizeDomain(value))).find((parsed) => parsed.success)
     const next = { project, brand: brand.name, domain: domain?.data ?? '' }
     setFilled({ pitchId: pitch.id, ...next })
     setProspect((current) => ({ ...current, ...next }))
@@ -145,9 +161,14 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
       router.push(draftHref(draft.id, 'evidence'))
       return
     }
-    const checked = prospectSchema.safeParse(prospect)
+    // Issue E: the domain is cleaned first, and the field shows the cleaned value whether or not it then passes.
+    const cleaned = { ...prospect, domain: normalizeDomain(prospect.domain) }
+    if (cleaned.domain !== prospect.domain) setProspect(cleaned)
+    const checked = prospectSchema.safeParse(cleaned)
     if (!checked.success) {
-      setError(PROSPECT_INVALID)
+      // The domain line only when the domain is the one field that fails. A blank project or brand keeps the catch-all.
+      const onlyDomain = checked.error.issues.every((issue) => issue.path[0] === 'domain')
+      setError(onlyDomain ? DOMAIN_INVALID : PROSPECT_INVALID)
       return
     }
     if (draft) {

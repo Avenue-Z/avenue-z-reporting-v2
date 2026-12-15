@@ -4,6 +4,7 @@ import { hasInfluencerTab, INFLUENCER_TAB_ID, INSTAGRAM_TAB_ID } from '@/lib/org
 import { hasAeoInformedTab } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
 import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
+import { OUTBOUND_TOOL } from '@/lib/aeo-outbound/hub-path'
 
 /** Chart color mapping — consistent across all charts */
 export const CHART_COLORS = {
@@ -407,12 +408,8 @@ export const TEAMS: TeamDef[] = [
     slug: 'new-business',
     name: 'New Business',
     tools: [
-      {
-        slug: 'aeo-outbound-snapshot',
-        name: 'AEO Outbound Snapshot',
-        url: '/tools/new-business',
-        description: 'One-page AI visibility snapshots for prospects.',
-      },
+      // Defined once in lib/aeo-outbound/hub-path.ts, so its links and labels follow any rename or move.
+      OUTBOUND_TOOL,
       {
         slug: 'aeo-opportunity-model',
         name: 'AEO Opportunity Model Tool',

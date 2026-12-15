@@ -23,7 +23,7 @@ import { chatJson, OpenAiError } from '@/lib/openai/chat'
 import { revalidatePath } from 'next/cache'
 import {
   createDraftAction, deleteDraftAction, listOpportunitiesAction, listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction,
-  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction,
+  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction, checkModelSheetNowAction,
 } from './aeo-opportunity-model'
 
 const local = vi.hoisted(() => ({
@@ -135,18 +135,30 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs())
 afterAll(async () => local.pg.close())
 
-it('guards direct saves and presentation writes by staff role, the New Business list, and origin', async () => {
+it('guards direct saves and presentation writes by staff role, an Avenue Z email, and origin', async () => {
   const submitted = await request()
   vi.mocked(auth).mockResolvedValue(null as never)
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
   signIn('CLIENT_ADMIN')
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
-  signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com')
+  signIn('INTERNAL_ANALYST', 'staff@outside.example.test')
   expect(await markOpportunityPresentedAction(submitted.requestId)).toMatchObject({ ok: false, error: 'Access denied.' })
   signIn()
   local.origin = 'https://outside.example.test'
   expect(await saveOpportunityVersionAction(submitted)).toMatchObject({ ok: false, error: 'Access denied.' })
   expect(await savedVersionIds()).toEqual([])
+})
+
+it('lets any Avenue Z staff member on no list draft, save and present, but not run the admin sheet check', async () => {
+  const newcomer = 'newcomer@avenuez.com'
+  signIn('INTERNAL_ANALYST', newcomer)
+  const created = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect })
+  expect(created).toMatchObject({ ok: true })
+  const submitted = await request()
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  expect(await markOpportunityPresentedAction(submitted.requestId)).toEqual({ ok: true })
+  expect(await getSavedVersion(submitted.requestId)).toMatchObject({ presentedBy: newcomer })
+  expect(await checkModelSheetNowAction()).toEqual({ ok: false, error: 'Access denied.' })
 })
 
 it('saves and reopens the frozen report, and records the first presentation without changing it', async () => {
@@ -381,7 +393,7 @@ function peecReturns(rows: ReturnType<typeof peecRow>[]) {
 const vendorCalls = () => [listPeecPitches, readPeecPitch, readPeecDataWindow, readPeecEnginesWithData, readPeecVisibility, readMappedDemand].reduce((n, fn) => n + vi.mocked(fn).mock.calls.length, 0)
 const saveRequest = (over: Record<string, unknown> = {}) => ({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null }], ...over })
 
-it('refuses every new action for signed-out, client, unlisted and foreign-origin callers, with no vendor call', async () => {
+it('refuses every new action for signed-out, client, non Avenue Z and foreign-origin callers, with no vendor call', async () => {
   const calls: (() => Promise<unknown>)[] = [
     () => listPitchesAction(),
     () => openPitchAction('proj'),
@@ -393,7 +405,7 @@ it('refuses every new action for signed-out, client, unlisted and foreign-origin
     () => vi.mocked(auth).mockResolvedValue(null as never),
     () => signIn('CLIENT_VIEWER'),
     () => signIn('CLIENT_ADMIN'),
-    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => signIn('INTERNAL_ANALYST', 'staff@outside.example.test'),
     () => { signIn(); local.origin = 'https://outside.example.test' },
   ]
   for (const setup of setups) {
@@ -414,6 +426,43 @@ it('refuses malformed input on every new action with the one scope message', asy
   expect(await saveMatchesAction(saveRequest({ matches: [{ promptId: 'p1', profoundTerm: '', ahrefsKeyword: null }] }))).toEqual({ ok: false, error: INVALID })
   expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 'one' })).toEqual({ ok: false, error: INVALID })
   expect(vendorCalls()).toBe(0)
+})
+
+it('names Profound, not Peec, when only the Profound month is refused, with no vendor call or save', async () => {
+  const PROFOUND = 'Pick a Profound month that has already ended.'
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  for (const profoundMonth of [thisMonth, '2099-01', '']) {
+    const scope = { ...SCOPE, profoundMonth }
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: PROFOUND })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: PROFOUND })
+  }
+  // A Peec date problem alongside it still gets the Peec message, which names the dates.
+  const both = { ...SCOPE, endDate: '2099-01-01', profoundMonth: thisMonth }
+  expect(await readPromptsAction({ projectId: 'proj', scope: both })).toEqual({ ok: false, error: INVALID })
+  expect(await saveMatchesAction(saveRequest({ scope: both }))).toEqual({ ok: false, error: INVALID })
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
+})
+
+it('asks for up to 20 engines when more than 20 are sent, with no vendor call or save', async () => {
+  const PICK = 'Pick up to 20 AI engines, then Get evidence.'
+  const many = Array.from({ length: 21 }, (_, i) => `c${i}`)
+  const thisMonth = new Date().toISOString().slice(0, 7)
+  // Too many engines alone, and too many engines with an unfinished Profound month: the engines are named first.
+  for (const scope of [{ ...SCOPE, channelIds: many }, { ...SCOPE, channelIds: many, profoundMonth: thisMonth }]) {
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: PICK })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: PICK })
+  }
+  // Exactly 20 is allowed, so it is never refused for its engines.
+  const twenty = { ...SCOPE, channelIds: many.slice(0, 20), endDate: '2099-01-01' }
+  expect(await readPromptsAction({ projectId: 'proj', scope: twenty })).toEqual({ ok: false, error: INVALID })
+  // A Peec date problem or a duplicate engine alongside too many engines still gets the Peec message.
+  for (const scope of [{ ...SCOPE, channelIds: many, endDate: '2099-01-01' }, { ...SCOPE, channelIds: [...many, 'c0'] }]) {
+    expect(await readPromptsAction({ projectId: 'proj', scope })).toEqual({ ok: false, error: INVALID })
+    expect(await saveMatchesAction(saveRequest({ scope }))).toEqual({ ok: false, error: INVALID })
+  }
+  expect(vendorCalls()).toBe(0)
+  expect(await readSetup('proj')).toBeNull()
 })
 
 it('refuses a project ID with a newline or a space, with no vendor call', async () => {
@@ -681,7 +730,7 @@ const PROSPECT_COPY = 'Enter a project name, brand name, and domain such as exam
 const CORRUPT = "This draft can't be opened. Delete it and start again."
 const DRAFT_DELETE = 'Could not delete the draft. Try again.'
 const LIST_FAILED = 'Could not load the list. Try again.'
-const TERMS_CHANGED = 'The search terms changed since this evidence was loaded. Get evidence again.'
+const TERMS_CHANGED = 'The matches or settings for this pitch changed after these numbers were loaded. Get evidence again to update them.'
 const NO_TERMS = 'No search terms yet. Add some under Check matches, then Get evidence.'
 const PICK_ENGINES = 'Pick up to 20 AI engines, then Get evidence.'
 // Round A (Thomas, 2026-12-08), word for word.
@@ -725,7 +774,7 @@ it('refuses every draft action without access, with no write, no vendor and no O
     () => vi.mocked(auth).mockResolvedValue(null as never),
     () => signIn('CLIENT_VIEWER'),
     () => signIn('CLIENT_ADMIN'),
-    () => signIn('INTERNAL_ANALYST', 'unlisted@avenuez.com'),
+    () => signIn('INTERNAL_ANALYST', 'staff@outside.example.test'),
     () => { signIn(); local.origin = 'https://outside.example.test' },
   ]
   for (const setup of setups) {

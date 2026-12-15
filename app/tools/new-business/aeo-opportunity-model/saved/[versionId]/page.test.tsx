@@ -15,7 +15,7 @@ vi.mock('next/link', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), notFound: () => { throw new Error('not found') } }))
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: vi.fn(async () => ({ user: { role: 'INTERNAL_ANALYST', email: 'ana@avenuez.com' } })) }))
-vi.mock('@/lib/aeo-outbound/access', () => ({ outboundAccess: m.access }))
+vi.mock('@/lib/aeo-opportunity-model/access', () => ({ opportunityAccess: m.access }))
 vi.mock('@/lib/db/client', () => ({ db: {} }))
 vi.mock('@/lib/aeo-opportunity-model/store', async (original) => ({ ...await original<object>(), getSavedVersion: m.saved }))
 vi.mock('@/app/actions/aeo-opportunity-model', () => ({ markOpportunityPresentedAction: vi.fn(), saveOpportunityVersionAction: vi.fn() }))
