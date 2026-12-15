@@ -48,7 +48,7 @@ export type FieldSpec = {
   fields?: readonly FieldSpec[]
 }
 
-export const CONTRACT_VERSION = '1.1.0'
+export const CONTRACT_VERSION = '1.2.0'
 
 const tile = (id: string, outline: string, label: string, metric: string, format: Format, section: 'data' | 'posts', key: string, where: string, extra: Partial<OutlineElement> = {}): OutlineElement =>
   ({ id, kind: 'tile', outline, label, source: { report: 'TOTAL_GROUPED_METRIC', metric }, format, section, where, key, ...extra })
@@ -143,12 +143,12 @@ const bound = (source: string) => ({ ...(MAY_BE_NEGATIVE.has(source) ? {} : { mi
 export const RAW = {
   tiles: {
     path: 'GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true',
-    note: 'Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.',
+    note: 'Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present. A brand with no YouTube account lists YOUTUBE in disconnected_channels and sends each metric as { YOUTUBE: { value: null } }: no data, never stored.',
     fields: [...tiles('data'), ...tiles('posts')].map((e) => f(e.source.metric!, 'number', { nullable: true, ...bound(e.source.metric!), element: e.id })),
   },
   graph: {
     path: 'GET /reports/data report_type=GRAPH time_scale=DAILY',
-    note: 'metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap.',
+    note: 'metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap. A brand with no YouTube account has no metrics and lists YOUTUBE in disconnected_channels: an empty graph, never stored.',
     series: graphs().map((e) => f(e.source.metric!, 'number', { nullable: true, ...bound(e.source.metric!), element: e.id })),
   },
   content: {
@@ -260,9 +260,11 @@ function check(s: FieldSpec, present: boolean, value: unknown, field: string, el
  *  Every Dash request of the tab carries these names, so a getter passes its own request. */
 export type RawRequest = { brandId: number | string; startDate: string; endDate: string; metrics?: readonly string[] }
 
-/** Enforces RAW on one Dash answer. Reports the element, field and rule, never a value. */
+/** Enforces RAW on one Dash answer. Reports the element, field and rule, never a value. A brand with no YouTube account
+ *  passes with nothing to check: its parts draw no data (spec section 5). */
 export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest): Verdict {
   const data = isObj(value) && isObj(value.data) ? value.data : null
+  if (answer !== 'content' && youtubeNotConnected(answer, value, req)) return OK
   if (answer === 'tiles') return checkTiles(data, req)
   if (answer === 'graph') return checkGraph(data, req)
   return checkContent(data, req)
@@ -272,6 +274,24 @@ type Data = Record<string, unknown> | null
 
 /** The entry of the brand asked for, the one the getter draws. */
 const brandEntry = (data: Data, req: RawRequest): unknown => data?.[String(req.brandId)]
+
+/** Dash says the brand asked for has no YouTube account connected, and the answer holds no YouTube number (PR 779 review,
+ *  read on five brands 2026-12-15). Its entry lists YOUTUBE in disconnected_channels, each tile metric is
+ *  `{ YOUTUBE: { value: null } }` in place of `{ value }`, a daily graph has no data.metrics, and the video list is
+ *  empty. Both parts of the test are needed: a missing data.metrics alone is also what a malformed graph looks like, and a
+ *  number beside the flag is checked as any other answer. */
+export function youtubeNotConnected(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest): boolean {
+  const data = isObj(value) && isObj(value.data) ? value.data : null
+  const brand = brandEntry(data, req)
+  if (!data || !isObj(brand) || !Array.isArray(brand.disconnected_channels) || !brand.disconnected_channels.includes('YOUTUBE')) return false
+  if (answer === 'graph') return !('metrics' in data)
+  if (answer === 'content') return Array.isArray(data.content) && data.content.length === 0
+  const metrics = brand.metrics
+  return isObj(metrics) && RAW.tiles.fields.every((s) => {
+    const m = metrics[s.name]
+    return isObj(m) && !('value' in m) && isObj(m.YOUTUBE) && m.YOUTUBE.value === null
+  })
+}
 
 function checkTiles(data: Data, req: RawRequest): Verdict {
   const brand = brandEntry(data, req)

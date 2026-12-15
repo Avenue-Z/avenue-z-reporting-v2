@@ -1,7 +1,7 @@
 # YouTube tab: the Dash boundaries behind lib/organic-social/youtube. Every boundary is enforced by gate.ts.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 system: youtube-tab
-version: 1.1.0
+version: 1.2.0
 raw:
   - {name: dash_youtube_tiles_raw, schema: dash.youtube_tiles@1, source: {kind: api, format: json}, mode: enforce}
   - {name: dash_youtube_graph_raw, schema: dash.youtube_graph@1, source: {kind: api, format: json}, mode: enforce}

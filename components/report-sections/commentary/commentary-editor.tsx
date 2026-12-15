@@ -38,6 +38,7 @@ export function CommentaryEditor({
   clientSlug,
   viewKey,
   entry,
+  prefillHtml,
   onDone,
   defaultPeriod,
   outline = INSIGHTS_OUTLINE,
@@ -47,6 +48,9 @@ export function CommentaryEditor({
   clientSlug: string
   viewKey: CommentaryViewKey
   entry?: CommentaryEntry
+  /** A new entry that starts from earlier text (CommentaryPanel's `carriedFrom`) in place of the outline. Used only
+   *  without `entry`. */
+  prefillHtml?: string
   onDone: () => void
   defaultPeriod?: { start: string; end: string }
   /** The box's outline for a NEW entry (lib/commentary/labels.ts): absent means the Insights outline, as before this
@@ -74,7 +78,7 @@ export function CommentaryEditor({
       StarterKit.configure({ heading: { levels: [3] }, link: false }),
       Link.configure({ openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } }),
     ],
-    content: entry?.bodyHtml || outline || '',
+    content: (entry ? entry.bodyHtml : prefillHtml) || outline || '',
     immediatelyRender: false, // avoid SSR hydration mismatch in Next
     editorProps: { attributes: { class: CONTENT_CLASS } },
   })

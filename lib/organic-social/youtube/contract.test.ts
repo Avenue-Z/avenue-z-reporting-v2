@@ -2,7 +2,7 @@
 // Strictness tests 1 and 4 of spec 2026-12-14-youtube-tab-design.md section 4.8: the outline is pinned element by element,
 // and every RAW and OUTPUTS rule rejects a sample that breaks it.
 import { describe, it, expect } from 'vitest'
-import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, elementById, validateRaw, validateOutput, sampleOutput } from './contract'
+import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, elementById, validateRaw, youtubeNotConnected, validateOutput, sampleOutput } from './contract'
 
 // [id, the outline's words, the Dash source]. Spec sections 2, 2a and 4.5.
 const PINNED: [string, string, string][] = [
@@ -312,6 +312,64 @@ describe('RAW rules reject', () => {
     const t = goodTiles()
     t.data[BRAND].metrics.VIEWS.value = -12345
     expect(JSON.stringify(check('tiles', t))).not.toContain('12345')
+  })
+})
+
+// PR 779 review, round 2 (issue 786): a brand with no YouTube in Dash answers with another shape, read on five brands
+// 2026-12-15. Spec section 5 shows it as no data, so it passes. Anything else missing is still a changed format.
+describe('a brand with no YouTube account connected in Dash', () => {
+  const entry = (over: Record<string, unknown> = {}) => ({ name: 'B', disconnected_channels: ['YOUTUBE'], errors: ['platform_not_connected_for_report_channels'], ...over })
+  const blank = () => Object.fromEntries(tileMetrics.map((m) => [m, { YOUTUBE: { value: null, context: null, context_change: null } as Record<string, unknown> } as Record<string, unknown>]))
+  const noTiles = () => ({ data: { [BRAND]: { data_type: 'BRAND', ...entry(), metrics: blank() } } })
+  const noGraph = () => ({ data: { [BRAND]: entry() } })
+
+  it('its tiles and its graphs pass, and are known as not connected', () => {
+    expect(check('tiles', noTiles())).toEqual({ ok: true })
+    expect(youtubeNotConnected('tiles', noTiles(), REQ)).toBe(true)
+    for (const m of ['SUBSCRIBERS_NET_NEW', 'AVG_VIEW_DURATION', 'VIEWS', 'ENGAGEMENTS']) expect(check('graph', noGraph(), [m]), m).toEqual({ ok: true })
+    expect(youtubeNotConnected('graph', noGraph(), REQ)).toBe(true)
+  })
+  // Issue 791: the video list carries the same mark beside an empty list (five brands, 2026-12-15).
+  it('its empty video list is known as not connected, and only with the mark and no video', () => {
+    const list = (over: Record<string, unknown> = {}, content: unknown = []) => ({ data: { content, [BRAND]: entry(over) } })
+    expect(youtubeNotConnected('content', list(), REQ)).toBe(true)
+    for (const flag of [undefined, null, [], ['TIKTOK'], 'YOUTUBE']) expect(youtubeNotConnected('content', list({ disconnected_channels: flag }), REQ), JSON.stringify(flag)).toBe(false)
+    expect(youtubeNotConnected('content', list({}, [{ id: 1 }]), REQ)).toBe(false)
+    expect(youtubeNotConnected('content', list({}, null), REQ)).toBe(false)
+    expect(youtubeNotConnected('content', { data: { content: [], 2: entry() } }, REQ)).toBe(false)
+  })
+  it('a connected brand is never taken for one', () => {
+    expect(youtubeNotConnected('tiles', goodTiles(), REQ)).toBe(false)
+    expect(youtubeNotConnected('graph', goodGraph(), REQ)).toBe(false)
+    expect(youtubeNotConnected('graph', null, REQ)).toBe(false)
+  })
+  it('without Dash saying YouTube is the disconnected one, the same shapes still fail', () => {
+    for (const flag of [undefined, null, [], ['TIKTOK'], 'YOUTUBE', { YOUTUBE: true }]) {
+      const t = noTiles(); const g = noGraph()
+      t.data[BRAND].disconnected_channels = flag as never; g.data[BRAND].disconnected_channels = flag as never
+      expect(check('tiles', t), JSON.stringify(flag)).toMatchObject({ ok: false, element: 'A1', rule: 'required' })
+      expect(check('graph', g), JSON.stringify(flag)).toMatchObject({ ok: false, field: 'data.metrics', rule: 'required' })
+    }
+  })
+  it('another brand saying so does not count', () => {
+    expect(check('graph', { data: { 2: entry() } })).toMatchObject({ ok: false, rule: 'required' })
+    expect(check('tiles', { data: { 2: noTiles().data[BRAND] } })).toMatchObject({ ok: false, rule: 'required' })
+  })
+  it('a number, or a metric missing, beside the flag is checked as any other answer', () => {
+    const n = noTiles(); (n.data[BRAND].metrics.VIEWS.YOUTUBE as Record<string, unknown>).value = 5
+    expect(check('tiles', n)).toMatchObject({ ok: false, rule: 'required' })
+    const both = noTiles(); both.data[BRAND].metrics.VIEWS.value = -5
+    expect(check('tiles', both)).toMatchObject({ ok: false })
+    const m = noTiles(); delete m.data[BRAND].metrics.TOTAL_SHARES
+    expect(check('tiles', m)).toMatchObject({ ok: false, rule: 'required' })
+    const full = goodTiles(); Object.assign(full.data[BRAND], { disconnected_channels: ['YOUTUBE'] })
+    expect(check('tiles', full)).toEqual({ ok: true })
+    expect(youtubeNotConnected('tiles', full, REQ)).toBe(false)
+    const g = { data: { ...goodGraph().data, [BRAND]: entry() } }
+    expect(check('graph', g)).toEqual({ ok: true })
+    expect(youtubeNotConnected('graph', g, REQ)).toBe(false)
+    g.data.metrics.VIEWS.ALL_CHANNELS['2026-11-01'] = -1
+    expect(check('graph', g)).toMatchObject({ ok: false, element: 'G3', rule: 'min' })
   })
 })
 

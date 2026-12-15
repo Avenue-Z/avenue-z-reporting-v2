@@ -134,7 +134,7 @@ describe('commentary@2 and recommendations@2', () => {
     const rv1 = recommendationsPart.render({ ...ctx, requestedRange: 'custom:2026-10-01,2026-10-31' }, r) as ReactElement<Record<string, unknown>>
     const rv2 = SHARED_PARTS.recommendations[2].render({ ...ctx, requestedRange: 'custom:2026-10-01,2026-10-31' }, r) as ReactElement<Record<string, unknown>>
     expect(rv2.props).toEqual({ ...rv1.props, look: 'kit' })
-    expect(SHARED_PARTS.recommendations[2].render({ slug: 'acme', viewKey: 'peec-ai' as never }, r)).toBeNull()
+    expect(SHARED_PARTS.recommendations[2].render({ slug: 'acme', viewKey: 'paid-search' as never }, r)).toBeNull()
   })
   test('are published with @1\'s labels, and Recommendations is still placed at the bottom', () => {
     for (const id of ['commentary', 'recommendations'] as const) {

@@ -6,6 +6,7 @@ const setAeoKpis = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 vi.mock('@/app/actions/aeo-kpis', () => ({ setAeoKpis: (...a: unknown[]) => setAeoKpis(...a) }))
 
+import kit from '../../organic-social/design/kit.module.css'
 import { KpiEditor } from './kpi-editor'
 import { AEO_KPI_IDS, type KpiId } from '@/lib/report-sections/aeo-kpis'
 import { KPI_CATALOG } from './kpi-catalog'
@@ -93,5 +94,14 @@ describe('KpiEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(screen.getByText('Save failed')).toBeTruthy())
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('the kit card and its small buttons', () => {
+    const { container } = render(<KpiEditor clientSlug="acme" selected={[]} options={options()} />)
+    expect(screen.getByRole('button', { name: 'Edit KPIs' }).className).toBe(kit.tbtn)
+    open()
+    expect(container.firstElementChild!.classList.contains(kit.card)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Save' }).className).toBe(`${kit.tbtn} ${kit.primary}`)
+    expect(screen.getByRole('button', { name: 'Cancel' }).className).toBe(`${kit.tbtn} ${kit.ghost}`)
   })
 })

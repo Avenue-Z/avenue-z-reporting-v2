@@ -1,7 +1,7 @@
-# Raw GET /reports/data report_type=GRAPH time_scale=DAILY. Open on extra keys. metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap.
+# Raw GET /reports/data report_type=GRAPH time_scale=DAILY. Open on extra keys. metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap. A brand with no YouTube account has no metrics and lists YOUTUBE in disconnected_channels: an empty graph, never stored.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: dash.youtube_graph
-version: 1.1.0
+version: 1.2.0
 kind: payload
 json_schema:
   {
@@ -12,12 +12,34 @@ json_schema:
     "properties": {
       "data": {
         "type": "object",
-        "required": [
-          "metrics"
+        "anyOf": [
+          {
+            "required": [
+              "metrics"
+            ]
+          },
+          {
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "disconnected_channels"
+              ],
+              "properties": {
+                "disconnected_channels": {
+                  "type": "array",
+                  "contains": {
+                    "const": "YOUTUBE"
+                  }
+                }
+              }
+            }
+          }
         ],
         "properties": {
           "metrics": {
             "type": "object",
+            "minProperties": 1,
             "properties": {
               "SUBSCRIBERS_NET_NEW": {
                 "type": "object",

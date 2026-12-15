@@ -11,6 +11,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ExportModeProvider } from '@/components/export/export-mode'
+import kit from '../../organic-social/design/kit.module.css'
 import { TopicMatrix } from './topic-matrix'
 import { MATRIX_DEFAULT_COMPETITORS, MATRIX_PARAM, parseMatrixMode, serializeMatrixMode } from './matrix-mode'
 import type { MatrixCell } from './topics'
@@ -235,4 +236,19 @@ test('export in Competitors mode: one table whose header names wrap', () => {
 test('on screen the header names stay on one line', () => {
   const { container } = render(<TopicMatrix {...PROPS} />)
   for (const th of headers(container)) expect(th.className).toContain('whitespace-nowrap')
+})
+
+test('the view buttons are kit pills, pressed by aria-pressed, and Show all brands is a kit pill switch', () => {
+  render(<TopicMatrix {...PROPS} />)
+  const group = screen.getByRole('group', { name: 'Matrix view' })
+  expect(group.className).toBe(kit.topics)
+  expect(within(group).getAllByRole('button').map((b) => [b.textContent, b.className, b.getAttribute('aria-pressed')]))
+    .toEqual([['Competitors', kit.pill, 'true'], ['Platforms', kit.pill, 'false']])
+  expect(screen.getByRole('switch', { name: 'Show all brands' }).classList.contains(kit.pill)).toBe(true)
+})
+
+test('the cells keep their own classes', () => {
+  const { container } = render(<TopicMatrix {...PROPS} />)
+  expect((container.querySelector(`tbody td[data-brand="${BRANDS[1]}"]`) as HTMLElement).className)
+    .toBe('rounded px-2 py-1.5 text-center tabular-nums font-semibold text-[#0A0A0A]')
 })

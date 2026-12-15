@@ -1,0 +1,821 @@
+# Raw GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true. Open on extra keys. Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present. A brand with no YouTube account lists YOUTUBE in disconnected_channels and sends each metric as { YOUTUBE: { value: null } }: no data, never stored.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: dash.youtube_tiles
+version: 1.2.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "type": "object",
+          "required": [
+            "metrics"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "data_type"
+              ],
+              "properties": {
+                "data_type": {
+                  "const": "BRAND"
+                },
+                "metrics": {
+                  "type": "object",
+                  "required": [
+                    "SUBSCRIBERS_TOTAL",
+                    "SUBSCRIBERS_NET_NEW",
+                    "AVG_VIEW_DURATION",
+                    "ENGAGEMENTS",
+                    "ESTIMATED_SECONDS_WATCHED",
+                    "VIEWS",
+                    "TOTAL_VIDEO_VIEWS",
+                    "TOTAL_AVG_VIEW_DURATION",
+                    "TOTAL_AVG_VIEW_PERCENTAGE",
+                    "TOTAL_ESTIMATED_SECONDS_WATCHED",
+                    "TOTAL_ENGAGEMENTS",
+                    "TOTAL_LIKES",
+                    "TOTAL_DISLIKES",
+                    "TOTAL_COMMENTS",
+                    "TOTAL_SHARES",
+                    "TOTAL_VIDEOS_ADDED_TO_PLAYLIST"
+                  ],
+                  "properties": {
+                    "SUBSCRIBERS_TOTAL": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "SUBSCRIBERS_NET_NEW": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "AVG_VIEW_DURATION": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "ENGAGEMENTS": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "ESTIMATED_SECONDS_WATCHED": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "VIEWS": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_VIDEO_VIEWS": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_AVG_VIEW_DURATION": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_AVG_VIEW_PERCENTAGE": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_ESTIMATED_SECONDS_WATCHED": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_ENGAGEMENTS": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "TOTAL_LIKES": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "TOTAL_DISLIKES": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "TOTAL_COMMENTS": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_SHARES": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "TOTAL_VIDEOS_ADDED_TO_PLAYLIST": {
+                      "type": "object",
+                      "required": [
+                        "value"
+                      ],
+                      "properties": {
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "context": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "required": [
+                "disconnected_channels"
+              ],
+              "properties": {
+                "disconnected_channels": {
+                  "type": "array",
+                  "contains": {
+                    "const": "YOUTUBE"
+                  }
+                },
+                "metrics": {
+                  "type": "object",
+                  "required": [
+                    "SUBSCRIBERS_TOTAL",
+                    "SUBSCRIBERS_NET_NEW",
+                    "AVG_VIEW_DURATION",
+                    "ENGAGEMENTS",
+                    "ESTIMATED_SECONDS_WATCHED",
+                    "VIEWS",
+                    "TOTAL_VIDEO_VIEWS",
+                    "TOTAL_AVG_VIEW_DURATION",
+                    "TOTAL_AVG_VIEW_PERCENTAGE",
+                    "TOTAL_ESTIMATED_SECONDS_WATCHED",
+                    "TOTAL_ENGAGEMENTS",
+                    "TOTAL_LIKES",
+                    "TOTAL_DISLIKES",
+                    "TOTAL_COMMENTS",
+                    "TOTAL_SHARES",
+                    "TOTAL_VIDEOS_ADDED_TO_PLAYLIST"
+                  ],
+                  "properties": {
+                    "SUBSCRIBERS_TOTAL": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "SUBSCRIBERS_NET_NEW": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "AVG_VIEW_DURATION": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "ENGAGEMENTS": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "ESTIMATED_SECONDS_WATCHED": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "VIEWS": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_VIDEO_VIEWS": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_AVG_VIEW_DURATION": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_AVG_VIEW_PERCENTAGE": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_ESTIMATED_SECONDS_WATCHED": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_ENGAGEMENTS": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_LIKES": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_DISLIKES": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_COMMENTS": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_SHARES": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "TOTAL_VIDEOS_ADDED_TO_PLAYLIST": {
+                      "type": "object",
+                      "required": [
+                        "YOUTUBE"
+                      ],
+                      "not": {
+                        "required": [
+                          "value"
+                        ]
+                      },
+                      "properties": {
+                        "YOUTUBE": {
+                          "type": "object",
+                          "required": [
+                            "value"
+                          ],
+                          "properties": {
+                            "value": {
+                              "type": "null"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }

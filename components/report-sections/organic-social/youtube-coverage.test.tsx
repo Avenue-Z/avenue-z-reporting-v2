@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-20T15:00:00Z'))
   requests = []; failWhen = () => false
   getClientBySlug.mockResolvedValue(APFM)
-  readLock.mockReset(); readLock.mockResolvedValue(null)
+  readLock.mockReset(); readLock.mockResolvedValue(null); writeLock.mockClear()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(DashSocialClient.prototype, 'getReportsData').mockImplementation(async (p) => {
@@ -118,6 +118,7 @@ const text = (els: Iterable<Element>) => [...els].map((e) => e.textContent?.trim
 const part = (el: HTMLElement, id: string) => el.querySelector(`[data-part="${id}"]`) as HTMLElement
 const tileTitles = (el: HTMLElement) => text(el.querySelectorAll(`.${kit.kpi} .${kit.t}`))
 const ERROR = "Couldn't load this section."
+const EMPTY = 'No data for this period.'
 
 describe('every outline element, in contract order, and nothing else', () => {
   test('the sixteen tiles: A1 to A6 under Data, P1 to P10 under the Posts label', async () => {
@@ -251,6 +252,29 @@ describe('failure rows (spec section 5)', () => {
     expect(el.querySelectorAll('[data-yt-list]')).toHaveLength(0)
     expect(tileTitles(el)).toHaveLength(16)
     expect(graphCards(el)).toHaveLength(4)
+  })
+
+  // PR 779 review, round 2 (issue 786): the answers Dash gives a brand with no YouTube account, read 2026-12-15.
+  test('no YouTube connected in Dash: the tiles show no data, the graphs and lists their empty state, no error card', async () => {
+    const brand = { data_type: 'BRAND', name: 'APFM', avatar: null, disconnected_channels: ['YOUTUBE'], errors: ['platform_not_connected_for_report_channels'] }
+    vi.mocked(DashSocialClient.prototype.getReportsData).mockImplementation(async (p) => (p.reportType === 'GRAPH'
+      ? { data: { [BRAND]: brand } }
+      : { data: { [BRAND]: { ...brand, metrics: Object.fromEntries(p.metrics.map((m) => [m, { YOUTUBE: { value: null, context: null, context_change: null } }])) } } }) as never)
+    vi.mocked(DashSocialClient.prototype.getContent).mockResolvedValue({ data: { content: [], [String(BRAND)]: brand } } as never)
+    const el = await drawTab()
+    expect(el.textContent).not.toContain(ERROR)
+    expect(tileTitles(el)).toEqual([])
+    expect(part(el, 'platform-headlines').textContent).toContain(EMPTY)
+    expect(part(el, 'engagement-breakdown').textContent).toContain(EMPTY)
+    expect(graphCards(el)).toEqual(graphs().map((e) => `YouTube ${e.label}`))
+    expect(part(el, 'follower-graph').textContent!.split(EMPTY)).toHaveLength(4)
+    expect(part(el, 'engagement-trend').textContent!.split(EMPTY)).toHaveLength(2)
+    expect(part(el, 'top-content').textContent!.split(EMPTY)).toHaveLength(3)
+    expect(writeLock).not.toHaveBeenCalled()
+    const warned = vi.mocked(console.warn).mock.calls.map((c) => c.map(String).join(' '))
+    for (const p of ['tiles', 'followers', 'avg-view-duration', 'video-views', 'engagements', 'posts']) expect(warned, p).toContain(`[organic-social] youtube not connected in Dash slug=apfm part=${p}`)
+    expect(vi.mocked(console.error)).not.toHaveBeenCalled()
+    for (const l of warned) expect(l).not.toContain(String(BRAND))
   })
 
   test('a Dash 4xx is logged with the slug, channel and part, never the brand id', async () => {

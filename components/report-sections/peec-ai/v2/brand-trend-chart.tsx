@@ -1,11 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { bucketDaily } from '@/lib/aeo/bucket'
 import type { BucketGranularity, ChartBucket, DailyPoint } from '@/lib/aeo/types'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
+import { SwitchPill } from './switch-pill'
 import {
   MAX_COMPETITOR_LINES, TREND_PARAM, defaultTrendSelection, parseTrendParam, serializeTrend, type TrendSelection,
 } from './trend-selection'
@@ -36,6 +38,7 @@ function summaryLine(clientName: string | null, competitors: number, g: BucketGr
  * Competitors off draws the client's line alone with the selected period shaded, and its comparison period in a lighter
  * tone when deltas show. With no client line (no brand identified, or a resolved brand with no year-to-date points) the
  * switch is hidden, a muted line says which, and `aeoTrend=off` reads as the default: the competitor lines always draw.
+ * Only the client's line is filled underneath: eight fills would hide each other.
  */
 export function BrandTrendChart({
   series,
@@ -59,6 +62,7 @@ export function BrandTrendChart({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const exporting = useExportMode()
+  const fillId = useId()
   const [granularity, setGranularity] = useState<BucketGranularity>('weekly')
   const [hovered, setHovered] = useState<number | null>(null)
 
@@ -92,6 +96,8 @@ export function BrandTrendChart({
     ...selectedKeys.map((key) => bucketedByKey.get(key)).filter((b): b is Line => b !== undefined && !b.s.isYou),
     ...bucketed.filter((b) => b.s.isYou),
   ].filter((b) => b.buckets.length > 0)
+  // The line the shaded area sits under. A single bucket is a dot, with nothing under it to fill.
+  const filled = drawn.find((d) => d.s.isYou && d.buckets.length > 1)
   const drawnCompetitors = drawn.filter((d) => !d.s.isYou).length
   const atCap = selection.competitors && selection.selected.length >= MAX_COMPETITOR_LINES
 
@@ -106,6 +112,12 @@ export function BrandTrendChart({
     const pts = buckets.map((b) => `${x(index.get(b.key)!).toFixed(2)},${y(b.visibility).toFixed(2)}`)
     // A lone bucket (Q1 at quarterly) still shows: a zero-length segment with round caps is a dot.
     return (pts.length === 1 ? [pts[0], pts[0]] : pts).join(' ')
+  }
+  /** The line closed down to the axis at both ends. */
+  const areaOf = (buckets: ChartBucket[]) => {
+    const pts = pointsOf(buckets).split(' ')
+    const xOf = (pt: string) => pt.split(',')[0]
+    return `M${xOf(pts[0])},100 L${pts.join(' L')} L${xOf(pts[pts.length - 1])},100 Z`
   }
 
   const periodBand = selection.competitors ? null : shadeRange(keys, granularity, period)
@@ -151,23 +163,15 @@ export function BrandTrendChart({
   )
 
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-bg-surface p-5" data-export-block="">
-      <div className="mb-4 flex items-start justify-between gap-4">
-        <p className="text-xs text-text-muted">
+    <div className={kit.card} data-export-block="">
+      <div className={kit.cardHead}>
+        <p className={kit.meta}>
           {exporting ? summaryLine(client?.name ?? null, drawnCompetitors, granularity) : 'Year to date'}
         </p>
         {!exporting && (
-          <div className="flex gap-1 rounded-lg bg-white/[0.04] p-0.5" data-export-hide="">
+          <div className={kit.topics} data-export-hide="">
             {GRANULARITIES.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setGranularity(id)}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all',
-                  granularity === id ? 'bg-white text-black shadow-sm' : 'text-text-muted hover:text-white',
-                )}
-              >
+              <button key={id} type="button" aria-pressed={granularity === id} onClick={() => setGranularity(id)} className={kit.pill}>
                 {label}
               </button>
             ))}
@@ -175,128 +179,129 @@ export function BrandTrendChart({
         )}
       </div>
 
-      {clientName === null && <p className="mb-3 text-xs text-text-muted">Client brand not identified for this project.</p>}
-      {clientNoData && <p className="mb-3 text-xs text-text-muted">{`No year-to-date data for ${clientName} yet.`}</p>}
+      <div className={kit.cardBody}>
+        {clientName === null && <p className="mb-3 text-xs text-text-muted">Client brand not identified for this project.</p>}
+        {clientNoData && <p className="mb-3 text-xs text-text-muted">{`No year-to-date data for ${clientName} yet.`}</p>}
 
-      <div className="flex gap-2">
-        <div className="flex h-40 w-9 shrink-0 flex-col justify-between text-right">
-          {[chartMax, chartMax * 0.75, chartMax * 0.5, chartMax * 0.25, 0].map((v, i) => (
-            <span key={i} className="text-[10px] leading-none tabular-nums text-text-muted">{Math.round(v)}%</span>
-          ))}
-        </div>
-        <div className="relative h-40 flex-1">
-          {comparisonBand && <div data-band="comparison" className="absolute inset-y-0 bg-white/[0.04]" style={bandStyle(comparisonBand)} />}
-          {periodBand && <div data-band="period" className="absolute inset-y-0 bg-white/[0.08]" style={bandStyle(periodBand)} />}
-          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="w-full border-t border-white/[0.04]" />
+        <div className="flex gap-2">
+          <div className="flex h-40 w-9 shrink-0 flex-col justify-between text-right">
+            {[chartMax, chartMax * 0.75, chartMax * 0.5, chartMax * 0.25, 0].map((v, i) => (
+              <span key={i} className="text-[10px] leading-none tabular-nums text-text-muted">{Math.round(v)}%</span>
             ))}
           </div>
-          <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
-            {drawn.map(({ s, buckets }) => (
-              <polyline
-                key={s.key}
-                data-brand={s.key}
-                points={pointsOf(buckets)}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={s.isYou ? 2.5 : 1.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            ))}
-          </svg>
-          {!exporting && (
-            <div className="absolute inset-0 flex">
-              {keys.map((key, i) => (
-                <div key={key} className="relative h-full flex-1" onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}>
-                  {hovered === i && (
-                    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/[0.08] bg-bg-surface px-2.5 py-1.5 text-xs shadow-xl">
-                      <p className="mb-1 text-text-muted">{labels[i]}</p>
-                      {[...drawn].reverse().map(({ s, buckets }) => {
-                        const b = buckets.find((bk) => bk.key === key)
-                        return b ? (
-                          <p key={s.key} className="flex items-center gap-1.5 text-white">
-                            {dot(s.color)}
-                            {s.name}: <span className="font-bold tabular-nums">{b.visibility.toFixed(1)}%</span>
-                          </p>
-                        ) : null
-                      })}
-                    </div>
-                  )}
-                </div>
+          <div className="relative h-40 flex-1">
+            {comparisonBand && <div data-band="comparison" className="absolute inset-y-0 bg-white/[0.04]" style={bandStyle(comparisonBand)} />}
+            {periodBand && <div data-band="period" className="absolute inset-y-0 bg-white/[0.08]" style={bandStyle(periodBand)} />}
+            <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {[0, 25, 50, 75, 100].map((at) => (
+                <line key={at} className={kit.gridLine} x1={0} x2={100} y1={at} y2={at} vectorEffect="non-scaling-stroke" />
               ))}
+              {filled && (
+                <>
+                  <defs>
+                    <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0" stopColor={filled.s.color} stopOpacity={0.35} />
+                      <stop offset="1" stopColor={filled.s.color} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <path data-area="" d={areaOf(filled.buckets)} fill={`url(#${fillId})`} />
+                </>
+              )}
+              {drawn.map(({ s, buckets }) => (
+                <polyline
+                  key={s.key}
+                  data-brand={s.key}
+                  points={pointsOf(buckets)}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={s.isYou ? 2.5 : 1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+            </svg>
+            {!exporting && (
+              <div className="absolute inset-0 flex">
+                {keys.map((key, i) => (
+                  <div key={key} className="relative h-full flex-1" onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}>
+                    {hovered === i && (
+                      <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/[0.08] bg-bg-surface px-2.5 py-1.5 text-xs shadow-xl">
+                        <p className="mb-1 text-text-muted">{labels[i]}</p>
+                        {[...drawn].reverse().map(({ s, buckets }) => {
+                          const b = buckets.find((bk) => bk.key === key)
+                          return b ? (
+                            <p key={s.key} className="flex items-center gap-1.5 text-white">
+                              {dot(s.color)}
+                              {s.name}: <span className="font-bold tabular-nums">{b.visibility.toFixed(1)}%</span>
+                            </p>
+                          ) : null
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-2 flex gap-2">
+          <div className="w-9 shrink-0" />
+          <div className="flex flex-1">
+            {keys.map((key, i) => (
+              <div key={key} className="flex-1 overflow-hidden text-center">
+                {i % labelEvery === 0 && <span className="text-[9px] tabular-nums text-text-muted">{labels[i]}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3">
+          {/* Without a client line, competitors off would draw nothing: no switch then. */}
+          {!exporting && client !== null && (
+            <div>
+              <SwitchPill label="Show competitors" checked={selection.competitors} onClick={toggleCompetitors} />
             </div>
           )}
-        </div>
-      </div>
 
-      <div className="mt-2 flex gap-2">
-        <div className="w-9 shrink-0" />
-        <div className="flex flex-1">
-          {keys.map((key, i) => (
-            <div key={key} className="flex-1 overflow-hidden text-center">
-              {i % labelEvery === 0 && <span className="text-[9px] tabular-nums text-text-muted">{labels[i]}</span>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-3">
-        {/* Without a client line, competitors off would draw nothing: no switch then. */}
-        {!exporting && client !== null && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={selection.competitors}
-              aria-label="Show competitors"
-              onClick={toggleCompetitors}
-              className={`relative h-5 w-9 rounded-full transition-colors ${selection.competitors ? 'bg-[#60FF80]' : 'bg-white/20'}`}
-            >
-              <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${selection.competitors ? 'translate-x-4' : ''}`} />
-            </button>
-            <span className="text-xs font-semibold uppercase tracking-widest text-text-muted">Show competitors</span>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-text-muted">
-          {exporting
-            ? drawn.slice().reverse().map(({ s }) => (
-                <span key={s.key} className="flex items-center gap-1.5">{dot(s.color)}{s.name}</span>
-              ))
-            : (
-              <>
-                {client && (
-                  <label className="flex items-center gap-1.5 font-semibold text-white">
-                    <input type="checkbox" aria-label={client.name} checked disabled readOnly className="accent-[#60FDFF]" />
-                    {dot(client.color)}
-                    {client.name}
-                  </label>
-                )}
-                {selection.competitors && legendCompetitors.map((s) => {
-                  const checked = selection.selected.includes(s.key)
-                  return (
-                    <label key={s.key} className={cn('flex items-center gap-1.5', !checked && atCap && 'opacity-50')}>
-                      <input
-                        type="checkbox"
-                        aria-label={s.name}
-                        checked={checked}
-                        disabled={!checked && atCap}
-                        onChange={() => toggleBrand(s.key)}
-                      />
-                      {dot(s.color)}
-                      {s.name}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-text-muted">
+            {exporting
+              ? drawn.slice().reverse().map(({ s }) => (
+                  <span key={s.key} className="flex items-center gap-1.5">{dot(s.color)}{s.name}</span>
+                ))
+              : (
+                <>
+                  {client && (
+                    <label className="flex items-center gap-1.5 font-semibold text-white">
+                      <input type="checkbox" aria-label={client.name} checked disabled readOnly className="accent-[#60FDFF]" />
+                      {dot(client.color)}
+                      {client.name}
                     </label>
-                  )
-                })}
-              </>
-            )}
+                  )}
+                  {selection.competitors && legendCompetitors.map((s) => {
+                    const checked = selection.selected.includes(s.key)
+                    return (
+                      <label key={s.key} className={cn('flex items-center gap-1.5', !checked && atCap && 'opacity-50')}>
+                        <input
+                          type="checkbox"
+                          aria-label={s.name}
+                          checked={checked}
+                          disabled={!checked && atCap}
+                          onChange={() => toggleBrand(s.key)}
+                        />
+                        {dot(s.color)}
+                        {s.name}
+                      </label>
+                    )
+                  })}
+                </>
+              )}
+          </div>
+          {!exporting && atCap && <p className="text-xs text-text-muted">{CAP_LINE}</p>}
+          {bandKey}
+          {note && <p className="text-xs text-text-muted">{note}</p>}
         </div>
-        {!exporting && atCap && <p className="text-xs text-text-muted">{CAP_LINE}</p>}
-        {bandKey}
-        {note && <p className="text-xs text-text-muted">{note}</p>}
       </div>
     </div>
   )

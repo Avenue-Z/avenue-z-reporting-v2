@@ -98,9 +98,9 @@ test('a client opted into Insights only renders nothing at the bottom', async ()
   expect(await SharedPartsHeader({ viewKey: 'organic-social', clientSlug: 'c', placement: 'bottom' })).toBeNull()
 })
 
-test('the recommendations part renders nothing for a non Organic Social key', async () => {
-  getClientBySlug.mockResolvedValue({ reportSectionConfig: { 'peec-ai': { sharedParts: [{ id: 'recommendations', version: 1 }] } } })
-  const el = await SharedPartsHeader({ viewKey: 'peec-ai', clientSlug: 'c', placement: 'bottom' })
+test('the recommendations part renders nothing for a key with no Recommendations key', async () => {
+  getClientBySlug.mockResolvedValue({ reportSectionConfig: { 'paid-search': { sharedParts: [{ id: 'recommendations', version: 1 }] } } })
+  const el = await SharedPartsHeader({ viewKey: 'paid-search', clientSlug: 'c', placement: 'bottom' })
   expect(findByName(el, 'CommentarySection')).toBeNull()
 })
 

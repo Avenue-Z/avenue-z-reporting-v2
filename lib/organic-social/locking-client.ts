@@ -4,10 +4,11 @@
 // a lock-table failure is an error, never a quiet fallback to live numbers.
 import type { DashSocialClient } from '@/lib/dash-social/client'
 import type { ContentResponse, ReportsDataParams, ReportsDataResponse } from '@/lib/dash-social/types'
+import { getGraphData } from './graph-guard'
 import { priorParams, requestKey, requestPeriodEnd } from './lock-day'
 import { readLock, writeLock } from './response-lock-store'
 import { CONTRACT_VERSION, tiles, validateRaw, type RawRequest } from './youtube/contract'
-import { youtubeMonthGateParams, youtubeMonthProofParams } from './youtube/gate'
+import { youtubeMonthGateParams, youtubeMonthProofParams, youtubeTotalsProofParams, youtubeTotalsProven } from './youtube/gate'
 
 export type DashReader = Pick<DashSocialClient, 'getReportsData' | 'getContent' | 'getMedia'>
 /** `from` is the first day a request can lock (the 1st of firstMonth, lockedFrom). A request ending before it is read
@@ -89,7 +90,8 @@ const youtubeKind = (method: string, p: Record<string, unknown>): 'content' | 'g
 
 /** The locks a YouTube request waits for, in the order they are read: the month's gate for every request, and for the tiles
  *  and the video list the Video Views and Engagements graphs too (youtubeMonthProofParams). Each was stored with its own
- *  last day, so a total captured after them cannot be short of it. Read before the capture, never after. */
+ *  last day, so a total of those metrics captured after them cannot be short of it. Watch Time and Avg. View Duration have
+ *  no such lock and are proven apart (youtubeTotalsProofParams). Read before the capture, never after. */
 function youtubeWaitsFor(method: string, p: Record<string, unknown>, end: string): string[] {
   if (typeof p.brandId !== 'number') return []
   const first = [youtubeMonthGateParams(p.brandId, end)]
@@ -103,7 +105,8 @@ function youtubeWaitsFor(method: string, p: Record<string, unknown>, end: string
 function youtubeTotalsIn(res: unknown, p: Record<string, unknown>): boolean {
   const metrics = (res as { data: Record<string, { metrics: Record<string, { value: unknown }> }> }).data[String(p.brandId)].metrics
   const noViews = metrics.VIEWS.value === 0
-  return tiles('data').every(({ source }) => metrics[source.metric!].value !== null || (noViews && source.metric === 'AVG_VIEW_DURATION'))
+  // A number, not just "not null": a brand no longer connected sends its tiles with no value at all (youtubeNotConnected).
+  return tiles('data').every(({ source }) => typeof metrics[source.metric!].value === 'number' || (noViews && source.metric === 'AVG_VIEW_DURATION'))
 }
 
 /** A YouTube answer is lockable only when it passes the contract, the tiles only with their Data numbers in, and a graph
@@ -145,6 +148,16 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
       if (waits && waits[0] !== key) {
         let ready = waits.length > 0
         for (const w of waits) ready = ready && !!(await store('read', () => deps.read(opts.clientId, w)))
+        // Watch Time and Avg. View Duration have no stored graph that proves them, so the totals ask Dash for those days now
+        // (youtubeTotalsProofParams). A failed ask proves nothing: live numbers, and the next view or the sweep tries again.
+        if (ready && youtubeKind(method, p) !== 'graph') {
+          try {
+            ready = youtubeTotalsProven(await getGraphData(deps.capture, youtubeTotalsProofParams(p.brandId as number, end)), end)
+          } catch {
+            console.error(`[organic-social] lock proof failed ${tag(end, key)}`)
+            return live()
+          }
+        }
         if (!ready) {
           console.warn(`[organic-social] lock skipped (youtube month incomplete) ${tag(end, key)}`)
           return live()

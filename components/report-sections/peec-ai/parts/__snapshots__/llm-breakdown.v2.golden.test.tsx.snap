@@ -6,27 +6,27 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
 >
   <div
     aria-label="Gauge metric"
-    class="flex gap-1 self-start rounded-lg bg-white/[0.04] p-0.5"
+    class="_topics_b455ac"
     data-export-hide=""
     role="group"
   >
     <button
       aria-pressed="true"
-      class="rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all bg-white text-black shadow-sm"
+      class="_pill_b455ac"
       type="button"
     >
       Visibility
     </button>
     <button
       aria-pressed="false"
-      class="rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all text-text-muted hover:text-white"
+      class="_pill_b455ac"
       type="button"
     >
       Share of voice
     </button>
     <button
       aria-pressed="false"
-      class="rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all text-text-muted hover:text-white"
+      class="_pill_b455ac"
       type="button"
     >
       Used as a source
@@ -36,7 +36,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
     class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
   >
     <div
-      class="flex flex-col items-center rounded-lg bg-bg-surface p-4"
+      class="_card_b455ac flex flex-col items-center text-center"
       data-export-block="true"
     >
       <svg
@@ -95,7 +95,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
       </p>
     </div>
     <div
-      class="flex flex-col items-center rounded-lg bg-bg-surface p-4"
+      class="_card_b455ac flex flex-col items-center text-center"
       data-export-block="true"
     >
       <svg
@@ -154,7 +154,7 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
       </p>
     </div>
     <div
-      class="flex flex-col items-center rounded-lg bg-bg-surface p-4"
+      class="_card_b455ac flex flex-col items-center text-center"
       data-export-block="true"
     >
       <svg

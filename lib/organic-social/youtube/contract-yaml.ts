@@ -30,7 +30,8 @@ function closed(fields: readonly FieldSpec[]): Record<string, unknown> {
   }
 }
 
-/** Raw objects are open. A dotted RAW name (youtube.views) nests. */
+/** Raw objects are open. A dotted RAW name (youtube.views) nests. A parent RAW does not list itself (image) may be anything:
+ *  the gate reads an optional field under a null or missing parent as absent (at, contract.ts), and so does this copy. */
 function open(fields: readonly FieldSpec[]): Record<string, unknown> {
   const props: Record<string, Record<string, unknown>> = {}
   const required: string[] = []
@@ -44,13 +45,22 @@ function open(fields: readonly FieldSpec[]): Record<string, unknown> {
     props[head] = f.kind === 'object' ? { type: f.nullable ? ['object', 'null'] : 'object' } : jsonType(f)
     if (!f.optional) required.push(head)
   }
-  for (const [head, inner] of nested) props[head] = { ...(props[head] ?? {}), ...open(inner) }
+  for (const [head, inner] of nested) {
+    const body = open(inner)
+    props[head] = props[head] || inner.some((f) => !f.optional) ? { ...(props[head] ?? {}), ...body } : { properties: body.properties }
+  }
   return { type: 'object', required, properties: props }
 }
 
 const indent = (text: string, n: number) => text.split('\n').map((l) => ' '.repeat(n) + l).join('\n')
 const payload = (schema: string, header: string, body: Record<string, unknown>) =>
   `${header}\n${GENERATED}\nschema: ${schema}\nversion: ${CONTRACT_VERSION}\nkind: payload\njson_schema:\n${indent(JSON.stringify(body, null, 2), 2)}\n`
+
+/** Dash's mark that the brand has no YouTube account. */
+const MARK = { disconnected_channels: { type: 'array', contains: { const: 'YOUTUBE' } } }
+/** A brand with no YouTube account (youtubeNotConnected, contract.ts): no metrics, and its entry lists YOUTUBE.
+ *  minProperties because additionalProperties has nothing to check on an empty object (issue 791). */
+const NOT_CONNECTED = { minProperties: 1, additionalProperties: { type: 'object', required: ['disconnected_channels'], properties: MARK } }
 
 const OUTPUT_HEADERS: Record<keyof typeof OUTPUTS, string> = {
   tiles: '# One tile of the Data or Posts row (HeadlineKpi). A null value is a blank tile. value is a percent already times 100 for a percent tile, seconds for a duration tile.',
@@ -61,17 +71,27 @@ const OUTPUT_HEADERS: Record<keyof typeof OUTPUTS, string> = {
 export function renderContractFiles(): Record<string, string> {
   const files: Record<string, string> = {}
   const v = CONTRACT_VERSION
-  const metricMap = (fields: readonly FieldSpec[]) => ({
+  const metricMap = (metric: (f: FieldSpec) => Record<string, unknown>) => ({
     type: 'object',
-    required: fields.map((f) => f.name),
-    properties: Object.fromEntries(fields.map((f) => [f.name, { type: 'object', properties: { value: jsonType(f), context: jsonType(f) } }])),
+    required: RAW.tiles.fields.map((f) => f.name),
+    properties: Object.fromEntries(RAW.tiles.fields.map((f) => [f.name, metric(f)])),
   })
+  // The two entries the gate takes (checkTiles and youtubeNotConnected, contract.ts): a brand with a value on every metric, or
+  // a brand Dash marks as having no YouTube account, with the blank shape on every metric (issue 796).
+  const tilesEntry = {
+    type: 'object',
+    required: ['metrics'],
+    anyOf: [
+      { required: ['data_type'], properties: { data_type: { const: 'BRAND' }, metrics: metricMap((f) => ({ type: 'object', required: ['value'], properties: { value: jsonType(f), context: jsonType(f) } })) } },
+      { required: ['disconnected_channels'], properties: { ...MARK, metrics: metricMap(() => ({ type: 'object', required: ['YOUTUBE'], not: { required: ['value'] }, properties: { YOUTUBE: { type: 'object', required: ['value'], properties: { value: { type: 'null' } } } } })) } },
+    ],
+  }
   files[`schemas/dash/youtube_tiles/${v}.yaml`] = payload('dash.youtube_tiles', `# Raw ${RAW.tiles.path}. Open on extra keys. ${RAW.tiles.note}`,
-    { type: 'object', required: ['data'], properties: { data: { type: 'object', additionalProperties: { type: 'object', properties: { metrics: metricMap(RAW.tiles.fields) } } } } })
+    { type: 'object', required: ['data'], properties: { data: { type: 'object', minProperties: 1, additionalProperties: tilesEntry } } })
   files[`schemas/dash/youtube_graph/${v}.yaml`] = payload('dash.youtube_graph', `# Raw ${RAW.graph.path}. Open on extra keys. ${RAW.graph.note}`,
     {
-      type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['metrics'], properties: { metrics: {
-        type: 'object',
+      type: 'object', required: ['data'], properties: { data: { type: 'object', anyOf: [{ required: ['metrics'] }, NOT_CONNECTED], properties: { metrics: {
+        type: 'object', minProperties: 1,
         properties: Object.fromEntries(RAW.graph.series.map((f) => [f.name, { type: 'object', required: ['ALL_CHANNELS'], additionalProperties: { type: 'object', propertyNames: { pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, additionalProperties: jsonType(f) } }])),
       } } } },
     })

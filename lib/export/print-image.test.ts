@@ -17,3 +17,10 @@ test.each([
 ])('%s is left exactly as it is', (_, src) => {
   expect(printImageUrl(src, 360, 270)).toBe(src)
 })
+
+// The image service answers a 16:9 cover request with another shape (480x270 came back 480x300, 2026-12-15), so a wide
+// image is asked for by width alone and keeps its own shape.
+test('asked for by width alone, a Dash Social image keeps its own shape: no height and no crop', () => {
+  const u = new URL(printImageUrl(DASH, 640))
+  expect(Object.fromEntries(u.searchParams)).toEqual({ w: '640', format: 'jpeg', quality: '70' })
+})

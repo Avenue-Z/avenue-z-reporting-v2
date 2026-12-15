@@ -20,7 +20,7 @@ import { getEngagementTrend } from '../trends'
 import { lockKey } from '../locking-client'
 import { CONTRACT_VERSION, tiles } from './contract'
 import { getChannelDailyGraph } from './graphs'
-import { youtubeMonthGateParams, youtubeMonthProofParams } from './gate'
+import { youtubeMonthGateParams, youtubeMonthProofParams, youtubeTotalsProofParams } from './gate'
 import { getYoutubeVideoAnswer } from './videos'
 
 const MONTH = 'custom:2026-11-01,2026-11-30'
@@ -58,15 +58,17 @@ const keysFrom = async (run: () => Promise<unknown>): Promise<string[]> => {
 }
 
 test('the contract version is part of every YouTube key', () => {
-  expect(CONTRACT_VERSION).toBe('1.1.0')
+  expect(CONTRACT_VERSION).toBe('1.2.0')
 })
 
 test('tiles: one request for all 16, its key, the gate, the two graphs it waits for, then the compare baseline', async () => {
   const keys = await keysFrom(() => getOutlineKpis('client-yt', MONTH, COMPARE, 'YOUTUBE'))
-  expect(params).toHaveLength(1)
-  expect(params[0]).toMatchObject({ brandId: 7, channels: ['YOUTUBE'], reportType: 'TOTAL_GROUPED_METRIC', aggregateBy: 'BRAND', requirePosts: true,
+  // The last day's proof goes first (youtubeTotalsProofParams). It has no key: it is never read from or written to the store.
+  expect(params).toHaveLength(2)
+  expect(params[0]).toEqual(youtubeTotalsProofParams(7, '2026-11-30'))
+  expect(params[1]).toMatchObject({ brandId: 7, channels: ['YOUTUBE'], reportType: 'TOTAL_GROUPED_METRIC', aggregateBy: 'BRAND', requirePosts: true,
     startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', contextStartDate: '2026-10-01T04:00:00Z', contextEndDate: '2026-10-31T04:00:00Z' })
-  expect([...(params[0].metrics as string[])].sort()).toEqual([...tiles('data'), ...tiles('posts')].map((e) => e.source.metric).sort())
+  expect([...(params[1].metrics as string[])].sort()).toEqual([...tiles('data'), ...tiles('posts')].map((e) => e.source.metric).sort())
   expect(keys).toEqual(PIN.tiles)
 })
 
@@ -86,17 +88,19 @@ test('the other three graphs: their key, then the gate', async () => {
 
 test('the videos: their key, the gate, then the two graphs they wait for', async () => {
   const keys = await keysFrom(() => getYoutubeVideoAnswer('client-yt', MONTH))
-  expect(params[0]).toEqual({ brandId: 7, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' })
+  expect(params).toHaveLength(2)
+  expect(params[0]).toEqual(youtubeTotalsProofParams(7, '2026-11-30'))
+  expect(params[1]).toEqual({ brandId: 7, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' })
   expect(keys).toEqual([PIN.videos, GATE, PIN.videoViews, PIN.engagements])
 })
 
 const PIN = {
-  tiles: ['b2358fb5fe80221cc9133b96680c2fd89d18df4d503d38afeab9387bc5d69115', 'c410f635783219257b44d65fefb90e290a52ff7ad0950e6aa6d0bfdab7101117',
-    '22884720b20d599c0867cb7ad220b62bfbdec279e17e59d3b30ec0698d435b9c', '4522e7bb27803201058a37f8d7413075bfa44a86a638cd4306a9b67192d6b6ea',
-    'ddc0d89efb9d45d6608961ee0064d360232d4d7d05303570367a890af55bcdcd'],
-  gate: 'c410f635783219257b44d65fefb90e290a52ff7ad0950e6aa6d0bfdab7101117',
-  engagements: '4522e7bb27803201058a37f8d7413075bfa44a86a638cd4306a9b67192d6b6ea',
-  avgViewDuration: '9576f54e996c048f0afc200d30700c011db17f1ae3237581e574e65cb74ef1be',
-  videoViews: '22884720b20d599c0867cb7ad220b62bfbdec279e17e59d3b30ec0698d435b9c',
-  videos: '034cd4dbadfd327e4f571e6666e7cbee110aab6cc471ae5ed84608e07cf78d50',
+  tiles: ['4be46a27e5273334fbfe674b0cd75bb9246828f72c1a3cc297f506bb027678ae', 'f9de463f4b6a53fda81db4771bd7477e9c0a35d8a4717378300ae4a149e8a2a0',
+    'c6bdaed90cfd2b0cba41fa0b5596b41bceffdb3917ec81422f6010f67cf6fbd9', '5066c8b8f0c5adc1d9f15f8e443a86ca8799263507075d7e35457957069ad2df',
+    'c7f10c9196a21d18deb2177d600da24d2769d9375de01a67dfdd56b335cd942f'],
+  gate: 'f9de463f4b6a53fda81db4771bd7477e9c0a35d8a4717378300ae4a149e8a2a0',
+  engagements: '5066c8b8f0c5adc1d9f15f8e443a86ca8799263507075d7e35457957069ad2df',
+  avgViewDuration: 'c16b99e45b827320bd5aa5722f31db4dc046aa9a22c4c010078e98eba8ed1ac5',
+  videoViews: 'c6bdaed90cfd2b0cba41fa0b5596b41bceffdb3917ec81422f6010f67cf6fbd9',
+  videos: '8c3612197bb27aae326b41162ceb0357f3f5adbac2ea181d5ad60dd175c10ceb',
 }

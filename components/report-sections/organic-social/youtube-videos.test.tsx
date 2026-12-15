@@ -15,6 +15,7 @@ vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => null) })
 
 import { moreStats } from '@/lib/organic-social/youtube/contract'
 import type { YoutubeVideo } from '@/lib/organic-social/youtube/videos'
+import { CONTENT_HEIGHT } from '@/lib/export/render-pdf'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { YoutubeVideoLists, publishedLabel, lengthLabel } from './youtube-videos'
 import { topContentV4 } from './parts/posts-kit'
@@ -29,6 +30,9 @@ const video = (id: number, extra: Partial<YoutubeVideo> = {}): YoutubeVideo => (
   more: Object.fromEntries(moreStats().map((e) => [e.id, null])), ...extra,
 })
 const TEN = Array.from({ length: 10 }, (_, i) => video(10 - i))
+/** The title row of printed cards without its More stats rows, and one stat row, as Chromium lays them out (px). */
+const PRINTED_ROW_WITHOUT_STATS = 445
+const PRINTED_STAT_ROW = 15
 const blocks = (el: HTMLElement) => [...el.querySelectorAll('[data-yt-list]')] as HTMLElement[]
 /** Each card's wrapper (it carries the id); the kit frame is checked inside it. */
 const cardsOf = (b: HTMLElement) => [...b.querySelectorAll('[data-post-id]')] as HTMLElement[]
@@ -86,6 +90,47 @@ describe('YoutubeVideoLists', () => {
     const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1)]} look="kit" /></ExportModeProvider>).container
     expect([...el.querySelectorAll('details')].every((d) => d.open)).toBe(true)
     expect(el.querySelectorAll('details').length).toBe(2)
+  })
+
+  // Measured in Chromium, 2026-12-15: at 4:3 with spaced stat rows a row of cards was 790px tall on a 739px page, so every
+  // row left its last lines on a page of their own. jsdom has no layout, so this pins what makes the row fit.
+  test('in the PDF export a row of cards fits one page: a 16:9 thumbnail and unspaced stat rows', () => {
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1)]} look="kit" /></ExportModeProvider>).container
+    const card = cardsOf(blocks(el)[0])[0]
+    expect(card.querySelector('img[src="https://cdn.example.com/1.jpg"]')!.className).toContain('aspect-video')
+    expect(card.querySelector('dl')!.className).not.toContain('space-y')
+    expect(PRINTED_ROW_WITHOUT_STATS + moreStats().length * PRINTED_STAT_ROW).toBeLessThanOrEqual(CONTENT_HEIGHT)
+  })
+
+  test('in the PDF export a video with no thumbnail keeps the same 16:9 height', () => {
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1, { thumbnail: null })]} look="kit" /></ExportModeProvider>).container
+    const box = within(cardsOf(blocks(el)[0])[0]).getByText('creative no longer available')
+    expect(box.className).toContain('aspect-video')
+  })
+
+  test('in the PDF export the thumbnail is the whole picture: asked for by width, never cropped by the image service', () => {
+    const src = 'https://images.dashsocial.com/abc=?w=640&h=640&fit=cover'
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1, { thumbnail: src })]} look="kit" /></ExportModeProvider>).container
+    const img = cardsOf(blocks(el)[0])[0].querySelector('img[src^="https://images.dashsocial.com/abc="]')!
+    expect(Object.fromEntries(new URL(img.getAttribute('src')!).searchParams)).toEqual({ w: '640', format: 'jpeg', quality: '70' })
+  })
+
+  test('in the PDF export a long web address in a caption wraps instead of being cut at the card edge', () => {
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1, { caption: `https://example.com/${'a'.repeat(90)}` })]} look="kit" /></ExportModeProvider>).container
+    expect(cardsOf(blocks(el)[0])[0].querySelector('p.line-clamp-3')!.className).toContain('break-words')
+  })
+
+  // The kit sizes every svg under it to its box (kit.module.css `.root svg`), which drew the 12px badge icon at 24px.
+  test.each([[false, 'Video'], [true, 'Short']])('the badge icon keeps its 12px size inside the kit (short: %s)', (isShort, name) => {
+    const el = render(<YoutubeVideoLists videos={[video(1, { isShort })]} look="kit" />).container
+    const icon = cardsOf(blocks(el)[0])[0].querySelector<SVGElement>(`[aria-label="${name}"]`)!
+    expect([icon.style.width, icon.style.height]).toEqual(['12px', '12px'])
+  })
+
+  test('on screen nothing changes: a square thumbnail and spaced stat rows', () => {
+    const card = cardsOf(blocks(render(<YoutubeVideoLists videos={[video(1)]} look="kit" />).container)[0])[0]
+    expect(card.querySelector('img[src="https://cdn.example.com/1.jpg"]')!.className).toContain('aspect-square')
+    expect(card.querySelector('dl')!.className).toContain('space-y-0.5')
   })
 
   test('no videos: each block shows the empty state', () => {

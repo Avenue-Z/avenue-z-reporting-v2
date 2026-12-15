@@ -51,10 +51,6 @@ export function resolveChannels(allowlist?: string[] | null): DashChannel[] {
   return CHANNELS.filter((c) => up.includes(c))
 }
 
-/** Fetch targets for a getter: all resolved channels on Overview (unscoped); the single channel
- *  on a platform subpage (scoped). A scoped view for a channel outside the client's allowlist has
- *  nothing to show and is a routing/config error — throw so it surfaces as an error card rather
- *  than a silent empty state (PR #168 review R2 #2). Unscoped returns `channels` unchanged. */
 /** Channels whose daily graphs draw reported days only: an unreported day is a gap, never a filled 0 or a carried value
  *  (spec 2026-12-14-youtube-tab-design.md 4.4). Every other channel keeps its gap rule. */
 export const CHANNELS_SKIP_UNREPORTED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
@@ -69,6 +65,11 @@ export function OVERVIEW_CHANNELS(channels: readonly DashChannel[]): DashChannel
   return channels.filter((c) => !OVERVIEW_EXCLUDED.has(c))
 }
 
+/** Fetch targets for a getter: all resolved channels on Overview (unscoped); the single channel
+ *  on a platform subpage (scoped). A scoped view for a channel outside the client's allowlist has
+ *  nothing to show and is a routing/config error: throw so it surfaces as an error card rather
+ *  than a silent empty state (PR #168 review R2 #2). Unscoped returns `channels` without the ones
+ *  Overview never shows (OVERVIEW_CHANNELS). */
 export function resolveTargets(channels: DashChannel[], channel: DashChannel | null): DashChannel[] {
   if (!channel) return OVERVIEW_CHANNELS(channels)
   if (!channels.includes(channel)) {

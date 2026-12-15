@@ -14,12 +14,12 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
   </div>
   <div
     aria-label="Filter by source"
-    class="flex flex-wrap gap-2"
+    class="_topics_b455ac"
     role="radiogroup"
   >
     <button
       aria-checked="true"
-      class="rounded-full border px-3 py-1 text-xs border-[#60FDFF] text-white"
+      class="_pill_b455ac _radio_0ae5ce"
       role="radio"
       type="button"
     >
@@ -27,7 +27,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
     </button>
     <button
       aria-checked="false"
-      class="rounded-full border px-3 py-1 text-xs border-white/10 text-text-muted hover:text-white"
+      class="_pill_b455ac _radio_0ae5ce"
       role="radio"
       type="button"
     >
@@ -35,7 +35,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
     </button>
     <button
       aria-checked="false"
-      class="rounded-full border px-3 py-1 text-xs border-white/10 text-text-muted hover:text-white"
+      class="_pill_b455ac _radio_0ae5ce"
       role="radio"
       type="button"
     >
@@ -43,28 +43,26 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
     </button>
     <button
       aria-checked="false"
-      class="rounded-full border px-3 py-1 text-xs border-white/10 text-text-muted hover:text-white"
+      class="_pill_b455ac _radio_0ae5ce"
       role="radio"
       type="button"
     >
       Third-party
     </button>
   </div>
-  <div
-    class="overflow-hidden"
-  >
+  <div>
     <div
-      class="overflow-x-auto"
+      class="_tableScroll_b455ac"
     >
       <table
-        class="w-full text-sm"
+        class="_table_b455ac _table_0ae5ce"
       >
         <thead>
           <tr
             class="border-b border-white/[0.04]"
           >
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left"
+              class="text-text-muted text-left"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-start"
@@ -104,7 +102,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left"
+              class="text-text-muted text-left"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-start"
@@ -172,7 +170,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left"
+              class="text-text-muted text-left"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-start"
@@ -240,7 +238,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-left"
+              class="text-text-muted text-left"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-start"
@@ -308,7 +306,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right"
+              class="text-text-muted text-right"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-end"
@@ -377,7 +375,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right"
+              class="text-text-muted text-right"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-end"
@@ -417,7 +415,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right"
+              class="text-text-muted text-right"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-end"
@@ -492,7 +490,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </span>
             </th>
             <th
-              class="px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted text-right"
+              class="text-text-muted text-right"
             >
               <span
                 class="inline-flex items-center gap-1.5 justify-end"
@@ -535,15 +533,15 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
         </thead>
         <tbody>
           <tr
-            class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02] bg-[#60FDFF]/[0.06] shadow-[inset_2px_0_0_#60FDFF]"
+            class="transition-colors hover:bg-white/[0.02] bg-[#60FDFF]/[0.06] shadow-[inset_2px_0_0_#60FDFF]"
           >
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               1
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               <div
                 class="min-w-0"
@@ -561,54 +559,54 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </div>
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               Own
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               Article
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               17.0%
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               <span
-                class="tabular-nums text-[#60FF80]"
+                class="tabular-nums whitespace-nowrap text-[#60FF80]"
               >
                 +2.0 pts
               </span>
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               2.50
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               <span
-                class="tabular-nums text-[#60FF80]"
+                class="tabular-nums whitespace-nowrap text-[#60FF80]"
               >
                 +25.0%
               </span>
             </td>
           </tr>
           <tr
-            class="border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]"
+            class="transition-colors hover:bg-white/[0.02]"
           >
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               2
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               <div
                 class="min-w-0"
@@ -626,39 +624,39 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               </div>
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               Competitor
             </td>
             <td
-              class="px-4 py-3 text-left"
+              class="text-left"
             >
               Listicle
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               9.0%
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               <span
-                class="tabular-nums text-text-muted"
+                class="tabular-nums whitespace-nowrap text-text-muted"
               >
                 New
               </span>
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               1.20
             </td>
             <td
-              class="px-4 py-3 text-right"
+              class="text-right"
             >
               <span
-                class="tabular-nums text-text-muted"
+                class="tabular-nums whitespace-nowrap text-text-muted"
               >
                 New
               </span>
@@ -673,7 +671,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
 
 exports[`the part wraps the section in Suspense with an export-pending skeleton and a boundary 1`] = `
 <div
-  class="rounded-xl border border-white/[0.06] bg-bg-surface p-6"
+  class="_card_b455ac"
 >
   <div
     class="space-y-2"

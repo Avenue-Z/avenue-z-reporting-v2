@@ -55,14 +55,17 @@ function metricsOf(v: YoutubeVideo): CardMetric[] {
   ]
 }
 
+/** Inline, because the kit sizes every svg under it to its box (design/kit.module.css `.root svg`), which outranks h-3 w-3. */
+const ICON = { width: 12, height: 12, flexShrink: 0 }
+
 function Badges({ v }: { v: YoutubeVideo }) {
   const length = lengthLabel(v.length)
   const chip = 'flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white'
   return (
     <span className={chip}>
       {v.isShort
-        ? <Smartphone aria-label="Short" role="img" className="h-3 w-3" />
-        : <Film aria-label="Video" role="img" className="h-3 w-3" />}
+        ? <Smartphone aria-label="Short" role="img" style={ICON} />
+        : <Film aria-label="Video" role="img" style={ICON} />}
       {length && <span className="tabular-nums">{length}</span>}
     </span>
   )
@@ -80,6 +83,7 @@ function VideoCard({ v, look }: { v: YoutubeVideo; look?: 'kit' }) {
         badges={<Badges v={v} />}
         byline={v.account}
         dateLabel={publishedLabel(v.publishedAt)}
+        wideInExport
         more={moreStats().map((e) => ({ id: e.id, label: e.label, value: valueText(e, v.more[e.id] ?? null) }))}
       />
     </div>
