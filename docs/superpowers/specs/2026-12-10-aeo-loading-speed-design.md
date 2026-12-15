@@ -171,8 +171,11 @@ Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
     vendor returned for each table. An empty day is a row with `0`. A pull that fails part way writes no days row.
   - **The warehouse publishes those counts** beside the data marts, and a nightly test fails when a mart doesn't match them.
   - **The app checks in the same query that returns the figures.** That query counts, day by day, the rows it is about to use,
-    and compares them with the recorded counts. If any day has no record or a different count, it returns the first such day and
-    no figures, and the whole range goes to the vendor. The current and the comparison range are checked separately.
+    and compares them with the recorded counts. If any day has no record, a blank count or a different count, it returns the
+    first such day and no figures, and the whole range goes to the vendor. The current and the comparison range are checked
+    separately.
+  - **Blank is never zero.** Only a recorded `0` means an empty day. A blank count means the day is unverified, so the vendor
+    answers. A blank figure from the vendor fails the connector's run, because a sum would skip it without a word.
   - **The answer to "is it complete?" is never stored apart from the figures.** A saved list of loaded days could approve a range
     just before a rebuild drops a day, and the next read would come back short. Reading while the marts are being rebuilt is safe
     for the same reason: if a day's rows and its recorded count don't match yet, the vendor answers until they do.
