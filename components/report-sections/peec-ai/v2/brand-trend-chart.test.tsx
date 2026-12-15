@@ -318,7 +318,7 @@ describe('2 Dec 2026, last_30_days against the previous period', () => {
 
 describe('the kit look', () => {
   const areas = (c: HTMLElement) => [...c.querySelectorAll<SVGPathElement>('path[data-area]')]
-  const noClient = { clientName: null, series: SERIES.map((s) => ({ ...s, isYou: false })), competitorKeysByVisibility: ['renaissance', ...KEYS] }
+  const noClient = { clientName: null, series: SERIES.map((s) => ({ ...s, isYou: false })), competitorKeysByVisibility: [SERIES[0].key, ...KEYS] }
 
   test('a kit card with no border line under its header and no frame inside it', () => {
     const { container } = render(<BrandTrendChart {...PROPS} />)
@@ -340,7 +340,7 @@ describe('the kit look', () => {
     expect([...gradient.querySelectorAll('stop')].map((s) => [s.getAttribute('stop-color'), s.getAttribute('stop-opacity')]))
       .toEqual([['#60FDFF', '0.35'], ['#60FDFF', '0']])
     // The area is the client's line closed down to the axis.
-    const line = polylines(container).find((p) => p.dataset.brand === 'renaissance')!.getAttribute('points')!.split(' ')
+    const line = polylines(container).find((p) => p.dataset.brand === SERIES[0].key)!.getAttribute('points')!.split(' ')
     const x = (p: string) => p.split(',')[0]
     expect(area.getAttribute('d')).toBe(`M${x(line[0])},100 L${line.join(' L')} L${x(line.at(-1)!)},100 Z`)
     for (const p of polylines(container)) {
@@ -360,14 +360,14 @@ describe('the kit look', () => {
     expect(areas(a.container)).toEqual([])
     expect(a.container.querySelector('linearGradient')).toBeNull()
     a.unmount()
-    const b = render(<BrandTrendChart {...PROPS} series={[{ ...SERIES[0], points: [] }, SERIES[1]]} competitorKeysByVisibility={['guardian']} />)
+    const b = render(<BrandTrendChart {...PROPS} series={[{ ...SERIES[0], points: [] }, SERIES[1]]} competitorKeysByVisibility={[SERIES[1].key]} />)
     expect(areas(b.container)).toEqual([])
   })
 
   test('a single bucket is a dot with no area', () => {
     const series = [{ ...SERIES[0], points: [{ date: '2026-01-05', visibility: 30 }] }, SERIES[1]]
     const { container } = render(<BrandTrendChart {...PROPS} series={series} />)
-    expect(polylines(container).some((p) => p.dataset.brand === 'renaissance')).toBe(true)
+    expect(polylines(container).some((p) => p.dataset.brand === SERIES[0].key)).toBe(true)
     expect(areas(container)).toEqual([])
   })
 

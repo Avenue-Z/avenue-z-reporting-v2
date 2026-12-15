@@ -249,6 +249,6 @@ test('the view buttons are kit pills, pressed by aria-pressed, and Show all bran
 
 test('the cells keep their own classes', () => {
   const { container } = render(<TopicMatrix {...PROPS} />)
-  expect((container.querySelector('tbody td[data-brand="Guardian"]') as HTMLElement).className)
+  expect((container.querySelector(`tbody td[data-brand="${BRANDS[1]}"]`) as HTMLElement).className)
     .toBe('rounded px-2 py-1.5 text-center tabular-nums font-semibold text-[#0A0A0A]')
 })

@@ -59,7 +59,7 @@ export function ModelGauge({
   })()
 
   return (
-    <div data-export-block className={`${kit.card} flex flex-col items-center`}>
+    <div data-export-block className={`${kit.card} flex flex-col items-center text-center`}>
       <svg
         viewBox="0 0 120 70"
         role="img"

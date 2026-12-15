@@ -7,7 +7,8 @@ import { KpiTile, KpiTileSkeleton } from '../v2/kpi-tile'
 import { KpiEditor } from '../v2/kpi-editor'
 import { AEO_KPI_IDS } from '@/lib/report-sections/aeo-kpis'
 
-// Static so Tailwind sees every class; index = tile count, so fewer tiles stretch. As many columns as a 30px value fits in:
+// Static so Tailwind sees every class; index = tile count, so fewer tiles stretch. As many columns as a 30px value fits in (a
+// two-digit rank, "#12 of 14", is wider and takes two lines in the narrowest ones):
 // "100.0%" is 108px wide and "123,456" 116px, and a tile holds its column less 50px. Five columns leave 87 to 90px on a
 // 1280px screen (256px sidebar, 64px page padding, 212px section nav, 12px gaps), and 119px from 1440px (90rem).
 const COLS = [

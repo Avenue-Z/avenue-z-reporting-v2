@@ -38,7 +38,8 @@ export function KpiTile({ tile, showDeltas, compare }: { tile: KpiTileModel; sho
 /** A grey bar in place of a row's text. Inline, so the row keeps the height of a line of that text. */
 const bar = (size: string) => <span className={`inline-block animate-pulse rounded bg-white/[0.06] ${size}`} />
 
-/** A tile whose number is still loading: the same rows as KpiTile, so nothing moves when it lands. The note's two bars are
+/** A tile whose number is still loading: the same rows as KpiTile, so nothing moves when it lands, unless
+ *  the tile is so narrow that its badge or change line wraps. The note's two bars are
  *  together as wide as the rank tile's note, the one waited for, so they take two lines where it does. */
 export function KpiTileSkeleton({ label, showDeltas, ...rest }: { label?: string; showDeltas: boolean } & ComponentProps<'div'>) {
   return (

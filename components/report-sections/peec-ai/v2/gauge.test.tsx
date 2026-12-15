@@ -33,7 +33,7 @@ const gauge = (m: ModelMetricV2, showDeltas = true) => (
 describe('ModelGauge', () => {
   test('sits in a kit card, its drawing and colors as before', () => {
     const card = render(gauge(metric())).container.firstElementChild!
-    expect([...card.classList].sort()).toEqual([kit.card, 'flex', 'flex-col', 'items-center'].sort())
+    expect([...card.classList].sort()).toEqual([kit.card, 'flex', 'flex-col', 'items-center', 'text-center'].sort())
     expect([...card.querySelectorAll('path')].map((p) => p.getAttribute('stroke'))).toEqual(['#3a3a3a', MODEL_COLORS.ChatGPT])
     expect(card.querySelector('[data-tick]')!.getAttribute('stroke')).toBe('#FFFFFF')
   })
