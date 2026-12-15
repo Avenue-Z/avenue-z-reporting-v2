@@ -75,7 +75,8 @@ function TrendChart({ def, points, selectedDate, previousDate }: { def: KpiDef; 
   return (
     <div className="h-72 w-full" role="img" aria-label={`${def.label} over time`}>
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={points} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
+        {/* right: half of "Selected" (about 22px) hangs past the newest point. */}
+        <AreaChart data={points} margin={{ top: 16, right: 28, bottom: 0, left: 0 }}>
           <defs>
             <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor={LINE} stopOpacity={0.35} />
@@ -120,9 +121,11 @@ export function ChangeOverTime({ series, metrics, prevMetrics, selectedDate, pre
   const def = KPI_DEFS.find((d) => d.key === active) ?? KPI_DEFS[0]
   return (
     <div className="flex flex-col gap-4">
-      {/* Columns follow the strip's own width, not the window's (a sidebar takes part of that), so a 30px value fits its tile. */}
+      {/* Columns follow the strip's own width, not the window's (a sidebar takes part of that). What must fit a tile is a
+          seven-digit number: 1,234,567 is 142px wide at 30px, and a tile has (strip - gaps) / columns - 50 for it. Six columns
+          have that from a 1,212px strip, about the widest the page gets (1,216px). */}
       <div className="@container">
-        <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @6xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3 @6xl:grid-cols-6">
           {KPI_DEFS.map((d) => (
             <KpiTile key={d.key} def={d} cur={kpiValue(d.key, metrics)} prev={kpiValue(d.key, prevMetrics)}
               points={series[d.key]} active={d.key === active} onSelect={() => setActive(d.key)} />

@@ -70,12 +70,12 @@ export function SnapshotHeader(p: SnapshotHeaderProps) {
         {exportMode ? (
           <p className="text-sm font-bold text-white">{label(p.snapshots[selectedIdx], selectedIdx)}</p>
         ) : (
-          <label className="flex items-center gap-2 text-sm text-text-muted">
+          <label className="flex min-w-0 max-w-full items-center gap-2 text-sm text-text-muted">
             Snapshot
             <select
               value={p.selectedDate}
               onChange={(e) => select(e.target.value)}
-              className={`${kit.field} px-3 py-2 text-sm font-bold`}
+              className={`${kit.field} min-w-0 max-w-full px-3 py-2 text-sm font-bold`}
             >
               {p.snapshots.map((s, i) => <option key={s.date} value={s.date}>{label(s, i)}</option>)}
             </select>

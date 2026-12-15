@@ -244,6 +244,13 @@ describe('TechnicalAuditPage on the kit', { timeout: 20_000 }, () => {
     expect(screen.getByLabelText('Snapshot').classList.contains(kit.field)).toBe(true)
   })
 
+  // jsdom lays nothing out, so this holds the classes that let the menu shrink inside its card on a phone.
+  test('the snapshot menu may shrink to its card', async () => {
+    await show(CLIENT)
+    const menu = screen.getByLabelText('Snapshot')
+    for (const el of [menu, menu.closest('label')!]) expect(classes(el)).toEqual(expect.arrayContaining(['max-w-full', 'min-w-0']))
+  })
+
   // Staff see the checklist, the uploads, the row buttons, the hidden rows and the stale line. A client and a staff PDF get none.
   test('the staff-only parts stay out of the PDF and away from clients', async () => {
     all = [snap('2026-09-01'), snap('2026-08-01')]
@@ -297,6 +304,20 @@ describe('ChangeOverTime on the kit', { timeout: 20_000 }, () => {
     expect([look(health), look(issuesTile)]).toEqual([['true', 'var(--cyan)'], ['false', '']])
     fireEvent.click(issuesTile)
     expect([look(health), look(issuesTile)]).toEqual([['false', ''], ['true', 'var(--cyan)']])
+  })
+
+  // jsdom lays nothing out, so this holds the classes: one column on a phone, where a 30px 123,450 broke in two beside another.
+  test('the strip goes from one column to six with its own width', () => {
+    render(ui)
+    expect([...screen.getAllByRole('button')[0].parentElement!.classList].filter((c) => c.includes('grid-cols')))
+      .toEqual(['grid-cols-1', '@md:grid-cols-2', '@2xl:grid-cols-3', '@6xl:grid-cols-6'])
+  })
+
+  test('"Selected" on the newest snapshot has room for its right half', () => {
+    const c = drawn()
+    const label = [...c.querySelectorAll('text')].find((t) => t.textContent === 'Selected')!
+    // The 11px label is centred on its line and about 44px wide; the chart is 800px wide here.
+    expect(800 - Number(label.getAttribute('x'))).toBeGreaterThanOrEqual(24)
   })
 
   test('the trend is in a kit card, its title in the kit\'s size, on a dashed grid', () => {

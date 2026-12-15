@@ -1,4 +1,4 @@
-// The new AEO Overview's page frame and section header, in the Organic Social design kit's look. Server-safe.
+// The page frame and section header of the new AEO Overview and Technical Audit, in the Organic Social design kit's look. Server-safe.
 import type { ReactNode } from 'react'
 import { GlowMark } from '@/components/report-sections/organic-social/design/frames'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
