@@ -7,7 +7,7 @@ Status: draft, not approved. Written 2026-12-15 against `origin/dev` at `1d78284
 
 The brief lists country and forecast length as prospect details (p.2 class 1, `contract.ts:61,63`). The tool fixes both:
 U.S. and 12 months. This spec makes both real inputs without changing a single number, label or saved version for a U.S.,
-12 month opportunity.
+12 month opportunity. The only thing new on that page is the length picker.
 
 Two PRs, each complete alone, in this order:
 
@@ -24,7 +24,7 @@ currencies other than USD, rates that differ by country, and any edit to the Goo
 
 | Fact | Evidence |
 |---|---|
-| All 97 Peec projects are U.S., including all 74 finished pitches | Read-only count, 2026-12-15 |
+| Every Peec project we have is U.S. | Read-only count, 2026-12-15 |
 | The sheet's own formulas only work at 12 months. They always sum 12 rows and divide both exponents by the horizon (`Inputs!B9`) | Base case, 31.18% baseline, 1,652 demand: at 6 the sheet ends at 71.2% instead of 51.2%, at 24 it ends at 41.2% |
 | `demandGrowth` already compounds by `month / 12` | `model.ts:92` |
 | `report.months` is already stored and shown on the saved page | `presentation.ts:57`, `preview.tsx:260,268` |
@@ -49,7 +49,9 @@ end, since none exists.
   `horizonOf(inputs)`, returns the length and is the only reader. So a 12 month save has the same bytes and fingerprint as
   today, every stored draft and version reads as 12, and a tab left open across the deploy still saves.
 - Any other value is refused by the schema, like any bad input today.
-- `draftInputsOf` carries the length, so "Make a new version" starts on the saved version's length.
+- Two places rebuild the inputs field by field and must carry the length: `valuesOf` (`step-results.tsx:52-59`), which feeds the
+  panel, gate, report and save, and `draftInputsOf` (`inputs.ts`). A dropped length would read as 12 and pass every check.
+- `draftInputsOf` carrying it means "Make a new version" starts on the saved version's length.
 
 ### 3.2 Math
 
@@ -82,10 +84,10 @@ months assume the 47.5% yearly growth continues into a second year.
 | Assumptions, top of "You set these" | none | "Forecast length", four choices, 12 selected. Saved by the same queue as the lifts |
 | Assumptions heading (`messages.ts:85`) | Visibility lift by month 12 | Uses the chosen month |
 | Lift guidance from the sheet (`config.guidance.lift`) | may say "by month 12" | When the length isn't 12, the exact words "month 12" show as "month H". Display only. Other wording is untouched |
-| Prospect line (`step-prospect.tsx:260`) | 12-month model. | "Forecast length is set under Assumptions." |
+| Prospect line (`step-prospect.tsx:260`) | 12-month model. | Uses the draft's length. A new opportunity says 12, as today |
 | Comparison column head (`messages.ts:190`), Results and saved page | 12 months | Uses the chosen length |
 | Topics note (`messages.ts:201`), Results and saved page | the 12-month totals | Uses the chosen length |
-| Results and saved page panel, "You entered" | none | One line, "Forecast length: H months" |
+| Results and saved page panel, "You entered" | none | One line, "Forecast length: H months", only when the length isn't 12, so pages saved today don't change |
 | Methodology line 3 (`presentation.ts:279`) | across 12 months | Uses the chosen length |
 | Chart | 13 points | `H + 1` points. Labels must stay readable at 375 px with 25 points |
 | Hub row | Base: $412K modeled value | Adds "24 months" when the length isn't 12, so two rows aren't compared as equals |
@@ -134,8 +136,9 @@ country codes (no names).
    - the Profound month is before the country's first month: "Profound has no {country} data before January 2026. Pick a later month."
 5. `readMappedDemand` passes the market to Profound (`regions`, response check, settings key) and Ahrefs (`country`, response
    check). A row for any other country is refused, as today.
-6. The evidence's `profound.region` accepts the codes in `markets.ts` and is the evidence's record of its country. Nothing else
-   is added, so signed evidence in today's drafts still verifies.
+6. `profound.region` is the record of the country and accepts the codes in `markets.ts` in both places it's defined: the evidence
+   (`evidence.ts:53`) and the saved version's source (`presentation.ts:68`). `buildEvidence` writes the market's code in place of
+   the fixed `'USA'` (`evidence.ts:125`). No field is added, so signed evidence in today's drafts still verifies.
 7. `liveReportSource` takes its country name and Ahrefs line from the market. The U.S. strings are byte for byte today's.
 8. The sample is always U.S.
 
@@ -150,8 +153,9 @@ country codes (no names).
 ### 4.4 What stays U.S. or global
 
 - LTV and CPC stay in USD for every country.
-- The four fixed rates apply to every country. Outside the U.S., the methodology adds: "The fixed rates are the same for every
-  country." The panel keeps each rate's source.
+- The four fixed rates apply to every country. Outside the U.S., the last methodology line (`presentation.ts:280`)
+  ends with "The fixed rates are the same for every country." It stays 4 lines, which the saved schema requires
+  (`presentation.ts:52`). The panel keeps each rate's source.
 - The AI term prompt has no country in it (`suggest.ts`, `SYSTEM`) and isn't changed. I've only judged it on English questions,
   so the starting countries are English speaking.
 
@@ -164,7 +168,7 @@ country codes (no names).
 | 3 | Length changed on Assumptions, then Back or Results at once | Same save queue as the lifts, so it isn't lost | fix |
 | 4 | Two versions of one opportunity with different lengths | Allowed. Each page and the hub row names its length | fix |
 | 5 | Lift hits 100% before the last month | Capped from that month on, with today's cap line | fix |
-| 6 | Code rolled back after a 24 month or UK version was saved | Old code can't open that version or a UK draft, and reads a 24 month draft as 12. Data is kept. Roll forward, delete nothing | decline, noted in the PR |
+| 6 | Code rolled back after a 24 month or UK version was saved | Saved versions are kept but won't open until we roll forward. Drafts are at risk: old code reads a 24 month draft as 12 and its next autosave erases the length (`drafts-store.ts:74-80`), and it tells staff to delete a UK draft (`DRAFT_CORRUPT`) | fix, see 5.1 |
 | 7 | Profound has no volume for a term in that country | Missing, then Ahrefs for that same country, as today | fix |
 | 8 | Profound returns another country's rows | Refused, `invalid_response` | fix |
 | 9 | A pitch's country changes in Peec after a draft exists | Refused before any paid call (4.2) | fix |
@@ -172,6 +176,14 @@ country codes (no names).
 | 11 | A pitch mixes countries | Only the pitch's country counts. Nothing on screen says others were left out | file |
 | 12 | Vendor timeouts, retries and limits | Unchanged | decline |
 | 13 | Secrets or prompt text in logs | New lines carry codes and counts only | fix |
+
+### 5.1 Rolling back
+
+Prefer a fix forward. If a rollback can't be avoided, each PR's description carries these steps:
+
+1. List the ids of drafts with a length other than 12 or a country other than U.S. (read only, ids only).
+2. Tell staff not to open or delete those drafts.
+3. Roll back, fix, roll forward, then tell staff they're clear. Saved versions need nothing.
 
 ## 6. Tests, written first
 
@@ -184,14 +196,17 @@ country codes (no names).
 - Save rebuilds the same hash for each length. A version whose `months` and inputs disagree is refused.
 - The gate passes each length and fails a ramp one point short, one point long, or built for another length.
 - Every label in 3.3 at 12 (exactly today's text) and at 24. The guidance swap leaves other text alone.
+- A draft stored at 24 shows 25 points on Results, its save request carries 24, and the saved version says 24.
 - "Make a new version" keeps the length. Changing it autosaves.
 - The sheet comparison gives the same result as before the change.
 
 **PR 2**
 - For each country, the exact code sent to Peec, Profound and Ahrefs, and a wrong-country answer refused.
 - The U.S. requests, settings key, labels and fingerprint are byte for byte today's.
+- The fixed rates sentence shows for UK and not for U.S., with 4 methodology lines both times, and the version saves.
 - Both refusals in 4.2 make zero Profound and zero Ahrefs calls.
 - A pitch with no country is U.S. An unsupported country isn't listed and is logged by code and count.
+- A UK version saves, reopens, and starts a new version, with its country kept at each step.
 - The gate's `market` rule fires on a mismatch and on a non-U.S. sample.
 - Today's stored drafts, versions and signed evidence still open and verify.
 
