@@ -109,10 +109,11 @@ export class DashSocialClient {
   }
 
   /** Top Content via /reports/data?report_type=CONTENT — server-side date filtering.
-   *  `limit` is MANDATORY (omitted ⇒ 6 posts). Never send aggregate_by (⇒ 0 items). */
+   *  `limit` is MANDATORY (omitted ⇒ 6 posts). Never send aggregate_by (⇒ 0 items).
+   *  `sortOrder` (the YouTube tab only) ranks by `metric`; left out when unset, so every other request is unchanged. */
   getContent(p: {
     brandId: number; channel: string; metric: string;
-    startDate: string; endDate: string; limit: number
+    startDate: string; endDate: string; limit: number; sortOrder?: 'ASC' | 'DESC'
   }): Promise<ContentResponse> {
     const q = new URLSearchParams({
       brand_ids: String(p.brandId),
@@ -123,6 +124,7 @@ export class DashSocialClient {
       end_date: p.endDate,
       limit: String(p.limit),
     })
+    if (p.sortOrder) q.set('sort_order', p.sortOrder)
     return this.request<ContentResponse>('GET', `${DASHBOARD}/reports/data?${q}`)
   }
 }

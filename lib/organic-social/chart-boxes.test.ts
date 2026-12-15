@@ -4,7 +4,7 @@ import {
 } from './chart-boxes'
 
 describe('chart box ids (spec 2026-11-30 section 3)', () => {
-  test('the 26 ids, in order, frozen: a rename orphans stored rows', () => {
+  test('the 30 ids, in order, frozen: a rename orphans stored rows (the first 26 predate YouTube and never move)', () => {
     expect(CHART_BOX_IDS).toEqual([
       'instagram:followers', 'instagram:engagements', 'instagram:ytd-followers', 'instagram:ytd-views',
       'facebook:followers', 'facebook:engagements', 'facebook:ytd-followers', 'facebook:ytd-views',
@@ -13,8 +13,9 @@ describe('chart box ids (spec 2026-11-30 section 3)', () => {
       'tiktok:followers', 'tiktok:engagements', 'tiktok:ytd-followers', 'tiktok:ytd-views',
       'overview:engagements',
       'overview:kpi-instagram', 'overview:kpi-facebook', 'overview:kpi-twitter', 'overview:kpi-linkedin', 'overview:kpi-tiktok',
+      'youtube:followers', 'youtube:avg-view-duration', 'youtube:video-views', 'youtube:engagements',
     ])
-    expect(new Set(CHART_BOX_IDS).size).toBe(26)
+    expect(new Set(CHART_BOX_IDS).size).toBe(30)
   })
 
   // Renaissance's YTD (ytd-review@4, and its kit form @6) draws on X too (ytd-review-locked.tsx, @3's channel rule), so X

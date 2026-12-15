@@ -1,0 +1,101 @@
+# Raw GET /reports/data report_type=GRAPH time_scale=DAILY. Open on extra keys. metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: dash.youtube_graph
+version: 1.1.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "required": [
+          "metrics"
+        ],
+        "properties": {
+          "metrics": {
+            "type": "object",
+            "properties": {
+              "SUBSCRIBERS_NET_NEW": {
+                "type": "object",
+                "required": [
+                  "ALL_CHANNELS"
+                ],
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "AVG_VIEW_DURATION": {
+                "type": "object",
+                "required": [
+                  "ALL_CHANNELS"
+                ],
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              },
+              "VIEWS": {
+                "type": "object",
+                "required": [
+                  "ALL_CHANNELS"
+                ],
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "minimum": 0
+                  }
+                }
+              },
+              "ENGAGEMENTS": {
+                "type": "object",
+                "required": [
+                  "ALL_CHANNELS"
+                ],
+                "additionalProperties": {
+                  "type": "object",
+                  "propertyNames": {
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }

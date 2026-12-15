@@ -119,3 +119,26 @@ test('an alias row reads the tile it names and keeps its own key and label', () 
   const h = selectOutlineRows('INSTAGRAM', built, [{ key: 'videoViews', label: 'Video Views', from: 'exposure' }])
   expect(h.kpis[0]).toMatchObject({ key: 'videoViews', label: 'Video Views', value: 7 })
 })
+
+// PR 779 review: on YouTube a null is drawn as a blank, since Dash sent no number. Every other channel keeps today's 0.
+test('a null tile is a blank on YouTube and still 0 on Instagram', () => {
+  const oneNull = (ch: 'YOUTUBE' | 'INSTAGRAM') => {
+    const specs = outlineSpecsFor(ch)
+    return buildOutlineKpis(ch, Object.fromEntries(specs.map((s, i) => [metricFor(s), m(i === 0 ? null : 5, 4)])), specs)
+  }
+  const y = selectOutlineRows('YOUTUBE', oneNull('YOUTUBE'), OUTLINE_DATA_ROWS.standard.YOUTUBE!)
+  expect(y.kpis[0]).toEqual({ key: y.kpis[0].key, label: 'Subscribers', format: 'number', value: null })
+  expect(y.kpis[1].value).toBe(5)
+  expect(y.noData).toBe(false)
+  const i = selectOutlineRows('INSTAGRAM', oneNull('INSTAGRAM'), [{ key: outlineSpecsFor('INSTAGRAM')[0].key, label: 'First' }])
+  expect(i.kpis[0]).toMatchObject({ value: 0, delta: -100 })
+  expect(i.noData).toBe(false)
+})
+
+test('a row of nothing but nulls is no data on YouTube; on Instagram only a whole empty answer is', () => {
+  for (const [ch, noData] of [['YOUTUBE', true], ['INSTAGRAM', false]] as const) {
+    const specs = outlineSpecsFor(ch)
+    const built = buildOutlineKpis(ch, Object.fromEntries(specs.map((s, i) => [metricFor(s), m(i < 2 ? null : 5)])), specs)
+    expect(selectOutlineRows(ch, built, specs.slice(0, 2).map((s) => ({ key: s.key, label: s.label }))).noData, ch).toBe(noData)
+  }
+})
