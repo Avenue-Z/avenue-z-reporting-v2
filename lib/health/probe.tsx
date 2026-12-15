@@ -9,7 +9,9 @@ import type { HealthBeacon, Surface } from './types'
  * data fetches run and record into the active collector before we read it —
  * this is why health mode does not stream (no <Suspense>): we need a complete,
  * deterministic collector when we emit the beacon. The component's returned
- * tree is discarded; only the fetch side-effects matter.
+ * tree is discarded; only the fetch side-effects matter. A component that
+ * streams its sections must therefore wait for them itself while isCollecting()
+ * (content-impact.tsx), or its sources are missing and the page reads `ok`.
  */
 export async function HealthProbe({
   surface,

@@ -133,7 +133,7 @@ This applies to the new Overview's overrides under `report_section_config['peec-
 ## How Content Impact loads
 
 `content-impact.tsx` is only the page's frame. It starts every request at once with `startContentImpact`
-(`content-impact-sections/requests.ts`), awaits none of them, and draws each section behind its own error boundary and
+(`content-impact-sections/requests.ts`), awaits none of them on a normal page, and draws each section behind its own error boundary and
 placeholder. A slow or failed request affects only the sections that read it.
 
 | Component (`content-impact-sections/`) | Awaits |
@@ -159,3 +159,7 @@ placeholder. A slow or failed request affects only the sections that read it.
 - A title and description live once, in `heads.ts`; those of Prompt gaps in `gaps-head.ts`, which no `'use client'` file may
   import, even through another, or they reach a client viewer's browser with the block off (`gaps-head.test.ts`).
 - A headline number is worked out once, in `derive.ts`.
+- **The staff health check (`?health=1`) is the one case where the frame waits.** The probe reads what was fetched the moment
+  the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
+  runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so wrap a new one in it
+  (`health.test.tsx`).

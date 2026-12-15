@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from 'react'
+import { Children, isValidElement, Suspense, type ReactNode } from 'react'
 import { FileText } from 'lucide-react'
 import { SectionHeader } from './section-header'
 import { PeecOnlyTabNotice } from './peec-only-notice'
@@ -9,6 +9,7 @@ import { SharedPartsHeader } from '@/components/report-sections/shared/shared-pa
 import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
 import { aeoNewView, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
 import { getClientBySlug } from '@/lib/db/queries'
+import { isCollecting } from '@/lib/health/collector'
 import { isClientVisible } from '@/lib/report-sections/mutations'
 import { shouldComputePromptGaps, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from './prompt-gaps'
 import { startContentImpact } from './content-impact-sections/requests'
@@ -32,7 +33,8 @@ import { NarrativeSection } from './content-impact-sections/narrative'
 // Pending per-client:     GA4 page-level sessions, GSC
 //
 // This file is the page's frame: it starts every request at once (content-impact-sections/requests.ts) and waits for
-// none of them. Each section awaits only the requests it shows; see "How Content Impact loads" in MAINTAINING.md.
+// none of them, except for the health check (?health=1). Each section awaits only the requests it shows; see "How
+// Content Impact loads" in MAINTAINING.md.
 // ---------------------------------------------------------------------------
 
 /** One part of the page: its placeholder until its own requests answer; if it throws, an error card in its place only. */
@@ -42,6 +44,18 @@ function Section({ name, placeholder, children }: { name: string; placeholder: R
       <Suspense fallback={placeholder}>{children}</Suspense>
     </ReportErrorBoundary>
   )
+}
+
+/** Runs every section of the page to its end. Throws what a section throws. */
+async function runSections(node: ReactNode): Promise<void> {
+  await Promise.all(Children.toArray(node).map(async (part) => {
+    if (!isValidElement<{ children?: ReactNode }>(part)) return
+    const { children } = part.props
+    if (part.type !== Section) return runSections(children)
+    if (isValidElement(children) && typeof children.type === 'function') {
+      await (children.type as (props: unknown) => unknown)(children.props)
+    }
+  }))
 }
 
 export async function ContentImpactReport({
@@ -75,7 +89,7 @@ export async function ContentImpactReport({
 
   // The heights are those of a full section: the table's ten rows, the charts' 420 px and what sits around them, and ten
   // rows of Prompt gaps with up to three cited sites each.
-  return (
+  const page = (
     <div className="flex flex-col gap-6">
 
       <SharedPartsHeader viewKey="peec-ai:content-impact" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />
@@ -146,4 +160,12 @@ export async function ContentImpactReport({
 
     </div>
   )
+
+  // ?health=1 reads what was fetched, and whether this threw, the moment it returns (lib/health/probe.tsx). So only then
+  // does it wait for every request, and for every section, whose crash would otherwise show as ok.
+  if (isCollecting()) {
+    await Promise.all(Object.values(requests))
+    await runSections(page)
+  }
+  return page
 }
