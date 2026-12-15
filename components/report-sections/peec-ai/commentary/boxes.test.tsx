@@ -1,0 +1,321 @@
+// The AEO tabs' commentary boxes: a section's Analysis box and a tab's Insights and Recommendations boxes. The real panels are
+// drawn. React's `cache` passes straight through outside a React Server build, so it is replaced by a real memo here, reset
+// for each page render (`newRender`): the "one query" and "one log line" tests fail if the read stops going through it.
+// Made-up text and names only.
+import { Suspense, type ReactElement, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { ExportModeProvider } from '@/components/export/export-mode'
+import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
+import type { CommentaryEntry } from '@/lib/commentary/types'
+
+const memo = vi.hoisted(() => ({ clears: [] as (() => void)[] }))
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react')>()),
+  cache: (fn: (...args: unknown[]) => unknown) => {
+    const seen = new Map<string, unknown>()
+    memo.clears.push(() => seen.clear())
+    return (...args: unknown[]) => {
+      const key = JSON.stringify(args)
+      if (!seen.has(key)) seen.set(key, fn(...args))
+      return seen.get(key)
+    }
+  },
+}))
+
+const h = vi.hoisted(() => ({
+  email: null as string | null,
+  client: null as unknown,
+  rows: [] as unknown[],
+  readPrefix: vi.fn(),
+  readView: vi.fn(),
+  save: vi.fn(async () => ({ ok: true })),
+}))
+vi.mock('@/auth', () => ({ auth: async () => (h.email ? { user: { email: h.email } } : null) }))
+vi.mock('@/lib/db/queries', () => ({
+  getClientBySlug: async () => h.client,
+  getCommentaryForViewPrefix: h.readPrefix,
+  getCommentaryForView: h.readView,
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
+vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: vi.fn(), revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
+// A plain stand-in for the section box's rich editor, which is tested on its own.
+vi.mock('@/components/report-sections/organic-social/social-listening/rich-text', () => ({
+  SlRichText: ({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string) => void }) => (
+    <textarea aria-label={label} defaultValue={initialHtml} onChange={(e) => onChange(e.target.value)} />
+  ),
+}))
+
+import { AeoSectionBox, AeoTabBox, aeoCommentaryOn, type AeoBoxPeriod } from './boxes'
+
+const CLIENT_EMAIL = 'viewer@client.example'
+const EDITOR = 'editor@avenuez.com'
+const APPROVER = 'approver@avenuez.com'
+const ON = { sharedParts: [{ id: 'commentary', version: 1 }] }
+const DEC: AeoBoxPeriod = { kind: 'month', month: '2026-12' }
+const KPIS = 'peec-ai:section:kpis'
+const SECTIONS = ['kpis', 'visibility', 'models', 'topics', 'sources'] as const
+
+/** An entry of one period (a month's first and last day by default), approved unless said otherwise. */
+function entry(id: string, bodyHtml: string, over: Partial<CommentaryEntry> = {}): CommentaryEntry {
+  const status = over.status ?? 'approved'
+  return {
+    id, viewKey: KPIS, bodyHtml, periodStart: '2026-12-01', periodEnd: '2026-12-31', status,
+    updatedBy: EDITOR, updatedAt: '2026-12-05T00:00:00.000Z',
+    approvedBy: status === 'approved' ? APPROVER : null, approvedAt: status === 'approved' ? '2026-12-06T00:00:00.000Z' : null,
+    deletedAt: null, deletedBy: null, ...over,
+  }
+}
+const NOV = { periodStart: '2026-11-01', periodEnd: '2026-11-30' }
+
+/** A new page render: the per-render memo starts empty. */
+const newRender = () => memo.clears.forEach((clear) => clear())
+
+type El = ReactElement<Record<string, unknown>>
+/** What the server sends for a box: its async body, inside the error boundary and Suspense, run to the end. */
+async function serve(box: ReactElement): Promise<El | null> {
+  const run = (el: ReactElement) => (el.type as (props: unknown) => El)(el.props)
+  const boundary = run(run(box))
+  expect(boundary.type).toBe(ReportErrorBoundary)
+  const suspense = boundary.props.children as El
+  expect(suspense.type).toBe(Suspense)
+  expect(suspense.props.fallback).toEqual(<span data-export-pending="" hidden />)
+  return run(suspense.props.children as El)
+}
+/** The panel element's props: what crosses to the browser. A section's panel sits in its cell. */
+const panel = (served: El | null): Record<string, unknown> => {
+  const box = served!.props.box as { node: El } | undefined
+  return (box ? box.node : served!).props
+}
+const section = (period: AeoBoxPeriod = DEC, id: (typeof SECTIONS)[number] = 'kpis') =>
+  serve(<AeoSectionBox clientSlug="acme" tab="peec-ai" section={id} period={period} />)
+const tabBox = (kind: 'insights' | 'recommendations' = 'insights', period: AeoBoxPeriod = DEC) =>
+  serve(<AeoTabBox clientSlug="acme" tab="peec-ai" kind={kind} period={period} />)
+const pdf = (node: ReactNode) => render(<ExportModeProvider>{node}</ExportModeProvider>)
+
+let error: ReturnType<typeof vi.spyOn>
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubEnv('COMMENTARY_APPROVERS', APPROVER)
+  h.email = EDITOR
+  h.client = { id: 'c1', slug: 'acme', reportSectionConfig: { 'peec-ai': ON } }
+  h.rows = []
+  h.readPrefix.mockImplementation(async (_id: string, prefix: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey.startsWith(prefix)))
+  h.readView.mockImplementation(async (_id: string, key: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey === key))
+  error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  newRender()
+})
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+
+describe('one read for the tab', () => {
+  test('five section boxes on a page make one query, and each shows its own text', async () => {
+    h.rows = [entry('k', '<p>About the KPIs.</p>'), entry('s', '<p>About the sources.</p>', { viewKey: 'peec-ai:section:sources' })]
+    const served = await Promise.all(SECTIONS.map((id) => section(DEC, id)))
+    expect(h.readPrefix.mock.calls).toEqual([['c1', 'peec-ai:section:']])
+    expect(served.map((x) => panel(x).initialId)).toEqual(['k', null, null, null, 's'])
+    expect(panel(served[0]).viewKey).toBe(KPIS)
+  })
+
+  test('edge 1: the section read throws: the five boxes draw nothing, and the sections beside them stay', async () => {
+    h.readPrefix.mockRejectedValue(new Error('secret detail'))
+    const served = await Promise.all(SECTIONS.map((id) => section(DEC, id)))
+    expect(h.readPrefix).toHaveBeenCalled()
+    expect(served).toEqual([null, null, null, null, null])
+    const { container } = render(<><p>The section.</p>{served}</>)
+    expect(container.textContent).toBe('The section.')
+  })
+
+  test('edge 3: one log line for the five boxes, with the client and tab and nothing else', async () => {
+    h.readPrefix.mockRejectedValue(new Error('secret detail'))
+    await Promise.all(SECTIONS.map((id) => section(DEC, id)))
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(error.mock.calls[0]).toEqual(['[aeo] section boxes read failed slug=acme tab=peec-ai'])
+  })
+
+  test.each(['insights', 'recommendations'] as const)('edge 2: the %s read throws: nothing drawn, one line', async (kind) => {
+    h.readView.mockRejectedValue(new Error('secret detail'))
+    expect(await tabBox(kind)).toBeNull()
+    expect(error.mock.calls).toEqual([[`[aeo] ${kind} box read failed slug=acme tab=peec-ai`]])
+  })
+})
+
+describe('switched on by the tab\'s commentary pin', () => {
+  test('off for the tab: nothing drawn and no query, for all three kinds', async () => {
+    h.client = { id: 'c1', slug: 'acme', reportSectionConfig: { 'peec-ai': { sharedParts: [{ id: 'recommendations', version: 1 }] }, 'peec-ai:content-impact': ON } }
+    expect([await section(), await tabBox('insights'), await tabBox('recommendations')]).toEqual([null, null, null])
+    expect(h.readPrefix).not.toHaveBeenCalled()
+    expect(h.readView).not.toHaveBeenCalled()
+  })
+
+  test('each tab reads its own pin', () => {
+    const client = { reportSectionConfig: { 'peec-ai:content-impact': ON } } as Parameters<typeof aeoCommentaryOn>[0]
+    expect(aeoCommentaryOn(client, 'peec-ai:content-impact')).toBe(true)
+    expect(aeoCommentaryOn(client, 'peec-ai')).toBe(false)
+  })
+
+  test.each([
+    ['no config', null], ['no tab', {}], ['a null tab', { 'peec-ai': null }], ['no sharedParts', { 'peec-ai': {} }],
+    ['null', { 'peec-ai': { sharedParts: null } }], ['a string', { 'peec-ai': { sharedParts: 'commentary' } }],
+    ['an object', { 'peec-ai': { sharedParts: { id: 'commentary' } } }],
+    ['entries that are not objects', { 'peec-ai': { sharedParts: [null, 'commentary', 1] } }],
+  ])('edge 5: stored sharedParts that is %s means off, never a throw', (_name, reportSectionConfig) => {
+    expect(aeoCommentaryOn({ reportSectionConfig } as never, 'peec-ai')).toBe(false)
+  })
+
+  test('a client that does not exist: nothing', async () => {
+    h.client = null
+    expect(await section()).toBeNull()
+    expect(await tabBox()).toBeNull()
+  })
+})
+
+describe('who sees what', () => {
+  test('a client with nothing approved sees nothing', async () => {
+    h.email = CLIENT_EMAIL
+    h.rows = [entry('d', '<p>Draft text.</p>', { status: 'draft' }), entry('i', '<p>Draft text.</p>', { status: 'draft', viewKey: 'peec-ai' })]
+    expect(await section()).toBeNull()
+    expect(await tabBox()).toBeNull()
+  })
+
+  test('staff with nothing written get the add button on every box', async () => {
+    render(<>{await section()}{await tabBox('insights')}{await tabBox('recommendations')}</>)
+    for (const name of ['+ Add analysis', '+ Add insights', '+ Add recommendations']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  })
+
+  test.each([['section', section, KPIS], ['Insights', tabBox, 'peec-ai']] as const)('edge 8: the %s props a client gets hold no draft, staff email or history', async (_name, draw, viewKey) => {
+    h.rows = [
+      entry('d', '<p>Draft text.</p>', { status: 'draft', viewKey }),
+      entry('new', '<p>Approved text.</p>', { viewKey }),
+      entry('old', '<p>Replaced text.</p>', { viewKey, approvedAt: '2026-12-02T00:00:00.000Z' }),
+    ]
+    h.email = CLIENT_EMAIL
+    const props = panel(await draw())
+    expect(props.initialId).toBe('new')
+    expect(props.history).toEqual([])
+    const sent = JSON.stringify(props)
+    expect(sent).toContain('Approved text.')
+    for (const hidden of ['Draft text.', 'Replaced text.', '@avenuez.com', 'T00:00:00']) expect(sent).not.toContain(hidden)
+  })
+
+  test('an approver gets the month\'s history, an editor none', async () => {
+    h.rows = [entry('a', '<p>Approved text.</p>')]
+    expect(panel(await section()).history).toEqual([])
+    h.email = APPROVER
+    expect(panel(await section()).history).toHaveLength(1)
+  })
+})
+
+describe('the month view', () => {
+  test('a section box: its title, the month beside it, the page month to save, and the Recommendations box its own key', async () => {
+    h.rows = [entry('a', '<p>December text.</p>')]
+    h.email = CLIENT_EMAIL
+    const served = await section()
+    expect(panel(served)).toMatchObject({ monthLabel: 'December 2026', defaultPeriod: { start: '2026-12-01', end: '2026-12-31' } })
+    expect(panel(served)).not.toHaveProperty('carriedFrom')
+    render(served)
+    expect(screen.getByText('Analysis')).toBeTruthy()
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    h.email = EDITOR
+    expect(panel(await tabBox('insights'))).toMatchObject({ viewKey: 'peec-ai', look: 'kit', labels: { title: 'Insights' }, emptyText: 'No insights for December 2026 yet' })
+    expect(panel(await tabBox('recommendations'))).toMatchObject({ viewKey: 'peec-ai:recommendations', look: 'kit', labels: { title: 'Recommendations' } })
+  })
+
+  test('a new Insights entry is saved for the page month, with no date inputs', async () => {
+    const { container } = render(await tabBox())
+    fireEvent.click(screen.getByRole('button', { name: '+ Add insights' }))
+    expect(await screen.findByText('December 2026')).toBeTruthy()
+    expect(container.querySelectorAll('input[type="date"]')).toHaveLength(0)
+    expect(panel(await tabBox()).defaultPeriod).toEqual({ start: '2026-12-01', end: '2026-12-31' })
+  })
+
+  test('edge 6: editing November\'s text on December\'s page saves a new December entry', async () => {
+    h.rows = [entry('nov', '<p>November text.</p>', NOV), entry('nov-i', '<p>November insights.</p>', { ...NOV, viewKey: 'peec-ai' })]
+    expect(panel(await tabBox())).toMatchObject({ carriedFrom: 'November 2026', periodLabel: 'December 2026', defaultPeriod: { start: '2026-12-01', end: '2026-12-31' } })
+    const served = await section()
+    expect(panel(served)).toMatchObject({ carriedFrom: 'November 2026', monthLabel: 'November 2026' })
+    render(served)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(h.save).toHaveBeenCalledTimes(1))
+    expect(h.save).toHaveBeenCalledWith({ clientSlug: 'acme', viewKey: KPIS, bodyHtml: '<p>November text.</p>', periodStart: '2026-12-01', periodEnd: '2026-12-31' })
+  })
+})
+
+describe('the PDF', () => {
+  test.each([['section', section, KPIS], ['Insights', tabBox, 'peec-ai']] as const)('edge 9: staff\'s December draft is on screen; the PDF prints November\'s approved %s text, labelled', async (_name, draw, viewKey) => {
+    h.rows = [entry('dec', '<p>December draft.</p>', { status: 'draft', viewKey }), entry('nov', '<p>November text.</p>', { ...NOV, viewKey })]
+    const served = await draw()
+    const screenView = render(served)
+    expect(screenView.container.textContent).toContain('December draft.')
+    expect(screenView.container.textContent).not.toContain('November text.')
+    expect(screenView.container.querySelector('[data-export-hide]')).toBeNull()
+    screenView.unmount()
+    const { container } = pdf(served)
+    expect(container.textContent).toContain('November text.')
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(container.textContent).not.toContain('December')
+    expect(JSON.stringify(panel(served).clientEntry)).not.toContain('@avenuez.com')
+  })
+
+  test('nothing a client can see: the section cell is hidden in the PDF', async () => {
+    h.rows = [entry('dec', '<p>December draft.</p>', { status: 'draft' })]
+    const { container } = render(await section())
+    expect(container.querySelector('[data-export-hide]')?.textContent).toContain('December draft.')
+  })
+})
+
+describe('the snapshot view', () => {
+  const SNAP: AeoBoxPeriod = { kind: 'snapshot', date: '2026-11-01' }
+  const DAY = { periodStart: '2026-11-01', periodEnd: '2026-11-01' }
+
+  test('only entries of that one date, and nothing is carried', async () => {
+    const other = [
+      entry('oct', '<p>October snapshot.</p>', { periodStart: '2026-10-01', periodEnd: '2026-10-01' }),
+      entry('month', '<p>November, the month.</p>', NOV),
+    ]
+    h.email = CLIENT_EMAIL
+    h.rows = other
+    expect(await section(SNAP)).toBeNull()
+    newRender()
+    h.rows = [...other, entry('snap', '<p>November snapshot.</p>', DAY)]
+    const props = panel(await section(SNAP))
+    expect((props.entries as CommentaryEntry[]).map((e) => e.id)).toEqual(['snap'])
+    expect(props).toMatchObject({ monthLabel: 'Snapshot: Nov 1, 2026', defaultPeriod: { start: '2026-11-01', end: '2026-11-01' } })
+    expect(props).not.toHaveProperty('carriedFrom')
+  })
+
+  test('a tab box is named for the snapshot, on screen and in the PDF', async () => {
+    h.rows = [entry('snap', '<p>November snapshot.</p>', { ...DAY, viewKey: 'peec-ai' })]
+    const served = await tabBox('insights', SNAP)
+    expect(panel(served)).toMatchObject({ periodLabel: 'Snapshot: Nov 1, 2026', emptyText: 'No commentary for this snapshot yet' })
+    pdf(served)
+    expect(screen.getByText('Snapshot: Nov 1, 2026')).toBeTruthy()
+  })
+})
+
+describe('the same section on two provider tabs', () => {
+  const both = async () => <><div data-testid="one">{await section()}</div><div data-testid="two">{await section()}</div></>
+
+  test('both show the same entry, and both follow a new one after a save, an open editor included', async () => {
+    h.rows = [entry('first', '<p>First text.</p>')]
+    const { rerender } = render(await both())
+    for (const id of ['one', 'two']) expect(screen.getByTestId(id).textContent).toContain('First text.')
+    fireEvent.click(within(screen.getByTestId('two')).getByRole('button', { name: 'Edit' }))
+    h.rows = [entry('second', '<p>Second text.</p>', { status: 'draft', updatedAt: '2026-12-09T00:00:00.000Z' }), ...h.rows]
+    newRender()
+    rerender(await both())
+    for (const id of ['one', 'two']) {
+      expect(screen.getByTestId(id).textContent).toContain('Second text.')
+      expect(within(screen.getByTestId(id)).queryByRole('textbox')).toBeNull()
+    }
+  })
+
+  test('an open editor does not survive a month change, even with the same carried entry', async () => {
+    h.rows = [entry('nov', '<p>November text.</p>', NOV)]
+    const { rerender } = render(await section())
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('textbox')).toBeTruthy()
+    rerender(await section({ kind: 'month', month: '2027-01' }))
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
