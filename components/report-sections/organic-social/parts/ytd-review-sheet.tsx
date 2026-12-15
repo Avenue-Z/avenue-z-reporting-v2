@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { hasYtdBlock } from '@/lib/organic-social/youtube/availability'
 import type { PartImpl } from '@/lib/report-sections/types'
 import { getClientBySlug } from '@/lib/db/queries'
 import { getOutlineKpis } from '@/lib/organic-social/outline-headlines'
@@ -24,7 +25,7 @@ import { YtdNotesPanel } from '../ytd-notes-panel'
  *  the tab or a value. */
 export async function YtdSheetReviewSection({ ctx }: { ctx: OrganicSocialCtx }) {
   const { clientSlug, channel, dateRange, compareRange } = ctx
-  if (!channel || !OUTLINE_DATA_ROWS.standard[channel]) return null
+  if (!channel || !hasYtdBlock(channel) || !OUTLINE_DATA_ROWS.standard[channel]) return null
   let client: Awaited<ReturnType<typeof getClientBySlug>>
   try { client = await getClientBySlug(clientSlug) } catch { logYtdClientReadFailed(2, clientSlug); return <Fallback kind="error" /> }
   const dsc = client?.dashSocialConfig as { reportingMonths?: unknown; ytdSheets?: unknown } | null | undefined

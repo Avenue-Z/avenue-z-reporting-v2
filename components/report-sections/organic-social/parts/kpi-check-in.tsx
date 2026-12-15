@@ -3,7 +3,7 @@ import type { PartImpl } from '@/lib/report-sections/types'
 import { getClientBySlug } from '@/lib/db/queries'
 import { organicSocialSubsections } from '@/lib/constants'
 import { isInternalStaff } from '@/lib/dashboard/permissions'
-import { CHANNEL_LABEL, type DashChannel } from '@/lib/organic-social/metrics'
+import { CHANNEL_LABEL, OVERVIEW_CHANNELS, type DashChannel } from '@/lib/organic-social/metrics'
 import { readKpiStartTab, readMonthTab, readSheetTabTitles, readYtdTab, YtdSheetReadError } from '@/lib/organic-social/ytd-sheet'
 import { KpiSheetLayoutError, kpiPeriodLabel, kpiSheetFor, MONTH_NAMES, monthIndex, monthTabFor, parseKpiGrid, parseKpiStartGrid, type KpiFigures, type KpiPlatform, type KpiSheetChoice } from '@/lib/organic-social/kpi-sheet'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
@@ -57,7 +57,8 @@ export async function KpiCheckInSection({ ctx }: { ctx: OrganicSocialCtx }) {
     return staff ? <PrintAsClient live={<p className={MONTH_NOTE}>No KPI sheet configured for {year}.</p>} client={null} /> : null
   }
   if (sheet.kind === 'invalid') { console.warn(`[organic-social] kpi sheet config invalid slug=${clientSlug} year=${year}`); return null }
-  const shown = organicSocialSubsections(client ?? {}).flatMap((s) => (s.channel ? [s.channel] : []))
+  // YouTube has its own tab and no KPI card (spec 2026-12-14-youtube-tab-design.md 4.1).
+  const shown = OVERVIEW_CHANNELS(organicSocialSubsections(client ?? {}).flatMap((s) => (s.channel ? [s.channel] : [])))
   // The newest month a CLIENT may see, whatever the viewer's role: the client viewer's list holds only opened months.
   const released = lockedRangeFor(client, 'CLIENT_VIEWER', undefined, requestClock())?.months[0]?.key ?? null
   let rows: KpiPlatform[]

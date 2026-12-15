@@ -5,7 +5,7 @@ export interface HeadlineKpi {
   key: string
   label: string
   value: number
-  format: 'number' | 'percent'
+  format: 'number' | 'percent' | 'duration'
   delta?: number            // prior-period % change, when Dash returned a context
   footnote?: string         // caveat under the card (none today; Facebook's was removed 2026-10-02)
 }

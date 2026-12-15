@@ -6,13 +6,13 @@
 // so the requests, the annotations, the chart notes, the hides and the fallback cards are the old code, not a copy of it.
 // The channel toggles, the callout cards and the note editors are ChannelTrendChart's own and work as before. All
 // unpublished: pinned per client, never promoted into the shared template or frozen into a snapshot.
-import { isValidElement, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, isValidElement, type ComponentProps, type ReactNode } from 'react'
 import { isClientVisible, type ChartAnnotation } from '@/lib/organic-social/annotations'
 import { isEmptyTrend } from '@/lib/organic-social/trend-series'
 import type { TrendSeries } from '@/lib/organic-social/types'
 import kit from '../design/kit.module.css'
 import { ChartItem } from '../design/chart-box'
-import { FollowerGraph } from '../follower-graph'
+import { FollowerGraph, GraphStack } from '../follower-graph'
 import { EngagementTrend } from '../trends'
 import type { OrganicSocialCtx } from '../ctx'
 import { FollowerSectionV2, followerGraphV2 } from './follower-graph'
@@ -20,6 +20,7 @@ import { engagementTrendV1, engagementTrendV2 } from './engagement-trend'
 import { kitOf } from './kit-swap'
 import { redrawnSectionsWithBoxes } from './kit-boxes'
 import type { ChartBox, ChartBoxes } from './chart-box'
+import { EXTRA_DAILY_GRAPHS } from '@/lib/organic-social/youtube/graphs'
 
 /** A graph a trend section returned, in a kit card with the kit's line, and its analysis box under the card when it has
  *  one (#539, spec 2026-11-30 section 4.4). A fallback card, or nothing (the follower graph on Overview), passes through
@@ -29,6 +30,20 @@ export function asKitChart(node: ReactNode, boxes: ChartBoxes = {}): ReactNode {
   if (node.type === FollowerGraph) {
     const props = node.props as ComponentProps<typeof FollowerGraph>
     return withBox(<div className={`${kit.root} ${kit.tight} ${kit.card}`}><FollowerGraph {...props} shaded frameless /></div>, boxes.followers, props)
+  }
+  if (node.type === GraphStack) {
+    // YouTube's follower part (spec 2026-12-14-youtube-tab-design.md 4.3): each graph in its own kit card with its own box;
+    // a failed graph's fallback card passes through as it is, with no box.
+    const { graphs, charts } = node.props as ComponentProps<typeof GraphStack>
+    return (
+      <div className="flex flex-col gap-10">
+        {graphs.map((g, i) => {
+          if (!isValidElement(g) || g.type !== FollowerGraph) return <Fragment key={i}>{g}</Fragment>
+          const props = g.props as ComponentProps<typeof FollowerGraph>
+          return <Fragment key={i}>{withBox(<div className={`${kit.root} ${kit.tight} ${kit.card}`}><FollowerGraph {...props} shaded frameless /></div>, boxes[charts[i]], props)}</Fragment>
+        })}
+      </div>
+    )
   }
   if (node.type === EngagementTrend) {
     const props = node.props as ComponentProps<typeof EngagementTrend>
@@ -52,6 +67,8 @@ function withBox(card: ReactNode, box: ChartBox | undefined, graph: { series: Tr
  *  to its file. A trend section takes the ctx itself as its props. */
 export const { kitSectionFor, kitFor } = redrawnSectionsWithBoxes(
   (section) => (section === (FollowerSectionV2 as unknown) ? ['followers'] : ['engagements']), (p: OrganicSocialCtx) => p, asKitChart,
+  // The follower section's extra graphs on a channel that has them (YouTube); none anywhere else, so every other read is as before.
+  (ctx, section) => (section === (FollowerSectionV2 as unknown) && ctx.channel ? (EXTRA_DAILY_GRAPHS[ctx.channel] ?? []).map((g) => g.chart) : []),
 )
 
 /** The Follower Growth Graph (followers gained per day, annotated) in a kit card. */

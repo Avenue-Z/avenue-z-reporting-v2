@@ -4,6 +4,7 @@ import { parseInfluencerSection } from '@/lib/organic-social/influencer-section'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { aeoSettingProblem, hasAeoInformedTab, logMalformedAeoSetting } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab, logMalformedSocialListeningSetting, socialListeningSettingProblem } from '@/lib/organic-social/social-listening/setting'
+import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
 
 /** The only client fields the portal sidebar reads. The sidebar is a client component, so its
  *  props are sent to the browser of whoever is logged in, client users included. Nothing
@@ -24,6 +25,9 @@ export type PortalSidebarClient = Pick<Client, 'slug' | 'name' | 'logoUrl' | 'en
    *  setting. Sent only when true, so the record of every client without the tab (Renaissance included) is exactly as before; a record
    *  without it is no tab, because the trimmed dashSocialConfig never carries the setting. */
   socialListeningTab?: boolean
+  /** Whether the client has the YouTube tab (hasYoutubeTab on the full row). Sent only when true, so every other client's record is
+   *  exactly as before; the trimmed dashSocialConfig carries no reportingMonths or designFrom, so without it there is no tab. */
+  youtubeTab?: boolean
   /** Set only when the client has no Peec project, which drops AEO tabs (aeoTabDropped). Never the project id itself.
    *  Absent for a Peec client, so its record is exactly as before. */
   noPeecProject?: true
@@ -50,6 +54,7 @@ export function toPortalSidebarClient(client: Client): PortalSidebarClient {
     lockedMonths: hasReportingMonths(client),
     aeoInformedTab: hasAeoInformedTab(client),
     ...(hasSocialListeningTab(client) ? { socialListeningTab: true } : {}),
+    ...(hasYoutubeTab(client) ? { youtubeTab: true } : {}),
     ...(lacksPeecProject(client) ? { noPeecProject: true as const, ...(hasProfoundCategory(client) ? { hasProfound: true as const } : {}) } : {}),
   }
 }
