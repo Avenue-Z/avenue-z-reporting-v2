@@ -1,3 +1,4 @@
+'use client'
 import { describe, expect, test, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
