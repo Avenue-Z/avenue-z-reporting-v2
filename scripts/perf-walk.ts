@@ -32,8 +32,9 @@ const DATE_RANGE = process.env.PERF_DATE_RANGE ?? 'last_30_days'
 
 // Subsections walked on the dashboard surface. Portal doesn't render
 // subsections, so these are dashboard-only. Currently scoped to peec-ai
-// because content-impact + technical-audit are the only subsections that
-// call a cached fetcher (getAgentAnalytics) the base case doesn't.
+// because its subsections each call cached fetchers the base case doesn't
+// (for content-impact: owned URL citations, AI crawler visits, first visits
+// and the content calendar).
 const SUBSECTIONS: Record<string, string[]> = {
   'peec-ai': ['pr-influence', 'content-impact', 'technical-audit'],
 }

@@ -73,7 +73,8 @@ export async function ContentImpactReport({
     clientVisible: isClientVisible(clientRow?.reportSectionConfig, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID),
   })
 
-  // The heights are those of a full section: the table's ten rows, the charts' 420 px and what sits around them.
+  // The heights are those of a full section: the table's ten rows, the charts' 420 px and what sits around them, and ten
+  // rows of Prompt gaps with up to three cited sites each.
   return (
     <div className="flex flex-col gap-6">
 
@@ -121,7 +122,7 @@ export async function ContentImpactReport({
         </div>
       </div>
 
-      <Section name={CONTENT.title} placeholder={<SectionSkeleton {...CONTENT} height="h-[720px]" />}>
+      <Section name={CONTENT.title} placeholder={<SectionSkeleton {...CONTENT} height="h-[752px]" />}>
         <ContentTableSection requests={requests} />
       </Section>
 
@@ -133,12 +134,12 @@ export async function ContentImpactReport({
         <MomentumSection requests={requests} />
       </Section>
 
-      <Section name={CRAWLERS.title} placeholder={<SectionSkeleton {...CRAWLERS} height="h-[460px]" />}>
+      <Section name={CRAWLERS.title} placeholder={<SectionSkeleton {...CRAWLERS} height="h-[484px]" />}>
         <CrawlersSection requests={requests} />
       </Section>
 
       {showGaps && (
-        <Section name={GAPS.title} placeholder={<SectionSkeleton {...GAPS} height="h-[680px]" />}>
+        <Section name={GAPS.title} placeholder={<SectionSkeleton {...GAPS} height="h-[1088px]" />}>
           <GapsSection requests={requests} clientSlug={clientSlug} compareRange={compareRange} models={models} audience={audience} />
         </Section>
       )}
