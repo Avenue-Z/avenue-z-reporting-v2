@@ -2,13 +2,15 @@
    is imported where it is and never copied. The kit's variables (--muted, --fg) come from its .root, which AeoPage carries. */
 
 /* 40px between the page's blocks, as the kit's .view. A margin, not a flex gap, so it collapses with the margin a
-   commentary box already has under it (mb-8 or mb-10) instead of adding to it. Hidden children (the glow marker, a shared
-   box still loading) take no space, so the first visible block has none above it. */
-.page > :not([hidden]) ~ :not([hidden]) { margin-top: 40px; }
+   commentary box already has under it (mb-8 or mb-10) instead of adding to it. Hidden children (the glow marker, a box
+   still loading, and the template React streams in front of one) take no space, so the first visible block has none above
+   it. */
+.page > :not([hidden], template) ~ :not([hidden]) { margin-top: 40px; }
 
 /* A section's last part, with the section's commentary box under it: 12px between them, as between an Organic Social chart
-   and its box, instead of the 24px between two parts. This beats Tailwind's space-y-6 because that is in a cascade layer. A
-   box with nothing to show draws no element, so the part is then the last child and has no margin. */
+   and its box, instead of the 24px between two parts. This beats Tailwind's space-y-6 because that is in a cascade layer.
+   With no box drawn the part is the last child and has no margin. A staff PDF keeps an empty box as a hidden element: the
+   12px then collapses into the 40px after the section, so the section has to stay block flow. */
 .overBox:not(:last-child) { margin-bottom: 12px; }
 
 /* The kit sizes every svg under its .root to fill its card, for its own hand-drawn charts. That rule is in no cascade layer,

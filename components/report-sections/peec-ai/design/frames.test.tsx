@@ -141,8 +141,10 @@ describe('AeoPage', () => {
   test('40px between the blocks, none above the first: the hidden glow marker makes no gap', () => {
     expect(spaced(<><p>one</p><p>two</p><p>three</p></>)).toEqual(['two', 'three'])
     expect(spaced(<p>one</p>)).toEqual([])
-    // A shared box still loading is a hidden span (shared-parts-header.tsx).
+    // A box still loading is a hidden span (commentary/boxes.tsx, shared-parts-header.tsx), with a template before it while
+    // the page streams in.
     expect(spaced(<><span data-export-pending="" hidden /><p>one</p></>)).toEqual([])
+    expect(spaced(<><template id="B:0" /><span data-export-pending="" hidden /><p>one</p><p>two</p></>)).toEqual(['two'])
   })
 
   test('the page is block flow, so a box\'s own bottom margin and the 40px collapse into one', () => {
