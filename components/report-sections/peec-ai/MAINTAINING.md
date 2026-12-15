@@ -124,6 +124,7 @@ placeholder. A slow or failed request affects only the sections that read it.
 | `MomentumSection` | `pathSource`, `pathChannel`, `urlCitations`, with their priors |
 | `CrawlersSection` | `scatter` |
 | `GapsSection` | `coverage`, `overview`, `clientRow`, `session`, and `coveragePrior` (compared with the previous period) or `coverageGapsPrior` (otherwise) |
+| `NarrativeSection` (drawn only when `SHOW_AI_NARRATIVE` is on) | `overview`, `coverage`, `coveragePrior`, `traffic`, `trafficPrior`, `urlCitations` |
 
 - **A new request goes in `requests.ts`**, through `settle()`, which logs a failure once however many sections read it. A
   section never fetches: it awaits fields of `requests`. `streaming.test.tsx` pins the table, so change both together.
@@ -133,4 +134,6 @@ placeholder. A slow or failed request affects only the sections that read it.
 - A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
 - The overview is asked for by the range's preset name (`last_30_days`), never its dates: it is cached under that name and
   shared with the Overview tab.
-- A title and description live once, in `heads.ts`. A headline number is worked out once, in `derive.ts`.
+- A title and description live once, in `heads.ts`; those of Prompt gaps in `gaps-head.ts`, which no `'use client'` file may
+  import, even through another, or they reach a client viewer's browser with the block off (`gaps-head.test.ts`).
+- A headline number is worked out once, in `derive.ts`.

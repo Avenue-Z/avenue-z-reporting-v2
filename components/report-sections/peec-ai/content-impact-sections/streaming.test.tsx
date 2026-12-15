@@ -42,6 +42,8 @@ vi.mock('@/lib/peec/coverage-projection', async (orig) => ({
 vi.mock('@/lib/content-calendar/client', () => ({ getContentCalendarData: (fetchers.calendar = answer('calendar', harbor.calendar)) }))
 vi.mock('../bot-vs-human-scatter-data', () => ({ loadBotVsHumanScatter: (fetchers.scatter = answer('scatter', harbor.scatter)) }))
 vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => null }))
+// Writes its text with an AI model; what it is told is worked out in NarrativeSection.
+vi.mock('../content-impact-synopsis', () => ({ ContentImpactSynopsis: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/app/actions/report-sections', () => ({ setClientVisible: vi.fn() }))
 
@@ -70,13 +72,14 @@ const fail = (name: string) => script.answers.set(name, () => { throw new Error(
 let ContentImpactReport: typeof import('../content-impact').ContentImpactReport
 let startContentImpact: typeof import('./requests').startContentImpact
 let sections: typeof import('./kpis') & typeof import('./content') & typeof import('./discovery') &
-  typeof import('./momentum') & typeof import('./crawlers') & typeof import('./gaps')
+  typeof import('./momentum') & typeof import('./crawlers') & typeof import('./gaps') & typeof import('./narrative')
 beforeAll(async () => {
   ;({ ContentImpactReport } = await import('../content-impact'))
   ;({ startContentImpact } = await import('./requests'))
   sections = {
     ...(await import('./kpis')), ...(await import('./content')), ...(await import('./discovery')),
     ...(await import('./momentum')), ...(await import('./crawlers')), ...(await import('./gaps')),
+    ...(await import('./narrative')),
   }
 }, 90_000)
 
@@ -215,6 +218,9 @@ describe('each section waits for its own requests, and only those', () => {
       'pathSource', 'pathSourcePrior', 'pathChannel', 'pathChannelPrior', 'urlCitations', 'urlCitationsPrior',
     ]],
     ['CrawlersSection', 'previous_year', (requests) => <sections.CrawlersSection requests={requests} />, ['scatter']],
+    ['NarrativeSection', 'previous_year', (requests) => <sections.NarrativeSection requests={requests} clientSlug={harbor.SLUG} />, [
+      'overview', 'coverage', 'coveragePrior', 'traffic', 'trafficPrior', 'urlCitations',
+    ]],
     ['GapsSection', 'previous_year', gaps('previous_year'), ['coverage', 'coverageGapsPrior', 'overview', 'clientRow', 'session']],
     ['GapsSection', 'previous_period', gaps('previous_period'), ['coverage', 'coveragePrior', 'overview', 'clientRow', 'session']],
   ]

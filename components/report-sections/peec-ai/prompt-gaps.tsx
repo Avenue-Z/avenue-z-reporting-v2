@@ -2,7 +2,7 @@ import type { PromptGapsResult } from '@/lib/peec/prompt-gaps'
 import type { ReportAudience } from './ctx'
 import { PromptGapsTable } from './prompt-gaps-table'
 import { ClientVisibleSwitch } from './client-visible-switch'
-import { GAPS } from './content-impact-sections/heads'
+import { GAPS } from './content-impact-sections/gaps-head'
 
 export const PROMPT_GAPS_VIEW_KEY = 'peec-ai:content-impact'
 export const PROMPT_GAPS_BLOCK_ID = 'prompt-gaps'

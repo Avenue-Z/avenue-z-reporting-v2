@@ -1,5 +1,6 @@
 // The title and description of every Content Impact section, shared by the section and the placeholder drawn while it loads.
 // A plain module: the table is a client component, and a server component cannot read a string out of a 'use client' file.
+// The table brings this file to every viewer's browser, so the block that can be hidden from clients is in gaps-head.ts.
 
 export type Head = { title: string; description?: string }
 
@@ -18,9 +19,4 @@ export const MOMENTUM: Head = { title: 'Which pages are gaining or losing moment
 export const CRAWLERS: Head = {
   title: 'AI crawler visits vs. human visits, by page',
   description: 'See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.',
-}
-
-export const GAPS: Head = {
-  title: 'Prompt gaps',
-  description: "Tracked prompts where no owned page is cited, was cited last period but isn't now, or where our average position fell, compared with the previous period.",
 }
