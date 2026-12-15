@@ -5,10 +5,10 @@ import { useId } from 'react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { PANEL_GROUPS, RATE_CELLS, RATE_SOURCES, type PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
-import { SCENARIOS, type ModelRates } from '@/lib/aeo-opportunity-model/model'
+import { DEFAULT_HORIZON, horizonOf, SCENARIOS, type ModelRates } from '@/lib/aeo-opportunity-model/model'
 import { percent, showDollars, type Assumptions, type ReportSource } from '@/lib/aeo-opportunity-model/presentation'
 import {
-  COST_PER_CLICK, HOW_CALCULATED, LIFETIME_REVENUE, LIFT_UNIT, liftLabel, NOT_ENTERED, OBSERVED_LABELS, PANEL_GROUP_TITLES, PANEL_TITLE,
+  COST_PER_CLICK, FORECAST_LENGTH, HOW_CALCULATED, LIFETIME_REVENUE, LIFT_UNIT, liftLabel, monthsLabel, NOT_ENTERED, OBSERVED_LABELS, PANEL_GROUP_TITLES, PANEL_TITLE,
 } from './messages'
 
 const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
@@ -18,13 +18,15 @@ const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
  * (presentation.ts sampleReportSource, evidence.ts liveReportSource). Entered lines are sourced "You entered", and a blank
  * dollar figure reads "Not entered", never $0.00 (spec 5.5, Brief p.5). Fixed lines carry RATE_SOURCES, the words of
  * Inputs!E16:E19. It reads only the source periods and the observed counts, so the saved view builds the same entries from
- * what a live version stores (audit finding 2, preview.tsx).
+ * what a live version stores (audit finding 2, preview.tsx). The forecast length shows only when it isn't 12, so a page
+ * saved before lengths existed reads as it did.
  */
 export function panelEntries(source: Pick<ReportSource, 'sourcePeriods' | 'observed'>, inputs: Omit<Assumptions, 'scenario'>, rates: ModelRates): PanelEntry[] {
   const [peec, profound, ahrefs] = source.sourcePeriods
   const { observed } = source
   const seen = (label: string, value: string, from: string): PanelEntry => ({ group: 'observed', label, value, source: from })
   const entered = (label: string, value: string): PanelEntry => ({ group: 'entered', label, value, source: PANEL_GROUP_TITLES.entered })
+  const months = horizonOf(inputs)
   const money = (value: number | null) => (value === null ? NOT_ENTERED : showDollars(value))
   return [
     seen(OBSERVED_LABELS.visibility, percent.format(observed.meanVisibility), peec.label),
@@ -35,6 +37,7 @@ export function panelEntries(source: Pick<ReportSource, 'sourcePeriods' | 'obser
     seen(OBSERVED_LABELS.profoundMonth, profound.date, profound.label),
     seen(OBSERVED_LABELS.ahrefsRetrieval, ahrefs.date, ahrefs.label),
     ...SCENARIOS.map((s) => entered(liftLabel(s), `${numberInput(inputs.lifts[s])} ${LIFT_UNIT}`)),
+    ...(months === DEFAULT_HORIZON ? [] : [entered(FORECAST_LENGTH, monthsLabel(months))]),
     entered(LIFETIME_REVENUE, money(inputs.lifetimeRevenue)),
     entered(COST_PER_CLICK, money(inputs.costPerClick)),
     ...RATE_ORDER.map((rate): PanelEntry => ({ group: 'fixed', label: RATE_CELLS[rate].label, value: percent.format(rates[rate]), source: RATE_SOURCES[rate] })),

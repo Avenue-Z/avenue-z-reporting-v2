@@ -222,6 +222,9 @@ export const OBSERVED_LABELS = {
   visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
   profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
 } as const
+/** The forecast length: the picker's legend on Assumptions and its line in the panel. */
+export const FORECAST_LENGTH = 'Forecast length'
+export const monthsLabel = (months: number) => `${months} months`
 /** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
 export const liftLabel = (scenario: string) => `${scenario} visibility lift`
 // Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.

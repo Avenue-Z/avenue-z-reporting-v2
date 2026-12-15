@@ -3,14 +3,18 @@ import { z } from 'zod'
 import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts } from '@/lib/db/schema'
 import { evidenceSchema, type Evidence } from './evidence'
-import { SCENARIOS, type Scenario } from './model'
+import { horizonSchema } from './horizon'
+import { SCENARIOS, type Horizon, type Scenario } from './model'
 import { projectIdSchema } from './setup'
 
 export type DraftSource = { kind: 'sample' } | { kind: 'pitch'; pitchId: string }
 export type DraftProspect = z.infer<typeof draftProspectSchema>
 export type DraftStep = 'prospect' | 'evidence' | 'assumptions' | 'results'
-/** The typed strings of the assumptions step, kept as typed so a half-filled form resumes as it was left. */
-export type DraftInputs = { lifts: Record<Scenario, string>; lifetimeRevenue: string; costPerClick: string; scenario: Scenario }
+/**
+ * The typed strings of the assumptions step, kept as typed so a half-filled form resumes as it was left. The forecast
+ * length is picked, not typed, and none stored means 12 (horizon.ts).
+ */
+export type DraftInputs = { lifts: Record<Scenario, string>; lifetimeRevenue: string; costPerClick: string; scenario: Scenario; horizonMonths?: Horizon }
 export type Draft = {
   id: string; runId: string | null; source: DraftSource; prospect: DraftProspect; step: DraftStep; inputs: DraftInputs
   evidence: Evidence | null; token: string | null; revision: number; updatedAt: string; updatedBy: string
@@ -27,6 +31,7 @@ export const inputsSchema = z.object({
   lifetimeRevenue: typed,
   costPerClick: typed,
   scenario: z.enum(SCENARIOS),
+  horizonMonths: horizonSchema,
 })
 /** A prospect still being typed: every field a string, empty allowed, no domain rule. The full prospectSchema applies when the flow leaves step 1. */
 export const draftProspectSchema = z.object({

@@ -81,6 +81,27 @@ describe('drafts store', () => {
     expect(await setDraftEvidence({ id: A, revision: 1, evidence, token: 'tok', staff: 't@x' })).toBe('conflict')
     expect(await getDraft(A)).toMatchObject({ step: 'evidence', revision: 2, updatedBy: 's@x', evidence: null, token: null })
   })
+  it('keeps the forecast length, and stores a 12 as no field', async () => {
+    const stored = async () => (await local.pg.query<{ inputs: Record<string, unknown> }>('select inputs from aeo_opportunity_drafts')).rows[0].inputs
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x', inputs })
+    expect((await getDraft(A))?.inputs.horizonMonths).toBeUndefined()
+    await updateDraft({ id: A, revision: 1, inputs: { ...inputs, horizonMonths: 24 }, staff: 's@x' })
+    expect((await getDraft(A))?.inputs.horizonMonths).toBe(24)
+    await updateDraft({ id: A, revision: 2, inputs: { ...inputs, horizonMonths: 12 }, staff: 's@x' })
+    expect((await getDraft(A))?.inputs.horizonMonths).toBeUndefined()
+    expect(Object.keys(await stored())).not.toContain('horizonMonths')
+  })
+  it('a tab that opened the draft before the length changed cannot erase it', async () => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x', inputs })
+    await updateDraft({ id: A, revision: 1, inputs: { ...inputs, horizonMonths: 24 }, staff: 's@x' })
+    expect(await updateDraft({ id: A, revision: 1, inputs, staff: 't@x' })).toBe('conflict')
+    expect((await getDraft(A))?.inputs.horizonMonths).toBe(24)
+  })
+  it.each([0, 7, 12.5, 36, '24', null])('refuses a length of %j and changes nothing', async (horizonMonths) => {
+    await createDraft({ id: A, source, prospect, runId: null, staff: 's@x', inputs })
+    await expect(updateDraft({ id: A, revision: 1, inputs: { ...inputs, horizonMonths } as never, staff: 's@x' })).rejects.toThrow()
+    expect(await getDraft(A)).toMatchObject({ revision: 1, inputs })
+  })
   it('an unknown id is a conflict', async () => {
     expect(await updateDraft({ id: B, revision: 1, step: 'results', staff: 's@x' })).toBe('conflict')
   })
