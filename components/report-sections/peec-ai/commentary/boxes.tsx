@@ -49,25 +49,27 @@ const readSectionBoxes = cache((slug: string, tab: AeoTabKey) =>
 
 const CLIENT: CommentaryCapabilities = { canEdit: false, canApprove: false }
 
-/** What a viewer with `caps` sees of one box's rows for the period (un-redacted). */
-function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: CommentaryCapabilities): ReturnType<typeof aeoMonthView> {
+/** What a viewer with `caps` sees of one box's rows for the period (un-redacted). `draftFirst`: a snapshot's box opens on a
+ *  waiting draft, even one older than the approved entry. Section boxes only: the publish checklist counts every draft, and a
+ *  section box shows one entry with no list to pick from, so a draft behind a newer approved entry could not be reached.
+ *  Insights and Recommendations list every entry, so they open on the newest. */
+function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: CommentaryCapabilities, draftFirst: boolean): ReturnType<typeof aeoMonthView> {
   if (period.kind === 'month') return aeoMonthView(rows, period.month, caps)
   const own = rows.filter((e) => e.periodStart === period.date && e.periodEnd === period.date)
   const entries = visibleEntries(own, caps)
-  // A waiting draft first, even an older one: the publish checklist counts every draft, and a section box shows one entry with
-  // no list to pick from, so a draft behind a newer approved entry could not be reached. A client's entries hold no drafts.
-  const initial = pickDefaultEntry(entries.filter((e) => e.status === 'draft')) ?? pickDefaultEntry(entries)
+  const draft = draftFirst ? pickDefaultEntry(entries.filter((e) => e.status === 'draft')) : null
+  const initial = draft ?? pickDefaultEntry(entries)
   return { entries, initial, carriedMonth: null, history: historyEntries(own, caps) }
 }
 
 /** The props both panels share, for this viewer; null when a client has nothing to see. */
-async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod) {
+async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod, draftFirst: boolean) {
   const email = (await auth())?.user?.email ?? null
   const capabilities = { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
-  const { entries, initial, carriedMonth, history } = periodView(rows, period, capabilities)
+  const { entries, initial, carriedMonth, history } = periodView(rows, period, capabilities, draftFirst)
   if (!capabilities.canEdit && !initial) return null
   // What a client is shown for this period: the PDF prints it, whoever exports.
-  const forClient = periodView(rows, period, CLIENT).initial
+  const forClient = periodView(rows, period, CLIENT, false).initial
   const labelOf = (e: CommentaryEntry) => (period.kind === 'month' ? monthName(entryEndMonth(e)) : snapshotLabel(period.date))
   return {
     // A new month or a newly saved entry starts the panel again, so no open editor or old pick outlives either.
@@ -94,7 +96,7 @@ async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod) {
 
 async function SectionBoxBody({ clientSlug, tab, viewKey, period }: { clientSlug: string; tab: AeoTabKey; viewKey: CommentaryViewKey; period: AeoBoxPeriod }) {
   const rows = await readSectionBoxes(clientSlug, tab)
-  const box = rows && await boxFor(rows.filter((e) => e.viewKey === viewKey), period)
+  const box = rows && await boxFor(rows.filter((e) => e.viewKey === viewKey), period, true)
   if (!box) return null
   const node = (
     <SlAnalysis key={box.key} clientSlug={clientSlug} viewKey={viewKey} labels={ANALYSIS_LABELS} {...box.props}
@@ -107,7 +109,7 @@ async function TabBoxBody({ clientSlug, tab, kind, period }: { clientSlug: strin
   const viewKey = kind === 'insights' ? tab : recommendationsViewKeyFor(tab)
   if (!viewKey) return null
   const rows = await readBox(clientSlug, tab, `${kind} box`, (clientId) => getCommentaryForView(clientId, viewKey))
-  const box = rows && await boxFor(rows, period)
+  const box = rows && await boxFor(rows, period, false)
   if (!box) return null
   const labels = kind === 'insights' ? INSIGHTS_LABELS : RECOMMENDATIONS_LABELS
   return (

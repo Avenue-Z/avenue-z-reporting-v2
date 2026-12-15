@@ -180,10 +180,13 @@ no start month.
   snapshot with no text of its own has empty boxes.
 - The staff checklist's Commentary item is done when Insights is approved and none of the five boxes has a draft left on that
   snapshot. Otherwise it says how many drafts are waiting. The item never holds up publishing.
-- An old draft beside a newer approved entry still counts, so on this tab staff see a waiting draft before the approved text
-  (clients and the PDF keep the approved text). An approver approves it, or any editor removes it: Edit, then "Remove analysis"
-  on a section box, "Delete draft" on Insights and Recommendations. With several drafts, the next one then shows.
-- The checklist has its own read (`loadTechAuditView`, staff only), awaited before the page returns, because the staff health
-  check sees only what was read by then.
+- An old draft beside a newer approved entry still counts. A section box shows one entry and has no list, so staff see its
+  waiting draft before the approved text; with several drafts, the next one shows once the first is dealt with. Insights and
+  Recommendations open on the newest entry, and an older draft is in their date list. Clients and the PDF always get the
+  approved text.
+- **Approving an old draft replaces the newer approved text** for clients. Unless that is wanted, remove the draft: Edit, then
+  "Remove analysis" on a section box, "Delete draft" on Insights and Recommendations. Any editor can.
+- The checklist has its own read (`loadTechAuditView`, staff only), awaited because the checklist is built from it. The staff
+  health check does not see it (it records `cached()` fetches only), so a failure shows only in the checklist and one log line.
 - A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the
   commentary. Each logs one line with the client, the tab and the error's name.

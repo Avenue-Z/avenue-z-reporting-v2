@@ -370,7 +370,8 @@ describe('the snapshot view', () => {
   })
 
   // A section box shows one entry and has no list to pick from, so what the checklist counts has to be the one it opens on.
-  describe('staff get a waiting draft first', () => {
+  // Insights and Recommendations list every entry, so they open on the newest one, as the shared panel does everywhere.
+  describe('staff get a waiting draft first in a section box only', () => {
     const approved = (viewKey: CommentaryEntry['viewKey'] = KPIS) => entry('ok', '<p>Approved text.</p>', { ...DAY, viewKey, updatedAt: '2026-11-09T00:00:00.000Z', approvedAt: '2026-11-09T00:00:00.000Z' })
     const draft = (id: string, day: string, viewKey: CommentaryEntry['viewKey'] = KPIS) =>
       entry(id, `<p>Draft ${id}.</p>`, { ...DAY, viewKey, status: 'draft', updatedAt: `2026-11-${day}T00:00:00.000Z` })
@@ -399,11 +400,30 @@ describe('the snapshot view', () => {
       expect(await shown([nowApproved, rows[0]])).toBe('b')
     })
 
-    test.each([['section', section, KPIS], ['Insights', (p: AeoBoxPeriod) => tabBox('insights', p), 'peec-ai']] as const)(
-      'a client and the PDF still get the approved %s text', async (_name, draw, viewKey) => {
+    test.each([['insights', 'peec-ai'], ['recommendations', 'peec-ai:recommendations']] as const)(
+      'the %s box opens on the newer approved entry, and the old draft is in its date list', async (kind, viewKey) => {
+        h.email = APPROVER
+        h.rows = [approved(viewKey), draft('old', '02', viewKey)]
+        const { container } = render(await tabBox(kind, SNAP))
+        expect(container.textContent).toContain('Approved text.')
+        expect(container.textContent).not.toContain('Draft old.')
+        const list = screen.getByRole('combobox')
+        expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([
+          'Nov 1, 2026 – Nov 1, 2026 · latest', 'Nov 1, 2026 – Nov 1, 2026 (draft)',
+        ])
+        fireEvent.change(list, { target: { value: 'old' } })
+        expect(container.textContent).toContain('Draft old.')
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
+        vi.spyOn(window, 'confirm').mockReturnValue(true)
+        fireEvent.click(screen.getByRole('button', { name: 'Delete draft' }))
+        await vi.waitFor(() => expect(deleteCommentaryDraft).toHaveBeenCalledWith('acme', 'old'))
+      })
+
+    test.each([['section', section, KPIS, 'old'], ['Insights', (p: AeoBoxPeriod) => tabBox('insights', p), 'peec-ai', 'ok']] as const)(
+      'a client and the PDF still get the approved %s text', async (_name, draw, viewKey, staffOpensOn) => {
         h.rows = [approved(viewKey), draft('old', '02', viewKey)]
         const served = await draw(SNAP)
-        expect(panel(served).initialId).toBe('old')
+        expect(panel(served).initialId).toBe(staffOpensOn)
         const { container } = pdf(served)
         expect(container.textContent).toContain('Approved text.')
         expect(container.textContent).not.toContain('Draft old.')
