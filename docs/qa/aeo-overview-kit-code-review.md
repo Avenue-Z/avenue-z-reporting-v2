@@ -4,6 +4,8 @@
 
 **Diff range reviewed:** `0f3d3801..45e8522b`, seven commits and one merge of `dev` on `feat/aeo-overview-kit`. No unrelated code.
 
+**Second round:** `45e8522b..54b24d57`, the merge with #789 and the spacing around its boxes. It is in §6. Line numbers in §1 to §5 are those of `45e8522b`.
+
 **Plan and design:** `docs/superpowers/plans/2026-12-10-aeo-organic-look.md` (PR 3 = Tasks 11–13) and `docs/superpowers/specs/2026-12-10-aeo-organic-look-design.md` (section 7), both in #772.
 
 **Reviewers:** Paul and Thomas, on GitHub.
@@ -64,7 +66,7 @@ Locations are under `components/report-sections/peec-ai/`.
 | 3 | ○ | CONFIRMED, fixed on the branch | `v2/gauge.tsx:62` | The kit card leaves each gauge 18px less, so a change line can wrap, and it wrapped off-center. |
 | 4 | ○ | CONFIRMED, fixed on the branch | `v2/brand-trend-chart.test.tsx`, `v2/topic-matrix.test.tsx` | New test lines repeated real brand names from the existing fixtures. They now refer to the fixture. No figures were involved. |
 | 5 | ○ | CONFIRMED, fixed on the branch | `parts/kpi-cards.v2.tsx:10`, `v2/kpi-tile.tsx:41` | Two comments promised more than the tiles do when narrow. |
-| 6 | ● | CONFIRMED, open until #789 merges | `index.tsx:342` | Until PR 2 (#789) lands, this page shows the old-look Insights box inside the new frame. The two PRs also conflict in this file and `v2/overview-body.tsx`. |
+| 6 | ● | CONFIRMED, fixed on the branch (§6) | `index.tsx:342` | Until PR 2 (#789) lands, this page shows the old-look Insights box inside the new frame. The two PRs also conflict in this file and `v2/overview-body.tsx`. |
 | 7 | ● | CONFIRMED, existing | `v2/gauge.tsx:21` | The competitor tick's coordinates differ in the last decimals between Node and Chrome, so React logs a hydration warning in development. Nothing looks different. |
 | 8 | ○ | CONFIRMED, existing | `v2/brand-trend-chart.tsx` | The weekly date labels take two lines, and are clipped on narrow plots. |
 | 9 | ○ | CONFIRMED, existing | `v2/cited-sources-table.tsx:109` | In the PDF, the "N citations" line can end a page, with its table starting the next. |
@@ -105,7 +107,45 @@ Locations are under `components/report-sections/peec-ai/`.
 
 ## §5 Follow-ups
 
-- **Blocks setting any start month:** finding 6. Both #789 and #792 must be in, with the box spacing checked.
+- **Blocks setting any start month:** #792 must merge. #789 is in, and finding 6 is fixed (§6).
 - **Needs a real client first:** a look at real data, a client login and the real PDF export, once a start month is set on staging. That is a database write and needs Paul's yes.
 - **Decide together:** finding 10, whether five tiles should use a smaller number instead of wrapping.
-- **Cleanup, together in a later PR:** findings 7 (the most useful, since it hides real warnings in development), 8 and 9.
+- **Cleanup, together in a later PR:** findings 7 (the most useful, since it hides real warnings in development), 8, 9 and 14.
+
+---
+
+## §6 Second round: the merge with #789, and the box spacing
+
+**Diff range:** `45e8522b..54b24d57`. One merge of `dev` (`322d88e0`) and two commits (`02f05614`, `54b24d57`). Locations below are those of `54b24d57`.
+
+### How it works
+
+- **The two conflicts** were in `index.tsx` and `v2/overview-body.tsx`. Apart from two tests (below), the rest of the merge is what git produced by itself.
+- **#789 is kept whole.**
+  - **Dates:** the page still works out one set of fixed dates before its first wait (`index.tsx:175`), and the figures, the comparison and the boxes all use it.
+  - **What a client reads:** still approved text only, on screen and in the PDF. The files that decide it are the same as on `dev`.
+  - **Order:** Insights above the provider tabs, Recommendations below. An old view keeps the shared Insights box.
+- **40px around Insights and Recommendations:** both are direct blocks of the kit's page frame (`index.tsx:361`, `:364`), so its one spacing rule covers them. The space is a margin that merges with the margin a box already has, so the two don't add up.
+- **12px above a section's box:** the part just above the box carries one class (`v2/overview-body.tsx:25`, `design/frames.module.css:14`). Organic Social uses the same 12px under its charts. A section with no box has the spacing it had before.
+
+### How it was checked
+
+- **Words and numbers:** the text golden has not changed. It renders the sections without the boxes, so their words are not in it. No other snapshot changed either.
+- **Dates:** `overview-rollover.test.tsx`, which fails if any of the date lines is lost, passes and is the same file as on `dev`.
+- **Two tests changed to fit the merge.** `overview-body.test.tsx` has the kit's classes in its written-out markup. `frames.test.tsx` now checks the exact order of the page's blocks, and adds v2 pinned the old way.
+- **Measured in Chrome,** on a production build with made-up data, 40 cases. Staff and client, at 1440, 1280 and 375px and in the PDF, each with text, empty, a draft, text carried from an earlier month, and a section split by a reorder. Every gap was 40px and 12px. With nothing approved, a client and the PDF get no box and no extra gap.
+- **A separate review** found three small items: 12, 13, and a comment that promised too much. 12 and the comment are fixed in `54b24d57`, and the re-review of that fix was clean.
+- **Suites at `54b24d57`:** 749 test files and 10,941 tests pass. `tsc`, `next build` and `check:rsc` pass, and ESLint reports nothing in the changed files.
+- **Not checked:** as in §2, a real client's data, a real login and the real export route.
+
+### Findings
+
+| # | Sev | Status | Location | Finding |
+|---|-----|--------|----------|---------|
+| 12 | ○ | CONFIRMED, fixed on the branch | `design/frames.module.css:8` | While the Insights box was still loading, the tabs sat 40px too low, then jumped up if there was nothing to show. |
+| 13 | ○ | CONFIRMED, left | `v2/overview-body.tsx:25` | If a client's own order puts the trend chart last in section 02, and the chart has no data, that section's box sits 24px under the brand table, not 12px. |
+| 14 | ○ | CONFIRMED, existing | `provider-tabs.tsx` | In the PDF, a first section too tall for the rest of page 1 moves to page 2 and leaves the "Peec AI" label alone under the Insights box. |
+
+- **12.** React puts a `<template>` in front of a box that is still loading. It isn't marked hidden, so the 40px rule counted it as a block. The rule now skips it. Checked in Chrome with the box held back for five seconds: the tabs stay put.
+- **13.** The chart draws nothing without data, so its empty place takes the 12px and the 24px of the table above it wins. It can't happen in the default order. Left alone, because a fix would cost more than the 12px.
+- **14.** *Fix:* keep the label with what follows it. The old view shares that label, so it needs its own check.
