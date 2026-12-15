@@ -408,6 +408,53 @@ describe('PeecAIReport start month', () => {
   })
 })
 
+// The commentary boxes (spec 6.1): only in the new view, which draws them in place of SharedPartsHeader.
+describe('PeecAIReport commentary boxes', () => {
+  type El = { type: unknown; props: Record<string, unknown> }
+  const nameOf = (el: El) => (typeof el.type === 'function' ? el.type.name : '')
+  /** Every element in the tree, in page order. A provider's section and its body are drawn, so their boxes are in it. */
+  function elements(node: unknown): El[] {
+    if (Array.isArray(node)) return node.flatMap(elements)
+    if (!node || typeof node !== 'object' || !('props' in node)) return []
+    const el = node as El
+    if (['ProviderSection', 'OverviewBody'].includes(nameOf(el))) return [el, ...elements((el.type as (p: unknown) => unknown)(el.props))]
+    return [el, ...Object.values((el.props.sections as Record<string, unknown>) ?? {}).flatMap(elements), ...elements(el.props.children)]
+  }
+  const COMMENTARY = ['SharedPartsHeader', 'AeoTabBox', 'AeoSectionBox']
+  /** The commentary boxes and the provider tabs, in page order: `AeoTabBox insights`, `AeoSectionBox kpis`, ... */
+  const outline = (out: unknown) => elements(out).filter((el) => [...COMMENTARY, 'ProviderTabs'].includes(nameOf(el)))
+    .map((el) => [nameOf(el), el.props.kind ?? el.props.section].filter(Boolean).join(' '))
+  const SECTION_BOXES = ['kpis', 'visibility', 'models', 'topics', 'sources'].map((id) => `AeoSectionBox ${id}`)
+  const DEC = 'custom:2026-11-20,2026-12-09'
+  const NOV = 'custom:2026-11-01,2026-11-30'
+  const draw = (clientSlug: string, dateRange: string) => v1({ audience: 'internal', clientSlug, dateRange })
+
+  it('the new view: Insights, each provider with its five section boxes, then Recommendations, all for the month of the last day', async () => {
+    clients['cb-new'] = { section: { designFrom: '2026-12' } }
+    getProfoundOverview.mockResolvedValue(FIXTURE_PEEC_CTX.data)
+    const out = await draw('cb-new', DEC)
+    expect(outline(out)).toEqual(['AeoTabBox insights', 'ProviderTabs', ...SECTION_BOXES, ...SECTION_BOXES, 'AeoTabBox recommendations'])
+    for (const el of elements(out).filter((e) => COMMENTARY.includes(nameOf(e)))) {
+      expect(el.props).toMatchObject({ clientSlug: 'cb-new', tab: 'peec-ai', period: { kind: 'month', month: '2026-12' } })
+    }
+  })
+
+  it('the same client before its start month: the old header with the start month, and no boxes', async () => {
+    clients['cb-old'] = { section: { designFrom: '2026-12' } }
+    const out = await draw('cb-old', NOV)
+    expect(outline(out)).toEqual(['SharedPartsHeader', 'ProviderTabs'])
+    expect(elements(out).find((e) => nameOf(e) === 'SharedPartsHeader')!.props).toEqual({ viewKey: 'peec-ai', clientSlug: 'cb-old', beforeMonth: '2026-12' })
+  })
+
+  it("no start month, with v2 parts pinned: today's header, and no boxes", async () => {
+    clients['cb-pinned'] = { section: STRIP }
+    const out = await draw('cb-pinned', DEC)
+    expect(elements(out).some((e) => nameOf(e) === 'OverviewBody')).toBe(true)
+    expect(outline(out)).toEqual(['SharedPartsHeader', 'ProviderTabs'])
+    expect(elements(out).find((e) => nameOf(e) === 'SharedPartsHeader')!.props).toEqual({ viewKey: 'peec-ai', clientSlug: 'cb-pinned' })
+  })
+})
+
 describe('overviewCompare', () => {
   it('none on v2', () => {
     expect(overviewCompare(true, 'none', undefined)).toEqual({ compare: 'none', showDeltas: false, fetchMode: 'previous_period' })

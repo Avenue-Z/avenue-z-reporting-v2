@@ -26,13 +26,14 @@ import { BESPOKE_PARTS } from './parts/bespoke/registry'
 import { PEEC_TEMPLATE } from './template'
 import { peecWrapsAsBlock } from './parts/export-layout'
 import type { SectionOverride } from '@/lib/report-sections/types'
-import { V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent } from './v2/sections'
+import { OVERVIEW_SECTION_BOX, V2_PART_SECTIONS, isV2Layout, groupParts, sectionsPresent, type OverviewSectionId } from './v2/sections'
 import { overviewCompare, fetchCompareMode, type AeoCompare } from './v2/compare'
 import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
 import { OverviewBody } from './v2/overview-body'
 import { resolveAeoOverviewLayout } from './v2/layout'
-import { aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
+import { aeoPageMonth, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
+import { AeoSectionBox, AeoTabBox } from './commentary/boxes'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
@@ -58,6 +59,7 @@ export function ProviderSection({
   compare,
   showDeltas,
   kpi,
+  boxMonth = null,
 }: {
   data: Overview
   provider: AeoProvider
@@ -71,6 +73,8 @@ export function ProviderSection({
   compare: AeoCompare
   showDeltas: boolean
   kpi?: KpiInputs
+  /** The new view's month (`YYYY-MM`): each section gets its commentary box. Null in an old view: no boxes. */
+  boxMonth?: string | null
 }) {
   const ctx = buildPeecCtx({ data, provider, models: models ?? null, aiTraffic, clientSlug, dateRange, audience, compare, showDeltas, kpi })
   // A client whose only Snapshot KPI is the pending rank: whether section 01 (and its nav entry) shows depends on it, so
@@ -78,7 +82,7 @@ export function ProviderSection({
   // rest of the page still stream; the wait is bounded by the rank tile's own limit (rankTileWaitMs).
   const waitOn = kpiStripWaitsOnRank(ctx)
   if (waitOn && kpi) {
-    const props = { data, provider, models, aiTraffic, clientSlug, dateRange, template, override, audience, compare, showDeltas }
+    const props = { data, provider, models, aiTraffic, clientSlug, dateRange, template, override, audience, compare, showDeltas, boxMonth }
     return (
       <Suspense fallback={<div className="h-72 animate-pulse rounded-lg bg-white/[0.03]" aria-busy="true" data-export-pending="" data-kpi-pending="section" />}>
         <SettledProviderSection pending={waitOn} kpi={kpi} {...props} />
@@ -98,6 +102,9 @@ export function ProviderSection({
 
   if (isV2Layout(resolvedAll, V2_PART_SECTIONS)) {
     const groups = groupParts(resolved, V2_PART_SECTIONS)
+    const boxFor = clientSlug && boxMonth
+      ? (id: OverviewSectionId) => <AeoSectionBox clientSlug={clientSlug} tab="peec-ai" section={OVERVIEW_SECTION_BOX[id]} period={{ kind: 'month', month: boxMonth }} />
+      : undefined
     return (
       <div className="space-y-6">
         <div className="flex justify-end">
@@ -109,7 +116,7 @@ export function ProviderSection({
           <Suspense fallback={null}>
             <OverviewSectionNav sections={sectionsPresent(groups)} />
           </Suspense>
-          <OverviewBody groups={groups} renderPart={renderPart} />
+          <OverviewBody groups={groups} renderPart={renderPart} boxFor={boxFor} />
         </div>
       </div>
     )
@@ -321,9 +328,12 @@ export async function PeecAIReport({
     return <LoadFailed message="Couldn't load AI visibility data. Try again in a few minutes." />
   }
 
+  // The new view's commentary boxes are for the page's month. Null in an old view, which keeps the shared Insights box.
+  const boxMonth = newView ? aeoPageMonth(dateRange) : null
+
   const sections: Partial<Record<AeoProvider, React.ReactNode>> = {}
-  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: peecTracked }} />
-  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: profoundTracked }} />
+  if (peecData)     sections.peec     = <ProviderSection data={peecData}     provider="peec"     models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: peecTracked }} boxMonth={boxMonth} />
+  if (profoundData) sections.profound = <ProviderSection data={profoundData} provider="profound" models={models} aiTraffic={aiTraffic} clientSlug={clientSlug} dateRange={dateRange} template={template} override={override} audience={audience} compare={compare} showDeltas={showDeltas} kpi={{ ...kpi, tracked: profoundTracked }} boxMonth={boxMonth} />
   // A configured provider that failed while the other loaded keeps its tab, with a load-failed card, rather than vanishing
   // as if it were not set up. It goes after the working one, so the default tab (and the PDF export's) has data.
   const failedProviders: AeoProvider[] = []
@@ -333,14 +343,16 @@ export async function PeecAIReport({
     sections[p] = <LoadFailed message={`Couldn't load ${p === 'peec' ? 'Peec AI' : 'Profound'} data. Try again in a few minutes.`} />
   }
 
-  // An old view leaves out the commentary written for the new one (spec 6.2). The new view's boxes come in a later PR;
-  // until then it keeps today's Insights box. No start month: nothing changes.
+  // An old view leaves out the commentary written for the new one (spec 6.2). No start month: nothing changes.
   const oldViewStart = newView ? null : aeoStartMonth(config)
 
   return (
     <>
-      {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />}
+      {clientSlug && (boxMonth
+        ? <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="insights" period={{ kind: 'month', month: boxMonth }} />
+        : <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />)}
       <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} />
+      {clientSlug && boxMonth && <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="recommendations" period={{ kind: 'month', month: boxMonth }} />}
     </>
   )
 }
