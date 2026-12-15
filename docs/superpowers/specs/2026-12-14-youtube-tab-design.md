@@ -331,8 +331,11 @@ Instagram, with YouTube's data:
   In the PDF export it prints open, so no number is hidden on paper. It uses the card's own label and value row style.
   **Changed 2026-12-15:** in the PDF export only, the thumbnail prints 16:9 instead of 4:3 and the 17 rows sit without
   extra space. At 4:3 a row of cards was 790px on a 739px page, so each row left its last lines on a page of their own.
-  The thumbnail is asked for by width alone, so it prints whole: the image service answers a 16:9 crop with a shape of its
-  own (480x270 came back 480x300), which cut words off the sides. A long web address in a caption wraps.
+  The thumbnail is asked for by width alone, so a 16:9 one prints whole: the image service answers a 16:9 crop with a shape
+  of its own (480x270 came back 480x300), which cut words off the sides. A long web address in a caption wraps.
+  Dash sends a Short's thumbnail 16:9 too, never vertical (every video of 25 months read 2026-12-15). About 2% of videos
+  have a 4:3 one. The 16:9 box still fills, so those lose their top and bottom, which on most is only black bars or
+  YouTube's grey placeholder. Fitting the whole 4:3 image instead would print the black bars.
   A field Dash sends as null reads the kit's blank mark, never a made-up 0. One it leaves out breaks the contract (4.8).
 - A month with no videos shows the kit's empty state in both lists.
 
@@ -456,7 +459,7 @@ window, so the tiles would stay live and never lock. The client sees error cards
 | The posts request fails | Both lists show the error card. |
 | A Dash 4xx | Same as a failure, logged with the slug, channel and part, never the brand id. |
 | The allowlist lacks YouTube | No YouTube tab. A direct link falls back to the client's first tab (`resolveOrganicSubsection`, `lib/constants.ts:310-313`). |
-| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. Logged with the slug and part, never stored. Dash marks it: the brand's entry lists YOUTUBE in `disconnected_channels`, each tile metric is `{ YOUTUBE: { value: null } }` a graph has no `data.metrics` and the video list is empty (five brands, 2026-12-15). The same shapes without that mark break the contract. |
+| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. Logged with the slug and part, never stored. Dash marks it: the brand's entry lists YOUTUBE in `disconnected_channels`, each tile metric is `{ YOUTUBE: { value: null } }`, a graph has no `data.metrics`, and the video list is empty (five brands, 2026-12-15). The same shapes without that mark break the contract. |
 | A month before the first month | The "starts with" card, no request. |
 | A malformed `channelStartMonth` | Logged with the slug, ignored (`designFrom` decides). |
 | An answer breaks the contract | That part's error card, logged with slug, part, element and rule, never locked (4.8). |
@@ -515,8 +518,8 @@ window, so the tiles would stay live and never lock. The client sees error cards
 19. Failures: each row of section 5, including no YouTube connected and the 4xx log carrying no brand id.
 20. Allowlist and Renaissance: no YouTube tab without the key, and Renaissance's pages byte-identical before and after
     (the existing golden tests and the read-only Renaissance fingerprint probe).
-21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole; its thumbnails are whole, its
-    values inside their tiles, its badge icons 12px, and an annotation list on a second page has room above it.
+21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole; its 16:9 thumbnails are
+    whole, its values inside their tiles, its badge icons 12px, and an annotation list on a second page has room above it.
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
 23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a null field blank, and
