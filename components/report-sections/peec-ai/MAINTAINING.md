@@ -107,3 +107,30 @@ This applies to the new Overview's overrides under `report_section_config['peec-
   `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is
   unavailable on Profound (no per-answer retrieval metric).
 - The GA4 KPI and Profound sentiment fetches run only when the layout includes `kpi-cards@2`.
+
+## How Content Impact loads
+
+`content-impact.tsx` is only the page's frame. It starts every request at once with `startContentImpact`
+(`content-impact-sections/requests.ts`), awaits none of them, and draws each section behind its own error boundary and
+placeholder. A slow or failed request affects only the sections that read it.
+
+| Component (`content-impact-sections/`) | Awaits |
+|---|---|
+| `CitationShareTile` | `overview` |
+| `PromptCoverageTile` | `coverage`, `coveragePrior`, `overview` |
+| `AiReferralTile`, `OrganicTile` | `traffic`, `trafficPrior` |
+| `ContentTableSection` | `calendar`, `calendarPages`, `ownedCitations`, `overview`, and `coverage`, `perPath`, `pathSource`, `pathChannel` with their priors |
+| `DiscoverySection` | `calendar`, `calendarPages`, `firstVisits`, `clientRow` |
+| `MomentumSection` | `pathSource`, `pathChannel`, `urlCitations`, with their priors |
+| `CrawlersSection` | `scatter` |
+| `GapsSection` | `coverage`, `overview`, `clientRow`, `session`, and `coveragePrior` (compared with the previous period) or `coverageGapsPrior` (otherwise) |
+
+- **A new request goes in `requests.ts`**, through `settle()`, which logs a failure once however many sections read it. A
+  section never fetches: it awaits fields of `requests`. `streaming.test.tsx` pins the table, so change both together.
+- `calendarPages` and `ownedCitations` wait for the overview, and `firstVisits` for `calendarPages`, so a slow overview holds
+  up the table and the timing cards too.
+- **Every placeholder carries `data-export-pending`** (use `SectionSkeleton` or `KpiSkeleton`), or the PDF prints it.
+- A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
+- The overview is asked for by the range's preset name (`last_30_days`), never its dates: it is cached under that name and
+  shared with the Overview tab.
+- A title and description live once, in `heads.ts`. A headline number is worked out once, in `derive.ts`.

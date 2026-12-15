@@ -8,6 +8,7 @@ import { SortableTable, type SortableColumn } from './sortable-table'
 import { renderDelta } from './content-impact-tables'
 import { GA4 } from '@/lib/peec/metric-definitions'
 import { useExportMode } from '@/components/export/export-mode'
+import { CONTENT } from './content-impact-sections/heads'
 
 type Scope = 'az' | 'all'
 
@@ -128,10 +129,8 @@ export function ContentPerformanceTable({
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6">
       <div data-export-keep-with-next="">
-        <h3 className="text-sm font-bold text-white">Content performance</h3>
-        <p className="mt-1 text-xs text-text-muted">
-          See where each page is represented in AI citations, how often it is being retrieved, and whether that exposure is translating into referral traffic and meaningful on-site behavior.
-        </p>
+        <h3 className="text-sm font-bold text-white">{CONTENT.title}</h3>
+        <p className="mt-1 text-xs text-text-muted">{CONTENT.description}</p>
       </div>
       {exportMode ? (
         <p data-export-toggle-label="" className="text-xs font-semibold text-white">{SCOPES.find(([v]) => v === scope)![1]}</p>

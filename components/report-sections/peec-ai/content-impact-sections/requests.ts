@@ -10,7 +10,7 @@ import { getContentCalendarData } from '@/lib/content-calendar/client'
 import type { ContentCalendarData } from '@/lib/content-calendar/types'
 import { toCalendarPages, type CalendarPage } from '@/lib/content-calendar/pages'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
-import type { GA4ReportResult } from '@/lib/ga4/types'
+import type { GA4ReportResult, GA4Row } from '@/lib/ga4/types'
 import { getFirstVisitDates, timingAnchors, timingUniverse, type FirstVisits } from '@/lib/ga4/first-visit'
 import { getClientBySlug } from '@/lib/db/queries'
 import { isClientVisible } from '@/lib/report-sections/mutations'
@@ -20,6 +20,12 @@ import type { ReportAudience } from '../ctx'
 
 /** A request that never rejects: its result says whether it answered. */
 export type Settled<T> = Promise<PromiseSettledResult<T>>
+
+/** What a settled request answered, or null when it failed. */
+export const valueOf = <T>(result: PromiseSettledResult<T>): T | null => (result.status === 'fulfilled' ? result.value : null)
+
+/** A settled GA4 request's rows. Null when it failed or was never made: -- is reserved for that, 0 stays 0. */
+export const rowsOf = (result: PromiseSettledResult<GA4ReportResult | null>): GA4Row[] | null => valueOf(result)?.rows ?? null
 
 type Dates = { startDate: string; endDate: string }
 

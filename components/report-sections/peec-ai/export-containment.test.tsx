@@ -7,7 +7,7 @@ import type { ProfoundSentiment } from '@/lib/profound/sentiment'
 import { TopEditorialDomainsTable } from './pr-influence-tables'
 import { WinnersLosersCards } from './winners-losers-cards'
 import { SentimentInsights } from './sentiment-insights'
-import { TimeToFirstCards } from './content-impact'
+import { TimeToFirstCards } from './content-impact-sections/cards'
 
 // Final review of PR 2: a live scroll box (max-h + overflow-y-auto) printed in the PDF cuts its last visible row at the
 // box edge and silently drops the rest (spec 2026-10-08 §2 "nothing cut off", §5 "scroll containers become visible").

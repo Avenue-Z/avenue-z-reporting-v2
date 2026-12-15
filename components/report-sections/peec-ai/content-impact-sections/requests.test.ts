@@ -249,4 +249,20 @@ describe('a request that fails', () => {
       process.off('unhandledRejection', unhandled)
     }
   })
+
+  // The tab reads the client row first, so this is a second read failing after the first one answered.
+  it('nor does the client row, which the prompt gaps walk reads too', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      getClientBySlug.mockRejectedValue(new Error('the database is down'))
+      const requests = startContentImpact({ clientSlug: SLUG, dateRange: AUGUST, compareRange: 'previous_year', audience: 'client' })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(unhandled).not.toHaveBeenCalled()
+      expect((await requests.clientRow).status).toBe('rejected')
+      expect(await requests.coverageGapsPrior).toEqual({ status: 'fulfilled', value: null }) // not known to be allowed: no walk
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
 })
