@@ -21,8 +21,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 const allGsc = (['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const).map((source) => ({ source, status: 'complete' as const }))
 const dates = { snapshotDate: '2026-11-01', gscExportDate: '2026-11-03' }
-const complete = buildChecklist({ runs: allGsc, commentary: 'approved', status: 'draft', ...dates })
-const missing = buildChecklist({ runs: [], commentary: 'none', status: 'draft', ...dates })
+const complete = buildChecklist({ runs: allGsc, commentary: { insights: 'approved', waitingDrafts: 0 }, status: 'draft', ...dates })
+const missing = buildChecklist({ runs: [], commentary: { insights: 'none', waitingDrafts: 0 }, status: 'draft', ...dates })
 const props = { clientSlug: 'acme', snapshotId: 'snap-1' }
 
 describe('PublishChecklist', () => {
@@ -58,7 +58,7 @@ describe('PublishChecklist', () => {
 
   it('shows a far-off GSC export date in the checklist and the publish confirm, and still publishes', async () => {
     publishSnapshot.mockResolvedValue({ ok: true })
-    const stale = buildChecklist({ runs: allGsc, commentary: 'approved', status: 'draft', snapshotDate: '2026-11-01', gscExportDate: '2026-10-01' })
+    const stale = buildChecklist({ runs: allGsc, commentary: { insights: 'approved', waitingDrafts: 0 }, status: 'draft', snapshotDate: '2026-11-01', gscExportDate: '2026-10-01' })
     render(<PublishChecklist {...props} items={stale} status="draft" />)
     const line = 'Exported Oct 1, 2026, 31 days before the crawl (Nov 1, 2026). Check it is this month\'s export.'
     expect(screen.getByText('GSC export date')).toBeTruthy()

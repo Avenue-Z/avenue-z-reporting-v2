@@ -163,3 +163,25 @@ placeholder. A slow or failed request affects only the sections that read it.
   the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
   runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so put each new one in
   its own, as a single server component, and add it to the list in `health.test.tsx`.
+
+## Technical Audit's commentary boxes
+
+`technical-audit/index.tsx` draws the same boxes as the new Overview (`commentary/boxes.tsx`), on every snapshot: this tab reads
+no start month.
+
+| Box | Where | View key |
+|---|---|---|
+| Insights | above the sections | `peec-ai:technical-audit` (the key it always had) |
+| Analysis, one per section | under the section | `peec-ai:technical-audit:section:health`, `:change`, `:issues` |
+| Recommendations | below the sections | `peec-ai:technical-audit:recommendations` |
+
+- One pin turns all of them on: `commentary` in `report_section_config['peec-ai:technical-audit'].sharedParts`.
+- An entry belongs to exactly one snapshot: its period starts and ends on the snapshot's date. Nothing carries over, so a
+  snapshot with no text of its own has empty boxes.
+- The staff checklist's Commentary item is done when Insights is approved and none of the five boxes has a draft left on that
+  snapshot. Otherwise it says how many drafts are waiting. An old draft beside a newer approved entry still counts: approve or
+  delete it. The item never holds up publishing.
+- The checklist has its own read (`loadTechAuditView`, staff only), awaited before the page returns, because the staff health
+  check sees only what was read by then.
+- A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the
+  commentary. Each logs one line with the client, the tab and the error's name.

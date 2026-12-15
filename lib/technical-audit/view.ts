@@ -1,5 +1,6 @@
-import { getClientBySlug, getCommentaryForView } from '@/lib/db/queries'
+import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
 import { mapWithConcurrency } from '@/lib/concurrency'
+import type { SnapshotCommentary } from './checklist'
 import { KPI_DEFS, kpiValue, toViewMetrics } from './kpis'
 import type { KpiKey, ViewMetrics } from './kpis'
 import { getOverrides, getSnapshotBundle, getSnapshots } from './store'
@@ -38,8 +39,6 @@ export type RowOverrideKeys = {
   /** The `issueKey` of the override row whose note is in effect (or the row key when none), so note edits hit it. */
   overrideKey: string
 }
-/** Where the selected snapshot's commentary stands, for the publish checklist. */
-export type SnapshotCommentaryState = 'none' | 'draft' | 'approved'
 export type SeriesPoint = { date: string; value: number | null }
 
 export interface TechAuditView {
@@ -55,8 +54,9 @@ export interface TechAuditView {
   /** Newest snapshot date when it is more than STALE_DAYS old; team viewers only. */
   staleSince: string | null
   crawlSettingsChanged: boolean
-  /** Commentary state of the selected snapshot; team viewers only (undefined for clients). */
-  commentary?: SnapshotCommentaryState
+  /** Commentary state of the selected snapshot, for the publish checklist; team viewers only. Undefined for clients, and
+   *  when it could not be read. */
+  commentary?: SnapshotCommentary
 }
 
 const STALE_DAYS = 35
@@ -162,12 +162,23 @@ export async function rowOverrideKeys(clientId: string, snapshotId: string, rowK
   return { hideKeys, overrideKey }
 }
 
-/** Commentary is bound to a snapshot by its single-day period (start = end = snapshot date); deleted entries don't count. */
-async function snapshotCommentaryState(clientId: string, snapshotDate: string): Promise<SnapshotCommentaryState> {
-  const entries = (await getCommentaryForView(clientId, 'peec-ai:technical-audit')).filter(
-    (e) => !e.deletedAt && e.periodStart === snapshotDate && e.periodEnd === snapshotDate)
-  if (entries.some((e) => e.status === 'approved')) return 'approved'
-  return entries.length > 0 ? 'draft' : 'none'
+const COMMENTARY_TAB = 'peec-ai:technical-audit'
+
+/** Commentary is bound to a snapshot by its single-day period (start = end = snapshot date); deleted entries don't count.
+ *  Every box's key starts with the tab's own, which is the Insights box's. A failed read logs one line, with the error's name
+ *  and never its message, and gives undefined: the tab stays up and the checklist says so. */
+async function snapshotCommentary(clientId: string, clientSlug: string, snapshotDate: string): Promise<SnapshotCommentary | undefined> {
+  try {
+    const entries = (await getCommentaryForViewPrefix(clientId, COMMENTARY_TAB)).filter(
+      (e) => !e.deletedAt && e.periodStart === snapshotDate && e.periodEnd === snapshotDate)
+    const insights = entries.filter((e) => e.viewKey === COMMENTARY_TAB)
+    return {
+      insights: insights.some((e) => e.status === 'approved') ? 'approved' : insights.length > 0 ? 'draft' : 'none',
+      waitingDrafts: entries.filter((e) => e.status === 'draft').length,
+    }
+  } catch (e) {
+    console.error(`[aeo] checklist commentary read failed slug=${clientSlug} tab=${COMMENTARY_TAB} error=${e instanceof Error ? e.name : 'unknown'}`)
+  }
 }
 
 function daysBetween(date: string, now: Date): number {
@@ -223,6 +234,6 @@ export async function loadTechAuditView(
     issues: toViewIssues(toSourceIssues(bundles.get(selected.id)?.issues ?? []), overrides, issueMap, viewer),
     staleSince: viewer === 'team' && daysBetween(newest, now) > STALE_DAYS ? newest : null,
     crawlSettingsChanged: selected.crawlSettingsChanged,
-    ...(viewer === 'team' ? { commentary: await snapshotCommentaryState(client.id, selected.snapshotDate) } : {}),
+    ...(viewer === 'team' ? { commentary: await snapshotCommentary(client.id, clientSlug, selected.snapshotDate) } : {}),
   }
 }

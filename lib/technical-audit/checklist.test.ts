@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildChecklist, publishWarnings } from './checklist'
 
-const base = { commentary: 'none' as const, status: 'draft' as const, snapshotDate: '2026-11-01', gscExportDate: null }
+const NOTHING = { insights: 'none' as const, waitingDrafts: 0 }
+const base = { commentary: NOTHING, status: 'draft' as const, snapshotDate: '2026-11-01', gscExportDate: null }
 
 describe('buildChecklist', () => {
   it('marks missing GSC uploads as todo and failed Ahrefs as problem with its reason', () => {
@@ -43,12 +44,30 @@ describe('buildChecklist', () => {
     expect(buildChecklist({ ...base, runs: [], commentaryEnabled: true }).map((i) => i.key)).toContain('commentary')
   })
 
-  it('tracks commentary and review state', () => {
-    const items = buildChecklist({ ...base, runs: [], commentary: 'approved', status: 'published' })
-    expect(items.find((i) => i.key === 'commentary')?.state).toBe('done')
-    expect(items.find((i) => i.key === 'review')?.state).toBe('done')
-    const draft = buildChecklist({ ...base, runs: [], commentary: 'draft', status: 'draft' })
-    expect(draft.find((i) => i.key === 'commentary')).toMatchObject({ state: 'todo', detail: 'Draft, not approved yet' })
+  it('tracks the review state', () => {
+    const review = (status: 'draft' | 'published') => buildChecklist({ ...base, runs: [], status }).find((i) => i.key === 'review')?.state
+    expect([review('draft'), review('published')]).toEqual(['todo', 'done'])
+  })
+
+  // Done: Insights approved and no draft left in any of the snapshot's boxes (spec 2026-12-10 section 6.3).
+  it.each([
+    ['approved', 0, 'done', undefined],
+    ['approved', 1, 'todo', '1 draft not approved yet'],
+    ['approved', 2, 'todo', '2 drafts not approved yet'],
+    ['draft', 1, 'todo', '1 draft not approved yet'],
+    ['none', 2, 'todo', '2 drafts not approved yet'],
+    ['none', 0, 'todo', undefined],
+  ] as const)('Commentary: insights %s with %i drafts waiting is %s', (insights, waitingDrafts, state, detail) => {
+    const item = buildChecklist({ ...base, runs: [], commentary: { insights, waitingDrafts } }).find((i) => i.key === 'commentary')
+    expect(item).toEqual({ key: 'commentary', label: 'Commentary', state, ...(detail ? { detail } : {}) })
+  })
+
+  it('edge 3: a commentary read that failed is never done, and never reads as nothing written', () => {
+    const items = buildChecklist({ ...base, runs: [], commentary: undefined })
+    expect(items.find((i) => i.key === 'commentary')).toEqual({
+      key: 'commentary', label: 'Commentary', state: 'todo', detail: 'Could not read the commentary. Reload to check.',
+    })
+    expect(buildChecklist({ ...base, runs: [], commentary: undefined, commentaryEnabled: false }).map((i) => i.key)).not.toContain('commentary')
   })
 })
 
@@ -63,6 +82,12 @@ describe('publishWarnings', () => {
   it('is empty when every slot is in', () => {
     const runs = (['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const).map((source) => ({ source, status: 'complete' as const }))
     expect(publishWarnings(buildChecklist({ ...base, runs }))).toEqual([])
+  })
+  it('says nothing about the commentary: waiting drafts or a failed read never hold up publishing', () => {
+    const runs = (['gsc_indexing', 'gsc_cwv_mobile', 'gsc_cwv_desktop'] as const).map((source) => ({ source, status: 'complete' as const }))
+    for (const commentary of [{ insights: 'draft' as const, waitingDrafts: 3 }, undefined]) {
+      expect(publishWarnings(buildChecklist({ ...base, runs, commentary }))).toEqual([])
+    }
   })
 })
 

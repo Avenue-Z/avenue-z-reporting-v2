@@ -15,12 +15,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/app/actions/tech-audit', () => ({ publishSnapshot: vi.fn(), unpublishSnapshot: vi.fn(), uploadGscExport: vi.fn(), setIssueOverride: vi.fn(), setIssueHidden: vi.fn() }))
 vi.mock('@/lib/technical-audit/issue-map', () => ({ loadIssueMap: async () => new Map() }))
 
-const h = vi.hoisted(() => ({ auth: vi.fn(), getSnapshots: vi.fn(), getSnapshotBundle: vi.fn(), sharedParts: vi.fn(), getOverrides: vi.fn(), client: {} as Record<string, unknown> }))
+const h = vi.hoisted(() => ({ auth: vi.fn(), getSnapshots: vi.fn(), getSnapshotBundle: vi.fn(), readPrefix: vi.fn(), getOverrides: vi.fn(), client: {} as Record<string, unknown> }))
 vi.mock('@/auth', () => ({ auth: () => h.auth() }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug: async () => h.client, getCommentaryForView: async () => [] }))
-vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({
-  SharedPartsHeader: (props: object) => { h.sharedParts(props); return <div data-testid="shared-parts" /> },
-}))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: async () => h.client, getCommentaryForView: async () => [], getCommentaryForViewPrefix: h.readPrefix }))
+// Each commentary box is drawn as the props it was given; commentary.test.tsx draws the real ones.
+vi.mock('../commentary/boxes', async (orig) => {
+  const Box = (props: object) => <div data-testid="box" data-props={JSON.stringify(props)} />
+  return { ...(await orig<object>()), AeoTabBox: Box, AeoSectionBox: Box }
+})
 vi.mock('@/lib/technical-audit/store', () => ({ getSnapshots: h.getSnapshots, getSnapshotBundle: h.getSnapshotBundle, getOverrides: h.getOverrides }))
 
 import kit from '../../organic-social/design/kit.module.css'
@@ -59,6 +61,7 @@ beforeEach(() => {
   all = [snap('2026-11-01'), snap('2026-10-01')]
   issues = []
   h.getOverrides.mockResolvedValue([])
+  h.readPrefix.mockResolvedValue([])
   h.client = { id: 'c1', slug: 'acme' }
   metricsFor = () => metrics()
   h.getSnapshots.mockImplementation(async (_c: string, o: { publishedOnly: boolean }) =>
@@ -78,10 +81,21 @@ async function show(session: unknown, { snapshot, exporting = false, told = fals
 }
 
 describe('TechnicalAuditPage', { timeout: 20_000 }, () => {
-  test('renders the commentary header bound to the snapshot date as a one-day range', async () => {
-    await show(STAFF, { snapshot: '2026-10-01' })
-    expect(screen.getByTestId('shared-parts')).toBeTruthy()
-    expect(h.sharedParts).toHaveBeenCalledWith({ viewKey: 'peec-ai:technical-audit', clientSlug: 'acme', requestedRange: '2026-10-01,2026-10-01' })
+  // A box belongs to the snapshot on screen (spec 2026-12-10 section 6.3).
+  test.each([
+    ['the newest snapshot', CLIENT, undefined, '2026-11-01'],
+    ['an older one picked', CLIENT, '2026-10-01', '2026-10-01'],
+    ['a draft date, for staff', STAFF, '2026-12-01', '2026-12-01'],
+    ['a draft date, for a client: the latest published one', CLIENT, '2026-12-01', '2026-11-01'],
+    ['a staff PDF of a draft date: the latest published one', STAFF, '2026-12-01', '2026-11-01'],
+  ])('every box gets the date of the snapshot on screen: %s', async (name, session, snapshot, date) => {
+    all = [snap('2026-12-01', 'draft'), ...all]
+    const exporting = name.includes('PDF')
+    await show(session, { snapshot, exporting, told: exporting })
+    const box = (over: object) => ({ clientSlug: 'acme', tab: 'peec-ai:technical-audit', ...over, period: { kind: 'snapshot', date } })
+    expect(screen.getAllByTestId('box').map((el) => JSON.parse(el.dataset.props!))).toEqual([
+      box({ kind: 'insights' }), box({ section: 'health' }), box({ section: 'change' }), box({ section: 'issues' }), box({ kind: 'recommendations' }),
+    ])
   })
 
   test('renders the checklist for staff and not for clients', async () => {
@@ -99,6 +113,17 @@ describe('TechnicalAuditPage', { timeout: 20_000 }, () => {
     h.client = { id: 'c1', slug: 'acme', reportSectionConfig: { 'peec-ai:technical-audit': { sharedParts: [{ id: 'commentary', version: 1 }] } } }
     await show(STAFF)
     expect(screen.getByText('Commentary')).toBeTruthy()
+  })
+
+  test('edge 4: stored sharedParts that is not a list draws the page, without the Commentary item', async () => {
+    for (const sharedParts of [{ id: 'commentary' }, 'commentary', [null]]) {
+      h.client = { id: 'c1', slug: 'acme', reportSectionConfig: { 'peec-ai:technical-audit': { sharedParts } } }
+      const { container } = await show(STAFF)
+      expect(screen.getByText('Before you publish')).toBeTruthy()
+      expect(screen.queryByText('Commentary')).toBeNull()
+      expect(container.querySelectorAll('section > header')).toHaveLength(3)
+      cleanup()
+    }
   })
 
   test('shows No crawl since for a stale brand (team only)', async () => {
@@ -174,17 +199,18 @@ describe('TechnicalAuditPage on the kit', { timeout: 20_000 }, () => {
   const pageOf = (container: HTMLElement) => container.querySelector(`.${f.page}`)!
   const blocks = (container: HTMLElement) => [...pageOf(container).children].filter((el) => !el.matches(`.${kit.glowMark}`))
 
-  test('the page frame holds the header, the checklist, the commentary and the three sections, each a block of its own', async () => {
+  test('the page frame holds the header, the checklist, Insights, the three sections and Recommendations, each a block of its own', async () => {
     const { container } = await show(STAFF)
     expect(classes(container.firstElementChild!)).toEqual([kit.root, kit.tight, f.page].sort())
-    const [header, checklist, commentary, ...sections] = blocks(container)
+    const [header, checklist, insights, ...rest] = blocks(container)
     expect(header.contains(screen.getByLabelText('Snapshot'))).toBe(true)
     expect(checklist.contains(screen.getByText('Before you publish'))).toBe(true)
-    expect(commentary).toBe(screen.getByTestId('shared-parts'))
-    expect(sections.map((el) => el.tagName)).toEqual(['SECTION', 'SECTION', 'SECTION'])
+    expect(insights).toBe(screen.getAllByTestId('box')[0])
+    expect(rest.map((el) => el.tagName)).toEqual(['SECTION', 'SECTION', 'SECTION', 'DIV'])
+    expect(rest[3]).toBe(screen.getAllByTestId('box')[4])
   })
 
-  test('each section: the number line, the question, then everything else in one element, in block flow', async () => {
+  test('each section: the number line, the question, everything else in one element with its box 12px under it, in block flow', async () => {
     const { container } = await show(CLIENT)
     const sections = [...container.querySelectorAll('section')]
     expect(sections.map((el) => [...el.querySelectorAll('header > *')].map((x) => [x.tagName, x.className, x.textContent]))).toEqual([
@@ -194,7 +220,8 @@ describe('TechnicalAuditPage on the kit', { timeout: 20_000 }, () => {
     ].map(([kicker, title]) => [['P', f.kicker, kicker], ['H2', f.title, title]]))
     for (const el of sections) {
       expect(classes(el)).toEqual(['min-w-0', 'space-y-6'])
-      expect([...el.children].map((x) => x.tagName)).toEqual(['HEADER', 'DIV'])
+      const [header, body, box, ...more] = [...el.children]
+      expect([header.tagName, body.className, box, more]).toEqual(['HEADER', f.overBox, within(el).getByTestId('box'), []])
     }
   })
 
