@@ -244,3 +244,56 @@ test('the box title, button and empty line follow the labels prop; the default i
   expect(b.getByText('Add recommendations')).toBeTruthy()
   expect(b.getByText('No recommendations yet.')).toBeTruthy()
 })
+
+// AEO start month (Task 4): on an old view, staff can't save an entry whose period ends in the start month or later; it
+// would belong to the new view and never show here. The save is refused with a reason, and nothing reaches the server.
+describe('an old view refuses an end date in the new view\'s months (periodEndBefore)', () => {
+  const REFUSAL = 'Commentary from December 2026 on is written on the new page. Pick an end date before December 1.'
+  const setEnd = (c: HTMLElement, v: string) =>
+    fireEvent.change(c.querySelectorAll('input[type="date"]')[1] as HTMLInputElement, { target: { value: v } })
+
+  test('the editor refuses an end date of 2026-12-05 and never calls saveCommentary', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {}, periodEndBefore: '2026-12' }))
+    setEnd(ed.container, '2026-12-05')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(ed.container.textContent).toContain(REFUSAL)
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+
+  test('an end date before the start month saves as today', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    vi.mocked(saveCommentary).mockResolvedValue({ ok: true } as never)
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {}, periodEndBefore: '2026-12' }))
+    setEnd(ed.container, '2026-11-30')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(ed.container.textContent).not.toContain(REFUSAL)
+    expect(saveCommentary).toHaveBeenCalledWith(expect.objectContaining({ periodEnd: '2026-11-30' }))
+  })
+
+  test('without periodEndBefore the same date saves as today', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    vi.mocked(saveCommentary).mockResolvedValue({ ok: true } as never)
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {} }))
+    setEnd(ed.container, '2026-12-05')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(saveCommentary).toHaveBeenCalledWith(expect.objectContaining({ periodEnd: '2026-12-05' }))
+  })
+
+  test('the panel hands periodEndBefore to the editor it opens', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    const p = render(
+      <CommentaryPanel clientSlug="acme" viewKey="peec-ai" entries={[ENTRY]} initialId={ENTRY.id} clientEntryId={null}
+        capabilities={{ canEdit: true, canApprove: false }} history={[]} periodEndBefore="2026-12" />,
+    )
+    fireEvent.click(p.getByRole('button', { name: 'Edit' }))
+    setEnd(p.container, '2026-12-05')
+    await act(async () => { fireEvent.click(p.getByRole('button', { name: 'Save draft' })) })
+    expect(p.container.textContent).toContain(REFUSAL)
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+})

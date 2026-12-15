@@ -193,3 +193,63 @@ describe('CommentarySection in staff\'s preview', () => {
     expect(JSON.stringify(captured)).toBe(asClient)
   })
 })
+
+// AEO start month (plan 2026-12 aeo-look, Task 4): an old view leaves out every entry whose month (the month its period ends
+// in) is the start month or later, before picking, redaction and history, so newer text never crosses to the browser.
+describe('CommentarySection on an old AEO view (beforeMonth)', () => {
+  const at = (id: string, bodyHtml: string, periodStart: string, periodEnd: string, extra: Partial<CommentaryEntry> = {}): CommentaryEntry =>
+    ({ ...ENTRIES[0], id, bodyHtml, periodStart, periodEnd, ...extra })
+  const OLD = at('old', '<p>old text</p>', '2026-11-01', '2026-11-30')
+  const NEW = at('new', '<p>new text</p>', '2026-12-01', '2026-12-31', { updatedAt: '2027-01-02T10:00:00.000Z', approvedAt: '2027-01-02T10:00:00.000Z' })
+  const NEW_SUPERSEDED = at('new-old', '<p>new superseded text</p>', '2026-12-01', '2026-12-31', { updatedAt: '2027-01-01T10:00:00.000Z', approvedAt: '2027-01-01T10:00:00.000Z' })
+  const STRADDLE = at('straddle', '<p>straddle text</p>', '2026-11-15', '2026-12-02', { status: 'draft', approvedBy: null, approvedAt: null })
+
+  beforeEach(() => {
+    captured = null
+    vi.stubEnv('COMMENTARY_APPROVERS', 'thomas@avenuez.com')
+    rows.byKey = { 'peec-ai': [OLD, NEW, NEW_SUPERSEDED, STRADDLE] }
+  })
+  afterEach(() => { vi.unstubAllEnvs(); rows.byKey = null })
+
+  test('an approver gets the older text only: not in entries, not in history', async () => {
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    const { CommentarySection } = await import('./index')
+    render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' }))
+    const payload = JSON.stringify(captured)
+    expect(payload).toContain('old text')
+    expect(payload).not.toContain('new text')
+    expect(payload).not.toContain('new superseded text')
+    expect(payload).not.toContain('straddle text') // ends in the start month, so it belongs to the new view
+    const props = captured as unknown as { entries: { id: string }[]; initialId: string; clientEntryId: string; history: unknown[]; periodEndBefore: string }
+    expect(props.entries.map((e) => e.id)).toEqual(['old'])
+    expect([props.initialId, props.clientEntryId]).toEqual(['old', 'old'])
+    expect(props.history).toHaveLength(1)
+    expect(props.periodEndBefore).toBe('2026-12')
+  })
+
+  test('a client gets the older approved entry only', async () => {
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    const { CommentarySection } = await import('./index')
+    render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' }))
+    const payload = JSON.stringify(captured)
+    expect(payload).toContain('old text')
+    expect(payload).not.toContain('new text')
+    expect((captured as unknown as { initialId: string }).initialId).toBe('old')
+  })
+
+  test('a client with only newer text approved gets no box at all', async () => {
+    rows.byKey = { 'peec-ai': [NEW] }
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    const { CommentarySection } = await import('./index')
+    expect(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' })).toBeNull()
+  })
+
+  test('without beforeMonth the panel gets exactly today\'s props', async () => {
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    const { CommentarySection } = await import('./index')
+    render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai' }))
+    expect(Object.keys(captured ?? {}).sort()).toEqual(['capabilities', 'clientEntryId', 'clientSlug', 'entries', 'history', 'initialId', 'labels', 'viewKey'])
+    expect((captured as unknown as { initialId: string }).initialId).toBe('new')
+    expect(JSON.stringify(captured)).toContain('straddle text')
+  })
+})

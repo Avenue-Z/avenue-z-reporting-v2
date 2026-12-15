@@ -57,6 +57,7 @@ export function CommentaryPanel({
   labels = INSIGHTS_LABELS,
   look,
   periodLabel,
+  periodEndBefore,
 }: {
   clientSlug: string
   viewKey: CommentaryViewKey
@@ -77,6 +78,8 @@ export function CommentaryPanel({
   /** A snapshot-bound box (Technical Audit): names the one snapshot the box is for, e.g. 'Snapshot: Nov 1, 2026'. The
    *  editor hides its date inputs and saves `defaultPeriod`; the entry shows this in place of the period range. */
   periodLabel?: string
+  /** An old AEO view (`YYYY-MM`, the client's start month): the editor refuses an end date in this month or later. */
+  periodEndBefore?: string
 }) {
   const router = useRouter()
   const [collapsed, setCollapsed] = useState(false)
@@ -145,7 +148,7 @@ export function CommentaryPanel({
       {!collapsed && (
         <div className="space-y-4 px-4 pb-4">
           {editing === 'new' && (
-            <CommentaryEditor key="new" clientSlug={clientSlug} viewKey={viewKey} onDone={handleSaved} defaultPeriod={defaultPeriod} outline={labels.outline} periodLabel={periodLabel} />
+            <CommentaryEditor key="new" clientSlug={clientSlug} viewKey={viewKey} onDone={handleSaved} defaultPeriod={defaultPeriod} outline={labels.outline} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
           )}
 
           {editing !== 'new' && entries.length > 1 && (
@@ -207,7 +210,7 @@ export function CommentaryPanel({
           )}
 
           {editing !== 'new' && selected && editing === selected.id && (
-            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} entry={selected} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} />
+            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} entry={selected} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
           )}
 
           {capabilities.canApprove && history.length > 0 && (

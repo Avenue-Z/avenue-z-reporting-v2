@@ -19,6 +19,7 @@ vi.mock('@/components/report-sections/peec-ai', () => ({ PeecAIReport: function 
 
 import PortalSpa from '@/app/portal/[clientSlug]/reports/page'
 import DashboardSpa from '@/app/dashboard/[clientSlug]/reports/page'
+import DirectLink from '@/app/portal/[clientSlug]/reports/[reportSlug]/page'
 import { auth } from '@/auth'
 
 const nameOf = (t: unknown) => (typeof t === 'function' ? (t as { name: string }).name : String(t))
@@ -64,6 +65,16 @@ for (const [name, Route] of Object.entries({ portal: PortalSpa, dashboard: Dashb
     expect(picker.props).not.toHaveProperty('defaultCompare')
   })
 
+  // The start month rule (spec 5.1): the page's last day picks the view, and the picker follows the same range.
+  test(`${name}: with a December start month, a December range gets the v2 compare options and a November one does not`, async () => {
+    getClientBySlug.mockResolvedValue({ ...CLIENT, reportSectionConfig: { 'peec-ai': { designFrom: '2026-12' } } })
+    const dec = await onOverview(Route, { dateRange: 'custom:2026-12-01,2026-12-09' })
+    expect(dec.pickers[0].props).toMatchObject({ defaultCompare: 'previous_period', explicitNone: true })
+    const nov = await onOverview(Route, { dateRange: 'custom:2026-11-01,2026-11-30' })
+    expect(nov.pickers[0].props).not.toHaveProperty('explicitNone')
+    expect(nov.pickers[0].props).not.toHaveProperty('defaultCompare')
+  })
+
   test(`${name}: deltas=off reaches the Overview report and its export body; absent, neither has it`, async () => {
     const off = await onOverview(Route, { deltas: 'off' })
     expect(off.report.props).toMatchObject({ deltas: 'off' })
@@ -73,3 +84,16 @@ for (const [name, Route] of Object.entries({ portal: PortalSpa, dashboard: Dashb
     expect('deltas' in (on.button.props.serverExport as object)).toBe(false)
   })
 }
+
+// Spec 5.1: the portal's direct link page used to render the Overview with no range, ignoring its own date picker.
+test('the direct link page passes its dateRange and compareRange to PeecAIReport', async () => {
+  const run = async (sp: Record<string, string>) => {
+    const r = await runRoute(DirectLink({ params: Promise.resolve({ clientSlug: 'c', reportSlug: 'peec-ai' }), searchParams: Promise.resolve(sp) } as never))
+    if ('redirect' in r) throw new Error(`unexpected redirect to ${r.redirect}`)
+    const [report] = findElements(r.element, (e) => nameOf(e.type) === 'PeecAIReport')
+    return report.props
+  }
+  expect(await run({ dateRange: 'custom:2026-12-01,2026-12-09', compareRange: 'previous_year' }))
+    .toMatchObject({ dateRange: 'custom:2026-12-01,2026-12-09', compareRange: 'previous_year' })
+  expect(await run({})).toMatchObject({ dateRange: 'last_30_days', compareRange: null })
+})

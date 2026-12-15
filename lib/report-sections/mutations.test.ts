@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { applyClientVisible, isClientVisible, mergePreservingSharedParts, INTERNAL_ONLY_BLOCKS } from './mutations'
+import { applyClientVisible, applyFreeze, applyPinVersion, applyUnfreeze, isClientVisible, mergePreservingSharedParts, INTERNAL_ONLY_BLOCKS } from './mutations'
+import type { SectionOverride } from './types'
 
 const VK = 'peec-ai:content-impact'
 
@@ -31,5 +32,21 @@ describe('client visibility', () => {
   })
   test('prompt-gaps is internal-only', () => {
     expect(INTERNAL_ONLY_BLOCKS).toContain('prompt-gaps')
+  })
+})
+
+describe('designFrom is carried, never taken', () => {
+  test('merge carries prev.designFrom and ignores next.designFrom', () => {
+    expect(mergePreservingSharedParts({ designFrom: '2026-12' }, { hidden: ['footer'] })).toEqual({ hidden: ['footer'], designFrom: '2026-12' })
+    expect(mergePreservingSharedParts(undefined, { designFrom: '2020-01' } as SectionOverride)).toEqual({})
+    expect(mergePreservingSharedParts({ designFrom: '2026-12' }, { designFrom: '2020-01' } as SectionOverride).designFrom).toBe('2026-12')
+  })
+  test('pin, freeze, unfreeze and client visibility keep designFrom', () => {
+    const cfg = { 'peec-ai': { designFrom: '2026-12' } }
+    const snap = { order: [], labels: {}, thresholds: {} }
+    expect(applyPinVersion(cfg, 'peec-ai', 'p', 1)['peec-ai'].designFrom).toBe('2026-12')
+    expect(applyFreeze(cfg, 'peec-ai', snap)['peec-ai'].designFrom).toBe('2026-12')
+    expect(applyUnfreeze(applyFreeze(cfg, 'peec-ai', snap), 'peec-ai')['peec-ai'].designFrom).toBe('2026-12')
+    expect(applyClientVisible(cfg, 'peec-ai', 'prompt-gaps', true)['peec-ai'].designFrom).toBe('2026-12')
   })
 })
