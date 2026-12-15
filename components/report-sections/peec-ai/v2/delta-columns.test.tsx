@@ -31,6 +31,11 @@ test('deltaColumn renders unit and tone', () => {
   expect(screen.getByText('–').className).toContain('text-text-muted')
 })
 
+test('a change stays on one line, so its unit never drops under its number', () => {
+  render(ui([NAME, VIS, delta()]))
+  for (const text of ['+2.0 pts', '-1.0 pts']) expect(screen.getByText(text).className).toContain('whitespace-nowrap')
+})
+
 test('null and New sink in both directions', () => {
   const rows = [...ROWS, { name: 'D', vis: 5, d: 9, isNew: true }]
   const { container } = render(ui([NAME, VIS, delta((r) => !!r.isNew)], rows))

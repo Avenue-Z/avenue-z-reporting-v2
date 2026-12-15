@@ -532,7 +532,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   +3.1 pts
                 </span>
@@ -550,7 +550,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   +1.2 pts
                 </span>
@@ -568,7 +568,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   +1.7 pts
                 </span>
@@ -618,7 +618,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#FF4444]"
+                  class="tabular-nums whitespace-nowrap text-[#FF4444]"
                 >
                   -1.5 pts
                 </span>
@@ -636,7 +636,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#FF4444]"
+                  class="tabular-nums whitespace-nowrap text-[#FF4444]"
                 >
                   -0.8 pts
                 </span>
@@ -654,7 +654,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-text-muted"
+                  class="tabular-nums whitespace-nowrap text-text-muted"
                   title="No comparison data"
                 >
                   –
@@ -705,7 +705,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   +0.9 pts
                 </span>
@@ -723,7 +723,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   +0.5 pts
                 </span>
@@ -741,7 +741,7 @@ exports[`brand-rankings@2 golden (resolved table) 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-text-muted"
+                  class="tabular-nums whitespace-nowrap text-text-muted"
                   title="No comparison data"
                 >
                   –

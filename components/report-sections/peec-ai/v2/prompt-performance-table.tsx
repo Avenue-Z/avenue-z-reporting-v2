@@ -47,7 +47,7 @@ const rankDeltaColumn: SortableColumn<PromptPerfRow> = {
           ? ['No longer ranked', 'bad' as const]
           : [formatDelta(r.rankDelta, 'places'), deltaTone(r.rankDelta, 'higher', 'places')]
     return (
-      <span className={cn('tabular-nums', TONE_CLASS[tone])} title={text === '–' ? 'No comparison data' : undefined}>
+      <span className={cn('tabular-nums', !r.rankChange && 'whitespace-nowrap', TONE_CLASS[tone])} title={text === '–' ? 'No comparison data' : undefined}>
         {text}
       </span>
     )

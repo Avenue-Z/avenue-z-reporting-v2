@@ -33,7 +33,7 @@ export function deltaColumn<T>(opts: {
       const tone = fresh ? 'neutral' : deltaTone(value, betterWhen, unit)
       const text = formatDelta(value, unit, { isNew: fresh })
       return (
-        <span className={cn('tabular-nums', TONE_CLASS[tone])} title={text === '–' ? 'No comparison data' : undefined}>
+        <span className={cn('tabular-nums whitespace-nowrap', TONE_CLASS[tone])} title={text === '–' ? 'No comparison data' : undefined}>
           {text}
         </span>
       )

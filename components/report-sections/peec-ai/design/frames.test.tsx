@@ -164,9 +164,9 @@ describe('AeoPage', () => {
 // applies neither stylesheet, so this reads both.
 describe('the AEO\'s own rules on kit elements', () => {
   /** [ids, classes and attributes and pseudo-classes, elements] flattened: none of these selectors has an id. `:has()` counts
-   *  as what is inside it. */
+   *  as what is inside it, `:where()` as nothing. */
   const weight = (written: string) => {
-    const selector = written.replace(/:has\(/g, ' ')
+    const selector = written.replace(/:where\([^)]*\)/g, '').replace(/:has\(/g, ' ')
     const strong = (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length
     const elements = (selector.match(/(^|[\s>+~])[a-z][\w-]*/g) ?? []).length
     return strong * 100 + elements
@@ -201,6 +201,14 @@ describe('the AEO\'s own rules on kit elements', () => {
       // A browser centers a button's text and drops its capitals, so a wrapped label would not follow its header.
       expect(own('table.table th button').body).toBe('text-align: inherit; text-transform: inherit;')
       for (const cell of ['th', 'td']) for (const k of kitRules(new RegExp(`^\\.table ${cell}$`))) expect(weight(`table.table ${cell}`), k).toBeGreaterThan(weight(k))
+    })
+
+    test('the message of an empty table keeps the room the plain look gives it', () => {
+      const message = 'table.table td:where([colspan])'
+      expect(own(message).body).toBe('padding: 32px 16px;')
+      // As heavy as the cells' side padding, so it has to come after it.
+      const order = rulesOf(OWN_SHEET).map((r) => r.selector)
+      expect(order.indexOf(message)).toBeGreaterThan(order.indexOf('table.table th, table.table td'))
     })
 
     test('no solid line over the pinned row, so its dashed one shows', () => {

@@ -412,7 +412,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#60FF80]"
+                  class="tabular-nums whitespace-nowrap text-[#60FF80]"
                 >
                   ↑ 2 places
                 </span>
@@ -431,7 +431,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#FF4444]"
+                  class="tabular-nums whitespace-nowrap text-[#FF4444]"
                 >
                   -5.0 pts
                 </span>
@@ -471,7 +471,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#FF4444]"
+                  class="tabular-nums whitespace-nowrap text-[#FF4444]"
                 >
                   ↓ 1 place
                 </span>
@@ -490,7 +490,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-[#FF4444]"
+                  class="tabular-nums whitespace-nowrap text-[#FF4444]"
                 >
                   -25.0 pts
                 </span>
@@ -530,7 +530,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-text-muted"
+                  class="tabular-nums whitespace-nowrap text-text-muted"
                 >
                   New
                 </span>
@@ -549,7 +549,7 @@ exports[`prompt-performance@1 golden 1`] = `
                 class="text-right"
               >
                 <span
-                  class="tabular-nums text-text-muted"
+                  class="tabular-nums whitespace-nowrap text-text-muted"
                   title="No comparison data"
                 >
                   –

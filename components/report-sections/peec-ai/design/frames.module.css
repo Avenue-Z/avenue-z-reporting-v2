@@ -38,6 +38,8 @@
    table fit the page. */
 /* Up to eight columns: narrower sides, and a long header wraps, as Organic Social's authors table does. */
 table.table th, table.table td { padding-left: 12px; padding-right: 12px; }
+/* The one cell of an empty table, which keeps the room the plain look gives its message. */
+table.table td:where([colspan]) { padding: 32px 16px; }
 /* `revert-layer` steps back to the header's Tailwind classes: its column's alignment, and any wrapping or color the column
    asks for. */
 table.table th { text-align: revert-layer; white-space: revert-layer; color: revert-layer; vertical-align: bottom; }

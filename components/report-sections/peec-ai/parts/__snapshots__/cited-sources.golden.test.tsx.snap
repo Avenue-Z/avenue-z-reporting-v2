@@ -577,7 +577,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               class="text-right"
             >
               <span
-                class="tabular-nums text-[#60FF80]"
+                class="tabular-nums whitespace-nowrap text-[#60FF80]"
               >
                 +2.0 pts
               </span>
@@ -591,7 +591,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               class="text-right"
             >
               <span
-                class="tabular-nums text-[#60FF80]"
+                class="tabular-nums whitespace-nowrap text-[#60FF80]"
               >
                 +25.0%
               </span>
@@ -642,7 +642,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               class="text-right"
             >
               <span
-                class="tabular-nums text-text-muted"
+                class="tabular-nums whitespace-nowrap text-text-muted"
               >
                 New
               </span>
@@ -656,7 +656,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
               class="text-right"
             >
               <span
-                class="tabular-nums text-text-muted"
+                class="tabular-nums whitespace-nowrap text-text-muted"
               >
                 New
               </span>
