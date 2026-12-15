@@ -48,7 +48,7 @@ export type FieldSpec = {
   fields?: readonly FieldSpec[]
 }
 
-export const CONTRACT_VERSION = '1.0.0'
+export const CONTRACT_VERSION = '1.1.0'
 
 const tile = (id: string, outline: string, label: string, metric: string, format: Format, section: 'data' | 'posts', key: string, where: string, extra: Partial<OutlineElement> = {}): OutlineElement =>
   ({ id, kind: 'tile', outline, label, source: { report: 'TOTAL_GROUPED_METRIC', metric }, format, section, where, key, ...extra })
@@ -127,24 +127,33 @@ export const elementById = (id: string): OutlineElement => {
 }
 
 const f = (name: string, kind: FieldKind, rest: Omit<FieldSpec, 'name' | 'kind'> = {}): FieldSpec => ({ name, kind, ...rest })
-/** Net new may be negative. Every other count, duration and percentage is 0 or more, percentages with no upper bound. */
-const bound = (metric: string) => (metric === 'SUBSCRIBERS_NET_NEW' ? {} : { min: 0 })
+/** What Dash really sends below 0: net new subscribers, and likes, dislikes and the engagements that add them up, on a day
+ *  viewers take more back than they give (read 2026-12-15: about half the 24 months before it hold such a day). */
+const MAY_BE_NEGATIVE: ReadonlySet<string> = new Set([
+  'SUBSCRIBERS_NET_NEW', 'ENGAGEMENTS', 'TOTAL_ENGAGEMENTS', 'TOTAL_LIKES', 'TOTAL_DISLIKES',
+  'youtube.engagements', 'youtube.likes', 'youtube.dislikes',
+])
+/** A click rate is clicks over impressions, a fraction (read 2026-12-15 on 70 channel days with card clicks), so a value
+ *  above 1 means Dash changed the unit. Percentage viewed is a fraction too but can pass 1 (Shorts loop), so it has no top. */
+const CLICK_RATES: ReadonlySet<string> = new Set(['youtube.card_click_rate', 'youtube.card_teaser_click_rate'])
+/** A source's bounds: 0 or more unless listed above, and 1 at most for a click rate. */
+const bound = (source: string) => ({ ...(MAY_BE_NEGATIVE.has(source) ? {} : { min: 0 }), ...(CLICK_RATES.has(source) ? { max: 1 } : {}) })
 
 // ---- raw Dash answers (open: Dash may add keys) ----
 export const RAW = {
   tiles: {
     path: 'GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true',
-    note: 'Under the brand entry (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.',
+    note: 'Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.',
     fields: [...tiles('data'), ...tiles('posts')].map((e) => f(e.source.metric!, 'number', { nullable: true, ...bound(e.source.metric!), element: e.id })),
   },
   graph: {
     path: 'GET /reports/data report_type=GRAPH time_scale=DAILY',
-    note: 'metrics[METRIC][series] = { YYYY-MM-DD: number or null }. An unreported day is an absent key or null, drawn as a gap.',
+    note: 'metrics[METRIC].ALL_CHANNELS = { YYYY-MM-DD: number or null }, for the metric asked for. Every day is a real day inside the window asked for. An unreported day is an absent key or null, drawn as a gap.',
     series: graphs().map((e) => f(e.source.metric!, 'number', { nullable: true, ...bound(e.source.metric!), element: e.id })),
   },
   content: {
     path: 'GET /reports/data report_type=CONTENT channels=YOUTUBE metric=TOTAL_VIDEO_VIEWS sort_order=DESC limit=500',
-    note: 'data.content is the post list. data[brandId] carries the account name and avatar. Every More stats field may be absent.',
+    note: 'data.content is the post list. Most viewed first, as the two lists rely on. data[brandId] carries the account name and avatar and is required when there are posts. Every field below but the thumbnail must be present (null allowed where marked).',
     post: [
       f('id', 'int', { min: 1, element: 'V1' }),
       f('youtube', 'object', { element: 'V1' }),
@@ -154,25 +163,25 @@ export const RAW = {
       f('youtube.is_short', 'bool', { nullable: true, element: 'C3' }),
       f('youtube.caption', 'string', { nullable: true, element: 'C7' }),
       f('youtube.avg_view_duration', 'number', { nullable: true, min: 0, element: 'C8' }),
-      f('youtube.engagements', 'number', { nullable: true, min: 0, element: 'C9' }),
+      f('youtube.engagements', 'number', { nullable: true, ...bound('youtube.engagements'), element: 'C9' }),
       f('youtube.views', 'number', { nullable: true, min: 0, element: 'C10' }),
       f('youtube.youtube_link', 'string', { nullable: true, element: 'C11' }),
-      ...moreStats().map((e) => f(e.source.field!, 'number', { nullable: true, optional: true, min: 0, element: e.id })),
+      ...moreStats().map((e) => f(e.source.field!, 'number', { nullable: true, ...bound(e.source.field!), element: e.id })),
     ],
     brand: [
-      f('name', 'string', { nullable: true, optional: true, element: 'C6' }),
-      f('avatar', 'string', { nullable: true, optional: true, element: 'C5' }),
+      f('name', 'string', { nullable: true, element: 'C6' }),
+      f('avatar', 'string', { nullable: true, element: 'C5' }),
     ],
   },
 } as const
 
 // ---- outputs the parts draw (closed: a missing or extra field is a violation) ----
 export const OUTPUTS = {
-  /** One tile of the Data or Posts row (a HeadlineKpi). */
+  /** One tile of the Data or Posts row (a HeadlineKpi). A null value is a blank tile with no change, never a 0. */
   tiles: [
     f('key', 'string', { minLength: 1 }),
     f('label', 'string', { minLength: 1 }),
-    f('value', 'number'),
+    f('value', 'number', { nullable: true }),
     f('format', 'string', { oneOf: ['number', 'percent', 'duration'] }),
     f('delta', 'number', { optional: true }),
     f('lowerIsBetter', 'bool', { optional: true }),
@@ -183,17 +192,16 @@ export const OUTPUTS = {
   videos: [
     f('id', 'int', { min: 1 }),
     f('views', 'number', { nullable: true, min: 0 }),
-    f('engagements', 'number', { nullable: true, min: 0 }),
+    f('engagements', 'number', { nullable: true, ...bound('youtube.engagements') }),
     f('avgViewDuration', 'number', { nullable: true, min: 0 }),
     f('length', 'number', { nullable: true, min: 0 }),
     f('isShort', 'bool'),
-    f('title', 'string'),
     f('caption', 'string'),
     f('publishedAt', 'datePrefix'),
     f('thumbnail', 'string', { nullable: true }),
     f('url', 'string', { nullable: true }),
     f('account', 'object', { fields: [f('name', 'string', { nullable: true }), f('avatar', 'string', { nullable: true })] }),
-    f('more', 'object', { fields: moreStats().map((e) => f(e.id, 'number', { nullable: true, min: 0 })) }),
+    f('more', 'object', { fields: moreStats().map((e) => f(e.id, 'number', { nullable: true, ...bound(e.source.field!) })) }),
   ],
 } as const satisfies Record<string, readonly FieldSpec[]>
 
@@ -204,7 +212,12 @@ const OK: Verdict = { ok: true }
 const fail = (element: string, field: string, rule: string): Verdict => ({ ok: false, element, field, rule })
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const DAY = /^\d{4}-\d{2}-\d{2}/
+/** A day on the calendar, `YYYY-MM-DD`. `2026-99-99` and `2026-02-30` are not. */
+function isRealDay(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const t = Date.parse(`${s}T00:00:00Z`)
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s
+}
 
 /** The rule a present value breaks, or null. Never looks at anything but the one value. */
 function ruleBroken(s: FieldSpec, v: unknown): string | null {
@@ -214,8 +227,8 @@ function ruleBroken(s: FieldSpec, v: unknown): string | null {
     case 'int': if (typeof v !== 'number' || !Number.isInteger(v)) return 'kind'; break
     case 'number': if (typeof v !== 'number' || !Number.isFinite(v)) return 'kind'; break
     case 'bool': if (typeof v !== 'boolean') return 'kind'; break
-    case 'date': if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return 'kind'; break
-    case 'datePrefix': if (typeof v !== 'string' || !DAY.test(v)) return 'kind'; break
+    case 'date': if (typeof v !== 'string') return 'kind'; if (!isRealDay(v)) return 'date'; break
+    case 'datePrefix': if (typeof v !== 'string') return 'kind'; if (!isRealDay(v.slice(0, 10))) return 'date'; break
     case 'object': if (!isObj(v)) return 'kind'; break
   }
   if (typeof v === 'number') {
@@ -243,46 +256,71 @@ function check(s: FieldSpec, present: boolean, value: unknown, field: string, el
   return rule ? fail(element, field, rule) : OK
 }
 
+/** The request an answer is checked against: the brand whose numbers are drawn, the window, and the metrics asked for.
+ *  Every Dash request of the tab carries these names, so a getter passes its own request. */
+export type RawRequest = { brandId: number | string; startDate: string; endDate: string; metrics?: readonly string[] }
+
 /** Enforces RAW on one Dash answer. Reports the element, field and rule, never a value. */
-export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknown): Verdict {
+export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest): Verdict {
   const data = isObj(value) && isObj(value.data) ? value.data : null
-  if (answer === 'tiles') {
-    const brand = data ? Object.values(data).find((e) => isObj(e) && e.data_type === 'BRAND' && isObj(e.metrics)) : undefined
-    if (!isObj(brand)) return fail('A1', 'data[brandId]', 'required')
-    const metrics = brand.metrics as Record<string, unknown>
-    for (const s of RAW.tiles.fields) {
-      const m = metrics[s.name]
-      if (!isObj(m)) return fail(s.element!, s.name, 'required')
-      if (!('value' in m)) return fail(s.element!, s.name, 'required')
-      for (const part of ['value', 'context'] as const) {
-        if (!(part in m)) continue
-        const r = check(s, true, m[part], s.name, s.element!)
+  if (answer === 'tiles') return checkTiles(data, req)
+  if (answer === 'graph') return checkGraph(data, req)
+  return checkContent(data, req)
+}
+
+type Data = Record<string, unknown> | null
+
+/** The entry of the brand asked for, the one the getter draws. */
+const brandEntry = (data: Data, req: RawRequest): unknown => data?.[String(req.brandId)]
+
+function checkTiles(data: Data, req: RawRequest): Verdict {
+  const brand = brandEntry(data, req)
+  if (!isObj(brand) || brand.data_type !== 'BRAND' || !isObj(brand.metrics)) return fail('A1', 'data[brandId]', 'required')
+  for (const s of RAW.tiles.fields) {
+    const m = brand.metrics[s.name]
+    if (!isObj(m) || !('value' in m)) return fail(s.element!, s.name, 'required')
+    for (const part of ['value', 'context'] as const) {
+      if (!(part in m)) continue
+      const r = check(s, true, m[part], s.name, s.element!)
+      if (!r.ok) return r
+    }
+  }
+  return OK
+}
+
+/** data.metrics[METRIC].ALL_CHANNELS[day], the shape every graph getter reads (followers.ts:9). A metric asked for must be
+ *  there under that key, or a changed format would draw as a quiet month. An empty series is a quiet window and passes. */
+function checkGraph(data: Data, req: RawRequest): Verdict {
+  const metrics = data && isObj(data.metrics) ? data.metrics : null
+  if (!metrics) return fail('G1', 'data.metrics', 'required')
+  for (const name of req.metrics ?? []) {
+    const s = RAW.graph.series.find((x) => x.name === name)
+    if (!s) return fail('G1', name, 'unknown')
+    if (!(name in metrics)) return fail(s.element!, name, 'required')
+    const entry = metrics[name]
+    if (isObj(entry) && !('ALL_CHANNELS' in entry)) return fail(s.element!, `${name}.ALL_CHANNELS`, 'required')
+  }
+  const [from, to] = [req.startDate.slice(0, 10), req.endDate.slice(0, 10)]
+  for (const s of RAW.graph.series) {
+    const byChannel = metrics[s.name]
+    if (byChannel === undefined) continue
+    if (!isObj(byChannel)) return fail(s.element!, s.name, 'kind')
+    for (const days of Object.values(byChannel)) {
+      if (!isObj(days)) return fail(s.element!, s.name, 'kind')
+      for (const [day, v] of Object.entries(days)) {
+        if (!isRealDay(day)) return fail(s.element!, s.name, 'date')
+        if (day < from || day > to) return fail(s.element!, s.name, 'window')
+        const r = check(s, true, v, s.name, s.element!)
         if (!r.ok) return r
       }
     }
-    return OK
   }
-  if (answer === 'graph') {
-    // data.metrics[METRIC][series][day], the shape every graph getter reads (followers.ts:9). A metric not asked for is
-    // absent and skipped; a requested one Dash left out is an empty series, not a violation.
-    const metrics = data && isObj(data.metrics) ? data.metrics : null
-    if (!metrics) return fail('G1', 'data.metrics', 'required')
-    for (const s of RAW.graph.series) {
-      const byChannel = metrics[s.name]
-      if (byChannel === undefined) continue
-      if (!isObj(byChannel)) return fail(s.element!, s.name, 'kind')
-      for (const days of Object.values(byChannel)) {
-        if (!isObj(days)) return fail(s.element!, s.name, 'kind')
-        for (const [day, v] of Object.entries(days)) {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return fail(s.element!, s.name, 'date')
-          const r = check(s, true, v, s.name, s.element!)
-          if (!r.ok) return r
-        }
-      }
-    }
-    return OK
-  }
+  return OK
+}
+
+function checkContent(data: Data, req: RawRequest): Verdict {
   if (!data || !Array.isArray(data.content)) return fail('V1', 'data.content', 'required')
+  let fewest = Infinity
   for (const post of data.content) {
     if (!isObj(post)) return fail('V1', 'data.content', 'kind')
     for (const s of RAW.content.post) {
@@ -291,13 +329,17 @@ export function validateRaw(answer: 'tiles' | 'graph' | 'content', value: unknow
       const r = check(s, present, v, s.name, s.element!)
       if (!r.ok) return r
     }
+    // Top and Lowest are the two ends of Dash's own order (youtubeLists), so the order is part of the answer.
+    const views = at(post, 'youtube.views').value
+    if (typeof views !== 'number') continue
+    if (views > fewest) return fail('V1', 'youtube.views', 'order')
+    fewest = views
   }
-  for (const [key, entry] of Object.entries(data)) {
-    if (key === 'content' || !isObj(entry)) continue
-    for (const s of RAW.content.brand) {
-      const r = check(s, s.name in entry, entry[s.name], `data[brandId].${s.name}`, s.element!)
-      if (!r.ok) return r
-    }
+  const brand = brandEntry(data, req)
+  if (!isObj(brand)) return data.content.length ? fail('C6', 'data[brandId]', 'required') : OK
+  for (const s of RAW.content.brand) {
+    const r = check(s, s.name in brand, brand[s.name], `data[brandId].${s.name}`, s.element!)
+    if (!r.ok) return r
   }
   return OK
 }

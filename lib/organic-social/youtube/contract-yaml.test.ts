@@ -44,11 +44,18 @@ describe('what is generated', () => {
     expect(ids).toEqual(OUTLINE.map((e) => e.id))
     expect(o).toContain('{id: P7, outline: "Dislikes", label: "Dislikes", report: TOTAL_GROUPED_METRIC, source: TOTAL_DISLIKES, format: number, lower_is_better: true}')
   })
-  it('a raw schema is a JSON Schema with optional More stats left out of required', () => {
+  it('a raw schema is a JSON Schema that requires every More stats field', () => {
     const s = files[`schemas/dash/youtube_content/${CONTRACT_VERSION}.yaml`]
     expect(s).toContain('kind: payload')
     expect(s).toContain('"avg_view_duration"')
-    expect(s).not.toMatch(/"required": \[[^\]]*"card_click_rate"/)
+    expect(s).toMatch(/"required": \[[^\]]*"card_click_rate"/)
+  })
+  // The copy had the metrics one level too deep (data.*.metrics). The answer, and the gate, have them at data.metrics.
+  it('the graph schema has the metrics where Dash sends them, each requiring ALL_CHANNELS', () => {
+    const body = files[`schemas/dash/youtube_graph/${CONTRACT_VERSION}.yaml`].split('json_schema:\n')[1]
+    const metrics = JSON.parse(body).properties.data.properties.metrics
+    expect(Object.keys(metrics.properties).sort()).toEqual(['AVG_VIEW_DURATION', 'ENGAGEMENTS', 'SUBSCRIBERS_NET_NEW', 'VIEWS'])
+    for (const m of Object.values(metrics.properties) as { required: string[] }[]) expect(m.required).toEqual(['ALL_CHANNELS'])
   })
   it('an output schema is closed', () => {
     expect(files[`schemas/youtube/videos/${CONTRACT_VERSION}.yaml`]).toContain('"additionalProperties": false')

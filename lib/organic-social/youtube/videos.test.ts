@@ -18,6 +18,7 @@ const raw = (id: number, views: number, extra: Record<string, unknown> = {}) => 
   id, source: 'YOUTUBE', type: 'VIDEO', source_created_at: '2026-11-03T23:30:00+00:00',
   image: { sizes: { medium_square: { url: `https://cdn.example.com/m${id}.jpg` }, original: { url: `https://cdn.example.com/o${id}.jpg` } } },
   youtube: {
+    ...Object.fromEntries(moreStats().map((e) => [e.source.field!.replace('youtube.', ''), null])),
     views, engagements: views / 10, avg_view_duration: 30.5, duration: 61, is_short: false, title: `Video ${id}`,
     caption: `Video ${id} The description`, youtube_link: `https://youtube.com/watch?v=${id}`,
     card_click_rate: 0.012, likes: 9, est_seconds_watched: 1200, ...extra,
@@ -44,7 +45,7 @@ describe('getYoutubeVideoAnswer', () => {
     getContent.mockResolvedValue(answer([raw(2, 900), raw(1, 40, { is_short: true })]))
     const [a, b] = await getYoutubeVideoAnswer('s2', RANGE)
     expect(a).toMatchObject({
-      id: 2, views: 900, engagements: 90, avgViewDuration: 30.5, length: 61, isShort: false, title: 'Video 2',
+      id: 2, views: 900, engagements: 90, avgViewDuration: 30.5, length: 61, isShort: false,
       caption: 'Video 2 The description', publishedAt: '2026-11-03T23:30:00+00:00', thumbnail: 'https://cdn.example.com/m2.jpg',
       url: 'https://youtube.com/watch?v=2', account: { name: 'Brand Name', avatar: 'https://cdn.example.com/a.jpg' },
     })
@@ -61,7 +62,7 @@ describe('getYoutubeVideoAnswer', () => {
     expect(b.publishedAt).toBe('2026-11-03T23:30:00+00:00')
   })
 
-  test('every More stats key is present; a missing field is null; percentages keep the fraction', async () => {
+  test('every More stats key is present; a null stays null; percentages keep the fraction', async () => {
     getContent.mockResolvedValue(answer([raw(3, 10)]))
     const [v] = await getYoutubeVideoAnswer('s3', RANGE)
     expect(Object.keys(v.more).sort()).toEqual(moreStats().map((e) => e.id).sort())
@@ -72,11 +73,24 @@ describe('getYoutubeVideoAnswer', () => {
     expect(v.more.M17).toBeNull()
   })
 
-  test('no brand entry, no thumbnail, no link: nulls, never a guess', async () => {
-    getContent.mockResolvedValue(answer([{ ...raw(4, 5), image: null, youtube: { views: 5, engagements: null, avg_view_duration: null, duration: null, is_short: null, caption: null, youtube_link: null } }], null))
+  test('no account name or avatar, no thumbnail, no link: nulls, never a guess', async () => {
+    getContent.mockResolvedValue(answer([{ ...raw(4, 5), image: null, youtube: { ...raw(4, 5).youtube, engagements: null, avg_view_duration: null, duration: null, is_short: null, caption: null, youtube_link: null } }], { name: null, avatar: null }))
     const [v] = await getYoutubeVideoAnswer('s4', RANGE)
-    expect(v).toMatchObject({ views: 5, engagements: null, avgViewDuration: null, length: null, isShort: false, title: '',
+    expect(v).toMatchObject({ views: 5, engagements: null, avgViewDuration: null, length: null, isShort: false,
       caption: '', thumbnail: null, url: null, account: { name: null, avatar: null } })
+  })
+
+  // PR 779 review: nothing draws the title apart from the caption, which starts with it, so it is not read.
+  test('the title is not carried', async () => {
+    getContent.mockResolvedValue(answer([raw(2, 9)]))
+    expect(Object.keys((await getYoutubeVideoAnswer('s10', RANGE))[0])).not.toContain('title')
+  })
+
+  test('videos out of view order are refused, since both lists are read off the order', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getContent.mockResolvedValue(answer([raw(1, 5), raw(2, 9)]))
+    await expect(getYoutubeVideoAnswer('s11', RANGE)).rejects.toThrow('element=V1 field=youtube.views rule=order')
+    error.mockRestore()
   })
 
   test('an empty answer is an empty list', async () => {

@@ -53,7 +53,7 @@ const payload = (schema: string, header: string, body: Record<string, unknown>) 
   `${header}\n${GENERATED}\nschema: ${schema}\nversion: ${CONTRACT_VERSION}\nkind: payload\njson_schema:\n${indent(JSON.stringify(body, null, 2), 2)}\n`
 
 const OUTPUT_HEADERS: Record<keyof typeof OUTPUTS, string> = {
-  tiles: '# One tile of the Data or Posts row (HeadlineKpi). value is a percent already times 100 for a percent tile, seconds for a duration tile.',
+  tiles: '# One tile of the Data or Posts row (HeadlineKpi). A null value is a blank tile. value is a percent already times 100 for a percent tile, seconds for a duration tile.',
   graphs: '# One day of a YouTube graph. An unreported day is no point at all (a gap), never a 0.',
   videos: '# One video of the Top or Lowest Performing list (YoutubeVideo). more is keyed by the More stats element id, M1 to M17.',
 }
@@ -70,10 +70,10 @@ export function renderContractFiles(): Record<string, string> {
     { type: 'object', required: ['data'], properties: { data: { type: 'object', additionalProperties: { type: 'object', properties: { metrics: metricMap(RAW.tiles.fields) } } } } })
   files[`schemas/dash/youtube_graph/${v}.yaml`] = payload('dash.youtube_graph', `# Raw ${RAW.graph.path}. Open on extra keys. ${RAW.graph.note}`,
     {
-      type: 'object', required: ['data'], properties: { data: { type: 'object', additionalProperties: { type: 'object', properties: { metrics: {
+      type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['metrics'], properties: { metrics: {
         type: 'object',
-        properties: Object.fromEntries(RAW.graph.series.map((f) => [f.name, { type: 'object', additionalProperties: { type: 'object', propertyNames: { pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, additionalProperties: jsonType(f) } }])),
-      } } } } },
+        properties: Object.fromEntries(RAW.graph.series.map((f) => [f.name, { type: 'object', required: ['ALL_CHANNELS'], additionalProperties: { type: 'object', propertyNames: { pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, additionalProperties: jsonType(f) } }])),
+      } } } },
     })
   files[`schemas/dash/youtube_content/${v}.yaml`] = payload('dash.youtube_content', `# Raw ${RAW.content.path}. Open on extra keys. ${RAW.content.note}`,
     { type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['content'], properties: { content: { type: 'array', items: open(RAW.content.post) } }, additionalProperties: open(RAW.content.brand) } } })

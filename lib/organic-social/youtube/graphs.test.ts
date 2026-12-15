@@ -58,9 +58,10 @@ describe('getChannelDailyGraph', () => {
       metrics: ['AVG_VIEW_DURATION'], startDate: '2026-11-01', endDate: '2026-11-30' })
     expect(s).toEqual({ channels: ['YouTube'], points: [{ date: '2026-11-01', YouTube: 42.5 }] })
   })
-  test('a metric missing from the answer is an empty series, not an error', async () => {
-    getGraphData.mockResolvedValue({ data: { metrics: {} } })
-    expect(await getChannelDailyGraph('c', 'custom:2026-11-01,2026-11-30', 'YOUTUBE', 'VIEWS')).toEqual({ channels: [], points: [] })
+  // PR 779 review: a metric left out used to draw as a quiet month with nothing logged. gate.test.ts covers that it now fails.
+  test('a metric with no reported day is an empty series, not an error', async () => {
+    getGraphData.mockResolvedValue(answer('VIEWS', {}))
+    expect(await getChannelDailyGraph('c', 'custom:2026-11-01,2026-11-30', 'YOUTUBE', 'VIEWS')).toEqual({ channels: ['YouTube'], points: [] })
   })
   test('a channel outside the allowlist throws, as every scoped getter does', async () => {
     dashClientFor.mockResolvedValue({ client: {}, brandId: 7, channels: ['INSTAGRAM'] })

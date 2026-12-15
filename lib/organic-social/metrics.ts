@@ -58,6 +58,9 @@ export function resolveChannels(allowlist?: string[] | null): DashChannel[] {
 /** Channels whose daily graphs draw reported days only: an unreported day is a gap, never a filled 0 or a carried value
  *  (spec 2026-12-14-youtube-tab-design.md 4.4). Every other channel keeps its gap rule. */
 export const CHANNELS_SKIP_UNREPORTED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
+/** The channels whose outline tiles draw a null as a blank tile. A null is a number Dash did not send, and a 0 in its
+ *  place reads as a real 0, down 100% (PR 779 review). Every other channel draws 0, as today. */
+export const CHANNELS_BLANK_NULL: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
 
 /** Channels Overview never shows (spec 2026-12-14-youtube-tab-design.md 4.1): YouTube has its own tab and no Overview
  *  KPIs, so it is dropped from every Overview getter and the KPI Check-In. Every other channel set is returned unchanged. */

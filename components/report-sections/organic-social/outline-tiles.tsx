@@ -26,7 +26,7 @@ export function OutlineTiles({ kpis, channel }: { kpis: OutlineKpi[]; channel: s
           key={k.key}
           title={k.label}
           tooltip={metricDefinition(channel, k.key)}
-          value={tileValue(k.format, k.value)}
+          value={tileValue(k.format, k.value, channel)}
           delta={k.delta}
           invertDelta={k.lowerIsBetter}
           wholeDelta

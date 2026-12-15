@@ -9,7 +9,7 @@ import { dashClientFor, isoRange } from '../base'
 import { CHANNEL_LABEL, resolveTargets, type DashChannel } from '../metrics'
 import { getGraphData } from '../graph-guard'
 import type { AnnotationChart } from '../annotations'
-import type { GraphMetric } from '@/lib/dash-social/types'
+import type { GraphMetric, ReportsDataParams } from '@/lib/dash-social/types'
 import type { TrendSeries } from '../types'
 import { graphs } from './contract'
 
@@ -48,7 +48,7 @@ async function dailyGraph(slug: string, dateRange: string, channel: DashChannel,
   const { client, brandId, channels } = await dashClientFor(slug)
   resolveTargets(channels, channel)
   const { start, end } = isoRange(dateRange)
-  const res = await getGraphData<GraphMetric>(client, {
+  const request: ReportsDataParams = {
     brandId,
     channels: [channel],
     reportType: 'GRAPH',
@@ -56,8 +56,9 @@ async function dailyGraph(slug: string, dateRange: string, channel: DashChannel,
     metrics: [metric],
     startDate: start,
     endDate: end,
-  })
-  assertYoutubeAnswer('graph', res, { slug, part })
+  }
+  const res = await getGraphData<GraphMetric>(client, request)
+  assertYoutubeAnswer('graph', res, request, { slug, part })
   const daily = (res.data as GraphData).metrics?.[metric]?.ALL_CHANNELS
   return buildTrendSeries([{ label: CHANNEL_LABEL[channel], daily: daily ?? null }], { gapFill: 'skip' })
 }

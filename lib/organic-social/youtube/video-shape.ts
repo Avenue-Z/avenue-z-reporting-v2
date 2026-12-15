@@ -12,7 +12,6 @@ export type YoutubeVideo = {
   /** Video length in seconds. */
   length: number | null
   isShort: boolean
-  title: string
   /** The title, a space, then the description (Dash's caption). */
   caption: string
   /** UTC ISO, as Dash sends it. Shown in New York; graph peaks use its UTC day. */

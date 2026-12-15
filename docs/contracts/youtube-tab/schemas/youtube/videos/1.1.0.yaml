@@ -1,7 +1,7 @@
 # One video of the Top or Lowest Performing list (YoutubeVideo). more is keyed by the More stats element id, M1 to M17.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: youtube.videos
-version: 1.0.0
+version: 1.1.0
 kind: payload
 json_schema:
   {
@@ -14,7 +14,6 @@ json_schema:
       "avgViewDuration",
       "length",
       "isShort",
-      "title",
       "caption",
       "publishedAt",
       "thumbnail",
@@ -38,8 +37,7 @@ json_schema:
         "type": [
           "number",
           "null"
-        ],
-        "minimum": 0
+        ]
       },
       "avgViewDuration": {
         "type": [
@@ -57,9 +55,6 @@ json_schema:
       },
       "isShort": {
         "type": "boolean"
-      },
-      "title": {
-        "type": "string"
       },
       "caption": {
         "type": "string"
@@ -130,7 +125,8 @@ json_schema:
               "number",
               "null"
             ],
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 1
           },
           "M2": {
             "type": [
@@ -151,7 +147,8 @@ json_schema:
               "number",
               "null"
             ],
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 1
           },
           "M5": {
             "type": [
@@ -199,15 +196,13 @@ json_schema:
             "type": [
               "number",
               "null"
-            ],
-            "minimum": 0
+            ]
           },
           "M12": {
             "type": [
               "number",
               "null"
-            ],
-            "minimum": 0
+            ]
           },
           "M13": {
             "type": [

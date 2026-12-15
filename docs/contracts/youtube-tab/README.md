@@ -12,6 +12,9 @@ them. Spec: `docs/superpowers/specs/2026-12-14-youtube-tab-design.md`, section 4
 - **What is here:** `schemas/youtube/outline` lists the 50 elements in order. `schemas/dash/*` are the three raw Dash
   answers (tiles, daily graphs, posts), open on extra keys. `schemas/youtube/*` are the three drawn shapes (a tile, a graph
   day, a video), closed.
+- **Rules a JSON schema cannot hold** are in the gate and named in each raw file's note: the brand checked is the brand
+  asked for, a graph holds the metric asked for and only days inside the month, dates are real days, and the videos come
+  most viewed first.
 - **No numbers.** This folder is in a public repo: element names, Dash metric names and rules only, never a client number or
   a brand id.
 - **Changing it:** edit `contract.ts`, bump `CONTRACT_VERSION` when a shape changes (it is part of every YouTube lock key,

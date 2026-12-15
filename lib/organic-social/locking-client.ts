@@ -6,8 +6,8 @@ import type { DashSocialClient } from '@/lib/dash-social/client'
 import type { ContentResponse, ReportsDataParams, ReportsDataResponse } from '@/lib/dash-social/types'
 import { priorParams, requestKey, requestPeriodEnd } from './lock-day'
 import { readLock, writeLock } from './response-lock-store'
-import { CONTRACT_VERSION, validateRaw } from './youtube/contract'
-import { youtubeMonthGateParams } from './youtube/gate'
+import { CONTRACT_VERSION, tiles, validateRaw, type RawRequest } from './youtube/contract'
+import { youtubeMonthGateParams, youtubeMonthProofParams } from './youtube/gate'
 
 export type DashReader = Pick<DashSocialClient, 'getReportsData' | 'getContent' | 'getMedia'>
 /** `from` is the first day a request can lock (the 1st of firstMonth, lockedFrom). A request ending before it is read
@@ -83,14 +83,38 @@ export function lockKey(method: string, params: Record<string, unknown>): string
   return requestKey(method, isYoutube(params) ? { ...params, contract: CONTRACT_VERSION } : params)
 }
 
-/** A YouTube answer is lockable only when it passes the contract, and a graph only once every metric it asked for holds
- *  the month's last day (Dash reports YouTube about two days late, and the metrics need not arrive together). The gate
- *  request is the net new graph, so the same rule proves the month itself. A last day Dash sent as null (an average on a
- *  day with no views) keeps that graph live, never locked short. */
+/** What a YouTube request is: the content list, a daily graph, or the tiles' totals. */
+const youtubeKind = (method: string, p: Record<string, unknown>): 'content' | 'graph' | 'tiles' =>
+  method === 'getContent' ? 'content' : p.reportType === 'GRAPH' ? 'graph' : 'tiles'
+
+/** The locks a YouTube request waits for, in the order they are read: the month's gate for every request, and for the tiles
+ *  and the video list the Video Views and Engagements graphs too (youtubeMonthProofParams). Each was stored with its own
+ *  last day, so a total captured after them cannot be short of it. Read before the capture, never after. */
+function youtubeWaitsFor(method: string, p: Record<string, unknown>, end: string): string[] {
+  if (typeof p.brandId !== 'number') return []
+  const first = [youtubeMonthGateParams(p.brandId, end)]
+  const all = youtubeKind(method, p) === 'graph' ? first : [...first, ...youtubeMonthProofParams(p.brandId, end)]
+  return all.map((x) => lockKey('getReportsData', x as unknown as Record<string, unknown>))
+}
+
+/** Every Data tile has a number. The month's graphs are stored by then, so a blank one is a transient blank from Dash, and
+ *  locked it would stay blank for good. The one blank that is real is an average view duration of no views. The Posts row
+ *  is not asked: it is rightly blank in a month with no new videos. */
+function youtubeTotalsIn(res: unknown, p: Record<string, unknown>): boolean {
+  const metrics = (res as { data: Record<string, { metrics: Record<string, { value: unknown }> }> }).data[String(p.brandId)].metrics
+  const noViews = metrics.VIEWS.value === 0
+  return tiles('data').every(({ source }) => metrics[source.metric!].value !== null || (noViews && source.metric === 'AVG_VIEW_DURATION'))
+}
+
+/** A YouTube answer is lockable only when it passes the contract, the tiles only with their Data numbers in, and a graph
+ *  only once every metric it asked for holds the month's last day (Dash reports YouTube about two days late, and the
+ *  metrics need not arrive together). The gate request is the net new graph, so the same rule proves the month itself. A
+ *  last day Dash sent as null (an average on a day with no views) keeps that graph live, never locked short. */
 function youtubeComplete(method: string, p: Record<string, unknown>, res: unknown, end: string): boolean {
-  const kind = method === 'getContent' ? 'content' : p.reportType === 'GRAPH' ? 'graph' : 'tiles'
-  if (!validateRaw(kind, res).ok) return false
-  if (kind !== 'graph') return true
+  const kind = youtubeKind(method, p)
+  if (!validateRaw(kind, res, p as unknown as RawRequest).ok) return false
+  if (kind === 'tiles') return youtubeTotalsIn(res, p)
+  if (kind === 'content') return true
   const metrics = (res as { data?: { metrics?: Record<string, { ALL_CHANNELS?: Record<string, unknown> }> } }).data?.metrics
   const asked = Array.isArray(p.metrics) ? (p.metrics as string[]) : []
   return asked.length > 0 && asked.every((m) => metrics?.[m]?.ALL_CHANNELS?.[end] != null)
@@ -104,7 +128,6 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
     if (!end || !opts.settled || end > opts.settled || (opts.from !== null && end < opts.from)) return live()
     const key = lockKey(method, p)
     const youtube = isYoutube(p)
-    const gateKey = youtube && typeof p.brandId === 'number' ? lockKey('getReportsData', youtubeMonthGateParams(p.brandId, end) as unknown as Record<string, unknown>) : null
     let answer: unknown
     // Fail closed, and say so: a lock store outage must never quietly serve live numbers, and on
     // Overview the per-channel error policy swallows the throw, so the log line is the only signal.
@@ -115,11 +138,14 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
     if (hit) {
       answer = hit.response
     } else {
-      // YouTube: nothing of a month locks before its gate request has (spec 2026-12-14-youtube-tab-design.md 4.7), so a
-      // locked tile, graph or list never shows a month Dash had not finished reporting.
-      if (youtube && key !== gateKey) {
-        const gate = gateKey ? await store('read', () => deps.read(opts.clientId, gateKey)) : null
-        if (!gate) {
+      // YouTube: nothing of a month locks before its gate request has (spec 2026-12-14-youtube-tab-design.md 4.6), and no
+      // total or list before the graphs that prove its last day, so a locked number never shows a month Dash had not
+      // finished reporting.
+      const waits = youtube ? youtubeWaitsFor(method, p, end) : null
+      if (waits && waits[0] !== key) {
+        let ready = waits.length > 0
+        for (const w of waits) ready = ready && !!(await store('read', () => deps.read(opts.clientId, w)))
+        if (!ready) {
           console.warn(`[organic-social] lock skipped (youtube month incomplete) ${tag(end, key)}`)
           return live()
         }

@@ -23,7 +23,7 @@ import pk from './posts-kit.module.css'
 import kit from './design/kit.module.css'
 
 const video = (id: number, extra: Partial<YoutubeVideo> = {}): YoutubeVideo => ({
-  id, views: 1000 * id, engagements: 10 * id, avgViewDuration: 754, length: 754, isShort: false, title: `Video ${id}`,
+  id, views: 1000 * id, engagements: 10 * id, avgViewDuration: 754, length: 754, isShort: false,
   caption: `Video ${id} description`, publishedAt: '2026-11-03T14:05:00Z', thumbnail: `https://cdn.example.com/${id}.jpg`,
   url: `https://youtube.com/watch?v=${id}`, account: { name: 'Brand Name', avatar: 'https://cdn.example.com/a.jpg' },
   more: Object.fromEntries(moreStats().map((e) => [e.id, null])), ...extra,
@@ -74,10 +74,10 @@ describe('YoutubeVideoLists', () => {
     const rows = [...d.querySelectorAll('[data-more]')]
     expect(rows.map((r) => r.getAttribute('data-more'))).toEqual(moreStats().map((e) => e.id))
     const val = (id: string) => d.querySelector(`[data-more="${id}"] dd`)!.textContent
-    expect(val('M1')).toBe('1%') // pctCompact: whole numbers from 1%, as every card's rates
+    expect(val('M1')).toBe('1.23%') // two decimals, as the outline's export prints them
     expect(val('M2')).toBe('1,234')
     expect(val('M9')).toBe('1h:2m')
-    expect(val('M17')).toBe('125%')
+    expect(val('M17')).toBe('124.75%')
     expect(val('M3')).toBe('—')
     expect(d.querySelector('[data-more="M1"] dt')!.textContent).toBe('Card Click Rate')
   })

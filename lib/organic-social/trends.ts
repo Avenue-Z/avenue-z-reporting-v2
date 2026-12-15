@@ -42,7 +42,7 @@ export const getEngagementTrend = cache(async (
           startDate: start,
           endDate: end,
         })
-        if (channel === 'YOUTUBE') assertYoutubeAnswer('graph', res, { slug, part: 'engagements' })
+        if (channel === 'YOUTUBE') assertYoutubeAnswer('graph', res, { brandId, startDate: start, endDate: end, metrics: [metric] }, { slug, part: 'engagements' })
         const daily = (res.data as GraphData).metrics?.[metric]?.ALL_CHANNELS
         return { label, daily: daily ?? null }
       } catch (e) {

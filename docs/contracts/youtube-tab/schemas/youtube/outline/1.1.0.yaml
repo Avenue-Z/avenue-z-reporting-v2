@@ -1,7 +1,7 @@
 # The 50 elements of the outline dashboard, in its order. Every YouTube tile, graph, card field and More stats row is built from this list.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: youtube.outline
-version: 1.0.0
+version: 1.1.0
 kind: reference
 elements:
   - {id: A1, outline: "Subscribers", label: "Subscribers", report: TOTAL_GROUPED_METRIC, source: SUBSCRIBERS_TOTAL, format: number}

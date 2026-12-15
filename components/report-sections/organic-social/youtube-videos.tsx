@@ -5,7 +5,7 @@
 // video is the client's own.
 import { Film, Smartphone } from 'lucide-react'
 import { num } from '@/lib/supermetrics/format'
-import { pctCompact } from '@/lib/organic-social/format'
+import { pctTwo } from '@/lib/organic-social/format'
 import { formatDuration } from '@/lib/organic-social/duration'
 import { cardFields, elementById, moreStats, type OutlineElement } from '@/lib/organic-social/youtube/contract'
 import { toTopContentPost, youtubeLists, type YoutubeVideo } from '@/lib/organic-social/youtube/video-shape'
@@ -38,7 +38,7 @@ export function lengthLabel(seconds: number | null): string | null {
 /** One value in its element's format: a percent from the fraction Dash sends, a duration from seconds, else a count. */
 function valueText(e: OutlineElement, v: number | null): string {
   if (v == null) return BLANK
-  if (e.format === 'percent') return pctCompact(v * 100)
+  if (e.format === 'percent') return pctTwo(v * 100)
   if (e.format === 'duration') return formatDuration(v)
   return num(v)
 }

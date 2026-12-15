@@ -4,6 +4,7 @@ import { CHANNEL_LABEL, resolveTargets, type DashChannel } from './metrics'
 import { CONTENT_METRIC, CONTENT_ENGAGEMENT_FIELD, CONTENT_IMPRESSIONS_FIELD, CONTENT_ENGAGEMENT_RATE_FIELD, CONTENT_EFFECTIVENESS_FIELD } from './content-types'
 import { resolveCreative } from './creative'
 import { authorOf } from './post-author'
+import { refuseYoutube } from './youtube/gate'
 import type { DashContentPost, TopContentPost } from './content-types'
 import type { MediaV2Response, MediaV2Post } from '@/lib/dash-social/types'
 import type { TopContentRow, PlatformTopContent } from './types'
@@ -152,6 +153,7 @@ export async function fetchTopContent(
   channel: DashChannel | null,
   opts: { withAuthor?: boolean; markUgc?: boolean } = {}, // outline Top Content only: owned authors, and UGC marked as UGC
 ): Promise<TopContentPost[]> {
+  if (channel === 'YOUTUBE') refuseYoutube(slug, 'top-content')
   const { client, brandId, channels } = await dashClientFor(slug)
   // resolveTargets (not a bare filter) so a scoped channel OUTSIDE the allowlist THROWS — the
   // frozen path (fetchTopContentFrozen) calls this directly, so a bare filter would silently

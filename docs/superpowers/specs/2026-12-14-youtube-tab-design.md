@@ -84,7 +84,7 @@ the tab or carries a reason.
 
 | Outline data point | Where it is in the export | On the tab |
 |---|---|---|
-| The 16 tile values (A1 to A6, P1 to P10) | PDF tiles, METRICS "Reporting Value" | The 16 tiles (4.2). Avg. percentage viewed uses the kit's percent rule (`pctCompact`), so Dash's "28.38%" reads "28%", as Engagement Rate does on every tab |
+| The 16 tile values (A1 to A6, P1 to P10) | PDF tiles, METRICS "Reporting Value" | The 16 tiles (4.2). Avg. percentage viewed keeps Dash's two decimals, as in "31.26%" (changed 2026-12-15, it read "31%") |
 | The 16 change values | PDF line under each tile, METRICS "Difference" | Each tile's change, `outlineDelta`, whole percent, one decimal under 1% (so Subscribers' -0.31% reads "↓ 0.3%" where Dash prints "↓ 0%"), the kit's rule on every tab (4.2) |
 | "-%" on a zero prior | PDF Comments tile, METRICS "-" | The kit's no-prior mark (4.2) |
 | The 16 comparison values | METRICS "Comparison Value" (the PDF prints none) | Behind each change. Not printed, as on her dashboard |
@@ -189,7 +189,7 @@ outline fixes the family per tile:
   (`outline-layout.ts:70`). The Posts row is YouTube's `OUTLINE_BREAKDOWN_ROWS` entry
   (`outline-layout.ts:81`), drawn by the engagement breakdown part (`parts/engagement-breakdown.tsx:35`).
 - **Values, changes and blanks follow the kit outline tiles exactly** (`parts/kit-tiles.tsx:65-85`): `num()` for
-  numbers, `pctCompact` for percent (`lib/organic-social/format.ts:12-14`), whole-percent change (`wholeDelta`, `:78`),
+  numbers, two decimals for a percent (`pctTwo`, `lib/organic-social/format.ts`, YouTube only), whole-percent change (`wholeDelta`, `:78`),
   `outlineDelta` for the change (fact 7). A prior of 0 shows the kit's no-prior mark (`design/charts.tsx:22,145`), our
   form of the outline's "-%". Dislikes sets the kit tile's existing `invertDelta` (`design/charts.tsx:136,143`), so a
   fall reads green, as in the outline. Only the outline's compact numbers ("1.20M") are not carried over: our tiles
@@ -199,19 +199,23 @@ outline fixes the family per tile:
   whole), under an hour `2m:5s`, under a day `5h:12m`, a day or more `3d:2h` (two largest units, whole, unpadded). The
   outline shows no value between an hour and a day and no single-digit unit, so `5h:12m` and `2m:5s` are unverified
   against Dash's own rendering.
-- **Percent for P3** is the fraction times 100 through `pctCompact` (so `0.2512` reads `25%`, `1.2` reads `120%`). A
-  value above 100% is shown as is.
+- **Percents** (P3, and the rates in More stats) are the fraction times 100 with two decimals, as both exports print
+  them (so `0.2512` reads `25.12%`, `1.2` reads `120.00%`). A value above 100% is shown as is. Every other channel keeps
+  `pctCompact`. Changed 2026-12-15 (it was the whole percent), so every value matches the outline's.
 - **Empty values.** Today `noData` covers the whole outline request (`outline-headlines.ts:31`) and a single null reads
   0 (`:35`). YouTube adds one new rule: the Posts row's "no data" is decided over its own ten metrics, so a month with
   no new videos shows the kit's no data card under the Posts label while the Data row keeps its values. This replaces
   the breakdown's "renders nothing on no data" (`engagement-breakdown.tsx:14`) for YouTube only. A single null in a row
-  with values reads 0, as today.
+  with values is a blank tile with no change, on YouTube only (changed 2026-12-15 from PR 779's review: it read 0, so a
+  number Dash had not sent drew as a real 0, down 100%). A Data row of six nulls is the no data card. Every other channel
+  still reads 0 (`CHANNELS_BLANK_NULL`, `metrics.ts`).
 - **Tooltips.** Jasmine's metric appendix has no YouTube rows (`metric-definitions.ts:1-22`), so each YouTube tile's
   tooltip is Dash's own metric description (saved privately with the docs read on 2026-12-14), in plain words, ending
   "Organic and promoted." Wording goes to Thomas at the dev look.
 - **Lock completeness.** `SUBSCRIBERS_TOTAL` and `SUBSCRIBERS_NET_NEW` join `ACCOUNT_METRICS`
   (`locking-client.ts:29`), as `TOTAL_FOLLOWERS` and `NET_NEW_FOLLOWERS` are there today: a connected channel always
-  reports them, so a null blocks the lock.
+  reports them, so a null blocks the lock. On YouTube a null in any Data tile does (4.6), except an average view duration
+  in a month with 0 views.
 
 ### 4.3 Layout: APFM's platform tab, as it is
 
@@ -315,12 +319,12 @@ Instagram, with YouTube's data:
 
   All 17 fields are on the same CONTENT answer, so no new request. A read-only probe (2026-12-14, private) matched 11 of
   them exactly against the xlsx for every video in its window, and found all six card fields present and equal (every
-  video in that window has no card activity, so they are all zero there). **Unverified:** whether the two card click
-  rates arrive as a fraction or already as a percent, because a zero cannot tell. The golden check before staging
-  settles it on a month with card activity, or the unit stays as a fraction like `avg_view_percentage`.
+  video in that window has no card activity, so they are all zero there). **Settled 2026-12-15:** the two card click
+  rates arrive as fractions. On all 70 channel days with card clicks in the 24 months read, the rate equals clicks over
+  impressions, so the contract refuses anything above 1 (4.8).
   On screen the section is closed by default and opens with one click, so the cards keep the approved look at a glance.
   In the PDF export it prints open, so no number is hidden on paper. It uses the card's own label and value row style.
-  A field Dash leaves out reads the kit's blank mark, never a made-up 0.
+  A field Dash sends as null reads the kit's blank mark, never a made-up 0. One it leaves out breaks the contract (4.8).
 - A month with no videos shows the kit's empty state in both lists.
 
 ### 4.6 Months
@@ -341,6 +345,14 @@ Instagram, with YouTube's data:
   `lock skipped (youtube month incomplete)` with the slug and month, and the next view or the lock sweep (lock day to
   two days after, `lock-sweep.ts:15,29`) tries again. A lock store read failure throws, as every lock read does. YouTube
   only.
+- **A short total never locks (added 2026-12-15, PR 779's review).** The net new graph proves the last day for
+  subscribers alone, and Dash's metrics need not arrive together. Each graph already waits for its own last day. The
+  tiles and the video list are totals, so they can be short with nothing in them to show it. They are stored only once
+  the month's Video Views and Engagements graphs are stored too (`youtubeMonthProofParams`, read before the capture).
+  Avg. View Duration is not asked, since its last day can rightly be null. So a month locks over up to three renders:
+  the net new graph, then the other graphs, then the tiles and the list. The sweep runs hourly over three days, which
+  leaves room. Watch Time has no graph, so its last day is not proven on its own. On 2026-12-15 all ten daily metrics
+  ended on the same day. A channel with no views at all on a month's last day may stay live, logged, never locked short.
 
 ### 4.8 The data contract (strict, enforced)
 
@@ -368,8 +380,12 @@ truth, a runtime gate enforces it, and a YAML copy for contract-core is generate
    | M1 to M17 | More stats rows (4.5) | 17 |
 
 2. **`RAW`**: the Dash answers the tab reads, each field the tab uses with its kind (number, string, boolean, date),
-   nullability and bounds (counts and durations are 0 or more, net new may be negative, the two percentages 0 or more
-   with no upper bound). Three answers: the tiles' `TOTAL_GROUPED_METRIC` (the 16 metrics under the brand), the four
+   nullability and bounds. Counts and durations are 0 or more, except net new subscribers, engagements, likes and
+   dislikes, which Dash sends below 0 on a day viewers take back more than they give (seen in real finished months,
+   read 2026-12-15). The two card click rates are fractions from 0 to 1, and a
+   percentage viewed is 0 or more with no upper bound. The brand checked is the brand asked for, a date must be a real
+   day, a graph must hold the metric asked for under `ALL_CHANNELS` with every day inside the month, the videos must come
+   most viewed first, and every More stats field must be there (null allowed). Three answers: the tiles' `TOTAL_GROUPED_METRIC` (the 16 metrics under the brand), the four
    `GRAPH` series (date key to number or null), and the `CONTENT` posts (the `youtube` fields C and M read, plus
    `source_created_at`, `image.sizes` and `data[brandId].name` and `.avatar`). Raw answers are open: Dash may add keys.
 3. **`OUTPUTS`**: the shapes the parts draw (the Data row, the Posts row, a graph series, a video card with its More
@@ -380,8 +396,8 @@ truth, a runtime gate enforces it, and a YAML copy for contract-core is generate
 **The gate (`lib/organic-social/youtube/gate.ts`) runs in enforce mode on every answer before a part draws it.** New
 channel, nothing to protect, so no observe period. A violation shows that part's kit error card, logs
 `[organic-social] youtube contract violation` with the slug, part, element id, field and rule (never the brand id or a
-value), and is never locked (it never reaches the store). The other parts draw. A field Dash leaves out that the
-contract marks optional reads the kit's blank mark.
+value), and is never locked (it never reaches the store). The other parts draw. A field Dash sends as null reads the kit's
+blank mark. A field it leaves out is a violation, the thumbnail aside (a card without its picture shows it).
 
 **Generated YAML** in `docs/contracts/youtube-tab/` (contract.yaml, a schema per answer and output, a README), from
 `scripts/gen-youtube-contract.ts`, as the AEO tab's (`scripts/gen-aeo-contract.ts`). Public repo: element ids, names,
@@ -407,6 +423,14 @@ Dash metric names and rules only, never a number or brand id.
 APFM staging, then production, each on Thomas's go with a guarded script: append `youtube` to
 `dash_social_config.channels` and set `channelStartMonth.youtube` to `2026-11`. Nothing else. Production waits for
 Jasmine's approval on staging.
+
+**Required part versions, checked before any client gets `youtube`** (added 2026-12-15, PR 779's review). The client's
+platform tab order in that database must read the parts of 4.3: `platform-headlines@4`, `follower-graph@3`,
+`engagement-trend@3`, `engagement-breakdown@2`, `top-content@4`, and `ytd-review` at a version that draws nothing on
+YouTube. The default platform template does not (`platform-headlines@1`, `follower-graph@1`, `engagement-trend@1`,
+`top-content@2`). Those older versions never show an unchecked number: the tiles and posts getters refuse YouTube, the
+old follower graph asks for a metric outside the contract, and the old engagement graph is checked but asks for another
+window, so the tiles would stay live and never lock. The client sees error cards, so this is a step, not a suggestion.
 
 ## 5. Failure handling
 
@@ -438,16 +462,20 @@ Jasmine's approval on staging.
 | E9 | More than 500 videos in a month | The lists rank the 500 Dash returns, logged with the slug and month. |
 | E10 | Duration under a second, exactly a minute | `0.4s`, `1m:0s`. |
 | E11 | Renaissance and every client without `youtube` | No change: tabs, Overview, requests, lock keys, rendered pages. |
+| E12 | A day, or a month, of negative engagements, likes or dislikes | Shown with a minus sign, and the month still locks. |
+| E13 | A metric Dash sends as null | A blank tile with no change. Never stored if it is a Data tile. |
+| E14 | Views reach the last day after subscribers do | Nothing that totals views is stored until the Views graph holds the last day. |
 
 ## 7. Tests (written before the code)
 
 1. `PLATFORM_KPIS.YOUTUBE`: the 16 specs, in order, same metric both bases. Data and Posts rows list them as above.
 2. The YouTube tile request is pinned (its metrics and shape).
 3. Duration: `42.5` is `42.5s`, `42` is `42s`, `125.4` is `2m:5s`, `18720` is `5h:12m`, `266400` is `3d:2h`, plus E10.
-4. Percent: `0.2512` reads `25%`, `1.2` reads `120%`.
+4. Percent: `0.2512` reads `25.12%`, `1.2` reads `120.00%`, on YouTube only.
 5. Kit tiles: a YouTube duration tile renders the duration string, every other tile's rendering is unchanged.
 6. Changes E1 to E3 on YouTube tiles through the kit tile, the no-prior mark on a zero prior, Dislikes inverted.
-7. Empty values: all ten Posts metrics null gives the no data card under the label, one null reads 0.
+7. Empty values: all ten Posts metrics null gives the no data card under the label, one null is a blank
+   tile, all six Data metrics null gives the Data card.
 8. Graphs: absent and null days draw no point on all four. Instagram's net new graph still fills 0.
 9. Follower graph part on YouTube draws three cards in order with the outline's titles, each with notes and its box.
    On Instagram it draws one, unchanged.
@@ -462,7 +490,7 @@ Jasmine's approval on staging.
 15. First month: before, on and after, the later of key and `designFrom`, absent, malformed, no request before it,
     no tab without locked months or a valid `designFrom`.
 16. Lock: a null subscriber metric blocks a lock. The net new GRAPH locks only with the last day. Other YouTube requests
-    are not stored until it is, and are logged.
+    are not stored until it is, and are logged. The tiles and the list also wait for the Views and Engagements graphs.
 17. Lock keys: `lock-key-pin.test.ts` untouched and green, a new pin for a YouTube month's keys.
 18. Chart boxes: exactly the four YouTube ids appended with their labels, no YTD or Overview KPI id for YouTube.
     Commentary views grow by exactly two.
@@ -472,7 +500,7 @@ Jasmine's approval on staging.
 21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole.
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
-23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a missing field blank, and
+23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a null field blank, and
     the card on every other channel unchanged.
 24. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
 25. Contract: the six strictness tests of 4.8, and the gate's failure row in section 5.

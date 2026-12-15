@@ -56,7 +56,7 @@ const MORE = {
   card_teaser_impressions: 640, subscribers_gained: 21, subscribers_lost: 2, est_seconds_watched: 3725, est_premium_seconds_watched: 45,
   likes: 88, dislikes: 1, premium_views: 17, comments: 6, shares: 4, videos_added_to_playlist: 5, avg_view_percentage: 0.4567,
 }
-const MORE_TEXT = ['3%', '12', '1,500', '0.5%', '3', '640', '21', '2', '1h:2m', '45s', '88', '1', '17', '6', '4', '5', '46%']
+const MORE_TEXT = ['3.40%', '12', '1,500', '0.50%', '3', '640', '21', '2', '1h:2m', '45s', '88', '1', '17', '6', '4', '5', '45.67%']
 const video = (id: number, views: number, short: boolean, length: number) => ({
   id, source: 'YOUTUBE', type: 'VIDEO', source_created_at: '2026-11-03T23:30:00', // as Dash sends it: UTC, no offset
   image: { sizes: { medium_square: { url: `https://cdn.example.com/m${id}.jpg` }, original: { url: `https://cdn.example.com/o${id}.jpg` } } },

@@ -3,12 +3,12 @@
 // answer is checked against RAW and every built value against OUTPUTS (contract.ts). A violation is logged with the
 // element, field and rule only (never a brand id, never a value) and thrown, so the part shows its fallback card. The
 // locking client also refuses to store an answer that fails it, and holds a month's locks until Dash has reported its
-// last day (youtubeMonthGateParams).
+// last day (youtubeMonthGateParams, and youtubeMonthProofParams for the totals).
 import { DashApiError, DashAuthError, DashRateLimitError, DashTimeoutError } from '@/lib/dash-social/client'
 import type { ReportsDataParams } from '@/lib/dash-social/types'
 import { lastOf } from '../reporting-months'
 import type { TrendSeries } from '../types'
-import { OUTPUTS, validateOutput, validateRaw } from './contract'
+import { OUTPUTS, validateOutput, validateRaw, type RawRequest } from './contract'
 
 type Ctx = { slug: string; part: string }
 
@@ -24,9 +24,10 @@ function violation(element: string, field: string, rule: string, ctx: Ctx): neve
   throw new YoutubeContractError(element, field, rule)
 }
 
-/** A raw Dash answer against the contract's RAW rules. Throws YoutubeContractError on the first broken rule. */
-export function assertYoutubeAnswer(answer: 'tiles' | 'graph' | 'content', value: unknown, ctx: Ctx): void {
-  const v = validateRaw(answer, value)
+/** A raw Dash answer against the contract's RAW rules and the request it answers (its brand, window and metrics). Throws
+ *  YoutubeContractError on the first broken rule. */
+export function assertYoutubeAnswer(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest, ctx: Ctx): void {
+  const v = validateRaw(answer, value, req)
   if (!v.ok) violation(v.element, v.field, v.rule, ctx)
 }
 
@@ -50,6 +51,13 @@ export function logYoutubeFailure(e: unknown, ctx: Ctx): void {
   console.error(`[organic-social] youtube part failed slug=${ctx.slug} channel=YOUTUBE part=${ctx.part} status=${status}`)
 }
 
+/** For a getter with no contract check (the older tiles and posts parts): YouTube is refused before any request, so a client
+ *  whose parts are not the ones the tab was built with shows an error card and a log line, never an unchecked number. */
+export function refuseYoutube(slug: string, part: string): never {
+  console.error(`[organic-social] youtube part failed slug=${slug} channel=YOUTUBE part=${part} status=unchecked-part-version`)
+  throw new Error(`YOUTUBE: this ${part} version has no contract check, pin the parts in spec 2026-12-14-youtube-tab-design.md 4.7`)
+}
+
 /** Runs a YouTube getter's body: a throw is logged as the part's failure, then rethrown. */
 export async function youtubeGuarded<T>(ctx: Ctx, run: () => Promise<T>): Promise<T> {
   try { return await run() } catch (e) { logYoutubeFailure(e, ctx); throw e }
@@ -70,13 +78,27 @@ export function checkYoutubeSeries(series: TrendSeries, ctx: Ctx): TrendSeries {
  *  Its stored answer is the proof that Dash has reported the month's last day (spec 3.4: YouTube reports about two days
  *  late), so no other YouTube request of the month is locked before it. */
 export function youtubeMonthGateParams(brandId: number, periodEnd: string): ReportsDataParams {
+  return monthGraph(brandId, periodEnd, 'SUBSCRIBERS_NET_NEW')
+}
+
+/** The graphs a month's totals wait for, beside the gate: exactly the requests the Video Views and Engagements graphs send
+ *  for that month. A total or a video list can be short of the last day with nothing in it to show it, so each is stored
+ *  only once these graphs are, which lock only with their own last day. Avg. View Duration is left out: its last day can
+ *  rightly be null. Engagements is the UTC window engagement-trend@2 and later send; on @1 (Eastern) the keys differ, so
+ *  that client's tiles stay live and never lock short. */
+export function youtubeMonthProofParams(brandId: number, periodEnd: string): ReportsDataParams[] {
+  return ['VIEWS', 'ENGAGEMENTS'].map((metric) => monthGraph(brandId, periodEnd, metric))
+}
+
+/** One daily graph request for the calendar month `periodEnd` falls in. */
+function monthGraph(brandId: number, periodEnd: string, metric: string): ReportsDataParams {
   const month = periodEnd.slice(0, 7)
   return {
     brandId,
     channels: ['YOUTUBE'],
     reportType: 'GRAPH',
     timeScale: 'DAILY',
-    metrics: ['SUBSCRIBERS_NET_NEW'],
+    metrics: [metric],
     startDate: `${month}-01`,
     endDate: lastOf(month),
   }

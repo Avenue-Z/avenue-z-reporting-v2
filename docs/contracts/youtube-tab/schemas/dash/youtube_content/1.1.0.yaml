@@ -1,7 +1,7 @@
-# Raw GET /reports/data report_type=CONTENT channels=YOUTUBE metric=TOTAL_VIDEO_VIEWS sort_order=DESC limit=500. Open on extra keys. data.content is the post list. data[brandId] carries the account name and avatar. Every More stats field may be absent.
+# Raw GET /reports/data report_type=CONTENT channels=YOUTUBE metric=TOTAL_VIDEO_VIEWS sort_order=DESC limit=500. Open on extra keys. data.content is the post list. Most viewed first, as the two lists rely on. data[brandId] carries the account name and avatar and is required when there are posts. Every field below but the thumbnail must be present (null allowed where marked).
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: dash.youtube_content
-version: 1.0.0
+version: 1.1.0
 kind: payload
 json_schema:
   {
@@ -39,7 +39,24 @@ json_schema:
                     "avg_view_duration",
                     "engagements",
                     "views",
-                    "youtube_link"
+                    "youtube_link",
+                    "card_click_rate",
+                    "card_clicks",
+                    "card_impressions",
+                    "card_teaser_click_rate",
+                    "card_teaser_clicks",
+                    "card_teaser_impressions",
+                    "subscribers_gained",
+                    "subscribers_lost",
+                    "est_seconds_watched",
+                    "est_premium_seconds_watched",
+                    "likes",
+                    "dislikes",
+                    "premium_views",
+                    "comments",
+                    "shares",
+                    "videos_added_to_playlist",
+                    "avg_view_percentage"
                   ],
                   "properties": {
                     "duration": {
@@ -72,8 +89,7 @@ json_schema:
                       "type": [
                         "number",
                         "null"
-                      ],
-                      "minimum": 0
+                      ]
                     },
                     "views": {
                       "type": [
@@ -93,7 +109,8 @@ json_schema:
                         "number",
                         "null"
                       ],
-                      "minimum": 0
+                      "minimum": 0,
+                      "maximum": 1
                     },
                     "card_clicks": {
                       "type": [
@@ -114,7 +131,8 @@ json_schema:
                         "number",
                         "null"
                       ],
-                      "minimum": 0
+                      "minimum": 0,
+                      "maximum": 1
                     },
                     "card_teaser_clicks": {
                       "type": [
@@ -162,15 +180,13 @@ json_schema:
                       "type": [
                         "number",
                         "null"
-                      ],
-                      "minimum": 0
+                      ]
                     },
                     "dislikes": {
                       "type": [
                         "number",
                         "null"
-                      ],
-                      "minimum": 0
+                      ]
                     },
                     "premium_views": {
                       "type": [
@@ -231,7 +247,10 @@ json_schema:
         },
         "additionalProperties": {
           "type": "object",
-          "required": [],
+          "required": [
+            "name",
+            "avatar"
+          ],
           "properties": {
             "name": {
               "type": [

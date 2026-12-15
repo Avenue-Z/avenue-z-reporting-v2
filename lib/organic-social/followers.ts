@@ -50,7 +50,7 @@ export const getFollowerGraph = cache(async (
           startDate: start,
           endDate: end,
         })
-        if (channel === 'YOUTUBE') assertYoutubeAnswer('graph', res, { slug, part: 'followers' })
+        if (channel === 'YOUTUBE') assertYoutubeAnswer('graph', res, { brandId, startDate: start, endDate: end, metrics: [metric] }, { slug, part: 'followers' })
         const daily = (res.data as GraphData).metrics?.[metric]?.ALL_CHANNELS
         return { label, daily: daily ?? null }
       } catch (e) {

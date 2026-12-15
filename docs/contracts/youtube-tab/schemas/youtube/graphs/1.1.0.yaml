@@ -1,7 +1,7 @@
 # One day of a YouTube graph. An unreported day is no point at all (a gap), never a 0.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: youtube.graphs
-version: 1.0.0
+version: 1.1.0
 kind: payload
 json_schema:
   {

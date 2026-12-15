@@ -30,7 +30,6 @@ function thumbnailOf(post: unknown): string | null {
 }
 
 function toVideo(post: unknown, account: YoutubeVideo['account']): YoutubeVideo {
-  const title = str(at(post, 'youtube.title')) ?? ''
   return {
     id: num(at(post, 'id')) ?? 0,
     views: num(at(post, fieldOf('C10'))),
@@ -38,7 +37,6 @@ function toVideo(post: unknown, account: YoutubeVideo['account']): YoutubeVideo 
     avgViewDuration: num(at(post, fieldOf('C8'))),
     length: num(at(post, fieldOf('C2'))),
     isShort: at(post, fieldOf('C3')) === true,
-    title,
     caption: str(at(post, fieldOf('C7'))) ?? '',
     publishedAt: asUtc(str(at(post, fieldOf('C4'))) ?? ''),
     thumbnail: thumbnailOf(post),
@@ -66,7 +64,7 @@ async function videoAnswer(slug: string, dateRange: string): Promise<YoutubeVide
     brandId, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS',
     startDate: start, endDate: end, limit: YOUTUBE_VIDEO_LIMIT, sortOrder: 'DESC',
   })
-  assertYoutubeAnswer('content', res, { slug, part: 'posts' })
+  assertYoutubeAnswer('content', res, { brandId, startDate: start, endDate: end }, { slug, part: 'posts' })
   const content = Array.isArray(res.data?.content) ? res.data.content : []
   if (content.length >= YOUTUBE_VIDEO_LIMIT) {
     console.warn(`[organic-social] youtube videos capped slug=${slug} month=${start.slice(0, 7)}`)

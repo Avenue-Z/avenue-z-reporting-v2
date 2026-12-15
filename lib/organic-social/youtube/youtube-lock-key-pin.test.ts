@@ -20,13 +20,14 @@ import { getEngagementTrend } from '../trends'
 import { lockKey } from '../locking-client'
 import { CONTRACT_VERSION, tiles } from './contract'
 import { getChannelDailyGraph } from './graphs'
-import { youtubeMonthGateParams } from './gate'
+import { youtubeMonthGateParams, youtubeMonthProofParams } from './gate'
 import { getYoutubeVideoAnswer } from './videos'
 
 const MONTH = 'custom:2026-11-01,2026-11-30'
 const COMPARE = 'custom:2026-10-01,2026-10-31'
 const CLIENT = { id: 'c1', slug: 'client-yt', dashSocialConfig: { brandId: 7, channels: ['instagram', 'youtube'], reportingMonths: { firstMonth: '2026-10' } } }
 const GATE = lockKey('getReportsData', youtubeMonthGateParams(7, '2026-11-30') as unknown as Record<string, unknown>)
+const PROOF = youtubeMonthProofParams(7, '2026-11-30').map((p) => lockKey('getReportsData', p as unknown as Record<string, unknown>))
 let params: Record<string, unknown>[]
 
 beforeEach(() => {
@@ -35,8 +36,8 @@ beforeEach(() => {
   params = []
   getClientBySlug.mockResolvedValue(CLIENT)
   readLock.mockClear(); writeLock.mockClear()
-  // The month's gate is stored, so every request captures and the tiles read their compare baseline too.
-  readLock.mockImplementation(async (_c, key) => (key === GATE ? { response: { data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-30': 1 } } } } } } : null))
+  // The month's gate and its two proof graphs are stored, so every request captures and the tiles read their compare baseline too.
+  readLock.mockImplementation(async (_c, key) => ([GATE, ...PROOF].includes(key) ? { response: { data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-30': 1 } } } } } } : null))
   // Contract-correct answers built from the request, so each one is stored and no read path returns early.
   vi.spyOn(DashSocialClient.prototype, 'getReportsData').mockImplementation(async (p) => {
     params.push(p as unknown as Record<string, unknown>)
@@ -57,10 +58,10 @@ const keysFrom = async (run: () => Promise<unknown>): Promise<string[]> => {
 }
 
 test('the contract version is part of every YouTube key', () => {
-  expect(CONTRACT_VERSION).toBe('1.0.0')
+  expect(CONTRACT_VERSION).toBe('1.1.0')
 })
 
-test('tiles: one request for all 16, its key, the gate, then the compare baseline', async () => {
+test('tiles: one request for all 16, its key, the gate, the two graphs it waits for, then the compare baseline', async () => {
   const keys = await keysFrom(() => getOutlineKpis('client-yt', MONTH, COMPARE, 'YOUTUBE'))
   expect(params).toHaveLength(1)
   expect(params[0]).toMatchObject({ brandId: 7, channels: ['YOUTUBE'], reportType: 'TOTAL_GROUPED_METRIC', aggregateBy: 'BRAND', requirePosts: true,
@@ -76,23 +77,26 @@ test('the net new graph is the gate itself: one key', async () => {
 })
 
 test('the other three graphs: their key, then the gate', async () => {
+  readLock.mockImplementation(async (_c, key) => (key === GATE ? { response: {} } : null)) // the gate alone: the proof graphs are these graphs
   expect(await keysFrom(() => getEngagementTrend('client-yt', MONTH, 'YOUTUBE', 'utc'))).toEqual([PIN.engagements, GATE])
   expect(params[0]).toMatchObject({ metrics: ['ENGAGEMENTS'], startDate: '2026-11-01', endDate: '2026-11-30' })
   expect(await keysFrom(() => getChannelDailyGraph('client-yt', MONTH, 'YOUTUBE', 'AVG_VIEW_DURATION'))).toEqual([PIN.avgViewDuration, GATE])
   expect(await keysFrom(() => getChannelDailyGraph('client-yt', MONTH, 'YOUTUBE', 'VIEWS'))).toEqual([PIN.videoViews, GATE])
 })
 
-test('the videos: their key, then the gate', async () => {
+test('the videos: their key, the gate, then the two graphs they wait for', async () => {
   const keys = await keysFrom(() => getYoutubeVideoAnswer('client-yt', MONTH))
   expect(params[0]).toEqual({ brandId: 7, channel: 'YOUTUBE', metric: 'TOTAL_VIDEO_VIEWS', startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z', limit: 500, sortOrder: 'DESC' })
-  expect(keys).toEqual([PIN.videos, GATE])
+  expect(keys).toEqual([PIN.videos, GATE, PIN.videoViews, PIN.engagements])
 })
 
 const PIN = {
-  tiles: ['a91e78d766a5ff7c1e7d0e4cabdbe55706f6ed2f7af2a11f5b5e578f587e0fd9', 'd10a9b85d741a3fe829959b935ed621f73700672da26fc989c7620db3bcf0561', 'ca1980d60e83969530c725ecbf5c380cfdff5fefb9bdf87d122d5d9dabc328b7'],
-  gate: 'd10a9b85d741a3fe829959b935ed621f73700672da26fc989c7620db3bcf0561',
-  engagements: 'c6cf4e7250705337532b8bb6283496a1832551752dffb52fa09ee1c4090ec8f8',
-  avgViewDuration: 'cbd89e39c9b85d4d04661789b24427af9ef55d60603b4a49fd6142c20a0a4660',
-  videoViews: '147f5da2f669323a63d2084802d017d36b35b1678dea103801b2627352441eba',
-  videos: '03388cce2dcb6d5e397f5aabf61121a00225cdaae8a1112228c684bf3c818141',
+  tiles: ['b2358fb5fe80221cc9133b96680c2fd89d18df4d503d38afeab9387bc5d69115', 'c410f635783219257b44d65fefb90e290a52ff7ad0950e6aa6d0bfdab7101117',
+    '22884720b20d599c0867cb7ad220b62bfbdec279e17e59d3b30ec0698d435b9c', '4522e7bb27803201058a37f8d7413075bfa44a86a638cd4306a9b67192d6b6ea',
+    'ddc0d89efb9d45d6608961ee0064d360232d4d7d05303570367a890af55bcdcd'],
+  gate: 'c410f635783219257b44d65fefb90e290a52ff7ad0950e6aa6d0bfdab7101117',
+  engagements: '4522e7bb27803201058a37f8d7413075bfa44a86a638cd4306a9b67192d6b6ea',
+  avgViewDuration: '9576f54e996c048f0afc200d30700c011db17f1ae3237581e574e65cb74ef1be',
+  videoViews: '22884720b20d599c0867cb7ad220b62bfbdec279e17e59d3b30ec0698d435b9c',
+  videos: '034cd4dbadfd327e4f571e6666e7cbee110aab6cc471ae5ed84608e07cf78d50',
 }

@@ -2,7 +2,7 @@
 // Strictness tests 1 and 4 of spec 2026-12-14-youtube-tab-design.md section 4.8: the outline is pinned element by element,
 // and every RAW and OUTPUTS rule rejects a sample that breaks it.
 import { describe, it, expect } from 'vitest'
-import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, validateRaw, validateOutput, sampleOutput } from './contract'
+import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, elementById, validateRaw, validateOutput, sampleOutput } from './contract'
 
 // [id, the outline's words, the Dash source]. Spec sections 2, 2a and 4.5.
 const PINNED: [string, string, string][] = [
@@ -118,6 +118,9 @@ describe('the outline is pinned', () => {
 // ---- strictness 4: every rule rejects ----
 
 const BRAND = '1'
+/** The request behind each answer: our brand, November, and for a graph the metric asked for. */
+const REQ = { brandId: 1, startDate: '2026-11-01', endDate: '2026-11-30' }
+const check = (answer: 'tiles' | 'graph' | 'content', value: unknown, metrics: string[] = ['VIEWS']) => validateRaw(answer, value, { ...REQ, metrics })
 const tileMetrics = [...tiles('data'), ...tiles('posts')].map((e) => e.source.metric!)
 const goodTiles = () => ({
   data: { [BRAND]: { data_type: 'BRAND', metrics: Object.fromEntries(tileMetrics.map((m) => [m, { value: 5, context: 4, context_change: 0.25 }])) } },
@@ -138,48 +141,132 @@ const goodContent = () => ({ data: { content: [goodVideo()], [BRAND]: { name: 'B
 
 describe('RAW rules reject', () => {
   it('accepts well-formed answers, and Dash may add keys', () => {
-    expect(validateRaw('tiles', goodTiles())).toEqual({ ok: true })
-    expect(validateRaw('graph', goodGraph())).toEqual({ ok: true })
+    expect(check('tiles', goodTiles())).toEqual({ ok: true })
+    expect(check('graph', goodGraph())).toEqual({ ok: true })
     const c = goodContent()
     ;(c.data.content[0].youtube as Record<string, unknown>).something_new = 'x'
-    expect(validateRaw('content', c)).toEqual({ ok: true })
+    expect(check('content', c)).toEqual({ ok: true })
   })
-  it('a missing More stats field is allowed (optional), a missing card metric is not', () => {
+  // PR 779 review: Dash sent all 17 on every one of 346 real videos, so a missing one is a changed format, not a quiet video.
+  it('every More stats field and card metric must be there; null is allowed', () => {
+    for (const e of moreStats()) {
+      const c = goodContent()
+      delete (c.data.content[0].youtube as Record<string, unknown>)[e.source.field!.replace('youtube.', '')]
+      expect(check('content', c), e.id).toMatchObject({ ok: false, element: e.id, field: e.source.field, rule: 'required' })
+      setPath(c.data.content[0], e.source.field!, null)
+      expect(check('content', c), e.id).toEqual({ ok: true })
+    }
     const c = goodContent()
-    delete (c.data.content[0].youtube as Record<string, unknown>).card_click_rate
-    expect(validateRaw('content', c)).toEqual({ ok: true })
     delete (c.data.content[0].youtube as Record<string, unknown>).views
-    expect(validateRaw('content', c)).toMatchObject({ ok: false, element: 'C10', field: 'youtube.views' })
+    expect(check('content', c)).toMatchObject({ ok: false, element: 'C10', field: 'youtube.views', rule: 'required' })
   })
   it('every RAW number rule with a minimum rejects a value below it', () => {
     for (const s of RAW.tiles.fields) {
       if (s.min === undefined) continue
       const t = goodTiles()
       t.data[BRAND].metrics[s.name].value = s.min - 1
-      expect(validateRaw('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'min' })
+      expect(check('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'min' })
     }
     for (const s of RAW.content.post) {
       if (s.min === undefined) continue
       const c = goodContent()
       setPath(c.data.content[0], s.name, s.min - 1)
-      expect(validateRaw('content', c), s.name).toMatchObject({ ok: false, field: s.name, rule: 'min' })
+      expect(check('content', c), s.name).toMatchObject({ ok: false, field: s.name, rule: 'min' })
     }
   })
-  it('net new may be negative', () => {
+  // PR 779 review: Dash sends negative days when viewers take a like back (read 2026-12-15, 24 months).
+  it('net new, engagements, likes and dislikes may be negative; every other count may not', () => {
+    const signed = ['SUBSCRIBERS_NET_NEW', 'ENGAGEMENTS', 'TOTAL_ENGAGEMENTS', 'TOTAL_LIKES', 'TOTAL_DISLIKES']
+    expect(RAW.tiles.fields.filter((s) => s.min === undefined).map((s) => s.name).sort()).toEqual([...signed].sort())
+    expect(RAW.graph.series.filter((s) => s.min === undefined).map((s) => s.name).sort()).toEqual(['ENGAGEMENTS', 'SUBSCRIBERS_NET_NEW'])
+    expect(RAW.content.post.filter((s) => s.kind === 'number' && s.min === undefined).map((s) => s.name).sort())
+      .toEqual(['youtube.dislikes', 'youtube.engagements', 'youtube.likes'])
     const t = goodTiles()
-    t.data[BRAND].metrics.SUBSCRIBERS_NET_NEW.value = -118
-    expect(validateRaw('tiles', t)).toEqual({ ok: true })
+    for (const m of signed) t.data[BRAND].metrics[m] = { value: -1, context: -2, context_change: 0 }
+    expect(check('tiles', t)).toEqual({ ok: true })
+    expect(check('graph', { data: { metrics: { ENGAGEMENTS: { ALL_CHANNELS: { '2026-11-03': -1 } } } } }, ['ENGAGEMENTS'])).toEqual({ ok: true })
+    const c = goodContent()
+    for (const x of ['engagements', 'likes', 'dislikes']) setPath(c.data.content[0], `youtube.${x}`, -1)
+    expect(check('content', c)).toEqual({ ok: true })
+    const v = sampleOutput('videos')
+    expect(validateOutput('videos', { ...v, engagements: -1, more: { ...(v.more as object), M11: -1, M12: -1 } })).toEqual({ ok: true })
+  })
+  // The unit is a fraction: equal to clicks over impressions on all 70 channel days with card clicks (read 2026-12-15).
+  it('the two card click rates are fractions, 1 at most; percentage viewed has no top', () => {
+    for (const id of ['M1', 'M4']) {
+      const field = elementById(id).source.field!
+      const c = goodContent()
+      setPath(c.data.content[0], field, 1)
+      expect(check('content', c), id).toEqual({ ok: true })
+      setPath(c.data.content[0], field, 2.5)
+      expect(check('content', c), id).toMatchObject({ ok: false, element: id, field, rule: 'max' })
+      const v = sampleOutput('videos')
+      expect(validateOutput('videos', { ...v, more: { ...(v.more as object), [id]: 2.5 } }), id).toMatchObject({ ok: false, field: `more.${id}`, rule: 'max' })
+    }
+    const c = goodContent()
+    setPath(c.data.content[0], elementById('M17').source.field!, 1.4)
+    expect(check('content', c)).toEqual({ ok: true })
+  })
+  it('the brand checked is the brand asked for, never the first one in the answer', () => {
+    const other = { data_type: 'BRAND', metrics: goodTiles().data[BRAND].metrics }
+    const t = { data: { 0: other, ...goodTiles().data } } as ReturnType<typeof goodTiles>
+    t.data[BRAND].metrics.VIEWS.value = -5
+    expect(check('tiles', t)).toMatchObject({ ok: false, field: 'VIEWS', rule: 'min' })
+    expect(check('tiles', { data: { 0: other } })).toMatchObject({ ok: false, field: 'data[brandId]', rule: 'required' })
+    const notOurs = goodContent() as { data: Record<string, unknown> }
+    notOurs.data[0] = notOurs.data[BRAND]
+    delete notOurs.data[BRAND]
+    expect(check('content', notOurs)).toMatchObject({ ok: false, field: 'data[brandId]', rule: 'required' })
+  })
+  it('the account name and avatar keys must be there when there are videos; an empty month needs none', () => {
+    for (const k of ['name', 'avatar']) {
+      const c = goodContent()
+      delete (c.data[BRAND] as Record<string, unknown>)[k]
+      expect(check('content', c), k).toMatchObject({ ok: false, field: `data[brandId].${k}`, rule: 'required' })
+    }
+    expect(check('content', { data: { content: [] } })).toEqual({ ok: true })
+  })
+  it('videos must arrive most viewed first; ties and a null view count pass', () => {
+    const at = (...views: (number | null)[]) => {
+      const c = goodContent()
+      c.data.content = views.map((v, i) => { const p = goodVideo(); p.id = i + 1; (p.youtube as Record<string, unknown>).views = v; return p })
+      return c
+    }
+    expect(check('content', at(9, 9, null, 4))).toEqual({ ok: true })
+    expect(check('content', at(9, 4, 5))).toMatchObject({ ok: false, element: 'V1', field: 'youtube.views', rule: 'order' })
+    expect(check('content', at(9, 4, null, 5))).toMatchObject({ ok: false, rule: 'order' })
+  })
+  it('a day that is not on the calendar fails, as a publish time and as a graph day', () => {
+    for (const bad of ['2026-99-99T10:00:00Z', '2026-02-30T10:00:00Z', 'soon']) {
+      const c = goodContent()
+      c.data.content[0].source_created_at = bad
+      expect(check('content', c), bad).toMatchObject({ ok: false, element: 'C4', field: 'source_created_at', rule: 'date' })
+    }
+    expect(check('graph', { data: { metrics: { VIEWS: { ALL_CHANNELS: { '2026-11-31': 3 } } } } })).toMatchObject({ ok: false, element: 'G3', rule: 'date' })
+    expect(validateOutput('graphs', { date: '2026-11-31', YouTube: 1 })).toMatchObject({ ok: false, field: 'date', rule: 'date' })
+  })
+  it('a graph day outside the month asked for fails; its first and last day pass', () => {
+    const day = (d: string) => check('graph', { data: { metrics: { VIEWS: { ALL_CHANNELS: { [d]: 3 } } } } })
+    expect(day('2026-11-01')).toEqual({ ok: true })
+    expect(day('2026-11-30')).toEqual({ ok: true })
+    for (const d of ['2026-10-31', '2026-12-01']) expect(day(d), d).toMatchObject({ ok: false, element: 'G3', field: 'VIEWS', rule: 'window' })
+  })
+  it('a graph must hold the metric asked for under ALL_CHANNELS; an empty series is a quiet window', () => {
+    expect(check('graph', { data: { metrics: {} } })).toMatchObject({ ok: false, element: 'G3', field: 'VIEWS', rule: 'required' })
+    expect(check('graph', { data: { metrics: { VIEWS: { YOUTUBE: { '2026-11-01': 3 } } } } })).toMatchObject({ ok: false, element: 'G3', field: 'VIEWS.ALL_CHANNELS', rule: 'required' })
+    expect(check('graph', { data: { metrics: { VIEWS: { ALL_CHANNELS: {} } } } })).toEqual({ ok: true })
+    expect(check('graph', { data: { metrics: { SUBSCRIBERS_TOTAL: { ALL_CHANNELS: {} } } } }, ['SUBSCRIBERS_TOTAL'])).toMatchObject({ ok: false, field: 'SUBSCRIBERS_TOTAL', rule: 'unknown' })
   })
   it('every RAW field rejects the wrong kind', () => {
     for (const s of RAW.tiles.fields) {
       const t = goodTiles()
       t.data[BRAND].metrics[s.name].value = '5' as unknown as number
-      expect(validateRaw('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'kind' })
+      expect(check('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'kind' })
     }
     for (const s of RAW.content.post) {
       const c = goodContent()
       setPath(c.data.content[0], s.name, s.kind === 'string' ? 5 : 'x')
-      expect(validateRaw('content', c), s.name).toMatchObject({ ok: false, field: s.name, rule: 'kind' })
+      expect(check('content', c), s.name).toMatchObject({ ok: false, field: s.name, rule: s.kind === 'datePrefix' ? 'date' : 'kind' })
     }
   })
   // Final review, 2026-12-14: a metric with no value key drew 0 (buildOutlineKpis) and could lock. value is required
@@ -188,43 +275,43 @@ describe('RAW rules reject', () => {
     for (const s of RAW.tiles.fields) {
       const t = goodTiles()
       delete (t.data[BRAND].metrics[s.name] as Record<string, unknown>).value
-      expect(validateRaw('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'required' })
+      expect(check('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'required' })
     }
     const t = goodTiles()
     for (const m of Object.values(t.data[BRAND].metrics)) delete (m as Record<string, unknown>).context
-    expect(validateRaw('tiles', t)).toEqual({ ok: true })
+    expect(check('tiles', t)).toEqual({ ok: true })
     const n = goodTiles()
     ;(n.data[BRAND].metrics[RAW.tiles.fields[0].name] as Record<string, unknown>).value = null
-    expect(validateRaw('tiles', n)).toEqual({ ok: true })
+    expect(check('tiles', n)).toEqual({ ok: true })
   })
   it('every required tile metric rejects its absence, and a tile answer without the brand entry fails', () => {
     for (const s of RAW.tiles.fields) {
       const t = goodTiles()
       delete t.data[BRAND].metrics[s.name]
-      expect(validateRaw('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'required' })
+      expect(check('tiles', t), s.name).toMatchObject({ ok: false, field: s.name, rule: 'required' })
     }
-    expect(validateRaw('tiles', { data: {} })).toMatchObject({ ok: false, rule: 'required' })
+    expect(check('tiles', { data: {} })).toMatchObject({ ok: false, rule: 'required' })
   })
   it('a graph day that is not a date, or a negative count, fails', () => {
     const g = goodGraph()
     g.data.metrics.VIEWS.ALL_CHANNELS['not-a-day'] = 3
-    expect(validateRaw('graph', g)).toMatchObject({ ok: false, element: 'G3', rule: 'date' })
+    expect(check('graph', g)).toMatchObject({ ok: false, element: 'G3', rule: 'date' })
     const n = goodGraph()
     n.data.metrics.VIEWS.ALL_CHANNELS['2026-11-01'] = -1
-    expect(validateRaw('graph', n)).toMatchObject({ ok: false, element: 'G3', rule: 'min' })
+    expect(check('graph', n)).toMatchObject({ ok: false, element: 'G3', rule: 'min' })
   })
   it('a graph answer without its metrics, or a series not shaped by channel, fails', () => {
-    expect(validateRaw('graph', { data: {} })).toMatchObject({ ok: false, element: 'G1', field: 'data.metrics', rule: 'required' })
-    expect(validateRaw('graph', { data: { metrics: { VIEWS: 5 } } })).toMatchObject({ ok: false, element: 'G3', rule: 'kind' })
-    expect(validateRaw('graph', { data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-01': -4 } } } } })).toEqual({ ok: true })
+    expect(check('graph', { data: {} })).toMatchObject({ ok: false, element: 'G1', field: 'data.metrics', rule: 'required' })
+    expect(check('graph', { data: { metrics: { VIEWS: 5 } } })).toMatchObject({ ok: false, element: 'G3', rule: 'kind' })
+    expect(check('graph', { data: { metrics: { SUBSCRIBERS_NET_NEW: { ALL_CHANNELS: { '2026-11-01': -4 } } } } }, ['SUBSCRIBERS_NET_NEW'])).toEqual({ ok: true })
   })
   it('a content answer without its post list fails', () => {
-    expect(validateRaw('content', { data: {} })).toMatchObject({ ok: false, rule: 'required' })
+    expect(check('content', { data: {} })).toMatchObject({ ok: false, rule: 'required' })
   })
   it('the failure never carries a value', () => {
     const t = goodTiles()
     t.data[BRAND].metrics.VIEWS.value = -12345
-    expect(JSON.stringify(validateRaw('tiles', t))).not.toContain('12345')
+    expect(JSON.stringify(check('tiles', t))).not.toContain('12345')
   })
 })
 
