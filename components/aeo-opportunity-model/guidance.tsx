@@ -1,6 +1,12 @@
 // Clarity round 3: a guidance note from the model sheet (Inputs!E15 and E20:E21), shown without its " | " separators.
 // The sheet is the source and is read only, so not a word is changed: the sentence shows as it is, and the sources the
-// sheet joins with " | " show as a short list under it.
+// sheet joins with " | " show as a short list under it. One exception: the lift note says "month 12", and on a longer or
+// shorter forecast guidanceFor names that month instead, so the note never contradicts the heading above it.
+import { DEFAULT_HORIZON } from '@/lib/aeo-opportunity-model/model'
+
+/** The lift note for a forecast length. At 12 it is the sheet's text untouched. */
+export const guidanceFor = (text: string, months: number) =>
+  months === DEFAULT_HORIZON ? text : text.replace(/\bmonth 12\b/g, `month ${months}`)
 
 /**
  * Splits a note into its sentence and its sources. The sheet joins sources with " | " and runs the first one on after the

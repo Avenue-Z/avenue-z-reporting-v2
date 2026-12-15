@@ -82,7 +82,7 @@ export const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in
 export const YOU_SET = 'You set these'
 export const SET_BY_MODEL = 'Set by the model'
 // The approved mockup, step 3 (.superpowers/mockups/opportunity-hub-v1.html:139, :142, :144, :148, :153).
-export const LIFT_HEADING = 'Visibility lift by month 12'
+export const liftHeading = (months: number) => `Visibility lift by month ${months}`
 /** Brief p.4 step 3, "Make clear which values are required" (audit finding 4: LTV and CPC are required). */
 export const REQUIRED = 'required'
 export const FIXED_RATES = 'Fixed rates'
@@ -186,8 +186,6 @@ export const FINAL_VISIBILITY = 'Final target visibility'
 export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
 /** Item B1: Summary!A18's name for the table, on Results and the saved view. Was the mockup's "Low, Base and High side by side". */
 export const COMPARE_TITLE = 'Scenario comparison'
-/** Item B1: Results' column head, on the saved view too (Summary!A19 heads it "Scenario", the case names). */
-export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
 export const SELECTED_MARK = '◂'
 export const TOPICS_TITLE = 'Topics with the most opportunity'
@@ -195,10 +193,10 @@ export const TOPICS_TITLE = 'Topics with the most opportunity'
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
  * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
  * (months + 1) / (2 * months), the ramp averaged across the months of the forecast (baseTopicPriority, model.ts).
- * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
+ * So the rows never sum to the totals. My wording, approved 2026-12-09 with "an average month of the Base case"
  * in place of "one month at the Base lift".
  */
-export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+export const topicsNote = (months: number) => `Directional, to rank topics, not a replacement for the ${months}-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.`
 /**
  * Staging 2026-12-14: in place of the topics table when its only row is Uncategorized, which happens when no prompt in the
  * pitch carries a Peec topic (buildTopics, topics.ts). That one row only repeats the summary, so there is nothing to rank.
@@ -224,6 +222,7 @@ export const OBSERVED_LABELS = {
 } as const
 /** The forecast length: the picker's legend on Assumptions and its line in the panel. */
 export const FORECAST_LENGTH = 'Forecast length'
+/** A length as shown: the picker, the panel, and the comparison's first column head on Results and the saved view (item B1). */
 export const monthsLabel = (months: number) => `${months} months`
 /** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
 export const liftLabel = (scenario: string) => `${scenario} visibility lift`

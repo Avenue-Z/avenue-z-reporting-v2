@@ -463,3 +463,11 @@ test("a saved opportunity's draft shows the prospect read only, and Continue onl
   expect(actions.updateDraftAction).not.toHaveBeenCalled()
   expect(actions.createDraftAction).not.toHaveBeenCalled()
 })
+
+test('a draft on a longer forecast says its own length, and one with none stored says 12', () => {
+  const { unmount } = render(<StepProspect draft={draft({ inputs: { ...draft().inputs, horizonMonths: 24 } })} />)
+  expect(screen.getByText(/^24-month model\./)).toBeVisible()
+  unmount()
+  render(<StepProspect draft={draft()} />)
+  expect(screen.getByText(/^12-month model\./)).toBeVisible()
+})

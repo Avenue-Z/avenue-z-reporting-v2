@@ -465,6 +465,21 @@ describe('Save version (spec 5.5, 9)', () => {
     expect(body.reviewed).toBe(await presentationFingerprint(server))
   })
 
+  test('a 24 month draft saves its length with the fingerprint the server rebuilds', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
+    const data = evidence('checked')
+    show({ source: { kind: 'pitch', pitchId: 'or_now' }, evidence: data, token: 'a'.repeat(64), inputs: { ...INPUTS, horizonMonths: 24 } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(actions.saveOpportunityVersionAction).toHaveBeenCalled())
+    const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
+    const sent = { lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5, scenario: 'Base', horizonMonths: 24 } as const
+    expect(body.inputs).toEqual(sent)
+    const server = makePresentation(body.prospect, sent, buildReport(liveReportSource(data), sent, BUILTIN_CONFIG.rates), savedSource(data, BUILTIN_CONFIG.rates), { id: BUILTIN_MODEL_ID, rates: BUILTIN_CONFIG.rates })
+    expect(server.report.months).toBe(24)
+    expect(body.reviewed).toBe(await presentationFingerprint(server))
+  })
+
   test('on rates accepted from the sheet it sends that model id and the fingerprint the server rebuilds on them', async () => {
     vi.stubGlobal('crypto', webcrypto)
     actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
@@ -581,4 +596,40 @@ test('R29: Results held for a newer row says it is loading the latest changes, i
   expect(screen.getByText('Loading your latest changes.')).toBeVisible()
   view.rerender(<StepResults draft={draft({ revision: 5 })} model={MODEL} />)
   expect(screen.queryByText('Loading your latest changes.')).toBeNull()
+})
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+describe('forecast length', () => {
+  const firstHead = () => within(screen.getByRole('region', { name: 'Scenario comparison' })).getAllByRole('columnheader')[0]
+  const points = () => chart.props.at(-1)!.data as { month: string }[]
+  const panel = () => within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+
+  test('24 months: the chart, the column, the topics note and the panel all say 24', () => {
+    show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    expect(points()).toHaveLength(25)
+    expect(points().at(-1)?.month).toBe('M24')
+    expect(firstHead()).toHaveTextContent('24 months')
+    expect(screen.getByText('Directional, to rank topics, not a replacement for the 24-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.')).toBeVisible()
+    expect(panel().getByText('Forecast length')).toBeVisible()
+    expect(panel().getByText('24 months')).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/12[- ]month|month 12/)
+  })
+
+  test('12 months reads as it did, with no new line', () => {
+    show()
+    expect(points()).toHaveLength(13)
+    expect(firstHead()).toHaveTextContent('12 months')
+    expect(screen.getByText(TOPICS_NOTE)).toBeVisible()
+    expect(screen.queryByText('Forecast length')).toBeNull()
+  })
+
+  test('picking another scenario keeps the length', async () => {
+    vi.useFakeTimers()
+    show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(actions.updateDraftAction.mock.calls[0][0].inputs).toEqual({ ...INPUTS, scenario: 'High', horizonMonths: 24 })
+    expect(points()).toHaveLength(25)
+  })
 })

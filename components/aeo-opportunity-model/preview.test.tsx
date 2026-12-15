@@ -352,3 +352,20 @@ it('issue A: the back link opens the hub\'s All tab as All opportunities, since 
   expect(back).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model')
   expect(screen.queryByRole('link', { name: 'Saved versions' })).toBeNull()
 })
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+it('a 24 month version says 24 in the header, the comparison, the topics note and the panel, and 12 nowhere', () => {
+  const inputs = { ...panelInputs, horizonMonths: 24 } as const
+  const report = buildReport(liveReportSource(panelEvidence), inputs, sheetRates)
+  const presentation = makePresentation(savedProspect, inputs, report, savedSource(panelEvidence, sheetRates), { id: 'a'.repeat(64), rates: sheetRates })
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  expect(screen.getByText(/24-month model$/)).toBeVisible()
+  const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
+  expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
+  expect(screen.getByText(TOPICS_NOTE.replace('12-month', '24-month'))).toBeVisible()
+  const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+  expect(panel.getByText('Forecast length')).toBeInTheDocument()
+  expect(panel.getByText('24 months')).toBeInTheDocument()
+  expect(document.body.textContent).not.toMatch(/12[- ]month|month 12|months 1–12/)
+})

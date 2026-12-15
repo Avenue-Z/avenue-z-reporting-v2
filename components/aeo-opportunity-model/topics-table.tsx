@@ -6,7 +6,7 @@ import { cardCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
 import { roundShown, type DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
 import { UNCATEGORIZED } from '@/lib/aeo-opportunity-model/topics'
-import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NONE, TOPICS_NOTE, TOPICS_TITLE } from './messages'
+import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NONE, TOPICS_TITLE, topicsNote } from './messages'
 
 /** One topic row as shown: the five figures are display strings. */
 export type TopicCells = { topic: string; promptCount: number; visibility: string; demand: string; exposure: string; value: string }
@@ -33,7 +33,8 @@ export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): 
  */
 export const noTopicBreakdown = (rows: readonly TopicCells[]) => rows.length === 1 && rows[0].topic === UNCATEGORIZED
 
-export function TopicsTable({ rows }: { rows: TopicCells[] }) {
+/** `months`: the forecast length the totals above it cover. */
+export function TopicsTable({ rows, months }: { rows: TopicCells[]; months: number }) {
   const id = useId()
   if (noTopicBreakdown(rows)) {
     // The heading stays so the section is where it always is; the intro and caveat speak of rows and figures, so they go.
@@ -48,7 +49,7 @@ export function TopicsTable({ rows }: { rows: TopicCells[] }) {
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
       <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
       {/* Item B2: each row is an average month and directional (Topic View!A2). */}
-      <p className="px-5 pb-3 pt-1 text-xs text-text-muted">{TOPICS_NOTE}</p>
+      <p className="px-5 pb-3 pt-1 text-xs text-text-muted">{topicsNote(months)}</p>
       <div className="overflow-x-auto">
         <table className="w-full text-left">
           <thead>

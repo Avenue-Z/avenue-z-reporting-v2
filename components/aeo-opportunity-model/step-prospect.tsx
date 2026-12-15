@@ -10,7 +10,7 @@ import { recordDraftRevision, writeDraft } from './draft-save-queue'
 import { CONTINUE, DOMAIN_INVALID, DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
-import { DEFAULT_HORIZON } from '@/lib/aeo-opportunity-model/model'
+import { horizonOf } from '@/lib/aeo-opportunity-model/model'
 import { OPPORTUNITY_PATH, prospectSchema } from '@/lib/aeo-opportunity-model/presentation'
 
 /** A draft's page at a step. The step is in the URL so the browser's Back works (spec 4). */
@@ -257,7 +257,7 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
           <p className="py-1.5 text-sm text-text-muted">{MARKET}</p>
         </div>
       </div>
-      <p className="text-xs text-text-muted">{`${DEFAULT_HORIZON}-month model.`}{filled?.brand !== undefined && picked ? ` ${FROM_PITCH_NOTE}` : ''}</p>
+      <p className="text-xs text-text-muted">{`${horizonOf(draft?.inputs ?? null)}-month model.`}{filled?.brand !== undefined && picked ? ` ${FROM_PITCH_NOTE}` : ''}</p>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={primaryBtnCls} disabled={!canContinue} onClick={onContinue}>{CONTINUE}</button>

@@ -17,8 +17,8 @@ import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
-  cappedLine, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
+  cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
+  MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { StaleNotes } from './stale-notes'
@@ -62,7 +62,7 @@ const compareMetrics = {
   customers: MODELED_CUSTOMERS, revenue: COMMERCIAL_VALUE, search: SEARCH_VALUE,
 } satisfies Record<keyof DisplayProjection['values'], string>
 
-function Comparison({ results, selected }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario }) {
+function Comparison({ results, selected, months }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario; months: number }) {
   return (
     <section className={box} aria-labelledby="comparison-heading">
       <h2 id="comparison-heading" className="px-5 pb-3 pt-4 text-lg font-extrabold text-white">{COMPARE_TITLE}</h2>
@@ -70,7 +70,7 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
         <table className="w-full min-w-[26rem] text-left">
           <thead>
             <tr className="border-y border-white/10 bg-bg-subtle/70">
-              <th scope="col" className={headCell}>{COMPARE_HEAD}</th>
+              <th scope="col" className={headCell}>{monthsLabel(months)}</th>
               {SCENARIOS.map((scenario) => <th key={scenario} scope="col" className={cn(headCell, 'text-right', scenario === selected && 'text-brand-cyan')}>{scenario}</th>)}
             </tr>
           </thead>
@@ -98,8 +98,9 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
 /**
  * `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only.
  * `panel`: the assumptions and sources panel, or null for a version that stores no panel data (audit finding 2).
+ * `months`: the version's forecast length.
  */
-function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null }) {
+function Evidence({ evidence, suggested, panel, months }: { evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null; months: number }) {
   return (
     <div className="grid gap-4">
       <Details title="Evidence and demand mappings" summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
@@ -140,7 +141,7 @@ function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; s
       {evidence.topics ? (
         <>
           {suggested && <SuggestedLabel />}
-          <TopicsTable rows={savedTopicRows(evidence.topics)} />
+          <TopicsTable rows={savedTopicRows(evidence.topics)} months={months} />
         </>
       ) : (
         <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
@@ -266,7 +267,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
       {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       <Summary stats={report.summary} />
       <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} />
-      <Comparison results={report.results} selected={inputs.scenario} />
+      <Comparison results={report.results} selected={inputs.scenario} months={report.months} />
       <section className={cn(box, 'p-5')} aria-labelledby="saved-assumptions">
         <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -275,7 +276,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           <Stat label={COST_PER_CLICK} value={enteredDollars(inputs.costPerClick)} />
         </dl>
       </section>
-      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} />
+      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} months={report.months} />
     </div>
   )
 }
