@@ -13,6 +13,7 @@ import { listPeecPitches, peecEvidenceClient, readPeecDataWindow, readPeecEngine
 import { readMappedDemand } from '@/lib/aeo-opportunity-model/vendors/demand'
 import { EvidenceError } from '@/lib/aeo-opportunity-model/vendors/request'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions, type Prospect } from '@/lib/aeo-opportunity-model/presentation'
+import type { GateInput } from '@/lib/aeo-opportunity-model/gate'
 import { MODEL_RATES, type ModelRates } from '@/lib/aeo-opportunity-model/model'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID, type ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
 import { modelId } from '@/lib/aeo-opportunity-model/sheet/model-id'
@@ -182,6 +183,30 @@ it('saves and reopens the frozen report, and records the first presentation with
   expect(await getSavedVersion(revision.requestId)).toMatchObject({ runId: submitted.requestId, presentedAt: null })
   expect((await getSavedVersion(submitted.requestId))?.presentation).toEqual(saved?.presentation)
   expect(await savedVersionIds()).toEqual(expect.arrayContaining([submitted.requestId, revision.requestId]))
+})
+
+it.each([6, 18, 24] as const)('saves a %i month forecast with its length, through the real gate', async (horizonMonths) => {
+  const submitted = await request({ ...initial, horizonMonths })
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  // The gate judged this length, not a 12 month copy of it.
+  const judged = gate.last as GateInput
+  expect(Object.values(judged.results).map((r) => r.ramp.length)).toEqual(Array(3).fill(horizonMonths + 1))
+  const stored = (await getSavedVersion(submitted.requestId))!.presentation
+  expect(stored.inputs.horizonMonths).toBe(horizonMonths)
+  expect(stored.report.months).toBe(horizonMonths)
+})
+
+it('a 12 sent by name saves with no length field, and a length changed after review is refused', async () => {
+  const named = await request({ ...initial, horizonMonths: 12 })
+  expect(named.inputs.horizonMonths).toBe(12)
+  expect(await saveOpportunityVersionAction(named)).toEqual({ ok: true, id: named.requestId })
+  const [row] = (await local.pg.query<{ inputs: object }>("select payload->'inputs' as inputs from aeo_opportunity_versions")).rows
+  expect(Object.keys(row.inputs)).not.toContain('horizonMonths')
+
+  const reviewedAt12 = await request()
+  expect(await saveOpportunityVersionAction({ ...reviewedAt12, inputs: { ...initial, horizonMonths: 24 } }))
+    .toMatchObject({ ok: false, error: expect.stringContaining('changed') })
+  expect(await savedVersionIds()).toEqual([named.requestId])
 })
 
 it('rejects invalid or stale reviewed data before writing', async () => {

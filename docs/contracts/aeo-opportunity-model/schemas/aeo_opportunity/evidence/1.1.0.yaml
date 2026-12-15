@@ -2,7 +2,7 @@
 # Brief p.2 class 2, p.3 step 2. Workbook Peec Snapshot!A4:I4, Profound Demand!A4:E4, Ahrefs Context!A4:H4, Model Data!A4:T4.
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.evidence
-version: 1.0.0
+version: 1.1.0
 kind: tabular
 fields:
   - {name: promptCount, type: int, minimum: 0}  # brief p.2 class 2, p.3 step 2, workbook Peec Snapshot!A4 (one row per prompt)
