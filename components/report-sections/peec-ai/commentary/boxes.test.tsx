@@ -125,17 +125,25 @@ describe('one read for the tab', () => {
     expect(container.textContent).toBe('The section.')
   })
 
-  test('edge 3: one log line for the five boxes, with the client and tab and nothing else', async () => {
-    h.readPrefix.mockRejectedValue(new Error('secret detail'))
+  test('edge 3: one log line for the five boxes, with the client, tab and error name, never the message', async () => {
+    h.readPrefix.mockRejectedValue(new TypeError('secret detail'))
     await Promise.all(SECTIONS.map((id) => section(DEC, id)))
     expect(error).toHaveBeenCalledTimes(1)
-    expect(error.mock.calls[0]).toEqual(['[aeo] section boxes read failed slug=acme tab=peec-ai'])
+    expect(error.mock.calls[0]).toEqual(['[aeo] section boxes read failed slug=acme tab=peec-ai error=TypeError'])
+    expect(JSON.stringify(error.mock.calls)).not.toContain('secret detail')
+  })
+
+  test('a thrown value that is not an Error logs error=unknown', async () => {
+    h.readView.mockRejectedValue('secret detail')
+    await tabBox()
+    expect(error.mock.calls).toEqual([['[aeo] insights box read failed slug=acme tab=peec-ai error=unknown']])
   })
 
   test.each(['insights', 'recommendations'] as const)('edge 2: the %s read throws: nothing drawn, one line', async (kind) => {
     h.readView.mockRejectedValue(new Error('secret detail'))
     expect(await tabBox(kind)).toBeNull()
-    expect(error.mock.calls).toEqual([[`[aeo] ${kind} box read failed slug=acme tab=peec-ai`]])
+    expect(error.mock.calls).toEqual([[`[aeo] ${kind} box read failed slug=acme tab=peec-ai error=Error`]])
+    expect(JSON.stringify(error.mock.calls)).not.toContain('secret detail')
   })
 })
 
@@ -195,6 +203,41 @@ describe('who sees what', () => {
     const sent = JSON.stringify(props)
     expect(sent).toContain('Approved text.')
     for (const hidden of ['Draft text.', 'Replaced text.', '@avenuez.com', 'T00:00:00']) expect(sent).not.toContain(hidden)
+  })
+
+  test('a client gets only the entry shown, never a date dropdown, when two entries end in the month', async () => {
+    h.email = CLIENT_EMAIL
+    h.rows = [
+      entry('a', '<p>Older text.</p>', { periodStart: '2026-11-15', periodEnd: '2026-12-14' }),
+      entry('b', '<p>Newer text.</p>', { periodStart: '2026-12-01', periodEnd: '2026-12-31', approvedAt: '2026-12-07T00:00:00.000Z' }),
+    ]
+    for (const draw of [section, tabBox]) {
+      h.rows = h.rows.map((r) => ({ ...(r as CommentaryEntry), viewKey: draw === section ? KPIS : 'peec-ai' }))
+      newRender()
+      const served = await draw()
+      expect((panel(served).entries as CommentaryEntry[]).map((e) => e.id)).toEqual([panel(served).initialId])
+      const { container, unmount } = render(served)
+      expect(container.querySelector('select')).toBeNull()
+      expect(container.textContent).not.toContain('Older text.')
+      unmount()
+    }
+    h.email = EDITOR
+    newRender()
+    expect((panel(await tabBox()).entries as CommentaryEntry[])).toHaveLength(2)
+  })
+
+  test.each([['section', section, KPIS], ['Insights', tabBox, 'peec-ai']] as const)('a client on December sees only an approved November %s entry, labelled November, with no Edit and no staff email', async (_name, draw, viewKey) => {
+    h.email = CLIENT_EMAIL
+    h.rows = [entry('nov', '<p>November text.</p>', { ...NOV, viewKey })]
+    const served = await draw()
+    expect(served).not.toBeNull()
+    expect(panel(served)).toMatchObject({ carriedFrom: 'November 2026' })
+    expect(JSON.stringify(panel(served))).not.toContain('@avenuez.com')
+    const { container } = render(served)
+    expect(container.textContent).toContain('November text.')
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(container.textContent).not.toContain('December')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 
   test('an approver gets the month\'s history, an editor none', async () => {
@@ -308,6 +351,15 @@ describe('the same section on two provider tabs', () => {
       expect(screen.getByTestId(id).textContent).toContain('Second text.')
       expect(within(screen.getByTestId(id)).queryByRole('textbox')).toBeNull()
     }
+  })
+
+  test.each([['insights', 'peec-ai'], ['recommendations', 'peec-ai:recommendations']] as const)('an open %s editor does not survive a month change, even with the same carried entry', async (kind, viewKey) => {
+    h.rows = [entry('nov', '<p>November text.</p>', { ...NOV, viewKey })]
+    const { rerender } = render(await tabBox(kind))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('textbox')).toBeTruthy()
+    rerender(await tabBox(kind, { kind: 'month', month: '2027-01' }))
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
   test('an open editor does not survive a month change, even with the same carried entry', async () => {

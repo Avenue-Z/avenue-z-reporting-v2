@@ -2,7 +2,7 @@
 // The Social Listening tab's analysis box, as on the approved mockup (docs/social-listening/mock.template.html, renderComm):
 // a dashed "+ Add analysis" button when empty, a softly tinted card with a small label and Edit once written, a plain text
 // box with Save, Cancel and Remove. It is a drop-in for CommentaryPanel (same props, same commentary actions), so drafts,
-// approval and history work exactly as on every other box; only this tab uses it (monthlyCommentary's `Panel`).
+// approval and history work exactly as on every other box; Social Listening, Organic's chart boxes and the AEO boxes use it (monthlyCommentary's `Panel`).
 import { Fragment, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { approveCommentary, deleteCommentaryDraft, revokeCommentary, saveCommentary } from '@/app/actions/commentary'

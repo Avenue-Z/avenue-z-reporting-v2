@@ -74,7 +74,7 @@ export function CommentaryPanel({
   entryNotes?: Record<string, string>
   /** The box's words (title, button, empty line). Absent: Insights, the box formerly titled Commentary. */
   labels?: CommentaryLabels
-  /** The design kit's look (commentary@2 and recommendations@2, Organic Social only; CommentarySection decides): the kit's
+  /** The design kit's look (commentary@2 and recommendations@2, Organic Social's CommentarySection and the AEO boxes): the kit's
    *  frame, label, buttons, badges and body style. Every behaviour is the same. Absent: exactly as before. */
   look?: 'kit'
   /** A snapshot-bound box (Technical Audit): names the one snapshot the box is for, e.g. 'Snapshot: Nov 1, 2026'. The

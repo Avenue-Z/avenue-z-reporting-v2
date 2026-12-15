@@ -30,14 +30,14 @@ export function aeoCommentaryOn(client: Pick<Client, 'reportSectionConfig'>, tab
 }
 
 /** A tab's rows for one kind of box, or null when there is no box to draw: commentary off (no query), or a failed read
- *  (one line, never the error's text). */
+ *  (one line with the error's name, never its message). */
 async function readBox(slug: string, tab: AeoTabKey, what: string, read: (clientId: string) => Promise<CommentaryEntry[]>): Promise<CommentaryEntry[] | null> {
   try {
     const client = await getClientBySlug(slug)
     if (!client || !aeoCommentaryOn(client, tab)) return null
     return await read(client.id)
-  } catch {
-    console.error(`[aeo] ${what} read failed slug=${slug} tab=${tab}`)
+  } catch (e) {
+    console.error(`[aeo] ${what} read failed slug=${slug} tab=${tab} error=${e instanceof Error ? e.name : 'unknown'}`)
     return null
   }
 }
@@ -74,7 +74,8 @@ async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod) {
     props: {
       // Security: props reach the browser whatever the panel draws, so a non-editor's entries lose staff emails and times
       // here, after the picks above (they read updatedAt). `history` is already [] for anyone but an approver.
-      entries: capabilities.canEdit ? entries : entries.map(toClientSafeEntry),
+      // A client gets only the entry shown, so it never gets a date dropdown of older text under this month's label.
+      entries: capabilities.canEdit ? entries : initial ? [toClientSafeEntry(initial)] : [],
       initialId: initial?.id ?? null,
       clientEntryId: forClient?.id ?? null,
       capabilities,

@@ -84,9 +84,9 @@ no-op — the subpage still gates on `configKey="organic-social"` (see the heade
 just below). The upside is no per-client re-seeding when a channel is added.
 
 Every section calls `SharedPartsHeader` as the first child of its returned JSX
-(`meta-ads/index.tsx:46`, `linkedin-ads/index.tsx:46`, `paid-search/index.tsx:58`,
-`organic-social/index.tsx:35`, `peec-ai/index.tsx:138`, `peec-ai/pr-influence.tsx:447`,
-`peec-ai/content-impact.tsx:1020`). The peec-ai Overview call is guarded on
+(`meta-ads/index.tsx`, `linkedin-ads/index.tsx`, `paid-search/index.tsx`,
+`organic-social/index.tsx`, `peec-ai/index.tsx`, `peec-ai/pr-influence.tsx`,
+`peec-ai/content-impact.tsx`). The peec-ai Overview call is guarded on
 `{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new AEO Overview
 draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
 
