@@ -57,6 +57,16 @@ describe('what is generated', () => {
     expect(Object.keys(metrics.properties).sort()).toEqual(['AVG_VIEW_DURATION', 'ENGAGEMENTS', 'SUBSCRIBERS_NET_NEW', 'VIEWS'])
     for (const m of Object.values(metrics.properties) as { required: string[] }[]) expect(m.required).toEqual(['ALL_CHANNELS'])
   })
+  // PR 779 review, round 2: the gate lets a brand with no YouTube account through, so its copy has to as well.
+  it('the graph schema asks for the metrics, or for a brand that lists YOUTUBE as disconnected', () => {
+    const body = files[`schemas/dash/youtube_graph/${CONTRACT_VERSION}.yaml`].split('json_schema:\n')[1]
+    const data = JSON.parse(body).properties.data
+    expect(data.required).toBeUndefined()
+    expect(data.anyOf).toEqual([
+      { required: ['metrics'] },
+      { additionalProperties: { type: 'object', required: ['disconnected_channels'], properties: { disconnected_channels: { type: 'array', contains: { const: 'YOUTUBE' } } } } },
+    ])
+  })
   it('an output schema is closed', () => {
     expect(files[`schemas/youtube/videos/${CONTRACT_VERSION}.yaml`]).toContain('"additionalProperties": false')
   })

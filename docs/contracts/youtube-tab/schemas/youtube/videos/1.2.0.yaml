@@ -1,7 +1,7 @@
 # One video of the Top or Lowest Performing list (YoutubeVideo). more is keyed by the More stats element id, M1 to M17.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: youtube.videos
-version: 1.1.0
+version: 1.2.0
 kind: payload
 json_schema:
   {

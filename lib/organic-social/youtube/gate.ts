@@ -3,12 +3,12 @@
 // answer is checked against RAW and every built value against OUTPUTS (contract.ts). A violation is logged with the
 // element, field and rule only (never a brand id, never a value) and thrown, so the part shows its fallback card. The
 // locking client also refuses to store an answer that fails it, and holds a month's locks until Dash has reported its
-// last day (youtubeMonthGateParams, and youtubeMonthProofParams for the totals).
+// last day (youtubeMonthGateParams, and youtubeMonthProofParams and youtubeTotalsProofParams for the totals).
 import { DashApiError, DashAuthError, DashRateLimitError, DashTimeoutError } from '@/lib/dash-social/client'
 import type { ReportsDataParams } from '@/lib/dash-social/types'
 import { lastOf } from '../reporting-months'
 import type { TrendSeries } from '../types'
-import { OUTPUTS, validateOutput, validateRaw, type RawRequest } from './contract'
+import { OUTPUTS, validateOutput, validateRaw, youtubeNotConnected, type RawRequest } from './contract'
 
 type Ctx = { slug: string; part: string }
 
@@ -25,10 +25,14 @@ function violation(element: string, field: string, rule: string, ctx: Ctx): neve
 }
 
 /** A raw Dash answer against the contract's RAW rules and the request it answers (its brand, window and metrics). Throws
- *  YoutubeContractError on the first broken rule. */
+ *  YoutubeContractError on the first broken rule. A brand with no YouTube account passes and draws no data, so a line says
+ *  so: a lost connection looks the same on the page. */
 export function assertYoutubeAnswer(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest, ctx: Ctx): void {
   const v = validateRaw(answer, value, req)
   if (!v.ok) violation(v.element, v.field, v.rule, ctx)
+  if (answer !== 'content' && youtubeNotConnected(answer, value, req)) {
+    console.warn(`[organic-social] youtube not connected in Dash slug=${ctx.slug} part=${ctx.part}`)
+  }
 }
 
 /** One built value against its closed OUTPUTS entry. An undefined key is treated as absent (a tile with no prior has
@@ -78,27 +82,44 @@ export function checkYoutubeSeries(series: TrendSeries, ctx: Ctx): TrendSeries {
  *  Its stored answer is the proof that Dash has reported the month's last day (spec 3.4: YouTube reports about two days
  *  late), so no other YouTube request of the month is locked before it. */
 export function youtubeMonthGateParams(brandId: number, periodEnd: string): ReportsDataParams {
-  return monthGraph(brandId, periodEnd, 'SUBSCRIBERS_NET_NEW')
+  return monthGraph(brandId, periodEnd, ['SUBSCRIBERS_NET_NEW'])
 }
 
 /** The graphs a month's totals wait for, beside the gate: exactly the requests the Video Views and Engagements graphs send
  *  for that month. A total or a video list can be short of the last day with nothing in it to show it, so each is stored
- *  only once these graphs are, which lock only with their own last day. Avg. View Duration is left out: its last day can
- *  rightly be null. Engagements is the UTC window engagement-trend@2 and later send; on @1 (Eastern) the keys differ, so
+ *  only once these graphs are, which lock only with their own last day. Watch Time has no graph on the page and Avg. View
+ *  Duration's last day can rightly be null, so youtubeTotalsProofParams proves those two. Engagements is the UTC window engagement-trend@2 and later send; on @1 (Eastern) the keys differ, so
  *  that client's tiles stay live and never lock short. */
 export function youtubeMonthProofParams(brandId: number, periodEnd: string): ReportsDataParams[] {
-  return ['VIEWS', 'ENGAGEMENTS'].map((metric) => monthGraph(brandId, periodEnd, metric))
+  return ['VIEWS', 'ENGAGEMENTS'].map((metric) => monthGraph(brandId, periodEnd, [metric]))
+}
+
+/** The last proof before a month's totals are stored (PR 779 review, issue 786): the month's days of Watch Time and Avg. View
+ *  Duration, with the views that say whether a blank is real. The locking client sends it itself, fresh, right before it
+ *  captures the tiles or the list. It is never drawn and never stored, so it moves no lock key. */
+export function youtubeTotalsProofParams(brandId: number, periodEnd: string): ReportsDataParams {
+  return monthGraph(brandId, periodEnd, ['VIEWS', 'AVG_VIEW_DURATION', 'ESTIMATED_SECONDS_WATCHED'])
+}
+
+/** Whether that answer holds the month's last day for both. A day with no views has no average and no watch time to report,
+ *  so there a blank is real. Any other shape proves nothing. */
+export function youtubeTotalsProven(answer: unknown, periodEnd: string): boolean {
+  const metrics = (answer as { data?: { metrics?: Record<string, { ALL_CHANNELS?: Record<string, unknown> | null }> } } | null)?.data?.metrics
+  const last = (metric: string) => metrics?.[metric]?.ALL_CHANNELS?.[lastOf(periodEnd.slice(0, 7))]
+  const views = last('VIEWS')
+  if (typeof views !== 'number') return false
+  return views === 0 || (typeof last('AVG_VIEW_DURATION') === 'number' && typeof last('ESTIMATED_SECONDS_WATCHED') === 'number')
 }
 
 /** One daily graph request for the calendar month `periodEnd` falls in. */
-function monthGraph(brandId: number, periodEnd: string, metric: string): ReportsDataParams {
+function monthGraph(brandId: number, periodEnd: string, metrics: string[]): ReportsDataParams {
   const month = periodEnd.slice(0, 7)
   return {
     brandId,
     channels: ['YOUTUBE'],
     reportType: 'GRAPH',
     timeScale: 'DAILY',
-    metrics: [metric],
+    metrics,
     startDate: `${month}-01`,
     endDate: lastOf(month),
   }

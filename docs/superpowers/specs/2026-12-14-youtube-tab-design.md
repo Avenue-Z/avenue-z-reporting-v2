@@ -349,10 +349,16 @@ Instagram, with YouTube's data:
   subscribers alone, and Dash's metrics need not arrive together. Each graph already waits for its own last day. The
   tiles and the video list are totals, so they can be short with nothing in them to show it. They are stored only once
   the month's Video Views and Engagements graphs are stored too (`youtubeMonthProofParams`, read before the capture).
-  Avg. View Duration is not asked, since its last day can rightly be null. So a month locks over up to three renders:
+  So a month locks over up to three renders:
   the net new graph, then the other graphs, then the tiles and the list. The sweep runs hourly over three days, which
-  leaves room. Watch Time has no graph, so its last day is not proven on its own. On 2026-12-15 all ten daily metrics
-  ended on the same day. A channel with no views at all on a month's last day may stay live, logged, never locked short.
+  leaves room. A channel with no views at all on a month's last day may stay live, logged, never locked short.
+- **Watch Time and Avg. View Duration are proven too (added 2026-12-15, issue 786).** Watch Time has no graph, and the
+  average's last day can rightly be null, so no stored graph proves either. Right before it captures the tiles or the
+  list, the locking client asks Dash for the month's days of Views, Avg. View Duration and Watch Time in one request
+  (`youtubeTotalsProofParams`), fresh. The last day must hold all three, or 0 views, where a blank is real. If not, or if
+  that request fails, the page shows live numbers, nothing is stored and a line is logged. The request is never drawn or
+  stored. On 24 finished months of APFM's channel (read 2026-12-15) it passes every month, and the Watch Time tile equals
+  the sum of its days.
 
 ### 4.8 The data contract (strict, enforced)
 
@@ -441,7 +447,7 @@ window, so the tiles would stay live and never lock. The client sees error cards
 | The posts request fails | Both lists show the error card. |
 | A Dash 4xx | Same as a failure, logged with the slug, channel and part, never the brand id. |
 | The allowlist lacks YouTube | No YouTube tab. A direct link falls back to the client's first tab (`resolveOrganicSubsection`, `lib/constants.ts:310-313`). |
-| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. |
+| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. Logged with the slug and part, never stored. Dash marks it: the brand's entry lists YOUTUBE in `disconnected_channels`, each tile metric is `{ YOUTUBE: { value: null } }` and a graph has no `data.metrics` (five brands, 2026-12-15). The same shapes without that mark break the contract. |
 | A month before the first month | The "starts with" card, no request. |
 | A malformed `channelStartMonth` | Logged with the slug, ignored (`designFrom` decides). |
 | An answer breaks the contract | That part's error card, logged with slug, part, element and rule, never locked (4.8). |
@@ -465,6 +471,8 @@ window, so the tiles would stay live and never lock. The client sees error cards
 | E12 | A day, or a month, of negative engagements, likes or dislikes | Shown with a minus sign, and the month still locks. |
 | E13 | A metric Dash sends as null | A blank tile with no change. Never stored if it is a Data tile. |
 | E14 | Views reach the last day after subscribers do | Nothing that totals views is stored until the Views graph holds the last day. |
+| E15 | Watch time, or the average view duration, reaches the last day after views do | The tiles and the list stay live until both are in. |
+| E16 | A connected account is lost in Dash | No data on live months, logged. Months already stored keep their numbers. |
 
 ## 7. Tests (written before the code)
 
@@ -490,11 +498,12 @@ window, so the tiles would stay live and never lock. The client sees error cards
 15. First month: before, on and after, the later of key and `designFrom`, absent, malformed, no request before it,
     no tab without locked months or a valid `designFrom`.
 16. Lock: a null subscriber metric blocks a lock. The net new GRAPH locks only with the last day. Other YouTube requests
-    are not stored until it is, and are logged. The tiles and the list also wait for the Views and Engagements graphs.
+    are not stored until it is, and are logged. The tiles and the list also wait for the Views and Engagements graphs,
+    and for the last day of Watch Time and Avg. View Duration. A failed proof request shows live numbers.
 17. Lock keys: `lock-key-pin.test.ts` untouched and green, a new pin for a YouTube month's keys.
 18. Chart boxes: exactly the four YouTube ids appended with their labels, no YTD or Overview KPI id for YouTube.
     Commentary views grow by exactly two.
-19. Failures: each row of section 5, including the 4xx log carrying no brand id.
+19. Failures: each row of section 5, including no YouTube connected and the 4xx log carrying no brand id.
 20. Allowlist and Renaissance: no YouTube tab without the key, and Renaissance's pages byte-identical before and after
     (the existing golden tests and the read-only Renaissance fingerprint probe).
 21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole.

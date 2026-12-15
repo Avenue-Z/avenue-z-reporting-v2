@@ -1,7 +1,7 @@
-# Raw GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true. Open on extra keys. Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present.
+# Raw GET /reports/data report_type=TOTAL_GROUPED_METRIC aggregate_by=BRAND require_posts=true. Open on extra keys. Under data[brandId], the brand asked for (data_type BRAND): metrics[METRIC] = { value, context, context_change }. value is required (null allowed), context may be absent, and both are checked when present. Every requested metric must be present. A brand with no YouTube account lists YOUTUBE in disconnected_channels and sends each metric as { YOUTUBE: { value: null } }: no data, never stored.
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: dash.youtube_tiles
-version: 1.1.0
+version: 1.2.0
 kind: payload
 json_schema:
   {
