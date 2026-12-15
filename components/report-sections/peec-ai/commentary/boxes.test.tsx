@@ -38,7 +38,7 @@ vi.mock('@/lib/db/queries', () => ({
   getCommentaryForView: h.readView,
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
-vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: vi.fn(), revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
+vi.mock('@/app/actions/commentary', () => ({ saveCommentary: h.save, approveCommentary: vi.fn(async () => ({ ok: true })), revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn(async () => ({ ok: true })) }))
 // A plain stand-in for the section box's rich editor, which is tested on its own.
 vi.mock('@/components/report-sections/organic-social/social-listening/rich-text', () => ({
   SlRichText: ({ label, initialHtml, onChange }: { label: string; initialHtml: string; onChange: (html: string) => void }) => (
@@ -46,6 +46,7 @@ vi.mock('@/components/report-sections/organic-social/social-listening/rich-text'
   ),
 }))
 
+import { approveCommentary, deleteCommentaryDraft } from '@/app/actions/commentary'
 import { AeoSectionBox, AeoTabBox, aeoCommentaryOn, type AeoBoxPeriod } from './boxes'
 
 const CLIENT_EMAIL = 'viewer@client.example'
@@ -333,6 +334,58 @@ describe('the snapshot view', () => {
     expect(panel(served)).toMatchObject({ periodLabel: 'Snapshot: Nov 1, 2026', emptyText: 'No commentary for this snapshot yet' })
     pdf(served)
     expect(screen.getByText('Snapshot: Nov 1, 2026')).toBeTruthy()
+  })
+
+  // A section box shows one entry and has no list to pick from, so what the checklist counts has to be the one it opens on.
+  describe('staff get a waiting draft first', () => {
+    const approved = (viewKey: CommentaryEntry['viewKey'] = KPIS) => entry('ok', '<p>Approved text.</p>', { ...DAY, viewKey, updatedAt: '2026-11-09T00:00:00.000Z', approvedAt: '2026-11-09T00:00:00.000Z' })
+    const draft = (id: string, day: string, viewKey: CommentaryEntry['viewKey'] = KPIS) =>
+      entry(id, `<p>Draft ${id}.</p>`, { ...DAY, viewKey, status: 'draft', updatedAt: `2026-11-${day}T00:00:00.000Z` })
+
+    test('an older draft beside a newer approved entry: an approver can approve it or remove it', async () => {
+      h.email = APPROVER
+      h.rows = [approved(), draft('old', '02')]
+      const { container } = render(await section(SNAP))
+      expect(container.textContent).toContain('Draft old.')
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+      await vi.waitFor(() => expect(approveCommentary).toHaveBeenCalledWith('acme', 'old'))
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).not.toBeDisabled())
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove analysis' }))
+      await vi.waitFor(() => expect(deleteCommentaryDraft).toHaveBeenCalledWith('acme', 'old'))
+    })
+
+    test('two drafts and one approved: each one resolved shows the next, then the approved text', async () => {
+      const rows = [approved(), draft('b', '03'), draft('a', '02')]
+      const shown = async (left: CommentaryEntry[]) => { h.rows = left; newRender(); return panel(await section(SNAP)).initialId }
+      expect(await shown(rows)).toBe('b')
+      // Approved just now, so it is the newest entry of all; the other draft still comes first.
+      const nowApproved = { ...rows[1], status: 'approved' as const, approvedAt: '2026-11-10T00:00:00.000Z', updatedAt: '2026-11-10T00:00:00.000Z' }
+      expect(await shown([nowApproved, rows[0], rows[2]])).toBe('a')
+      expect(await shown([nowApproved, rows[0]])).toBe('b')
+    })
+
+    test.each([['section', section, KPIS], ['Insights', (p: AeoBoxPeriod) => tabBox('insights', p), 'peec-ai']] as const)(
+      'a client and the PDF still get the approved %s text', async (_name, draw, viewKey) => {
+        h.rows = [approved(viewKey), draft('old', '02', viewKey)]
+        const served = await draw(SNAP)
+        expect(panel(served).initialId).toBe('old')
+        const { container } = pdf(served)
+        expect(container.textContent).toContain('Approved text.')
+        expect(container.textContent).not.toContain('Draft old.')
+        h.email = CLIENT_EMAIL
+        newRender()
+        const props = panel(await draw(SNAP))
+        expect((props.entries as CommentaryEntry[]).map((e) => e.id)).toEqual(['ok'])
+        expect(JSON.stringify(props)).not.toContain('Draft old.')
+      })
+
+    test('a month page is not changed: it opens on the newest entry', async () => {
+      const month = { periodStart: '2026-12-01', periodEnd: '2026-12-31' }
+      h.rows = [{ ...approved(), ...month }, { ...draft('old', '02'), ...month }]
+      expect(panel(await section()).initialId).toBe('ok')
+    })
   })
 })
 

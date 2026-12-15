@@ -54,7 +54,10 @@ function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: Comment
   if (period.kind === 'month') return aeoMonthView(rows, period.month, caps)
   const own = rows.filter((e) => e.periodStart === period.date && e.periodEnd === period.date)
   const entries = visibleEntries(own, caps)
-  return { entries, initial: pickDefaultEntry(entries), carriedMonth: null, history: historyEntries(own, caps) }
+  // A waiting draft first, even an older one: the publish checklist counts every draft, and a section box shows one entry with
+  // no list to pick from, so a draft behind a newer approved entry could not be reached. A client's entries hold no drafts.
+  const initial = pickDefaultEntry(entries.filter((e) => e.status === 'draft')) ?? pickDefaultEntry(entries)
+  return { entries, initial, carriedMonth: null, history: historyEntries(own, caps) }
 }
 
 /** The props both panels share, for this viewer; null when a client has nothing to see. */

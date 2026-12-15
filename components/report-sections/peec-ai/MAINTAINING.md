@@ -179,8 +179,10 @@ no start month.
 - An entry belongs to exactly one snapshot: its period starts and ends on the snapshot's date. Nothing carries over, so a
   snapshot with no text of its own has empty boxes.
 - The staff checklist's Commentary item is done when Insights is approved and none of the five boxes has a draft left on that
-  snapshot. Otherwise it says how many drafts are waiting. An old draft beside a newer approved entry still counts: approve or
-  delete it. The item never holds up publishing.
+  snapshot. Otherwise it says how many drafts are waiting. The item never holds up publishing.
+- An old draft beside a newer approved entry still counts, so on this tab staff see a waiting draft before the approved text
+  (clients and the PDF keep the approved text). An approver approves it, or any editor removes it: Edit, then "Remove analysis"
+  on a section box, "Delete draft" on Insights and Recommendations. With several drafts, the next one then shows.
 - The checklist has its own read (`loadTechAuditView`, staff only), awaited before the page returns, because the staff health
   check sees only what was read by then.
 - A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the
