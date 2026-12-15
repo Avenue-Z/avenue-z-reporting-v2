@@ -117,11 +117,11 @@ describe('LinkedIn on BigQuery (C10, finding 6): the page shows what the marts h
     expect(smQuery).not.toHaveBeenCalled()
   })
 
-  test('Last Year starts before the history floor: shown from Jun 30, 2025, and the page says so', async () => {
+  test('a range starting before the history floor: shown from Aug 29, 2024, and the page says so', async () => {
     marts()
-    const { getAllByRole } = await page('last_year')
-    expect(getAllByRole('note')[0].textContent).toBe('LinkedIn history starts Jun 30, 2025, so this range is shown from then.')
-    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2025-06-30,2025-12-31')
+    const { getAllByRole } = await page('custom:2024-01-01,2024-12-31')
+    expect(getAllByRole('note')[0].textContent).toBe('LinkedIn history starts Aug 29, 2024, so this range is shown from then.')
+    expect(getCreativeTree).toHaveBeenCalledWith('renaissance', 'custom:2024-08-29,2024-12-31')
     expect(smQuery).not.toHaveBeenCalled()
   })
 
