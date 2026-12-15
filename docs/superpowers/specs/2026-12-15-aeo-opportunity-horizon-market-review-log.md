@@ -29,3 +29,14 @@ MINOR, for the plan:
 | m8 | A January 2026 Profound request starts on 2025-12-29, before other countries' data. Start them at 2026-02 unless January is proven |
 | m9 | Step 1 sets the country in both branches of `pick()`. Before a pitch is picked it shows United States |
 | m10 | Tests for the hub length and country, the early cap, the UK and Canada labels, and step 1's country |
+
+## Round 2, changed lines only, 2026-12-15
+
+0 BLOCKER, 0 MAJOR, 4 MINOR. The review is closed. MINOR, for the plan:
+
+| # | Item |
+|---|---|
+| m11 | 4.2 item 6 means the Profound codes (`USA`, `GBR`, `CAN`), not our two-letter codes |
+| m12 | 5.1 step 2: staff should also close those drafts if they're open in a tab |
+| m13 | 5.1 step 2: give staff each draft's link, not only its id |
+| m14 | Citations: `drafts-store.ts:73-80` for the erased length, `step-results.tsx:52-58` for `valuesOf` |
