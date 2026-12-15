@@ -123,9 +123,9 @@ export function ChangeOverTime({ series, metrics, prevMetrics, selectedDate, pre
     <div className="flex flex-col gap-4">
       {/* Columns follow the strip's own width, not the window's (a sidebar takes part of that). What must fit a tile is a
           seven-digit number: 1,234,567 is 142px wide at 30px, and a tile has (strip - gaps) / columns - 50 for it. Six columns
-          have that from a 1,212px strip, about the widest the page gets (1,216px). */}
+          have that only at the page's full width, a 76rem (1,216px) strip. */}
       <div className="@container">
-        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3 @6xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3 @min-[76rem]:grid-cols-6">
           {KPI_DEFS.map((d) => (
             <KpiTile key={d.key} def={d} cur={kpiValue(d.key, metrics)} prev={kpiValue(d.key, prevMetrics)}
               points={series[d.key]} active={d.key === active} onSelect={() => setActive(d.key)} />

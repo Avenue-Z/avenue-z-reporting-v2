@@ -310,7 +310,7 @@ describe('ChangeOverTime on the kit', { timeout: 20_000 }, () => {
   test('the strip goes from one column to six with its own width', () => {
     render(ui)
     expect([...screen.getAllByRole('button')[0].parentElement!.classList].filter((c) => c.includes('grid-cols')))
-      .toEqual(['grid-cols-1', '@md:grid-cols-2', '@2xl:grid-cols-3', '@6xl:grid-cols-6'])
+      .toEqual(['grid-cols-1', '@md:grid-cols-2', '@2xl:grid-cols-3', '@min-[76rem]:grid-cols-6'])
   })
 
   test('"Selected" on the newest snapshot has room for its right half', () => {
