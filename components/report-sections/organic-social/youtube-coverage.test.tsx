@@ -272,7 +272,7 @@ describe('failure rows (spec section 5)', () => {
     expect(part(el, 'top-content').textContent!.split(EMPTY)).toHaveLength(3)
     expect(writeLock).not.toHaveBeenCalled()
     const warned = vi.mocked(console.warn).mock.calls.map((c) => c.map(String).join(' '))
-    for (const p of ['tiles', 'followers', 'avg-view-duration', 'video-views', 'engagements']) expect(warned, p).toContain(`[organic-social] youtube not connected in Dash slug=apfm part=${p}`)
+    for (const p of ['tiles', 'followers', 'avg-view-duration', 'video-views', 'engagements', 'posts']) expect(warned, p).toContain(`[organic-social] youtube not connected in Dash slug=apfm part=${p}`)
     expect(vi.mocked(console.error)).not.toHaveBeenCalled()
     for (const l of warned) expect(l).not.toContain(String(BRAND))
   })

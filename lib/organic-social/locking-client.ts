@@ -4,6 +4,7 @@
 // a lock-table failure is an error, never a quiet fallback to live numbers.
 import type { DashSocialClient } from '@/lib/dash-social/client'
 import type { ContentResponse, ReportsDataParams, ReportsDataResponse } from '@/lib/dash-social/types'
+import { getGraphData } from './graph-guard'
 import { priorParams, requestKey, requestPeriodEnd } from './lock-day'
 import { readLock, writeLock } from './response-lock-store'
 import { CONTRACT_VERSION, tiles, validateRaw, type RawRequest } from './youtube/contract'
@@ -151,7 +152,7 @@ export function lockingClient(inner: DashReader, opts: Opts, deps: Deps): DashRe
         // (youtubeTotalsProofParams). A failed ask proves nothing: live numbers, and the next view or the sweep tries again.
         if (ready && youtubeKind(method, p) !== 'graph') {
           try {
-            ready = youtubeTotalsProven(await deps.capture.getReportsData(youtubeTotalsProofParams(p.brandId as number, end)), end)
+            ready = youtubeTotalsProven(await getGraphData(deps.capture, youtubeTotalsProofParams(p.brandId as number, end)), end)
           } catch {
             console.error(`[organic-social] lock proof failed ${tag(end, key)}`)
             return live()

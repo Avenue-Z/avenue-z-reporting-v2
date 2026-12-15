@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { renderContractFiles, CONTRACT_DIR } from './contract-yaml'
-import { CONTRACT_VERSION, OUTLINE } from './contract'
+import { CONTRACT_VERSION, OUTLINE, validateRaw } from './contract'
 
 const root = join(process.cwd(), CONTRACT_DIR)
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? walk(p) : [relative(root, p)] })
@@ -64,8 +64,22 @@ describe('what is generated', () => {
     expect(data.required).toBeUndefined()
     expect(data.anyOf).toEqual([
       { required: ['metrics'] },
-      { additionalProperties: { type: 'object', required: ['disconnected_channels'], properties: { disconnected_channels: { type: 'array', contains: { const: 'YOUTUBE' } } } } },
+      { minProperties: 1, additionalProperties: { type: 'object', required: ['disconnected_channels'], properties: { disconnected_channels: { type: 'array', contains: { const: 'YOUTUBE' } } } } },
     ])
+  })
+  // Issue 791: JSON Schema's additionalProperties has nothing to check on an empty object, so each of these passed the copy
+  // while the gate refused it. The gate's answer is asserted beside the schema, so the two stay together.
+  it('an empty graph or tiles answer is refused by the schema, as the gate refuses it', () => {
+    const data = (name: string) => JSON.parse(files[`schemas/dash/${name}/${CONTRACT_VERSION}.yaml`].split('json_schema:\n')[1]).properties.data
+    const req = { brandId: 7, startDate: '2026-11-01', endDate: '2026-11-30', metrics: ['VIEWS'] }
+    expect(validateRaw('graph', { data: {} }, req).ok).toBe(false)
+    expect(data('youtube_graph').anyOf[1].minProperties).toBe(1)
+    expect(validateRaw('graph', { data: { metrics: {} } }, req).ok).toBe(false)
+    expect(data('youtube_graph').properties.metrics.minProperties).toBe(1)
+    expect(validateRaw('tiles', { data: {} }, req).ok).toBe(false)
+    expect(data('youtube_tiles').minProperties).toBe(1)
+    expect(validateRaw('tiles', { data: { 7: {} } }, req).ok).toBe(false)
+    expect(data('youtube_tiles').additionalProperties.required).toEqual(['metrics'])
   })
   it('an output schema is closed', () => {
     expect(files[`schemas/youtube/videos/${CONTRACT_VERSION}.yaml`]).toContain('"additionalProperties": false')

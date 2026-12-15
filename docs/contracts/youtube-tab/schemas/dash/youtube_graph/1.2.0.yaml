@@ -19,6 +19,7 @@ json_schema:
             ]
           },
           {
+            "minProperties": 1,
             "additionalProperties": {
               "type": "object",
               "required": [
@@ -38,6 +39,7 @@ json_schema:
         "properties": {
           "metrics": {
             "type": "object",
+            "minProperties": 1,
             "properties": {
               "SUBSCRIBERS_NET_NEW": {
                 "type": "object",

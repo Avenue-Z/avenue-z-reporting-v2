@@ -329,6 +329,15 @@ describe('a brand with no YouTube account connected in Dash', () => {
     for (const m of ['SUBSCRIBERS_NET_NEW', 'AVG_VIEW_DURATION', 'VIEWS', 'ENGAGEMENTS']) expect(check('graph', noGraph(), [m]), m).toEqual({ ok: true })
     expect(youtubeNotConnected('graph', noGraph(), REQ)).toBe(true)
   })
+  // Issue 791: the video list carries the same mark beside an empty list (five brands, 2026-12-15).
+  it('its empty video list is known as not connected, and only with the mark and no video', () => {
+    const list = (over: Record<string, unknown> = {}, content: unknown = []) => ({ data: { content, [BRAND]: entry(over) } })
+    expect(youtubeNotConnected('content', list(), REQ)).toBe(true)
+    for (const flag of [undefined, null, [], ['TIKTOK'], 'YOUTUBE']) expect(youtubeNotConnected('content', list({ disconnected_channels: flag }), REQ), JSON.stringify(flag)).toBe(false)
+    expect(youtubeNotConnected('content', list({}, [{ id: 1 }]), REQ)).toBe(false)
+    expect(youtubeNotConnected('content', list({}, null), REQ)).toBe(false)
+    expect(youtubeNotConnected('content', { data: { content: [], 2: entry() } }, REQ)).toBe(false)
+  })
   it('a connected brand is never taken for one', () => {
     expect(youtubeNotConnected('tiles', goodTiles(), REQ)).toBe(false)
     expect(youtubeNotConnected('graph', goodGraph(), REQ)).toBe(false)

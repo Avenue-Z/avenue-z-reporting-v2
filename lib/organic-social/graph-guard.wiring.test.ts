@@ -16,6 +16,9 @@ vi.mock('./graph-guard', async (importOriginal) => {
 import { getFollowerGraph } from './followers'
 import { getEngagementTrend } from './trends'
 import { getGraphData } from './graph-guard'
+import { lockingClient } from './locking-client'
+import { RAW } from './youtube/contract'
+import { youtubeTotalsProofParams } from './youtube/gate'
 
 beforeEach(() => {
   getReportsData.mockReset()
@@ -56,4 +59,23 @@ test('both graph getters send through getGraphData, so the guard checks the real
   expect(spy).toHaveBeenCalledTimes(4)
   // Each checked request is the very object that reached Dash.
   expect(spy.mock.calls.map((c) => c[1])).toEqual(getReportsData.mock.calls.map((c) => c[0]))
+})
+
+// Issue 791: the proof the locking client asks for before it stores a YouTube month's totals is a GRAPH request too.
+test('the YouTube totals proof sends through getGraphData', async () => {
+  const spy = vi.mocked(getGraphData)
+  spy.mockClear()
+  const tiles = {
+    brandId: 1, channels: ['YOUTUBE'], reportType: 'TOTAL_GROUPED_METRIC' as const, aggregateBy: 'BRAND' as const,
+    metrics: RAW.tiles.fields.map((f) => f.name), startDate: '2026-11-01T04:00:00Z', endDate: '2026-11-30T04:00:00Z',
+  }
+  // The month's graphs are stored and the tiles are not, which is when the proof is asked for.
+  const read = vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ response: {} })
+  const reader = { getReportsData, getContent: vi.fn(), getMedia: vi.fn() }
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await lockingClient(reader as never, { clientId: 'c', slug: 's', settled: '2026-11-30', from: null, late: () => false },
+    { read, write: vi.fn(), capture: reader } as never).getReportsData(tiles)
+  const proof = youtubeTotalsProofParams(1, '2026-11-30')
+  expect(getReportsData.mock.calls[0][0]).toEqual(proof)
+  expect(spy.mock.calls.map((c) => c[1])).toEqual([proof])
 })

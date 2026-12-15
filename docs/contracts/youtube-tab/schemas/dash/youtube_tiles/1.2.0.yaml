@@ -12,8 +12,12 @@ json_schema:
     "properties": {
       "data": {
         "type": "object",
+        "minProperties": 1,
         "additionalProperties": {
           "type": "object",
+          "required": [
+            "metrics"
+          ],
           "properties": {
             "metrics": {
               "type": "object",

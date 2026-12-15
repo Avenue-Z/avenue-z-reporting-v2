@@ -277,14 +277,15 @@ const brandEntry = (data: Data, req: RawRequest): unknown => data?.[String(req.b
 
 /** Dash says the brand asked for has no YouTube account connected, and the answer holds no YouTube number (PR 779 review,
  *  read on five brands 2026-12-15). Its entry lists YOUTUBE in disconnected_channels, each tile metric is
- *  `{ YOUTUBE: { value: null } }` in place of `{ value }`, and a daily graph has no data.metrics. Both parts of the test are
- *  needed: a missing data.metrics alone is also what a malformed graph looks like, and a number beside the flag is checked
- *  as any other answer. */
-export function youtubeNotConnected(answer: 'tiles' | 'graph', value: unknown, req: RawRequest): boolean {
+ *  `{ YOUTUBE: { value: null } }` in place of `{ value }`, a daily graph has no data.metrics, and the video list is
+ *  empty. Both parts of the test are needed: a missing data.metrics alone is also what a malformed graph looks like, and a
+ *  number beside the flag is checked as any other answer. */
+export function youtubeNotConnected(answer: 'tiles' | 'graph' | 'content', value: unknown, req: RawRequest): boolean {
   const data = isObj(value) && isObj(value.data) ? value.data : null
   const brand = brandEntry(data, req)
   if (!data || !isObj(brand) || !Array.isArray(brand.disconnected_channels) || !brand.disconnected_channels.includes('YOUTUBE')) return false
   if (answer === 'graph') return !('metrics' in data)
+  if (answer === 'content') return Array.isArray(data.content) && data.content.length === 0
   const metrics = brand.metrics
   return isObj(metrics) && RAW.tiles.fields.every((s) => {
     const m = metrics[s.name]

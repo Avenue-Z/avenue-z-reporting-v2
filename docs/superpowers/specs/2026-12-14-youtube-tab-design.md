@@ -449,7 +449,7 @@ window, so the tiles would stay live and never lock. The client sees error cards
 | The posts request fails | Both lists show the error card. |
 | A Dash 4xx | Same as a failure, logged with the slug, channel and part, never the brand id. |
 | The allowlist lacks YouTube | No YouTube tab. A direct link falls back to the client's first tab (`resolveOrganicSubsection`, `lib/constants.ts:310-313`). |
-| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. Logged with the slug and part, never stored. Dash marks it: the brand's entry lists YOUTUBE in `disconnected_channels`, each tile metric is `{ YOUTUBE: { value: null } }` and a graph has no `data.metrics` (five brands, 2026-12-15). The same shapes without that mark break the contract. |
+| No YouTube connected in Dash | Tiles show the no data card, graphs and lists show the empty state. Logged with the slug and part, never stored. Dash marks it: the brand's entry lists YOUTUBE in `disconnected_channels`, each tile metric is `{ YOUTUBE: { value: null } }` a graph has no `data.metrics` and the video list is empty (five brands, 2026-12-15). The same shapes without that mark break the contract. |
 | A month before the first month | The "starts with" card, no request. |
 | A malformed `channelStartMonth` | Logged with the slug, ignored (`designFrom` decides). |
 | An answer breaks the contract | That part's error card, logged with slug, part, element and rule, never locked (4.8). |
