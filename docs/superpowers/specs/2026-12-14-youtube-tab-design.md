@@ -324,6 +324,8 @@ Instagram, with YouTube's data:
   impressions, so the contract refuses anything above 1 (4.8).
   On screen the section is closed by default and opens with one click, so the cards keep the approved look at a glance.
   In the PDF export it prints open, so no number is hidden on paper. It uses the card's own label and value row style.
+  **Changed 2026-12-15:** in the PDF export only, the thumbnail prints 16:9 instead of 4:3 and the 17 rows sit without
+  extra space. At 4:3 a row of cards was 790px on a 739px page, so each row left its last lines on a page of their own.
   A field Dash sends as null reads the kit's blank mark, never a made-up 0. One it leaves out breaks the contract (4.8).
 - A month with no videos shows the kit's empty state in both lists.
 
@@ -487,7 +489,7 @@ window, so the tiles would stay live and never lock. The client sees error cards
 8. Graphs: absent and null days draw no point on all four. Instagram's net new graph still fills 0.
 9. Follower graph part on YouTube draws three cards in order with the outline's titles, each with notes and its box.
    On Instagram it draws one, unchanged.
-10. YTD parts draw nothing on YouTube and are unchanged on every other channel, Renaissance's @4 and @6 included.
+10. YTD parts draw nothing on YouTube, and the tab leaves the part out, so no empty slot adds a gap. They are unchanged on every other channel, Renaissance's @4 and @6 included.
 11. Posts getter: its request (DESC, limit 500), top and lowest from one answer, six each, the four-video case, empty
     month, ties, more than 500 logged. An existing channel's CONTENT request and lock key are unchanged (no
     `sort_order`). A YouTube tab sends one CONTENT request in all (graph peaks included).
@@ -510,7 +512,8 @@ window, so the tiles would stay live and never lock. The client sees error cards
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
 23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a null field blank, and
-    the card on every other channel unchanged.
+    the card on every other channel unchanged. In the PDF a row of cards fits one page (measured 698px of
+    739px, `splitCardPages` in `e2e/export/pdf-check.ts` checks a real PDF).
 24. Coverage: a test per row of section 2a that is on the tab, run against a recorded answer.
 25. Contract: the six strictness tests of 4.8, and the gate's failure row in section 5.
 

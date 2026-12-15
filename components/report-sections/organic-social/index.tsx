@@ -17,7 +17,7 @@ import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock
 import { noMonthsText, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { drawnVersion } from '@/lib/organic-social/kit-wraps'
 import { kitActive, logMalformedDesignFrom, parseDesignFrom } from '@/lib/organic-social/design-from'
-import { logMalformedChannelStartMonth, parseChannelStartMonth, youtubeFirstMonth, youtubeStartText } from '@/lib/organic-social/youtube/availability'
+import { hasYtdBlock, logMalformedChannelStartMonth, parseChannelStartMonth, youtubeFirstMonth, youtubeStartText } from '@/lib/organic-social/youtube/availability'
 import { NoData } from './no-data'
 import { NoMonths } from './no-months'
 import { AeoInformedSection } from './aeo-informed/section'
@@ -231,7 +231,8 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   const pctx: OrganicSocialCtx = kit && rctx.view === null
     ? { ...served, chartBoxes: { role, email: previewing ? null : (email ?? null), preview: previewing } }
     : served
-  const resolved = resolveSection(template, override).map((r) => ({ ...r, version: drawnVersion(r.id, r.version, kit) }))
+  // A tab with no Year to Date block (YouTube) leaves the part out: an empty slot still takes the 40px section gap.
+  const resolved = resolveSection(template, override).filter((r) => r.id !== 'ytd-review' || hasYtdBlock(rctx.channel)).map((r) => ({ ...r, version: drawnVersion(r.id, r.version, kit) }))
   const parts = resolved.map((r) => {
     const impl = lookup(ORGANIC_SOCIAL_PARTS, r.id, r.version)
     const node = impl?.render(pctx, r) ?? null

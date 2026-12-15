@@ -80,6 +80,7 @@ function VideoCard({ v, look }: { v: YoutubeVideo; look?: 'kit' }) {
         badges={<Badges v={v} />}
         byline={v.account}
         dateLabel={publishedLabel(v.publishedAt)}
+        wideInExport
         more={moreStats().map((e) => ({ id: e.id, label: e.label, value: valueText(e, v.more[e.id] ?? null) }))}
       />
     </div>
