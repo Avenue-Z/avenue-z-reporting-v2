@@ -2,20 +2,18 @@
 
 exports[`topic-matrix@1 golden (resolved matrix) 1`] = `
 <div
-  class="rounded-lg border border-white/[0.06] bg-bg-surface"
+  class="_card_b455ac"
 >
   <div
-    class="border-b border-white/[0.06] px-5 py-4"
+    class="_cardHead_b455ac"
     data-export-keep-with-next=""
   >
-    <p
-      class="text-xs font-bold uppercase tracking-widest text-text-muted"
-    >
+    <h3>
       Where does the brand show up by topic?
-    </p>
+    </h3>
   </div>
   <div
-    class="p-5"
+    class="_cardBody_b455ac"
   >
     <div
       class="flex flex-col gap-3"
@@ -26,44 +24,41 @@ exports[`topic-matrix@1 golden (resolved matrix) 1`] = `
       >
         <div
           aria-label="Matrix view"
-          class="flex gap-1 rounded-lg bg-white/[0.04] p-0.5"
+          class="_topics_b455ac"
           role="group"
         >
           <button
             aria-pressed="true"
-            class="rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all bg-white text-black shadow-sm"
+            class="_pill_b455ac"
             type="button"
           >
             Competitors
           </button>
           <button
             aria-pressed="false"
-            class="rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all text-text-muted hover:text-white"
+            class="_pill_b455ac"
             type="button"
           >
             Platforms
           </button>
         </div>
-        <div
-          class="flex items-center gap-2"
+        <button
+          aria-checked="false"
+          aria-label="Show all brands"
+          class="_pill_b455ac _switch_0ae5ce"
+          role="switch"
+          type="button"
         >
-          <button
-            aria-checked="false"
-            aria-label="Show all brands"
-            class="relative h-5 w-9 rounded-full transition-colors bg-white/20"
-            role="switch"
-            type="button"
+          <span
+            aria-hidden="true"
+            class="relative h-5 w-9 shrink-0 rounded-full transition-colors bg-white/20"
           >
             <span
-              class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform "
+              class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform"
             />
-          </button>
-          <span
-            class="text-xs font-semibold uppercase tracking-widest text-text-muted"
-          >
-            Show all brands
           </span>
-        </div>
+          Show all brands
+        </button>
       </div>
       <div
         class="overflow-x-auto"

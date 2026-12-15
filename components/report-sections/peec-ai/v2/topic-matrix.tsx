@@ -4,8 +4,10 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import type { AEOModel } from '@/lib/peec/models'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { formatDelta } from './delta'
 import { MATRIX_DEFAULT_COMPETITORS, MATRIX_PARAM, parseMatrixMode, serializeMatrixMode, type MatrixMode } from './matrix-mode'
+import { SwitchPill } from './switch-pill'
 import type { MatrixCell } from './topics'
 
 type BrandCol = { name: string; color: string; isYou: boolean }
@@ -76,17 +78,7 @@ export function TopicMatrix({
   }
 
   const tab = (label: string, active: boolean, next: MatrixMode) => (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={() => write(next)}
-      className={cn(
-        'rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all',
-        active ? 'bg-white text-black shadow-sm' : 'text-text-muted hover:text-white',
-      )}
-    >
-      {label}
-    </button>
+    <button type="button" aria-pressed={active} onClick={() => write(next)} className={kit.pill}>{label}</button>
   )
 
   const title = (c: MatrixCell) => {
@@ -167,24 +159,12 @@ export function TopicMatrix({
     <div className="flex flex-col gap-3">
       {!exporting && (
         <div className="flex flex-wrap items-center justify-between gap-3" data-export-hide="">
-          <div role="group" aria-label="Matrix view" className="flex gap-1 rounded-lg bg-white/[0.04] p-0.5">
+          <div role="group" aria-label="Matrix view" className={kit.topics}>
             {tab('Competitors', mode !== 'platforms', 'competitors')}
             {tab('Platforms', mode === 'platforms', 'platforms')}
           </div>
           {mode !== 'platforms' && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={mode === 'all'}
-                aria-label="Show all brands"
-                onClick={() => write(mode === 'all' ? 'competitors' : 'all')}
-                className={`relative h-5 w-9 rounded-full transition-colors ${mode === 'all' ? 'bg-[#60FF80]' : 'bg-white/20'}`}
-              >
-                <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${mode === 'all' ? 'translate-x-4' : ''}`} />
-              </button>
-              <span className="text-xs font-semibold uppercase tracking-widest text-text-muted">Show all brands</span>
-            </div>
+            <SwitchPill label="Show all brands" checked={mode === 'all'} onClick={() => write(mode === 'all' ? 'competitors' : 'all')} />
           )}
         </div>
       )}

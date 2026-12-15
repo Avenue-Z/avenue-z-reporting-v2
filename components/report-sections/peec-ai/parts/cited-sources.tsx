@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import type { PartImpl } from '@/lib/report-sections/types'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { PeecCtx } from '../ctx'
 import type { AeoProvider } from '../provider-tabs'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
@@ -11,7 +12,6 @@ import { CitedSourcesTable } from '../v2/cited-sources-table'
 import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
 
 const TITLE = 'Cited Sources'
-const CARD = 'rounded-xl border border-white/[0.06] bg-bg-surface p-6'
 
 /** The picked window and (unless compare is off) the one the deltas compare against. */
 export function citedSourcesWindows(
@@ -55,7 +55,7 @@ export const citedSourcesV1: PartImpl<PeecCtx> = {
   published: true,
   defaultLabel: TITLE,
   render: (ctx) => (
-    <div className={CARD}>
+    <div className={kit.card}>
       <Suspense
         fallback={
           // "Still loading" to the PDF export's readiness check (lib/export/readiness.ts).

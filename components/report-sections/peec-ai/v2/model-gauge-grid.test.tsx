@@ -15,6 +15,7 @@ vi.mock('@/lib/aeo/v2/models', () => ({ getModelsV2: vi.fn() }))
 import { getModelsV2 } from '@/lib/aeo/v2/models'
 import { buildPeecModels } from '@/lib/peec/models-v2'
 import { ExportModeProvider } from '@/components/export/export-mode'
+import kit from '../../organic-social/design/kit.module.css'
 import { ModelGaugeGrid } from './model-gauge-grid'
 import { ModelsSection } from './models-section'
 import { GAUGE_PARAM, gaugeMetricLabel, parseGaugeMetric, serializeGaugeMetric } from './gauge-metric'
@@ -272,4 +273,19 @@ test('ModelsSection with Show deltas off draws no change line on any gauge', asy
   expect(gauges(container)).toHaveLength(3)
   expect(screen.queryByText(/vs same period last year/)).toBeNull()
   expect(screen.queryByText('No comparison data')).toBeNull()
+})
+
+test('the metric buttons are kit pills, pressed by aria-pressed, above the cards', () => {
+  const { container } = render(<ModelGaugeGrid {...PROPS} />)
+  const group = screen.getByRole('group', { name: 'Gauge metric' })
+  expect(group.className).toBe(kit.topics)
+  expect(within(group).getAllByRole('button').map((b) => [b.className, b.getAttribute('aria-pressed')]))
+    .toEqual([[kit.pill, 'true'], [kit.pill, 'false'], [kit.pill, 'false']])
+  expect(container.querySelectorAll(`.${kit.card}`)).toHaveLength(3)
+  expect(group.closest(`.${kit.card}`)).toBeNull()
+})
+
+test('the empty line sits in a kit card', () => {
+  render(<ModelGaugeGrid {...PROPS} models={[]} />)
+  expect(screen.getByText('No AI model data for this period.').parentElement!.className).toBe(kit.card)
 })

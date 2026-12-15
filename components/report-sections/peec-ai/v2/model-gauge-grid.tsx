@@ -1,9 +1,9 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { cn } from '@/lib/utils'
 import type { ModelStatV2, UsedAsSourceBasis } from '@/lib/aeo/v2/types'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { ModelGauge } from './gauge'
 import { GAUGE_PARAM, gaugeMetricLabel, parseGaugeMetric, serializeGaugeMetric, type GaugeMetric } from './gauge-metric'
 
@@ -42,8 +42,8 @@ export function ModelGaugeGrid({
 
   if (models.length === 0) {
     return (
-      <div className="rounded-lg border border-white/[0.06] bg-bg-surface" data-export-block="">
-        <p className="px-5 py-4 text-sm text-text-muted">
+      <div className={kit.card} data-export-block="">
+        <p className="text-sm text-text-muted">
           {!clientResolved
             ? 'Client brand not identified for this project.'
             : filterActive
@@ -69,23 +69,9 @@ export function ModelGaugeGrid({
         // Each gauge is its own unbreakable block; the line keeps with the first, so it never ends a page alone.
         <p className="text-xs text-text-muted" data-export-keep-with-next="">{`Metric shown: ${label}`}</p>
       ) : (
-        <div
-          role="group"
-          aria-label="Gauge metric"
-          className="flex gap-1 self-start rounded-lg bg-white/[0.04] p-0.5"
-          data-export-hide=""
-        >
+        <div role="group" aria-label="Gauge metric" className={kit.topics} data-export-hide="">
           {METRICS.map((m) => (
-            <button
-              key={m}
-              type="button"
-              aria-pressed={m === metric}
-              onClick={() => write(m)}
-              className={cn(
-                'rounded-md px-2.5 py-1 text-[11px] font-semibold transition-all',
-                m === metric ? 'bg-white text-black shadow-sm' : 'text-text-muted hover:text-white',
-              )}
-            >
+            <button key={m} type="button" aria-pressed={m === metric} onClick={() => write(m)} className={kit.pill}>
               {gaugeMetricLabel(m, basis)}
             </button>
           ))}

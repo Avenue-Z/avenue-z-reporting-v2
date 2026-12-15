@@ -8,6 +8,7 @@ vi.mock('@/lib/profound/cited-urls', () => ({ getProfoundCitedUrls: vi.fn() }))
 
 import { getPeecCitedUrls } from '@/lib/peec/cited-urls'
 import { getProfoundCitedUrls } from '@/lib/profound/cited-urls'
+import kit from '../../organic-social/design/kit.module.css'
 import { PEEC_PARTS } from './registry'
 import { CitedSourcesSection, citedSourcesV1 } from './cited-sources'
 import { FIXTURE_PEEC_CTX } from './__fixtures__/peec-ctx'
@@ -127,4 +128,9 @@ test('MAINTAINING slice 4 override puts cited-sources where domains-row was', ()
   ])
   expect(isV2Layout(resolved)).toBe(true)
   expect(isV2Layout(resolveSection(PEEC_TEMPLATE, undefined))).toBe(false)
+})
+
+test('the card is the kit card', () => {
+  const { container } = render(<>{citedSourcesV1.render(FIXTURE_PEEC_CTX, { id: 'cited-sources', version: 1, label: 'Cited Sources' })}</>)
+  expect(container.firstElementChild!.className).toBe(kit.card)
 })

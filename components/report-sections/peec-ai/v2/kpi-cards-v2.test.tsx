@@ -31,6 +31,7 @@ vi.mock('@/lib/peec/url-citations', async (importOriginal) => ({
   getUrlCitations: vi.fn(() => new Promise(() => {})),
 }))
 
+import kit from '../../organic-social/design/kit.module.css'
 import { PEEC_PARTS } from '../parts/registry'
 import { kpiStripHidden } from '../parts/kpi-cards.v2'
 import { ProviderSection } from '../index'
@@ -67,13 +68,21 @@ beforeEach(() => {
 })
 
 describe('kpi-cards@2', () => {
-  it('five tiles use lg:grid-cols-5; two use lg:grid-cols-2', () => {
-    const five = renderPart(ctxWith({ saved: ['visibility', 'share-of-voice', 'sentiment', 'ai-sessions', 'ai-leads'] }))
-    expect(five.container.querySelector('.lg\\:grid-cols-5')).not.toBeNull()
-    five.unmount()
-    const two = renderPart(ctxWith({ saved: ['visibility', 'sentiment'] }))
-    expect(two.container.querySelector('.lg\\:grid-cols-2')).not.toBeNull()
-    expect(two.container.querySelector('.lg\\:grid-cols-5')).toBeNull()
+  // 30px values need room: the widths are worked out beside COLS in parts/kpi-cards.v2.tsx.
+  const FIVE: KpiId[] = ['visibility', 'share-of-voice', 'sentiment', 'ai-sessions', 'ai-leads']
+  const grid = (c: HTMLElement) => c.querySelector('.grid')!
+  const cols = (el: Element) => [...el.classList].filter((x) => x.includes('grid-cols-'))
+  it.each([
+    [1, ['grid-cols-1']],
+    [2, ['grid-cols-1', 'md:grid-cols-2']],
+    [3, ['grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-3']],
+    [4, ['grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-4']],
+    [5, ['grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-3', 'min-[90rem]:grid-cols-5']],
+  ])('%i tiles: only as many columns as the values fit in', (n, expected) => {
+    const { container } = renderPart(ctxWith({ saved: FIVE.slice(0, n) }))
+    expect(cols(grid(container))).toEqual(expected)
+    expect(grid(container).classList.contains('gap-3')).toBe(true)
+    expect(grid(container).children).toHaveLength(n)
   })
 
   it('deltas off hides every delta line', () => {
@@ -237,8 +246,24 @@ describe('kpi-cards@2', () => {
       expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(0)
       await act(async () => settle({ status: 'error' }))
       expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(2)
-      expect(c.container.querySelector('.lg\\:grid-cols-2')).not.toBeNull()
-      expect(c.container.querySelector('.lg\\:grid-cols-3')).toBeNull()
+      expect(c.container.querySelector('.md\\:grid-cols-2')).not.toBeNull()
+      expect(c.container.querySelector('.xl\\:grid-cols-3')).toBeNull()
+    })
+
+    it('both placeholders are kit tiles in the same grid, with the loaded tiles\' rows', async () => {
+      const rows = (el: Element) => [...el.children].map((r) => ['th', 'v', 'd', 's'].find((k) => r.classList.contains(kit[k])))
+      const staff = await renderAsync(withPending('internal', deferred().pending, ['visibility', 'visibility-rank']))
+      const placeholder = skeleton(staff.container)!
+      expect(placeholder.classList.contains(kit.kpi)).toBe(true)
+      expect(rows(placeholder)).toEqual(['th', 'v', 'd', 's'])
+      expect(placeholder.textContent).toBe('AI visibility rank')
+      staff.unmount()
+      const saved: KpiId[] = ['visibility', 'ai-sessions', 'visibility-rank']
+      const client = await renderAsync(withPending('client', deferred().pending, saved))
+      const strip = client.container.querySelector('[data-kpi-pending="strip"]')!
+      expect([...strip.classList]).toEqual(['grid', 'gap-3', 'grid-cols-1', 'md:grid-cols-2', 'xl:grid-cols-3'])
+      expect([...strip.children].map((el) => [el.classList.contains(kit.kpi), rows(el)])).toEqual(Array(3).fill([true, ['th', 'v', 'd', 's']]))
+      expect(strip.textContent).toBe('')
     })
 
     it('a client with three KPIs whose rank lands gets all three', async () => {
@@ -246,7 +271,7 @@ describe('kpi-cards@2', () => {
       const c = await renderAsync(withPending('client', pending, ['visibility', 'ai-sessions', 'visibility-rank']))
       await act(async () => settle({ status: 'ok', data: tracked }))
       expect(c.container.querySelectorAll('[data-export-block]')).toHaveLength(3)
-      expect(c.container.querySelector('.lg\\:grid-cols-3')).not.toBeNull()
+      expect(c.container.querySelector('.xl\\:grid-cols-3')).not.toBeNull()
       expect(c.container.textContent).toContain('#1 of 2')
     })
 
