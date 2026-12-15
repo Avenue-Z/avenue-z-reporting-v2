@@ -11,7 +11,7 @@ import * as harbor from './__fixtures__/harbor'
 // returns before its requests answer; the staff health check must still see every one of them, and a section that crashes.
 // The probe, the collector and cached(), which records each fetch, are the real ones. Only what the vendors answer is made up.
 
-const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), down: new Map<string, string>(), unreadable: new Set<string>() }))
+const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), down: new Map<string, string>(), unreadable: new Set<string>(), crash: '' }))
 /** A fetcher recorded by the real cached(), under the name the real one has. `script` is keyed by that name. */
 const source = vi.hoisted(() => async <A extends unknown[], R>(vendor: string, fn: string, reply: (...args: A) => R, options = {}) => {
   const { cached } = await import('@/lib/cache')
@@ -20,6 +20,15 @@ const source = vi.hoisted(() => async <A extends unknown[], R>(vendor: string, f
     if (script.down.has(fn)) throw new Error(script.down.get(fn))
     return (script.unreadable.has(fn) ? [null] : reply(...args)) as R
   }, options)
+})
+
+/** A module of sections, each of which throws when `script.crash` names it. */
+const sections = vi.hoisted(() => async (orig: () => Promise<object>, ...names: string[]) => {
+  const real = await orig() as Record<string, (props: unknown) => unknown>
+  return { ...real, ...Object.fromEntries(names.map((name) => [name, (props: unknown) => {
+    if (script.crash === name) throw new Error(`${name} crashed`)
+    return real[name](props)
+  }])) }
 })
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: (...a: unknown[]) => unknown) => fn }))
@@ -44,6 +53,12 @@ vi.mock('@/lib/profound/crawler-visits', async () => ({
   getProfoundCrawlerVisits: await source('profound', 'getProfoundCrawlerVisits', (_slug: string, from: string, to: string) =>
     ({ status: 'ok', domain: 'harbor.example', byPath: { '/guides/knots': 4 }, from, to }), { healthCritical: false }),
 }))
+vi.mock('./kpis', (orig) => sections(orig, 'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile'))
+vi.mock('./content', (orig) => sections(orig, 'ContentTableSection'))
+vi.mock('./discovery', (orig) => sections(orig, 'DiscoverySection'))
+vi.mock('./momentum', (orig) => sections(orig, 'MomentumSection'))
+vi.mock('./crawlers', (orig) => sections(orig, 'CrawlersSection'))
+vi.mock('./gaps', (orig) => sections(orig, 'GapsSection'))
 vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/app/actions/report-sections', () => ({ setClientVisible: vi.fn() }))
@@ -63,6 +78,7 @@ beforeEach(() => {
   script.held.clear()
   script.down.clear()
   script.unreadable.clear()
+  script.crash = ''
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${harbor.TODAY}T12:00:00Z`) })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {}) // Recharts: no size to draw in
@@ -75,7 +91,7 @@ afterEach(() => {
 const report = (compareRange?: string, audience: 'internal' | 'client' = 'internal') =>
   <ContentImpactReport clientSlug={harbor.SLUG} audience={audience} dateRange={harbor.AUGUST} compareRange={compareRange} />
 
-/** The page ?health=1 serves, as the sweep reads it. */
+/** The page ?health=1 serves, read the way the sweep reads a page. The sweep itself never asks for this tab. */
 const probe = (element: ReactElement = report('previous_period')) =>
   HealthProbe({ surface: 'dashboard', clientSlug: harbor.SLUG, section: 'peec-ai', element }).then((page) => {
     const html = renderToStaticMarkup(page)
@@ -141,6 +157,15 @@ describe('?health=1 on Content Impact', () => {
     expect(beacon.renderError).toMatch(/null/)
     expect(status).toBe('down')
     expect(beacon.sources.filter((s) => s.fn === 'getCoverageProjection')).toHaveLength(3)
+  })
+
+  it.each([
+    'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile', 'ContentTableSection', 'DiscoverySection',
+    'MomentumSection', 'CrawlersSection', 'GapsSection',
+  ])('says down when %s crashes', async (name) => {
+    script.crash = name
+    const { status, detail } = await probe()
+    expect({ status, detail }).toEqual({ status: 'down', detail: `${name} crashed` })
   })
 
   it('the page itself still draws its frame while every request is pending', async () => {

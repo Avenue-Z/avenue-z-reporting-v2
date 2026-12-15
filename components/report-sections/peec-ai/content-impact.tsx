@@ -46,7 +46,8 @@ function Section({ name, placeholder, children }: { name: string; placeholder: R
   )
 }
 
-/** Runs every section of the page to its end. Throws what a section throws. */
+/** Runs every section of the page to its end, and throws what a section throws. Each Section must hold exactly one async
+ *  server component: anything else is skipped, or called when it can't be. */
 async function runSections(node: ReactNode): Promise<void> {
   await Promise.all(Children.toArray(node).map(async (part) => {
     if (!isValidElement<{ children?: ReactNode }>(part)) return

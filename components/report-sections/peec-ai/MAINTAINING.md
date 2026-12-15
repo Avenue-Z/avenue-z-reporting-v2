@@ -161,5 +161,5 @@ placeholder. A slow or failed request affects only the sections that read it.
 - A headline number is worked out once, in `derive.ts`.
 - **The staff health check (`?health=1`) is the one case where the frame waits.** The probe reads what was fetched the moment
   the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
-  runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so wrap a new one in it
-  (`health.test.tsx`).
+  runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so put each new one in
+  its own, as a single server component, and add it to the list in `health.test.tsx`.
