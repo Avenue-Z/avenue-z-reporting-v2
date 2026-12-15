@@ -28,3 +28,21 @@
    to stand as tall as the pills beside it. While disabled it must not look clickable, hovered or not. */
 .page .switch { padding: 4px 14px 4px 6px; }
 .page .switch[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }
+
+/* A pill in a radio group (the Cited Sources filter). The kit gives its on look to aria-pressed only, which a radio does
+   not have: this is that look. */
+.page .radio[aria-checked="true"] { border-color: rgba(255,255,255,0.2); background: var(--active); color: var(--fg); }
+
+/* sortable-table.tsx's kit look. Written table.table, with no .page, so each rule outranks the kit's `.table th` by one
+   element and still loses to the PDF's table rules (app/export/export-theme.css, [data-export-table] th), which make a wide
+   table fit the page. */
+/* Up to eight columns: narrower sides, and a long header wraps, as Organic Social's authors table does. */
+table.table th, table.table td { padding-left: 12px; padding-right: 12px; }
+/* `revert-layer` steps back to the header's Tailwind classes: its column's alignment, and any wrapping or color the column
+   asks for. */
+table.table th { text-align: revert-layer; white-space: revert-layer; color: revert-layer; vertical-align: bottom; }
+/* The label is a button, whose text a browser centers and takes the capitals off. */
+table.table th button { text-align: inherit; text-transform: inherit; }
+/* The pinned row has a dashed line over it. Where two lines meet, a solid one is drawn over a dashed one, so the row above
+   gives up its own. */
+table.table tr:has(+ tr[data-pinned]) td { border-bottom: 0; }

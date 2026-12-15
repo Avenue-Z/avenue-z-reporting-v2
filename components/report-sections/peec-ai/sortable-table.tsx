@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
+import f from './design/frames.module.css'
 
 export interface SortableColumn<T> {
   key: string
@@ -36,6 +38,41 @@ export interface SortableTableProps<T> {
   emptyMessage?: string
   /** Export only: let the rows split between pages even when the table is short enough to be one block. */
   exportBreakable?: boolean
+  /** The Organic Social design kit's table, for a table straight inside a kit card (its scroll box undoes the card's side
+   *  padding). Absent: the output is unchanged. */
+  look?: 'kit'
+}
+
+/** The classes each look puts on the table's own elements. Everything else is the same in both. */
+const LOOKS = {
+  plain: {
+    frame: 'overflow-hidden',
+    filterBar: 'flex items-center justify-between border-b border-white/[0.04] px-4 py-2',
+    clear: 'inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted transition-colors hover:text-white',
+    scroll: 'overflow-x-auto',
+    table: 'w-full text-sm',
+    th: 'px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted',
+    td: 'px-4 py-3',
+    row: 'border-b border-white/[0.03]',
+    more: 'border-t border-white/[0.04] px-5 py-3',
+    moreButton: 'text-xs font-semibold text-text-muted transition-colors hover:text-white',
+    exportMore: 'px-5 py-3 text-xs text-text-muted',
+  },
+  kit: {
+    // No clipping here: it would cut the scroll box off at the card's padding.
+    frame: undefined,
+    filterBar: 'flex items-center justify-between gap-2 pb-3',
+    clear: `${kit.tbtn} inline-flex items-center gap-1`,
+    scroll: kit.tableScroll,
+    table: `${kit.table} ${f.table}`,
+    th: 'text-text-muted',
+    td: '',
+    // The kit draws the line under a row on its cells.
+    row: '',
+    more: 'pt-3',
+    moreButton: kit.tbtn,
+    exportMore: 'pt-3 text-xs text-text-muted',
+  },
 }
 
 type SortDir = 'asc' | 'desc' | null
@@ -70,6 +107,7 @@ export function SortableTable<T>({
   pinnedRow,
   emptyMessage = 'No rows to display.',
   exportBreakable = false,
+  look,
 }: SortableTableProps<T>) {
   const [sortKey, setSortKey]   = useState<string | null>(defaultSortKey ?? null)
   const [sortDir, setSortDir]   = useState<SortDir>(defaultSortDir ?? null)
@@ -79,6 +117,7 @@ export function SortableTable<T>({
   // first page of rows, no sort, filter or "See all" controls, and a line saying how many rows there are. Rows are the
   // only places a long table may break between pages (app/export/export-theme.css).
   const exportMode = useExportMode()
+  const l = LOOKS[look ?? 'plain']
 
   // When the sorted column is no longer in `columns`, fall back to the default sort (if that column exists) without
   // touching state, so the sort returns if the column comes back.
@@ -151,7 +190,7 @@ export function SortableTable<T>({
         ? String(col.accessor(p.row) ?? '')
         : String((p.row as Record<string, unknown>)[col.key] ?? '')
     return (
-      <td key={col.key} className={cn('px-4 py-3', align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
+      <td key={col.key} className={cn(l.td, align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
         {cellContent}
       </td>
     )
@@ -185,7 +224,7 @@ export function SortableTable<T>({
     return (
       // A table short enough for a page is one unbreakable block (spec 2026-10-08 §5); a longer one splits between rows.
       <div data-export-table="" {...(visibleRows.length <= EXPORT_BLOCK_ROWS && !exportBreakable ? { 'data-export-block': '' } : {})}>
-        <table className="w-full text-sm">
+        <table className={l.table}>
           <thead>
             <tr className="border-b border-white/[0.04]">
               {columns.map((col) => {
@@ -195,7 +234,7 @@ export function SortableTable<T>({
                     key={col.key}
                     style={col.width ? { width: col.width } : undefined}
                     className={cn(
-                      'px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted',
+                      l.th,
                       align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
                       col.headerClassName,
                     )}
@@ -212,7 +251,7 @@ export function SortableTable<T>({
                 <td colSpan={columns.length} className="px-4 py-8 text-center text-xs text-text-muted">{emptyMessage}</td>
               </tr>
             ) : visibleRows.map((row, idx) => (
-              <tr key={rowKey(row, idx)} data-export-row="" className={cn('border-b border-white/[0.03]', rowClassName ? rowClassName(row) : '')}>
+              <tr key={rowKey(row, idx)} data-export-row="" className={cn(l.row, rowClassName ? rowClassName(row) : '')}>
                 {columns.map((col) => {
                   const align = col.align ?? 'left'
                   const cellContent = col.render
@@ -221,7 +260,7 @@ export function SortableTable<T>({
                       ? String(col.accessor(row) ?? '')
                       : String((row as Record<string, unknown>)[col.key] ?? '')
                   return (
-                    <td key={col.key} className={cn('px-4 py-3', align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
+                    <td key={col.key} className={cn(l.td, align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left', col.cellClassName)}>
                       {cellContent}
                     </td>
                   )
@@ -236,29 +275,29 @@ export function SortableTable<T>({
           </tbody>
         </table>
         {initialPageSize && totalAfterFilter > initialPageSize && (
-          <p data-export-table-more="" className="px-5 py-3 text-xs text-text-muted">Showing {initialPageSize} of {totalAfterFilter}</p>
+          <p data-export-table-more="" className={l.exportMore}>Showing {initialPageSize} of {totalAfterFilter}</p>
         )}
       </div>
     )
   }
 
   return (
-    <div className="overflow-hidden">
+    <div className={l.frame}>
       {activeFilterCount > 0 && (
-        <div className="flex items-center justify-between border-b border-white/[0.04] px-4 py-2">
+        <div className={l.filterBar}>
           <span className="text-[11px] font-semibold text-text-muted">
             {totalAfterFilter} of {rows.length} rows match {activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'}
           </span>
           <button
             onClick={clearAllFilters}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted transition-colors hover:text-white"
+            className={l.clear}
           >
             <XIcon className="h-3 w-3" /> Clear all filters
           </button>
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className={l.scroll}>
+        <table className={l.table}>
           <thead>
             <tr className="border-b border-white/[0.04]">
               {columns.map((col) => {
@@ -273,7 +312,7 @@ export function SortableTable<T>({
                     key={col.key}
                     style={col.width ? { width: col.width } : undefined}
                     className={cn(
-                      'px-4 py-2.5 text-[10px] font-extrabold uppercase tracking-widest text-text-muted',
+                      l.th,
                       align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
                       col.headerClassName,
                     )}
@@ -366,7 +405,8 @@ export function SortableTable<T>({
                     key={rowKey(row, idx)}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
-                      'border-b border-white/[0.03] transition-colors hover:bg-white/[0.02]',
+                      l.row,
+                      'transition-colors hover:bg-white/[0.02]',
                       onRowClick && 'cursor-pointer',
                       extra,
                     )}
@@ -382,7 +422,7 @@ export function SortableTable<T>({
                         <td
                           key={col.key}
                           className={cn(
-                            'px-4 py-3',
+                            l.td,
                             align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left',
                             col.cellClassName,
                           )}
@@ -413,10 +453,10 @@ export function SortableTable<T>({
         </table>
       </div>
       {initialPageSize && totalAfterFilter > initialPageSize && (
-        <div className="border-t border-white/[0.04] px-5 py-3">
+        <div className={l.more}>
           <button
             onClick={() => setShowAll((v) => !v)}
-            className="text-xs font-semibold text-text-muted transition-colors hover:text-white"
+            className={l.moreButton}
           >
             {showAll ? 'Show less' : `See all ${totalAfterFilter} rows`}
           </button>

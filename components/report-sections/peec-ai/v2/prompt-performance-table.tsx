@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useExportMode } from '@/components/export/export-mode'
 import { cn } from '@/lib/utils'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { SortableTable, type SortableColumn } from '../sortable-table'
 import { deltaTone, formatDelta } from './delta'
 import { TONE_CLASS, deltaColumn } from './delta-columns'
@@ -19,6 +20,8 @@ const CHIPS: { id: Group; label: string }[] = [
 const MOVERS_SHOWN = 12
 /** Rows the PDF prints by Rank: without deltas, or with deltas when no prompt gained or lost rank. */
 const RANK_SHOWN = 25
+/** The small line over a table in the PDF. */
+const PDF_LABEL = 'pb-2 text-[11px] font-bold uppercase tracking-widest text-text-muted'
 
 const RANK_TOOLTIP = 'Average position of the brand in AI answers that mention it, across the selected models. Lower is better.'
 
@@ -123,67 +126,61 @@ export function PromptPerformanceTable({ rows, showDeltas }: { rows: PromptPerfR
   return (
     // Not one block in the export: 25 long prompts can run past a page, so the table splits between its rows
     // (SortableTable marks each data-export-row) and the title keeps with it.
-    <div className="rounded-lg border border-white/[0.06] bg-bg-surface">
-      <div className="border-b border-white/[0.06] px-5 py-4" data-export-keep-with-next="">
-        <p className="text-xs font-bold uppercase tracking-widest text-text-muted">How is the brand ranking on each tracked prompt?</p>
+    <div className={kit.card}>
+      <div className={kit.cardHead} data-export-keep-with-next="">
+        <h3>How is the brand ranking on each tracked prompt?</h3>
       </div>
-      {chipsShown && (
-        <div className="flex flex-wrap gap-2 px-5 pt-3">
-          {CHIPS.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={group === c.id}
-              onClick={() => setGroup(c.id)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs',
-                group === c.id ? 'border-[#60FDFF] bg-white/[0.06] text-white' : 'border-white/[0.1] text-text-muted hover:text-white',
-              )}
-            >
-              {c.label}<span className="tabular-nums">{` ${counts[c.id]}`}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {byRank ? (
-        <div>
-          {byRank.length > RANK_SHOWN && (
-            <p className="px-5 pb-2 pt-4 text-[11px] font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">
-              {`${RANK_SHOWN} of ${byRank.length} prompts`}
-            </p>
-          )}
-          <SortableTable columns={columns} rows={byRank.slice(0, RANK_SHOWN)} rowKey={(r) => r.id} exportBreakable />
-        </div>
-      ) : movers ? (
-        <>
-          {([['Biggest gains', gains, 'No prompts gained rank this period.'], ['Biggest losses', losses, 'No prompts lost rank this period.']] as const).map(
-            ([title, list, empty]) => (
-              <div key={title}>
-                <p className="px-5 pb-2 pt-4 text-[11px] font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">
-                  {cutLabel(title, list.length)}
-                </p>
-                {list.length === 0 ? (
-                  <p className="px-5 pb-4 text-xs text-text-muted">{empty}</p>
-                ) : (
-                  <SortableTable columns={columns} rows={list.slice(0, MOVERS_SHOWN)} rowKey={(r) => r.id} exportBreakable />
-                )}
-              </div>
-            ),
-          )}
-        </>
-      ) : (
-      <SortableTable
-        // The default sort applies on mount only, so the table remounts when Show deltas flips and its default follows.
-        key={showDeltas ? 'deltas' : 'no-deltas'}
-        columns={columns}
-        rows={visible}
-        rowKey={(r) => r.id}
-        defaultSortKey={showDeltas ? 'rankDelta' : 'rank'}
-        defaultSortDir={showDeltas ? 'desc' : 'asc'}
-        initialPageSize={25}
-        emptyMessage="No prompts in this group."
-      />
-      )}
+      <div className={kit.cardBody}>
+        {chipsShown && (
+          <div className={`${kit.topics} mb-3`}>
+            {CHIPS.map((c) => (
+              <button key={c.id} type="button" aria-pressed={group === c.id} onClick={() => setGroup(c.id)} className={kit.pill}>
+                {c.label}<span className="tabular-nums">{` ${counts[c.id]}`}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {byRank ? (
+          <div>
+            {byRank.length > RANK_SHOWN && (
+              <p className={PDF_LABEL} data-export-keep-with-next="">
+                {`${RANK_SHOWN} of ${byRank.length} prompts`}
+              </p>
+            )}
+            <SortableTable look="kit" columns={columns} rows={byRank.slice(0, RANK_SHOWN)} rowKey={(r) => r.id} exportBreakable />
+          </div>
+        ) : movers ? (
+          <div className="space-y-4">
+            {([['Biggest gains', gains, 'No prompts gained rank this period.'], ['Biggest losses', losses, 'No prompts lost rank this period.']] as const).map(
+              ([title, list, empty]) => (
+                <div key={title}>
+                  <p className={PDF_LABEL} data-export-keep-with-next="">
+                    {cutLabel(title, list.length)}
+                  </p>
+                  {list.length === 0 ? (
+                    <p className="text-xs text-text-muted">{empty}</p>
+                  ) : (
+                    <SortableTable look="kit" columns={columns} rows={list.slice(0, MOVERS_SHOWN)} rowKey={(r) => r.id} exportBreakable />
+                  )}
+                </div>
+              ),
+            )}
+          </div>
+        ) : (
+          <SortableTable
+            // The default sort applies on mount only, so the table remounts when Show deltas flips and its default follows.
+            key={showDeltas ? 'deltas' : 'no-deltas'}
+            look="kit"
+            columns={columns}
+            rows={visible}
+            rowKey={(r) => r.id}
+            defaultSortKey={showDeltas ? 'rankDelta' : 'rank'}
+            defaultSortDir={showDeltas ? 'desc' : 'asc'}
+            initialPageSize={25}
+            emptyMessage="No prompts in this group."
+          />
+        )}
+      </div>
     </div>
   )
 }

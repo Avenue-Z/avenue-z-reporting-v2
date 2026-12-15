@@ -47,6 +47,7 @@ import { AeoPage, AeoSectionHead } from './frames'
 
 const KIT_SHEET = 'components/report-sections/organic-social/design/kit.module.css'
 const OWN_SHEET = 'components/report-sections/peec-ai/design/frames.module.css'
+const PDF_SHEET = 'app/export/export-theme.css'
 type Rule = { selector: string; body: string }
 const rulesOf = (path: string): Rule[] =>
   [...readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
@@ -162,8 +163,10 @@ describe('AeoPage', () => {
 // What the AEO needs differently on a kit element. The kit sits in no cascade layer, so these win by specificity alone; jsdom
 // applies neither stylesheet, so this reads both.
 describe('the AEO\'s own rules on kit elements', () => {
-  /** [ids, classes and attributes and pseudo-classes, elements] flattened: none of these selectors has an id. */
-  const weight = (selector: string) => {
+  /** [ids, classes and attributes and pseudo-classes, elements] flattened: none of these selectors has an id. `:has()` counts
+   *  as what is inside it. */
+  const weight = (written: string) => {
+    const selector = written.replace(/:has\(/g, ' ')
     const strong = (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length
     const elements = (selector.match(/(^|[\s>+~])[a-z][\w-]*/g) ?? []).length
     return strong * 100 + elements
@@ -182,6 +185,43 @@ describe('the AEO\'s own rules on kit elements', () => {
     expect(own('.page .switch[aria-disabled="true"]').body).toBe('color: var(--muted); cursor: not-allowed;')
     expect(weight('.page .switch')).toBeGreaterThan(weight('.pill'))
     expect(weight('.page .switch[aria-disabled="true"]')).toBeGreaterThan(weight('.pill:hover'))
+  })
+
+  test('a radio pill: the on look the kit gives only to aria-pressed', () => {
+    const on = '.page .radio[aria-checked="true"]'
+    expect(own(on).body).toBe(rulesOf(KIT_SHEET).find((r) => r.selector === '.pill[aria-pressed="true"]')!.body)
+    expect(weight(on)).toBeGreaterThan(weight('.pill:hover'))
+  })
+
+  describe('the table', () => {
+    test('a header wraps at the bottom of its row and takes its column\'s alignment; 12px at the sides', () => {
+      expect(own('table.table th, table.table td').body).toBe('padding-left: 12px; padding-right: 12px;')
+      // `revert-layer` gives way to the column's Tailwind classes (text-right, whitespace-nowrap), and without one a header wraps.
+      expect(own('table.table th').body).toBe('text-align: revert-layer; white-space: revert-layer; color: revert-layer; vertical-align: bottom;')
+      // A browser centers a button's text and drops its capitals, so a wrapped label would not follow its header.
+      expect(own('table.table th button').body).toBe('text-align: inherit; text-transform: inherit;')
+      for (const cell of ['th', 'td']) for (const k of kitRules(new RegExp(`^\\.table ${cell}$`))) expect(weight(`table.table ${cell}`), k).toBeGreaterThan(weight(k))
+    })
+
+    test('no solid line over the pinned row, so its dashed one shows', () => {
+      const above = 'table.table tr:has(+ tr[data-pinned]) td'
+      expect(own(above).body).toBe('border-bottom: 0;')
+      expect(weight(above)).toBeGreaterThan(weight('.table td'))
+    })
+
+    // The PDF page's own table rules fit a wide table to the page.
+    test('the PDF\'s table rules outrank every one of these they share a property with', () => {
+      const props = (r: Rule) => r.body.split(';').map((d) => d.split(':')[0].trim()).filter(Boolean).map((p) => p.replace(/-(left|right)$/, ''))
+      const pdf = rulesOf(PDF_SHEET).filter((r) => /\[data-export-table\] t[hd]$/.test(r.selector))
+      const ours = rulesOf(OWN_SHEET).filter((r) => r.selector.startsWith('table.table') && !r.selector.endsWith('button'))
+      const pairs = ours.flatMap((o) => pdf.filter((p) => props(p).some((x) => props(o).includes(x))).map((p) => [o, p] as const))
+      expect(new Set(pairs.flatMap(([o, p]) => props(p).filter((x) => props(o).includes(x))))).toEqual(new Set(['padding', 'white-space']))
+      const each = (r: Rule) => r.selector.split(',').map((x) => weight(x.trim()))
+      for (const [o, p] of pairs) expect(Math.max(...each(o)), `${o.selector} / ${p.selector}`).toBeLessThan(Math.min(...each(p)))
+      // And every one of the kit's own.
+      const kitCells = kitRules(/^\.table /)
+      for (const p of pdf) for (const k of kitCells.filter((x) => /^\.table t[hd]$/.test(x))) expect(Math.min(...each(p)), k).toBeGreaterThan(weight(k))
+    })
   })
 })
 
@@ -245,9 +285,9 @@ test('every class used from this folder\'s stylesheet is defined in it', () => {
   const defined = new Set(rulesOf(OWN_SHEET).flatMap((r) => [...r.selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((m) => m[1])))
   const used = sources('components/report-sections/peec-ai').flatMap((path) => {
     const src = readFileSync(path, 'utf8')
-    const alias = /import\s+(\w+)\s+from\s+['"](?:\.\/|\.\.\/design\/)frames\.module\.css['"]/.exec(src)?.[1]
+    const alias = /import\s+(\w+)\s+from\s+['"](?:\.\/|\.{1,2}\/design\/)frames\.module\.css['"]/.exec(src)?.[1]
     return alias ? [...src.matchAll(new RegExp(`\\b${alias}\\.(\\w+)`, 'g'))].map((m) => m[1]) : []
   })
-  expect(new Set(used)).toEqual(new Set(['page', 'kicker', 'title', 'tile', 'tileHead', 'switch']))
+  expect(new Set(used)).toEqual(new Set(['page', 'kicker', 'title', 'tile', 'tileHead', 'switch', 'radio', 'table']))
   expect(used.filter((name) => !defined.has(name))).toEqual([])
 })
