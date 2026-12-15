@@ -169,15 +169,19 @@ Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
   **days table**:
   - **The connector writes it last**, after that pull's data tables: one row per account and day, with the number of rows the
     vendor returned for each table. An empty day is a row with `0`. A pull that fails part way writes no days row.
-  - **The warehouse lists a day as loaded only when the counts match**: each data mart holds exactly that many rows for the
-    account and day. A day with no days row is not listed, nor is one whose counts differ because a mart was not rebuilt or a
-    re-pull stopped half way. (A re-pull that stops after changing values but not counts still passes: every day is there, with
-    some figures a night newer than others until the next run. That run has already failed and alerted.)
-  - **The app checks every day of the range against that list on each read**, for the current and the comparison range
-    separately. One missing day and the whole range goes to the vendor.
+  - **The warehouse publishes those counts** beside the data marts, and a nightly test fails when a mart doesn't match them.
+  - **The app checks in the same query that returns the figures.** That query counts, day by day, the rows it is about to use,
+    and compares them with the recorded counts. If any day has no record or a different count, it returns the first such day and
+    no figures, and the whole range goes to the vendor. The current and the comparison range are checked separately.
+  - **The answer to "is it complete?" is never stored apart from the figures.** A saved list of loaded days could approve a range
+    just before a rebuild drops a day, and the next read would come back short. Reading while the marts are being rebuilt is safe
+    for the same reason: if a day's rows and its recorded count don't match yet, the vendor answers until they do.
+  - Not caught: a re-pull that stops after changing values but not row counts. Every day is there, with some figures a night
+    newer than others until the next run. That run has already failed and alerted.
 - **When BigQuery can't answer exactly** (the range starts before our history, ends after the newest stored day, has a day in
   it that is not on record as loaded, or the query fails), that request goes to the vendor, as today, and one line is logged.
-  The numbers are the same either way. This differs from Google Ads, Meta and LinkedIn, which show a notice because their vendor numbers did not match.
+  The numbers are the same either way. This differs from Google Ads, Meta and LinkedIn, which show a notice because their vendor
+  numbers did not match.
 - **Ranges that include today** ("This month") therefore stay live, and slow, for now. The year-to-date trend does not: it
   ends yesterday on Profound already.
 - **Corrections by the vendor.** Nightly re-pull of the last 35 days and a weekly re-pull of 120, as for the other sources.
@@ -193,7 +197,8 @@ Same pipeline as Google Ads, Meta and LinkedIn, with two new sources.
 |---|---|
 | A vendor changes old data, or a tracked brand is added later | Weekly 120-day re-pull; a full refill after a Peec brand is added |
 | A page of results is cut short or repeated | The connector fails the run instead of writing: Profound's row count must match; Peec gives none, so its two tables must add up to the same totals |
-| A day in the middle of a range never loaded, or loaded in part | The days table (6.2): the range is served by the vendor until that day is on record, and the log line names the first missing day |
+| A day in the middle of a range never loaded, or loaded in part | Day records checked inside each read (6.2): the vendor serves the range until the day is whole, and the log line names the first bad day |
+| A rebuild drops a day after a range was already read | Nothing about completeness is remembered between reads (6.2), so the next read sees it |
 | The nightly run fails | Same alerts as the other connectors; the app goes back to live requests |
 | The API key leaks | Secret Manager only; never logged; not forwarded on a redirect |
 | Pulls and page views share the vendor's rate limit | Pulls run at 05:45 and 06:00 UTC, one request at a time |

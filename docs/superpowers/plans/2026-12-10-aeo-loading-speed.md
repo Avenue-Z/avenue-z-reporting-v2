@@ -23,8 +23,9 @@ per provider for report rows, which reads BigQuery or the vendor and returns the
 - Every `Suspense` fallback carries `data-export-pending=""`, so the PDF waits for it.
 - Each vendor request is made once per page. Profound allows three in flight per key; Peec allows 200 requests a minute per
   project, shared by staging, production and the connector.
-- A range is served from BigQuery only when every day in it, first to last, is in the provider's days mart (spec 6.2). An empty
-  day is on record with `0` rows; a day that never loaded is not on record.
+- A range is served from BigQuery only when, for every day in it, the rows being read match the count recorded for that day
+  (spec 6.2). An empty day is on record with `0` rows; a day that never loaded is not on record. The check runs in the statement
+  that returns the figures. Its result is never cached, returned or looked up on its own.
 - When BigQuery cannot answer exactly, the request goes to the vendor and one `bq_fallback` line is logged with `served: 'live'`.
 - Warehouse: no prod write without Paul's yes; no `lookback_days` project var; daily counts in raw, never rates; pulls at most
   31 days a chunk; nightly 35 days, weekly 120; secrets granted by Paul by hand, never logged.
@@ -379,15 +380,15 @@ when building starts), `data-contract:authoring-data-contracts`, `process:edge-c
   - `mart_profound_mentions`: `prompt_id, topic, model, asset_name, mentions, position_sum` (`average_position × mentions`, null
     when Profound gave no position). `topic` comes from the day's answers row.
   - `mart_profound_citations`: `model, hostname, citations`
-  - `mart_profound_days`: no other column. One row per account and day that is **fully loaded**: `stg_profound_days` has the day,
-    and each of the three marts above holds exactly that day's recorded number of rows (no rows = `0`). It `ref`s the three
-    marts, so it is built after them, and it is rebuilt whole, so a day that stops matching drops off the list.
+  - `mart_profound_days`: `answers_rows, mentions_rows, citations_rows`. One row per account and day the connector recorded, with
+    its counts as recorded. It does not judge whether a day is complete: each read does (Task 10). So the three marts keep raw's
+    grain, one row per raw row.
 
 - [ ] **Step 1: Write the failing tests**: unique and not-null on each mart's key; every mention row has an answers row for the
   same day, prompt and model; `mentions <= executions`; a unit test that a re-pulled day replaces, not adds to, the old one.
-  Unit tests for `mart_profound_days`, with 8 and 10 December loaded each time: the 9th has no days row, so it is not listed; the
-  9th has a days row with `CITATIONS_ROWS` 0 and no citation rows, so it is listed; the 9th's days row says 5 mentions and the
-  mart holds 4, so it is not listed.
+  A data test that, for every account and day in `mart_profound_days`, each mart holds exactly the recorded number of rows (none =
+  `0`), and that no mart has a day that isn't recorded: it fails the nightly build, so the alert fires. Unit tests for it: a day
+  with `citations_rows` 0 and no citation rows passes; a day that says 5 mentions where the mart holds 4 fails.
 - [ ] **Step 2: Run** `dbt build --select tag:profound --target dev`. Expected: FAIL, models missing.
 - [ ] **Step 3: Implement** like the LinkedIn models: incremental `insert_overwrite` by `event_date`, `lookback_start(35)`, tag
   `profound`, marts as tables (the app's reader sees only `marts`).
@@ -411,7 +412,7 @@ when building starts), `data-contract:authoring-data-contracts`, `process:edge-c
 - [ ] **Step 5: Paul, by hand, after it reaches `main`:** create the `profound-api-key` secret and its grant, check the Neon
   read-only role can read `clients.profound_category_id`, run the deploy script. **Each needs Paul's yes.**
 - [ ] **Step 6: Fill history** from 2026-03-13 for Avenue Z, pausing the triggers first as the runbook says. Check that
-  `mart_profound_days` lists every day from then to yesterday, with no gap. Then resume the trigger and wait for three clean nights.
+  `mart_profound_days` has every day from then to yesterday, with no gap, and that the data test of Task 8 passes. Then resume the trigger and wait for three clean nights.
 
 ---
 
@@ -422,16 +423,16 @@ Branch `feat/aeo-profound-bq`. Needs PR 0 and PR 3's tables.
 ### Task 10: One switch point, same rows
 
 **Files:**
-- Create: `lib/bq/profound.ts`, `lib/profound/report-source.ts`
+- Create: `lib/bq/coverage.ts`, `lib/bq/profound.ts`, `lib/profound/report-source.ts`, `scripts/bq-coverage-check.ts`
 - Modify: `lib/bq/backend.ts` (`BqSource` and `FLAG` gain `profound: 'DATA_BACKEND_PROFOUND'`), `lib/bq/errors.ts`
-  (`BqFallbackReason` gains `'gap'`), `lib/bq/freshness.ts`, `lib/profound/visibility-v2.ts`, `models-v2.ts`,
+  (`BqFallbackReason` gains `'gap'`), `lib/profound/visibility-v2.ts`, `models-v2.ts`,
   `topics-prompts-v2.ts`, `.env.example`
-- Test: `lib/bq/freshness.test.ts`, `lib/bq/profound.test.ts`, `lib/profound/report-source.test.ts`
+- Test: `lib/bq/coverage.test.ts`, `lib/bq/profound.test.ts`, `lib/profound/report-source.test.ts`
 
 **Interfaces:**
 - Consumes: `profoundReportWindow`, `profoundReportWindows`, `profoundToday`, `profoundPostAll`, `bqRows`, `martRef`,
-  `BqUnavailable`, `logBqFallback`, `mart_profound_days`. Not `assertCovers`: it looks only at the newest day. (The ad sources
-  keep using it; their gap is #785.)
+  `BqUnavailable`, `logBqFallback`, `mart_profound_days`. Not `assertCovers`: it looks only at the newest day, in its
+  own cached query. (The ad sources keep using it; their gap is #785.)
 - Produces:
 
 ```ts
@@ -446,21 +447,65 @@ export type ProfoundScope = { slug: string; categoryId: string }
 export function profoundReport(scope: ProfoundScope, range: { startDate: string; endDate: string }, report: ProfoundReport, maxRows?: number): Promise<ProfoundNamedRow[]>
 /** Throws BqUnavailable when it cannot answer. */
 export function readProfoundMart(scope: ProfoundScope, range: { startDate: string; endDate: string }, report: ProfoundReport): Promise<ProfoundNamedRow[]>
-// lib/bq/freshness.ts, used by both providers. Resolves only when `daysTable` lists every day from startDate to endDate, both
-// included, for the account. Otherwise throws BqUnavailable: 'unsupported' when it lists none or the range starts before its first
-// day, 'stale' when the range ends after its newest, 'gap' when a day in between is missing (the message names the first one).
-// Reads the account's whole list once, cached like the newest-day lookups.
-export function assertEveryDay(daysTable: string, account: string, startDate: string, endDate: string): Promise<void>
+
+// lib/bq/coverage.ts, used by both providers. The only way either reader reaches a data mart.
+/** `marts`: every data mart the report reads, with the days column that records its row count. `report`: a SELECT over the CTEs
+ *  `f_<name>`, each already cut to @account, @start and @end. One statement, shaped as below. `ref` is for the check script. */
+export function coveredSql(q: { days: string; marts: Record<string, { table: string; recorded: string }>; report: string }, ref?: (table: string) => string): string
+/** The report's rows, [] when a complete range has none. Throws BqUnavailable: 'unsupported' when no day is recorded or bad_day is
+ *  before first_day, 'stale' when it is after last_day, else 'gap'. The message names bad_day. */
+export function coveredRows(rows: Record<string, unknown>[]): Record<string, unknown>[]
 ```
+
+The statement, for one data mart (tried on BigQuery 15 Dec with made-up inline rows, all eight cases right):
+
+```sql
+with f_mentions as (select * from <mart> where ACCOUNT_ID = @account and event_date between date(@start) and date(@end)),
+days as (select * from <days mart> where ACCOUNT_ID = @account),
+coverage as (
+  select
+    (select cast(min(event_date) as string) from days) as first_day,
+    (select cast(max(event_date) as string) from days) as last_day,
+    (select cast(min(day) as string)
+       from unnest(generate_date_array(date(@start), date(@end))) as day
+       left join days as d on d.event_date = day
+       left join (select event_date, count(*) as n from f_mentions group by event_date) as m on m.event_date = day  -- one per mart
+      where d.event_date is null or d.mentions_rows != ifnull(m.n, 0)) as bad_day                                   -- or … per mart
+),
+report as (<report>)
+select c.first_day, c.last_day, c.bad_day, r.*
+from (select *, bad_day is null as covered from coverage) as c
+left join (select *, true as is_row from report) as r on r.is_row = c.covered
+```
+
+It always returns at least one row. With a bad day, that row carries the day and no figures. With a complete range and nothing to
+report, `is_row` is null. A CTE must not share a name with a column (`mentions`), or BigQuery reads the name as the whole row.
+
+| Kind | Marts it reads, so checks |
+|---|---|
+| `brands`, `topicCells` | answers, mentions |
+| `promptRuns` | answers |
+| `assetPrompts` | mentions |
+| `citations` | citations |
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-// assertEveryDay, days listed 8 and 10 December, range 8 to 10: throws 'gap' and names 2026-12-09. With the 9th listed: resolves.
-//   A one-day range on the 10th resolves. Across a month end and 29 February: no day skipped or counted twice.
+// coveredRows: bad_day 2026-12-09 between first_day and last_day: 'gap', message names it. Before first_day, or first_day null:
+//   'unsupported'. After last_day: 'stale'. Complete with is_row null: []. The verdict columns never reach the caller.
+// coveredSql: every mart in `marts` is counted and compared; the counted CTE is the one the report selects from; a report that
+//   names a mart not in `marts` throws.
+// Warm cache across a rebuild, through profoundReport, for every kind, with lib/cache on and not stubbed (as in
+//   reach.cache.test.ts) and a fake warehouse behind bqRows that holds recorded counts and fact rows and answers the statement from both:
+//     1. 8 to 10 December loaded. The range is read from BigQuery, and every other kind is read too, so all caches are warm.
+//     2. A rebuild drops the 9th's fact rows. The day record still has the 9th.
+//     3. The same read again: the vendor is asked for the whole range and its rows are returned; one bq_fallback line, reason
+//        'gap', naming 2026-12-09, served 'live'. No figure from step 2's marts is returned.
+//     4. The 9th is loaded again: BigQuery answers.
+//   bqRows is called exactly once per read, and every call holds both the days mart and the data mart: no separate lookup.
 // Interior gap through profoundReport, for every kind: the marts hold rows for 8 and 10 December and the days mart lacks the 9th.
 //   The vendor is asked for the whole range and its rows are returned; one bq_fallback line, reason 'gap', served 'live'.
-// The same range with the 9th listed but no citation rows on it: BigQuery answers, and the vendor is not called.
+// The 9th recorded with citations_rows 0 and no citation rows on it: BigQuery answers, and the vendor is not called.
 // A gap in the comparison range only: that request goes to the vendor; the current range is still read from BigQuery.
 // Vendor path: each kind sends exactly the body its fetcher sends today (copied from the current tests), through profoundReportWindow.
 // Switch off, or client not in BQ_CLIENTS: bqRows is never called. Mart holds nothing for the category: vendor, 'unsupported'.
@@ -479,11 +524,17 @@ export function assertEveryDay(daysTable: string, account: string, startDate: st
 ```
 
 - [ ] **Step 2: Run** `npx vitest run lib/bq lib/profound`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `readProfoundMart` awaits `assertEveryDay('mart_profound_days', …)` before it returns any row, for every
-  kind. The three v2 fetchers call `profoundReport` in place of `profoundPostAll`; nothing after that changes. Numbers come
-  back as numbers: `bqRows` may give strings for large integers. `getProfoundOverview`, sentiment and cited URLs stay on the vendor.
+- [ ] **Step 3: Implement.** `readProfoundMart` is `coveredRows(await bqRows(coveredSql(…), …))` for every kind, uncached. The fetchers' own
+  page caches hold figures that were checked when they were read, as they hold the vendor's today. The three v2 fetchers call
+  `profoundReport` in place of `profoundPostAll`; nothing after that changes. Numbers come back as numbers: `bqRows` may give
+  strings for large integers. `getProfoundOverview`, sentiment and cited URLs stay on the vendor.
 - [ ] **Step 4: Run** it and `npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(aeo): Profound report rows can come from BigQuery, off by default`
+- [ ] **Step 5: Run the real SQL.** `scripts/bq-coverage-check.ts profound` sends every kind's own statement to BigQuery with `ref`
+  swapped for made-up inline rows, so it reads no table and needs no new access. For each kind: complete; the 9th recorded but
+  its rows gone; the 9th not recorded; the 9th recorded as empty; one row short; all days empty; a start before the first day; an
+  end after the last. Expected: figures for the complete and empty cases, and the right reason and day for the rest. CI has no
+  BigQuery key, so paste the output in the PR.
+- [ ] **Step 6: Commit** `feat(aeo): Profound report rows can come from BigQuery, off by default`
 
 ### Task 11: Prove it, then switch on
 
@@ -562,11 +613,11 @@ Peec goes first, that change moves here. Two tables only, because only Peec's pa
 - Produces, read by the app: `mart_peec_pages` (`ACCOUNT_ID, event_date, url, title, classification, retrieval_count,
   citation_count`) and `mart_peec_page_prompts` (`ACCOUNT_ID, event_date, url, prompt_id, model_channel_id, model_id,
   retrieval_count, citation_count, mentioned_brand_ids`). Both cluster by `ACCOUNT_ID`. And `mart_peec_days` (`ACCOUNT_ID,
-  event_date`): the days fully loaded, by the same rule as `mart_profound_days` in Task 8, against these two marts.
+  event_date, pages_rows, page_prompts_rows`): the recorded counts, as `mart_profound_days` in Task 8.
 
 - [ ] **Step 1: Write the failing tests**: unique and not-null on each key; every `page_prompts` page is in `pages` that day, with
-  equal counts; a re-pulled day replaces the old one; Task 8's three `mart_profound_days` unit tests for `mart_peec_days`, plus a
-  day with `0` and `0` and no rows in either mart, which is listed; job `peec-pull`, trigger `0 6 * * *` UTC, secret `peec-customer-token`,
+  equal counts; a re-pulled day replaces the old one; Task 8's data test on the recorded counts, and its unit tests, for
+  these two marts, plus a day with `0` and `0` and no rows in either mart, which passes; job `peec-pull`, trigger `0 6 * * *` UTC, secret `peec-customer-token`,
   created paused; a Sunday `peec-pull-deep` (`--days 120`) that passes the no-overlap rules; `tag:peec` in both builds.
 - [ ] **Step 2: Run** `dbt build --select tag:peec --target dev` and the three script tests. Expected: FAIL.
 - [ ] **Step 3: Implement** as in Tasks 8 and 9, then run again. Expected: PASS.
@@ -575,15 +626,15 @@ Peec goes first, that change moves here. Two tables only, because only Peec's pa
   read-only role can read `clients.peec_customer_project_id`, run the deploy script. **Each needs Paul's yes.**
 - [ ] **Step 6: Fill history.** First list the production clients that have a Peec project (read-only) and show Paul. Then, per client,
   find its first day with one `brands` by `date` request and fill from there: 2026-01-22 for Renaissance, 2025-03-28 for
-  Avenue Z (both checked 10 Dec: pages exist from that day). Check that `mart_peec_days` lists every day since, with no gap, then resume the trigger and wait
-  for three clean nights.
+  Avenue Z (both checked 10 Dec: pages exist from that day). Check that `mart_peec_days` has every day since,
+  with no gap, and that the data test passes, then resume the trigger and wait for three clean nights.
 
 ---
 
 # PR 6: the app reads Peec's page lists from BigQuery
 
-Branch `feat/aeo-peec-bq`. Needs PR 5's tables, and `assertEveryDay` and the `'gap'` reason from Task 10. If Peec goes first,
-add both here, with their tests.
+Branch `feat/aeo-peec-bq`. Needs PR 5's tables, and `lib/bq/coverage.ts`, `scripts/bq-coverage-check.ts` and the `'gap'` reason from
+Task 10. If Peec goes first, they are built here, with their tests.
 
 ### Task 14: One switch point, same rows
 
@@ -594,7 +645,7 @@ add both here, with their tests.
 - Test: `lib/bq/peec.test.ts`, `lib/peec/page-source.test.ts`
 
 **Interfaces:**
-- Consumes: `fetchAllPagesChecked`, `walkReportingDuplicates`, `bqRows`, `martRef`, `assertEveryDay`, `BqUnavailable`,
+- Consumes: `fetchAllPagesChecked`, `walkReportingDuplicates`, `bqRows`, `martRef`, `coveredSql`, `coveredRows`, `BqUnavailable`,
   `logBqFallback`, `mart_peec_days`.
 - Produces:
 
@@ -612,9 +663,12 @@ export function readPeecPages(scope: { slug: string; projectId: string }, range:
 ```ts
 // Vendor path: each grain sends the dimensions its caller sends today (none; model_channel_id + model_id; prompt_id + model_id).
 // Switch off, client not in BQ_CLIENTS, or no slug: bqRows is never called.
+// Warm cache across a rebuild, for every grain: Task 10's four steps, with a fake warehouse holding pages and page prompts. At step
+//   3 the vendor walks the whole range; nothing from the short marts is returned and `complete` is the walk's own. Once with the
+//   9th dropped from both marts and once from page_prompts only. One bqRows call per read, holding the days mart and the data marts.
 // Interior gap, for every grain: the marts hold rows for 8 and 10 December and mart_peec_days lacks the 9th. The vendor walks the
 //   whole range and its result is returned, its own `complete` and `duplicateRows` included; one line, reason 'gap'.
-// The same range with the 9th listed and no pages on it: BigQuery answers with complete true, and the vendor is not called.
+// The 9th recorded with 0 and 0 and no pages on it: BigQuery answers with complete true, and the vendor is not called.
 // Range starts before the first day on record, or none is: vendor, 'unsupported'. Ends after the newest day: 'stale'.
 //   Ends today: vendor. bqRows rejects: 'error'. Each logs one bq_fallback line with served 'live'.
 // BigQuery path: complete true, duplicateRows 0.
@@ -627,12 +681,14 @@ export function readPeecPages(scope: { slug: string; projectId: string }, range:
 ```
 
 - [ ] **Step 2: Run** `npx vitest run lib/bq lib/peec`. Expected: FAIL.
-- [ ] **Step 3: Implement.** `readPeecPages` awaits `assertEveryDay('mart_peec_days', …)` before it returns any row, so `complete: true`
-  always means every day is there. Return the rows packed: group them into 64 buckets of `to_json_string(array_agg(struct(…)))` and unpack in
+- [ ] **Step 3: Implement.** `readPeecPages` goes through `coveredSql` and `coveredRows` as in Task 10, naming every mart its grain reads, so
+  `complete: true` always means every day is in the rows returned. `report` returns the rows packed: group them into 64 buckets of `to_json_string(array_agg(struct(…)))` and unpack in
   the app, then sort there. Packed, 50,570 test rows took 1.7 s; plain rows took 4 s. Coverage's tag, domain, brand and
   `getUrlCitations` requests stay on Peec: each is one page of about 1 s. So do topics, models, brands and the trend.
 - [ ] **Step 4: Run** it and `npx tsc --noEmit`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(aeo): Peec page lists can come from BigQuery, off by default`
+- [ ] **Step 5: Run the real SQL**: `scripts/bq-coverage-check.ts peec`, every grain, the cases of Task 10 Step 5. Paste the output
+  in the PR.
+- [ ] **Step 6: Commit** `feat(aeo): Peec page lists can come from BigQuery, off by default`
 
 ### Task 15: Prove it, then switch on
 
