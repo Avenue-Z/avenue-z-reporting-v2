@@ -88,8 +88,9 @@ export function youtubeMonthGateParams(brandId: number, periodEnd: string): Repo
 /** The graphs a month's totals wait for, beside the gate: exactly the requests the Video Views and Engagements graphs send
  *  for that month. A total or a video list can be short of the last day with nothing in it to show it, so each is stored
  *  only once these graphs are, which lock only with their own last day. Watch Time has no graph on the page and Avg. View
- *  Duration's last day can rightly be null, so youtubeTotalsProofParams proves those two. Engagements is the UTC window engagement-trend@2 and later send; on @1 (Eastern) the keys differ, so
- *  that client's tiles stay live and never lock short. */
+ *  Duration's last day can rightly be null, so youtubeTotalsProofParams proves those two. Engagements is the UTC window
+ *  engagement-trend@2 and later send; on @1 (Eastern) the keys differ, so that client's tiles stay live and never lock
+ *  short. */
 export function youtubeMonthProofParams(brandId: number, periodEnd: string): ReportsDataParams[] {
   return ['VIEWS', 'ENGAGEMENTS'].map((metric) => monthGraph(brandId, periodEnd, [metric]))
 }

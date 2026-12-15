@@ -89,7 +89,8 @@ const youtubeKind = (method: string, p: Record<string, unknown>): 'content' | 'g
 
 /** The locks a YouTube request waits for, in the order they are read: the month's gate for every request, and for the tiles
  *  and the video list the Video Views and Engagements graphs too (youtubeMonthProofParams). Each was stored with its own
- *  last day, so a total captured after them cannot be short of it. Read before the capture, never after. */
+ *  last day, so a total of those metrics captured after them cannot be short of it. Watch Time and Avg. View Duration have
+ *  no such lock and are proven apart (youtubeTotalsProofParams). Read before the capture, never after. */
 function youtubeWaitsFor(method: string, p: Record<string, unknown>, end: string): string[] {
   if (typeof p.brandId !== 'number') return []
   const first = [youtubeMonthGateParams(p.brandId, end)]
