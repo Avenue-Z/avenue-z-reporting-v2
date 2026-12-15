@@ -2,7 +2,7 @@
 // The Social Listening tab's analysis box, as on the approved mockup (docs/social-listening/mock.template.html, renderComm):
 // a dashed "+ Add analysis" button when empty, a softly tinted card with a small label and Edit once written, a plain text
 // box with Save, Cancel and Remove. It is a drop-in for CommentaryPanel (same props, same commentary actions), so drafts,
-// approval and history work exactly as on every other box; only this tab uses it (monthlyCommentary's `Panel`).
+// approval and history work exactly as on every other box; Social Listening, Organic's chart boxes and the AEO boxes use it (monthlyCommentary's `Panel`).
 import { Fragment, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { approveCommentary, deleteCommentaryDraft, revokeCommentary, saveCommentary } from '@/app/actions/commentary'
@@ -31,6 +31,12 @@ type Props = {
    *  entry is another month's, so staff get a "From <month>" note and Edit drafts this month's own entry (no id, the
    *  default period) prefilled with the carried text; Approve and Revoke are not offered on it. */
   carriedFrom?: string
+  /** The month the shown text is for ("November 2026"), beside the box's title for everyone and in the PDF. Staff with
+   *  `carriedFrom` see that note instead, so the month is not given twice. */
+  monthLabel?: string
+  /** What the PDF export prints, with its month, in place of looking `clientEntryId` up in `entries`: staff can have a draft
+   *  on screen while a client still sees an earlier month's text. Never drawn outside the export. */
+  clientEntry?: { entry: CommentaryEntry; monthLabel: string }
   /** No frame and no label of its own: a Paid Ads Sentiment card (paid-card.tsx) is its frame and names it. Staff keep
    *  who wrote it, its state and the buttons; a client and the PDF get the text only. Default false: unchanged. */
   bare?: boolean
@@ -132,7 +138,7 @@ function PaidRows({ kind, html, pending, onSave }: { kind: RowsKind; html: strin
   )
 }
 
-export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntryId, capabilities, history, defaultPeriod, entryNotes, labels = INSIGHTS_LABELS, carriedFrom, bare = false }: Props) {
+export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntryId, capabilities, history, defaultPeriod, entryNotes, labels = INSIGHTS_LABELS, carriedFrom, monthLabel, clientEntry, bare = false }: Props) {
   const router = useRouter()
   const exportMode = useExportMode()
   const [editing, setEditing] = useState<null | 'new' | string>(null)
@@ -148,7 +154,8 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
 
   // The PDF prints what the client sees, whoever exports.
   if (exportMode) {
-    const shown = entries.find((e) => e.id === clientEntryId) ?? null
+    const shown = clientEntry?.entry ?? entries.find((e) => e.id === clientEntryId) ?? null
+    const month = clientEntry?.monthLabel ?? monthLabel
     if (!shown) return null
     if (bare) return <div className={s.commBare}><Body html={shown.bodyHtml} columns={false} /></div>
     // Top conversation themes and Key takeaways print as page text: no box, and no label (the section heading names them).
@@ -157,7 +164,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     }
     return (
       <div className={s.comm} data-export-block="">
-        <div className={s.commHead}><span className={s.lbl}>{labels.title}</span></div>
+        <div className={s.commHead}><span className={s.lbl}>{labels.title}</span>{month && <span className={s.by}>{month}</span>}</div>
         <Body html={shown.bodyHtml} columns={isKeywordAppendix(viewKey)} />
       </div>
     )
@@ -245,6 +252,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
     <div className={bare ? s.commBare : staff ? (plain ? `${s.comm} ${s.commPlainStaff}` : s.comm) : s.comm}>
       <div className={s.commHead}>
         {!bare && <span className={s.lbl}>{labels.title}</span>}
+        {monthLabel && !(staff && carriedFrom) && <span className={s.by}>{monthLabel}</span>}
         {staff && carriedFrom && <span className={s.by}>{`From ${carriedFrom}. Edit to write this month's.`}</span>}
         {staff && !carriedFrom && <span className={s.by}>{editorName(selected.updatedBy)}</span>}
         {staff && !carriedFrom && (selected.status === 'approved' ? <span className={s.approved}>Approved</span> : <span className={s.edited}>Draft</span>)}

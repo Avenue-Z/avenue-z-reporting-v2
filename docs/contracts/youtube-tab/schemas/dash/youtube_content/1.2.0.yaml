@@ -1,7 +1,7 @@
 # Raw GET /reports/data report_type=CONTENT channels=YOUTUBE metric=TOTAL_VIDEO_VIEWS sort_order=DESC limit=500. Open on extra keys. data.content is the post list. Most viewed first, as the two lists rely on. data[brandId] carries the account name and avatar and is required when there are posts. Every field below but the thumbnail must be present (null allowed where marked).
 # Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
 schema: dash.youtube_content
-version: 1.1.0
+version: 1.2.0
 kind: payload
 json_schema:
   {

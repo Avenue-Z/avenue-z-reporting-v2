@@ -11,6 +11,7 @@ import { resolveSection } from '@/lib/report-sections/resolve'
 import { FIXTURE_PEEC_CTX } from '../parts/__fixtures__/peec-ctx'
 
 let designFrom: string | undefined
+let pinned = false
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/dashboard/acme/reports',
@@ -21,7 +22,7 @@ vi.mock('@/lib/db/queries', () => ({
     slug: 'acme', peecCustomerProjectId: 'p', profoundCategoryId: 'c', ga4PropertyId: null, ga4Config: null,
     reportSectionConfig: { 'peec-ai': designFrom ? { designFrom } : {} },
   })),
-  getSectionTemplate: vi.fn(async () => null),
+  getSectionTemplate: vi.fn(async () => (pinned ? AEO_OVERVIEW_V2_TEMPLATE : null)),
 }))
 const pending = vi.hoisted(() => () => new Promise<never>(() => {}))
 vi.mock('@/lib/peec/client', async (orig) => ({ ...(await orig<object>()), getPeecOverview: vi.fn(async () => FIXTURE_PEEC_CTX.data) }))
@@ -33,7 +34,11 @@ vi.mock('@/lib/aeo/v2/topics-prompts', () => ({ getTopicsPromptsV2: vi.fn(pendin
 vi.mock('@/lib/peec/cited-urls', () => ({ getPeecCitedUrls: vi.fn(pending) }))
 vi.mock('@/lib/profound/cited-urls', () => ({ getProfoundCitedUrls: vi.fn(pending) }))
 vi.mock('@/app/actions/aeo-kpis', () => ({ setAeoKpis: vi.fn() }))
-vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => <section data-commentary="" /> }))
+vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => <section data-commentary="shared" /> }))
+vi.mock('../commentary/boxes', () => ({
+  AeoTabBox: ({ kind }: { kind: string }) => <section data-commentary={kind} />,
+  AeoSectionBox: ({ section }: { section: string }) => <section data-commentary={section} />,
+}))
 
 import { PeecAIReport } from '../index'
 import { ProviderTabs } from '../provider-tabs'
@@ -59,6 +64,7 @@ const body = () => render(<OverviewBody groups={groups} renderPart={(r) => <i>{r
 
 beforeEach(() => {
   designFrom = undefined
+  pinned = false
   // The tabs remember the last pick in localStorage, which newer Node versions hide from jsdom.
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
 })
@@ -272,8 +278,18 @@ describe('PeecAIReport', () => {
     el.innerHTML = renderToStaticMarkup(<TooltipProvider>{tree}</TooltipProvider>)
     expect(el.querySelectorAll(`.${kit.glowMark}`)).toHaveLength(1)
     expect(el.querySelectorAll(`.${kit.root}`)).toHaveLength(1)
-    expect(el.querySelector(`.${f.page} > [data-commentary]`)).not.toBeNull()
     expect(el.querySelector(`.${f.page} #aeo-section-02`)).not.toBeNull()
+    // Both tab boxes are blocks of the page, so the 40px rule above reaches them: Insights first, Recommendations last.
+    const blocks = [...el.querySelector(`.${f.page}`)!.children].filter((x) => !x.matches(`.${kit.glowMark}`))
+    expect(blocks.map((x) => x.getAttribute('data-commentary'))).toEqual(['insights', null, 'recommendations'])
+  })
+
+  test('v2 pinned the old way: the same frame, with the shared Insights box in it and no new box', async () => {
+    pinned = true
+    const el = document.createElement('div')
+    el.innerHTML = renderToStaticMarkup(<TooltipProvider>{await report()}</TooltipProvider>)
+    expect([...el.querySelectorAll('[data-commentary]')].map((x) => x.getAttribute('data-commentary'))).toEqual(['shared'])
+    expect(el.querySelector(`.${f.page} > [data-commentary]`)).not.toBeNull()
   })
 
   test('the old view: no frame, and the tabs are told nothing new', async () => {

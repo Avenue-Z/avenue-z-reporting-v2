@@ -16,7 +16,7 @@ describe('isCommentaryViewKey', () => {
 test('isCommentaryViewKey accepts peec-ai:technical-audit', () => {
   expect(isCommentaryViewKey('peec-ai:technical-audit')).toBe(true)
   expect(COMMENTARY_VIEWS['peec-ai:technical-audit']).toEqual({ label: 'AEO Technical Audit', owner: 'AEO' })
-  expect(recommendationsViewKeyFor('peec-ai:technical-audit')).toBeNull()
+  expect(recommendationsViewKeyFor('peec-ai:technical-audit')).toBe('peec-ai:technical-audit:recommendations')
 })
 
 describe('resolveCommentaryView', () => {
@@ -89,7 +89,7 @@ describe('recommendations keys', () => {
   test('the recommendations key is derived from the box key, Organic Social only', () => {
     expect(recommendationsViewKeyFor('organic-social')).toBe('organic-social:recommendations')
     expect(recommendationsViewKeyFor('organic-social:instagram')).toBe('organic-social:instagram:recommendations')
-    expect(recommendationsViewKeyFor('peec-ai')).toBeNull()
+    expect(recommendationsViewKeyFor('peec-ai')).toBe('peec-ai:recommendations')
     expect(recommendationsViewKeyFor('paid-search')).toBeNull()
   })
   test('a recommendations key is never derived twice', () => {
@@ -151,7 +151,50 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
     // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
     // snapshot page (#534). Then YouTube's channel view and its Recommendations view (spec 2026-12-14-youtube-tab-design.md
-    // 4.3), 58 in all.
-    expect(keys.length - boxKeys.length).toBe(58)
+    // 4.3), 58 in all. Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1): 74.
+    expect(keys.length - boxKeys.length).toBe(74)
+  })
+})
+
+describe('AEO section and Recommendations box keys (spec 6.1)', () => {
+  const SECTION_KEYS = [
+    'peec-ai:section:kpis', 'peec-ai:section:visibility', 'peec-ai:section:models', 'peec-ai:section:topics', 'peec-ai:section:sources',
+    'peec-ai:content-impact:section:kpis', 'peec-ai:content-impact:section:content', 'peec-ai:content-impact:section:discovery',
+    'peec-ai:content-impact:section:momentum', 'peec-ai:content-impact:section:crawlers',
+    'peec-ai:technical-audit:section:health', 'peec-ai:technical-audit:section:change', 'peec-ai:technical-audit:section:issues',
+  ] as const
+  const RECOMMENDATIONS_KEYS = ['peec-ai:recommendations', 'peec-ai:content-impact:recommendations', 'peec-ai:technical-audit:recommendations'] as const
+  const tabOf = (k: string) => (k.includes(':section:') ? k.split(':section:')[0] : k.replace(/:recommendations$/, '')) as 'peec-ai' | 'peec-ai:content-impact' | 'peec-ai:technical-audit'
+
+  test('all 13 section keys and 3 Recommendations keys are accepted, each with its tab owner', () => {
+    for (const k of [...SECTION_KEYS, ...RECOMMENDATIONS_KEYS]) {
+      expect(isCommentaryViewKey(k)).toBe(true)
+      expect(COMMENTARY_VIEWS[k as keyof typeof COMMENTARY_VIEWS].owner).toBe(COMMENTARY_VIEWS[tabOf(k)].owner)
+    }
+  })
+  test('labels follow "<tab>, <section>" without a dash', () => {
+    expect(COMMENTARY_VIEWS['peec-ai:section:kpis'].label).toBe('AEO Overview, Snapshot KPIs')
+    expect(COMMENTARY_VIEWS['peec-ai:recommendations'].label).toBe('AEO Overview, Recommendations')
+  })
+  test('the registry gained exactly those 16 keys under the AEO tabs', () => {
+    const keys = Object.keys(COMMENTARY_VIEWS).filter((k) => k.startsWith('peec-ai:') && /:(section:|recommendations)/.test(k))
+    expect(keys.sort()).toEqual([...SECTION_KEYS, ...RECOMMENDATIONS_KEYS].sort())
+  })
+  test('recommendationsViewKeyFor reaches the tabs that have one', () => {
+    expect(recommendationsViewKeyFor('peec-ai')).toBe('peec-ai:recommendations')
+    expect(recommendationsViewKeyFor('peec-ai:pr-influence')).toBeNull()
+  })
+  test('unknown section keys are refused', () => {
+    for (const k of ['peec-ai:section:nope', 'peec-ai:pr-influence:section:kpis', 'peec-ai:pr-influence:recommendations', 'peec-ai:section:']) {
+      expect(isCommentaryViewKey(k)).toBe(false)
+    }
+  })
+  test('a section key has no Recommendations key', () => {
+    expect(recommendationsViewKeyFor('peec-ai:section:kpis')).toBeNull()
+  })
+  test('aeoSectionViewKey and aeoSectionPrefix build the stored shape', async () => {
+    const { aeoSectionViewKey, aeoSectionPrefix } = await import('./aeo-sections')
+    expect(aeoSectionViewKey('peec-ai:content-impact', 'momentum')).toBe('peec-ai:content-impact:section:momentum')
+    expect(aeoSectionPrefix('peec-ai')).toBe('peec-ai:section:')
   })
 })
