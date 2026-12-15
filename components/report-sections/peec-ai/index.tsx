@@ -14,7 +14,7 @@ import { isAiSource, aiSourceModel } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import type { AEOModel } from '@/lib/peec/models'
 import { getClientBySlug } from '@/lib/db/queries'
-import { Suspense, use } from 'react'
+import { Fragment, Suspense, use } from 'react'
 import type { ReactNode } from 'react'
 import { Sparkles } from 'lucide-react'
 import { SectionHeader } from './section-header'
@@ -31,6 +31,7 @@ import { overviewCompare, fetchCompareMode, type AeoCompare } from './v2/compare
 import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { PEEC_V2_DEADLINE_MS } from '@/lib/peec/visibility-v2'
 import { OverviewBody } from './v2/overview-body'
+import { AeoPage } from './design/frames'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
 import { OverviewSectionNav } from './v2/section-nav'
@@ -337,11 +338,13 @@ export async function PeecAIReport({
   // until then it keeps today's Insights box. No start month: nothing changes.
   const oldViewStart = newView ? null : aeoStartMonth(config)
 
+  // The new Overview sits on the design kit's page, once around both providers; the old one has no frame.
+  const Page = isV2 ? AeoPage : Fragment
   return (
-    <>
+    <Page>
       {clientSlug && <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />}
-      <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} />
-    </>
+      <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} {...(isV2 ? { look: 'kit' } : {})} />
+    </Page>
   )
 }
 

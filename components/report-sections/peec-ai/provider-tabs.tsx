@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 
 export type AeoProvider = 'peec' | 'profound'
 
@@ -13,10 +14,13 @@ export function ProviderTabs({
   availableProviders,
   clientSlug,
   sections,
+  look,
 }: {
   availableProviders: AeoProvider[]
   clientSlug: string
   sections: Partial<Record<AeoProvider, ReactNode>>
+  /** The new Overview's tabs, as the design kit's pills. Absent: the old view's, unchanged. */
+  look?: 'kit'
 }) {
   const storageKey = `aeo-provider:${clientSlug}`
   // First render is deterministic (first available) to avoid hydration mismatch;
@@ -56,12 +60,13 @@ export function ProviderTabs({
 
   return (
     <div className="space-y-8">
-      <div className="flex w-fit gap-1 rounded-lg bg-white/[0.04] p-1">
+      <div className={look === 'kit' ? kit.topics : 'flex w-fit gap-1 rounded-lg bg-white/[0.04] p-1'}>
         {availableProviders.map((p) => (
           <button
             key={p}
             onClick={() => pick(p)}
-            className={cn(
+            {...(look === 'kit' ? { 'aria-pressed': selected === p } : {})}
+            className={look === 'kit' ? kit.pill : cn(
               'rounded-md px-4 py-1.5 text-sm font-semibold transition-all',
               selected === p ? 'bg-white text-black shadow-sm' : 'text-text-muted hover:text-white',
             )}

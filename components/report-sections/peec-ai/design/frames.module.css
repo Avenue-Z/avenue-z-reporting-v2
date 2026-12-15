@@ -1,0 +1,17 @@
+/* The new AEO Overview's page frame, on top of the Organic Social design kit (organic-social/design/kit.module.css), which
+   is imported where it is and never copied. The kit's variables (--muted, --fg) come from its .root, which AeoPage carries. */
+
+/* 40px between the page's blocks, as the kit's .view. A margin, not a flex gap, so it collapses with the margin a
+   commentary box already has under it (mb-8 or mb-10) instead of adding to it. Hidden children (the glow marker, a shared
+   box still loading) take no space, so the first visible block has none above it. */
+.page > :not([hidden]) ~ :not([hidden]) { margin-top: 40px; }
+
+/* The kit sizes every svg under its .root to fill its card, for its own hand-drawn charts. That rule is in no cascade layer,
+   so it beats Tailwind's sizes (which are) and would stretch the sort icons and the trend chart here. `revert-layer` steps
+   back to the Tailwind values. The class is doubled so the rule outranks the kit's by specificity, whatever order the two
+   stylesheets load in. A kit chart drawn on this page needs a size of its own. */
+.page.page svg { display: revert-layer; width: revert-layer; height: revert-layer; }
+
+/* A section's header: the kit's section heading type on the number line, a card title's size on the question. */
+.kicker { margin: 0; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+.title { margin: 4px 0 0; font-size: 18px; font-weight: 700; color: var(--fg); }

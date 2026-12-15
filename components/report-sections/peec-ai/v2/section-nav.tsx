@@ -13,7 +13,7 @@ export function OverviewSectionNav({ sections }: { sections: OverviewSectionId[]
           <li key={id}>
             <a
               href={`#aeo-section-${id}`}
-              className="text-xs font-semibold uppercase tracking-widest text-text-muted hover:text-white"
+              className="text-xs font-extrabold uppercase tracking-widest text-text-muted hover:text-white"
             >
               {`${id} ${OVERVIEW_SECTIONS[id].label}`}
             </a>
