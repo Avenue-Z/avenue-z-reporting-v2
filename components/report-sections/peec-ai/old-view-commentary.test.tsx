@@ -73,6 +73,13 @@ describe.each([
     expect(headerProps(await draw(OLD))).toEqual({ viewKey, clientSlug: 'acme', beforeMonth: '2026-12' })
   })
 
+  // Reversed, and a day that does not exist. (A date JavaScript cannot parse, 2026-12-00, never gets here: working out the
+  // comparison dates throws, and the section's error card shows.)
+  it.each(['custom:2026-12-10,2026-12-01', 'custom:2027-01-15,2027-02-30'])('an invalid range (%s) is an old view, so it does too', async (range) => {
+    designFrom = '2026-12'
+    expect(headerProps(await draw(range))).toEqual({ viewKey, clientSlug: 'acme', beforeMonth: '2026-12' })
+  })
+
   it('a new view hands it nothing', async () => {
     designFrom = '2026-12'
     expect('beforeMonth' in headerProps(await draw(NEW))).toBe(false)

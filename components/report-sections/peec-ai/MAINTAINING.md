@@ -51,8 +51,8 @@ A client gets the new look on the Overview and Content Impact tabs from a per-cl
 `report_section_config['peec-ai'].designFrom`, `YYYY-MM`. Design: `docs/superpowers/specs/2026-12-10-aeo-organic-look-design.md`.
 
 - A page uses the new view when the month of its **last day** is on or after the start month. Earlier pages, and every
-  client with no `designFrom`, keep the old view. A missing or malformed value (`2026-13`, `null`) means the old view; one
-  line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
+  client with no `designFrom`, keep the old view. So does a range that is not two real dates in order. A missing or
+  malformed value (`2026-13`, `null`) means the old view; one line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
 - Commentary follows the same split: the old view hides entries whose `periodEnd` is in the start month or later, and a
   save that would be hidden is refused with a reason.
 - The new Overview's layout overrides live under `report_section_config['peec-ai:v2']`; the KPI choice stays under
@@ -68,7 +68,8 @@ npx tsx --env-file=.env.local scripts/set-aeo-design-from.ts <slug> <YYYY-MM> [-
   against the Neon branch you meant before `--apply`: neither names the branch by itself. It refuses a month that is
   not `YYYY-MM`, a client that already has a `designFrom` (moving it is its own change), and a start month at or before the
   end of any approved, undeleted Overview or Content Impact commentary (the old view would hide it). With `--apply` it sets
-  that one jsonb path in a fresh read and nothing else. The page can take up to five minutes to change (the `db` cache).
+  that one jsonb path and nothing else, and the write itself re-checks the last two, so commentary approved while the
+  script runs still blocks it. The page can take up to five minutes to change (the `db` cache).
   No `CACHE_DISABLE=1` is needed: the script imports only the db client, the schema, `lib/date-range` and types.
 - The database is authoritative for `designFrom`: every config save (`persist` in `app/actions/report-sections.ts`) keeps
   the stored value and never writes its own, so a save can neither overwrite a value the script set nor restore one

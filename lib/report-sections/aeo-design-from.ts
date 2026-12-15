@@ -23,16 +23,24 @@ export function parseAeoDesignFrom(client: unknown): DesignFrom {
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
+/** A day that exists: `2026-12-00` and `2027-02-30` have the right shape but do not. */
+function isCalendarDay(day: string): boolean {
+  const t = DAY_RE.test(day) ? new Date(`${day}T00:00:00Z`) : null
+  return t !== null && !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === day
+}
+
 /** The page's month: the month of the range's last day, resolved as the data fetchers do. Undefined = last_30_days.
- *  Null when the range (it comes from the URL) does not resolve to a `YYYY-MM-DD` last day: the caller shows the old view. */
+ *  Null when the range (it comes from the URL, and custom dates are passed through as typed) is not two real days in
+ *  order: the caller shows the old view. */
 export function aeoPageMonth(dateRange: string | undefined): string | null {
-  let end: string
+  let range: { startDate: string; endDate: string }
   try {
-    end = resolveDateRange(dateRange ?? 'last_30_days').endDate
+    range = resolveDateRange(dateRange ?? 'last_30_days')
   } catch {
     return null
   }
-  return DAY_RE.test(end) ? end.slice(0, 7) : null
+  const { startDate, endDate } = range
+  return isCalendarDay(startDate) && isCalendarDay(endDate) && startDate <= endDate ? endDate.slice(0, 7) : null
 }
 
 /** The valid start month, or null when absent or malformed. */
@@ -51,9 +59,14 @@ export function aeoNewView(client: unknown, dateRange: string | undefined): bool
 
 const escapeLineSeparators = (s: string) => s.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 
+/** The bad value as text. JSON, not String(), which throws on stored JSON such as `{"toString":null}`. */
+export function aeoDesignFromText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined'
+}
+
 /** The slug and the bad value only (cut to 32 characters, JSON-escaped): the config itself is never logged. */
 export function logMalformedAeoDesignFrom(slug: string, value: unknown): void {
-  const raw = typeof value === 'string' ? value : String(value)
+  const raw = aeoDesignFromText(value)
   console.error(`[aeo] designFrom setting is invalid slug=${slug} value=${escapeLineSeparators(JSON.stringify(raw.slice(0, 32)))}`)
 }
 

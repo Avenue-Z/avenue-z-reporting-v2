@@ -86,6 +86,19 @@ test('a malformed start month is the old view and is logged with the slug; an ab
   }
 })
 
+// Both report pages await this outside the section's error fallback, so a throw here takes down the whole page.
+test('a stored start month that String() cannot convert is the old view, logged once, not a throw', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const peec = { designFrom: JSON.parse('{"toString":null}'), hidden: ['footer'] }
+    const r = await resolveAeoOverviewLayout({ slug: 'odd', reportSectionConfig: { 'peec-ai': peec } } as never, 'custom:2027-01-01,2027-01-31')
+    expect(r).toMatchObject({ newView: false, isV2: false, template: PEEC_TEMPLATE, override: { hidden: ['footer'] } })
+    expect(error.mock.calls).toEqual([['[aeo] designFrom setting is invalid slug=odd value="{\\"toString\\":null}"']])
+  } finally {
+    error.mockRestore()
+  }
+})
+
 test('the v2 template: the v2 order, PEEC_TEMPLATE labels and thresholds, every part in the peec-ai:v2 registry', () => {
   expect(AEO_OVERVIEW_V2_TEMPLATE.order.map((p) => `${p.id}@${p.version}`)).toEqual([
     'overview-synopsis@1', 'kpi-cards@2', 'visibility-chart@2', 'brand-rankings@2', 'llm-breakdown@2',

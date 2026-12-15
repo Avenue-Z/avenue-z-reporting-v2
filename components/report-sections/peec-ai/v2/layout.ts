@@ -3,7 +3,7 @@ import { getSectionTemplate } from '@/lib/db/queries'
 import type { Client } from '@/lib/db/schema'
 import { resolveSection } from '@/lib/report-sections/resolve'
 import type { SectionOverride, SectionTemplate } from '@/lib/report-sections/types'
-import { AEO_V2_CONFIG_KEY, aeoNewView, logMalformedAeoDesignFrom, parseAeoDesignFrom } from '@/lib/report-sections/aeo-design-from'
+import { AEO_V2_CONFIG_KEY, aeoDesignFromText, aeoNewView, logMalformedAeoDesignFrom, parseAeoDesignFrom } from '@/lib/report-sections/aeo-design-from'
 import { AEO_OVERVIEW_V2_TEMPLATE, PEEC_TEMPLATE } from '../template'
 import { V2_PART_SECTIONS, isV2Layout } from './sections'
 
@@ -26,10 +26,7 @@ export async function resolveAeoOverviewLayout(
   dateRange: string | undefined,
 ): Promise<{ template: SectionTemplate; override: SectionOverride | undefined; isV2: boolean; newView: boolean }> {
   const designFrom = parseAeoDesignFrom(client)
-  if (designFrom.kind === 'malformed') {
-    const v = designFrom.value
-    logMalformedOnce(client?.slug ?? '', typeof v === 'string' ? v : String(v))
-  }
+  if (designFrom.kind === 'malformed') logMalformedOnce(client?.slug ?? '', aeoDesignFromText(designFrom.value))
   if (aeoNewView(client, dateRange)) {
     return { template: AEO_OVERVIEW_V2_TEMPLATE, override: client?.reportSectionConfig?.[AEO_V2_CONFIG_KEY], isV2: true, newView: true }
   }
