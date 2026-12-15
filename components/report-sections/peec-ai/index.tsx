@@ -162,16 +162,22 @@ export function rankTileWaitMs(layout: readonly { id: string; version: number }[
 
 export async function PeecAIReport({
   clientSlug,
-  dateRange,
+  dateRange: requestedRange,
   models = null,
   audience,
   compareRange,
   deltas,
 }: { clientSlug?: string; dateRange?: string; models?: AEOModel[] | null; audience: ReportAudience; compareRange?: string | null; deltas?: string | null }) {
+  // A preset such as Last 30 Days moves at midnight UTC, and everything below waits on fetches. So it becomes fixed dates
+  // once, before the first wait, and the new view's figures, comparison and commentary boxes all use those (#789 review).
+  const requested = parseDateRange(requestedRange ?? 'last_30_days')
+  const fixedRange = `custom:${requested.startDate},${requested.endDate}`
   const config = clientSlug ? await getClientBySlug(clientSlug) : null
   // Template + override first: whether the layout is v2 decides which compare window the fetchers use. The page's range
-  // decides old or new view (the start month rule), the same range the report pages resolve the picker by.
-  const { template, override, isV2, newView } = await resolveAeoOverviewLayout(config, dateRange)
+  // decides old or new view (the start month rule), as it does for the picker on the report pages.
+  const { template, override, isV2, newView } = await resolveAeoOverviewLayout(config, fixedRange)
+  // An old view keeps the range as it came: Content Impact shares its cached Peec pull, and that cache is keyed on it.
+  const dateRange = newView ? fixedRange : requestedRange
   const { compare, showDeltas, fetchMode } = overviewCompare(isV2, compareRange, deltas)
   const resolvedLayout = resolveSection(template, override)
   const peecConfigured = !!config?.peecCustomerProjectId

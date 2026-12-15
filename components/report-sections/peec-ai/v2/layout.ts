@@ -14,7 +14,8 @@ const logMalformedOnce = cache((slug: string, value: string) => logMalformedAeoD
 /**
  * The AEO Overview's template, the client's override, whether the resolved layout is v2 and whether this is the new view.
  * One place for the check, so PeecAIReport (which fetches by it) and both report pages (which give the picker the v2
- * compare options by it) cannot disagree; every caller passes the range the report itself receives.
+ * compare options by it) follow one rule. The pages pass the range as it came and the report the same range as fixed
+ * dates, so the two differ only if a preset's window moves between the two calls; then only the picker's options are off.
  *
  * New view (the page's last day is on or after the client's start month, spec 5.1): the v2 code template and the
  * `peec-ai:v2` override. Old view: the stored `peec-ai` template and override, and today's v2 detection (a client with

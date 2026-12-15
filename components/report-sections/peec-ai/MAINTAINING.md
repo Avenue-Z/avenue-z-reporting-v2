@@ -93,6 +93,10 @@ Insights box. The boxes are in `commentary/boxes.tsx`; how commentary itself wor
 - A section that is not on the page has no box. If `order` splits a section in two, the box goes after the second half.
 - The page's month is the month of its last day, and an entry's month is the month its period ends in. With nothing for
   the page's month, a box shows the newest earlier approved text, labelled with its month.
+- The new view has one set of dates per render. `PeecAIReport` turns a preset such as Last 30 Days into fixed dates before
+  it waits on anything, and the figures, the comparison and every box use those, so a render that midnight UTC passes
+  through cannot show one month's figures beside another month's text (`overview-rollover.test.tsx`). An old view keeps the
+  preset's name, which is part of the cache key it shares with Content Impact.
 - Never rename a box id. It is part of the stored view key, so its text would no longer be found.
 
 ### How `order` works
