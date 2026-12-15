@@ -198,6 +198,15 @@ it('browser and server fingerprints match with topics', async () => {
   expect(await presentationFingerprint(once())).toBe(await presentationFingerprint(server))
 })
 
+// Captured before the forecast length was added. A 12 month version's stored bytes never move, so this literal doesn't either.
+const LIVE_12_MONTH_PIN = '3ab787267a09d547e0bf91cb03e4f7e5a1ea27723d56bf2aa1fc67632d17670e'
+
+it('keeps a live 12 month presentation byte-identical', async () => {
+  const evidence = evidenceTopics()
+  const built = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  expect(await presentationFingerprint(built)).toBe(LIVE_12_MONTH_PIN)
+})
+
 it('reportTopics joins a prompt to its group by identity, so colliding labels never swap shares', () => {
   const group = (label: string, keyword: string, volume: number) => ({ label, promptCount: 1, profound: { keyword, volume }, ahrefs: { keyword: '', volume: null } })
   const source = {
