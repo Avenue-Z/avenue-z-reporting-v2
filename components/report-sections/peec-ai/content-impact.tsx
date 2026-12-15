@@ -5,27 +5,20 @@ import { PeecOnlyTabNotice } from './peec-only-notice'
 import { ContentImpactSynopsis } from './content-impact-synopsis'
 import type { ContentImpactSynopsisContext } from '@/lib/peec/content-impact-synopsis'
 import { cn } from '@/lib/utils'
-import { getPeecOverview } from '@/lib/peec/client'
-import type { TopDomain, PeecOverview } from '@/lib/peec/client'
-import { getAgentAnalytics } from '@/lib/peec/agent-analytics'
-import { getUrlCitations, getOwnedUrlCitations, ownedPromptCoveragePctForModels, domainTagNames, avgCitationsByDomain } from '@/lib/peec/url-citations'
-import { planOwnedCitations, OWNED_UNAVAILABLE } from '@/lib/peec/owned-citations-plan'
-import { getCoverageProjection, EMPTY_COVERAGE_PROJECTION, coverageAvailable as isCoverageUsable } from '@/lib/peec/coverage-projection'
+import type { TopDomain } from '@/lib/peec/client'
+import { ownedPromptCoveragePctForModels } from '@/lib/peec/url-citations'
+import { OWNED_UNAVAILABLE } from '@/lib/peec/owned-citations-plan'
+import { EMPTY_COVERAGE_PROJECTION, coverageAvailable as isCoverageUsable } from '@/lib/peec/coverage-projection'
 import { buildContentPerformanceRows, engagementRateByPath, normPath } from '@/lib/peec/content-performance-rows'
-import { toCalendarPages } from '@/lib/content-calendar/pages'
 import { urlJoinKey } from '@/lib/url'
-import { MODEL_DISPLAY_LABELS, type AEOModel } from '@/lib/peec/models'
+import type { AEOModel } from '@/lib/peec/models'
 import { sumByModel, filterDomainRowsByModel } from '@/lib/peec/by-model'
-import { getContentCalendarData } from '@/lib/content-calendar/client'
-import type { ContentCalendarRow } from '@/lib/content-calendar/types'
-import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { isAiSource, lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import {
-  timingUniverse, timingAnchors, getFirstVisitDates, summariseTiming, timingStatus, EMPTY_TIMING, TIMING_EMPTY_COPY,
+  timingUniverse, summariseTiming, timingStatus, EMPTY_TIMING, TIMING_EMPTY_COPY,
 } from '@/lib/ga4/first-visit'
 import { formatDaysToFirst } from '@/lib/ga4/format-speed'
 import type { BotVsHumanScatterView } from '@/lib/peec/bot-vs-human-scatter'
-import { loadBotVsHumanScatter } from './bot-vs-human-scatter-data'
 import BotVsHumanScatter from '@/components/report-sections/peec-ai/bot-vs-human-scatter'
 import type { SlopeChartInput } from '@/lib/peec/slope-chart'
 import SlopeChart from '@/components/report-sections/peec-ai/slope-chart'
@@ -33,19 +26,18 @@ import type { ReportAudience } from './ctx'
 import { ContentPerformanceTable } from './content-performance-table'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 import { aeoNewView, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
-import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
 import { filterCompetitorDomains, isBrandAbsent } from '@/lib/peec/competitor-tables'
 import { computePromptGaps, DEFAULT_DECLINE_THRESHOLD } from '@/lib/peec/prompt-gaps'
 import { isClientVisible } from '@/lib/report-sections/mutations'
 import { PromptGapsBlock, gatedPromptGaps, canToggleClientVisibility, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from './prompt-gaps'
+import { startContentImpact, ownDomainsOf } from './content-impact-sections/requests'
 
 // ---------------------------------------------------------------------------
 // Content Impact Tracker
 // PRD Sections A-J -- full spec implementation
 //
 // Live data (always):     Peec AI (brand visibility, citations, editorial domains)
-//                         Peec Agent Analytics (AI bot crawl data)
 // Live data (per-client): Content Calendar Google Sheet (when contentCalendarSheetId set)
 // Pending per-client:     GA4 page-level sessions, GSC
 //
@@ -115,33 +107,6 @@ function KpiCard({
   )
 }
 
-function Th({ children }: { children: React.ReactNode }) {
-  return (
-    <th className="whitespace-nowrap pb-2.5 pr-5 text-left text-[10px] font-bold uppercase tracking-wider text-text-muted last:pr-0">
-      {children}
-    </th>
-  )
-}
-
-function Td({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <td className={cn('py-2.5 pr-5 text-xs last:pr-0', className)}>
-      {children}
-    </td>
-  )
-}
-
-// ─── Cross-reference helpers ───────────────────────────────────────────────────
-
-/** Derive a recommended next action from available signals */
-function deriveAction(row: ContentCalendarRow, hasBotVisits: boolean): string {
-  if (row.matchStatus === 'unpublished') return 'Publish and monitor for AI indexing'
-  if (row.matchStatus === 'redirected') return 'Update internal links to final destination'
-  if (hasBotVisits && !row.aiCitations) return 'AI bots crawling but not citing -- check content format'
-  if (row.aiCitations && row.aiCitations > 0) return 'Cited in AI -- protect and expand coverage'
-  return 'No AI citations or crawls yet -- monitor and strengthen on-page signals'
-}
-
 // ─── Main async RSC ──────────────────────────────────────────────────────────
 
 const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
@@ -151,41 +116,6 @@ const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
   crawlerTo: null,
   humansError: false,
   clientDomain: '',
-}
-
-// ── Bot-ID → AEOModel mapping ─────────────────────────────────────────────────
-// Maps Peec agent-analytics bot_id values (from STATIC_BOT_NAMES in
-// agent-analytics.ts and demo-data/agent-analytics.ts) to AEOModel.
-//
-// OAI-SearchBot / GPTBot  → ChatGPT   (both are OpenAI crawlers)
-// ClaudeBot / Claude-User → Claude    (Anthropic training + retrieval bots)
-// PerplexityBot           → Perplexity
-// Google-Extended         → Gemini    (Google's generative-AI training bot)
-// Bingbot / Bingbot-Video → Copilot   (Microsoft Bing powers Copilot)
-//
-// CCBot (Common Crawl), Applebot, Ai2Bot, Amazonbot, Bytespider,
-// DuckDuckBot, meta-externalagent: not mapped — no single AEOModel owns these.
-// When `models` filter is active, unmapped bots are dropped from filtered view.
-const BOT_TO_MODEL: Record<string, AEOModel> = {
-  'OAI-SearchBot':  'ChatGPT',
-  'GPTBot':         'ChatGPT',
-  'Claude-User':    'Claude',
-  'ClaudeBot':      'Claude',
-  'PerplexityBot':  'Perplexity',
-  'Google-Extended':'Gemini',
-  'Googlebot':      'Google',
-  'Bingbot':        'Copilot',
-  'Bingbot-Video':  'Copilot',
-}
-
-function ownDomainsOf(p: PeecOverview | null): TopDomain[] {
-  return (p?.topDomains ?? []).filter(d => d.type === 'Own')
-}
-
-/** D-18: the host bare calendar paths resolve against; null when Peec lists no Own domain. */
-function primaryOwnedDomainOf(p: PeecOverview | null): string | null {
-  return (ownDomainsOf(p)[0]?.domain ?? '')
-    .trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null
 }
 
 /** Section C's four cards. In the PDF export the Fastest and Slowest URLs, which are the answer, print in full (the theme
@@ -249,71 +179,15 @@ export async function ContentImpactReport({
   // An old view leaves out the commentary written for the new one (spec 6.2); the same range the tab draws by.
   const oldViewStart = aeoNewView(clientRow, dateRange) ? null : aeoStartMonth(clientRow)
 
-  const effectiveRange = dateRange ?? 'last_30_days'
-
-  // FB-034: derive compare-period ISO ranges. compareRange is passed by
-  // the page router when the user explicitly turns on a comparison
-  // period via the date picker. When compareRange is not passed, prior
-  // data is not fetched and KPI cards render their value with no delta
-  // line (Tina's literal ask: deltas show "when you have a comparison
-  // period turned on", not always).
-  const mainRangeStr = dateRange ?? 'last_30_days'
-  const mainDates = parseDateRange(mainRangeStr)
-  const mainIso = `${mainDates.startDate},${mainDates.endDate}`
-  // FB-035 hotfix: compareRange from the URL is a magic string like
-  // 'previous_period'. parseDateRange does NOT handle that and falls
-  // through to its default (last 30 days), making prior == main and
-  // every delta read as 0. deriveCompareRange is the codebase pattern
-  // every other tab uses; mirror it here.
-  const compareDates = compareRange ? deriveCompareRange(mainRangeStr, compareRange) : null
-  const compareIso = compareDates ? `${compareDates.startDate},${compareDates.endDate}` : null
-
-  const previousPeriodDates = deriveCompareRange(mainRangeStr, 'previous_period')
-
-  // C1(d): fetches that depend on the Peec overview or the calendar start as soon as
-  // those resolve, not after the whole batch below. Each still settles into the batch,
-  // so a rejection renders --, never an error.
-  const peecP = getPeecOverview(clientSlug, effectiveRange)  // multi-client: uses peecCustomerProjectId from config; honors the page date range
-  // §D: AI crawler visits (Profound) vs. human GA4 sessions per page, same days on both axes.
-  const scatterP = loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
-  const calendarP = getContentCalendarData(clientSlug)        // null when contentCalendarSheetId not configured
-  const clientRowP = getClientBySlug(clientSlug)              // React.cache-memoized; prompt-gaps visibility + decline threshold + GA4 connected
-  const peecOrNullP = peecP.catch(() => null)
-  // Merged content table (D-5): owned hosts only exist once Peec's overview resolves.
-  const ownedCitationsP = peecOrNullP.then((p) => planOwnedCitations({
-    clientSlug,
-    ownedHosts: ownDomainsOf(p).map(d => d.domain),
-    dateRange: mainRangeStr,
-    compareDates,
-    fetcher: getOwnedUrlCitations,
-    onError: (which, reason) => console.error(`[content-impact] Owned URL citations ${which} error:`, reason),
-  }))
-  // D-18: bare calendar paths resolve against the primary owned domain, so pages wait for both.
-  const calendarPagesP = Promise.all([calendarP, peecOrNullP])
-    .then(([cal, p]) => toCalendarPages(cal?.rows ?? [], primaryOwnedDomainOf(p)))
-  // §C (D-1, D-9): first visits for the New published pages, from publish date to today.
-  const today = new Date().toISOString().slice(0, 10)
-  const firstVisitsP = calendarPagesP.then((pages) => {
-    const anchors = timingAnchors(timingUniverse(pages))
-    return anchors.length > 0 ? getFirstVisitDates(clientSlug, anchors, today) : null
-  })
-  // D-16 prompt gaps always compare to the previous period. A client viewer with the block
-  // off never sees gaps, so the extra walk is skipped for them.
-  const gapsPriorP = compareRange !== 'previous_period' && previousPeriodDates
-    ? clientRowP.catch(() => null).then((row) =>
-        audience === 'internal' || isClientVisible(row?.reportSectionConfig, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID)
-          ? getCoverageProjection(clientSlug, previousPeriodDates)
-          : null)
-    : Promise.resolve(null)
-
+  // Every request starts here, at once; each result says whether it answered, and a failure is already logged.
+  const requests = startContentImpact({ clientSlug, dateRange, compareRange, audience })
+  const { compareDates, compareIso } = requests
   const [
     peecResult,
-    agentResult,
     calendarResult,
     ga4Result,
     urlCitationsResult,
     coverageResult,
-    ga4AiHostResult,
     ga4AiPathResult,
     ga4TrafficMainResult,
     ga4TrafficPriorResult,
@@ -330,128 +204,38 @@ export async function ContentImpactReport({
     ownedCitationsResult,
     calendarPagesResult,
     firstVisitsResult,
-  ] = await Promise.allSettled([
-    peecP,
-    getAgentAnalytics(clientSlug),
-    calendarP,
-    ga4Query({                          // page-level sessions for Section B -- requires ga4PropertyId
-      clientSlug,
-      dateRange: effectiveRange,
-      metrics: ['sessions', 'activeUsers', 'screenPageViews', 'engagementRate'],
-      dimensions: ['pagePath'],
-      limit: 1000,
-    }),
-    getUrlCitations(clientSlug),
-    // CI-1: pass the selected date range (was called bare, hard-locked to a
-    // rolling last-30 window) so the Prompt Coverage KPI value itself moves
-    // with the page date picker, matching every other date-reactive metric.
-    getCoverageProjection(clientSlug, { startDate: mainDates.startDate, endDate: mainDates.endDate }),  // per-domain prompt/theme coverage (Section H)
-    ga4Query({                          // §A totals + §F per-host AI-referred sessions
-      clientSlug,
-      dateRange: effectiveRange,
-      metrics: ['sessions'],
-      dimensions: ['hostName', 'sessionSource'],
-      limit: 1000,
-    }),
-    ga4Query({                          // §B per-path AI-referred sessions (all engines)
-      clientSlug,
-      dateRange: effectiveRange,
-      metrics: ['sessions'],
-      dimensions: ['pagePath', 'sessionSource'],
-      limit: 2000,
-    }),
-    // FB-034: sessionSource × sessionDefaultChannelGroup for §A KPI cards.
-    // Single shape, run for both main + prior so we can compute AI Referral
-    // Traffic and Organic Traffic + their deltas off two queries instead of
-    // four. limit 1000 because (source × channel-group) cardinality is small.
-    clientSlug
-      ? ga4Query({
-          clientSlug,
-          dateRange: mainIso,
-          metrics: ['sessions'],
-          dimensions: ['sessionSource', 'sessionDefaultChannelGroup'],
-          limit: 1000,
-        })
-      : Promise.resolve(null),
-    clientSlug && compareIso
-      ? ga4Query({
-          clientSlug,
-          dateRange: compareIso,
-          metrics: ['sessions'],
-          dimensions: ['sessionSource', 'sessionDefaultChannelGroup'],
-          limit: 1000,
-        })
-      : Promise.resolve(null),
-    // FB-035 §B prior-period url-citations (Citation Share delta + AI Citations prior)
-    compareIso
-      ? getUrlCitations(clientSlug, { startDate: compareDates!.startDate, endDate: compareDates!.endDate })
-      : Promise.resolve([] as Awaited<ReturnType<typeof getUrlCitations>>),
-    // FB-035 §B prior-period coverage (Prompt Coverage delta)
-    compareIso
-      ? getCoverageProjection(clientSlug, { startDate: compareDates!.startDate, endDate: compareDates!.endDate })
-      : Promise.resolve(EMPTY_COVERAGE_PROJECTION),
-    // FB-035 §B prior-period per-path full-metrics (Engagement Rate prior)
-    clientSlug && compareIso
-      ? ga4Query({
-          clientSlug,
-          dateRange: compareIso,
-          metrics: ['sessions', 'activeUsers', 'screenPageViews', 'engagementRate'],
-          dimensions: ['pagePath'],
-          limit: 1000,
-        })
-      : Promise.resolve(null),
-    // FB-035 §B prior-period per-path × source (AI Referral Traffic per-page prior)
-    clientSlug && compareIso
-      ? ga4Query({
-          clientSlug,
-          dateRange: compareIso,
-          metrics: ['sessions'],
-          dimensions: ['pagePath', 'sessionSource'],
-          limit: 2000,
-        })
-      : Promise.resolve(null),
-    // FB-035 §B current-period per-path × channel-group (Organic Sessions per page, current)
-    clientSlug
-      ? ga4Query({
-          clientSlug,
-          dateRange: mainIso,
-          metrics: ['sessions'],
-          dimensions: ['pagePath', 'sessionDefaultChannelGroup'],
-          limit: 2000,
-        })
-      : Promise.resolve(null),
-    // FB-035 §B prior-period per-path × channel-group (Organic Sessions per page, prior)
-    clientSlug && compareIso
-      ? ga4Query({
-          clientSlug,
-          dateRange: compareIso,
-          metrics: ['sessions'],
-          dimensions: ['pagePath', 'sessionDefaultChannelGroup'],
-          limit: 2000,
-        })
-      : Promise.resolve(null),
-    scatterP,
-    clientRowP,
-    auth(),                      // INTERNAL_ADMIN gets the visibility switch
-    // D-16: reuse the compare-period projection when that's what the toggle selected.
-    gapsPriorP,
-    ownedCitationsP,
-    calendarPagesP,
-    firstVisitsP,
+  ] = await Promise.all([
+    requests.overview,
+    requests.calendar,
+    requests.perPath,
+    requests.urlCitations,
+    requests.coverage,
+    requests.pathSource,
+    requests.traffic,
+    requests.trafficPrior,
+    requests.urlCitationsPrior,
+    requests.coveragePrior,
+    requests.perPathPrior,
+    requests.pathSourcePrior,
+    requests.pathChannel,
+    requests.pathChannelPrior,
+    requests.scatter,
+    requests.clientRow,
+    requests.session,
+    requests.coverageGapsPrior,
+    requests.ownedCitations,
+    requests.calendarPages,
+    requests.firstVisits,
   ])
 
-  let peecData     = peecResult.status     === 'fulfilled' ? peecResult.value     : null
-  let agentData    = agentResult.status    === 'fulfilled' ? agentResult.value    : null
-  let calendarData = calendarResult.status === 'fulfilled' ? calendarResult.value : null
-  let ga4Rows      = ga4Result.status      === 'fulfilled' ? ga4Result.value.rows : null
-  let urlCitations = urlCitationsResult.status === 'fulfilled' ? urlCitationsResult.value : []
-  let coverage     = coverageResult.status === 'fulfilled'
+  const peecData     = peecResult.status     === 'fulfilled' ? peecResult.value     : null
+  const calendarData = calendarResult.status === 'fulfilled' ? calendarResult.value : null
+  const ga4Rows      = ga4Result.status      === 'fulfilled' ? ga4Result.value.rows : null
+  const urlCitations = urlCitationsResult.status === 'fulfilled' ? urlCitationsResult.value : []
+  const coverage     = coverageResult.status === 'fulfilled'
     ? coverageResult.value
     : EMPTY_COVERAGE_PROJECTION
-  // GA4 host×source rows (§A totals + §F per-host AI-referred). null when the
-  // query rejected (GA4 unconfigured / property not shared) → callers reserve
-  // -- for that case, 0 stays 0.
-  const ga4AiHostRows = ga4AiHostResult.status === 'fulfilled' ? ga4AiHostResult.value.rows : null
+  // null when the query rejected (GA4 unconfigured / property not shared): -- is reserved for that, 0 stays 0.
   const ga4AiPathRows = ga4AiPathResult.status === 'fulfilled' ? ga4AiPathResult.value.rows : null
 
   // FB-034: §A KPI source rows. null = query rejected or no compareRange;
@@ -487,23 +271,6 @@ export async function ContentImpactReport({
     ? ga4ChannelPriorResult.value.rows
     : null
 
-  if (peecResult.status         === 'rejected') console.error('[content-impact] Peec error:', peecResult.reason)
-  if (agentResult.status        === 'rejected') console.error('[content-impact] Agent analytics error:', agentResult.reason)
-  if (calendarResult.status     === 'rejected') console.error('[content-impact] Content calendar error:', calendarResult.reason)
-  if (ga4Result.status          === 'rejected') console.error('[content-impact] GA4 error:', ga4Result.reason)
-  if (ga4AiHostResult.status    === 'rejected') console.error('[content-impact] GA4 host/source error:', ga4AiHostResult.reason)
-  if (ga4AiPathResult.status    === 'rejected') console.error('[content-impact] GA4 path/source error:', ga4AiPathResult.reason)
-  if (urlCitationsResult.status === 'rejected') console.error('[content-impact] URL citations error:', urlCitationsResult.reason)
-  if (ga4TrafficMainResult.status  === 'rejected') console.error('[content-impact] GA4 §A traffic main error:', ga4TrafficMainResult.reason)
-  if (ga4TrafficPriorResult.status === 'rejected') console.error('[content-impact] GA4 §A traffic prior error:', ga4TrafficPriorResult.reason)
-  if (urlCitationsPriorResult.status === 'rejected') console.error('[content-impact] URL citations prior error:', urlCitationsPriorResult.reason)
-  if (coveragePriorResult.status    === 'rejected') console.error('[content-impact] Coverage prior error:', coveragePriorResult.reason)
-  if (ga4PerPathPriorResult.status  === 'rejected') console.error('[content-impact] GA4 per-path prior error:', ga4PerPathPriorResult.reason)
-  if (ga4AiPathPriorResult.status   === 'rejected') console.error('[content-impact] GA4 AI per-path prior error:', ga4AiPathPriorResult.reason)
-  if (ga4ChannelMainResult.status   === 'rejected') console.error('[content-impact] GA4 channel-group main error:', ga4ChannelMainResult.reason)
-  if (ga4ChannelPriorResult.status  === 'rejected') console.error('[content-impact] GA4 channel-group prior error:', ga4ChannelPriorResult.reason)
-  if (firstVisitsResult.status      === 'rejected') console.error('[content-impact] GA4 §C timing error:', firstVisitsResult.reason)
-
   // ── Derived metrics ────────────────────────────────────────────────────────
   const ownDomains        = ownDomainsOf(peecData)
   const competitorDomains = (peecData?.topDomains ?? []).filter(d => d.type === 'Competitor')
@@ -524,19 +291,6 @@ export async function ContentImpactReport({
       )
     : (peecData?.totalCitations ?? 0)
 
-  // ── Bot filtering by selected AI models ─────────────────────────────────────
-  // When a model filter is active, keep only bots mapped to a selected model.
-  // Unmapped bots (Common Crawl, Applebot, Meta AI, etc.) have no single-model
-  // association and are dropped from the filtered view — v1 limitation: these
-  // bots are not attributable to a specific conversational AI model.
-  const allBots = agentData?.bots ?? []
-  const filteredBots = models != null
-    ? allBots.filter((b) => {
-        const m = BOT_TO_MODEL[b.botId]
-        return m != null && models.includes(m)
-      })
-    : allBots
-
   // ── Model-filtered domain lists ──────────────────────────────────────────────
   // For Peec citation tables: when a model filter is active, recompute citationCount
   // from per-model data and apply through filterDomainRowsByModel. Falls back to
@@ -553,10 +307,6 @@ export async function ContentImpactReport({
     competitorDomains, peecData?.domainCitationsByModel, models ?? null,
   )
 
-  const unmatchedPct = calendarData && calendarData.plannedCount > 0
-    ? Math.round((calendarData.unmatchedCount / calendarData.plannedCount) * 100)
-    : null
-
   // Prompt coverage and theme coverage per domain (PRD Section H).
   // Derived from per-URL citation data (prompt_id / tag_id dimensions) joined by
   // host — not trackedPrompts[].sources, which are AI-engine ids, never domains.
@@ -566,40 +316,6 @@ export async function ContentImpactReport({
   const totalTrackedPrompts = peecData?.trackedPrompts.length ?? 0
   const coverageAvailable = isCoverageUsable(coverage)
   const coveragePriorAvailable = isCoverageUsable(coveragePrior)
-
-  // Citation-count-weighted avg citations-per-answer per domain (§F owned pages).
-  // host key is www-stripped + lowercased to match avgCitationsByDomain()/domainTagNames().
-  const hostKey = (s: string) => s.trim().toLowerCase().replace(/^www\./, '')
-  const avgCitByDomain = avgCitationsByDomain(urlCitations)
-
-  // ── GA4 derivations (§A glance totals, §F per-host) ──────────────────────────
-  // 0-vs-no-data rule (#35): when the query resolved, a 0 is a real 0; -- is
-  // reserved for a rejected query (handled by the *Ok booleans below).
-  const aiHostOk = ga4AiHostRows !== null
-
-  // §A · Total Sessions — sum across all host×source rows.
-  const ga4TotalSessions = aiHostOk
-    ? ga4AiHostRows!.reduce((s, r) => s + (Number(r.sessions) || 0), 0)
-    : null
-
-  // §A · AI-Referred Sessions — sum across AI-source rows (all engines).
-  const ga4AiReferredSessions = aiHostOk
-    ? ga4AiHostRows!.filter(r => isAiSource(r.sessionSource)).reduce((s, r) => s + (Number(r.sessions) || 0), 0)
-    : null
-
-  // §F · AI-referred sessions by host + the set of hosts GA4 actually tracks
-  // (so a host with 0 AI sessions shows 0, but a host GA4 doesn't cover stays --).
-  const ga4Hosts = new Set<string>()
-  const aiRefByHost = new Map<string, number>()
-  if (aiHostOk) {
-    for (const r of ga4AiHostRows!) {
-      const h = hostKey(String(r.hostName ?? ''))
-      if (h) ga4Hosts.add(h)
-      if (isAiSource(r.sessionSource) && h) {
-        aiRefByHost.set(h, (aiRefByHost.get(h) ?? 0) + (Number(r.sessions) || 0))
-      }
-    }
-  }
 
   // §B · AI-referred sessions per page path (all engines). A path GA4 tracks
   // shows its real count (0 if none); a path GA4 doesn't cover stays -- (null).
@@ -621,8 +337,8 @@ export async function ContentImpactReport({
   }
 
   // ── §C · time-to-first search visit / AI-referred visit (D-1, D-9) ───────────
-  // Universe and channel rules live in lib/ga4/first-visit.ts; the fetch started
-  // above, chained off the calendar. Cards are -- unless every input is usable.
+  // Universe and channel rules live in lib/ga4/first-visit.ts; the fetch starts in
+  // requests.ts, chained off the calendar. Cards are -- unless every input is usable.
   const calendarPages = calendarPagesResult.status === 'fulfilled' ? calendarPagesResult.value : []
   const timingPages = timingUniverse(calendarPages)
   const firstVisits = firstVisitsResult.status === 'fulfilled' ? firstVisitsResult.value : null
@@ -781,8 +497,7 @@ export async function ContentImpactReport({
       ? promptCoveragePct - promptCoveragePctPrior
       : null
 
-  // KPI 3: AI Referral Traffic. Same definition as the current §A KPI #5
-  // (ga4AiReferredSessions), sourced from the new sessionSource ×
+  // KPI 3: AI Referral Traffic. Sessions from AI sources, from the sessionSource ×
   // sessionDefaultChannelGroup query so prior-period is available in one
   // place. Delta = ((current - prior) / prior) * 100 when prior > 0.
   const aiReferralTraffic = sumSessions(ga4TrafficMainRows, isAiRow)
@@ -943,13 +658,6 @@ export async function ContentImpactReport({
     .sort((a, b) => b.citationCount - a.citationCount)
     .slice(0, 3)
     .map(c => ({ url: c.url, host: c.domain, citationCount: c.citationCount }))
-
-  // §A "Owned URLs with AI Activity", mirror the exact expression at the KPI card.
-  const ownedUrlsWithAiActivity = agentData
-    ? (models != null
-        ? filteredBots.reduce((s, b) => s + b.uniquePages, 0)
-        : agentData.uniquePagesVisited)
-    : null
 
   const synopsisContext: ContentImpactSynopsisContext = {
     // FB-034 §A KPI values, same expressions the KPI cards render.
