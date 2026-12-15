@@ -1,3 +1,4 @@
+import type { AeoSectionId } from '@/lib/commentary/aeo-sections'
 import type { ResolvedPart } from '@/lib/report-sections/types'
 
 export type OverviewSectionId = '01' | '02' | '03' | '04' | '05'
@@ -28,6 +29,15 @@ export const OVERVIEW_SECTIONS: Record<OverviewSectionId, { label: string; headl
     headline: 'Which URLs do AI engines cite most?',
     description: "The URLs AI answers use as sources: yours, competitors' and third parties'.",
   },
+}
+
+/** The commentary box under each section. The box ids are part of stored view keys: never change one. */
+export const OVERVIEW_SECTION_BOX: Record<OverviewSectionId, AeoSectionId<'peec-ai'>> = {
+  '01': 'kpis',
+  '02': 'visibility',
+  '03': 'models',
+  '04': 'topics',
+  '05': 'sources',
 }
 
 type SectionMap = Readonly<Record<string, OverviewSectionId>>
