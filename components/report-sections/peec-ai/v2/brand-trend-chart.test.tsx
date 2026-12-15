@@ -12,6 +12,7 @@ vi.mock('next/navigation', () => ({
 
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { bucketKey } from '@/lib/aeo/bucket'
+import kit from '../../organic-social/design/kit.module.css'
 import { BrandTrendChart } from './brand-trend-chart'
 import { periodWindows } from './compare'
 
@@ -313,4 +314,97 @@ describe('2 Dec 2026, last_30_days against the previous period', () => {
       expect(p).not.toBe(c)
     })
   }
+})
+
+describe('the kit look', () => {
+  const areas = (c: HTMLElement) => [...c.querySelectorAll<SVGPathElement>('path[data-area]')]
+  const noClient = { clientName: null, series: SERIES.map((s) => ({ ...s, isYou: false })), competitorKeysByVisibility: ['renaissance', ...KEYS] }
+
+  test('a kit card with no border line under its header and no frame inside it', () => {
+    const { container } = render(<BrandTrendChart {...PROPS} />)
+    const card = container.firstElementChild!
+    expect(card.className).toBe(kit.card)
+    expect([...card.children].map((el) => el.className)).toEqual([kit.cardHead, kit.cardBody])
+    expect([...card.querySelectorAll('div')].filter((el) => [...el.classList].some((x) => /^border/.test(x)))).toEqual([])
+    expect(card.querySelector(`.${kit.card}`)).toBeNull()
+  })
+
+  test('the client\'s line alone is filled: one area, in its color fading to nothing, under every line', () => {
+    const { container } = render(<BrandTrendChart {...PROPS} />)
+    const [area, ...more] = areas(container)
+    expect(more).toEqual([])
+    const id = /^url\(#(.+)\)$/.exec(area.getAttribute('fill')!)![1]
+    const gradient = container.querySelector('linearGradient')!
+    expect(container.querySelectorAll('linearGradient')).toHaveLength(1)
+    expect(gradient.id).toBe(id)
+    expect([...gradient.querySelectorAll('stop')].map((s) => [s.getAttribute('stop-color'), s.getAttribute('stop-opacity')]))
+      .toEqual([['#60FDFF', '0.35'], ['#60FDFF', '0']])
+    // The area is the client's line closed down to the axis.
+    const line = polylines(container).find((p) => p.dataset.brand === 'renaissance')!.getAttribute('points')!.split(' ')
+    const x = (p: string) => p.split(',')[0]
+    expect(area.getAttribute('d')).toBe(`M${x(line[0])},100 L${line.join(' L')} L${x(line.at(-1)!)},100 Z`)
+    for (const p of polylines(container)) {
+      expect(area.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(p.getAttribute('fill')).toBe('none')
+    }
+  })
+
+  test('two charts on one page have their own gradients', () => {
+    const { container } = render(<><BrandTrendChart {...PROPS} /><BrandTrendChart {...PROPS} /></>)
+    expect(new Set([...container.querySelectorAll('linearGradient')].map((g) => g.id)).size).toBe(2)
+  })
+
+  test('no client line, no area: none identified, or one with no points', () => {
+    const a = render(<BrandTrendChart {...PROPS} {...noClient} />)
+    expect(polylines(a.container).length).toBeGreaterThan(0)
+    expect(areas(a.container)).toEqual([])
+    expect(a.container.querySelector('linearGradient')).toBeNull()
+    a.unmount()
+    const b = render(<BrandTrendChart {...PROPS} series={[{ ...SERIES[0], points: [] }, SERIES[1]]} competitorKeysByVisibility={['guardian']} />)
+    expect(areas(b.container)).toEqual([])
+  })
+
+  test('a single bucket is a dot with no area', () => {
+    const series = [{ ...SERIES[0], points: [{ date: '2026-01-05', visibility: 30 }] }, SERIES[1]]
+    const { container } = render(<BrandTrendChart {...PROPS} series={series} />)
+    expect(polylines(container).some((p) => p.dataset.brand === 'renaissance')).toBe(true)
+    expect(areas(container)).toEqual([])
+  })
+
+  test('competitors off: the area draws with the period band still there, behind it', () => {
+    search += '&aeoTrend=off'
+    const { container } = render(<BrandTrendChart {...PROPS} />)
+    expect(areas(container)).toHaveLength(1)
+    const band = container.querySelector('[data-band="period"]')!
+    expect(band.compareDocumentPosition(areas(container)[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('the area prints', () => {
+    const { container } = render(<ExportModeProvider><BrandTrendChart {...PROPS} /></ExportModeProvider>)
+    expect(areas(container)).toHaveLength(1)
+  })
+
+  test('five dashed gridlines at the axis labels, under the area and the lines', () => {
+    const { container } = render(<BrandTrendChart {...PROPS} />)
+    const grid = [...container.querySelectorAll(`line.${kit.gridLine}`)]
+    expect(grid.map((l) => [l.getAttribute('y1'), l.getAttribute('y2')])).toEqual(['0', '25', '50', '75', '100'].map((y) => [y, y]))
+    // The plot is stretched to its box, so the kit's 4 4 dash must be counted on screen, not in the stretched units.
+    for (const l of grid) expect(l.getAttribute('vector-effect')).toBe('non-scaling-stroke')
+    expect(grid.at(-1)!.compareDocumentPosition(areas(container)[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  test('the granularity buttons are kit pills that say which is on', () => {
+    render(<BrandTrendChart {...PROPS} />)
+    const pills = ['Daily', 'Weekly', 'Monthly', 'Quarterly'].map((name) => screen.getByRole('button', { name }))
+    expect(pills[0].parentElement!.className).toBe(kit.topics)
+    expect(pills.map((b) => b.className)).toEqual(Array(4).fill(kit.pill))
+    expect(pills.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false'])
+    fireEvent.click(pills[2])
+    expect(pills.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false'])
+  })
+
+  test('Show competitors is a kit pill switch', () => {
+    render(<BrandTrendChart {...PROPS} />)
+    expect(screen.getByRole('switch', { name: 'Show competitors' }).classList.contains(kit.pill)).toBe(true)
+  })
 })

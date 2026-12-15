@@ -1,5 +1,6 @@
 import { MODEL_COLORS, MODEL_DISPLAY_LABELS, type AEOModel } from '@/lib/peec/models'
 import type { ModelMetricV2 } from '@/lib/aeo/v2/types'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { deltaTone, formatDelta } from './delta'
 import { TONE_CLASS } from './delta-columns'
 import { cn } from '@/lib/utils'
@@ -58,7 +59,7 @@ export function ModelGauge({
   })()
 
   return (
-    <div data-export-block className="flex flex-col items-center rounded-lg bg-bg-surface p-4">
+    <div data-export-block className={`${kit.card} flex flex-col items-center`}>
       <svg
         viewBox="0 0 120 70"
         role="img"

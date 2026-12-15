@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { setAeoKpis } from '@/app/actions/aeo-kpis'
 import { AEO_KPI_IDS, MAX_KPIS, type KpiId } from '@/lib/report-sections/aeo-kpis'
 
@@ -55,7 +56,7 @@ export function KpiEditor({ clientSlug, selected, options }: { clientSlug: strin
         <button
           type="button"
           onClick={() => { setPicked(selected); setOpen(true) }}
-          className="rounded-md border border-white/[0.12] px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-text-muted hover:text-white"
+          className={kit.tbtn}
         >
           Edit KPIs
         </button>
@@ -64,7 +65,7 @@ export function KpiEditor({ clientSlug, selected, options }: { clientSlug: strin
   }
 
   return (
-    <div className="mb-4 rounded-lg border border-white/[0.08] bg-bg-surface px-6 py-5">
+    <div className={`${kit.card} mb-3`}>
       <div className="space-y-4">
         {groups.map((g) => (
           <fieldset key={g}>
@@ -98,11 +99,11 @@ export function KpiEditor({ clientSlug, selected, options }: { clientSlug: strin
           type="button"
           onClick={save}
           disabled={pending}
-          className="rounded-md bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-50"
+          className={`${kit.tbtn} ${kit.primary}`}
         >
           Save
         </button>
-        <button type="button" onClick={cancel} className="text-xs font-semibold text-text-muted hover:text-white">
+        <button type="button" onClick={cancel} className={`${kit.tbtn} ${kit.ghost}`}>
           Cancel
         </button>
         {error && <span className="text-xs text-[#FF4444]">{error}</span>}

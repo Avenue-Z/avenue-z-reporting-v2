@@ -1,6 +1,7 @@
 import { getTopicsPromptsV2 } from '@/lib/aeo/v2/topics-prompts'
 import { getVisibilityV2 } from '@/lib/aeo/v2/visibility'
 import { MODEL_DISPLAY_LABELS } from '@/lib/peec/models'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { PeecCtx } from '../ctx'
 import { FALLBACK_COLOR, brandColors } from './brand-colors'
 import { compareSuffix, fetchCompareMode } from './compare'
@@ -14,11 +15,9 @@ const PROMPTS_TITLE = 'How is the brand ranking on each tracked prompt?'
 /** A section 04 card with nothing to draw: its title and one muted line, so the section never shows a header over nothing. */
 function EmptyCard({ title, line }: { title: string; line: string }) {
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-bg-surface" data-export-block="">
-      <div className="border-b border-white/[0.06] px-5 py-4">
-        <p className="text-xs font-bold uppercase tracking-widest text-text-muted">{title}</p>
-      </div>
-      <p className="px-5 py-4 text-sm text-text-muted">{line}</p>
+    <div className={kit.card} data-export-block="">
+      <div className={kit.cardHead}><h3>{title}</h3></div>
+      <p className={`${kit.cardBody} text-sm text-text-muted`}>{line}</p>
     </div>
   )
 }
@@ -59,11 +58,9 @@ export async function TopicMatrixSection({
     .map((name) => ({ name, color: colors.get(name) ?? FALLBACK_COLOR, isYou: name === you }))
 
   return (
-    <div className="rounded-lg border border-white/[0.06] bg-bg-surface">
-      <div className="border-b border-white/[0.06] px-5 py-4" data-export-keep-with-next="">
-        <p className="text-xs font-bold uppercase tracking-widest text-text-muted">{MATRIX_TITLE}</p>
-      </div>
-      <div className="p-5">
+    <div className={kit.card}>
+      <div className={kit.cardHead} data-export-keep-with-next=""><h3>{MATRIX_TITLE}</h3></div>
+      <div className={kit.cardBody}>
         <TopicMatrix
           topics={m.topics}
           brandCols={brandCols}

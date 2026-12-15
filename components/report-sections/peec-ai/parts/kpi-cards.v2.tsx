@@ -3,12 +3,22 @@ import type { PartImpl, ResolvedPart } from '@/lib/report-sections/types'
 import type { PeecCtx, TrackedState } from '../ctx'
 import { KPI_CATALOG, effectiveKpis, unavailableReason } from '../v2/kpi-catalog'
 import { computeKpiTile, type KpiTileModel } from '../v2/kpi-values'
-import { KpiTile } from '../v2/kpi-tile'
+import { KpiTile, KpiTileSkeleton } from '../v2/kpi-tile'
 import { KpiEditor } from '../v2/kpi-editor'
 import { AEO_KPI_IDS } from '@/lib/report-sections/aeo-kpis'
 
-// Static so Tailwind sees every class; index = tile count, so fewer tiles stretch.
-const LG_COLS = ['', 'lg:grid-cols-1', 'lg:grid-cols-2', 'lg:grid-cols-3', 'lg:grid-cols-4', 'lg:grid-cols-5']
+// Static so Tailwind sees every class; index = tile count, so fewer tiles stretch. As many columns as a 30px value fits in:
+// "100.0%" is 108px wide and "123,456" 116px, and a tile holds its column less 50px. Five columns leave 87 to 90px on a
+// 1280px screen (256px sidebar, 64px page padding, 212px section nav, 12px gaps), and 119px from 1440px (90rem).
+const COLS = [
+  '',
+  'grid-cols-1',
+  'grid-cols-1 md:grid-cols-2',
+  'grid-cols-1 md:grid-cols-2 xl:grid-cols-3',
+  'grid-cols-1 md:grid-cols-2 xl:grid-cols-4',
+  'grid-cols-1 md:grid-cols-2 xl:grid-cols-3 min-[90rem]:grid-cols-5',
+]
+const gridOf = (count: number) => `grid gap-3 ${COLS[count]}`
 
 /** The rank tile while its tracked-brand fetch is pending (#652): it waits behind its own Suspense boundary. */
 type PendingRank = { id: 'visibility-rank'; pending: Promise<TrackedState> }
@@ -47,22 +57,16 @@ function SettledClientStrip({ pending, ctx, part }: { pending: Promise<TrackedSt
 }
 
 // Every fallback carries data-export-pending, so the PDF export waits for it rather than printing it (lib/export/readiness.ts).
-function RankKpiSkeleton() {
+function RankKpiSkeleton({ showDeltas }: { showDeltas: boolean }) {
   return (
-    <div className="rounded-lg border border-white/[0.08] bg-bg-surface px-6 py-5" aria-busy="true" data-export-pending="" data-kpi-pending="visibility-rank">
-      <p className="text-xs font-extrabold uppercase tracking-widest text-text-muted">{KPI_CATALOG['visibility-rank'].label}</p>
-      <div className="mt-3 h-8 w-24 animate-pulse rounded bg-white/[0.06]" />
-      <div className="mt-2 h-3 w-40 animate-pulse rounded bg-white/[0.06]" />
-    </div>
+    <KpiTileSkeleton label={KPI_CATALOG['visibility-rank'].label} showDeltas={showDeltas} aria-busy="true" data-export-pending="" data-kpi-pending="visibility-rank" />
   )
 }
 
-function ClientStripSkeleton({ count }: { count: number }) {
+function ClientStripSkeleton({ count, showDeltas }: { count: number; showDeltas: boolean }) {
   return (
-    <div className={`grid grid-cols-1 gap-5 ${count >= 2 ? 'sm:grid-cols-2' : ''} ${LG_COLS[count]}`} aria-busy="true" data-export-pending="" data-kpi-pending="strip">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="h-[118px] animate-pulse rounded-lg border border-white/[0.08] bg-bg-surface" />
-      ))}
+    <div className={gridOf(count)} aria-busy="true" data-export-pending="" data-kpi-pending="strip">
+      {Array.from({ length: count }, (_, i) => <KpiTileSkeleton key={i} showDeltas={showDeltas} />)}
     </div>
   )
 }
@@ -90,7 +94,7 @@ export const kpiCardsV2: PartImpl<PeecCtx> = {
     const pending = ctx.audience === 'client' ? pendingRank(ctx) : null
     if (pending) {
       return (
-        <Suspense fallback={<ClientStripSkeleton count={tilesFor(ctx).length} />}>
+        <Suspense fallback={<ClientStripSkeleton count={tilesFor(ctx).length} showDeltas={ctx.showDeltas && !ctx.modelActive} />}>
           <SettledClientStrip pending={pending} ctx={ctx} part={part} />
         </Suspense>
       )
@@ -112,10 +116,10 @@ export const kpiCardsV2: PartImpl<PeecCtx> = {
         {tiles.length === 0 ? (
           staff && <p className="text-sm text-text-muted">No KPIs selected. Use Edit KPIs to choose up to five.</p>
         ) : (
-          <div className={`grid grid-cols-1 gap-5 ${tiles.length >= 2 ? 'sm:grid-cols-2' : ''} ${LG_COLS[tiles.length]}`}>
+          <div className={gridOf(tiles.length)}>
             {tiles.map((t) =>
               'pending' in t ? (
-                <Suspense key={t.id} fallback={<RankKpiSkeleton />}>
+                <Suspense key={t.id} fallback={<RankKpiSkeleton showDeltas={ctx.showDeltas} />}>
                   <RankKpiTile pending={t.pending} ctx={ctx} />
                 </Suspense>
               ) : (

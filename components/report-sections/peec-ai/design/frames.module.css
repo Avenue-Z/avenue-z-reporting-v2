@@ -15,3 +15,16 @@
 /* A section's header: the kit's section heading type on the number line, a card title's size on the question. */
 .kicker { margin: 0; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
 .title { margin: 4px 0 0; font-size: 18px; font-weight: 700; color: var(--fg); }
+
+/* The rules below change a kit element. The kit is in no cascade layer, so a Tailwind class on the same element loses to it;
+   these win by specificity (one .page more than the kit's own rule), whatever order the stylesheets load in. */
+
+/* A KPI tile's label row (.th): the source badge sits at the right. The label's basis is the width of the longest word in a
+   label (80px, "SENTIMENT"), so where the badge would squeeze it below that, the badge drops to a line of its own. */
+.page .tile .tileHead { flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+.page .tile .tileHead > :first-child { flex: 1 1 82px; }
+
+/* A switch drawn as a kit pill (v2/switch-pill.tsx). Its 20px track is taller than a line of text, so it takes less padding
+   to stand as tall as the pills beside it. While disabled it must not look clickable, hovered or not. */
+.page .switch { padding: 4px 14px 4px 6px; }
+.page .switch[aria-disabled="true"] { color: var(--muted); cursor: not-allowed; }

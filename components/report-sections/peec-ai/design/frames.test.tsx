@@ -159,6 +159,32 @@ describe('AeoPage', () => {
   })
 })
 
+// What the AEO needs differently on a kit element. The kit sits in no cascade layer, so these win by specificity alone; jsdom
+// applies neither stylesheet, so this reads both.
+describe('the AEO\'s own rules on kit elements', () => {
+  /** [ids, classes and attributes and pseudo-classes, elements] flattened: none of these selectors has an id. */
+  const weight = (selector: string) => {
+    const strong = (selector.match(/\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+/g) ?? []).length
+    const elements = (selector.match(/(^|[\s>+~])[a-z][\w-]*/g) ?? []).length
+    return strong * 100 + elements
+  }
+  const own = (selector: string) => rulesOf(OWN_SHEET).find((r) => r.selector === selector)!
+  const kitRules = (re: RegExp) => rulesOf(KIT_SHEET).flatMap((r) => r.selector.split(',').map((x) => x.trim())).filter((x) => re.test(x))
+
+  test('a tile\'s label row: the badge goes to the right, or under a label that would be squeezed', () => {
+    expect(own('.page .tile .tileHead').body).toBe('flex-wrap: wrap; justify-content: space-between; gap: 4px 8px;')
+    expect(own('.page .tile .tileHead > :first-child').body).toBe('flex: 1 1 82px;')
+    for (const k of kitRules(/\.th$/)) expect(weight('.page .tile .tileHead'), k).toBeGreaterThan(weight(k))
+  })
+
+  test('the switch pill: as tall as its neighbours, and not a pointer while disabled', () => {
+    expect(own('.page .switch').body).toBe('padding: 4px 14px 4px 6px;')
+    expect(own('.page .switch[aria-disabled="true"]').body).toBe('color: var(--muted); cursor: not-allowed;')
+    expect(weight('.page .switch')).toBeGreaterThan(weight('.pill'))
+    expect(weight('.page .switch[aria-disabled="true"]')).toBeGreaterThan(weight('.pill:hover'))
+  })
+})
+
 describe('ProviderTabs', () => {
   const tabs = (look?: 'kit') => (
     <ProviderTabs availableProviders={['peec', 'profound']} clientSlug={`tabs-${look}`} sections={{ peec: <p>PEEC</p>, profound: <p>PROFOUND</p> }} {...(look ? { look } : {})} />
@@ -222,6 +248,6 @@ test('every class used from this folder\'s stylesheet is defined in it', () => {
     const alias = /import\s+(\w+)\s+from\s+['"](?:\.\/|\.\.\/design\/)frames\.module\.css['"]/.exec(src)?.[1]
     return alias ? [...src.matchAll(new RegExp(`\\b${alias}\\.(\\w+)`, 'g'))].map((m) => m[1]) : []
   })
-  expect(new Set(used)).toEqual(new Set(['page', 'kicker', 'title']))
+  expect(new Set(used)).toEqual(new Set(['page', 'kicker', 'title', 'tile', 'tileHead', 'switch']))
   expect(used.filter((name) => !defined.has(name))).toEqual([])
 })

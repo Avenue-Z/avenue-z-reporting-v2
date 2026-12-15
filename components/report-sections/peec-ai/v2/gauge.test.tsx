@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import kit from '../../organic-social/design/kit.module.css'
 import { ModelGauge, gaugeArc } from './gauge'
 import type { ModelMetricV2 } from '@/lib/aeo/v2/types'
 import { MODEL_COLORS } from '@/lib/peec/models'
@@ -30,6 +31,12 @@ const gauge = (m: ModelMetricV2, showDeltas = true) => (
 )
 
 describe('ModelGauge', () => {
+  test('sits in a kit card, its drawing and colors as before', () => {
+    const card = render(gauge(metric())).container.firstElementChild!
+    expect([...card.classList].sort()).toEqual([kit.card, 'flex', 'flex-col', 'items-center'].sort())
+    expect([...card.querySelectorAll('path')].map((p) => p.getAttribute('stroke'))).toEqual(['#3a3a3a', MODEL_COLORS.ChatGPT])
+    expect(card.querySelector('[data-tick]')!.getAttribute('stroke')).toBe('#FFFFFF')
+  })
   test('shows a falling change in the bad tone', () => {
     render(gauge(metric()))
     const el = screen.getByText('-3.1 pts vs previous period')

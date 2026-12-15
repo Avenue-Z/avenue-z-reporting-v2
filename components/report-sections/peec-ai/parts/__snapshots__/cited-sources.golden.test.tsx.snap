@@ -673,7 +673,7 @@ exports[`cited-sources@1 golden (Peec) 1`] = `
 
 exports[`the part wraps the section in Suspense with an export-pending skeleton and a boundary 1`] = `
 <div
-  class="rounded-xl border border-white/[0.06] bg-bg-surface p-6"
+  class="_card_b455ac"
 >
   <div
     class="space-y-2"

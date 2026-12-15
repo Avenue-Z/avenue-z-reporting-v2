@@ -9,6 +9,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }))
 
+import kit from '../../organic-social/design/kit.module.css'
 import { DeltasSwitch } from './deltas-switch'
 
 beforeEach(() => {
@@ -40,4 +41,18 @@ test('disabled does nothing and shows helper text', () => {
   fireEvent.click(screen.getByRole('switch', { name: 'Show deltas' }))
   expect(replace).not.toHaveBeenCalled()
   expect(screen.getByText('No comparison selected')).toBeTruthy()
+})
+
+test('a kit pill; the disabled line sits beside it, outside the button', () => {
+  const on = render(<DeltasSwitch showDeltas disabled={false} />)
+  const sw = screen.getByRole('switch', { name: 'Show deltas' })
+  expect(sw.classList.contains(kit.pill)).toBe(true)
+  expect(sw).toHaveAttribute('aria-disabled', 'false')
+  expect(on.container.textContent).toBe('Show deltas')
+  on.unmount()
+  render(<DeltasSwitch showDeltas disabled />)
+  const off = screen.getByRole('switch', { name: 'Show deltas' })
+  expect(off).toHaveAttribute('aria-disabled', 'true')
+  expect(off).toHaveAttribute('aria-checked', 'true')
+  expect(off.contains(screen.getByText('No comparison selected'))).toBe(false)
 })
