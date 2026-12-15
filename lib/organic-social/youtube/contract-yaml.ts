@@ -52,6 +52,9 @@ const indent = (text: string, n: number) => text.split('\n').map((l) => ' '.repe
 const payload = (schema: string, header: string, body: Record<string, unknown>) =>
   `${header}\n${GENERATED}\nschema: ${schema}\nversion: ${CONTRACT_VERSION}\nkind: payload\njson_schema:\n${indent(JSON.stringify(body, null, 2), 2)}\n`
 
+/** A brand with no YouTube account (youtubeNotConnected, contract.ts): no metrics, and its entry lists YOUTUBE. */
+const NOT_CONNECTED = { additionalProperties: { type: 'object', required: ['disconnected_channels'], properties: { disconnected_channels: { type: 'array', contains: { const: 'YOUTUBE' } } } } }
+
 const OUTPUT_HEADERS: Record<keyof typeof OUTPUTS, string> = {
   tiles: '# One tile of the Data or Posts row (HeadlineKpi). A null value is a blank tile. value is a percent already times 100 for a percent tile, seconds for a duration tile.',
   graphs: '# One day of a YouTube graph. An unreported day is no point at all (a gap), never a 0.',
@@ -70,7 +73,7 @@ export function renderContractFiles(): Record<string, string> {
     { type: 'object', required: ['data'], properties: { data: { type: 'object', additionalProperties: { type: 'object', properties: { metrics: metricMap(RAW.tiles.fields) } } } } })
   files[`schemas/dash/youtube_graph/${v}.yaml`] = payload('dash.youtube_graph', `# Raw ${RAW.graph.path}. Open on extra keys. ${RAW.graph.note}`,
     {
-      type: 'object', required: ['data'], properties: { data: { type: 'object', required: ['metrics'], properties: { metrics: {
+      type: 'object', required: ['data'], properties: { data: { type: 'object', anyOf: [{ required: ['metrics'] }, NOT_CONNECTED], properties: { metrics: {
         type: 'object',
         properties: Object.fromEntries(RAW.graph.series.map((f) => [f.name, { type: 'object', required: ['ALL_CHANNELS'], additionalProperties: { type: 'object', propertyNames: { pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, additionalProperties: jsonType(f) } }])),
       } } } },
