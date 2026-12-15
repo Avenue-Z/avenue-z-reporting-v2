@@ -108,6 +108,25 @@ describe('YoutubeVideoLists', () => {
     expect(box.className).toContain('aspect-video')
   })
 
+  test('in the PDF export the thumbnail is the whole picture: asked for by width, never cropped by the image service', () => {
+    const src = 'https://images.dashsocial.com/abc=?w=640&h=640&fit=cover'
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1, { thumbnail: src })]} look="kit" /></ExportModeProvider>).container
+    const img = cardsOf(blocks(el)[0])[0].querySelector('img[src^="https://images.dashsocial.com/abc="]')!
+    expect(Object.fromEntries(new URL(img.getAttribute('src')!).searchParams)).toEqual({ w: '640', format: 'jpeg', quality: '70' })
+  })
+
+  test('in the PDF export a long web address in a caption wraps instead of being cut at the card edge', () => {
+    const el = render(<ExportModeProvider><YoutubeVideoLists videos={[video(1, { caption: `https://example.com/${'a'.repeat(90)}` })]} look="kit" /></ExportModeProvider>).container
+    expect(cardsOf(blocks(el)[0])[0].querySelector('p.line-clamp-3')!.className).toContain('break-words')
+  })
+
+  // The kit sizes every svg under it to its box (kit.module.css `.root svg`), which drew the 12px badge icon at 24px.
+  test.each([[false, 'Video'], [true, 'Short']])('the badge icon keeps its 12px size inside the kit (short: %s)', (isShort, name) => {
+    const el = render(<YoutubeVideoLists videos={[video(1, { isShort })]} look="kit" />).container
+    const icon = cardsOf(blocks(el)[0])[0].querySelector<SVGElement>(`[aria-label="${name}"]`)!
+    expect([icon.style.width, icon.style.height]).toEqual(['12px', '12px'])
+  })
+
   test('on screen nothing changes: a square thumbnail and spaced stat rows', () => {
     const card = cardsOf(blocks(render(<YoutubeVideoLists videos={[video(1)]} look="kit" />).container)[0])[0]
     expect(card.querySelector('img[src="https://cdn.example.com/1.jpg"]')!.className).toContain('aspect-square')

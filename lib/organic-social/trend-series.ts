@@ -9,6 +9,9 @@ import type { TrendSeries, TrendPoint } from './types'
  *            2026-12-14-youtube-tab-design.md 4.4). */
 export type GapFill = 'zero' | 'carry' | 'skip'
 
+/** A YouTube graph: its one series is YouTube's (the channel has its own tab and is never on Overview). */
+export const isYoutubeSeries = (series: TrendSeries): boolean => series.channels.length === 1 && series.channels[0] === 'YouTube'
+
 /** Merge per-channel daily maps into a recharts-ready TrendSeries.
  *  Channels whose `daily` is null are dropped. Null day-values are filled per `gapFill`. */
 export function buildTrendSeries(

@@ -78,7 +78,7 @@ export function ExportMedia({ post, wide }: { post: TopContentPost; wide?: boole
   // export is the usual case (images load while the HTML streams), as the live card's Media does.
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className={`${aspect} w-full object-cover`} src={printImageUrl(src, wide ? 480 : 360, 270)} alt={post.caption.slice(0, 80)}
+    <img className={`${aspect} w-full object-cover`} src={wide ? printImageUrl(src, 640) : printImageUrl(src, 360, 270)} alt={post.caption.slice(0, 80)}
       ref={(el) => { if (el && el.complete && el.naturalWidth === 0) setBroken(true) }}
       onError={() => setBroken(true)} />
   )
@@ -158,7 +158,8 @@ function ExportPostCard({ post, sortKey, look, extras = {} }: { post: TopContent
       <div className="space-y-2 p-3">
         {extras.byline && <Byline byline={extras.byline} />}
         <div className="text-[11px] text-text-muted">{extras.dateLabel ?? post.publishedAt}</div>
-        <p className="line-clamp-3 text-xs text-white/90">{post.caption}</p>
+        {/* An unbroken web address in a YouTube caption wraps, instead of being cut at the card's edge. */}
+        <p className={`line-clamp-3 text-xs text-white/90${extras.wideInExport ? ' break-words' : ''}`}>{post.caption}</p>
         <MetricList post={post} sortKey={sortKey} {...(extras.metrics ? { metrics: extras.metrics } : {})} />
         {extras.more && <MoreStats rows={extras.more} open />}
         {href && <span className="block text-[11px] text-brand-cyan underline">View post ↗</span>}

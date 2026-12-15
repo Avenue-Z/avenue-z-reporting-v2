@@ -113,3 +113,19 @@ test("a staff export, with every editor control and a pending draft, prints the 
   expect(container.querySelector('form, input, textarea')).toBeNull()
   expect(container.textContent).not.toMatch(/Draft|not approved yet|Add annotation|Approve|Revoke|Edit/)
 })
+
+// In a kit card every h3 is a card title (kit.module.css `.card h3`: 18px, no margin), which printed "Annotations" large and
+// touching its first entry. YouTube's lists use an h4, which that rule does not reach. And a list that runs onto another page
+// started flush at its top edge, because a page break drops the margin between two entries but keeps an entry's own padding.
+// Every other channel prints as before.
+test.each([
+  ['YouTube', 'H4', null, 'space-y-2 pt-2'],
+  ['Instagram', 'H3', 'space-y-2', 'space-y-2'],
+])('the list on %s: title %s, the space between entries', (channel, tag, list, entry) => {
+  const series: TrendSeries = { channels: [channel], points: SERIES.points.map((p) => ({ date: p.date, [channel]: p.Instagram })) }
+  render(<ExportModeProvider><ChannelTrendChart title="Views" series={series} annotations={ANNOTATIONS} /></ExportModeProvider>)
+  const ul = screen.getByRole('list', { name: 'Annotations' })
+  expect(screen.getByRole('heading', { name: 'Annotations' }).tagName).toBe(tag)
+  expect(ul.getAttribute('class')).toBe(list)
+  expect(within(ul).getAllByRole('listitem').map((li) => li.className)).toEqual([entry, entry, entry])
+})

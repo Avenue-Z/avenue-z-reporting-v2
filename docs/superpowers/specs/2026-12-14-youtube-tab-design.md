@@ -263,6 +263,11 @@ Instagram, with YouTube's data:
   56 to 58 on purpose.
 - **Export.** No new part version, so `EXPORT_LAYOUT` (`parts/export-layout.ts:12-35`) keeps its entries. Each extra
   graph card and the Posts label with its row are their own export blocks, as each kit graph and tile row is.
+  **Added 2026-12-15, YouTube only:** 12px under the "Data" and Posts labels, which the kit's own `margin: 0` had closed; a
+  tile row whose longest value does not fit its tile is drawn at one smaller size (`fittedValueSize`,
+  `parts/kit-tiles.tsx`), because a watch time of four-digit days ran past the tile's padding; the printed "Annotations"
+  title stays small and each entry carries its own space, so a list that runs onto another page does not start flush at
+  its edge. Other channels have the same labels and lists and are not changed here.
 
 ### 4.4 Graphs
 
@@ -326,6 +331,8 @@ Instagram, with YouTube's data:
   In the PDF export it prints open, so no number is hidden on paper. It uses the card's own label and value row style.
   **Changed 2026-12-15:** in the PDF export only, the thumbnail prints 16:9 instead of 4:3 and the 17 rows sit without
   extra space. At 4:3 a row of cards was 790px on a 739px page, so each row left its last lines on a page of their own.
+  The thumbnail is asked for by width alone, so it prints whole: the image service answers a 16:9 crop with a shape of its
+  own (480x270 came back 480x300), which cut words off the sides. A long web address in a caption wraps.
   A field Dash sends as null reads the kit's blank mark, never a made-up 0. One it leaves out breaks the contract (4.8).
 - A month with no videos shows the kit's empty state in both lists.
 
@@ -508,7 +515,8 @@ window, so the tiles would stay live and never lock. The client sees error cards
 19. Failures: each row of section 5, including no YouTube connected and the 4xx log carrying no brand id.
 20. Allowlist and Renaissance: no YouTube tab without the key, and Renaissance's pages byte-identical before and after
     (the existing golden tests and the read-only Renaissance fingerprint probe).
-21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole.
+21. Export: a YouTube tab's PDF keeps each graph card and the Posts label with its row whole; its thumbnails are whole, its
+    values inside their tiles, its badge icons 12px, and an annotation list on a second page has room above it.
 22. Golden data check (private, read-only, before staging): the getters reproduce Jasmine's export for its own week,
     every tile, point and post row.
 23. More stats: the 17 rows in order with their formats, closed on screen, open in the PDF, a null field blank, and
