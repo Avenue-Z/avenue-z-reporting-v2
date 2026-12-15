@@ -36,7 +36,7 @@ MINOR, for the plan:
 
 | # | Item |
 |---|---|
-| m11 | 4.2 item 6 means the Profound codes (`USA`, `GBR`, `CAN`), not our two-letter codes |
+| m11 | 4.2 item 6 means the Profound codes (`USA`, `CAN`, and the UK code T1 leaves open), not our two-letter codes |
 | m12 | 5.1 step 2: staff should also close those drafts if they're open in a tab |
 | m13 | 5.1 step 2: give staff each draft's link, not only its id |
 | m14 | Citations: `drafts-store.ts:73-80` for the erased length, `step-results.tsx:52-58` for `valuesOf` |

@@ -1,6 +1,6 @@
 # AEO Opportunity Model: forecast length and other countries
 
-Status: draft, not approved. Written 2026-12-15 against `origin/dev` at `1d782840`. Review history is in
+Status: approved 2026-12-15, with the recommendations in section 8. Written 2026-12-15 against `origin/dev` at `1d782840`. Review history is in
 `2026-12-15-aeo-opportunity-horizon-market-review-log.md`.
 
 ## 1. Goal
@@ -113,12 +113,12 @@ months assume the 47.5% yearly growth continues into a second year.
 could only create a mismatch. A pitch with no country reads as U.S., as today (`peec.ts:80`).
 
 `lib/aeo-opportunity-model/markets.ts` holds one row per supported country: our code (Peec's), name, Profound code, Ahrefs code,
-the words for the Ahrefs line, and the first Profound month. Starting rows, subject to T1 and section 8:
+the words for the Ahrefs line, and the first Profound month. Starting rows:
 
 | Code | Name | Profound | Ahrefs | Ahrefs line | First Profound month |
 |---|---|---|---|---|---|
 | US | United States | USA | us | U.S. average monthly search volume | no new limit |
-| GB | United Kingdom | GBR | gb | UK average monthly search volume | 2026-01 |
+| GB | United Kingdom | `UK` in answers, code to send still open (T1) | gb | UK average monthly search volume | 2026-01 |
 | CA | Canada | CAN | ca | Canada average monthly search volume | 2026-01 |
 
 A finished pitch in a country with no row stays out of the list, as today, and the server logs how many were left out and their
@@ -216,20 +216,22 @@ and 375 px. Then one U.S. pitch before and after PR 2 with the same evidence, wh
 ## 7. Trial before PR 2
 
 **T1. Which countries return ChatGPT volume in Profound?** One Profound call: one common keyword, last full month, `regions` left
-out, which returns every country. It uses 1 of the 1,000 keywords a day. A starting country with no row comes out of the table in
-4.1. The result goes in `docs/findings/`.
+out, which returns every country. It uses 1 of the 1,000 keywords a day.
+
+**Ran 2026-12-15** (`docs/findings/2026-12-15-aeo-profound-countries.md`). 38 countries came back, including all three starting
+countries. The UK came back as `UK`, not the alpha-3 `GBR`. One more request, before PR 2 is built, settles which code to send.
 
 No trial is needed for PR 1: section 3.2 already has the numbers.
 
 **What "done" can mean for PR 2.** Without a real non-U.S. pitch, the proof is tests plus T1. The first real one gets its
 visibility and demand checked against the Peec, Profound and Ahrefs dashboards before it's shown to a prospect.
 
-## 8. Decisions
+## 8. Decisions, approved 2026-12-15
 
-| # | Question | My recommendation |
+| # | Question | Decision |
 |---|---|---|
 | D1 | Which lengths? | 6, 12, 18 and 24, with 12 the default |
 | D2 | When is the full lift reached? | In the last month of the chosen length, as the sheet's "by month 12" works at 12 |
-| D3 | Does yearly growth continue past month 12? | Yes, at the same rate. The methodology already states the rate and its source |
-| D4 | Which countries first? | U.S., UK and Canada, minus any T1 rules out |
+| D3 | Does yearly growth continue past month 12? | Yes, at the same rate. The methodology already states the rate and its source. Tina confirms before an 18 or 24 month forecast is shown to a prospect |
+| D4 | Which countries first? | U.S., UK and Canada. T1 ruled none out |
 | D5 | Same fixed rates in every country? | Yes, with the line in 4.4, until the team has country rates |
