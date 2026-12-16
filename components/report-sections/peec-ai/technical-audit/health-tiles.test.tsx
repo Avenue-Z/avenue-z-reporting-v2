@@ -46,7 +46,7 @@ describe('HealthTiles', () => {
     // No hint ranks its category: the crawl gives each issue a priority of its own, apart from its type (Thomas, PR #816).
     expect(hintOf('Issues')).toBe('Problems found on the site that should ideally be fixed.')
     expect(hintOf('Warnings')).toBe('Things worth checking. Some need a fix, and others are fine as they are.')
-    expect(hintOf('Opportunities')).toBe('Possible improvements, not errors. The count doesn’t need to reach zero.')
+    expect(hintOf('Opportunities')).toBe('Possible improvements, not errors. Some are worth making, and others may not suit the site.')
   })
 
   test('an empty Ahrefs or SF tile shows the run’s reason to the team, not to a client', () => {
