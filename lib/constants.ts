@@ -363,7 +363,7 @@ export const TEAMS: TeamDef[] = [
     tools: [
       {
         slug: 'aeo-outbound-snapshot',
-        name: 'AEO Outbound Snapshot',
+        name: 'AEO Outbound Report',
         url: '/tools/new-business',
         description: 'One-page AI visibility snapshots for prospects.',
       },

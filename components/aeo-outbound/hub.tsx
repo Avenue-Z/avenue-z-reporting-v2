@@ -342,7 +342,7 @@ export function OutboundHub({ rows, counts, cursor, q, projectStats, isAdmin, sh
     <>
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">AEO Outbound Snapshot</h1>
+          <h1 className="text-2xl font-bold text-white">AEO Outbound Report</h1>
           <p className="mt-1 text-sm text-text-muted">{HUB_SUBTITLE}</p>
         </div>
         {isAdmin && <Link href="/tools/new-business/settings" className={btnCls}>{SETTINGS}</Link>}
