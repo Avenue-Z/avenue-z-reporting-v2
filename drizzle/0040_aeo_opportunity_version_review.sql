@@ -1,0 +1,3 @@
+ALTER TABLE "aeo_opportunity_versions" ADD COLUMN "reviewed_by" text;--> statement-breakpoint
+ALTER TABLE "aeo_opportunity_versions" ADD COLUMN "reviewed_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "aeo_opportunity_versions" ADD CONSTRAINT "aeo_opportunity_versions_review_pair" CHECK (("aeo_opportunity_versions"."reviewed_by" is null) = ("aeo_opportunity_versions"."reviewed_at" is null));

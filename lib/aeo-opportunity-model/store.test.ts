@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The store's SQL against a real Postgres engine (PGlite, in memory) with the real migrations 0035 and 0038. `db.batch`
+// The store's SQL against a real Postgres engine (PGlite, in memory) with the real migrations 0035, 0038 and 0040. `db.batch`
 // (neon-http, one transaction) runs here inside one PGlite transaction, so a failed statement rolls the batch back.
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -10,7 +10,7 @@ import { buildReport, makePresentation, type Assumptions, type Prospect } from '
 import { SAMPLE_SOURCE } from './preview-example'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { createDraft } from './drafts-store'
-import { latestRunModelId, listOpportunities, saveVersion } from './store'
+import { getSavedVersion, latestRunModelId, listOpportunities, recordPresented, recordReviewed, saveVersion } from './store'
 
 const local = vi.hoisted(() => ({
   pg: null as unknown as PGlite,
@@ -50,6 +50,7 @@ beforeAll(async () => {
   local.pg = new PGlite()
   await local.pg.exec((await readFile('drizzle/0035_aeo_opportunity_versions.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
   await local.pg.exec((await readFile('drizzle/0038_aeo_opportunity_drafts.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
+  await local.pg.exec((await readFile('drizzle/0040_aeo_opportunity_version_review.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
@@ -436,5 +437,47 @@ describe('latestRunModelId (Task 16 fix round 1, ruling R25)', () => {
     await saveVersion({ id: V2, runId: RUN, presentation: newer, fingerprint: 'f2', staff: 's@x', draft: null })
     vi.useRealTimers()
     expect(await latestRunModelId(RUN)).toBe('b'.repeat(64))
+  })
+})
+
+describe('recordReviewed (docs/superpowers/specs/2026-12-16-aeo-opportunity-review-follow-ups-design.md, 4.2)', () => {
+  const save = (id = RUN, runId: string | null = null) => saveVersion({ id, runId, presentation, fingerprint: `f-${id}`, staff: 's@x', draft: null })
+
+  it('a new version has no review, and so does a new version of a reviewed one', async () => {
+    await save()
+    expect(await getSavedVersion(RUN)).toMatchObject({ reviewedBy: null, reviewedAt: null })
+    await recordReviewed(RUN, 'first@x')
+    await save(V2, RUN)
+    expect(await getSavedVersion(V2)).toMatchObject({ reviewedBy: null, reviewedAt: null })
+  })
+  it('keeps the first reviewer, and answers a second call with the first', async () => {
+    await save()
+    const first = await recordReviewed(RUN, 'first@x')
+    expect(first).toEqual({ reviewedBy: 'first@x', reviewedAt: expect.any(Date) })
+    expect(await recordReviewed(RUN, 'second@x')).toEqual(first)
+    expect(await getSavedVersion(RUN)).toMatchObject(first!)
+  })
+  it('two people at once both get the one that was stored', async () => {
+    await save()
+    const [a, b] = await Promise.all([recordReviewed(RUN, 'a@x'), recordReviewed(RUN, 'b@x')])
+    expect(a).toEqual(b)
+    expect(await getSavedVersion(RUN)).toMatchObject(a!)
+  })
+  it('an unknown version is null', async () => {
+    expect(await recordReviewed(RUN, 'first@x')).toBeNull()
+  })
+  it('the database refuses half a review', async () => {
+    await save()
+    for (const half of [`reviewed_by = 'a@x'`, 'reviewed_at = now()']) {
+      await expect(local.pg.query(`update aeo_opportunity_versions set ${half} where id = '${RUN}'`)).rejects.toThrow('aeo_opportunity_versions_review_pair')
+    }
+  })
+  it('a review and a presentation never change each other, the payload or its fingerprint', async () => {
+    await save()
+    const before = await getSavedVersion(RUN)
+    const review = await recordReviewed(RUN, 'first@x')
+    expect(await getSavedVersion(RUN)).toEqual({ ...before, ...review })
+    await recordPresented(RUN, 'later@x')
+    expect(await getSavedVersion(RUN)).toEqual({ ...before, ...review, presentedBy: 'later@x', presentedAt: expect.any(Date) })
   })
 })

@@ -103,7 +103,7 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.4 step 4 | Topics contributing most | By Peec topic, `topics.ts:26-49`, table `step-results.tsx:367` | `Topic View!A4:F7` | Met (hub work, section 7, G1) |
 | p.4 step 4 | Assumptions and sources panel, observed vs entered vs fixed | `sources-panel.tsx:30-40`, shown at `step-results.tsx:378` | `Method & Sources` | Met (hub work, section 7, G4) |
 | p.4 step 5 | Switch scenario, results update, clean screenshare | `step-results.tsx:289-291` | `Inputs!B8` | Met (hub work, section 7, B1 to B3) |
-| p.4 step 5 | A branded export to send after the call ("a useful next step") | Download PDF on a saved version: `pdf-button.tsx`, `app/api/export/aeo-opportunity-model/pdf/route.ts`, `report-pdf.tsx`. Staff read it and send it themselves | n/a | Met |
+| p.4 step 5 | A branded export to send after the call ("a useful next step") | Download PDF on a saved version: `pdf-button.tsx`, `app/api/export/aeo-opportunity-model/pdf/route.ts`, `report-pdf.tsx`. Not before the matches are checked and someone marks the version reviewed (`pdfBlock` in `pdf.ts`, `pdf-review.tsx`). Staff send it themselves | n/a | Met |
 | p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Met where the switch is on, which it is on staging. Off by default, so production types its matches until `AEO_OPPORTUNITY_SUGGEST=1` is set there |
 | p.4 | Caveat next to results | `step-results.tsx:323`, `:362` | `Summary!A26:B29` | Met |
 | p.5 | Don't fill in missing values or show them as zero | `presentation.ts:135`, `model.ts:128-129` | n/a (the workbook shows 0) | Met |

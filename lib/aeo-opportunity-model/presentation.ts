@@ -317,3 +317,10 @@ export async function presentationFingerprint(value: Presentation): Promise<stri
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+
+/**
+ * R33: savedSource stores suggestedCount as the version's evidence rows still 'suggested' at save time (above),
+ * so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved before the field existed has
+ * none and shows no label. A sample (version 1) has no source and never shows it.
+ */
+export const savedOnSuggested = (presentation: Presentation) => presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0

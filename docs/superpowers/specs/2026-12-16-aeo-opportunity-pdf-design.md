@@ -8,7 +8,9 @@ A saved opportunity gets a **Download PDF** button. It downloads a short Avenue 
 
 - **Saved versions only.** A saved version is a snapshot staff chose to keep, so the PDF can't change under them. Drafts and Results have
   no button.
-- **Nothing is sent.** Staff download the file, read it and send it themselves. That is the human review before a prospect sees it.
+- **Nothing is sent.** Staff download the file, read it and send it themselves.
+- **Someone reviews it first, and the version says who.** A live version has no PDF until its matches are checked and a staff member marks it
+  reviewed (`2026-12-16-aeo-opportunity-review-follow-ups-design.md`, from PR 803's review). A sample holds no AI output and needs neither.
 - **No number is worked out again.** The PDF shows the same figures as the saved page, through the same components. Both round some stored
   strings for display with the same helpers (`roundShown`, `tableFigure`).
 
@@ -21,7 +23,7 @@ US Letter landscape, dark, with the size, margins and fonts the client report PD
 |---|---|---|
 | Header | Avenue Z logo, the fixed title "AEO Opportunity Report", brand, domain, country (`report.market`), forecast length, saved date in New York time | The project name and `report.label` (a live version's Peec pitch name) are left out: both are internal labels |
 | Sample tag | `presentation.version === 1` | "Sample data", so a sample can't pass for a real prospect |
-| Suggested label | `source.suggestedCount > 0` | Under the header, beside the Sample tag, whether or not there are topics: the suggested matches feed every figure |
+| Suggested label | `source.suggestedCount > 0` | A version like this has no PDF (section 4), so this is a safety net. Under the header, beside the Sample tag, whether or not there are topics: the suggested matches feed every figure |
 | Old source notes | `StaleNotes`, as the saved page | Live versions only |
 | Three headline figures | `report.summary` | Same names as the saved page |
 | Projection and chart | `report.results[scenario]` | The scenario the version was saved on, its caveat and the evidence note. The chart is 150 px tall, not 224, so page 1 holds the header, the headline figures and this |
@@ -43,13 +45,14 @@ methodology and "Entered by Avenue Z" come through one optional `print` prop tha
 ## 3. Flow
 
 1. The button posts `{ versionId }` to `POST /api/export/aeo-opportunity-model/pdf`.
-2. The route checks `opportunityAccess` (Avenue Z staff only), then the body, then reads the version (`getSavedVersion`).
+2. The route checks `opportunityAccess` (Avenue Z staff only), then the body, then reads the version (`getSavedVersion`) and asks `pdfBlock`
+   whether it may be a PDF.
 3. It opens `/export/aeo-opportunity-model/<versionId>` in the server's browser with the requester's own session cookie and prints it with
    `renderPdf`, unchanged.
 4. That page checks access again by itself (`requireStaff`, `opportunityAccess`), in its own body and never inside a
    Suspense. The proxy already covers `/export/*`. It answers in ways
    the renderer can tell apart, so an error page is never printed as a PDF: no access redirects to `/unauthorized` (the renderer stops at
-   `auth`), a bad or unknown id is `notFound()` (404), and a failed read throws (500). It wraps the report in the same shell as the client
+   `auth`), a bad or unknown id, or a version `pdfBlock` stops, is `notFound()` (404), and a failed read throws (500). It wraps the report in the same shell as the client
    export page: `.export-theme` at `CONTENT_WIDTH`, `EXPORT_PAGE_CSS` inline, the same fallback fonts link, `ExportModeProvider` (a still
    chart) and `ExportReadyReporter` (without it nothing is ever printed).
 5. The answer is the file, named `AEO Opportunity - <brand> - <YYYY-MM-DD>.pdf`, never cached. A sample is named
@@ -69,6 +72,8 @@ one more entry so the server's browser ships with the new function.
 | Not signed in, a client, or no access | 403 | "You don't have access to this PDF." (a session that ended with the page open) |
 | Bad id or body | 400 | "Couldn't make the PDF. Try again." |
 | No such version | 404 | "This version is no longer available." |
+| Suggested matches nobody checked, or a version that doesn't say | 409 `not-checked`, nothing rendered | "Check the matches before making a PDF." |
+| Nobody marked it reviewed | 409 `not-reviewed`, nothing rendered | "Someone needs to mark this version reviewed first." |
 | The version can't be read | 500, `step=read` | "Couldn't make the PDF. Try again." |
 | The page isn't ready in 40 s | 504 | "The PDF took too long. Try again." |
 | Render fails, or no base URL in production | 500 with the step | "Couldn't make the PDF. Try again." |

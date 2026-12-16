@@ -38,6 +38,8 @@ it('asks for this version, says it is working, then downloads the file under the
 it.each([
   [403, { error: 'forbidden' }, "You don't have access to this PDF."],
   [404, { error: 'not-found' }, 'This version is no longer available.'],
+  [409, { error: 'not-checked' }, 'Check the matches before making a PDF.'],
+  [409, { error: 'not-reviewed' }, 'Someone needs to mark this version reviewed first.'],
   [413, { error: 'too-large' }, 'This report is too large to export as a PDF.'],
   [504, { error: 'still-loading' }, 'The PDF took too long. Try again.'],
   [500, { error: 'render-failed' }, "Couldn't make the PDF. Try again."],

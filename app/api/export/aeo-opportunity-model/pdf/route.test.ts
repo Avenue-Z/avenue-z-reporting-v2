@@ -13,7 +13,7 @@ import { maxDuration, POST, runtime } from './route'
 
 const ID = '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee'
 const PDF = new Uint8Array([37, 80, 68, 70, 45])
-const version = (over: object = {}) => ({ id: ID, savedAt: new Date('2026-12-16T15:00:00Z'), presentation: { version: 2, prospect: { brand: 'Secret Brand' } }, ...over })
+const version = (over: object = {}) => ({ id: ID, savedAt: new Date('2026-12-16T15:00:00Z'), reviewedBy: 'reviewer@avenuez.com', reviewedAt: new Date('2026-12-16T16:00:00Z'), presentation: { version: 2, prospect: { brand: 'Secret Brand' }, source: { suggestedCount: 0 } }, ...over })
 const post = (body: unknown, cookie = '__Secure-authjs.session-token=SESSION; other=1') =>
   POST(new NextRequest('https://app.example/api/export/aeo-opportunity-model/pdf', {
     method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { cookie, 'content-type': 'application/json' },
@@ -138,4 +138,27 @@ test('one log line per request, with no brand, URL or cookie in it', async () =>
 
 test('it runs on Node for up to 60 seconds, as the client report export', () => {
   expect([runtime, maxDuration]).toEqual(['nodejs', 60])
+})
+
+const live = (source: object) => ({ presentation: { version: 2, prospect: { brand: 'Secret Brand' }, source } })
+test.each([
+  ['has unchecked matches', { ...live({ suggestedCount: 2 }), reviewedBy: null, reviewedAt: null }, 'not-checked'],
+  ['has unchecked matches and somehow a review', live({ suggestedCount: 2 }), 'not-checked'],
+  ['does not say whether its matches were checked', live({}), 'not-checked'],
+  ['was never reviewed', { reviewedBy: null, reviewedAt: null }, 'not-reviewed'],
+])('a version that %s is refused before anything renders', async (_what, over, code) => {
+  getSavedVersion.mockResolvedValue(version(over))
+  const res = await post({ versionId: ID })
+  expect(res.status).toBe(409)
+  expect(await res.json()).toEqual({ error: code })
+  expect(renderPdf).not.toHaveBeenCalled()
+  expect(lines).toEqual([expect.stringMatching(new RegExp(`^\\[aeo-opportunity-model\\] pdf version=${ID} outcome=${code} ms=\\d+$`))])
+})
+
+test('a sample needs no review, and no log line names the reviewer', async () => {
+  getSavedVersion.mockResolvedValue(version({ reviewedBy: null, reviewedAt: null, presentation: { version: 1, prospect: { brand: 'Example' } } }))
+  expect((await post({ versionId: ID })).status).toBe(200)
+  getSavedVersion.mockResolvedValue(version())
+  expect((await post({ versionId: ID })).status).toBe(200)
+  expect(lines.join()).not.toContain('@')
 })

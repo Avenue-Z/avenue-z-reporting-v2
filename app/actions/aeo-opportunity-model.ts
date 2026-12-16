@@ -23,10 +23,11 @@ import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, present
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
-import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
+import { pdfBlock } from '@/lib/aeo-opportunity-model/pdf'
+import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, recordReviewed, saveVersion } from '@/lib/aeo-opportunity-model/store'
 import {
   DAY_OLD, DRAFT_CORRUPT, DRAFT_DELETED, DRAFT_INPUTS_INVALID, EVIDENCE_MAX_AGE_MS, gateMissing, GET_EVIDENCE_FIRST, LIST_FAILED, PICK_ENGINES,
-  PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, SETTINGS_PATH, TERMS_CHANGED,
+  PDF_NOT_CHECKED, PROSPECT_INVALID, RESULTS_CAVEAT, REVIEW_FAILED, SAVE_FAILED, SETTINGS_PATH, TERMS_CHANGED,
 } from '@/components/aeo-opportunity-model/messages'
 import { panelEntries } from '@/components/aeo-opportunity-model/sources-panel'
 import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
@@ -268,6 +269,27 @@ export async function markOpportunityPresentedAction(id: unknown) {
   } catch (error) {
     console.error(`[aeo-opportunity-model] mark presented failed reason=${errorLabel(error)}`)
     return { ok: false, error: 'Could not record the presentation. Try again.' } as const
+  }
+}
+
+/** The review a PDF needs (pdfBlock). It records the signed in person, never anyone the request names. */
+export async function reviewOpportunityVersionAction(id: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = versionIdSchema.safeParse(id)
+  if (!parsed.success) return { ok: false, error: 'The saved version is unavailable.' } as const
+  try {
+    const saved = await getSavedVersion(parsed.data)
+    if (!saved) return { ok: false, error: 'The saved version is unavailable.' } as const
+    if (saved.presentation.version === 1) return { ok: false, error: "This version can't be reviewed." } as const
+    if (pdfBlock(saved) === 'not-checked') return { ok: false, error: PDF_NOT_CHECKED } as const
+    const review = await recordReviewed(parsed.data, access.email)
+    if (!review) return { ok: false, error: 'The saved version is unavailable.' } as const
+    revalidatePath(`${OPPORTUNITY_PATH}/saved/${parsed.data}`)
+    return { ok: true, reviewedBy: review.reviewedBy, reviewedAt: review.reviewedAt.toISOString() } as const
+  } catch (error) {
+    console.error(`[aeo-opportunity-model] mark reviewed failed version=${parsed.data} reason=${errorLabel(error)}`)
+    return { ok: false, error: REVIEW_FAILED } as const
   }
 }
 

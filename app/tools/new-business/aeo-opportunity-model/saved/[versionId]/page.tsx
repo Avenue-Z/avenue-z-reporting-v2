@@ -27,5 +27,7 @@ export default async function AeoOpportunitySavedPage({ params }: {
   })
   if (saved === undefined) return <p role="status">{OPEN_FAILED}</p>
   if (!saved) notFound()
-  return <SavedOpportunityPresentation key={saved.id} id={saved.id} presentation={saved.presentation} isPresented={saved.presentedAt !== null} />
+  const { reviewedBy, reviewedAt } = saved
+  const review = reviewedBy && reviewedAt ? { by: reviewedBy, at: reviewedAt.toISOString() } : null
+  return <SavedOpportunityPresentation key={saved.id} id={saved.id} presentation={saved.presentation} isPresented={saved.presentedAt !== null} review={review} />
 }
