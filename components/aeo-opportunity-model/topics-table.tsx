@@ -33,8 +33,16 @@ export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): 
  */
 export const noTopicBreakdown = (rows: readonly TopicCells[]) => rows.length === 1 && rows[0].topic === UNCATEGORIZED
 
-/** `months`: the forecast length the totals above it cover. */
-export function TopicsTable({ rows, months }: { rows: TopicCells[]; months: number }) {
+// The marks app/export/export-theme.css acts on: where a table may split between pages, and what stays with it. They go on
+// in the PDF only, so Results and the saved page render as they did.
+const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' } }
+// export-theme.css shrinks every th in a printed table to a small column heading. A row's own name is a th too, so it keeps its size.
+const printRowHead = 'text-xs! tracking-normal!'
+// The printed cells are also tight, which would push the outer columns past the card's title.
+const printEdges = 'first:pl-5! last:pr-5!'
+
+/** `months`: the forecast length the totals above it cover. `print`: inside the branded PDF. */
+export function TopicsTable({ rows, months, print = false }: { rows: TopicCells[]; months: number; print?: boolean }) {
   const id = useId()
   if (noTopicBreakdown(rows)) {
     // The heading stays so the section is where it always is; the intro and caveat speak of rows and figures, so they go.
@@ -47,28 +55,28 @@ export function TopicsTable({ rows, months }: { rows: TopicCells[]; months: numb
   }
   return (
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
-      <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white">{TOPICS_TITLE}</h2>
+      <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white" {...(print && PRINT.title)}>{TOPICS_TITLE}</h2>
       {/* Item B2: each row is an average month and directional (Topic View!A2). */}
-      <p className="px-5 pb-3 pt-1 text-xs text-text-muted">{topicsNote(months)}</p>
-      <div className="overflow-x-auto">
+      <p className="px-5 pb-3 pt-1 text-xs text-text-muted" {...(print && PRINT.title)}>{topicsNote(months)}</p>
+      <div className="overflow-x-auto" {...(print && PRINT.table)}>
         <table className="w-full text-left">
           <thead>
             <tr className="border-y border-white/[0.06]">
               {TOPIC_COLUMNS.map((column, index) => (
-                <th key={column} scope="col" className={cn(headCell, index > 0 && 'text-right')}>{column}</th>
+                <th key={column} scope="col" className={cn(headCell, index > 0 && 'text-right', print && printEdges)}>{column}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0">
-                <th scope="row" className={cn(bodyCell, 'font-semibold text-white')}>{row.topic}</th>
+              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)}>
+                <th scope="row" className={cn(bodyCell, 'font-semibold text-white', print && printRowHead, print && printEdges)}>{row.topic}</th>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.promptCount}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.visibility}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.demand}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.exposure}</td>
                 {/* Clarity round 2: whole dollars on screen, on Results and the saved view alike. */}
-                <td className={cn(bodyCell, 'text-right text-white')}>{roundShown(row.value)}</td>
+                <td className={cn(bodyCell, 'text-right text-white', print && printEdges)}>{roundShown(row.value)}</td>
               </tr>
             ))}
           </tbody>

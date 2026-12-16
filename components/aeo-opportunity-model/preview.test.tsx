@@ -369,3 +369,14 @@ it('a 24 month version says 24 in the header, the comparison, the topics note an
   expect(panel.getByText('24 months')).toBeInTheDocument()
   expect(document.body.textContent).not.toMatch(/12[- ]month|month 12|months 1–12/)
 })
+
+// ---- The branded PDF (docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md) ----
+
+it('the saved page offers the PDF, and keeps none of the PDF\'s own marks or words', () => {
+  const { container } = render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented />)
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled()
+  expect([...container.querySelectorAll('*')].flatMap((el) => el.getAttributeNames()).filter((name) => name.startsWith('data-export'))).toEqual([])
+  expect(screen.getAllByText('You entered').length).toBeGreaterThan(0)
+  expect(screen.queryByText('Entered by Avenue Z')).toBeNull()
+  expect(screen.getByText("How it's calculated").closest('details')).not.toHaveAttribute('open')
+})

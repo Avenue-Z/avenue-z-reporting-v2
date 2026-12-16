@@ -215,6 +215,24 @@ export const TOPIC_COLUMNS = [
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
 /** Spec 5.5 (:184), word for word: the methodology text under the panel. */
 export const HOW_CALCULATED = "How it's calculated"
+
+// The branded PDF (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md).
+export const PDF_TITLE = 'AEO Opportunity Report'
+/** The PDF's reader is the prospect, so what staff typed never reads "You entered" there. */
+export const ENTERED_BY_US = 'Entered by Avenue Z'
+/** How many topics the PDF prints, and the line under them when there are more. */
+export const PDF_TOPICS = 10
+export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} of ${total} topics.`
+export const DOWNLOAD_PDF = 'Download PDF'
+export const PREPARING_PDF = 'Preparing PDF…'
+export const PDF_FAILED = "Couldn't make the PDF. Try again."
+/** By the route's error code. Any other answer is PDF_FAILED. */
+export const PDF_ERRORS: Partial<Record<string, string>> = {
+  forbidden: "You don't have access to this PDF.",
+  'not-found': 'This version is no longer available.',
+  'too-large': 'This report is too large to export as a PDF.',
+  'still-loading': 'The PDF took too long. Try again.',
+}
 /** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
 export const OBSERVED_LABELS = {
   visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
