@@ -1538,7 +1538,9 @@ it('records who reviewed a version from the session, and the first reviewer stay
   const id = await savedLive()
   const before = await getSavedVersion(id)
   signIn('INTERNAL_ANALYST', teammate)
-  const first = await reviewOpportunityVersionAction(id)
+  // A request that also names someone else: the session decides.
+  const asSent = reviewOpportunityVersionAction as (...sent: unknown[]) => ReturnType<typeof reviewOpportunityVersionAction>
+  const first = await asSent(id, 'someone.else@avenuez.com')
   expect(first).toEqual({ ok: true, reviewedBy: teammate, reviewedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) })
   signIn()
   expect(await reviewOpportunityVersionAction(id)).toEqual(first)

@@ -544,6 +544,6 @@ I checked both databases read only on 2026-12-16. Staging (`ep-restless-union-aq
 
 `drizzle/0040_aeo_opportunity_version_review.sql` adds `reviewed_by` and `reviewed_at` to `aeo_opportunity_versions`, both nullable, and the check `aeo_opportunity_versions_review_pair` (both empty or both set). No existing row changes, and code already running isn't affected.
 
-**Run it on each database before the code that uses it.** Every read and insert of a saved version names these columns, so without them every saved page, save and PDF fails. `npm run build` doesn't run migrations. On 2026-12-16 a read-only check showed `0040` as the only one pending on staging, and `0039` and `0040` on dev. Production needs `0035` to `0040` in order, from a checkout that contains `0040`. Rolling back the app leaves the columns in place and unused.
+**Run it on each database before the code that uses it.** Opening, saving or reviewing a version names these columns, so without them every saved page, save and PDF fails. The hub list doesn't name them and keeps working. `npm run build` doesn't run migrations. On 2026-12-16 a read-only check showed `0040` as the only one pending on staging, and `0039` and `0040` on dev. Production needs `0035` to `0040` in order, from a checkout that contains `0040`. Rolling back the app leaves the columns in place and unused.
 
 Numbering note: if another migration reaches `dev` first, regenerate this one. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.

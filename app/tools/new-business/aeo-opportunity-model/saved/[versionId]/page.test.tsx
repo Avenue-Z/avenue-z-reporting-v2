@@ -5,7 +5,11 @@ import { buildReport, makePresentation, type Presentation } from '@/lib/aeo-oppo
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 
-const m = vi.hoisted(() => ({ access: vi.fn(), saved: vi.fn() }))
+const m = vi.hoisted(() => {
+  // The server's clock, so a date that forgets its time zone fails on a New York machine too.
+  process.env.TZ = 'UTC'
+  return { access: vi.fn(), saved: vi.fn() }
+})
 // Next's Link drops `prefetch` from the DOM, so the mock writes it out to be read.
 vi.mock('next/link', () => ({
   default: ({ href, children, prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean | null }) => (
