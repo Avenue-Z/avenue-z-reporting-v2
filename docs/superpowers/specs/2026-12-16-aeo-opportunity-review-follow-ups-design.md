@@ -1,6 +1,6 @@
 # AEO Opportunity Model: the three follow-ups from the PR 803 review (design)
 
-Date: 2026-12-16. Source: Paul's review of PR 803 and issue 807. Status: draft, not approved. No code is changed by this document.
+Date: 2026-12-16. Source: Paul's review of PR 803 and issue 807. Status: approved 2026-12-16. No code is changed by this document.
 
 File and line references are to PR 803 at `f20b4726`. They are not on `dev` until that PR merges, so neither PR below starts before then.
 
@@ -37,8 +37,8 @@ export.
 
 | Where | Place | Country read from |
 |---|---|---|
-| Results | Under the caveat in the projection and in the scenario comparison (`step-results.tsx:342,382`) | `draft.prospect.market` |
-| Saved page and PDF | Under the caveat in the shared `Projection` and `Comparison` (`preview.tsx:94,200`) | `presentation.prospect.market` |
+| Results | After the caveat, on its line, in the projection and in the scenario comparison (`step-results.tsx:342,382`) | `draft.prospect.market` |
+| Saved page and PDF | After the caveat, on its line, in the shared `Projection` and `Comparison` (`preview.tsx:94,200`) | `presentation.prospect.market` |
 | Assumptions | Once, above the LTV and CPC fields (`step-assumptions.tsx:336`): `Enter LTV and CPC in U.S. dollars.` | `draft.prospect.market` |
 
 The labels `Industry average LTV ($)` and `Industry average CPC ($)` stay. They are the brief's words, and the panel and gate read them.
@@ -144,7 +144,7 @@ Versions already saved have no review. One with unchecked matches, or no count, 
 ## 6. Tests, written first
 
 **PR A**
-- Results, the saved page and the PDF show the line for GB and CA, under both caveats, and never for US or a sample.
+- Results, the saved page and the PDF show the line for GB and CA, after both caveats, and never for US or a sample.
 - Assumptions shows its line for GB and CA and not for US. Both labels are unchanged.
 - The existing pins (`markets-unchanged.test.ts`) pass untouched. U.S. HTML is compared once with HTML recorded before the change.
 
@@ -167,9 +167,9 @@ Versions already saved have no review. One with unchecked matches, or no count, 
 - Undoing a review, two-person review, or a log of downloads.
 - A button that ticks every match at once.
 
-## 8. Decisions for me
+## 8. Decisions (both approved 2026-12-16)
 
-| # | Question | Proposed |
+| # | Question | Answer |
 |---|---|---|
 | F1 | Can the person who saved a version also review it? | Yes. The team is small, and the record still names them |
 | F2 | Does a sample need a review? | No. It has no AI output and is tagged "Sample data" |
