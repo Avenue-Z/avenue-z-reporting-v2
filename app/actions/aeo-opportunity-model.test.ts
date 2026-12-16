@@ -238,7 +238,7 @@ const bad = 'The reviewed result has changed. Reload and review it again before 
 const different = 'This version was built on a different pitch. Start a new opportunity instead.'
 
 function liveEvidence(pitchId = 'pitch-1', ageMs = 0): Evidence {
-  const pitch = { id: pitchId, name: 'Pitch One', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
+  const pitch = { id: pitchId, name: 'Pitch One', market: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
   const rows = ['a', 'b', 'c'].map((id, i) => ({ promptId: id, text: `${SECRET_TEXT}-${id}`, topic: 'T', archived: false, visibility: 0.25 * (i + 1), visibleChats: i + 1, totalChats: 4 }))
   const visibility = {
     source: 'Peec', projectId: pitchId, brand: pitch.ownBrand,
@@ -404,7 +404,7 @@ it('still opens a version 2 row stored without its rates', async () => {
 // ---- pitch, matches and load actions ----
 const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1'], profoundMonth: '2026-11' }
 const INVALID = "That Peec scope isn't valid for this pitch. Check the dates, engines and terms."
-const peecPitch = { id: 'proj', name: 'Now Sports', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
+const peecPitch = { id: 'proj', name: 'Now Sports', market: 'US', ownBrand: { id: 'b', name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
 const peecRow = (promptId: string) => ({ promptId, text: `PROMPT ${promptId}`, topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 })
 const visibilityOf = (rows: ReturnType<typeof peecRow>[]) => ({
   source: 'Peec', projectId: 'proj', brand: peecPitch.ownBrand,
@@ -535,17 +535,26 @@ it('logs one fixed reason line for each silent refusal, never prompt text', asyn
 })
 
 it('lists pitches sorted by name', async () => {
-  vi.mocked(listPeecPitches).mockResolvedValue([{ id: 'b', name: 'Zed', country: 'US' }, { id: 'a', name: 'alpha', country: null }] as never)
-  expect(await listPitchesAction()).toEqual({ ok: true, pitches: [{ id: 'a', name: 'alpha' }, { id: 'b', name: 'Zed' }] })
+  vi.mocked(listPeecPitches).mockResolvedValue({ pitches: [{ id: 'b', name: 'Zed', market: 'GB' }, { id: 'a', name: 'alpha', market: 'US' }], leftOut: {} })
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(await listPitchesAction()).toEqual({ ok: true, pitches: [{ id: 'a', name: 'alpha', market: 'US' }, { id: 'b', name: 'Zed', market: 'GB' }] })
+  expect(log).not.toHaveBeenCalled()
+  log.mockRestore()
   vi.mocked(listPeecPitches).mockRejectedValue(new EvidenceError('Peec', 'timeout'))
   expect(await listPitchesAction()).toEqual({ ok: false, error: 'Peec took too long. Try again.' })
+})
+
+it('logs how many ended pitches were left out for their country, by code and count only', async () => {
+  vi.mocked(listPeecPitches).mockResolvedValue({ pitches: [{ id: 'a', name: 'alpha', market: 'US' }], leftOut: { DE: 2, FR: 1 } })
+  const lines = await errorLines(() => listPitchesAction())
+  expect(lines).toEqual(['[aeo-opportunity-model] list pitches left out countries=DE:2,FR:1'])
 })
 
 it('opens a new pitch with setup null, and a saved one with its setup', async () => {
   peecReturns([peecRow('p1')])
   expect(await openPitchAction('proj')).toEqual({
     ok: true, setup: null, defaultScope: defaultScope(['c1']),
-    pitch: { id: 'proj', name: 'Now Sports', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }], enginesWithData: null },
+    pitch: { id: 'proj', name: 'Now Sports', market: 'US', brand: { name: 'Brand', domains: ['brand.test'] }, channels: [{ id: 'c1', description: 'ChatGPT' }], enginesWithData: null },
   })
   await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [], staff })
   vi.mocked(readPeecDataWindow).mockClear()
@@ -1133,6 +1142,56 @@ it('loads evidence into the draft and returns its new revision', async () => {
   } finally {
     info.mockRestore()
   }
+})
+
+// Countries (spec 2026-12-15-aeo-opportunity-horizon-market-design.md, section 4).
+it('a UK pitch loads, saves and reopens as the UK, and a tampered country is refused', async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue({ ...peecPitch, market: 'GB' } as never)
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  vi.mocked(readMappedDemand).mockImplementation((async (kept: { promptId: string }[]) => ({
+    profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: kept.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
+  })) as never)
+  const uk = { ...prospect, market: 'GB' as const }
+  const created = await createDraftAction({ source: { kind: 'pitch', pitchId: 'proj' }, prospect: uk })
+  if (!created.ok) throw new Error(created.error)
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const loaded = await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId: created.draftId, draftRevision: 1 })
+  info.mockRestore()
+  if (!loaded.ok) throw new Error(loaded.error)
+  expect(vi.mocked(readMappedDemand).mock.calls[0][1]).toEqual({ market: 'GB', month: SCOPE.profoundMonth })
+  const request = async (market: 'US' | 'GB') => {
+    const named = { ...prospect, market }
+    const built = makePresentation(named, initial, buildReport(liveReportSource(loaded.evidence), initial, MODEL_RATES), savedSource(loaded.evidence, MODEL_RATES), BUILTIN_RATES)
+    return { requestId: randomUUID(), prospect: named, inputs: initial, reviewed: await presentationFingerprint(built), evidence: loaded.evidence, token: loaded.token, modelId: BUILTIN_RATES.id }
+  }
+  const wrong = await request('US')
+  const lines = await errorLines(async () => expect(await saveOpportunityVersionAction(wrong)).toMatchObject({ ok: false }))
+  expect(lines.join()).toContain('market')
+  expect(await savedVersionIds()).toEqual([])
+  const right = await request('GB')
+  expect(await saveOpportunityVersionAction(right)).toEqual({ ok: true, id: right.requestId })
+  expect((await getSavedVersion(right.requestId))?.presentation).toMatchObject({ prospect: uk, report: { market: 'United Kingdom' }, source: { profound: { region: 'UK' } } })
+})
+
+it("suggest and load refuse a pitch that is no longer in the draft's country, before any paid call", async () => {
+  peecReturns([peecRow('p1')])
+  await saveSetup({ projectId: 'proj', expectedRevision: null, scope: SCOPE, matches: [{ promptId: 'p1', profoundTerm: 'term', ahrefsKeyword: null, status: 'checked', checkedBy: staff }], staff })
+  const draftId = await pitchDraft()
+  vi.mocked(readPeecPitch).mockResolvedValue({ ...peecPitch, market: 'CA' } as never)
+  const error = "This pitch's country is Canada. Start a new opportunity to use it."
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const lines = await errorLines(async () => {
+    expect(await suggestMatchesAction({ draftId, pitchId: 'proj' })).toEqual({ ok: false, error })
+    expect(await loadOpportunityEvidenceAction({ projectId: 'proj', revision: 1, draftId, draftRevision: 1 })).toEqual({ ok: false, error })
+  })
+  info.mockRestore()
+  expect(lines).toHaveLength(2)
+  expect(lines[0]).toBe('[aeo-opportunity-model] suggest failed reason=country_changed')
+  expect(lines[1]).toMatch(/^\[aeo-opportunity-model\] load project=proj .* result=country_changed$/)
+  expect(chatJson).not.toHaveBeenCalled()
+  expect(readMappedDemand).not.toHaveBeenCalled()
+  expect(await getDraft(draftId)).toMatchObject({ revision: 1, evidence: null })
 })
 
 it("a sample draft's load, a draft of another pitch and a missing draft make no vendor call", async () => {

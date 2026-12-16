@@ -356,3 +356,34 @@ it.each([0, 7, 12.5, 36, '24', null])('a save request refuses a length of %j', (
   expect(saveVersionSchema.safeParse({ ...body, inputs: { ...inputs, horizonMonths: 24 } }).success).toBe(true)
   expect(saveVersionSchema.safeParse({ ...body, inputs: { ...inputs, horizonMonths } }).success).toBe(false)
 })
+
+// ---- Countries (same spec, section 4) ----
+
+const presentationIn = (market: 'US' | 'GB' | 'CA', region: 'USA' | 'UK' | 'CAN') => {
+  const base = evidenceTopics()
+  const evidence = { ...base, profound: { ...base.profound, region } }
+  return makePresentation({ ...prospect, market }, inputs, buildReport(liveReportSource(evidence), inputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+}
+
+it.each([['GB', 'UK', 'United Kingdom'], ['CA', 'CAN', 'Canada']] as const)('a %s version stores its country, says the rates are shared, and reads back', (market, region, name) => {
+  const stored = presentationIn(market, region)
+  expect(stored.prospect.market).toBe(market)
+  expect(stored.report.market).toBe(name)
+  expect(stored.version === 2 && stored.source.profound.region).toBe(region)
+  const { methodology, sourcePeriods } = stored.report.evidence
+  expect(methodology).toHaveLength(4)
+  expect(methodology[3]).toMatch(/Equivalent search value uses the industry average CPC\. The fixed rates are the same for every country\.$/)
+  expect(sourcePeriods[2].scope).toBe(`${market === 'GB' ? 'UK' : 'Canada'} average monthly search volume`)
+  expect(presentationSchema.parse(JSON.parse(JSON.stringify(stored)))).toEqual(stored)
+})
+
+it('a U.S. version says nothing about other countries', () => {
+  expect(JSON.stringify(presentationIn('US', 'USA'))).not.toContain('every country')
+})
+
+it('refuses a country or a region the tool does not cover', () => {
+  const stored = () => JSON.parse(JSON.stringify(presentationIn('GB', 'UK')))
+  const country = stored(); country.prospect.market = 'DE'
+  const region = stored(); region.source.profound.region = 'GBR'
+  expect([country, region].map((value) => presentationSchema.safeParse(value).success)).toEqual([false, false])
+})

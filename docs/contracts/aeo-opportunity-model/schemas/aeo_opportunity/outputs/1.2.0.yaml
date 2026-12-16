@@ -2,7 +2,7 @@
 # Brief p.4 step 4. Workbook Summary!A10:B15, Summary!A19:F22, Monthly Model!A4:W4.
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.outputs
-version: 1.1.0
+version: 1.2.0
 kind: tabular
 fields:
   - {name: finalVisibility, type: float, nullable: true, minimum: 0, maximum: 1}  # brief p.4 step 4, workbook Summary!B15, Monthly Model!D4/K4/R4

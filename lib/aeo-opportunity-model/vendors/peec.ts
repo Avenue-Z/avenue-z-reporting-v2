@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { isPeecRowCap, isPeecTimeout, PeecClient, PeecError, peecFromEnv, type PeecClientOptions } from '../../aeo-outbound/peec'
+import { marketOf, type MarketCode } from '../markets'
 import { decodeEvidence, EvidenceError } from './request'
 
 const SOURCE = 'Peec'
-const COUNTRY = 'US'
 const PAGE_SIZE = 500
 const MAX_ROWS = 10_000
 const BUDGET_MS = 30_000
@@ -75,15 +75,33 @@ export function peecEvidenceClient(opts: Pick<PeecClientOptions, 'deadline' | 'f
 const rowId = (row: { id: string }) => row.id
 
 /** The company client belongs to the server. The eventual staff caller must authorize project access before using it. */
-export async function listPeecPitches(client: PeecClient) {
+async function endedPitches(client: PeecClient) {
   const projects = await pages(client.limited(BUDGET_MS, MAX_ROWS), project, rowId, '/projects')
-  return projects.filter((row) => row.status === 'PITCH_ENDED' && (!row.country_code || row.country_code === COUNTRY))
-    .map(({ id, name, country_code }) => ({ id, name, country: country_code ?? null }))
+  return projects.filter((row) => row.status === 'PITCH_ENDED')
+    .map(({ id, name, country_code }) => ({ id, name, country: country_code ?? null, market: marketOf(country_code) }))
+}
+
+/** `leftOut` counts the finished pitches in a country the tool doesn't cover, by Peec's code and nothing else. */
+export async function listPeecPitches(client: PeecClient) {
+  const pitches: { id: string; name: string; market: MarketCode }[] = []
+  const leftOut: Record<string, number> = {}
+  for (const { id, name, country, market } of await endedPitches(client)) {
+    if (market) {
+      pitches.push({ id, name, market })
+      continue
+    }
+    const code = country && /^[A-Z]{2}$/.test(country) ? country : 'other'
+    leftOut[code] = (leftOut[code] ?? 0) + 1
+  }
+  return { pitches, leftOut }
 }
 
 export async function readPeecPitch(client: PeecClient, projectId: string) {
-  const pitch = (await listPeecPitches(client)).find((row) => row.id === projectId)
-  if (!pitch) throw new EvidenceError(SOURCE, 'invalid_scope')
+  const found = (await endedPitches(client)).find((row) => row.id === projectId)
+  if (!found) throw new EvidenceError(SOURCE, 'invalid_scope')
+  // A pitch picked earlier whose country Peec has since changed to one the tool doesn't cover.
+  if (!found.market) throw new EvidenceError(SOURCE, 'unsupported_country')
+  const pitch = { id: found.id, name: found.name, market: found.market }
   const scoped = client.limited(BUDGET_MS, MAX_ROWS)
   const query = { project_id: pitch.id }
   const [brands, channels] = await Promise.all([
@@ -101,7 +119,7 @@ export async function readPeecPitch(client: PeecClient, projectId: string) {
 const dataDay = z.object({ brand: identifier, date, visibility_total: z.number().int().nonnegative() })
 
 /**
- * The first and last US day the pitch's own brand has any Peec answer, over the last 400 days up to today (UTC), or null
+ * The first and last day in the pitch's country the pitch's own brand has any Peec answer, over the last 400 days up to today (UTC), or null
  * when there is none. A pitch is a check run once, often months ago, so a fixed 30 days ending yesterday can miss it
  * (A Place for Mom's data is from September, click-through 2026-12-10). The same rule the outbound snapshot uses
  * (aeo-outbound/pull.ts): days with at least one answer. One row per day, so at most 400 rows.
@@ -114,7 +132,7 @@ export async function readPeecDataWindow(client: PeecClient, pitch: PeecPitch, n
     start_date: start.toISOString().slice(0, 10),
     end_date: end.toISOString().slice(0, 10),
     dimensions: ['date'],
-    filters: [{ field: 'country_code', operator: 'in', values: [COUNTRY] }],
+    filters: [{ field: 'country_code', operator: 'in', values: [pitch.market] }],
     having: [{ field: 'brand_id', operator: 'in', values: [pitch.ownBrand.id] }],
   }, 'POST')
   if (rows.some((row) => row.brand.id !== pitch.ownBrand.id)) throw new EvidenceError(SOURCE, 'invalid_response')
@@ -125,7 +143,7 @@ export async function readPeecDataWindow(client: PeecClient, pitch: PeecPitch, n
 const engineDay = z.object({ brand: identifier, model_channel: identifier.nullish(), visibility_total: z.number().int().nonnegative() })
 
 /**
- * The ids of the pitch's engines the own brand has any US answer on in the window, in `pitch.channels` order (spec 3.1).
+ * The ids of the pitch's engines the own brand has any answer on in the pitch's country in the window, in `pitch.channels` order (spec 3.1).
  * One report by engine, so a row with no engine is skipped. An empty list is a valid answer. Its own budget (spec 4).
  */
 export async function readPeecEnginesWithData(client: PeecClient, pitch: PeecPitch, window: { startDate: string; endDate: string }) {
@@ -134,7 +152,7 @@ export async function readPeecEnginesWithData(client: PeecClient, pitch: PeecPit
     start_date: window.startDate,
     end_date: window.endDate,
     dimensions: ['model_channel_id'],
-    filters: [{ field: 'country_code', operator: 'in', values: [COUNTRY] }],
+    filters: [{ field: 'country_code', operator: 'in', values: [pitch.market] }],
     having: [{ field: 'brand_id', operator: 'in', values: [pitch.ownBrand.id] }],
   }, 'POST')
   const known = new Set(pitch.channels.map((row) => row.id))
@@ -196,7 +214,7 @@ async function readVisibility(client: PeecClient, pitch: PeecPitch, selection: P
     end_date: endDate,
     dimensions: ['prompt_id'],
     filters: [
-      { field: 'country_code', operator: 'in', values: [COUNTRY] },
+      { field: 'country_code', operator: 'in', values: [pitch.market] },
       { field: 'model_channel_id', operator: 'in', values: channelIds },
     ],
   }
@@ -225,7 +243,7 @@ async function readVisibility(client: PeecClient, pitch: PeecPitch, selection: P
   const byPrompt = new Map(observations.map((row) => [row.prompt.id, row]))
   const topicNames = new Map(topics.map((row) => [row.id, row.name]))
   const rows = prompts.filter((row) => byPrompt.has(row.id) ||
-    (row.user_location?.country === COUNTRY && (!row.created_at || row.created_at <= endDate)))
+    (row.user_location?.country === pitch.market && (!row.created_at || row.created_at <= endDate)))
     .map((row) => {
       const result = byPrompt.get(row.id)
       const count = result?.visibility_count ?? null
@@ -245,7 +263,7 @@ async function readVisibility(client: PeecClient, pitch: PeecPitch, selection: P
     source: SOURCE,
     projectId: pitch.id,
     brand: pitch.ownBrand,
-    scope: { country: COUNTRY, startDate, endDate, channels: pitch.channels.filter((row) => channelIds.includes(row.id)) },
+    scope: { country: pitch.market, startDate, endDate, channels: pitch.channels.filter((row) => channelIds.includes(row.id)) },
     retrievedAt: new Date().toISOString(),
     rows,
     observedCount: observed.length,

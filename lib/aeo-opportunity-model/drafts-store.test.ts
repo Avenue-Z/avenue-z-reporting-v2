@@ -186,6 +186,13 @@ describe('drafts store', () => {
     expect(await updateDraft({ id: A, revision: 1, prospect: half, inputs: typedInputs, staff: 's@x' })).toEqual({ revision: 2 })
     expect(await getDraft(A)).toMatchObject({ prospect: half, inputs: typedInputs })
   })
+  it('a UK draft keeps its country, and a country the tool does not cover is refused', async () => {
+    const uk = { ...prospect, market: 'GB' as const }
+    await createDraft({ id: A, source, prospect: uk, runId: null, staff: 's@x' })
+    expect((await getDraft(A))?.prospect).toEqual(uk)
+    await expect(updateDraft({ id: A, revision: 1, prospect: { ...prospect, market: 'DE' } as never, staff: 's@x' })).rejects.toThrow()
+    expect(await getDraft(A)).toMatchObject({ revision: 1, prospect: uk })
+  })
   it('a 201 character input string throws on write and changes nothing', async () => {
     await createDraft({ id: A, source, prospect, runId: null, staff: 's@x' })
     await expect(updateDraft({ id: A, revision: 1, inputs: { ...inputs, lifetimeRevenue: '1'.repeat(201) }, staff: 's@x' })).rejects.toThrow()

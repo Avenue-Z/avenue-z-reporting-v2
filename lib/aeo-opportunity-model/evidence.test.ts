@@ -84,7 +84,7 @@ describe('groupEvidence', () => {
   })
 })
 
-const pitch = { id: 'pitch-1', name: 'Pitch One', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }, { id: 'c2', description: 'Gemini' }] }
+const pitch = { id: 'pitch-1', name: 'Pitch One', market: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }, { id: 'c2', description: 'Gemini' }] }
 type PeecCompetitors = { status: 'none-tracked' } | { status: 'unavailable'; code: string } | { status: 'observed'; brands: { meanVisibility: number }[] }
 const observedBrands = (...means: number[]): PeecCompetitors => ({ status: 'observed', brands: means.map((meanVisibility) => ({ meanVisibility })) })
 function build(texts: string[], topic: string | null = 'T', competitors: PeecCompetitors = { status: 'none-tracked' }) {
@@ -267,5 +267,40 @@ describe('evidence v2 match status', () => {
     const noStatus: Record<string, unknown> = { ...evidence.rows[0] }
     delete noStatus.matchStatus
     expect(evidenceSchema.safeParse({ ...evidence, rows: [noStatus] }).success).toBe(false)
+  })
+})
+
+describe('countries in the evidence', () => {
+  const inMarket = (market: 'US' | 'GB' | 'CA') => buildEvidence({
+    pitch: { ...pitch, market },
+    visibility: {
+      source: 'Peec', projectId: 'pitch-1', brand: pitch.ownBrand,
+      scope: { country: market, startDate: '2026-11-24', endDate: '2026-11-24', channels: pitch.channels }, retrievedAt: 'x',
+      rows: [{ promptId: 'p0', text: 'a', topic: 'T', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2 }],
+      observedCount: 1, zeroCount: 0, meanVisibility: 0.5, competitors: { status: 'none-tracked' },
+    },
+    demand: { profound: [], ahrefs: null, rows: [] }, setupRevision: 3, loadedAt: '2026-12-08T00:00:00.000Z', profoundMonth: '2026-10', matches: [],
+  } as never).evidence
+
+  it.each([
+    ['US', 'USA', 'United States', 'U.S. average monthly search volume'],
+    ['GB', 'UK', 'United Kingdom', 'UK average monthly search volume'],
+    ['CA', 'CAN', 'Canada', 'Canada average monthly search volume'],
+  ] as const)('a %s pitch records %s and reads as %s', (market, region, name, ahrefsScope) => {
+    const evidence = inMarket(market)
+    expect(evidence.profound.region).toBe(region)
+    // No field was added: the country rides in the region the evidence always had.
+    expect(Object.keys(evidence)).toEqual(Object.keys(inMarket('US')))
+    const source = liveReportSource(evidence)
+    expect(source.market).toBe(name)
+    expect(source.sourcePeriods[2].scope).toBe(ahrefsScope)
+  })
+
+  it('refuses a region the tool does not cover', () => {
+    const evidence = inMarket('GB')
+    expect(evidenceSchema.safeParse(evidence).success).toBe(true)
+    for (const region of ['GBR', 'GB', 'DEU']) {
+      expect(evidenceSchema.safeParse({ ...evidence, profound: { ...evidence.profound, region } }).success).toBe(false)
+    }
   })
 })

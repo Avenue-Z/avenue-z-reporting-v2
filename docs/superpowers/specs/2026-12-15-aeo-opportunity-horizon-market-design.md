@@ -31,11 +31,11 @@ currencies other than USD, rates that differ by country, and any edit to the Goo
 | Drafts and versions store the prospect, inputs and evidence as JSON, so no migration is needed | `drafts-store.ts:54`, `store.ts:24` |
 | Kept Profound volumes are already keyed by region | `profound.ts:16-18` |
 | Peec countries are two-letter codes and the UK is `GB`. A project has one `country_code`, each prompt has its own country | Peec docs, List Projects and List Prompts, read 2026-12-15 |
-| Profound takes ISO alpha-3 codes. Not every country is covered. Countries other than the U.S. start in January 2026 | Profound docs, Keyword Volume and Prompt Volumes FAQ, read 2026-12-15 |
+| Profound takes ISO alpha-3 codes, except the UK, which is `UK` both ways (T1). Not every country is covered. Countries other than the U.S. start in January 2026 | Profound docs, Keyword Volume and Prompt Volumes FAQ, read 2026-12-15 |
 | Ahrefs takes lowercase two-letter codes | Ahrefs docs, Keywords Explorer overview, read 2026-12-15 |
 
-**Unverified:** which countries return ChatGPT volume in Profound (trial T1, section 7), and any real non-U.S. pitch end to
-end, since none exists.
+**Unverified:** any real non-U.S. pitch end to end, since none exists. T1 (section 7) settled which countries return ChatGPT
+volume in Profound.
 
 ## 3. PR 1: forecast length
 
@@ -118,7 +118,7 @@ the words for the Ahrefs line, and the first Profound month. Starting rows:
 | Code | Name | Profound | Ahrefs | Ahrefs line | First Profound month |
 |---|---|---|---|---|---|
 | US | United States | USA | us | U.S. average monthly search volume | no new limit |
-| GB | United Kingdom | `UK` in answers, code to send still open (T1) | gb | UK average monthly search volume | 2026-01 |
+| GB | United Kingdom | UK | gb | UK average monthly search volume | 2026-01 |
 | CA | Canada | CAN | ca | Canada average monthly search volume | 2026-01 |
 
 A finished pitch in a country with no row stays out of the list, as today, and the server logs how many were left out and their
@@ -219,7 +219,8 @@ and 375 px. Then one U.S. pitch before and after PR 2 with the same evidence, wh
 out, which returns every country. It uses 1 of the 1,000 keywords a day.
 
 **Ran 2026-12-15** (`docs/findings/2026-12-15-aeo-profound-countries.md`). 38 countries came back, including all three starting
-countries. The UK came back as `UK`, not the alpha-3 `GBR`. One more request, before PR 2 is built, settles which code to send.
+countries. The UK came back as `UK`, not the alpha-3 `GBR`. Two more requests on 2026-12-16 settled it:
+send `UK`, which answers `UK`, and `CAN` answers `CAN`. Both have January 2026.
 
 No trial is needed for PR 1: section 3.2 already has the numbers.
 

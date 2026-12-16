@@ -4,6 +4,7 @@ import {
 } from './model'
 import { horizonSchema } from './horizon'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
+import { MARKETS, marketSchema, regionSchema } from './markets'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, type TopicPrompt, type TopicRow } from './topics'
@@ -13,10 +14,10 @@ import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/c
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
 
-// The pilot uses the verified U.S. evidence. Capture a domain, rather than collecting URLs with paths or credentials.
+// Capture a domain, rather than collecting URLs with paths or credentials.
 const domain = z.string().trim().toLowerCase().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/)
 const name = z.string().trim().min(1).max(120)
-export const prospectSchema = z.object({ project: name, brand: name, domain, market: z.literal('US') })
+export const prospectSchema = z.object({ project: name, brand: name, domain, market: marketSchema })
 export type Prospect = z.infer<typeof prospectSchema>
 
 const lift = z.number().min(0).max(100)
@@ -70,7 +71,7 @@ const savedSourceSchema = z.object({
   setupRevision: sourceCount,
   loadedAt: sourceText,
   peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
-  profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
+  profound: z.object({ month: sourceText, region: regionSchema, platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
   ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
   // Prompts whose match was a suggestion not yet checked. A version saved before this has none, which reads as 0.
   suggestedCount: sourceCount.optional(),
@@ -287,11 +288,13 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     exposure: show(row.exposure, whole), value: showDollars(row.value),
   }))
   // Audit finding 7: lines 2 to 4 are Method & Sources!B4:B5, Inputs!A16:A19 with E16:E19 (RATE_SOURCES), and brief p.2.
+  // The rates and the dollar inputs are the sheet's, and no source gives them by country. A U.S. result keeps its exact words.
+  const sharedRates = source.market === MARKETS.US.name ? '' : ' The fixed rates are the same for every country.'
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
     `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${horizon} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
-    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.`,
+    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.${sharedRates}`,
   ]
   return { label: source.label, market: source.market, months: horizon, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }

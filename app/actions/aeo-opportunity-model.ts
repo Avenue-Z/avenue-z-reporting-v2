@@ -274,8 +274,12 @@ export async function listPitchesAction() {
   const access = await authorizeWrite()
   if (!access.ok) return access
   try {
-    const pitches = (await listPeecPitches(peecEvidenceClient()))
-      .map(({ id, name }) => ({ id, name }))
+    const { pitches: found, leftOut } = await listPeecPitches(peecEvidenceClient())
+    // An ended pitch in a country the tool doesn't cover isn't listed. Country codes and counts only, never a name.
+    const missed = Object.entries(leftOut)
+    if (missed.length > 0) console.error(`[aeo-opportunity-model] list pitches left out countries=${missed.map(([code, count]) => `${code}:${count}`).join(',')}`)
+    const pitches = found
+      .map(({ id, name, market }) => ({ id, name, market }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     return { ok: true, pitches } as const
   } catch (error) {
@@ -331,6 +335,7 @@ export async function openPitchAction(projectId: unknown) {
   const basePitch = {
     id: found.id,
     name: found.name,
+    market: found.market,
     brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
     channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
   }
@@ -434,7 +439,7 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
       refused('load evidence', `draft-behind draft=${draftId}`)
       return conflict
     }
-    const loaded = await loadEvidence({ projectId, revision }, loadDeps)
+    const loaded = await loadEvidence({ projectId, revision, market: read.draft.prospect.market }, loadDeps)
     if (!loaded.ok) return loaded
     // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
     if (loaded.competitorFailure !== null) refused('load competitors', `${loaded.competitorFailure} project=${projectId}`)
@@ -488,7 +493,7 @@ export async function suggestMatchesAction(request: unknown) {
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
-    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, { ...suggestDeps, peec })
+    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email, market: read.draft.prospect.market }, { ...suggestDeps, peec })
     if (!result.ok) {
       refused('suggest', result.reason)
       return { ok: false, error: result.error } as const

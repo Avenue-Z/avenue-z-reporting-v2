@@ -17,12 +17,12 @@ const COUNTS = { all: 0, drafts: 0, saved: 0, presented: 0 }
 const draftRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'draft', id: ID(1), runId: null, brand: 'Prospect B', domain: 'prospectb.com', status: 'Draft', draftInProgress: false,
   step: 'assumptions', evidenceLoaded: true, headline: null, versionCount: 0, matches: 'Suggested',
-  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'ryan@avenuez.com', latestVersionId: null, draftId: ID(1), ...over,
+  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'ryan@avenuez.com', latestVersionId: null, draftId: ID(1), market: 'US', ...over,
 })
 const runRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'run', id: ID(2), runId: ID(2), brand: 'Prospect C', domain: 'prospectc.com', status: 'Saved', draftInProgress: false,
   step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K', months: 12 }, versionCount: 2, matches: 'Checked',
-  updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, ...over,
+  updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, market: 'US', ...over,
 })
 const props = (over: Partial<HubProps> = {}): HubProps => ({
   initial: { rows: [], counts: COUNTS, next: null }, tab: 'all', q: '', admin: false, ...over,
@@ -284,4 +284,11 @@ test('an empty tab with no search says so plainly, with no Clear filters', () =>
   hub({ tab: 'drafts', q: '', initial: { rows: [], counts: COUNTS, next: null } })
   expect(screen.getByText('No opportunities yet. Click New opportunity to start one.')).toBeVisible()
   expect(screen.queryByText('No drafts yet.')).toBeNull()
+})
+
+test('a row names its country only when it is not the U.S.', () => {
+  hub({ initial: { rows: [runRow(), runRow({ id: ID(4), runId: ID(4), market: 'GB' }), draftRow({ market: 'CA', domain: '' })], counts: { ...COUNTS, all: 3 }, next: null } })
+  expect(rowEl(ID(2)).queryByText(/United/)).toBeNull()
+  expect(rowEl(ID(4)).getByText('prospectc.com · United Kingdom')).toBeVisible()
+  expect(rowEl(ID(1)).getByText('Canada')).toBeVisible()
 })

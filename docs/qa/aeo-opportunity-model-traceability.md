@@ -75,9 +75,9 @@ read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the s
 
 | Difference | Workbook | Code | Why |
 | --- | --- | --- | --- |
-| Market and horizon fixed | `Inputs!B7` and `B9` editable | U.S. (`vendors/peec.ts:6`, `vendors/profound.ts:6`) and 12 months (`model.ts:1`) | Pilot scope M2 in `docs/superpowers/specs/2026-12-08-aeo-opportunity-live-evidence-design.md:24` |
+| Market and horizon picked, not typed | `Inputs!B7` and `B9` editable | The country is the Peec pitch's: U.S., UK or Canada (`markets.ts`). The length is 6, 12, 18 or 24 months (`HORIZONS`, `model.ts`) | A typed country could disagree with the evidence, and the gate refuses that. `docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md` |
 | Evidence comes from APIs | Pasted into `Peec Snapshot`, `Profound Demand`, `Ahrefs Context` | Read live (`load.ts`, `vendors/`) | Decisions doc, "Evidence intake", `docs/official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md:9` |
-| Profound scope | Whatever the analyst pastes into `Profound Demand` | ChatGPT, U.S. and monthly rows only (`vendors/profound.ts:6-8`, `:74`) | The pilot reads one platform, one market and one month, so a pasted mix can't creep in |
+| Profound scope | Whatever the analyst pastes into `Profound Demand` | ChatGPT, the pitch's country and monthly rows only (`readProfoundVolume`, `vendors/profound.ts`) | The tool reads one platform, one country and one month, so a pasted mix can't creep in |
 | Shared demand pools | One pool per text: `Model Data!N5` takes `H5` when present, else `J5`, and `O5` = `1/COUNTIF($N$5:$N$104,N5)`. So a Profound term in one row and the same text as an Ahrefs keyword in another share one pool. A row with `H5` always reads as Profound (`I5` is a `SUMIF`, a number even with no match, W3), so it stays in its `H5` pool | One pool per source and term (`model.ts:57`). After the app's Ahrefs fallback (W3) a row pools under its Ahrefs keyword | A Profound volume and an Ahrefs volume for the same text are different numbers, and a pool holds one volume (`model.ts:59-61` refuses a conflict) |
 | Row limit | 100 prompts (`Model Data!5:104`) | 500 (`load.ts:11`) | More room. The math is the same |
 

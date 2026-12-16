@@ -4,6 +4,7 @@ import { db } from '@/lib/db/client'
 import { aeoOpportunityDrafts as drafts } from '@/lib/db/schema'
 import { evidenceSchema, type Evidence } from './evidence'
 import { horizonSchema } from './horizon'
+import { marketSchema } from './markets'
 import { SCENARIOS, type Horizon, type Scenario } from './model'
 import { projectIdSchema } from './setup'
 
@@ -35,7 +36,7 @@ export const inputsSchema = z.object({
 })
 /** A prospect still being typed: every field a string, empty allowed, no domain rule. The full prospectSchema applies when the flow leaves step 1. */
 export const draftProspectSchema = z.object({
-  project: z.string().max(120), brand: z.string().max(120), domain: z.string().max(253), market: z.literal('US'),
+  project: z.string().max(120), brand: z.string().max(120), domain: z.string().max(253), market: marketSchema,
 })
 export const stepSchema = z.enum(['prospect', 'evidence', 'assumptions', 'results'])
 

@@ -9,6 +9,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { deleteDraftAction, listOpportunitiesAction } from '@/app/actions/aeo-opportunity-model'
 import { fmtEasternDateTime } from '@/lib/aeo-outbound/metrics'
+import { marketName } from '@/lib/aeo-opportunity-model/markets'
 import { DEFAULT_HORIZON } from '@/lib/aeo-opportunity-model/model'
 import { OPPORTUNITY_PATH, roundShown } from '@/lib/aeo-opportunity-model/presentation'
 import type { HubCursor, HubRow, HubTab, listOpportunities } from '@/lib/aeo-opportunity-model/store'
@@ -86,6 +87,8 @@ export interface HubProps {
 }
 
 const cursorKey = (c: HubCursor | null) => (c ? `${c.updatedAt}|${c.id}` : null)
+/** The domain, with the country when it isn't the U.S.: almost every row is, so naming it on all of them says nothing. */
+const domainLine = (r: HubRow) => [r.domain, r.market === 'US' ? '' : marketName(r.market)].filter(Boolean).join(' · ')
 const brandOf = (r: HubRow) => r.brand || NO_BRAND
 
 export function Hub({ initial, tab, q, admin }: HubProps) {
@@ -245,7 +248,7 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
                 <tr key={r.id} data-testid={`row-${r.id}`} className="border-t border-white/[0.06] align-top">
                   <td className="px-4 py-3">
                     <div className="whitespace-nowrap font-semibold">{brandOf(r)}</div>
-                    {r.domain && <div className="mt-0.5 text-xs text-text-muted">{r.domain}</div>}
+                    {domainLine(r) && <div className="mt-0.5 text-xs text-text-muted">{domainLine(r)}</div>}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`${pillCls} ${STATUS_CLS[r.status]}`}>{r.status}</span>

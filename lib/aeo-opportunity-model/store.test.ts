@@ -257,7 +257,7 @@ describe('listOpportunities', () => {
     expect(first).toEqual({
       kind: 'draft', id: DRAFT, runId: null, brand: 'Acme', domain: 'acme.com', status: 'Draft', draftInProgress: false,
       step: 'assumptions', evidenceLoaded: true, headline: null, versionCount: 0, matches: 'Checked',
-      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x', latestVersionId: null, draftId: DRAFT,
+      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x', latestVersionId: null, draftId: DRAFT, market: 'US',
     })
     expect(second).toMatchObject({ step: 'prospect', evidenceLoaded: false, matches: 'None yet' })
   })
@@ -307,6 +307,17 @@ describe('listOpportunities', () => {
     expect(await months()).toBe(24)
     await version({ id: uuid(3), runId: RUN, savedAt: '2026-12-03T10:00:00Z', payload: at(12) })
     expect(await months()).toBe(12)
+  })
+
+  it("a run reads its newest version's country, a draft its own, and one that stores none reads the U.S.", async () => {
+    const at = (market?: string) => ({ ...live('Base', { label: 'L', value: 'V' }), ...(market ? { prospect: { project: 'p', brand: 'b', domain: 'b.com', market } } : {}) })
+    const markets = async () => Object.fromEntries((await listOpportunities({ tab: 'all' })).rows.map((r) => [r.id, r.market]))
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: at() })
+    await draft({ id: DRAFT, prospect: { project: 'P', brand: 'B', domain: 'b.ca', market: 'CA' }, updatedAt: '2026-12-01T09:00:00Z' })
+    expect(await markets()).toEqual({ [RUN]: 'US', [DRAFT]: 'CA' })
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: at('GB') })
+    expect(await markets()).toEqual({ [RUN]: 'GB', [DRAFT]: 'CA' })
   })
 
   it('a run carries its newest version id to open, and its open draft id when it has one (ruling R17)', async () => {

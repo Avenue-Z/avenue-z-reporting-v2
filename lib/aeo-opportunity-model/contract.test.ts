@@ -39,8 +39,11 @@ describe('the four fixed rates and their sources (spec 5.5, Inputs!E16:E19)', ()
 })
 
 describe('the contract groups (spec 10)', () => {
-  it('version 1.1.0', () => {
-    expect(CONTRACT_VERSION).toBe('1.1.0')
+  it('version 1.2.0', () => {
+    expect(CONTRACT_VERSION).toBe('1.2.0')
+  })
+  it('allows the countries the tool covers', () => {
+    expect(GROUPS.project_details.fields.find((f) => f.name === 'market')?.oneOf).toEqual(['US', 'GB', 'CA'])
   })
   it('allows the four forecast lengths, and a ramp month up to the longest', () => {
     expect(GROUPS.project_details.fields.find((f) => f.name === 'horizonMonths')?.oneOf).toEqual([6, 12, 18, 24])

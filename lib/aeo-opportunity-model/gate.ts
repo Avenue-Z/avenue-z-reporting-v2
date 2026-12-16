@@ -13,6 +13,7 @@ import { GROUPS, PANEL_GROUPS, RATE_SOURCES, showsSuggestedLabel, type GroupName
 import { allocateDemand, horizonOf, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
 import { hasCents, liftsSchema, reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
 import { liveReportSource, type Evidence } from './evidence'
+import { marketOfRegion } from './markets'
 import { SAMPLE_SOURCE } from './preview-example'
 import type { TopicRow } from './topics'
 
@@ -44,6 +45,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'results_source', severity: 'error', plain: 'Each scenario\'s numbers equal a fresh run of the model on the same evidence, inputs and rates, so no number is 0 where the model gives another value or none.', spec: 'a missing number is null, never 0, run on the raw numbers from projectScenario' },
   { code: 'ramp_points', severity: 'error', plain: 'Each scenario\'s ramp has one point per month plus today, from today\'s visibility to today\'s plus the lift, capped at 100%, and final visibility is its last point.', spec: 'ramp has 13 points from today\'s visibility to today\'s plus the lift, capped at 100%' },
   { code: 'topics_source', severity: 'error', plain: 'The topic rows equal a fresh grouping of the same evidence by Peec topic, row by row, so a topic with no demand or no observed prompt is never shown as 0.', spec: 'Presentation: top topics (Topic View!A4:F4), a missing number is null, never 0' },
+  { code: 'market', severity: 'error', plain: 'The prospect\'s country is the one the evidence was read for, and the built-in sample is always U.S.', spec: 'Project: market. Countries spec section 4.3' },
   { code: 'scenario', severity: 'error', plain: 'The selected scenario is Low, Base or High.', spec: 'selected scenario is one of the three' },
   { code: 'user_inputs', severity: 'error', plain: 'Low is no more than Base and Base no more than High, and lifetime revenue and cost per click are entered and have at most 2 decimals.', spec: 'User inputs: Low <= Base <= High, >= 0, 2 decimals, LTV and CPC required (audit finding 4)' },
   { code: 'panel_entry', severity: 'error', plain: 'Every line of the assumptions and sources panel is classed observed, entered or fixed and names a source, all three groups are there, and the fixed lines cite the four Inputs!E16:E19 sources.', spec: 'every assumptions entry has a class and a source' },
@@ -147,6 +149,8 @@ export function runGate(input: GateInput): GateViolation[] {
     project: prospect.project, brand: prospect.brand, domain: prospect.domain, market: prospect.market,
     scenario: inputs.scenario, horizonMonths: horizon, evidenceDate: source.sourcePeriods[0]?.date,
   }, 'project')
+  // A UK prospect on U.S. demand would look right and be wrong, so the two are compared, never just each checked alone.
+  if (prospect.market !== (evidence === 'sample' ? 'US' : marketOfRegion(evidence.profound.region))) err('market', 'project.market')
   const [peec, profound, ahrefs] = source.sourcePeriods
   check('evidence', {
     promptCount: source.observed.promptCount, zeroCount: source.observed.zeroCount, meanVisibility: source.observed.meanVisibility,

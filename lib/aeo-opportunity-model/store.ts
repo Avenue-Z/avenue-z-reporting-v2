@@ -88,6 +88,8 @@ export type HubRow = {
   /** The newest version's headline, read under the scenario it was saved on, and the months it totals. */
   headline: { scenario: string; label: string; value: string; months: number } | null; versionCount: number
   matches: 'Suggested' | 'Checked' | 'None yet' | 'Sample data'; updatedAt: string; updatedBy: string
+  /** The country code: a run's from its newest version, a draft's its own. */
+  market: string
   /** The newest version, the one Open shows (its headline is the row's). Null on a draft row. */
   latestVersionId: string | null
   /** The open draft: a draft row's own id, a run's open draft, or null when the run has none. */
@@ -114,7 +116,8 @@ function hubSql(): SQL {
         v.payload #>> '{inputs,scenario}' as headline_scenario,
         v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'label' as headline_label,
         v.payload #> array['report', 'results', (v.payload #>> '{inputs,scenario}'), 'headline'] ->> 'value' as headline_value,
-        v.payload #>> '{report,months}' as headline_months
+        v.payload #>> '{report,months}' as headline_months,
+        v.payload #>> '{prospect,market}' as market
       from aeo_opportunity_versions v
       order by v.run_id, v.saved_at desc, v.id desc
     ),
@@ -135,7 +138,7 @@ function hubSql(): SQL {
           else 'Checked'
         end as matches,
         date_trunc('milliseconds', d.updated_at) as updated_at, d.updated_by,
-        null::uuid as latest_version_id, d.id as draft_id
+        null::uuid as latest_version_id, d.id as draft_id, coalesce(d.prospect ->> 'market', 'US') as market
       from aeo_opportunity_drafts d
       where d.run_id is null
       union all
@@ -149,7 +152,7 @@ function hubSql(): SQL {
         end,
         date_trunc('milliseconds', case when o.updated_at > l.saved_at then o.updated_at else l.saved_at end),
         case when o.updated_at > l.saved_at then o.updated_by else l.saved_by end,
-        l.version_id, o.id
+        l.version_id, o.id, coalesce(l.market, 'US')
       from aeo_opportunity_runs r
       join latest l on l.run_id = r.id
       join totals t on t.run_id = r.id
@@ -169,7 +172,7 @@ type HubSqlRow = {
   draft_in_progress: boolean; step: string | null; evidence_loaded: boolean
   headline_scenario: string | null; headline_label: string | null; headline_value: string | null; headline_months: string | null
   version_count: number; matches: HubRow['matches']; updated_at: string; updated_by: string
-  latest_version_id: string | null; draft_id: string | null
+  latest_version_id: string | null; draft_id: string | null; market: string
 }
 
 export async function listOpportunities(i: { tab: HubTab; q?: string; before?: HubCursor }): Promise<{
@@ -185,7 +188,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
     db.execute(sql`${hubSql()}
       select kind, id, run_id, brand, domain, status, draft_in_progress, step, evidence_loaded, headline_scenario, headline_label, headline_value, headline_months,
         version_count, matches, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as updated_at, updated_by,
-        latest_version_id, draft_id
+        latest_version_id, draft_id, market
       from hub where ${tab} and ${searchWhere(q)} and ${below}
       order by hub.updated_at desc, id desc limit ${HUB_PAGE_SIZE + 1}`),
     db.execute(sql`${hubSql()} select status, count(*)::int as n from hub where ${searchWhere(q)} group by status`),
@@ -197,7 +200,7 @@ export async function listOpportunities(i: { tab: HubTab; q?: string; before?: H
     headline: r.headline_scenario === null || r.headline_label === null || r.headline_value === null
       ? null : { scenario: r.headline_scenario, label: r.headline_label, value: r.headline_value, months: Number(r.headline_months ?? DEFAULT_HORIZON) },
     versionCount: r.version_count, matches: r.matches, updatedAt: r.updated_at, updatedBy: r.updated_by,
-    latestVersionId: r.latest_version_id, draftId: r.draft_id,
+    latestVersionId: r.latest_version_id, draftId: r.draft_id, market: r.market,
   }))
   const byStatus = new Map((totals.rows as { status: HubRow['status']; n: number }[]).map((r) => [r.status, r.n]))
   const drafts = byStatus.get('Draft') ?? 0

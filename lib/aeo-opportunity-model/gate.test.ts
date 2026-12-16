@@ -70,6 +70,11 @@ describe('a good input passes', () => {
     expect(runGate(build('sample', { ...inputs, horizonMonths }))).toEqual([])
     expect(runGate(build(liveEvidence(), { ...inputs, horizonMonths }))).toEqual([])
   })
+  it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s prospect passes on evidence read for %s', (market, region) => {
+    const evidence = liveEvidence()
+    const g = build({ ...evidence, profound: { ...evidence.profound, region } })
+    expect(runGate({ ...g, prospect: { ...g.prospect, market } })).toEqual([])
+  })
   it('audit finding 4: a null LTV or CPC is refused as user_inputs, and the numbers stay null, never 0 (Brief p.5)', () => {
     const g = build('sample', { ...inputs, lifetimeRevenue: null, costPerClick: null })
     expect(g.results.Base.commercialValue).toBeNull()
@@ -154,6 +159,12 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
     { base: sample24, mutate: (g) => { g.results.Base.ramp.push({ month: 25, visibility: 1 }) } },
     // a 12 month ramp under a 24 month forecast
     { base: sample24, mutate: (g) => { for (const s of SCENARIOS) g.results[s].ramp = sample().results[s].ramp } },
+  ],
+  market: [
+    // a U.S. prospect on UK evidence, the other way round, and a sample that claims another country
+    { base: live, mutate: (g) => { liveOnly(g.evidence).profound.region = 'UK' } },
+    { base: live, mutate: (g) => { g.prospect.market = 'GB' } },
+    { base: sample, mutate: (g) => { g.prospect.market = 'CA' } },
   ],
   scenario: [
     { base: sample, mutate: (g) => { anyRecord(g.inputs).scenario = 'Medium' } },

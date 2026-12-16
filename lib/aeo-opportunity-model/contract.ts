@@ -6,9 +6,10 @@
 // 1OfisQmfsBmVMhw8ZyAbnrKXtcyXIdcIyBofaRVqTl8w, cells read 2026-12-08). "none" means the sheet has no such cell, said as such.
 // Field specs reuse the AEO Informed Social shape so contract-validate.ts checks both (review log item 3).
 import type { FieldSpec } from '@/lib/organic-social/aeo-informed/contract'
+import { MARKET_CODES } from './markets'
 import { HORIZONS, SCENARIOS, type ModelRates } from './model'
 
-export const CONTRACT_VERSION = '1.1.0'
+export const CONTRACT_VERSION = '1.2.0'
 
 /** A field spec plus where it comes from. */
 export type ContractField = FieldSpec & { brief: string; workbook: string }
@@ -53,12 +54,12 @@ const P4_STEP_4 = 'p.4 step 4'
 export const GROUPS = {
   project_details: {
     brief: P2_CLASS_1, workbook: 'Inputs!A4:B10',
-    note: 'The prospect, the selected scenario, the forecast length in months and the Peec snapshot date as shown.',
+    note: 'The prospect with its country, the selected scenario, the forecast length in months and the Peec snapshot date as shown.',
     fields: [
       f('project', 'string', P2_CLASS_1, 'Inputs!B4', { minLength: 1 }),
       f('brand', 'string', P2_CLASS_1, 'Inputs!B5', { minLength: 1 }),
       f('domain', 'string', P2_CLASS_1, 'Inputs!B6', { minLength: 1 }),
-      f('market', 'string', P2_CLASS_1, 'Inputs!B7', { oneOf: ['US'] }),
+      f('market', 'string', P2_CLASS_1, 'Inputs!B7', { oneOf: MARKET_CODES }),
       f('scenario', 'string', P2_CLASS_1, 'Inputs!B8', { oneOf: SCENARIOS }),
       f('horizonMonths', 'int', P2_CLASS_1, 'Inputs!B9', { oneOf: [...HORIZONS] }),
       f('evidenceDate', 'string', P2_CLASS_1, 'Inputs!B10', { minLength: 1 }),
