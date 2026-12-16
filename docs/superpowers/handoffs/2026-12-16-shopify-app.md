@@ -6,16 +6,16 @@ Where the plan and this note disagree, this note and the code are right.
 | Part | PR | State |
 |---|---|---|
 | App: install record, screen, webhooks, cleanup | Avenue-Z/avenue-z-reporting-v2#811 | Reviewed, ready for a merge decision |
-| Warehouse: nightly pull, shared daily table, deploy script | Avenue-Z/data-warehouse#259 | Reviewed; contains Avenue-Z/data-warehouse#241 |
+| Warehouse: nightly pull, shared daily table, deploy script | Avenue-Z/data-warehouse#259 | Merged to `dev` 2026-12-16, with Avenue-Z/data-warehouse#241. Not deployed |
 
 Nothing is deployed, no database has been migrated, and the Shopify app is still an empty draft.
 
 ## Next, in order
 
-1. Done 2026-12-16: Avenue-Z/data-warehouse#241's country table keeps rows with zero impressions. #241, #259 and
-   Avenue-Z/avenue-z-reporting-v2#646 are up to date with `dev`.
-2. Merge the warehouse work, then run the paid media column rollout (connector runbook, section 6)
-   before any connector deploy. One image serves every job; the new image can't write the old tables.
+1. Done 2026-12-16: Avenue-Z/data-warehouse#241's country table keeps rows with zero impressions. #241 and #259 are
+   merged to the warehouse's `dev`.
+2. Run the paid media column rollout (connector runbook, section 6) before ANY connector deploy from `dev`, the
+   offboarding's included. One image serves every job; the new image can't write the old tables.
 3. Apply migration 0041 to a database before the app code reaches that environment, and grant the
    connectors' read-only role `select` on `shopify_installs`.
 4. Set `SHOPIFY_APP_CLIENT_ID` and `SHOPIFY_APP_CLIENT_SECRET` in Vercel (Paul enters them).
