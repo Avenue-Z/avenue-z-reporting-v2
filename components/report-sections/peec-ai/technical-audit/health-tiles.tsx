@@ -125,9 +125,9 @@ function HealthScore({ m, prev, previousDate, viewer, reason }: TileProps & { re
 
 function CrawlIssues({ m, prev, previousDate, viewer, reason }: TileProps & { reason?: string | null }) {
   const rows = [
-    { label: 'Issues', info: 'Problems found on the site that should ideally be fixed. Start here.', color: RED, cur: m?.sfIssueTypesIssue ?? null, prev: prev?.sfIssueTypesIssue ?? null, urls: m?.sfUrlsIssue ?? null },
+    { label: 'Issues', info: 'Problems found on the site that should ideally be fixed.', color: RED, cur: m?.sfIssueTypesIssue ?? null, prev: prev?.sfIssueTypesIssue ?? null, urls: m?.sfUrlsIssue ?? null },
     { label: 'Warnings', info: 'Things worth checking. Some need a fix, and others are fine as they are.', color: AMBER, cur: m?.sfIssueTypesWarning ?? null, prev: prev?.sfIssueTypesWarning ?? null, urls: m?.sfUrlsWarning ?? null },
-    { label: 'Opportunities', info: 'Possible improvements, not errors. These are lower priority, and the count doesn’t need to reach zero.', color: NEUTRAL, cur: m?.sfIssueTypesOpportunity ?? null, prev: prev?.sfIssueTypesOpportunity ?? null, urls: m?.sfUrlsOpportunity ?? null },
+    { label: 'Opportunities', info: 'Possible improvements, not errors. The count doesn’t need to reach zero.', color: NEUTRAL, cur: m?.sfIssueTypesOpportunity ?? null, prev: prev?.sfIssueTypesOpportunity ?? null, urls: m?.sfUrlsOpportunity ?? null },
   ]
   const empty = rows.every((r) => r.cur === null)
   const max = Math.max(1, ...rows.flatMap((r) => [r.cur ?? 0, r.prev ?? 0]))
