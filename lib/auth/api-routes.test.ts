@@ -42,6 +42,9 @@ const ROUTES = [
   'api/perf/boundary',
   'api/shopify/callback',
   'api/shopify/install',
+  // The shared Shopify app's embedded screen: no session, the credential is Shopify's signed ID token, checked by the route
+  // (lib/shopify-app/id-token.ts); 401 for anything else.
+  'api/shopify-app/session',
   // Technical Audit snapshot cron: authed by Authorization: Bearer CRON_SECRET, same as api/health/sweep.
   'api/tech-audit/sweep',
   // Social Listening screenshots (Organic Social): checks the session, the client and the post itself, outside the proxy
