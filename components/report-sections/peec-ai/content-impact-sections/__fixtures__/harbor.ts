@@ -44,6 +44,13 @@ export const clientRow = {
 export const clientFrom = (designFrom: string) =>
   ({ ...clientRow, reportSectionConfig: { ...clientRow.reportSectionConfig, 'peec-ai': { designFrom } } })
 
+/** The same client with commentary on for this tab. */
+export const withCommentary = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, id: 'harbor-id', reportSectionConfig: { ...config, [tab]: { ...config[tab], sharedParts: [{ id: 'commentary', version: 1 }] } } }
+}
+
 // ── Peec ─────────────────────────────────────────────────────────────────────
 
 const domain = (name: string, type: string, citationCount: number, priorCitationCount: number) => ({

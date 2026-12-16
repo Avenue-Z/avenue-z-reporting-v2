@@ -34,7 +34,12 @@ const sections = vi.hoisted(() => async (orig: () => Promise<object>, ...names: 
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: (...a: unknown[]) => unknown) => fn }))
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => ({ user: { role: 'INTERNAL_ADMIN' } })) }))
-vi.mock('@/lib/db/queries', async () => ({ getClientBySlug: await source('db', 'getClientBySlug', () => script.client) }))
+const commentary = vi.hoisted(() => ({ read: vi.fn(async () => []) }))
+vi.mock('@/lib/db/queries', async () => ({
+  getClientBySlug: await source('db', 'getClientBySlug', () => script.client),
+  getCommentaryForView: commentary.read,
+  getCommentaryForViewPrefix: commentary.read,
+}))
 vi.mock('@/lib/peec/client', async (orig) => ({ ...(await orig<object>()), getPeecOverview: await source('peec', 'getOverview', harbor.overview) }))
 vi.mock('@/lib/peec/agent-analytics', async () => ({ getAgentAnalytics: await source('peec', 'getAgentAnalytics', () => null) }))
 vi.mock('@/lib/ga4/client', async (orig) => ({ ...(await orig<object>()), ga4Query: await source('ga4', 'runReport', harbor.ga4) }))
@@ -63,6 +68,7 @@ vi.mock('./gaps', (orig) => sections(orig, 'GapsSection'))
 vi.mock('@/components/report-sections/shared/shared-parts-header', () => ({ SharedPartsHeader: () => null }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/app/actions/report-sections', () => ({ setClientVisible: vi.fn() }))
+vi.mock('@/app/actions/commentary', () => ({}))
 
 function hold(fn: string) {
   let open = () => {}
@@ -102,7 +108,7 @@ const probe = (element: ReactElement = report('previous_period')) =>
 
 describe.each([
   ['the old view', harbor.clientRow, 0],
-  ['the new view', harbor.clientFrom('2026-08'), 1],
+  ['the new view', harbor.withCommentary(harbor.clientFrom('2026-08')), 1],
 ])('?health=1 on Content Impact, %s', (_view, client, kitPages) => {
   beforeEach(() => { script.client = client })
 
@@ -172,6 +178,15 @@ describe.each([
     script.crash = name
     const { status, detail } = await probe()
     expect({ status, detail }).toEqual({ status: 'down', detail: `${name} crashed` })
+  })
+
+  // The boxes sit between the sections the check runs, and are not among them: a box is never a reason to say down.
+  it('never runs a commentary box, which the page itself does draw', async () => {
+    commentary.read.mockClear()
+    expect((await probe()).status).toBe('ok')
+    expect(commentary.read).not.toHaveBeenCalled()
+    await streamPage(<TooltipProvider>{report('previous_period')}</TooltipProvider>).settled()
+    expect(commentary.read).toHaveBeenCalledTimes(kitPages * 7)
   })
 
   it('the page itself still draws its frame while every request is pending', async () => {

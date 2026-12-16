@@ -4,12 +4,14 @@ import { AeoPage, AeoSectionHead } from './design/frames'
 import f from './design/frames.module.css'
 import { SectionHeader } from './section-header'
 import { PeecOnlyTabNotice } from './peec-only-notice'
+import { AeoSectionBox, AeoTabBox } from './commentary/boxes'
 import type { AEOModel } from '@/lib/peec/models'
 import { lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
 import { SharedPartsHeader } from '@/components/report-sections/shared/shared-parts-header'
 import { ReportErrorBoundary } from '@/components/report-sections/error-boundary'
-import { aeoNewView, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
+import { aeoNewView, aeoPageMonth, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
+import type { AeoSectionId } from '@/lib/commentary/aeo-sections'
 import { parseDateRange } from '@/lib/ga4/client'
 import { getClientBySlug } from '@/lib/db/queries'
 import { isCollecting } from '@/lib/health/collector'
@@ -54,7 +56,7 @@ function Section({ name, placeholder, children }: { name: string; placeholder: R
 }
 
 /** Runs every section of the page to its end, and throws what a section throws. Each Section must hold exactly one async
- *  server component: anything else is skipped, or called when it can't be. */
+ *  server component: anything else is skipped, or called when it can't be. A commentary box is in none, so it is not run. */
 async function runSections(node: ReactNode): Promise<void> {
   await Promise.all(Children.toArray(node).map(async (part) => {
     if (!isValidElement<{ children?: ReactNode }>(part)) return
@@ -76,6 +78,7 @@ function fixDates(dateRange: string | undefined): string | undefined {
   }
 }
 
+const TAB = 'peec-ai:content-impact'
 const TITLE = 'How is content performing across AI and human channels?'
 const INTRO = 'Which content assets earn LLM citations, where content investments translate into AI visibility, and what the content team should build next.'
 const KPI_TITLE = 'How is content performing at a glance?'
@@ -115,10 +118,6 @@ export async function ContentImpactReport({
     clientVisible: isClientVisible(clientRow?.reportSectionConfig, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID),
   })
 
-  const commentary = (
-    <SharedPartsHeader viewKey="peec-ai:content-impact" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />
-  )
-
   const narrative = SHOW_AI_NARRATIVE && (
     <Section
       name="Executive Synopsis"
@@ -155,8 +154,8 @@ export async function ContentImpactReport({
     </>
   )
 
-  // Once, in page order: each look only arranges them.
-  const sections: Record<string, ReactNode> = {
+  // Once, in page order: each look only arranges them. Their ids are those of their commentary boxes, so none can be missing.
+  const sections: Record<AeoSectionId<typeof TAB>, ReactNode> = {
     kpis: newView ? (
       <>
         <h3 className={f.kicker} data-export-keep-with-next="">{KPI_TITLE}</h3>
@@ -196,19 +195,28 @@ export async function ContentImpactReport({
     </Section>
   )
 
-  const page = newView ? (
-    // Its direct children are the blocks, 40px apart. Each section is in a plain block of its own (never flex or grid), so
-    // what goes under its card stays with it.
+  // The new view's commentary boxes are for the month of the fixed dates, as its figures are. Null in an old view only.
+  const boxMonth = newView ? aeoPageMonth(fixedRange) : null
+  const box = boxMonth && { clientSlug, tab: TAB, period: { kind: 'month', month: boxMonth } } as const
+  const page = box ? (
+    // Its direct children are the blocks, 40px apart. Each section is in a plain block of its own (never flex or grid), with
+    // its commentary box 12px under it. A box is beside its Section, never inside: neither can take the other down.
     <AeoPage>
-      {commentary}
+      <AeoTabBox {...box} kind="insights" />
       <AeoSectionHead title={TITLE} description={INTRO} />
       {narrative}
-      {Object.entries(sections).map(([id, section]) => <section key={id}>{section}</section>)}
+      {(Object.keys(sections) as (keyof typeof sections)[]).map((id) => (
+        <section key={id}>
+          <div className={f.overBox}>{sections[id]}</div>
+          <AeoSectionBox {...box} section={id} />
+        </section>
+      ))}
       {gaps}
+      <AeoTabBox {...box} kind="recommendations" />
     </AeoPage>
   ) : (
     <div className="flex flex-col gap-6">
-      {commentary}
+      <SharedPartsHeader viewKey={TAB} clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />
       <SectionHeader icon={FileText} title={TITLE} subtitle={INTRO} />
       {narrative}
       {Object.entries(sections).map(([id, section]) => <Fragment key={id}>{section}</Fragment>)}

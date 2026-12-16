@@ -144,11 +144,13 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
   it('draws every chart and table from the same data', async () => {
     const classic = await settled(CLASSIC, props)
     const kitted = await settled(KIT, props)
-    const data = kitted.props.filter(([name]) => name !== 'SharedPartsHeader')
+    // The one part that is not the same: the kit look has its own commentary boxes (content-impact.boxes.test.tsx), off here.
+    const data = classic.props.filter(([name]) => name !== 'SharedPartsHeader')
+    expect([classic, kitted].map(({ props }) => props.length)).toEqual([data.length + 1, data.length])
     expect(data.length).toBeGreaterThan(0)
-    for (const [name, given] of data) expect(given, name).toHaveProperty('look', 'kit')
+    for (const [name, given] of kitted.props) expect(given, name).toHaveProperty('look', 'kit')
     // toEqual skips an undefined prop, so `look` is the one difference allowed.
-    expect(kitted.props.map(([name, given]) => [name, { ...given, look: undefined }])).toEqual(classic.props)
+    expect(kitted.props.map(([name, given]) => [name, { ...given, look: undefined }])).toEqual(data)
   })
 
   // What the PDF reads: what may not split, what stays with the next part, what wraps, is hidden or is still loading.
@@ -170,7 +172,6 @@ describe('the kit look', () => {
     const { root } = await settled(KIT)
     const blocks = [...root.querySelector(`.${kit.root}`)!.children].filter((el) => !el.matches(`.${kit.glowMark}`))
     expect(blocks.map((el) => [el.tagName, el.querySelector('h2, h3')?.textContent])).toEqual([
-      ['ASIDE', undefined],
       ['HEADER', 'How is content performing across AI and human channels?'],
       ['SECTION', 'How is content performing at a glance?'],
       ['SECTION', 'Content performance'],
