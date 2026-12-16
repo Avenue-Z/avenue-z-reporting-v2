@@ -31,7 +31,7 @@ Claude drafted the three hints in §1, and clients will read them.
 
 **What it does:** it explains the three crawl counts, lets a reader sort the issue list, and fills the arcs from their very start. No number changes.
 
-- **The three counts** are the issue types Screaming Frog reports in its Issues Overview export, counted by the type it gives each one (`lib/technical-audit/sf.ts:151`). So "Issues: 14" is 14 kinds of problem, not 14 pages. The pages are the "URLs affected" line under the bars.
+- **The three counts** are the issue types Screaming Frog reports in its Issues Overview export, counted by the type it gives each one (`lib/technical-audit/sf.ts:155`). So "Issues: 14" is 14 kinds of problem, not 14 pages. The pages are the "URLs affected" line under the bars.
 - **The hints** (`health-tiles.tsx:128`). They never print in the PDF:
   - **Issues:** Problems found on the site that should ideally be fixed.
   - **Warnings:** Things worth checking. Some need a fix, and others are fine as they are.
@@ -46,7 +46,7 @@ Claude drafted the three hints in §1, and clients will read them.
   - The hidden issues and the PDF have plain headings. The PDF always prints the ranked order.
 - **The arc's start** (`v2/gauge.tsx:76`): the grey track has round ends, and the fill had flat ones, so half a disc of grey showed below the fill. The fill now has its own half disc there. It sits wholly below the line the arc starts from, so a small value is not drawn larger than it is.
 - **The arc's value end** (`v2/gauge.tsx:74`) stays flat below 100%. A round one would run about 3 points past the value and over the competitor mark. At 100% and over there is nothing to run past but the track's own round end, so the fill is round and covers it.
-- **Who sees it:** the Technical Performance changes show on every snapshot. The arcs show on any Overview that uses the new model gauges. That is a client with a start month (none has one yet), or a client whose saved layout already has version 2 of that part, with or without a start month (`v2/layout.ts:36`).
+- **Who sees it:** the Technical Performance changes show on every snapshot. The arcs show on any Overview that uses the new model gauges. That is a page in or after the client's start month, or any other page whose saved layout has version 2 of that part (`v2/layout.ts:31-41`). The saved layout is the stored template for every client, plus the client's own changes. On 2026-12-16 the local development database had no start month and no version 2 in either. Production was not checked.
 
 ---
 
