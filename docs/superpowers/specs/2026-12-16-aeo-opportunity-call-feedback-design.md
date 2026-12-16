@@ -19,7 +19,8 @@ The PRs are independent: each is cut from `dev`, stands alone, and they can merg
 and gate rules, the model sheet, and what the app reads from Peec, Profound or Ahrefs. No migration and no new vendor call.
 
 **Raised on the call, not in this spec:** topics (already built, they need topics in Peec, called phase two on the call), ChatGPT traffic from GA4 (an
-idea for later), and the repeated figures (change 3 closes the longest repeat, and nothing else was asked for).
+idea for later), the repeated figures (change 3 closes the longest repeat, and nothing else was asked for), and whether "Room to grow" is right (it is: 100%
+minus today's visibility, `step-assumptions.tsx:55`. The gap to competitors has its own line).
 
 ## 2. What was measured (2026-12-16, read only, no vendor calls)
 
