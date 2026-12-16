@@ -1,0 +1,119 @@
+// @vitest-environment node
+import { createHmac } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
+const markUninstalled = vi.hoisted(() => vi.fn())
+const requestRedact = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/shopify-app/installs', () => ({ markUninstalled, requestRedact }))
+
+import { POST } from './route'
+
+const SECRET = 'made-up-client-secret-for-tests'
+const SHOP = 'test-store.myshopify.com'
+const sign = (body: string) => createHmac('sha256', SECRET).update(body, 'utf8').digest('base64')
+const AT = new Date(Date.now() - 60_000).toISOString()
+
+function req(topic: string, body: object | string = { shop_domain: SHOP }, over: Record<string, string> = {}, signWith?: string) {
+  const raw = typeof body === 'string' ? body : JSON.stringify(body)
+  return new Request('http://localhost/api/shopify-app/webhooks', {
+    method: 'POST',
+    headers: {
+      'x-shopify-hmac-sha256': signWith ?? sign(raw), 'x-shopify-topic': topic,
+      'x-shopify-shop-domain': SHOP, 'x-shopify-triggered-at': AT, ...over,
+    },
+    body: raw,
+  })
+}
+
+let log: ReturnType<typeof vi.spyOn>
+let err: ReturnType<typeof vi.spyOn>
+const logged = () => [...log.mock.calls, ...err.mock.calls].flat().join(' ')
+
+beforeEach(() => {
+  vi.stubEnv('SHOPIFY_APP_CLIENT_SECRET', SECRET)
+  markUninstalled.mockReset().mockResolvedValue(undefined)
+  requestRedact.mockReset().mockResolvedValue(undefined)
+  log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  err = vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
+
+describe('signature', () => {
+  test('bad signature: 401 and no database call', async () => {
+    const res = await POST(req('app/uninstalled', undefined, {}, 'AAAA'))
+    expect(res.status).toBe(401)
+    expect(markUninstalled).not.toHaveBeenCalled()
+    expect(requestRedact).not.toHaveBeenCalled()
+  })
+  test('missing secret: 500 naming the variable, no database call', async () => {
+    vi.stubEnv('SHOPIFY_APP_CLIENT_SECRET', '')
+    const res = await POST(req('app/uninstalled'))
+    expect(res.status).toBe(500)
+    expect(logged()).toContain('SHOPIFY_APP_CLIENT_SECRET')
+    expect(markUninstalled).not.toHaveBeenCalled()
+  })
+  test('a body over 1 MB: 413 before it is read', async () => {
+    const r = new Request('http://localhost/x', { method: 'POST', headers: { 'content-length': '2000000' }, body: '{}' })
+    expect((await POST(r)).status).toBe(413)
+  })
+})
+
+describe('topics', () => {
+  test('app/uninstalled calls markUninstalled(shop, X-Shopify-Triggered-At)', async () => {
+    const res = await POST(req('app/uninstalled'))
+    expect(res.status).toBe(200)
+    expect(markUninstalled).toHaveBeenCalledWith(SHOP, new Date(AT))
+    expect(requestRedact).not.toHaveBeenCalled()
+  })
+  test('shop/redact calls requestRedact(shop, X-Shopify-Triggered-At)', async () => {
+    const res = await POST(req('shop/redact'))
+    expect(res.status).toBe(200)
+    expect(requestRedact).toHaveBeenCalledWith(SHOP, new Date(AT))
+    expect(markUninstalled).not.toHaveBeenCalled()
+  })
+  test.each(['customers/data_request', 'customers/redact'])('%s: 200, logs topic and shop, and no part of the body', async (topic) => {
+    const body = { shop_domain: SHOP, customer: { email: 'jane.doe@example.com', first_name: 'Janeunique' }, orders_requested: [991122] }
+    const res = await POST(req(topic, body))
+    expect(res.status).toBe(200)
+    expect(logged()).toContain(topic)
+    expect(logged()).toContain(SHOP)
+    for (const leak of ['jane.doe', 'Janeunique', '991122', 'orders_requested', 'first_name']) expect(logged()).not.toContain(leak)
+    expect(markUninstalled).not.toHaveBeenCalled()
+    expect(requestRedact).not.toHaveBeenCalled()
+  })
+  test('an unknown topic: 200 and a log line', async () => {
+    const res = await POST(req('orders/create'))
+    expect(res.status).toBe(200)
+    expect(logged()).toContain('orders/create')
+  })
+  test('running the same delivery twice gives the same answer', async () => {
+    expect((await POST(req('app/uninstalled'))).status).toBe(200)
+    expect((await POST(req('app/uninstalled'))).status).toBe(200)
+  })
+})
+
+describe('shop cross-check (headers are not signed, the body is)', () => {
+  test('shop/redact whose signed body names another shop: 401, no database call', async () => {
+    const res = await POST(req('shop/redact', { shop_domain: 'other-store.myshopify.com' }))
+    expect(res.status).toBe(401)
+    expect(requestRedact).not.toHaveBeenCalled()
+  })
+  test('app/uninstalled whose signed body names another shop: 401, no database call', async () => {
+    const res = await POST(req('app/uninstalled', { myshopify_domain: 'other-store.myshopify.com' }))
+    expect(res.status).toBe(401)
+    expect(markUninstalled).not.toHaveBeenCalled()
+  })
+  test('a body that is not JSON is not cross-checked', async () => {
+    expect((await POST(req('app/uninstalled', 'not json'))).status).toBe(200)
+  })
+})
+
+describe('database failure', () => {
+  test.each([['app/uninstalled', markUninstalled], ['shop/redact', requestRedact]])('%s: 500, so Shopify retries, no error text logged', async (topic, fn) => {
+    fn.mockRejectedValue(new Error('select secret_column from installs'))
+    const res = await POST(req(topic))
+    expect(res.status).toBe(500)
+    expect(logged()).not.toContain('secret_column')
+    expect(logged()).toContain(SHOP)
+  })
+})
