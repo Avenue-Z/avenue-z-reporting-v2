@@ -274,13 +274,110 @@ test('a draft resumes with its values as typed, half typed included', () => {
 
 const BLANK_LIFTS: DraftInputs = { ...INPUTS, lifts: { Low: '', Base: '', High: '' } }
 
-test('item A: a draft with no lifts starts blank and shows the model lifts only as a suggestion', () => {
+// ---- New business call, 2026-12-16: blank lifts open filled in from the pitch's own data, and stay editable ----
+
+const PITCH_LINE = 'Suggested from this pitch: Low 11.9, Base 23.7, High 35.6. High matches the top tracked competitor.'
+const MODEL_LINE = 'Suggested from the model: Low 10, Base 20, High 30.'
+const CAPPED_LINE = 'Suggested from the model, kept to the room to grow: Low 10, Base 15, High 15.'
+const shownLifts = () => ['Low', 'Base', 'High'].map((label) => (screen.getByLabelText(label) as HTMLInputElement).value)
+
+test('a pitch with a competitor ahead opens on the gap, two thirds and one third of it, and says where they came from', () => {
+  for (const blank of ['', ' ']) {
+    show({ evidence: evidence({ top: 0.5 }), inputs: { ...INPUTS, lifts: { Low: blank, Base: blank, High: blank } } })
+    expect(shownLifts()).toEqual(['11.9', '23.7', '35.6'])
+    expect(screen.getByText(PITCH_LINE)).toBeVisible()
+    // Suggestions, not answers: the fields stay open to typing and still say required.
+    for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).not.toHaveAttribute('readonly')
+    expect(screen.getAllByText('required')).toHaveLength(5)
+    cleanup()
+  }
+})
+
+test.each<[string, Partial<Draft>]>([
+  ['no competitor tracked', { evidence: evidence({ competitors: { status: 'none-tracked' } }) }],
+  ['competitors unavailable', { evidence: evidence({ competitors: { status: 'unavailable' } }) }],
+  ['no competitor seen', { evidence: evidence({ competitors: { status: 'observed', count: 0, topMeanVisibility: null } }) }],
+  ['the brand already ahead', { evidence: evidence({ mean: 0.5, top: 0.2 }) }],
+  ['the sample', { source: { kind: 'sample' }, evidence: null, token: null }],
+])('%s: the lifts open on the model sheet\'s own', (_, over) => {
+  show({ ...over, inputs: BLANK_LIFTS })
+  expect(shownLifts()).toEqual(['10', '20', '30'])
+  expect(screen.getByText(MODEL_LINE)).toBeVisible()
+})
+
+test('with little room left the lifts stop at it, and the line says so', () => {
+  show({ evidence: evidence({ mean: 0.85 }), inputs: BLANK_LIFTS })
+  expect(shownLifts()).toEqual(['10', '15', '15'])
+  expect(screen.getByText(CAPPED_LINE)).toBeVisible()
+  for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).not.toHaveAttribute('data-mark')
+})
+
+test('the model lifts come from the sheet config, and its guidance line stays', () => {
   const config: ModelConfig = { ...BUILTIN_CONFIG, lifts: { Low: 5, Base: 12.5, High: 25 } }
   show({ inputs: BLANK_LIFTS }, config)
-  for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).toHaveValue('')
+  expect(shownLifts()).toEqual(['5', '12.5', '25'])
   expect(screen.getByText('Suggested from the model: Low 5, Base 12.5, High 25.')).toBeVisible()
-  // The guidance line stays as the sheet gives it.
   expect(screen.getByText(config.guidance.lift)).toBeVisible()
+})
+
+test('a pitch with no evidence yet has nothing to fill from, so the lifts stay blank', () => {
+  show({ evidence: null, token: null, inputs: BLANK_LIFTS })
+  expect(shownLifts()).toEqual(['', '', ''])
+  expect(screen.getByText(MODEL_LINE)).toBeVisible()
+})
+
+test('anything already in the draft is left as it is, one typed lift or a full set, beside the current suggestion', () => {
+  for (const kept of [{ Low: '5', Base: '', High: '' }, { Low: '1', Base: '2', High: '3' }]) {
+    show({ evidence: evidence({ top: 0.5 }), inputs: { ...INPUTS, lifts: kept } })
+    expect(shownLifts()).toEqual([kept.Low, kept.Base, kept.High])
+    expect(screen.getByText(PITCH_LINE)).toBeVisible()
+    cleanup()
+  }
+})
+
+test('opening and leaving writes nothing, and the first edit of any field saves the filled lifts with it', async () => {
+  serverDraft(3)
+  const view = show({ evidence: evidence({ top: 0.5 }), inputs: { ...BLANK_LIFTS, lifetimeRevenue: '' } })
+  await wait(2_000)
+  view.unmount()
+  await wait(0)
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
+  show({ evidence: evidence({ top: 0.5 }), inputs: { ...BLANK_LIFTS, lifetimeRevenue: '' } })
+  type('Industry average LTV ($)', '220')
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenCalledTimes(1)
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({
+    draftId: ID, revision: 3, inputs: { ...BLANK_LIFTS, lifts: { Low: '11.9', Base: '23.7', High: '35.6' }, lifetimeRevenue: '220' },
+  })
+})
+
+test('See results sends the filled lifts, so accepting them takes no typing', async () => {
+  serverDraft(3)
+  show({ evidence: evidence({ top: 0.5 }), inputs: BLANK_LIFTS })
+  await click('See results')
+  expect(actions.updateDraftAction).toHaveBeenCalledWith({
+    draftId: ID, revision: 3, step: 'results', inputs: { ...BLANK_LIFTS, lifts: { Low: '11.9', Base: '23.7', High: '35.6' } },
+  })
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+test('a brand already ahead of its competitors opens with no warning, and the room to grow still warns', () => {
+  show({ evidence: evidence({ mean: 0.5, top: 0.2 }), inputs: BLANK_LIFTS })
+  for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).not.toHaveAttribute('data-mark')
+  expect(screen.queryByText(/more than the room/)).toBeNull()
+  type('High', '60')
+  expect(screen.getByLabelText('High')).toHaveAttribute('data-mark', 'room')
+})
+
+test('a newer row that has lifts wins over the suggestion the older blank row showed', async () => {
+  recordDraftRevision(ID, 5)
+  const view = show({ evidence: evidence({ top: 0.5 }), inputs: BLANK_LIFTS })
+  await wait(0)
+  expect(screen.getByText(HELD_LOADING)).toBeVisible()
+  expect(shownLifts()).toEqual(['11.9', '23.7', '35.6'])
+  view.rerender(<StepAssumptions draft={draft({ revision: 5, evidence: evidence({ top: 0.5 }), inputs: { ...INPUTS, lifts: { Low: '1', Base: '2', High: '3' } } })} config={BUILTIN_CONFIG} />)
+  expect(shownLifts()).toEqual(['1', '2', '3'])
+  expect(actions.updateDraftAction).not.toHaveBeenCalled()
 })
 
 test('item A: a blank lift blocks See results and says so under its own field, never as a range error', () => {
@@ -296,21 +393,6 @@ test('item A: a blank lift blocks See results and says so under its own field, n
   type('Base', '20')
   expect(screen.queryByText('Enter the Base lift.')).toBeNull()
   expect(screen.getByRole('button', { name: 'See results' })).toBeEnabled()
-})
-
-test('item A: a draft with all three lifts blank asks for each once left, and keeps See results off', () => {
-  show({ inputs: BLANK_LIFTS })
-  for (const scenario of ['Low', 'Base', 'High']) leave(scenario)
-  for (const scenario of ['Low', 'Base', 'High']) expect(screen.getByText(`Enter the ${scenario} lift.`)).toBeVisible()
-  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
-})
-
-test('item A: the suggestion is never typed in, so a first edit saves only what was typed', async () => {
-  serverDraft(3)
-  show({ inputs: BLANK_LIFTS })
-  type('Low', '10')
-  await wait(800)
-  expect(actions.updateDraftAction).toHaveBeenCalledWith({ draftId: ID, revision: 3, inputs: { ...BLANK_LIFTS, lifts: { Low: '10', Base: '', High: '' } } })
 })
 
 test('typing saves once after 800 ms, inputs only, never the step', async () => {
@@ -587,6 +669,8 @@ test('clarity round 1: a fresh draft shows no required line and no red field, ke
 
 test('clarity round 1: leaving a blank field shows its own required line and no other', () => {
   show({ inputs: BLANK_ALL })
+  // The lifts open filled in, so this one is cleared first.
+  type('Base', '')
   leave('Base')
   expect(screen.getByText('Enter the Base lift.')).toBeVisible()
   expect(screen.getByLabelText('Base')).toHaveAttribute('aria-invalid', 'true')
