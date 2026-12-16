@@ -58,7 +58,9 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
       <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white" {...(print && PRINT.title)}>{TOPICS_TITLE}</h2>
       {/* Item B2: each row is an average month and directional (Topic View!A2). */}
-      <p className="px-5 pb-3 pt-1 text-xs text-text-muted" {...(print && PRINT.title)}>{topicsNote(months)}</p>
+      <p className={cn('px-5 pb-3 pt-1 text-xs text-text-muted', print && 'pb-1')} {...(print && PRINT.title)}>{topicsNote(months)}</p>
+      {/* The table ends the PDF, so a line under it could take a last page to itself. There the caveat sits above it. */}
+      {print && <p className="px-5 pb-3 text-xs text-white/70" {...PRINT.title}>{resultsCaveat(market)}</p>}
       <div className="overflow-x-auto" {...(print && PRINT.table)}>
         <table className="w-full text-left">
           <thead>
@@ -84,7 +86,7 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
         </table>
       </div>
       {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-      <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>
+      {!print && <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>}
     </section>
   )
 }
