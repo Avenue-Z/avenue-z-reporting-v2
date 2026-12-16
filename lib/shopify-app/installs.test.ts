@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,7 +22,9 @@ beforeAll(async () => {
   local.pg = new PGlite()
   // The foreign key needs only the clients id column.
   await local.pg.exec('create table clients (id uuid primary key)')
-  await local.pg.exec((await readFile('drizzle/0040_married_ultimatum.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
+  // Found by its name, not its number, so renumbering the migration does not break this.
+  const file = (await readdir('drizzle')).find((f) => f.endsWith('_shopify_installs.sql'))
+  await local.pg.exec((await readFile(`drizzle/${file}`, 'utf8')).replaceAll('--> statement-breakpoint', ''))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {

@@ -536,6 +536,8 @@ Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it
 
 ## Shopify app install record (not applied on any database)
 
-`drizzle/0040_married_ultimatum.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0039`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+`drizzle/0040_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0039`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
 
 Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
+
+Numbering note: #809 also adds a `0040` (`0040_aeo_opportunity_version_review`) and goes first. After it merges, regenerate this one as the next number with a later `when`, before applying it to any database: Drizzle skips an entry older than the newest one a database recorded. `feat/paid-media-v2` (#646) needs a new number as well.
