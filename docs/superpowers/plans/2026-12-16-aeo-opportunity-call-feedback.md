@@ -22,7 +22,7 @@ gate rule or vendor call changes.
   `Suggested from the model: Low 10, Base 20, High 30.` / `Suggested from the model, kept to the room to grow: Low 10, Base 15, High 15.`
 - Straight quotes, and no em or en dashes, in copy, comments and docs. This repo is public: no client name, email or call text anywhere.
 - No stored byte of an existing version changes. `contract.ts`, `gate.ts`, `model.ts`, the sheet code, `evidence.ts` and every migration stay untouched.
-- Test first: each test is seen failing for the stated reason before its code is written. Tests write their copy out, never by importing the constant.
+- Test first: each test of new behavior is seen failing for the stated reason before its code is written. Tests marked (guard) pass before and after: they hold something still. Tests write their copy out, never by importing the constant.
 - Paths below are short for `components/aeo-opportunity-model/` (components) and `lib/aeo-opportunity-model/` (lib).
 
 ## Review focus
@@ -106,16 +106,16 @@ with the three lines in Global constraints (`capped` is read only for `model`).
 **What already breaks here:** a failed or late save (kept on screen and sent again, `step-assumptions.test.tsx:424`), two people on one draft (the conflict line, `:350`), a draft
 changed in another tab (held and restarted, `:631`). Nothing new reaches the server: the filled lifts go through the same save and the same checks as typed ones. Disposition: no change.
 
-- [ ] **Step 1: Write the failing tests**, with `BLANK_LIFTS` moved up and `lifts()` reading the three fields:
+- [ ] **Step 1: Write the failing tests**, with `BLANK_LIFTS` moved up and a new `shownLifts()` reading the three fields (`lifts` is taken, `:629`):
   - Pitch, `evidence({ top: 0.5 })`, `BLANK_LIFTS`: `['11.9', '23.7', '35.6']` and the pitch line. The same with each lift stored as `' '`.
   - `none-tracked`, `unavailable`, none seen, `evidence({ mean: 0.5, top: 0.2 })` and the sample: `['10', '20', '30']` and the model line. `evidence({ mean: 0.85 })`: `['10', '15', '15']` and the "kept to the room to grow" line.
-  - `evidence: null` on a pitch: three blank fields and the model line.
-  - `lifts: { Low: '5', Base: '', High: '' }` stays as it is. So does a full set copied from a version.
-  - Open with `BLANK_LIFTS` and unmount: `updateDraftAction` not called. Type LTV, `wait(800)`: called once with `inputs` holding the three filled lifts and the LTV.
+  - (guard) `evidence: null` on a pitch: three blank fields and the model line.
+  - (guard) `lifts: { Low: '5', Base: '', High: '' }` stays as it is. So does a full set copied from a version.
+  - Open with `BLANK_LIFTS` and unmount: `updateDraftAction` not called (guard). Type LTV, `wait(800)`: called once with `inputs` holding the three filled lifts and the LTV.
     With LTV and CPC stored, click See results: the call carries the filled lifts and `step: 'results'`.
-  - Leading brand (`mean: 0.5, top: 0.2`): no field has `data-mark` and no "more than the room" line. Type High `60`: marked `room`.
-  - Restart (Review focus), built like the test at `:631`: the newer row stores `1, 2, 3` and those show, not the suggestion.
-- [ ] **Step 2: Replace the tests that said the opposite:** `:277-284`, `:301-306` and `:308-314` go. In `:575-608` clear the lift first (`type('Base', '')`, then `leave('Base')`) and expect the same lines. Leave `:286-299`, `:610-616` and `:618-624` alone.
+  - Leading brand (`mean: 0.5, top: 0.2`): no field has `data-mark` and no "more than the room" line. Type High `60`: marked `room` (guard).
+  - Restart (Review focus), built like the held test at `:750-762`: `recordDraftRevision(ID, 5)`, a blank row at revision 3 shows the suggestion and is held, then the row at revision 5 storing `1, 2, 3` shows those.
+- [ ] **Step 2: Replace the tests that said the opposite:** `:277-284`, `:301-306` and `:308-314` go. At `:588` clear Base first (`type('Base', '')`, then `leave('Base')`) and expect the same lines. `:578` and `:600` pass as they are. Leave `:286-299`, `:610-616` and `:618-624` alone.
 - [ ] **Step 3: Run** `npx vitest run components/aeo-opportunity-model/step-assumptions.test.tsx`. Expected: the new tests FAIL on blank fields, the kept ones pass.
 - [ ] **Step 4: Change `AssumptionsBody`.** Move `source`, `today` and `rival` (`:217-226`) above the `inputs` state. `const suggested = today === null ? null : suggestedLifts(rival, today, config.lifts)`.
   The state starts from the suggestion, through `numberInput`, only when `suggested` exists and all three stored lifts are empty after `trim()`. `markOf` gives the
@@ -129,7 +129,7 @@ changed in another tab (held and restarted, `:631`). Nothing new reaches the ser
 
 ### Task 3: The new words, and the old name in saved versions
 
-**Files:** modify `messages.ts:218,267`, lib `presentation.ts:13,266,297`, `preview.tsx:202`, `step-results.tsx` (the third figure of the projection), `hub.tsx:40-43`.
+**Files:** modify `messages.ts:218,267`, lib `presentation.ts:12,266,297`, `preview.tsx:202`, `step-results.tsx` (the third figure of the projection), `hub.tsx:40-43`.
 Tests: `messages`, `preview`, `step-results`, `hub`, lib `presentation` and `markets-unchanged`.
 
 **Produces:** in `messages.ts`:
@@ -143,9 +143,9 @@ export function shownHeadline(headline: { label: string; detail?: string }): { l
 
 - [ ] **Step 1: Write the failing tests.**
   - `messages.test.ts`: `shownHeadline` gives the new name and line for `Modeled commercial value` with each stored line (`Scenario estimate using the entered lifetime revenue.`, `Scenario estimate using the entered industry average LTV.`) and with none. `Equivalent search value` with its line, `Modeled visits` with none, and the new name come back equal. A frozen input does not throw.
-  - `preview.test.tsx`: an old version (a built one with its headlines set back to the old words) shows the new name and line in the projection, `Modeled commercial value` is nowhere, and the object passed in still equals its copy. One whose project is called `Modeled commercial value` keeps that title. An old search value version shows as stored.
+  - `preview.test.tsx`: an old version (a built one with its headlines set back to the old words) shows the new name and line in the projection, `Modeled commercial value` is nowhere, and the object passed in still equals its copy. One whose project is called `Modeled commercial value` keeps that title. (guard) An old search value version shows as stored.
   - `hub.test.tsx`: the stored old name reads `$412K incremental modeled value` (`:94-115`), a stored new name reads the same, `Equivalent search value` and `Modeled visits` read as stored.
-  - `step-results.test.tsx`: the projection card shows the new line. With no monthly demand it shows `Modeled visits` with no line.
+  - `step-results.test.tsx`: the projection card shows the new line. (guard) With no monthly demand it shows `Modeled visits` with no line.
 - [ ] **Step 2: Prove that only words move.** In `presentation.test.ts` and `markets-unchanged.test.ts`, keep all eight old hashes and check each one this way (`:25`, `:27`, `:28`, `:71`, `:207`, `:319` and the two at `markets-unchanged.test.ts:56-57`):
 
 ```ts
@@ -166,7 +166,7 @@ const oldWords = (p: Presentation): Presentation => presentationSchema.parse(JSO
 
 ### Task 4: The LTV in the PDF's line
 
-**Files:** modify lib `presentation.ts` (beside `showDollars`, `:149`), `messages.ts`, `preview.tsx:188-203`, `report-pdf.tsx:40`. Tests: `report-pdf`, `preview`, lib `presentation`. Doc: the traceability rows for the value (`:104`) and the PDF (`:106`).
+**Files:** modify lib `presentation.ts` (beside `showDollars`, `:149`), `messages.ts`, `preview.tsx:188-203`, `report-pdf.tsx:40`. Tests: `report-pdf`, `preview`, lib `presentation`. Doc: the traceability rows for the value (`:102`) and the PDF (`:106`).
 
 **Produces:** `showEntered(value: number): string` in `presentation.ts` (`showDollars`, with a trailing `.00` dropped). `pdfValueLine(ltv: string): string` in `messages.ts`. `Projection` takes an optional `ltv?: number | null`.
 
@@ -187,17 +187,17 @@ const oldWords = (p: Presentation): Presentation => presentationSchema.parse(JSO
 ### Task 5: The panel opens and closes, and leaves the PDF
 
 **Files:** modify `sources-panel.tsx:52-99`, `report-pdf.tsx:6-8,17,48-58`, `preview.tsx:224,228` (`savedPanel` and `SavedAssumptions` are no longer exported), `messages.ts:227-228` (`ENTERED_BY_US` goes).
-Tests: `sources-panel`, `step-results`, `preview`, `report-pdf`. Docs: the traceability rows `:104`, `:106` and the G4 row, and a note in `2026-12-16-aeo-opportunity-pdf-design.md` at `:32`, `:36-37`, `:39-43`, `:91` and `:93-94` that the call feedback spec replaces them.
+Tests: `sources-panel`, `step-results`, `preview`, `report-pdf`. Docs: the traceability rows `:104`, `:106` and `:154`, and a note in `2026-12-16-aeo-opportunity-pdf-design.md` at `:32`, `:36-37`, `:39-43`, `:91` and `:93-94` that the call feedback spec replaces them.
 
 **Produces:** `SourcesPanel({ entries, methodology })`, with no `print`.
 
 - [ ] **Step 1: Write the failing tests.** A shared `openPanel()` clicks the text `Assumptions and sources`.
   - On Results and on the saved page: the region `Assumptions and sources` is there, its `details` has no `open`, `Observed` is not visible. After `openPanel()` the three groups and every line are visible. `How it's calculated` is still closed, and opens on its own click (Review focus).
   - PDF, for a live version, one saved without its rates, and a sample: no `Assumptions and sources`, `Saved assumptions`, `Methodology`, `How it's calculated` or `Entered by Avenue Z`. The summary, projection with its caveat and evidence note, comparison and topics are all there.
-- [ ] **Step 2: Update the tests this changes.** Call `openPanel()` first in `sources-panel.test.tsx:64-74`, `step-results.test.tsx:250-252,274-281,606-617` and `preview.test.tsx:310-319,344-346,374-376`. In `report-pdf.test.tsx`, `:133-154` goes, `:162` and the panel in `:168` go, and `:78` becomes
+- [ ] **Step 2: Update the tests this changes.** Call `openPanel()` first in `sources-panel.test.tsx:64-74`, `step-results.test.tsx:250-252,274-281,606-617` and `preview.test.tsx:310-319,344-346,374-376`. In `report-pdf.test.tsx`, `:133-154` goes, `:162`, the panel in `:168` and the level 3 heading check at `:178` (only the panel had any) go, and `:78` becomes
   `expect(within(region('Scenario comparison')).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')`.
 - [ ] **Step 3: Run** `npx vitest run components/aeo-opportunity-model`. Expected: the new tests FAIL, since the panel is always open and still on the PDF.
-- [ ] **Step 4: Change the panel.** The `<section>` keeps its name and card. Inside it, one `<details className="group">` with a `<summary>` holding the `h2` and lucide's `ChevronDown` (`group-open:rotate-180`, hidden from screen readers), styled as `Details` in `preview.tsx:48-61`. The groups and "How it's calculated" go inside, unchanged. Remove `print`, `PRINT`, `shown` and the unused `cn` import. The file keeps no `'use client'`, because the save action imports `panelEntries` from it (`app/actions/aeo-opportunity-model.ts:32`).
+- [ ] **Step 4: Change the panel.** The `<section>` keeps its name and card. Inside it, one `<details className="group">` with a `<summary>` holding the `h2` and lucide's `ChevronDown` (`group-open:rotate-180`, hidden from screen readers), styled as `Details` in `preview.tsx:48-61`. The groups and "How it's calculated" go inside, unchanged, in one `<div className="space-y-4 pt-4">`. The section's `space-y-4` goes, since it only spaces direct children. Remove `print`, `PRINT`, `shown` and the unused `cn` import. The file keeps no `'use client'`, because the save action imports `panelEntries` from it (`app/actions/aeo-opportunity-model.ts:32`).
 - [ ] **Step 5: Take the last block off the PDF** (`report-pdf.tsx:48-58`) with its unused imports.
 - [ ] **Step 6: Run** the tool's tests as in Task 3, Step 6. Expected: PASS. Update the docs and commit `feat(aeo-opportunity-model): Let Assumptions and sources open and close`.
 
@@ -211,6 +211,11 @@ Tests: `sources-panel`, `step-results`, `preview`, `report-pdf`. Docs: the trace
 - [ ] One fresh reviewer on Opus reads the whole branch against the spec and this plan's Review focus.
 - [ ] Open the PR into `dev` with screenshots of sample data only. My own review comment and the `self-reviewed` label follow, then Paul reviews.
 - [ ] Merging to `dev`, going to `staging` and going to `main` each wait for my go. Versions saved on staging before the release are opened again after it and must show the same figures.
+
+## Scale
+
+The new work per page is fixed: `suggestedLifts` reads three numbers however many prompts a pitch has (500 at most, `evidence.ts:13`), and the hub adds one text
+comparison per row (50 a page, `store.ts:89`). No new query, request or stored field. The longest method line becomes 414 characters against a limit of 750.
 
 ## Spec coverage
 
