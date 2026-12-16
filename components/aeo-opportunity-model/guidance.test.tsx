@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
-import { Guidance, splitGuidance } from './guidance'
+import { Guidance, guidanceFor, splitGuidance } from './guidance'
 
 afterEach(cleanup)
 
@@ -31,4 +31,11 @@ test('clarity round 3: a note with no separator renders as one line and no list'
   render(<Guidance text="Use the industry CPC from this Benchmark Report" />)
   expect(screen.getByText('Use the industry CPC from this Benchmark Report')).toBeVisible()
   expect(screen.queryByRole('list')).toBeNull()
+})
+
+test('the lift note names the chosen month, at 12 it is the sheet text untouched, and other numbers never change', () => {
+  const note = 'Points by month 12. Not month 120, not 12 months, 12% stays.'
+  expect(guidanceFor(note, 12)).toBe(note)
+  expect(guidanceFor(note, 24)).toBe('Points by month 24. Not month 120, not 12 months, 12% stays.')
+  expect(guidanceFor('No length here.', 24)).toBe('No length here.')
 })

@@ -267,7 +267,7 @@ test.each([
   // No evidence yet, so the count comes from the prompts once they are read.
   fireEvent.click(screen.getByRole('button', { name: /^Check matches/ }))
   const term = await screen.findByRole('textbox', { name: `Search term ${Q1}` })
-  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: expect.objectContaining({ channelIds: ['ch-1'] }) })
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, market: 'US', scope: expect.objectContaining({ channelIds: ['ch-1'] }) })
   expect(screen.getByRole('button', { name: 'Check matches (3)' })).toBeVisible()
   // With no evidence there is no demand yet: every row says it isn't loaded, never Not available or 0 (clarity round 4).
   expect(screen.getAllByText('Not loaded yet')).toHaveLength(3)
@@ -278,7 +278,7 @@ test.each([
   // Two saves now: the first Get evidence saved the shown scope of this no-setup pitch (preselect spec 3.2), then Save checks.
   await waitFor(() => expect(actions.saveMatchesAction).toHaveBeenCalledTimes(2))
   expect(actions.saveMatchesAction).toHaveBeenLastCalledWith({
-    projectId: PITCH, expectedRevision: null, scope: expect.objectContaining({ channelIds: ['ch-1'] }), confirmedPromptIds: ['p1'],
+    projectId: PITCH, market: 'US', expectedRevision: null, scope: expect.objectContaining({ channelIds: ['ch-1'] }), confirmedPromptIds: ['p1'],
     matches: [{ promptId: 'p1', profoundTerm: 'protein powder', ahrefsKeyword: 'protein powder' }],
   })
 
@@ -476,7 +476,7 @@ test('a changed scope is saved to the pitch before suggest, with the pitch match
   fireEvent.click(getEvidence())
   await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
   expect(actions.saveMatchesAction).toHaveBeenCalledWith({
-    projectId: PITCH, expectedRevision: 5, scope: { ...SCOPE, startDate: '2026-11-15' }, confirmedPromptIds: [],
+    projectId: PITCH, market: 'US', expectedRevision: 5, scope: { ...SCOPE, startDate: '2026-11-15' }, confirmedPromptIds: [],
     matches: MATCHES.map(({ promptId, profoundTerm, ahrefsKeyword }) => ({ promptId, profoundTerm, ahrefsKeyword })),
   })
   expect(actions.saveMatchesAction.mock.invocationCallOrder[0]).toBeLessThan(actions.suggestMatchesAction.mock.invocationCallOrder[0])
@@ -574,9 +574,9 @@ async function saveOneCheck() {
 
 test('Check matches re-reads the matches and the questions, and Save checks sends confirmedPromptIds', async () => {
   await saveOneCheck()
-  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, market: 'US', scope: SCOPE })
   expect(actions.saveMatchesAction).toHaveBeenCalledWith({
-    projectId: PITCH, expectedRevision: 5, scope: SCOPE, confirmedPromptIds: ['p1'],
+    projectId: PITCH, market: 'US', expectedRevision: 5, scope: SCOPE, confirmedPromptIds: ['p1'],
     matches: MATCHES.map(({ promptId, profoundTerm, ahrefsKeyword }) => ({ promptId, profoundTerm, ahrefsKeyword })),
   })
   // The save starts Get evidence by itself. Let it finish here, so none of it runs into the next test.
@@ -736,7 +736,7 @@ test('Get evidence on a pitch with no setup saves the shown scope first, with ex
   await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
   expect(actions.saveMatchesAction).toHaveBeenCalledTimes(1)
   expect(actions.saveMatchesAction).toHaveBeenCalledWith({
-    projectId: PITCH, expectedRevision: null, scope: NO_SETUP_SCOPE, matches: [], confirmedPromptIds: [],
+    projectId: PITCH, market: 'US', expectedRevision: null, scope: NO_SETUP_SCOPE, matches: [], confirmedPromptIds: [],
   })
   expect(actions.saveMatchesAction.mock.invocationCallOrder[0]).toBeLessThan(actions.suggestMatchesAction.mock.invocationCallOrder[0])
   // The step's own open only: the save path does not re-open the pitch.
@@ -807,7 +807,7 @@ test('a lost first save keeps a picker edit not saved yet, and the retry saves i
   fireEvent.click(getEvidence())
   await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
   expect(actions.saveMatchesAction).toHaveBeenLastCalledWith({
-    projectId: PITCH, expectedRevision: 8, scope: { ...NO_SETUP_SCOPE, startDate: '2026-11-15' }, matches: asInput, confirmedPromptIds: [],
+    projectId: PITCH, market: 'US', expectedRevision: 8, scope: { ...NO_SETUP_SCOPE, startDate: '2026-11-15' }, matches: asInput, confirmedPromptIds: [],
   })
 })
 
@@ -827,7 +827,7 @@ test.each([
   await waitFor(() => expect(getEvidence()).toBeEnabled())
   fireEvent.click(getEvidence())
   await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
-  expect(actions.saveMatchesAction).toHaveBeenLastCalledWith({ projectId: PITCH, expectedRevision: null, scope: NO_SETUP_SCOPE, matches: [], confirmedPromptIds: [] })
+  expect(actions.saveMatchesAction).toHaveBeenLastCalledWith({ projectId: PITCH, market: 'US', expectedRevision: null, scope: NO_SETUP_SCOPE, matches: [], confirmedPromptIds: [] })
 })
 
 test('Check matches follows a scope someone else saved: the picker shows it, and Get evidence runs on it with no save', async () => {
@@ -836,7 +836,7 @@ test('Check matches follows a scope someone else saved: the picker shows it, and
   await opens()
   await screen.findByLabelText('Peec start date')
   fireEvent.click(screen.getByRole('button', { name: 'Check matches' }))
-  await waitFor(() => expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: THEIRS }))
+  await waitFor(() => expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, market: 'US', scope: THEIRS }))
   await waitFor(() => expect(month()).toHaveValue('2026-10'))
   await waitFor(() => expect(getEvidence()).toBeEnabled())
   fireEvent.click(getEvidence())
@@ -857,7 +857,7 @@ test('Check matches keeps a picker edit not saved yet, and Get evidence saves it
   fireEvent.click(getEvidence())
   await waitFor(() => expect(actions.suggestMatchesAction).toHaveBeenCalledTimes(1))
   expect(actions.saveMatchesAction).toHaveBeenCalledWith({
-    projectId: PITCH, expectedRevision: 8, scope: { ...SCOPE, startDate: '2026-11-15' }, matches: asInput, confirmedPromptIds: [],
+    projectId: PITCH, market: 'US', expectedRevision: 8, scope: { ...SCOPE, startDate: '2026-11-15' }, matches: asInput, confirmedPromptIds: [],
   })
 })
 
@@ -1050,7 +1050,7 @@ test('opened from Results with the matches flag, the step reads the questions an
   expect(await screen.findByRole('heading', { name: 'Matches' })).toBeVisible()
   expect(screen.getByRole('checkbox', { name: `Looks right ${Q1}` })).toBeVisible()
   expect(actions.readPromptsAction).toHaveBeenCalledTimes(1)
-  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, scope: SCOPE })
+  expect(actions.readPromptsAction).toHaveBeenCalledWith({ projectId: PITCH, market: 'US', scope: SCOPE })
   // The first open's read, then Check matches' own fresh read of the matches, in that order.
   expect(actions.openPitchAction).toHaveBeenCalledTimes(2)
   // The step is unlocked again once the table is open.

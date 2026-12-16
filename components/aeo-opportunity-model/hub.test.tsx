@@ -17,12 +17,12 @@ const COUNTS = { all: 0, drafts: 0, saved: 0, presented: 0 }
 const draftRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'draft', id: ID(1), runId: null, brand: 'Prospect B', domain: 'prospectb.com', status: 'Draft', draftInProgress: false,
   step: 'assumptions', evidenceLoaded: true, headline: null, versionCount: 0, matches: 'Suggested',
-  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'ryan@avenuez.com', latestVersionId: null, draftId: ID(1), ...over,
+  updatedAt: '2026-12-08T16:02:00.000Z', updatedBy: 'ryan@avenuez.com', latestVersionId: null, draftId: ID(1), market: 'US', ...over,
 })
 const runRow = (over: Partial<HubRow> = {}): HubRow => ({
   kind: 'run', id: ID(2), runId: ID(2), brand: 'Prospect C', domain: 'prospectc.com', status: 'Saved', draftInProgress: false,
-  step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }, versionCount: 2, matches: 'Checked',
-  updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, ...over,
+  step: null, evidenceLoaded: false, headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$412K', months: 12 }, versionCount: 2, matches: 'Checked',
+  updatedAt: '2026-12-05T21:40:00.000Z', updatedBy: 'thomas@avenuez.com', latestVersionId: ID(2), draftId: null, market: 'US', ...over,
 })
 const props = (over: Partial<HubProps> = {}): HubProps => ({
   initial: { rows: [], counts: COUNTS, next: null }, tab: 'all', q: '', admin: false, ...over,
@@ -93,8 +93,16 @@ test('a sample draft has no evidence line: Sample data in Matches says it, and N
 })
 
 test('clarity round 2: a saved row stored with cents shows its headline in whole dollars', () => {
-  hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23' } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
+  hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23', months: 12 } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
   expect(screen.getByText('$1,739,347 modeled commercial value')).toBeVisible()
+})
+
+test('a saved row names a forecast length that is not 12, so two lengths never read as the same kind of figure', () => {
+  const headline = { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }
+  hub({ initial: { rows: [runRow({ headline: { ...headline, months: 24 } }), runRow({ id: ID(4), runId: ID(4), headline: { ...headline, months: 12 } })], counts: { ...COUNTS, all: 2 }, next: null } })
+  const line = (id: string) => rowEl(id).getByText('$412K modeled commercial value').parentElement
+  expect(line(ID(2))).toHaveTextContent(/^Base, 24 months: \$412K modeled commercial value$/)
+  expect(line(ID(4))).toHaveTextContent(/^Base: \$412K modeled commercial value$/)
 })
 
 test('a saved row shows its headline and version count, and Open goes to its newest version, not the run id', () => {
@@ -276,4 +284,11 @@ test('an empty tab with no search says so plainly, with no Clear filters', () =>
   hub({ tab: 'drafts', q: '', initial: { rows: [], counts: COUNTS, next: null } })
   expect(screen.getByText('No opportunities yet. Click New opportunity to start one.')).toBeVisible()
   expect(screen.queryByText('No drafts yet.')).toBeNull()
+})
+
+test('a row names its country only when it is not the U.S.', () => {
+  hub({ initial: { rows: [runRow(), runRow({ id: ID(4), runId: ID(4), market: 'GB' }), draftRow({ market: 'CA', domain: '' })], counts: { ...COUNTS, all: 3 }, next: null } })
+  expect(rowEl(ID(2)).queryByText(/United/)).toBeNull()
+  expect(rowEl(ID(4)).getByText('prospectc.com · United Kingdom')).toBeVisible()
+  expect(rowEl(ID(1)).getByText('Canada')).toBeVisible()
 })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { DemandGroup } from './model'
 import type { ReportSource } from './presentation'
 import { keywordKey } from './keyword-key'
+import { marketOfRegion, MARKETS, regionSchema } from './markets'
 import type { Match } from './setup'
 import type { readMappedDemand } from './vendors/demand'
 import type { PeecVisibility, readPeecPitch } from './vendors/peec'
@@ -50,7 +51,7 @@ export const evidenceSchema = z.object({
   }),
   profound: z.object({
     month: z.string().regex(/^\d{4}-\d{2}$/),
-    region: z.literal('USA'),
+    region: regionSchema,
     platform: z.literal('chatgpt.com'),
     matchType: z.literal('phrase_match'),
   }),
@@ -122,7 +123,7 @@ export function buildEvidence({ pitch, visibility, demand, matches, setupRevisio
       endDate: visibility.scope.endDate,
       engines: visibility.scope.channels.map((channel) => cut(channel.description, NAME_LIMIT)),
     },
-    profound: { month: profoundMonth, region: 'USA', platform: 'chatgpt.com', matchType: 'phrase_match' },
+    profound: { month: profoundMonth, region: MARKETS[pitch.market].profound, platform: 'chatgpt.com', matchType: 'phrase_match' },
     ahrefs: {
       retrievedAt: demand.ahrefs?.retrievedAt ?? null,
       units: demand.ahrefs?.usage?.units ?? null,
@@ -245,16 +246,17 @@ export const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`)
 export function liveReportSource(evidence: Evidence): ReportSource {
   const { groups, indexOf } = groupEvidenceWithIndexes(evidence.rows)
   const { peec, profound, ahrefs } = evidence
+  const market = MARKETS[marketOfRegion(profound.region)]
   const start = longDate(peec.startDate)
   const end = longDate(peec.endDate)
   return {
     label: evidence.pitch.name,
-    market: 'United States',
+    market: market.name,
     subject: 'this pitch',
     sourcePeriods: [
       { label: 'Peec Instant Pitch', date: peec.startDate === peec.endDate ? start : `${start} to ${end}`, scope: peec.engines.join(', ') },
       { label: 'Profound Prompt Volumes', date: monthName(profound.month), scope: 'ChatGPT · Phrase match' },
-      { label: 'Ahrefs Keywords Explorer', date: ahrefs.retrievedAt === null ? 'Not needed' : `Checked ${longDate(ahrefs.retrievedAt)}`, scope: 'U.S. average monthly search volume' },
+      { label: 'Ahrefs Keywords Explorer', date: ahrefs.retrievedAt === null ? 'Not needed' : `Checked ${longDate(ahrefs.retrievedAt)}`, scope: market.ahrefsScope },
     ],
     observed: evidence.observed,
     groups,

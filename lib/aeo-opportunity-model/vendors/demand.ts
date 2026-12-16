@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { mapWithConcurrency } from '../../concurrency'
+import { MARKETS } from '../markets'
 import { volumeStore, type KeptVolume, type VolumeStore } from '../profound-volume-store'
 import { keywordKey, readAhrefsVolumes } from './ahrefs'
-import { MATCH_TYPE, PLATFORM, profoundMonthWindow, profoundSettingsKey, readProfoundVolume, REGION } from './profound'
+import { MATCH_TYPE, PLATFORM, profoundMonthWindow, profoundSettingsKey, readProfoundVolume } from './profound'
 import { EvidenceError, type ProfoundStats } from './request'
 
 const PROFOUND_CONCURRENCY = 4
@@ -40,7 +41,7 @@ function keptAnswer(keyword: string, scope: DemandScope, window: { startDate: st
   return {
     source: 'Profound',
     keyword,
-    scope: { month: scope.month, region: REGION, platform: PLATFORM, matchType: MATCH_TYPE, ...window, organizationId: scope.organizationId },
+    scope: { month: scope.month, region: MARKETS[scope.market].profound, platform: PLATFORM, matchType: MATCH_TYPE, ...window, organizationId: scope.organizationId },
     retrievedAt: kept.fetchedAt,
     volume: kept.volume,
   }
@@ -71,7 +72,7 @@ export async function readMappedDemand(
   }
   const { store } = clients
   // The settings this read asks Profound under. A kept row is used only when it was fetched under the same ones (#757).
-  const settingsKey = profoundSettingsKey(scope.organizationId)
+  const settingsKey = profoundSettingsKey(scope.market, scope.organizationId)
   const logMonth = /^\d{4}-\d{2}$/.test(scope.month) ? scope.month : 'invalid'
   const stats: ProfoundStats = { kept: 0, asked: 0 }
   const withStats = <E extends EvidenceError>(error: E) => {
@@ -146,7 +147,7 @@ export async function readMappedDemand(
   const fallbacks = rows.flatMap(({ fallback }) => fallback ? [fallback] : [])
   let ahrefs: Awaited<ReturnType<typeof readAhrefsVolumes>> | null
   try {
-    ahrefs = fallbacks.length ? await (deadline === undefined ? clients.ahrefs(fallbacks) : clients.ahrefs(fallbacks, { deadline, now })) : null
+    ahrefs = fallbacks.length ? await (deadline === undefined ? clients.ahrefs(fallbacks, scope.market) : clients.ahrefs(fallbacks, scope.market, { deadline, now })) : null
   } catch (error) {
     // Ahrefs keeps its own usage; the Profound counts ride along so the load log is right whichever source failed.
     throw error instanceof EvidenceError ? withStats(error) : error

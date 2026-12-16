@@ -1,7 +1,7 @@
 import type { ZodType } from 'zod'
 
 export type EvidenceSource = 'Peec' | 'Profound' | 'Ahrefs'
-type EvidenceErrorCode = 'configuration' | 'invalid_scope' | 'invalid_response' | 'incomplete' | 'rate_limited' | 'timeout' | 'request_failed'
+type EvidenceErrorCode = 'configuration' | 'invalid_scope' | 'unsupported_country' | 'invalid_response' | 'incomplete' | 'rate_limited' | 'timeout' | 'request_failed'
 
 /** Distinct Profound terms served from kept volumes, and Profound calls made (answered or failed). */
 export type ProfoundStats = { kept: number; asked: number }

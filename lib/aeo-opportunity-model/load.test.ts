@@ -3,6 +3,7 @@ import { evidenceMessage, loadEvidence, readPitchPrompts, type LoadDeps } from '
 import { EvidenceError, type EvidenceSource } from './vendors/request'
 import type { PitchSetup } from './setup-store'
 import type { Match, MatchInput } from './setup'
+import type { MarketCode } from './markets'
 
 const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1'], profoundMonth: '2026-11' }
 const setupWith = (matches: MatchInput[], revision = 3): PitchSetup => ({
@@ -11,7 +12,7 @@ const setupWith = (matches: MatchInput[], revision = 3): PitchSetup => ({
 const peecRow = (promptId: string, over: Record<string, unknown> = {}) => ({
   promptId, text: `SECRET-PROMPT-TEXT ${promptId}`, topic: 'Topic', archived: false, visibility: 0.5, visibleChats: 1, totalChats: 2, ...over,
 })
-const pitch = (name = 'Now Sports') => ({ id: 'proj', name, country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] })
+const pitch = (market: MarketCode = 'US') => ({ id: 'proj', name: 'Now Sports', market, ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] })
 type Competitors = { status: 'none-tracked' } | { status: 'unavailable'; code: string } | { status: 'observed'; brands: { meanVisibility: number }[] }
 const visibilityOf = (rows: ReturnType<typeof peecRow>[], observedCount = rows.length, competitors: Competitors = { status: 'none-tracked' }) => ({
   source: 'Peec', projectId: 'proj', brand: { id: 'b', name: 'Brand', domains: [] },
@@ -23,7 +24,7 @@ const demandOf = (matches: Match[], profoundStats = { kept: 0, asked: 0 }) => ({
   rows: matches.map((m) => ({ ...m, profoundVolume: 100, ahrefsVolume: null, ahrefsQueried: false })),
 })
 
-function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; profoundStats?: { kept: number; asked: number }; peecError?: unknown; clock?: () => number; competitors?: Competitors; storeLines?: string[] } = {}) {
+function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRow>[]; observed?: number; demandError?: unknown; profoundStats?: { kept: number; asked: number }; peecError?: unknown; clock?: () => number; competitors?: Competitors; storeLines?: string[]; market?: MarketCode } = {}) {
   const lines: string[] = []
   const rows = over.rows ?? [peecRow('p1'), peecRow('p2')]
   const setup = over.setup === undefined ? setupWith([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null }]) : over.setup
@@ -38,7 +39,7 @@ function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRo
     peec: vi.fn(() => ({}) as never),
     readPeecPitch: vi.fn(async () => {
       if (over.peecError) throw over.peecError
-      return pitch()
+      return pitch(over.market)
     }),
     readPeecVisibility: vi.fn(async () => visibilityOf(rows, over.observed, over.competitors)),
     readMappedDemand,
@@ -47,7 +48,7 @@ function deps(over: { setup?: PitchSetup | null; rows?: ReturnType<typeof peecRo
   } as unknown as LoadDeps
   return { d, lines, readMappedDemand }
 }
-const input = { projectId: 'proj', revision: 3 }
+const input = { projectId: 'proj', revision: 3, market: 'US' as const }
 
 describe('evidenceMessage', () => {
   const sources: EvidenceSource[] = ['Peec', 'Profound', 'Ahrefs']
@@ -83,7 +84,7 @@ describe('loadEvidence', () => {
     expect(result.evidence.loadedAt).toBe(new Date(1_000_000).toISOString())
     expect(result.promptText.p1).toContain('SECRET-PROMPT-TEXT')
     expect(readMappedDemand.mock.calls[0][0]).toEqual([{ promptId: 'p1', profoundTerm: 'secret-term', ahrefsKeyword: null, status: 'checked', checkedBy: null }])
-    expect(readMappedDemand.mock.calls[0][1]).toEqual({ month: '2026-11' })
+    expect(readMappedDemand.mock.calls[0][1]).toEqual({ market: 'US', month: '2026-11' })
     expect(lines).toEqual(['[aeo-opportunity-model] load project=proj revision=3 prompts=2 profound_terms=1 ahrefs_requests=0 ahrefs_units=0 profound_kept=0 profound_asked=0 ms=0 result=ok'])
   })
 
@@ -247,6 +248,50 @@ describe('loadEvidence', () => {
       expect(lines).toHaveLength(1)
       for (const secret of ['SECRET-PROMPT-TEXT', 'secret-term', '@avenuez.com']) expect(lines[0]).not.toContain(secret)
     }
+  })
+})
+
+describe('countries', () => {
+  it('reads demand for the pitch\'s country and records it', async () => {
+    const { d, readMappedDemand } = deps({ market: 'GB' })
+    const result = await loadEvidence({ ...input, market: 'GB' }, d)
+    expect(readMappedDemand.mock.calls[0][1]).toEqual({ market: 'GB', month: '2026-11' })
+    expect(result).toMatchObject({ ok: true, evidence: { profound: { region: 'UK' } } })
+  })
+
+  it.each([['GB', 'US', 'United Kingdom'], ['US', 'CA', 'United States']] as const)(
+    'a %s pitch on a %s draft is refused before any paid call', async (found, drafted, name) => {
+      const { d, lines, readMappedDemand } = deps({ market: found })
+      expect(await loadEvidence({ ...input, market: drafted }, d)).toEqual({ ok: false, error: `This pitch's country is ${name}. Start a new opportunity to use it.` })
+      expect(readMappedDemand).not.toHaveBeenCalled()
+      expect(d.readPeecVisibility).not.toHaveBeenCalled()
+      expect(lines[0]).toContain('result=country_changed')
+    })
+
+  it("refuses a month before Profound's first one for the country, and leaves the U.S. free of that limit", async () => {
+    const setup = { ...setupWith([{ promptId: 'p1', profoundTerm: 'x', ahrefsKeyword: null }]), scope: { ...SCOPE, profoundMonth: '2025-12' } }
+    for (const [market, name] of [['GB', 'United Kingdom'], ['CA', 'Canada']] as const) {
+      const { d, lines, readMappedDemand } = deps({ setup, market })
+      expect(await loadEvidence({ ...input, market }, d)).toEqual({ ok: false, error: `Profound has no ${name} data before January 2026. Pick a later month.` })
+      expect(readMappedDemand).not.toHaveBeenCalled()
+      expect(lines[0]).toContain('result=month_too_early')
+    }
+    expect(await loadEvidence(input, deps({ setup }).d)).toMatchObject({ ok: true })
+    const first = { ...setup, scope: { ...SCOPE, profoundMonth: '2026-01' } }
+    expect(await loadEvidence({ ...input, market: 'GB' }, deps({ setup: first, market: 'GB' }).d)).toMatchObject({ ok: true })
+  })
+
+  it('the prompt read checks the country when it is given one, and reads the pitch as it is when it is not', async () => {
+    const { d } = deps({ market: 'GB' })
+    expect(await readPitchPrompts({ projectId: 'proj', scope: SCOPE, market: 'US' }, d)).toEqual({
+      ok: false, error: "This pitch's country is United Kingdom. Start a new opportunity to use it.", reason: 'country_changed' })
+    expect(d.readPeecVisibility).not.toHaveBeenCalled()
+    expect(await readPitchPrompts({ projectId: 'proj', scope: SCOPE }, d)).toMatchObject({ ok: true })
+  })
+
+  it('says which countries are covered when a pitch is in another one', () => {
+    expect(evidenceMessage(new EvidenceError('Peec', 'unsupported_country')))
+      .toBe("This tool doesn't cover this pitch's country yet. It covers United States, United Kingdom and Canada.")
   })
 })
 

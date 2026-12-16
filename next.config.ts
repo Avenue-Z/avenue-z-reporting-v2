@@ -1,11 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The PDF export route runs headless Chromium (app/api/export/pdf). Both packages must stay out of
-  // the bundle, and Chromium's compressed binary must be traced into that one function.
+  // The PDF export routes run headless Chromium (app/api/export/pdf, and the AEO Opportunity Model's own). Both packages
+  // must stay out of the bundle, and Chromium's compressed binary must be traced into those two functions.
   serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
   outputFileTracingIncludes: {
     '/api/export/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
+    '/api/export/aeo-opportunity-model/pdf': ['./node_modules/@sparticuz/chromium/bin/**'],
   },
   experimental: {
     // Report pages are dynamic (they read auth()/cookies()/searchParams), so by

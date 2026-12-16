@@ -1,20 +1,20 @@
 import { z } from 'zod'
+import { MARKETS, marketSchema, type MarketCode } from '../markets'
 import { decodeEvidence, EvidenceError, requestEvidence, requireEvidenceKey } from './request'
 
 const SOURCE = 'Profound'
 const ENDPOINT = 'https://api.tryprofound.com/v2/prompt-volumes/volume/on-the-fly'
-export const REGION = 'USA'
 export const PLATFORM = 'chatgpt.com'
 export const MATCH_TYPE = 'phrase_match'
 
 /**
  * Every request setting a volume depends on besides the keyword and month (issue #757), as one key for the kept-volume
- * store. A kept row is served only under the same settings, so changing a setting, or passing an organization, asks
- * Profound again instead of serving an answer to a different question. The organization is a UUID (lookupSchema), so it
- * never holds the separator.
+ * store. A kept row is served only under the same settings, so changing a setting, asking for another country, or
+ * passing an organization, asks Profound again instead of serving an answer to a different question. The organization
+ * is a UUID (lookupSchema), so it never holds the separator.
  */
-export function profoundSettingsKey(organizationId?: string): string {
-  return [REGION, PLATFORM, MATCH_TYPE, organizationId ?? '-'].join('|')
+export function profoundSettingsKey(market: MarketCode, organizationId?: string): string {
+  return [MARKETS[market].profound, PLATFORM, MATCH_TYPE, organizationId ?? '-'].join('|')
 }
 const date = z.iso.date()
 const responseSchema = z.object({
@@ -29,6 +29,7 @@ const responseSchema = z.object({
   })),
 })
 const lookupSchema = z.object({
+  market: marketSchema,
   keyword: z.string().trim().min(1).max(200),
   month: z.string().regex(/^\d{4}-\d{2}$/),
   organizationId: z.uuid().optional(),
@@ -65,7 +66,8 @@ export async function readProfoundVolume(
 ) {
   const input = lookupSchema.safeParse(lookup)
   if (!input.success) throw new EvidenceError(SOURCE, 'invalid_scope')
-  const { keyword, month, organizationId } = input.data
+  const { market, keyword, month, organizationId } = input.data
+  const region = MARKETS[market].profound
   const { startDate, endDate } = profoundMonthWindow(month)
   const { data } = await requestEvidence(SOURCE, ENDPOINT, {
     method: 'POST',
@@ -73,7 +75,7 @@ export async function readProfoundVolume(
     body: JSON.stringify({
       keyword,
       matching_type: MATCH_TYPE,
-      regions: [REGION],
+      regions: [region],
       platforms: [PLATFORM],
       start_date: startDate,
       end_date: endDate,
@@ -84,7 +86,7 @@ export async function readProfoundVolume(
   if (result.info.truncated || result.info.total_rows !== result.data.length) {
     throw new EvidenceError(SOURCE, 'incomplete')
   }
-  if (result.data.some((row) => row.country_code !== REGION || row.platform !== PLATFORM || row.matching_type !== MATCH_TYPE)) {
+  if (result.data.some((row) => row.country_code !== region || row.platform !== PLATFORM || row.matching_type !== MATCH_TYPE)) {
     throw new EvidenceError(SOURCE, 'invalid_response')
   }
   const monthly = result.data.filter((row) => row.frequency === 'Month' && row.date.slice(0, 7) === month)
@@ -92,7 +94,7 @@ export async function readProfoundVolume(
   return {
     source: SOURCE,
     keyword,
-    scope: { month, region: REGION, platform: PLATFORM, matchType: MATCH_TYPE, startDate, endDate, organizationId },
+    scope: { month, region, platform: PLATFORM, matchType: MATCH_TYPE, startDate, endDate, organizationId },
     retrievedAt: new Date().toISOString(),
     volume: monthly[0]?.volume ?? null,
   }
