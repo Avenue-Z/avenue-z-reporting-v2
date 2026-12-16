@@ -35,8 +35,9 @@ export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): 
 export const noTopicBreakdown = (rows: readonly TopicCells[]) => rows.length === 1 && rows[0].topic === UNCATEGORIZED
 
 // The marks app/export/export-theme.css acts on: where a table may split between pages, and what stays with it. They go on
-// in the PDF only, so Results and the saved page render as they did.
-const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' } }
+// in the PDF only, so Results and the saved page render as they did. `kept` goes on the last two rows: they stay with the row
+// before them, so the PDF never ends on a page with one row.
+const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' }, kept: { 'data-export-table-more': '' } }
 // export-theme.css shrinks every th in a printed table to a small column heading. A row's own name is a th too, so it keeps its size.
 const printRowHead = 'text-xs! tracking-normal!'
 // The printed cells are also tight, which would push the outer columns past the card's title.
@@ -71,8 +72,8 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)}>
+            {rows.map((row, index) => (
+              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)} {...(print && index > 0 && index >= rows.length - 2 && PRINT.kept)}>
                 <th scope="row" className={cn(bodyCell, 'font-semibold text-white', print && printRowHead, print && printEdges)}>{row.topic}</th>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.promptCount}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.visibility}</td>

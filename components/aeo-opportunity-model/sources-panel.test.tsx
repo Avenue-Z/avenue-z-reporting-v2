@@ -70,6 +70,7 @@ test('the panel starts closed under its name, and opens and closes on its headin
   const inner = within(region).getByText("How it's calculated").closest('details')!
   const seen = () => [outer.open, inner.open]
   expect(heading).toBeVisible()
+  expect(outer.querySelector('svg')).toHaveClass('group-open:rotate-180')
   expect(seen()).toEqual([false, false])
   for (const line of ['14.39%', "How it's calculated", 'First note.']) expect(within(region).getByText(line)).not.toBeVisible()
   fireEvent.click(heading)

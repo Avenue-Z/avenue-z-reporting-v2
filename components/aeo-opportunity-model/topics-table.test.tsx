@@ -75,3 +75,15 @@ test('in the PDF the caveat sits above the table and stays with it, and on scree
   expect(order()).toBe(Node.DOCUMENT_POSITION_PRECEDING)
   expect(caveat()).not.toHaveAttribute('data-export-keep-with-next')
 })
+
+test('in the PDF the last three rows stay together, so the last page never holds one row, and on screen no row is marked', () => {
+  const kept = () => screen.getAllByRole('row').slice(1).map((tr) => tr.hasAttribute('data-export-table-more'))
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => row(`Topic ${i}`))
+  for (const [n, marks] of [[5, [false, false, false, true, true]], [2, [false, true]], [1, [false]]] as const) {
+    render(<TopicsTable rows={rows(n)} months={12} market="US" print />)
+    expect(kept()).toEqual(marks)
+    cleanup()
+  }
+  render(<TopicsTable rows={rows(5)} months={12} market="US" />)
+  expect(kept()).not.toContain(true)
+})

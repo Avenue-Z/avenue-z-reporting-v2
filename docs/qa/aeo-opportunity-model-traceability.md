@@ -105,7 +105,7 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.4 step 5 | Switch scenario, results update, clean screenshare | `step-results.tsx:289-291` | `Inputs!B8` | Met (hub work, section 7, B1 to B3) |
 | p.4 step 5 | A branded export to send after the call ("a useful next step") | Download PDF on a saved version: `pdf-button.tsx`, `app/api/export/aeo-opportunity-model/pdf/route.ts`, `report-pdf.tsx`. Not before the matches are checked and someone marks the version reviewed (`pdfBlock` in `pdf.ts`, `pdf-review.tsx`). It leaves out assumptions and sources, which stay on the saved page. Staff send it themselves | n/a | Met |
 | p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Met where the switch is on, which it is on staging. Off by default, so production types its matches until `AEO_OPPORTUNITY_SUGGEST=1` is set there |
-| p.4 | Caveat next to results | `step-results.tsx:342`, `:382`, `topics-table.tsx:87` | `Summary!A26:B29` | Met |
+| p.4 | Caveat next to results | `step-results.tsx:342`, `:382`, `topics-table.tsx:90` (above the table in the PDF, `:64`) | `Summary!A26:B29` | Met |
 | p.5 | Don't fill in missing values or show them as zero | `presentation.ts:135`, `model.ts:128-129` | n/a (the workbook shows 0) | Met |
 | p.5 | One-time snapshot, not a trend | One mean (`vendors/peec.ts:198`) | `Inputs!B10` | Met |
 | p.5 | Profound first, Ahrefs fallback x 20% | `model.ts:42-43`, `:69` | `Model Data!L5,Q5` | Met (see W3) |

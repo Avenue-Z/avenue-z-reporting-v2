@@ -44,6 +44,8 @@ the headline figures, the projection, the comparison, Saved assumptions and the 
 only between rows) go on the topics and panel tables, and the topics header row repeats. `data-export-keep-with-next` goes on each title over
 a table and on the topics note. `TopicsTable` and `SourcesPanel` are shared with Results and the saved page, so their marks, the open
 methodology and "Entered by Avenue Z" come through one optional `print` prop that is off by default. Neither page's HTML changes.
+Added 2026-12-16: the topics table now ends the PDF, so in the PDF only its caveat sits above the table (with the topics note's mark) and its
+last three rows stay together (`data-export-table-more`). Otherwise the last page could hold one line or one row.
 
 ## 3. Flow
 
