@@ -20,3 +20,19 @@ Spec: `2026-12-16-aeo-opportunity-call-feedback-design.md`.
 | 10 | MINOR | Closing the panel hides LTV and CPC on Results | Stated in 5 |
 | 11 | MINOR | Two wrong page numbers, one unclear path, one test range too wide | Fixed |
 | 12 | MINOR | One line came close to quoting the call | Reworded in 5 |
+
+## Round 2 (2026-12-16, changed lines only)
+
+0 BLOCKER, 1 MAJOR, 6 MINOR. The major had one possible fix and no choice in it, so it is fixed and there is no round 3.
+
+| # | Sev | Finding | What I did |
+|---|---|---|---|
+| 1 | MAJOR | Two more pinned hashes break with PR B, in a file that says never to just update them | Added to 7, with why they move and which ones must not |
+| 2 | MINOR | One test range cut a test in half and replaced two that still hold | Fixed in 7 |
+| 3 | MINOR | Nothing in the answer said a lift was capped | Fixed in 3.1: `capped` |
+| 4 | MINOR | Rounding down gave 19.9 at exactly 80% today | Fixed in 3.1. Checked 100,001 values: none past 100%, and 80% gives 20 |
+| 5 | MINOR | The cap left out the competitor case | Fixed in 3.1 |
+| 6 | MINOR | No test for a pitch draft with no evidence | Added to 7 |
+| 7 | MINOR | The new line also replaces older wording on old versions | Stated in 4.2, with a test |
+
+The brief's page numbers were checked against the PDF: the value's name is on pages 2 and 4, and the panel is on page 4.

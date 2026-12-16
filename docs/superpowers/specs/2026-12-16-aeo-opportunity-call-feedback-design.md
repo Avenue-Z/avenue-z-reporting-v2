@@ -44,7 +44,7 @@ One pure function, `suggestedLifts(rival, today, modelLifts)`, in a new `lib/aeo
 
 - `rival`: what `competitorRoom` answers, or null for the sample. `today`: today's visibility, 0 to 1. `modelLifts`: `config.lifts`, from the model sheet.
 - With no evidence (`today` is null, a route the page already closes) it is not called, nothing fills and the line reads as today.
-- Answer: `{ from: 'pitch' | 'model', lifts: { Low, Base, High } }`, each in points with at most one decimal (or the sheet's own two).
+- Answer: `{ from: 'pitch' | 'model', capped: boolean, lifts: { Low, Base, High } }`, each in points with at most one decimal (or the sheet's own two).
 
 | Case | `from` | High | Base | Low |
 |---|---|---|---|---|
@@ -52,8 +52,9 @@ One pure function, `suggestedLifts(rival, today, modelLifts)`, in a new `lib/aeo
 | Everything else: the sample, none tracked, report unavailable, none seen, or the brand is level or ahead (`points` is 0) | `model` | the sheet's High | the sheet's Base | the sheet's Low |
 
 - Thirds are rounded to one decimal. Low is at most Base and Base at most High for every gap from 0.1 to 100 (all 1,000 checked).
-- In the `model` case each lift is capped at the room to grow, rounded **down** to one decimal. The room shown on screen is rounded to the nearest tenth, which can
-  land just past 100% and wrongly show the cap warning (4,795 of 10,001 values checked). Rounded down, 0 did.
+- No lift is more than the room to grow, rounded **down** to one decimal (an exact tenth stays: 20 at 80% today). `capped` says whether that changed a `model` lift.
+  In the `pitch` case it caps High before the thirds are taken, and only matters when the top competitor is at or near 100%. The room shown on screen is rounded to the nearest tenth, which can
+  land just past 100% and wrongly show the cap warning (4,795 of 10,001 values checked). Rounded down, 0 of 100,001 did.
 - Example: today 14.4%, top competitor 50%, gap 35.6. High 35.6, Base 23.7, Low 11.9.
 
 The call set High (the gap) and said Low is conservative. It did not give numbers for Low and Base. Thirds are the sheet's own proportions (10, 20, 30).
@@ -118,7 +119,8 @@ They keep every stored byte and their fingerprint. Left alone, an old version's 
 value" in the table under it. So the two places that show a stored headline read it through one function, `shownHeadline({ label, detail? })`, which answers `{ label, detail? }`. The hub has
 no detail and uses only the label.
 
-- The stored label is exactly `Modeled commercial value`: show the new name and the new line. It is true of those versions (section 2).
+- The stored label is exactly `Modeled commercial value`: show the new name and the new line. The math is true of those versions (section 2), and the saved page
+  already labels their dollar figure "Industry average LTV", whatever the stored line called it.
 - Anything else (search value, visits, the new name): show what was stored.
 
 The stored method text is not touched. An old version keeps "Commercial value uses the industry average LTV." inside "How it's calculated".
@@ -163,18 +165,20 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 
 | PR | Test |
 |---|---|
-| A | `suggestedLifts`: a gap, each of the five `model` cases, the cap at the room to grow, gaps 0.1 and 100, and order plus one decimal over every gap |
+| A | `suggestedLifts`: a gap, each of the five `model` cases, the cap at 70%, 80%, 85%, 90% and 100% today, gaps 0.1 and 100, and order plus one decimal over every gap |
 | A | Blank lifts (spaces count as blank) open filled for a pitch with a competitor ahead, for each competitor state, and for the sample, with the right one of the three suggestion lines |
+| A | A pitch draft with no evidence: the lifts stay blank and the line reads as today |
 | A | One typed lift, or a version's copied lifts: nothing is filled |
 | A | Opening and leaving sends no write. A first edit to LTV saves the filled lifts with it. See results sends them |
 | A | A leading brand opens with no warning. With a gap above 0, a lift above it is still marked. The room mark still shows in every state |
-| A | Replaced: the item A tests that say a blank draft stays blank (`step-assumptions.test.tsx:277-284,301-314`) and the blank-field tests that start from three blank lifts (`:575-620`). Kept: one blank lift blocks See results (`:286-299`) |
+| A | Replaced: the item A tests that say a blank draft stays blank (`step-assumptions.test.tsx:277-284,301-314`) and the blank-field tests that start from three blank lifts (`:575-608`). Kept: `:286-299`, `:610-616` and `:618-624` |
 | B | Each text in 4.1 on Results, the saved page, the PDF and the hub, and the old name nowhere in them for a new version |
 | B | No monthly demand: the headline on Results is "Modeled visits" with no line |
-| B | An old stored version: new name and line on the saved page, PDF and hub, and the object handed in is unchanged |
+| B | An old stored version, with the line used before 2026-12-09 and the one after: new name and line on the saved page, PDF and hub, and the object handed in is unchanged |
 | B | An old version whose headline is search value or visits shows it as stored |
 | B | The browser's and the server's fingerprints still match (the save action's own test), and every figure is equal before and after |
 | B | Updated on purpose: the pinned hashes in `presentation.test.ts:25-28,71,202`. They hash a newly built version, and new versions store new words. Versions already in the database keep their bytes, which a new test proves by reading one with the old words back unchanged. The comment at `:201` says the hash never moves, so it is rewritten |
+| B | Updated on purpose: the two version hashes in `markets-unchanged.test.ts:56-57`, whose comment (`:8-10`) says never to just update them. The reason they move is known here: the new words are in every newly built version. The comment is rewritten for those two. The evidence and signature hashes (`:46-48`) must not move |
 | B | Updated for the new words: `presentation.test.ts:50,265`, `preview.test.tsx:98,104,125,272`, `step-results.test.tsx:74,168,225,241`. The hub tests that store the old name (`hub.test.tsx:97-115`) become the old version cases |
 | C | Closed at first on Results and the saved page, opens with every line, and the region keeps its name |
 | C | The PDF has no `<details>`, prints every line, and its output is the same as before |
