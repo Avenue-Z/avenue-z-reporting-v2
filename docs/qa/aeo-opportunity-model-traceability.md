@@ -40,7 +40,7 @@ it). **Differs on purpose** (the brief line that asks for it is cited).
 | Final visibility | `Monthly Model!D17` = month 12 | `model.ts:113` | Same |
 | Topic priority score | `Topic View!E5` = demand x Base lift x 6.5/12 | `baseTopicPriority`, `model.ts:134-136`, per topic at `topics.ts:38` (D at `:37`, F at `:45`) | Same (541.67 both, demand 5,000, lift 20) |
 | Four fixed rates | `Inputs!B16:B19` 47.5%, 20%, 6.4%, 11.4% | Read from the synced sheet config (`sheet/current.ts:68`). `MODEL_RATES` (`model.ts:11-16`) is the built-in fallback (`sheet/config.ts:25-26`) | Same values |
-| Renaissance demo, Low | `Monthly Model!E17:G17` 1,412.7 / 90.4 / 10.3, `D17` 41.2% | `model.test.ts:48` | Reproduced: 1,412.71 / 90.41 / 10.31 / 41.18% |
+| Renaissance demo, Low | `Monthly Model!E17:G17` 1,412.7 / 90.4 / 10.3, `D17` 41.2% | `model.test.ts:48` | Reproduced: 1,412.71 / 90.41 / 10.31 / 41.18%. Base and High: `sheet/renaissance.test.ts`, on the workbook's own formulas |
 
 ## 2. How it was proven
 
@@ -103,7 +103,8 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.4 step 4 | Topics contributing most | By Peec topic, `topics.ts:26-49`, table `step-results.tsx:367` | `Topic View!A4:F7` | Met (hub work, section 7, G1) |
 | p.4 step 4 | Assumptions and sources panel, observed vs entered vs fixed | `sources-panel.tsx:30-40`, shown at `step-results.tsx:378` | `Method & Sources` | Met (hub work, section 7, G4) |
 | p.4 step 5 | Switch scenario, results update, clean screenshare | `step-results.tsx:289-291` | `Inputs!B8` | Met (hub work, section 7, B1 to B3) |
-| p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Partly. Suggest is built and tested but off by default until the OpenAI data controls are confirmed, so matches are typed per pitch |
+| p.4 step 5 | A branded export to send after the call ("a useful next step") | Download PDF on a saved version: `pdf-button.tsx`, `app/api/export/aeo-opportunity-model/pdf/route.ts`, `report-pdf.tsx`. Staff read it and send it themselves | n/a | Met |
+| p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Met where the switch is on, which it is on staging. Off by default, so production types its matches until `AEO_OPPORTUNITY_SUGGEST=1` is set there |
 | p.4 | Caveat next to results | `step-results.tsx:323`, `:362` | `Summary!A26:B29` | Met |
 | p.5 | Don't fill in missing values or show them as zero | `presentation.ts:135`, `model.ts:128-129` | n/a (the workbook shows 0) | Met |
 | p.5 | One-time snapshot, not a trend | One mean (`vendors/peec.ts:198`) | `Inputs!B10` | Met |
