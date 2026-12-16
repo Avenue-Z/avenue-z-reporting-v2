@@ -75,7 +75,7 @@ it('shows the same figures as the saved version: headline, projection on its sce
 
 // New business call, 2026-12-16, and Paul's review of its spec: the PDF is what a prospect keeps, so its line has the amount.
 const LTV_LINE = "Added value on top of today's visibility, using an industry average LTV of "
-it.each([[220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('an LTV of %s prints in the line under the value, unrounded, in a new version and one saved under the old name', (lifetimeRevenue, amount) => {
+it.each([[0, '$0.'], [220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('an LTV of %s prints in the line under the value, unrounded, in a new version and one saved under the old name', (lifetimeRevenue, amount) => {
   const built = live(two, { inputs: { lifetimeRevenue } })
   for (const version of [built, oldWords(built)]) {
     show(version)
@@ -96,6 +96,13 @@ it('a sample has the amount too, and the old names are nowhere in a new version'
     for (const old of [/modeled commercial value/i, /base commercial value/i]) expect(screen.queryByText(old)).toBeNull()
     cleanup()
   }
+})
+
+it('with demand missing the headline is Modeled visits, and the LTV line stays off it', () => {
+  show(live([{ ...row(1, 'Protein'), profoundTerm: null, profoundVolume: null, matchStatus: null } as never]))
+  const projection = within(region('Where visibility could go'))
+  expect(projection.getByText('Modeled visits')).toBeVisible()
+  expect(projection.queryByText(/LTV/)).toBeNull()
 })
 
 it('an old version with no LTV leads with its search value and its own line, as stored', () => {

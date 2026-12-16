@@ -347,6 +347,7 @@ it('audit finding 2: a live version with its rates shows the panel Results shows
   expect(panel.getByText('Not entered')).toBeVisible()
   expect(panel.getByText("How it's calculated")).toBeInTheDocument()
   for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
+  expect(panel.getByText(/Incremental modeled value uses the industry average LTV\./)).toBeInTheDocument()
   expect(screen.queryByText('Methodology')).toBeNull()
 })
 

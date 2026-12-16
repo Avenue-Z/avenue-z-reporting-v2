@@ -289,6 +289,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(panel.queryByText(NOT_ENTERED)).toBeNull()
     for (const source of SOURCES) expect(panel.getByText(source)).toBeVisible()
     expect(panel.getByText("How it's calculated")).toBeVisible()
+    expect(panel.getByText(/Incremental modeled value uses the industry average LTV\./)).toBeInTheDocument()
   })
 
   test('a sample draft says Sample data and shows no suggested label', () => {
