@@ -20,7 +20,7 @@ import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
+  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
 import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -101,12 +101,14 @@ export function Comparison({ results, selected, months, market }: { results: Rec
 /**
  * `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only.
  * `panel`: the assumptions and sources panel, or null for a version that stores no panel data (audit finding 2).
- * `months`: the version's forecast length.
+ * `months`: the version's forecast length. `market`: the prospect's country, for the topics caveat.
  */
-function Evidence({ evidence, suggested, panel, months }: { evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null; months: number }) {
+function Evidence({ evidence, suggested, panel, months, market }: {
+  evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null; months: number; market: MarketCode
+}) {
   return (
     <div className="grid gap-4">
-      <Details title="Evidence and demand mappings" summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
+      <Details title={DEMAND_MAPPINGS} summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
         <dl className="grid gap-4 px-5 py-4 text-sm sm:grid-cols-3">
           {evidence.sourcePeriods.map((source) => (
             <div key={source.label}><dt className="font-bold text-white">{source.label}</dt><dd className="mt-1 text-white/70">{source.date}<br />{source.scope}</dd></div>
@@ -144,7 +146,7 @@ function Evidence({ evidence, suggested, panel, months }: { evidence: DisplayEvi
       {evidence.topics ? (
         <>
           {suggested && <SuggestedLabel />}
-          <TopicsTable rows={savedTopicRows(evidence.topics)} months={months} />
+          <TopicsTable rows={savedTopicRows(evidence.topics)} months={months} market={market} />
         </>
       ) : (
         <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
@@ -288,7 +290,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented, re
       <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} market={prospect.market} />
       <Comparison results={report.results} selected={inputs.scenario} months={report.months} market={prospect.market} />
       <SavedAssumptions inputs={inputs} />
-      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} months={report.months} />
+      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} months={report.months} market={prospect.market} />
     </div>
   )
 }

@@ -235,7 +235,10 @@ export const PDF_FAILED = "Couldn't make the PDF. Try again."
 /** Spec 2026-12-16 review follow-ups, 4.3 and 4.4: what stands between a live version and its PDF. */
 export const PDF_NOT_CHECKED = 'Check the matches before making a PDF.'
 export const MARK_REVIEWED = 'Mark reviewed'
-export const REVIEW_PROMPT = 'Read the report and confirm the matches before it goes to a prospect.'
+/** The saved page's closed section with the matched terms. The review prompt names it, so both read it here. */
+export const DEMAND_MAPPINGS = 'Evidence and demand mappings'
+/** Issue 810: says where the terms are. The section stays closed, because staff screenshare this page. */
+export const REVIEW_PROMPT = `Read the report and check the terms in "${DEMAND_MAPPINGS}" before it goes to a prospect.`
 export const REVIEW_FAILED = 'Could not record the review. Try again.'
 export const reviewedLine = (by: string, day: string) => `Reviewed by ${by} on ${day}`
 /** By the route's error code. Any other answer is PDF_FAILED. */

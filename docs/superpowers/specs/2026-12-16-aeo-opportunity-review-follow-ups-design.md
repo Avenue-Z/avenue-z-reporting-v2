@@ -39,6 +39,7 @@ export.
 |---|---|---|
 | Results | After the caveat, on its line, in the projection and in the scenario comparison (`step-results.tsx:342,382`) | `draft.prospect.market` |
 | Saved page and PDF | After the caveat, on its line, in the shared `Projection` and `Comparison` (`preview.tsx:94,200`) | `presentation.prospect.market` |
+| Topics table, on all three | After the caveat, on its line (`topics-table.tsx`). Missed here at first and added from the review of PR 808 (issue 810) | The same, from each caller |
 | Assumptions | Once, above the LTV and CPC fields (`step-assumptions.tsx:336`): `Enter LTV and CPC in U.S. dollars.` | `draft.prospect.market` |
 
 The labels `Industry average LTV ($)` and `Industry average CPC ($)` stay. They are the brief's words, and the panel and gate read them.
@@ -92,7 +93,7 @@ Any Avenue Z staff member with access can review, including the person who saved
 | State | In place of today's Download PDF button |
 |---|---|
 | Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` with prefetch off, as the Make a new version link (`preview.tsx:276`): that request writes a draft (`app/tools/new-business/aeo-opportunity-model/page.tsx:44-69`) |
-| Checked, not reviewed | A button, `Mark reviewed`, and `Read the report and confirm the matches before it goes to a prospect.` |
+| Checked, not reviewed | A button, `Mark reviewed`, and `Read the report and check the terms in "Evidence and demand mappings" before it goes to a prospect.` (issue 810: it names the section, which stays closed because staff screenshare this page) |
 | Reviewed | `Reviewed by <email> on <date, New York>` and Download PDF |
 | Sample | Download PDF, as today |
 
@@ -144,7 +145,7 @@ Versions already saved have no review. One with unchecked matches, or no count, 
 ## 6. Tests, written first
 
 **PR A**
-- Results, the saved page and the PDF show the line for GB and CA, after both caveats, and never for US or a sample.
+- Results, the saved page and the PDF show the line for GB and CA, after all three caveats, and never for US or a sample.
 - Assumptions shows its line for GB and CA and not for US. Both labels are unchanged.
 - The existing pins (`markets-unchanged.test.ts`) pass untouched. U.S. HTML is compared once with HTML recorded before the change.
 

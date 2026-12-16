@@ -32,10 +32,10 @@ const open = async (market: 'US' | 'GB' | 'CA', region: 'USA' | 'UK' | 'CAN') =>
 }
 afterEach(cleanup)
 
-it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s version says its dollars are U.S. dollars beside the projection and the comparison', async (market, region) => {
+it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s version says its dollars are U.S. dollars beside the projection, the comparison and the topics', async (market, region) => {
   await open(market, region)
   const line = 'Modeled value at stake, not guaranteed traffic, customers, or revenue. Dollar figures are in U.S. dollars.'
-  for (const name of ['Where visibility could go', 'Scenario comparison']) expect(within(screen.getByRole('region', { name })).getByText(line)).toBeVisible()
+  for (const name of ['Where visibility could go', 'Scenario comparison', 'Topics with the most opportunity']) expect(within(screen.getByRole('region', { name })).getByText(line)).toBeVisible()
 })
 
 it('a U.S. version says nothing about the currency', async () => {
