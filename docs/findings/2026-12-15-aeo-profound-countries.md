@@ -12,5 +12,8 @@ BEL, HKG, SAU, POL, ROU, IRL, TWN, UKR, PER, KOR, DNK
 that. The tool refuses a row whose `country_code` isn't the one it asked for (`vendors/profound.ts:87`), so a `GBR` row in the markets table
 would fail every UK pitch.
 
-**Still open, for the country PR:** which code to send for the UK, `UK` or `GBR`. This request sent none, so it can't say. One more
-request settles it. A country missing here may still have data for other keywords: this was one keyword in one month.
+**Settled 2026-12-16: send `UK`.** Two more requests, same keyword, for January 2026 with the window the tool sends (2025-12-29 to 2026-01-31):
+`regions: ['UK']` was accepted and answered `UK`, and `['CAN']` answered `CAN`. Each gave one full `Month` row for January, so January 2026 works as
+the first month for both. Profound counts only that month's days in the row (`2026-12-14-aeo-vendor-date-bounds.md`).
+
+A country missing here may still have data for other keywords: this was one keyword in one month.
