@@ -60,6 +60,7 @@ One function, `pdfBlock(saved)`, in `lib/aeo-opportunity-model/pdf.ts`, answers 
 |---|---|---|
 | Sample (`version` 1) | `null` | Yes, as today, tagged "Sample data". It holds no AI output |
 | Live, `suggestedCount` above 0 | `not-checked` | No |
+| Live, saved before `suggestedCount` existed | `not-checked`, since nothing says whether anyone checked | No |
 | Live, no reviewer recorded | `not-reviewed` | No |
 | Live, reviewed | `null` | Yes |
 
@@ -90,7 +91,7 @@ Any Avenue Z staff member with access can review, including the person who saved
 
 | State | In place of today's Download PDF button |
 |---|---|
-| Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` (the Make a new version link) |
+| Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` with prefetch off, as the Make a new version link (`preview.tsx:276`): that request writes a draft (`page.tsx:44-69`) |
 | Checked, not reviewed | A button, `Mark reviewed`, and `Read the report and confirm the matches before it goes to a prospect.` |
 | Reviewed | `Reviewed by <email> on <date, New York>` and Download PDF |
 | Sample | Download PDF, as today |
@@ -98,8 +99,9 @@ Any Avenue Z staff member with access can review, including the person who saved
 The page shows the review the moment the action answers, without a reload. Mark presented is separate and unchanged. The reviewer is internal
 and never appears in the PDF.
 
-After `Check matches`, staff tick or edit the suggested terms, the evidence reloads, and they save a new version. The tool works that way today
-(`step-evidence.tsx:364-391`).
+After that link, staff open Check matches on Evidence, tick or edit the suggested terms, save the checks, click Get evidence, and save a new
+version. That flow exists today and doesn't change. Evidence reloads by itself only when the draft already has some (`step-evidence.tsx:380-384`),
+and a draft made from a version starts with none. If the opportunity already has a draft, the link opens that one at its own step.
 
 ### 4.4 When it fails
 
@@ -120,10 +122,13 @@ The download log line keeps its shape. The new outcomes are `not-checked` and `n
 **The migration goes on each database before the code that uses it.** The other way round, every saved page, save and PDF fails until it
 runs (section 2). The columns are nullable, so the code already running isn't affected by them.
 
-1. Staging: migrate, read the two columns back, then promote the code.
-2. Production: the same, with its own go.
+1. Dev: migrate and read the two columns back, before PR B merges into `dev`. The check by hand in section 6 also needs it.
+2. Staging: migrate with `npm run db:migrate:staging`, read back, then promote the code.
+3. Production has none of this tool's tables yet. `main`'s journal ends at 0034, so its run applies 0035 to 0040 in order, from a checkout that
+   contains 0040, before the tool reaches `main`. The manual workflow (`.github/workflows/db-migrate.yml`) migrates whatever ref it is run on, so
+   running it on today's `main` would apply none of them and still pass. Read the tables back every time.
 
-Each needs my written yes at the time. The next number is 0040 today. If another migration lands on `dev` first, regenerate it, so the journal
+Each needs my written yes at the time, and each is recorded in `MIGRATIONS-PENDING.md`. The next number is 0040 today. If another migration lands on `dev` first, regenerate it, so the journal
 stays in order. To roll back, redeploy the old code and leave the columns.
 
 Versions already saved count as not reviewed. Staging has no PDF button today, so nobody loses one.
@@ -142,14 +147,14 @@ Versions already saved count as not reviewed. Staging has no PDF button today, s
 - The existing pins (`markets-unchanged.test.ts`) pass untouched. U.S. HTML is compared once with HTML recorded before the change.
 
 **PR B**
-- `pdfBlock`: every row of 4.1, and a live version with no `suggestedCount`.
+- `pdfBlock`: every row of 4.1.
 - Route: both 409s, with the renderer never called, and 200 once reviewed. A sample is still 200.
 - Export page: 404 while blocked, and it renders once reviewed.
 - Action: refuses no access, a bad id, an unknown version, a sample and an unchecked version, with nothing written. It stores the session's
   email even when the request sends another.
 - Store, on the in-memory Postgres the store tests use: the first reviewer wins, a second call returns the first, the pair check refuses half a
   record, a new version starts with none, and marking presented changes no review.
-- Saved page: the four states of 4.3, a failed review keeps the button and shows the error, and a good one shows Download PDF at once.
+- Saved page: the four states of 4.3, the Check matches link with prefetch off, a failed review keeps the button and shows the error, and a good one shows Download PDF at once.
 - The reviewer's email is not in the PDF or the log line.
 - By hand, on a local build: save with a suggested match, see the block, check, save again, review, download, and read the row back.
 
