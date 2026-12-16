@@ -110,8 +110,15 @@ export const LIFT_RANGE = 'Enter 0 to 100.'
  * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, approved 2026-12-09.
  */
 export const liftRequired = (scenario: string) => `Enter the ${scenario} lift.`
-/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, approved 2026-12-09. */
-export const liftSuggestion = (low: string, base: string, high: string) => `Suggested from the model: Low ${low}, Base ${base}, High ${high}.`
+/**
+ * New business call, 2026-12-16: the line under the lifts, always the current suggestion (suggestedLifts), so a typed lift
+ * can be compared with it. From the pitch's competitor gap, or the accepted model's lifts (Inputs!B15:D15). My wording.
+ */
+export const liftSuggestion = ({ from, capped }: { from: 'pitch' | 'model'; capped: boolean }, { Low, Base, High }: Record<'Low' | 'Base' | 'High', string>) => {
+  const lifts = `Low ${Low}, Base ${Base}, High ${High}.`
+  if (from === 'pitch') return `Suggested from this pitch: ${lifts} High matches the top tracked competitor.`
+  return `Suggested from the model${capped ? ', kept to the room to grow' : ''}: ${lifts}`
+}
 
 // Shared by the Evidence and Results steps and the save action.
 /** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */

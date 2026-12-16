@@ -21,6 +21,7 @@ import { HORIZONS, horizonOf, SCENARIOS, type ModelRates, type Scenario } from '
 import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
+import { suggestedLifts } from '@/lib/aeo-opportunity-model/suggested-lifts'
 import {
   DraftSaveQueue, draftWritesSettled, knownDraftRevision, refreshOnce, refreshRetryOnce, registerDraftFlush, writeDraft, type DraftSaveState,
   type SendResult,
@@ -167,13 +168,31 @@ export function StepAssumptions({ draft, config, fromResults = false }: { draft:
   return <AssumptionsBody key={key} draft={draft} config={config} fromResults={fromResults} {...freshness} />
 }
 
+/** Lifts as the fields show them. */
+const liftsText = (lifts: Record<Scenario, number>) => ({ Low: numberInput(lifts.Low), Base: numberInput(lifts.Base), High: numberInput(lifts.High) })
+
 const ALL_FIELDS = [...SCENARIOS, 'ltv', 'cpc']
 
 function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine }: { draft: Draft; config: ModelConfig; fromResults: boolean } & Freshness) {
   const router = useRouter()
   const ids = useId()
-  // Item A: the draft's inputs as typed. Blank lifts stay blank: the model's lifts show only as a suggestion.
-  const [inputs, setInputs] = useState<DraftInputs>(draft.inputs)
+  // The evidence the lines read: the sample's, or the draft's own. A pitch draft with no evidence yet has no lines.
+  const source = useMemo(
+    () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : draft.evidence ? liveReportSource(draft.evidence) : null),
+    [draft.source.kind, draft.evidence],
+  )
+  const today = source?.observed.meanVisibility ?? null
+  const room = today === null ? null : roomToGrow(today)
+  // A pitch reads its evidence (spec 5.5). The sample tracks no competitors, so it shows no competitor line (Round A, C5).
+  const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : null
+  // New business call, 2026-12-16: what the lifts open with. Null only when there is no evidence to read.
+  const suggested = today === null ? null : suggestedLifts(rival, today, config.lifts)
+  // The draft's inputs as typed. Only three blank lifts are filled in, so nothing typed or copied from a version is ever
+  // replaced. Opening the step writes nothing: the filled lifts are saved with the first edit, or by See results.
+  const [inputs, setInputs] = useState<DraftInputs>(() => (
+    suggested && SCENARIOS.every((scenario) => !draft.inputs.lifts[scenario].trim())
+      ? { ...draft.inputs, lifts: liftsText(suggested.lifts) } : draft.inputs
+  ))
   const [save, setSave] = useState<DraftSaveState>({ saving: false, unsaved: false, revision: draft.revision, error: null, stopped: false, deleted: false })
   // One queue for the life of the step. Its answers update `save`, so the screen shows the newest error or the conflict.
   // Each save goes through this tab's record of the draft's writes (writeDraft), which sends the newest revision known.
@@ -214,16 +233,6 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
     queue.edit(next)
   }
 
-  // The evidence the lines read: the sample's, or the draft's own. A pitch draft with no evidence yet has no lines.
-  const source = useMemo(
-    () => (draft.source.kind === 'sample' ? SAMPLE_SOURCE : draft.evidence ? liveReportSource(draft.evidence) : null),
-    [draft.source.kind, draft.evidence],
-  )
-  const today = source?.observed.meanVisibility ?? null
-  const room = today === null ? null : roomToGrow(today)
-  // A pitch reads its evidence (spec 5.5). The sample tracks no competitors, so it shows no competitor line (Round A, C5).
-  const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : null
-
   const months = horizonOf(inputs)
   const values = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const ltv = parseMoney(inputs.lifetimeRevenue)
@@ -237,7 +246,8 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
     const value = values[scenario]
     if (value === null) return undefined
     if (room !== null && value > room) return 'room'
-    if (rival?.status === 'observed' && rival.points !== null && value > rival.points) return 'competitor'
+    // A gap of 0 means the brand is level or ahead, so no lift would "pass" a competitor it is already past.
+    if (rival?.status === 'observed' && rival.points !== null && rival.points > 0 && value > rival.points) return 'competitor'
     return undefined
   }
 
@@ -280,6 +290,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
 
   const lineId = `${ids}-room`
   const rivalId = `${ids}-rival`
+  const suggestionId = `${ids}-suggestion`
   // While held for a newer row the stopped queue is not a conflict, so no error shows (R26), only the held line (R29).
   const saveError = held ? null : stopped ? stoppedLine(save) : save.error
   const locked = stopped || busy || held
@@ -317,7 +328,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
               return (
                 <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} after={REQUIRED} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
                   readOnly={locked} maxLength={TYPED_MAX} mark={mark}
-                  describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
+                  describedBy={mark === undefined ? suggestionId : `${mark === 'room' ? lineId : rivalId} ${suggestionId}`}
                   error={inputs.lifts[scenario].trim() || left.has(scenario) ? liftError(inputs.lifts[scenario], scenario) : undefined}
                   onBlur={() => leave(scenario)}
                   onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
@@ -330,7 +341,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
             return [<p key={scenario} className="text-sm text-[#FFFC60]">{mark === 'room' ? overRoomLine(scenario) : overCompetitorLine(scenario)}</p>]
           })}
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
-          <p className="text-xs text-text-muted">{liftSuggestion(numberInput(config.lifts.Low), numberInput(config.lifts.Base), numberInput(config.lifts.High))}</p>
+          <p id={suggestionId} className="text-xs text-text-muted">{liftSuggestion(suggested ?? { from: 'model', capped: false }, liftsText(suggested?.lifts ?? config.lifts))}</p>
           <Guidance text={guidanceFor(config.guidance.lift, months)} />
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
