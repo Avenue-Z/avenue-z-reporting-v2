@@ -69,7 +69,7 @@ const choose = (id: string, name: string) => fireEvent.click(item(id, name))
 
 test('the header has the title and subtitle, refreshes on mount, and admins get a Settings link', async () => {
   hub()
-  expect(screen.getByRole('heading', { name: 'AEO Outbound Snapshot' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'AEO Outbound Report' })).toBeInTheDocument()
   expect(screen.getByText('One-page AI visibility snapshots for prospects. Generate, edit, approve, send and track.')).toBeInTheDocument()
   expect(refresh).toHaveBeenCalledTimes(1)
   expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument()
