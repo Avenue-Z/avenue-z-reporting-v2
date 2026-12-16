@@ -306,11 +306,12 @@ describe('ChangeOverTime on the kit', { timeout: 20_000 }, () => {
     expect([look(health), look(issuesTile)]).toEqual([['false', ''], ['true', 'var(--cyan)']])
   })
 
-  // jsdom lays nothing out, so this holds the classes: one column on a phone, where a 30px 123,450 broke in two beside another.
-  test('the strip goes from one column to six with its own width', () => {
+  // jsdom lays nothing out, so this holds the classes: one column on a phone, where a 30px 123,450 broke in two beside another,
+  // and never six, where 1,234,567 breaks in two in the fallback font.
+  test('the strip goes from one column to three with its own width', () => {
     render(ui)
     expect([...screen.getAllByRole('button')[0].parentElement!.classList].filter((c) => c.includes('grid-cols')))
-      .toEqual(['grid-cols-1', '@md:grid-cols-2', '@2xl:grid-cols-3', '@min-[76rem]:grid-cols-6'])
+      .toEqual(['grid-cols-1', '@md:grid-cols-2', '@2xl:grid-cols-3'])
   })
 
   test('"Selected" on the newest snapshot has room for its right half', () => {
