@@ -3,7 +3,7 @@
 // projectScenario, allocateDemand and reportTopics, never on buildReport's display strings (which show null as a dash).
 // Three kinds of rule:
 //   1. the typed contract (contract.ts GROUPS): every field present, of the right type and range, nothing extra.
-//   2. cross-field rules: the null chain of model.ts:115-130, the ramp, the scenario, the panel, the caveat, the
+//   2. cross-field rules: the null chain of projectScenario, the ramp, the scenario, the panel, the caveat, the
 //      suggested label and coverage.
 //   3. a recount: the results and the topic rows must equal what projectScenario and reportTopics give for the same
 //      source, inputs and rates, so a missing number can never pass as 0 (Brief p.5, spec 5.5).
@@ -193,7 +193,7 @@ export function runGate(input: GateInput): GateViolation[] {
   const rateSources = new Set(Object.values(RATE_SOURCES))
   if (fixedSources.size !== rateSources.size || [...rateSources].some((s) => !fixedSources.has(s))) err('panel_entry', 'panel.fixed.source')
 
-  // ---- 3. per scenario: the contract, the null chain (model.ts:115-130), the ramp (model.ts:109-113) and a recount ----
+  // ---- 3. per scenario: the contract, projectScenario's null chain and ramp, and a recount ----
   for (const key of Object.keys(results)) if (!(SCENARIOS as readonly string[]).includes(key)) err('contract_field', `results.${key}`)
   for (const s of SCENARIOS) {
     const r: unknown = results[s]

@@ -70,7 +70,7 @@ const SUGGESTED = 'Based on suggested matches, not yet checked.'
 const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
-// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts:133-136).
+// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
@@ -195,7 +195,7 @@ describe('layout (spec 5.5, bug 1)', () => {
   })
 
   test('item B4: when a question has no Peec reading, both cards count against the same total and say which questions they mean', () => {
-    // p2 has no visibility reading, so Summary!B8 averages p1 alone, while coverage counts both questions (model.ts:80).
+    // p2 has no visibility reading, so Summary!B8 averages p1 alone, while coverage counts both questions (allocateDemand, model.ts).
     const partial = evidenceSchema.parse({
       ...evidence(), observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
       rows: evidence().rows.map((row) => (row.promptId === 'p2' ? { ...row, visibility: null } : row)),

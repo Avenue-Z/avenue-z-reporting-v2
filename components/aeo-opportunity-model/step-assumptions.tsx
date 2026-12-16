@@ -288,10 +288,10 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-set`}>
         <span id={`${ids}-set`} className="text-xs font-bold uppercase tracking-wide text-[#60FDFF]">{YOU_SET}</span>
-        {/* The first choice, since the lift below is the lift by its last month. The same pills as Results' scenario switch. */}
+        {/* The first choice, since the lift below is the lift by its last month. */}
         <fieldset disabled={locked} className="space-y-2">
           <legend className="text-lg font-bold text-white">{FORECAST_LENGTH}</legend>
-          <div className="inline-flex flex-wrap gap-1 rounded-full bg-bg-base p-1">
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-bg-subtle p-1">
             {HORIZONS.map((horizonMonths) => (
               <label key={horizonMonths} className="cursor-pointer">
                 <input className="peer sr-only" type="radio" name={`${ids}-length`} value={horizonMonths} checked={months === horizonMonths}

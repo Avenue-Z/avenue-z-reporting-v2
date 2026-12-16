@@ -147,7 +147,7 @@ export const EDIT = 'Edit'
 export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
 /**
  * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
- * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
+ * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts). When the two differ, this card
  * names its count against the same total coverage uses. The "of" form is my wording, approved 2026-12-09.
  */
 export const kpiQuestions = (observed: number, total: number) =>
@@ -205,7 +205,7 @@ export const TOPICS_NONE = "This pitch has no Peec topics, so there's no topic b
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
- * baseTopicPriority, model.ts:133-136), so their labels say monthly. My wording, approved 2026-12-09.
+ * baseTopicPriority, model.ts), so their labels say monthly. My wording, approved 2026-12-09.
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',

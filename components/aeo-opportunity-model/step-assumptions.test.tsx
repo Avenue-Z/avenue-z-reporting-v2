@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
@@ -816,6 +817,15 @@ test('forecast length: four choices, and a draft with none stored is today\'s 12
   expect(screen.getByRole('group', { name: 'Visibility lift by month 12' })).toBeVisible()
   expect(MONTH_12).toContain('by month 12.')
   expect(screen.getByText(MONTH_12)).toBeVisible()
+})
+
+test('forecast length: the strip behind the pills has a colour the theme defines, so the picked one stands out', () => {
+  show()
+  const strip = length(12).closest('div')!
+  const fill = [...strip.classList].find((c) => c.startsWith('bg-'))!.slice('bg-'.length)
+  expect(readFileSync('app/globals.css', 'utf8')).toContain(`--color-${fill}:`)
+  // The card and the picked pill are bg-surface, so the strip can't be.
+  expect(fill).not.toBe('bg-surface')
 })
 
 test('forecast length: 24 changes the heading and the lift guidance and saves, and 12 goes back', async () => {
