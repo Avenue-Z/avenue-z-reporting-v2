@@ -40,7 +40,7 @@
 - **Which text a box shows.** The page's month is the month of its last day. A box shows that month's text, or else the newest earlier approved text, labelled with its month.
 - **Who a box is for.** The page decides, not the viewer's email. The portal and the PDF export are a client's page (`audience="client"`): its boxes hold approved text only, and drafts, staff names, times, history and edit buttons are removed on the server. This holds even for an email that may edit or approve, so staff who open the portal see what a client sees. On the dashboard (`audience="internal"`), which client roles can't open, the email decides who may edit and who may approve.
 - **Turning the boxes on.** One setting per tab: the `commentary` pin under `report_section_config['peec-ai:content-impact'].sharedParts`. The Overview's pin does not turn these on.
-- **A box and its section can't break each other.** The box sits beside its section, outside that section's error card. If the data fails, the box stays. If the commentary can't be read, the sections stay and one line is logged.
+- **A box and its section can't break each other.** The box sits beside its section, outside that section's error card. If the data fails, the box stays. If the commentary can't be read, the sections stay and each failed read logs one line, three at most: the section boxes share one read, Insights and Recommendations have their own.
 - **The staff health check** (`?health=1`) still runs every section and reports every source. It doesn't read the boxes, as on the Overview.
 
 ---
@@ -49,7 +49,7 @@
 
 - **Words and numbers pinned first.** `143029c0` pins the old tab's text before any change. The markup snapshot from PR #798 has not changed in this PR, so the old look is the same to the character. A second test holds the new look to the same words, numbers and order.
 - **The tests can fail.** The final reviewer broke the code in seven ways (the box's month taken from the moving range, dates fixed too late, a box inside its section, and so on). All seven turned the suite red.
-- **The real health check, old against new.** The `?health=1` probe ran on `dev` (`d7979c99`) and on this branch (`de7a8dad`) in 240 cases: each source failing or answering nonsense, each section crashing, a failed session, client or commentary read, odd date ranges, five kinds of client. The status was the same every time. Nothing that read `down` on `dev` reads `ok` here.
+- **The real health check, old against new.** The `?health=1` probe ran on `dev` (`d7979c99`) and on this branch (`de7a8dad`) in 240 cases: each source failing or answering nonsense, each section crashing, a failed session, client or commentary read, odd date ranges, five kinds of client. The status was the same every time. Nothing that read `down` on `dev` reads `ok` here. It was not run again after `de7a8dad`; the later commits don't touch what the check reads, and its tests pass at `3931c0f3`.
 - **A production build with made-up data, in a browser.** 45 pages: 1440, 1280 and 375px; staff and client; boxes with text, empty, draft and carried over from an earlier month; a range on each side of the start month; no start month; every source failing. Measured on each new page: 40px between blocks, 12px from a section to its box, no sideways scroll, no number split over two lines.
 - **Numbers in any font.** Every tile was measured at 12 widths from 320 to 1440px, with Nunito Sans loaded, blocked, and replaced by two wider fonts, up to 12,345,678. No number leaves its tile or takes two lines.
 - **No jump while loading.** Each placeholder was measured against the finished section at ten widths. They are within 16px, except one chart at 414px (38px), 320px phones (up to 48px), and Prompt gaps, whose height depends on its rows (about 200 to 245px shorter with made-up rows).
@@ -64,19 +64,21 @@
 
 Severity: **●** correctness, **○** cleanup or convention. Status: CONFIRMED (proven in the code) or PLAUSIBLE.
 
+Line numbers are those of `3931c0f3`.
+
 | # | Sev | Status | Location | Finding |
 |---|---|---|---|---|
-| 1 | ● | CONFIRMED, fixed in `09f67dea` | `slope-chart.tsx` | On a phone the momentum legend left the chart no width, so the new look showed a legend and no chart |
-| 2 | ● | CONFIRMED, fixed in `09f67dea` | `bot-vs-human-scatter.tsx` | A dashed grid made the caption wrong: it calls the two medians "the dashed lines" |
-| 3 | ● | CONFIRMED, fixed in `de7a8dad` | `content-performance-table.tsx`, `prompt-gaps-table.tsx` | In the PDF, with boxes above it, the Content performance title sat alone on a page and its table moved to the next |
-| 4 | ○ | CONFIRMED, fixed in `de7a8dad` | `content-impact.tsx` | A start month that isn't a real month was logged on the Overview only |
-| 5 | ○ | CONFIRMED, fixed in `de7a8dad` | `lib/commentary/ENGINEERS.md`, `MAINTAINING.md` | Both said only the Overview draws its own boxes. Someone following them would set the wrong pin, and no box would show |
-| 6 | ○ | CONFIRMED, fixed in `de7a8dad` | tests | No test for the PDF with boxes on, or for a client who can see Prompt gaps |
-| 7 | ● | CONFIRMED, fixed in `94151400` | `cards.tsx`, `kit-tile.module.css`, `heights.ts` | On a tablet four tiles shared a row too narrow for them, and a number such as 1,234,567 ran out of its tile |
-| 8 | ○ | CONFIRMED, fixed in `2ad9b597` | `discovery.tsx` | In the PDF without boxes, one card could leave its empty frame at the end of a page and print its content on the next |
-| 9 | ● | CONFIRMED, **merge gate for #813**, fixed in `39cc90a5` | `content-impact.tsx` | On a client's page the boxes went by email alone, so a client role with an Avenue Z email got unpublished text |
-| 10 | ○ | CONFIRMED, open | `content-impact.tsx` | The AI synopsis card, switched off today, still has the old style |
-| 11 | ● | CONFIRMED, open, not from this PR | `slope-chart.tsx` | The old look's momentum chart is still invisible on a phone |
+| 1 | ● | CONFIRMED, fixed in `09f67dea` | `slope-chart.tsx:128`, `:165` | On a phone the momentum legend left the chart no width, so the new look showed a legend and no chart |
+| 2 | ● | CONFIRMED, fixed in `09f67dea` | `bot-vs-human-scatter.tsx:149` | A dashed grid made the caption wrong: it calls the two medians "the dashed lines" |
+| 3 | ● | CONFIRMED, fixed in `de7a8dad` | `content-performance-table.tsx:141`, `:169`, `prompt-gaps-table.tsx:62` | In the PDF, with boxes above it, the Content performance title sat alone on a page and its table moved to the next |
+| 4 | ○ | CONFIRMED, fixed in `de7a8dad` | `content-impact.tsx:107` | A start month that isn't a real month was logged on the Overview only |
+| 5 | ○ | CONFIRMED, fixed in `de7a8dad` | `lib/commentary/ENGINEERS.md:103`, `MAINTAINING.md:164` | Both said only the Overview draws its own boxes. Someone following them would set the wrong pin, and no box would show |
+| 6 | ○ | CONFIRMED, fixed in `de7a8dad` | `content-impact.boxes.test.tsx:363`, `look.golden.test.tsx:135` | No test for the PDF with boxes on, or for a client who can see Prompt gaps |
+| 7 | ● | CONFIRMED, fixed in `94151400` | `cards.tsx:146`, `kit-tile.module.css:20`, `heights.ts:22` | On a tablet four tiles shared a row too narrow for them, and a number such as 1,234,567 ran out of its tile |
+| 8 | ○ | CONFIRMED, fixed in `2ad9b597` | `discovery.tsx:27` | In the PDF without boxes, one card could leave its empty frame at the end of a page and print its content on the next |
+| 9 | ● | CONFIRMED, **merge gate for #813**, fixed in `39cc90a5` | `content-impact.tsx:204` | On a client's page the boxes went by email alone, so a client role with an Avenue Z email got unpublished text |
+| 10 | ○ | CONFIRMED, open | `content-impact.tsx:124` | The AI synopsis card, switched off today, still has the old style |
+| 11 | ● | CONFIRMED, open, not from this PR | `slope-chart.tsx:165` | The old look's momentum chart is still invisible on a phone |
 
 ---
 
