@@ -10,7 +10,7 @@ import { requireStaff } from '@/lib/auth/page-access'
 import { CONTENT_WIDTH, EXPORT_PAGE_CSS } from '@/lib/export/render-pdf'
 import { ExportModeProvider, ExportReadyReporter } from '@/components/export/export-mode'
 import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
-import { SAVED_TIME_ZONE } from '@/lib/aeo-opportunity-model/pdf'
+import { pdfBlock, SAVED_TIME_ZONE } from '@/lib/aeo-opportunity-model/pdf'
 import { versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getSavedVersion } from '@/lib/aeo-opportunity-model/store'
 import { PDF_TITLE } from '@/components/aeo-opportunity-model/messages'
@@ -26,7 +26,8 @@ type Props = { params: Promise<{ versionId: string }> }
 
 /**
  * Access first, then the version. Anything wrong leaves by a status the renderer stops on, so an error page is never printed as
- * a PDF: a redirect for no access, a 404 for no such version, and a failed read is thrown (500). Read once per request.
+ * a PDF: a redirect for no access, a 404 for no such version or one that may not be a PDF
+ * yet (pdfBlock, so this page can't be printed by hand either), and a failed read is thrown (500). Read once per request.
  */
 const load = cache(async (versionId: string) => {
   const session = await requireStaff()
@@ -34,7 +35,8 @@ const load = cache(async (versionId: string) => {
   if (!access.ok) redirect('/unauthorized')
   const id = versionIdSchema.safeParse(versionId)
   if (!id.success) notFound()
-  return (await getSavedVersion(id.data)) ?? notFound()
+  const saved = await getSavedVersion(id.data)
+  return saved && pdfBlock(saved) === null ? saved : notFound()
 })
 
 /** The title a PDF reader shows on the tab. The page itself answers whatever went wrong, so a failure here only drops the brand. */

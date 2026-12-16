@@ -36,7 +36,7 @@ import type { ToolModel } from './flow'
 import {
   CHECK_MATCHES, COMMERCIAL_VALUE, COMPARE_TITLE, cappedLine, CPC_REQUIRED, DAY_OLD, DRAFT_DELETED, EDIT, EVIDENCE_MAX_AGE_MS, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE,
   gateMissing, GET_EVIDENCE, KPI_DEMAND_DETAIL, KPI_LABELS, kpiQuestions, coverageDetail, LIFT_ORDER, LIFT_UNIT, liftSummary,
-  LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, monthsLabel, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT, EVIDENCE_NOTE,
+  LTV_REQUIRED, MODELED_CUSTOMERS, MODELED_VISITS, MONEY_INVALID, monthsLabel, NOT_AVAILABLE, PROJECTION_TITLE, PROSPECT_INVALID, RESULTS_CAVEAT, resultsCaveat, EVIDENCE_NOTE,
   SAMPLE_DATA, SAVE_FAILED, SAVE_VERSION, SCENARIO_LEGEND, SEARCH_VALUE, SELECTED_MARK, SHOWING_LAST_VALID, STEP_LABELS, TERMS_CHANGED,
 } from './messages'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -339,7 +339,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                   <figure className="min-w-0" aria-label={`${scenario} visibility by month`}>
                     <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless animate={false} />
                   </figure>
-                  <p className="text-xs text-white/70">{RESULTS_CAVEAT}</p>
+                  <p className="text-xs text-white/70">{resultsCaveat(prospect.market)}</p>
                   <p className="text-xs text-white/70">{EVIDENCE_NOTE}</p>
                   {selected.capped && <p className="text-sm text-[#FFFC60]">{cappedLine(scenario)}</p>}
                   {current === null && <p role="status" className="text-sm text-[#FFFC60]">{SHOWING_LAST_VALID}</p>}
@@ -379,12 +379,12 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                 </table>
               </div>
               {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-              <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+              <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(prospect.market)}</p>
             </section>
           )}
 
           {view && result && (
-            <TopicsTable months={view.report.months} rows={result.gate.topics.map((row, index) => {
+            <TopicsTable months={view.report.months} market={prospect.market} rows={result.gate.topics.map((row, index) => {
               // The display strings of the same rows, in the same order (both from reportTopics, presentation.ts).
               const shownRow = view.report.evidence.topics?.[index]
               return {

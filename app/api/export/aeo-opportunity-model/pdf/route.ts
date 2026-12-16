@@ -1,13 +1,14 @@
 // POST /api/export/aeo-opportunity-model/pdf: a saved opportunity as a branded PDF (spec
-// docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md, 3 and 4). It checks the person, finds the version, then has the
-// server's browser open the export page with the requester's own session and print it. It writes nothing and sends nothing.
+// docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md, 3 and 4). It checks the person, finds the version, refuses one
+// whose matches are unchecked or that nobody reviewed, then has the server's browser open the export page with the requester's own
+// session and print it. It writes nothing and sends nothing.
 // The session cookie rule, the base URL rule, the 4 MB limit and the 60 s ceiling repeat the client report export's
 // (app/api/export/pdf/route.ts), which is on every client's live path and is not edited. Change them together.
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { auth } from '@/auth'
 import { opportunityAccess } from '@/lib/aeo-opportunity-model/access'
-import { opportunityExportPath, opportunityPdfName } from '@/lib/aeo-opportunity-model/pdf'
+import { opportunityExportPath, opportunityPdfName, pdfBlock } from '@/lib/aeo-opportunity-model/pdf'
 import { versionIdSchema } from '@/lib/aeo-opportunity-model/presentation'
 import { getSavedVersion } from '@/lib/aeo-opportunity-model/store'
 import { errorLabel } from '@/lib/aeo-outbound/log'
@@ -59,6 +60,8 @@ export async function POST(req: NextRequest) {
     return refuse(500, 'render-failed', `step=read reason=${errorLabel(error)}`)
   }
   if (!saved) return refuse(404, 'not-found')
+  const blocked = pdfBlock(saved)
+  if (blocked) return refuse(409, blocked)
 
   const base = baseUrl(req)
   if (!base) return refuse(500, 'render-failed', 'step=config')

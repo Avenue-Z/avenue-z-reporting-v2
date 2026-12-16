@@ -2,9 +2,9 @@
 // The branded PDF's one page of content (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md, 2). The same
 // components as the saved page (preview.tsx), so the two can never show different figures. The reader is a prospect: no
 // control, no link, and neither the project name nor the Peec pitch name (report.label), which are internal.
-import type { Presentation } from '@/lib/aeo-opportunity-model/presentation'
+import { savedOnSuggested, type Presentation } from '@/lib/aeo-opportunity-model/presentation'
 import { PDF_TITLE, PDF_TOPICS, SAMPLE_DATA, topTopicsLine } from './messages'
-import { Comparison, Projection, SavedAssumptions, savedOnSuggested, savedPanel, Summary } from './preview'
+import { Comparison, Projection, SavedAssumptions, savedPanel, Summary } from './preview'
 import { SourcesPanel } from './sources-panel'
 import { StaleNotes } from './stale-notes'
 import { SuggestedLabel } from './suggested-label'
@@ -37,11 +37,11 @@ export function OpportunityReportPdf({ presentation, savedOn }: { presentation: 
         {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       </header>
       <div data-export-block=""><Summary stats={report.summary} /></div>
-      <div data-export-block=""><Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={months} chartHeight={150} /></div>
-      <div data-export-block=""><Comparison results={report.results} selected={inputs.scenario} months={months} /></div>
+      <div data-export-block=""><Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={months} market={prospect.market} chartHeight={150} /></div>
+      <div data-export-block=""><Comparison results={report.results} selected={inputs.scenario} months={months} market={prospect.market} /></div>
       {topics.length > 0 && !noTopicBreakdown(topics) && (
         <div>
-          <TopicsTable rows={topics.slice(0, PDF_TOPICS)} months={months} print />
+          <TopicsTable rows={topics.slice(0, PDF_TOPICS)} months={months} market={prospect.market} print />
           {topics.length > PDF_TOPICS && <p data-export-table-more="" className="pt-2 text-xs text-white/70">{topTopicsLine(topics.length)}</p>}
         </div>
       )}

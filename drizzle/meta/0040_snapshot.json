@@ -1,5 +1,5 @@
 {
-  "id": "ef4a874c-cbd2-48d0-a208-2c4fc6821592",
+  "id": "779a07cc-c11d-409a-bb27-573375eef873",
   "prevId": "fb873f64-6a3d-48b2-bbf4-39694af78883",
   "version": "7",
   "dialect": "postgresql",
@@ -453,6 +453,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -515,6 +527,10 @@
         "aeo_opportunity_versions_presentation_pair": {
           "name": "aeo_opportunity_versions_presentation_pair",
           "value": "(\"aeo_opportunity_versions\".\"presented_by\" is null) = (\"aeo_opportunity_versions\".\"presented_at\" is null)"
+        },
+        "aeo_opportunity_versions_review_pair": {
+          "name": "aeo_opportunity_versions_review_pair",
+          "value": "(\"aeo_opportunity_versions\".\"reviewed_by\" is null) = (\"aeo_opportunity_versions\".\"reviewed_at\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -2068,77 +2084,6 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.shopify_installs": {
-      "name": "shopify_installs",
-      "schema": "",
-      "columns": {
-        "shop_domain": {
-          "name": "shop_domain",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "installed_at": {
-          "name": "installed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_opened_at": {
-          "name": "last_opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uninstalled_at": {
-          "name": "uninstalled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "redact_requested_at": {
-          "name": "redact_requested_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "shopify_installs_client_id_clients_id_fk": {
-          "name": "shopify_installs_client_id_clients_id_fk",
-          "tableFrom": "shopify_installs",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shopify_installs_client_id_unique": {
-          "name": "shopify_installs_client_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "client_id"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

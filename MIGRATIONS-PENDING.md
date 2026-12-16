@@ -534,10 +534,26 @@ Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it
 
 `drizzle/0038_aeo_opportunity_drafts.sql` adds one table, `aeo_opportunity_drafts`, with a revision for compare and swap writes, two checks, one foreign key to `aeo_opportunity_runs`, a partial unique index on `run_id` and a hub sort index. No existing table or row changes. Applied on dev (Neon host `ep-still-tree-aqs8ui6d`) on 2026-12-08 with `npm run db:migrate`, on my written go for dev only. Before it ran, the newest applied migration was 0037 (created_at 1796763018109) and the table did not exist. Read back afterwards: the newest migration row is 0038 (created_at 1796773532291), the table exists with its four constraints (pkey, step, evidence_pair, run_id foreign key) and three indexes (pkey, run_idx, updated_idx), and it holds 0 rows. Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-10 in the same run as `0037` (see above). Read back: the newest migration row is 0038 (created_at 1796773532291), and the table exists with 13 columns, its four constraints (pkey, step, evidence_pair, run_id foreign key), three indexes (pkey, run_idx, updated_idx) and 0 rows. Production is not applied and needs my written go. Apply in journal order after `0037`. Until it is applied the drafts store cannot read or write, so nothing may call it before then. Rolling back the app leaves the table in place and unused.
 
+## AEO Opportunity Model kept Profound volumes (on staging, applied on dev 2026-12-16, production pending)
+
+`drizzle/0039_aeo_opportunity_profound_volumes.sql` adds one table, `aeo_opportunity_profound_volumes`, keyed by keyword, month and request settings. It keeps Profound volumes so the same term isn't asked for twice. No existing table or row changes.
+
+Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (read only check, 2026-12-16, 40 ledger rows). Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 in the same run as `0040` (see below). Read back: the table has its five columns and its primary key. Production is not applied. Apply it in journal order after `0038`. Without the table, evidence still loads: the read and the write each log a line and every term is asked for again (`lib/aeo-opportunity-model/vendors/demand.ts`).
+
+## AEO Opportunity Model version review (applied on dev 2026-12-16, staging and production pending)
+
+`drizzle/0040_aeo_opportunity_version_review.sql` adds `reviewed_by` and `reviewed_at` to `aeo_opportunity_versions`, both nullable, and the check `aeo_opportunity_versions_review_pair` (both empty or both set). No existing row changes, and code already running isn't affected.
+
+**Run it on each database before the code that uses it.** Opening, saving or reviewing a version names these columns, so without them every saved page, save and PDF fails. The hub list doesn't name them and keeps working. `npm run build` doesn't run migrations. On 2026-12-16 a read-only check showed `0040` as the only one pending on staging. Production needs `0035` to `0040` in order, from a checkout that contains `0040`. Rolling back the app leaves the columns in place and unused.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 with `scripts/migrate-http.ts`, on my written go, together with `0039`. A read-only check first showed 45 ledger rows with only those two pending, both newer than its newest row. After the run: 47 ledger rows, nothing pending, both columns nullable and the check in place. The columns of every other table and the 4 saved versions were the same before and after, and this branch's code read all 4.
+
+Numbering note: if another migration reaches `dev` first, this one is already on dev, so renumber the file without changing its SQL or its `when`. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.
+
 ## Shopify app install record (not applied on any database)
 
-`drizzle/0040_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0039`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+`drizzle/0041_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0040`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
 
 Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
 
-Numbering note: #809 also adds a `0040` (`0040_aeo_opportunity_version_review`) and goes first. After it merges, regenerate this one as the next number with a later `when`, before applying it to any database: Drizzle skips an entry older than the newest one a database recorded. `feat/paid-media-v2` (#646) needs a new number as well.
+Numbering note: this was 0040 until #809 merged with its own `0040`; it was regenerated as 0041 with a later `when`, before it ran anywhere, and the SQL is unchanged. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after this one if it lands later.

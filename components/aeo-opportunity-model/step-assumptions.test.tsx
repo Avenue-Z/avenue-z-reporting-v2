@@ -872,3 +872,11 @@ test('forecast length: the choices lock with the fields after a conflict', async
   expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
   for (const months of [6, 12, 18, 24]) expect(length(months)).toBeDisabled()
 })
+
+// ---- Dollars outside the U.S. (Paul, PR 803 review) ----
+
+test.each([['GB', true], ['CA', true], ['US', false]] as const)('a %s pitch asks for LTV and CPC in U.S. dollars: %s, and the labels do not change', (market, asks) => {
+  show({ prospect: { ...draft().prospect, market } })
+  expect(screen.queryAllByText('Enter LTV and CPC in U.S. dollars.')).toHaveLength(asks ? 1 : 0)
+  for (const label of ['Industry average LTV ($)', 'Industry average CPC ($)']) expect(screen.getByLabelText(label)).toBeVisible()
+})

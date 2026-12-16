@@ -1,6 +1,7 @@
 // Messages shared by the opportunity pages and the server actions, so each has one source. A plain module (no
 // 'use client', no 'use server'), so client files, server pages and app/actions/aeo-opportunity-model.ts can all import
 // it. The pattern is components/aeo-outbound/messages.ts.
+import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 
 // One home each for copy and constants used in more than one file (final review, minor 4).
 /** The hub list's failure copy: the hub page's and listOpportunitiesAction's. */
@@ -99,6 +100,8 @@ export const LTV_REQUIRED = 'Enter the industry average LTV.'
 export const CPC_REQUIRED = 'Enter the industry average CPC.'
 export const LIFT_UNIT = 'pp'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
+/** Above LTV and CPC outside the U.S. The labels stay the brief's. */
+export const ENTER_USD = 'Enter LTV and CPC in U.S. dollars.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
 /** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
 export const LIFT_RANGE = 'Enter 0 to 100.'
@@ -127,6 +130,9 @@ export const SAVE_FAILED = 'Could not save the version. Try again.'
 // Step 4, Results (spec 5.5, 8, 10).
 /** The caveat under the chart (brief p.4 Caveat-forward, audit finding 6). Results, the saved view and the gate in the save use this one constant. */
 export const RESULTS_CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
+/** The caveat where the dollars are shown. Every dollar is USD for every country, and a bare $ reads as local money in Canada, so
+ *  outside the U.S. it says so (Paul, PR 803 review). Drawn with the page, never stored, so a U.S. version and every saved one is unchanged. */
+export const resultsCaveat = (market: MarketCode) => market === 'US' ? RESULTS_CAVEAT : `${RESULTS_CAVEAT} Dollar figures are in U.S. dollars.`
 /** Brief p.5 (Model logic and interpretation to preserve), audit finding 6: shown right after the caveat on the results
  *  and the saved view. Display only: not part of the gate, the stored version or the methodology lines. */
 export const EVIDENCE_NOTE = 'Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.'
@@ -226,9 +232,20 @@ export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} o
 export const DOWNLOAD_PDF = 'Download PDF'
 export const PREPARING_PDF = 'Preparing PDF…'
 export const PDF_FAILED = "Couldn't make the PDF. Try again."
+/** Spec 2026-12-16 review follow-ups, 4.3 and 4.4: what stands between a live version and its PDF. */
+export const PDF_NOT_CHECKED = 'Check the matches before making a PDF.'
+export const MARK_REVIEWED = 'Mark reviewed'
+/** The saved page's closed section with the matched terms. The review prompt names it, so both read it here. */
+export const DEMAND_MAPPINGS = 'Evidence and demand mappings'
+/** Issue 810: says where the terms are. The section stays closed, because staff screenshare this page. */
+export const REVIEW_PROMPT = `Read the report and check the terms in "${DEMAND_MAPPINGS}" before it goes to a prospect.`
+export const REVIEW_FAILED = 'Could not record the review. Try again.'
+export const reviewedLine = (by: string, day: string) => `Reviewed by ${by} on ${day}`
 /** By the route's error code. Any other answer is PDF_FAILED. */
 export const PDF_ERRORS: Partial<Record<string, string>> = {
   forbidden: "You don't have access to this PDF.",
+  'not-checked': PDF_NOT_CHECKED,
+  'not-reviewed': 'Someone needs to mark this version reviewed first.',
   'not-found': 'This version is no longer available.',
   'too-large': 'This report is too large to export as a PDF.',
   'still-loading': 'The PDF took too long. Try again.',

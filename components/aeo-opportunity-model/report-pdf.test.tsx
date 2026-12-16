@@ -179,3 +179,10 @@ it('marks what may not split across pages, and where a long table may', () => {
   }
   expect(within(region(TOPICS)).getByText(/^Directional, to rank topics/)).toHaveAttribute('data-export-keep-with-next')
 })
+
+it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s PDF says its dollars are U.S. dollars beside the projection, the comparison and the topics, and a U.S. one or a sample does not', (market, code) => {
+  const line = 'Modeled value at stake, not guaranteed traffic, customers, or revenue. Dollar figures are in U.S. dollars.'
+  show(live(two, { prospect: { market }, evidence: { profound: { month: '2026-11', region: code, platform: 'chatgpt.com', matchType: 'phrase_match' } } }))
+  for (const name of ['Where visibility could go', 'Scenario comparison', 'Topics with the most opportunity']) expect(within(region(name)).getByText(line)).toBeVisible()
+  for (const other of [live(), sample()]) { cleanup(); show(other); expect(document.body).not.toHaveTextContent('U.S. dollars') }
+})

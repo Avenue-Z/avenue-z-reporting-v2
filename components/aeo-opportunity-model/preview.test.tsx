@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildReport, makePresentation, presentationSchema, savedSource, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
@@ -10,9 +11,15 @@ import { panelEntries } from './sources-panel'
 // The old long working page's tests (OpportunityModelPreview) were retired with it in Task 16. Its behaviour now lives in
 // the four steps and their tests (step-*.test.tsx, flow.test.tsx).
 vi.mock('@/components/charts/line-chart', () => ({ LineChart: () => <div /> }))
-const { mark } = vi.hoisted(() => ({ mark: vi.fn() }))
+const { mark, review } = vi.hoisted(() => ({ mark: vi.fn(), review: vi.fn() }))
+// Next's Link drops `prefetch` from the DOM, so the mock writes it out to be read.
+vi.mock('next/link', () => ({
+  default: ({ href, children, prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean | null }) => (
+    <a href={href} data-prefetch={String(prefetch)} {...rest}>{children}</a>
+  ),
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('@/app/actions/aeo-opportunity-model', () => ({ markOpportunityPresentedAction: mark }))
+vi.mock('@/app/actions/aeo-opportunity-model', () => ({ markOpportunityPresentedAction: mark, reviewOpportunityVersionAction: review }))
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
@@ -24,7 +31,7 @@ it('renders the stored figures and records that staff presented them', async () 
   report.results!.High.values.visibility = '44.38%'
   const presentation = makePresentation({ project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' }, inputs, report)
   mark.mockResolvedValue({ ok: true })
-  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented={false} />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented={false} review={null} />)
   const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('44.38%')).toBeVisible()
   expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
@@ -44,7 +51,7 @@ it('item B1: the saved view uses the names Results uses, for a version stored wi
   // The labels a version saved at 2101eb88 stores, in the same three places.
   const older = ['Observed visibility', 'Starting monthly AI demand', 'Positive demand coverage']
   report.summary = report.summary.map((stat, index) => ({ ...stat, label: older[index] }))
-  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, inputs, report)} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, inputs, report)} isPresented review={null} />)
   expect(screen.getAllByRole('term').slice(0, 3).map((term) => term.textContent)).toEqual(['Current AI visibility', 'Monthly AI demand', 'Demand coverage'])
   for (const label of older) expect(screen.queryByText(label)).toBeNull()
   expect(screen.getByRole('region', { name: 'Where visibility could go' })).toBeVisible()
@@ -58,7 +65,7 @@ it('item B1: the saved view uses the names Results uses, for a version stored wi
 const savedProspect = { project: 'Earlier walkthrough', brand: 'Example', domain: 'example.test', market: 'US' } as const
 function saved(inputs: { scenario: 'Low' | 'Base' | 'High'; lifts: { Low: number; Base: number; High: number }; lifetimeRevenue: number | null; costPerClick: number | null }) {
   const presentation = makePresentation(savedProspect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
-  return render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  return render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
 }
 function metricRow(metric: string) {
   const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
@@ -131,7 +138,7 @@ it('item B2 and B3: the saved view says the topics are an average month and dire
 it('a version saved with topics shows the topics table in place of the priorities, with Results columns and Not available for a missing number', () => {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
   expect(report.evidence.topics).toHaveLength(SAMPLE_SOURCE.groups.length)
-  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented review={null} />)
   const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
   expect(topics.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(TOPIC_COLUMNS)
   const [row] = topics.getAllByRole('row').slice(1)
@@ -150,7 +157,7 @@ it('a version saved with topics shows the topics table in place of the prioritie
 it('a version saved before topics existed is unchanged: it shows its priorities and no topics table', () => {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
   delete (report.evidence as { topics?: unknown }).topics
-  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented review={null} />)
   expect(screen.getByText('Base topic priorities')).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: 'Topics with the most opportunity' })).toBeNull()
 })
@@ -172,7 +179,7 @@ const liveSource = (suggestedCount?: number): SavedSource => ({
 function live(suggestedCount: number | undefined, topics = true) {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
   if (!topics) delete (report.evidence as { topics?: unknown }).topics
-  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, liveSource(suggestedCount))} isPresented />)
+  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, liveSource(suggestedCount))} isPresented review={null} />)
 }
 
 it('R33: a live version with topics and 2 suggested matches shows the label beside the topics table', () => {
@@ -203,7 +210,7 @@ it('R33: an old version with no topics is unchanged, priorities and no label, ev
 
 it('R33: a sample version shows no label', () => {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
-  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report)} isPresented review={null} />)
   expect(screen.getByRole('region', { name: 'Topics with the most opportunity' })).toBeVisible()
   expect(screen.queryByText(LABEL)).toBeNull()
 })
@@ -214,7 +221,7 @@ it('R33: a sample version shows no label', () => {
 const STALE = /more than 30 days ago|newest full month/
 function stored(source: Partial<SavedSource>) {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
-  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, { ...liveSource(0), ...source })} isPresented />)
+  return render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, { ...liveSource(0), ...source })} isPresented review={null} />)
 }
 
 it('issue B: a live version with old sources shows Results\' warnings near the top, measured from when it was loaded', () => {
@@ -299,7 +306,7 @@ function liveVersion(modelRates: boolean) {
 
 it('audit finding 2: a live version with its rates shows the panel Results shows, with the methodology once, under How it\'s calculated', () => {
   const presentation = liveVersion(true)
-  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
   // Every line equals a fresh build from the same evidence, inputs and rates: what Results showed (step-results.tsx).
@@ -314,7 +321,7 @@ it('audit finding 2: a live version with its rates shows the panel Results shows
 
 it('audit finding 2: a version saved without its rates shows no panel and keeps the Methodology details', () => {
   const presentation = liveVersion(false)
-  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
   expect(screen.queryByRole('region', { name: 'Assumptions and sources' })).toBeNull()
   expect(screen.getByText('Methodology')).toBeInTheDocument()
   for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
@@ -322,7 +329,7 @@ it('audit finding 2: a version saved without its rates shows no panel and keeps 
 
 it('audit finding 2: a sample version shows no panel, even with its rates, and keeps the Methodology details', () => {
   const report = buildReport(SAMPLE_SOURCE, base, MODEL_RATES)
-  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, base, report, undefined, { id: 'b'.repeat(64), rates: MODEL_RATES })} isPresented review={null} />)
   expect(screen.queryByRole('region', { name: 'Assumptions and sources' })).toBeNull()
   expect(screen.getByText('Methodology')).toBeInTheDocument()
 })
@@ -333,7 +340,7 @@ it('audit finding 4: a version saved before LTV and CPC were required, with both
   const stored = makePresentation(savedProspect, blank, buildReport(source, blank, sheetRates), savedSource(panelEvidence, sheetRates), { id: 'a'.repeat(64), rates: sheetRates })
   // The read schema (getSavedVersion parses with it) keeps null LTV and CPC, so an old version still opens.
   const presentation = presentationSchema.parse(JSON.parse(JSON.stringify(stored)))
-  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getByText('Not entered')).toBeVisible()
   expect(within(panel.getByRole('row', { name: /Industry average CPC/ })).getByText('Not entered')).toBeVisible()
@@ -359,7 +366,7 @@ it('a 24 month version says 24 in the header, the comparison, the topics note an
   const inputs = { ...panelInputs, horizonMonths: 24 } as const
   const report = buildReport(liveReportSource(panelEvidence), inputs, sheetRates)
   const presentation = makePresentation(savedProspect, inputs, report, savedSource(panelEvidence, sheetRates), { id: 'a'.repeat(64), rates: sheetRates })
-  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
   expect(screen.getByText(/24-month model$/)).toBeVisible()
   const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
   expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
@@ -373,10 +380,86 @@ it('a 24 month version says 24 in the header, the comparison, the topics note an
 // ---- The branded PDF (docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md) ----
 
 it('the saved page offers the PDF, and keeps none of the PDF\'s own marks or words', () => {
-  const { container } = render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented />)
+  const { container } = render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented review={{ by: 'ana@avenuez.com', at: '2026-12-17T03:30:00.000Z' }} />)
   expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled()
   expect([...container.querySelectorAll('*')].flatMap((el) => el.getAttributeNames()).filter((name) => name.startsWith('data-export'))).toEqual([])
   expect(screen.getAllByText('You entered').length).toBeGreaterThan(0)
   expect(screen.queryByText('Entered by Avenue Z')).toBeNull()
   expect(screen.getByText("How it's calculated").closest('details')).not.toHaveAttribute('open')
+})
+
+// ---- No PDF until the matches are checked and someone reviewed it (spec 2026-12-16 review follow-ups, 4.3) ----
+
+const ASK_REVIEW = 'Read the report and check the terms in "Evidence and demand mappings" before it goes to a prospect.'
+function withCount(suggestedCount: number | undefined) {
+  const live = liveVersion(true)
+  if (live.version !== 2) throw new Error('live fixture')
+  return { ...live, source: { ...live.source, suggestedCount } }
+}
+const pdfButton = () => screen.queryByRole('button', { name: 'Download PDF' })
+
+it.each([['suggested matches', 2], ['no count, saved before it existed', undefined]])('%s: no PDF and no review, and a link to check them that writes no draft until it is clicked', (_what, count) => {
+  render(<SavedOpportunityPresentation id="test-version" presentation={withCount(count)} isPresented review={null} />)
+  expect(screen.getByText('Check the matches before making a PDF.')).toBeVisible()
+  const link = screen.getByRole('link', { name: 'Check matches' })
+  expect(link).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model?from=test-version')
+  expect(link).toHaveAttribute('data-prefetch', 'false')
+  expect(pdfButton()).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mark reviewed' })).toBeNull()
+})
+
+it('checked: one click records the review, then shows who the server stored and Download PDF with no reload', async () => {
+  let answer = (_: unknown) => {}
+  review.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  const version = withCount(0)
+  render(<SavedOpportunityPresentation id="test-version" presentation={version} isPresented={false} review={null} />)
+  expect(screen.getByText(ASK_REVIEW)).toBeVisible()
+  // The section it names is on the page with the terms in it, and stays closed: staff screenshare this page.
+  const matches = screen.getByText('Evidence and demand mappings').closest('details')
+  expect(matches).not.toHaveAttribute('open')
+  const terms = version.report.evidence.rows.map((row) => row.profoundTerm)
+  expect(terms.length).toBeGreaterThan(0)
+  for (const term of terms) expect(within(matches!).getAllByRole('row', { hidden: true }).some((row) => row.textContent?.includes(term))).toBe(true)
+  expect(pdfButton()).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
+  expect(screen.getByRole('button', { name: 'Recording…' })).toBeDisabled()
+  // Someone else was first: 03:30 UTC on the 17th is the 16th in New York.
+  answer({ ok: true, reviewedBy: 'first@avenuez.com', reviewedAt: '2026-12-17T03:30:00.000Z' })
+  expect(await screen.findByText('Reviewed by first@avenuez.com on December 16, 2026')).toBeVisible()
+  expect(pdfButton()).toBeEnabled()
+  expect(screen.queryByText(ASK_REVIEW)).toBeNull()
+  expect(review.mock.calls).toEqual([['test-version']])
+  // Presenting is its own record.
+  expect(screen.getByRole('button', { name: 'Mark presented' })).toBeEnabled()
+  expect(mark).not.toHaveBeenCalled()
+})
+
+it('a presented version still needs its review before a PDF', () => {
+  render(<SavedOpportunityPresentation id="test-version" presentation={withCount(0)} isPresented review={null} />)
+  expect(screen.getByText('Presented')).toBeVisible()
+  expect(pdfButton()).toBeNull()
+  expect(screen.getByRole('button', { name: 'Mark reviewed' })).toBeEnabled()
+})
+
+it('a refused or failed review says why, keeps the button and can be tried again', async () => {
+  review.mockResolvedValueOnce({ ok: false, error: 'Could not record the review. Try again.' }).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ ok: true, reviewedBy: 'ana@avenuez.com', reviewedAt: '2026-12-16T15:00:00.000Z' })
+  render(<SavedOpportunityPresentation id="test-version" presentation={withCount(0)} isPresented review={null} />)
+  for (const tries of [1, 2]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
+    await waitFor(() => expect(review).toHaveBeenCalledTimes(tries))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not record the review. Try again.')
+    expect(await screen.findByRole('button', { name: 'Mark reviewed' })).toBeEnabled()
+    expect(pdfButton()).toBeNull()
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
+  expect(await screen.findByText(/^Reviewed by ana@avenuez.com/)).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('a sample downloads with no review, as before', () => {
+  const inputs = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
+  render(<SavedOpportunityPresentation id="test-version" presentation={makePresentation(savedProspect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))} isPresented review={null} />)
+  expect(pdfButton()).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Mark reviewed' })).toBeNull()
 })

@@ -3,7 +3,7 @@ import { useExportMode } from '@/components/export/export-mode'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { CONTENT_WIDTH, EXPORT_PAGE_CSS } from '@/lib/export/render-pdf'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
-import { buildReport, makePresentation } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, makePresentation, type Presentation } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { findElements, runRoute } from '@/lib/test-utils/element-tree'
 
@@ -80,4 +80,19 @@ test('the PDF is titled for the brand, and never names one to someone without ac
   expect(await generateMetadata(params())).toEqual({ title: { absolute: 'AEO Opportunity Report: Now Sports' } })
   as('CLIENT_ADMIN', 'a@client.test')
   expect(await generateMetadata(params())).toEqual({ title: { absolute: 'AEO Opportunity Report' } })
+})
+
+test('a version that may not be a PDF is a 404 here too, so its page cannot be printed by hand', async () => {
+  const live = (suggestedCount: number) => ({ ...presentation, version: 2, source: { suggestedCount, loadedAt: '2026-12-16T10:00:00.000Z', peec: { endDate: '2026-12-15' }, profound: { month: '2026-11' }, ahrefs: { retrievedAt: null } } }) as unknown as Presentation
+  const notFound = { digest: expect.stringMatching(/^NEXT_HTTP_ERROR_FALLBACK;404/) }
+  const savedAt = new Date('2026-12-17T03:30:00Z')
+  for (const blocked of [{ presentation: live(1), reviewedAt: savedAt }, { presentation: live(0), reviewedAt: null }]) {
+    m.saved.mockResolvedValue({ id: ID, savedAt, reviewedBy: null, ...blocked })
+    await expect(Page(params())).rejects.toMatchObject(notFound)
+    expect(await generateMetadata(params())).toEqual({ title: { absolute: 'AEO Opportunity Report' } })
+  }
+  m.saved.mockResolvedValue({ id: ID, savedAt, reviewedBy: 'reviewer@avenuez.com', reviewedAt: savedAt, presentation: live(0) })
+  render(await Page(params()))
+  expect(screen.getByRole('heading', { level: 1, name: 'Now Sports' })).toBeVisible()
+  expect(document.body).not.toHaveTextContent('reviewer@avenuez.com')
 })
