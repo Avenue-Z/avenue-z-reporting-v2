@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { RATE_SOURCES } from '@/lib/aeo-opportunity-model/contract'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
@@ -61,8 +61,32 @@ test('a live pitch with no Ahrefs call says so for the retrieval time', () => {
   expect(observed.find((e) => e.label === 'Peec dates')?.value).toBe('November 1, 2026 to November 30, 2026')
 })
 
+// New business call, 2026-12-16: one section to open, so a screenshare starts without it.
+test('the panel starts closed under its name, and opens and closes on its heading, apart from How it\'s calculated', () => {
+  render(<SourcesPanel entries={panelEntries(SAMPLE_SOURCE, none, MODEL_RATES)} methodology={['First note.']} />)
+  const region = screen.getByRole('region', { name: 'Assumptions and sources' })
+  const heading = within(region).getByRole('heading', { level: 2, name: 'Assumptions and sources' })
+  const outer = heading.closest('details')!
+  const inner = within(region).getByText("How it's calculated").closest('details')!
+  const seen = () => [outer.open, inner.open]
+  expect(heading).toBeVisible()
+  expect(seen()).toEqual([false, false])
+  for (const line of ['14.39%', "How it's calculated", 'First note.']) expect(within(region).getByText(line)).not.toBeVisible()
+  fireEvent.click(heading)
+  expect(seen()).toEqual([true, false])
+  expect(within(region).getByText('14.39%')).toBeVisible()
+  expect(within(region).getByText('First note.')).not.toBeVisible()
+  fireEvent.click(within(region).getByText("How it's calculated"))
+  expect(seen()).toEqual([true, true])
+  expect(within(region).getByText('First note.')).toBeVisible()
+  fireEvent.click(heading)
+  expect(seen()).toEqual([false, true])
+  expect(within(region).getByText('14.39%')).not.toBeVisible()
+})
+
 test('the panel renders each group under its heading with the methodology under it', () => {
   render(<SourcesPanel entries={panelEntries(SAMPLE_SOURCE, none, MODEL_RATES)} methodology={['First note.', 'Second note.']} />)
+  fireEvent.click(screen.getByText('Assumptions and sources'))
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   const fixed = within(panel.getByRole('region', { name: 'Fixed by the model' }))
   for (const source of Object.values(RATE_SOURCES)) expect(fixed.getByText(source)).toBeVisible()

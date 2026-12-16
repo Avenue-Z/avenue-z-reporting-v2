@@ -75,7 +75,7 @@ it('shows the same figures as the saved version: headline, projection on its sce
 it('a 24 month version says 24 everywhere and 12 nowhere', () => {
   show(live(two, { inputs: { horizonMonths: 24 } }))
   expect(screen.getByText(/24-month model$/)).toBeVisible()
-  expect(screen.getByText('24 months', { selector: 'td' })).toBeVisible()
+  expect(within(region('Scenario comparison')).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
   expect(document.body.textContent).not.toMatch(/12[- ]month|month 12|months 1–12/)
 })
 
@@ -130,25 +130,17 @@ it('leaves the topics out when Uncategorized is the only one, and keeps a mix th
   expect(within(region(TOPICS)).getAllByRole('rowheader')).toHaveLength(2)
 })
 
-it('the panel speaks to the prospect: Entered by Avenue Z, never You entered, with how it is calculated printed open', () => {
-  const p = live()
-  show(p)
-  const panel = within(region('Assumptions and sources'))
-  expect(panel.getByRole('heading', { name: 'Entered by Avenue Z' })).toBeVisible()
-  expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getAllByRole('cell').map((c) => c.textContent)).toEqual(['$250.00', 'Entered by Avenue Z'])
-  expect(document.body.textContent).not.toContain('You entered')
-  expect(panel.getByRole('heading', { name: "How it's calculated" })).toBeVisible()
-  for (const note of p.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
-})
-
-it('a version with no panel data, and a sample, show Saved assumptions and the methodology in its place', () => {
-  for (const p of [live(two, { rates: false }), sample()]) {
+// New business call, 2026-12-16 (spec 2026-12-16-aeo-opportunity-call-feedback-design.md, 5): the sources are for staff.
+it('leaves out the assumptions and sources of every kind of version, and keeps everything else', () => {
+  for (const p of [live(), live(two, { rates: false }), sample()]) {
     show(p)
-    expect(screen.queryByText('Assumptions and sources')).toBeNull()
-    expect(within(region('Saved assumptions')).getByText('$250.00')).toBeVisible()
-    const methodology = region('Methodology')
-    for (const note of p.report.evidence.methodology) expect(within(methodology).getByText(note)).toBeVisible()
-    expect([marked(region('Saved assumptions'), 'data-export-block'), marked(methodology, 'data-export-block')]).toEqual([true, true])
+    for (const gone of ['Assumptions and sources', 'Saved assumptions', 'Methodology', "How it's calculated", 'You entered', 'Entered by Avenue Z']) expect(screen.queryByText(gone)).toBeNull()
+    for (const note of p.report.evidence.methodology) expect(screen.queryByText(note)).toBeNull()
+    expect(screen.getAllByRole('region').map((r) => within(r).getByRole('heading', { level: 2 }).textContent)).toEqual(['Where visibility could go', 'Scenario comparison', TOPICS])
+    for (const stat of p.report.summary) expect(screen.getAllByText(stat.value).length).toBeGreaterThan(0)
+    const projection = within(region('Where visibility could go'))
+    expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
+    expect(projection.getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
     cleanup()
   }
 })
@@ -159,24 +151,21 @@ it('an older version with no topics has no topics block and no priorities list',
   show(p)
   expect(screen.queryByText(TOPICS)).toBeNull()
   expect(screen.queryByText('Base topic priorities')).toBeNull()
-  expect(region('Assumptions and sources')).toBeVisible()
+  expect(region('Scenario comparison')).toBeVisible()
 })
 
 it('marks what may not split across pages, and where a long table may', () => {
   show(live())
   for (const el of [screen.getByRole('banner'), screen.getAllByText('Current AI visibility')[0], region('Where visibility could go'), region('Scenario comparison')]) expect(marked(el, 'data-export-block')).toBe(true)
-  for (const name of [TOPICS, 'Assumptions and sources']) {
-    const card = region(name)
-    expect(marked(card, 'data-export-block')).toBe(false)
-    const tables = [...card.querySelectorAll('table')]
-    expect(tables.length).toBeGreaterThan(0)
-    for (const table of tables) {
-      expect(table.parentElement).toHaveAttribute('data-export-table')
-      for (const tr of table.querySelectorAll('tbody tr')) expect(tr).toHaveAttribute('data-export-row')
-    }
-    expect(within(card).getByRole('heading', { level: 2 })).toHaveAttribute('data-export-keep-with-next')
-    for (const h of within(card).queryAllByRole('heading', { level: 3 })) expect(marked(h, 'data-export-keep-with-next') || marked(h, 'data-export-block')).toBe(true)
+  const card = region(TOPICS)
+  expect(marked(card, 'data-export-block')).toBe(false)
+  const tables = [...card.querySelectorAll('table')]
+  expect(tables.length).toBeGreaterThan(0)
+  for (const table of tables) {
+    expect(table.parentElement).toHaveAttribute('data-export-table')
+    for (const tr of table.querySelectorAll('tbody tr')) expect(tr).toHaveAttribute('data-export-row')
   }
+  expect(within(card).getByRole('heading', { level: 2 })).toHaveAttribute('data-export-keep-with-next')
   expect(within(region(TOPICS)).getByText(/^Directional, to rank topics/)).toHaveAttribute('data-export-keep-with-next')
 })
 

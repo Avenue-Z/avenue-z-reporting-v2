@@ -110,6 +110,8 @@ const pitchDraft = (over: Partial<Draft> = {}) => draft({ source: { kind: 'pitch
 const show = (over: Partial<Draft> = {}) => render(<StepResults draft={draft(over)} model={MODEL} />)
 const projection = () => within(screen.getByRole('region', { name: 'Where visibility could go' }))
 const saveButton = () => screen.getByRole('button', { name: 'Save version' })
+/** The panel starts closed (new business call, 2026-12-16). */
+const openPanel = () => fireEvent.click(screen.getByText('Assumptions and sources'))
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
 // ---- Audit finding 4: a draft that reaches Results without both dollar figures shows no numbers and no Save ----
@@ -247,6 +249,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
     // Protein powder, the sample's top topic: 36,507.6 x 6.4% x 11.4% x $250 = $66,589.82, shown in whole dollars.
     expect(topics.getByText('$66,590')).toBeVisible()
+    openPanel()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     expect(panel.getByText('$250.00')).toBeVisible()
     expect(panel.getByText('$1.50')).toBeVisible()
@@ -269,8 +272,20 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(topics.getAllByText('Not available')).toHaveLength(SAMPLE_SOURCE.groups.length)
   })
 
+  test('the panel starts closed, so the results read without it', () => {
+    show()
+    const region = screen.getByRole('region', { name: 'Assumptions and sources' })
+    expect(within(region).getByRole('heading', { level: 2 })).toBeVisible()
+    expect(region.querySelector('details')).not.toHaveAttribute('open')
+    expect(within(region).getByText('Observed')).not.toBeVisible()
+    // Both lines a reader must not miss sit under the chart, outside the panel (brief p.4, p.5).
+    expect(projection().getByText(CAVEAT)).toBeVisible()
+    expect(projection().getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
+  })
+
   test('the panel has the three groups, the entered dollar figures, and the four sheet sources', () => {
     show()
+    openPanel()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
     // Audit finding 4: LTV and CPC are required, so Results always has both.
@@ -607,6 +622,7 @@ describe('forecast length', () => {
 
   test('24 months: the chart, the column, the topics note and the panel all say 24', () => {
     show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    openPanel()
     expect(points()).toHaveLength(25)
     expect(points().at(-1)?.month).toBe('M24')
     expect(firstHead()).toHaveTextContent('24 months')
