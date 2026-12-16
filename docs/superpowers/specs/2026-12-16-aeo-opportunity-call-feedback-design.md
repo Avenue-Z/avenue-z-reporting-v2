@@ -11,7 +11,7 @@ transcript and Tina's notes go to the reviewer separately.
 |---|---|---|---|---|
 | 1 | Pre-populate low, medium and high from the data. They can still edit | 16:10 to 16:49 | Blank lifts open filled in (section 3) | A |
 | 2 | Make the modeled commercial value the added value | 17:05 to 18:51 | It is renamed "Incremental modeled value". The math is already the added value (section 4) | B |
-| 3 | Make assumptions and sources open and close | 19:43 to 20:32 | The panel becomes a section that starts closed (section 5) | C |
+| 3 | Make assumptions and sources open and close | 19:43 to 20:32 | The panel becomes a section that starts closed, and the PDF leaves it out (section 5) | C |
 
 The PRs are independent: each is cut from `dev`, stands alone, and they can merge in any order.
 
@@ -109,7 +109,7 @@ monthly demand the headline is "Modeled visits" with no line (`presentation.ts:2
 The name is one constant, `COMMERCIAL_VALUE` in `messages.ts`, and `presentation.ts:266` reads it instead of its own copy. The line is a second constant beside it.
 
 **Stays as it is:** "Incremental AI exposure" and the caveat. Also "Modeled visits", "Modeled customers" and "Equivalent search value": they come from the same
-incremental exposure, but the call and Tina's note named only the value (section 8). Field names in code, the contract, the
+incremental exposure, but the call and Tina's note named only the value. Field names in code, the contract, the
 gate and the sheet (`commercialValue`, `revenue`) stay too: no reader sees them.
 
 This departs from the brief on purpose: pages 2 and 4 say "modeled commercial value". The call and Tina's note are newer.
@@ -140,8 +140,12 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 
 - Where: Results and the saved page, both through `SourcesPanel`. The section stays a named region, so it can still be found by its name when closed.
 - Inside, nothing changes: the three groups, every line and source, and "How it's calculated", which still opens on its own.
-- **The PDF stays as it is,** printed open in full. Nobody asked to remove it and the brief (p.4) asks for the panel. The call treated it as context
-  for staff, so whether the PDF keeps it is Tina's to decide (section 8).
+- **The PDF leaves it out** (my decision, 2026-12-16). The PDF's reader is the prospect (`sources-panel.tsx:54-57`), and at 20:08 the call treated the panel as
+  context for staff. So the last block of `report-pdf.tsx` (`:48-58`) goes: the panel, and for a version with no panel data, the Saved assumptions and
+  Methodology printed in its place, which say the same things. `SourcesPanel`'s `print` option and `ENTERED_BY_US` then have no user and go too.
+- What the PDF loses: the observed evidence lines, the entered lifts, LTV and CPC, the four fixed rates and how it's calculated. All of it stays on the saved page.
+  What it keeps: the headline figures, the projection with its caveat and evidence note, the comparison, the topics, and any note about old sources. The brief's
+  panel (p.4) is for the results screen, and it asks only for a "concise" branded export.
 - The caveat and the evidence note sit under the chart, outside the panel, so closing it hides neither. The fixed rates stay open on Assumptions (`step-assumptions.tsx:355-375`), which
   keeps them "visible and attributable" (brief p.2). "Saved assumptions" on the saved page stays, so the lifts, LTV and CPC can be read with the panel closed. On
   Results the lifts still show above the chart, and LTV and CPC are one click away. That is accepted.
@@ -152,7 +156,7 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 
 | Case | What happens |
 |---|---|
-| Very small gap, such as 0.1 | Used as it is: High 0.1, Base 0.1, Low 0, so Low's value is $0. Valid, and the person types over it. A brand level with the leader gets 10, 20, 30 instead (section 8) |
+| Very small gap, such as 0.1 | Used as it is: High 0.1, Base 0.1, Low 0, so Low's value is $0. Valid, and the person types over it. The gap is the ceiling, as the sheet's own note says. A brand level with the leader gets 10, 20, 30 instead |
 | Very large gap, such as 60 | Used as it is: 20, 40, 60. No cap was asked for. The sheet's guidance under the fields still says to be conservative |
 | Evidence loaded again after the lifts were saved to the draft | The lifts stay. The suggestion line and the marks use the new evidence |
 | The person clears one lift | It stays blank and asks for a value, as today |
@@ -182,17 +186,20 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 | B | Updated on purpose: the two version hashes in `markets-unchanged.test.ts:56-57`, whose comment (`:8-10`) says never to just update them. The reason they move is known here: the new words are in every newly built version. The comment is rewritten for those two. The evidence and signature hashes (`:46-48`) must not move |
 | B | Updated for the new words: `presentation.test.ts:50,265`, `preview.test.tsx:98,104,125,272`, `step-results.test.tsx:74,168,225,241`. The hub tests that store the old name (`hub.test.tsx:97-115`) become the old version cases |
 | C | Closed at first on Results and the saved page, opens with every line, and the region keeps its name |
-| C | The PDF has no `<details>`, prints every line, and its output is the same as before |
+| C | The PDF has no Assumptions and sources, Saved assumptions or Methodology, for a live version, one saved without its rates, and a sample. Everything else in it is the same, caveat and evidence note included |
+| C | Replaced: the PDF's panel tests (`report-pdf.test.tsx:133-154`), and the panel's part of `:156-163` and `:165-181` |
 | C | Updated to open the panel first: `sources-panel.test.tsx:64-74`, `step-results.test.tsx:250-252,274-281,606-617`, `preview.test.tsx:310-319,344-346,374-376` |
 | All | `npm run type-check`, the full suite, and a read-only look at a saved version, a sample and its PDF on a local build. The longer topics heading is checked in the PDF |
 
-Docs in the same PRs: the traceability rows for the lifts, the value's name and the panel (`docs/qa/aeo-opportunity-model-traceability.md`).
+Docs in the same PRs: the traceability rows for the lifts, the value's name, the panel and the PDF (`docs/qa/aeo-opportunity-model-traceability.md`).
 
 **Rolling back:** each PR reverts on its own. After reverting B, a version saved with the new name shows that name in its headline and the old one in its tables.
 
-## 8. Open for Tina
+## 8. Settled, nothing open
 
-1. Should the prospect's PDF keep assumptions and sources? It stays until she says otherwise.
-2. Are one third and two thirds of High right for Low and Base?
-3. A brand just behind the leader opens with almost nothing, and a brand level with it opens at 10, 20, 30. Is that right, or should a small gap use 10, 20, 30 too?
-4. Should visits, customers and search value also say "incremental"? They are, but nobody asked for it.
+| Question | Answer |
+|---|---|
+| Should the prospect's PDF keep assumptions and sources? | No, for now. My decision (section 5) |
+| Are one third and two thirds of High right for Low and Base? | Yes. The call asked for a conservative Low under a High at the gap (16:10), and those are the proportions of the sheet's 10, 20 and 30. The fields stay editable |
+| Should a small gap use 10, 20 and 30? | No. The sheet's own note makes the gap the highest lift possible (`sheet/fixtures/inputs-2026-12-08.json:16`) |
+| Should visits, customers and search value say "incremental"? | No. The note and the call named only the value (18:01). "Consistent throughout" (18:51) is met by the new name everywhere the value shows |

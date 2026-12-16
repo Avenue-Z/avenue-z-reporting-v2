@@ -36,3 +36,7 @@ Spec: `2026-12-16-aeo-opportunity-call-feedback-design.md`.
 | 7 | MINOR | The new line also replaces older wording on old versions | Stated in 4.2, with a test |
 
 The brief's page numbers were checked against the PDF: the value's name is on pages 2 and 4, and the panel is on page 4.
+
+## After round 2 (2026-12-16, my decision, not a review round)
+
+The PDF leaves out assumptions and sources (5, 7). The other three questions in 8 were already answered by the call or the sheet, so they are closed there with the reason.
