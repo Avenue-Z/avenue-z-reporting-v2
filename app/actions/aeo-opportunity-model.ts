@@ -10,6 +10,7 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { marketSchema } from '@/lib/aeo-opportunity-model/markets'
 import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
 import { defaultScope, keepCurrentMatches, matchesSchema, MAX_CHANNELS, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
@@ -22,10 +23,11 @@ import { buildReport, draftIdSchema, makePresentation, OPPORTUNITY_PATH, present
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { readCurrentModel } from '@/lib/aeo-opportunity-model/sheet/current'
 import { checkModelSheet } from '@/lib/aeo-opportunity-model/sheet/run'
-import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, saveVersion } from '@/lib/aeo-opportunity-model/store'
+import { pdfBlock } from '@/lib/aeo-opportunity-model/pdf'
+import { getSavedVersion, HUB_TABS, hubCursorSchema, listOpportunities, recordPresented, recordReviewed, saveVersion } from '@/lib/aeo-opportunity-model/store'
 import {
   DAY_OLD, DRAFT_CORRUPT, DRAFT_DELETED, DRAFT_INPUTS_INVALID, EVIDENCE_MAX_AGE_MS, gateMissing, GET_EVIDENCE_FIRST, LIST_FAILED, PICK_ENGINES,
-  PROSPECT_INVALID, RESULTS_CAVEAT, SAVE_FAILED, SETTINGS_PATH, TERMS_CHANGED,
+  PDF_NOT_CHECKED, PROSPECT_INVALID, RESULTS_CAVEAT, REVIEW_FAILED, SAVE_FAILED, SETTINGS_PATH, TERMS_CHANGED,
 } from '@/components/aeo-opportunity-model/messages'
 import { panelEntries } from '@/components/aeo-opportunity-model/sources-panel'
 import { resultGateInput, runGate } from '@/lib/aeo-opportunity-model/gate'
@@ -270,12 +272,37 @@ export async function markOpportunityPresentedAction(id: unknown) {
   }
 }
 
+/** The review a PDF needs (pdfBlock). It records the signed in person, never anyone the request names. */
+export async function reviewOpportunityVersionAction(id: unknown) {
+  const access = await authorizeWrite()
+  if (!access.ok) return access
+  const parsed = versionIdSchema.safeParse(id)
+  if (!parsed.success) return { ok: false, error: 'The saved version is unavailable.' } as const
+  try {
+    const saved = await getSavedVersion(parsed.data)
+    if (!saved) return { ok: false, error: 'The saved version is unavailable.' } as const
+    if (saved.presentation.version === 1) return { ok: false, error: "This version can't be reviewed." } as const
+    if (pdfBlock(saved) === 'not-checked') return { ok: false, error: PDF_NOT_CHECKED } as const
+    const review = await recordReviewed(parsed.data, access.email)
+    if (!review) return { ok: false, error: 'The saved version is unavailable.' } as const
+    revalidatePath(`${OPPORTUNITY_PATH}/saved/${parsed.data}`)
+    return { ok: true, reviewedBy: review.reviewedBy, reviewedAt: review.reviewedAt.toISOString() } as const
+  } catch (error) {
+    console.error(`[aeo-opportunity-model] mark reviewed failed version=${parsed.data} reason=${errorLabel(error)}`)
+    return { ok: false, error: REVIEW_FAILED } as const
+  }
+}
+
 export async function listPitchesAction() {
   const access = await authorizeWrite()
   if (!access.ok) return access
   try {
-    const pitches = (await listPeecPitches(peecEvidenceClient()))
-      .map(({ id, name }) => ({ id, name }))
+    const { pitches: found, leftOut } = await listPeecPitches(peecEvidenceClient())
+    // An ended pitch in a country the tool doesn't cover isn't listed. Country codes and counts only, never a name.
+    const missed = Object.entries(leftOut)
+    if (missed.length > 0) console.info(`[aeo-opportunity-model] list pitches left out countries=${missed.map(([code, count]) => `${code}:${count}`).join(',')}`)
+    const pitches = found
+      .map(({ id, name, market }) => ({ id, name, market }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     return { ok: true, pitches } as const
   } catch (error) {
@@ -331,6 +358,7 @@ export async function openPitchAction(projectId: unknown) {
   const basePitch = {
     id: found.id,
     name: found.name,
+    market: found.market,
     brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
     channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
   }
@@ -347,7 +375,9 @@ export async function openPitchAction(projectId: unknown) {
   return { ok: true, pitch, setup, defaultScope: initial?.scope ?? null } as const
 }
 
-const promptsRequestSchema = z.object({ projectId: projectIdSchema, scope: z.unknown() })
+// `market` is the draft's country. A pitch now in another one is refused here too, so nobody checks matches that Get evidence
+// would then refuse. A tab from before it was sent sends none and reads the pitch as it is, as it did.
+const promptsRequestSchema = z.object({ projectId: projectIdSchema, market: marketSchema.optional(), scope: z.unknown() })
 
 export async function readPromptsAction(request: unknown) {
   const access = await authorizeWrite()
@@ -357,7 +387,7 @@ export async function readPromptsAction(request: unknown) {
   const scope = scopeSchema().safeParse(parsed.data.scope)
   if (!scope.success) return scopeRefusal(parsed.data.scope)
   try {
-    const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data }, peecDeps)
+    const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data, market: parsed.data.market }, peecDeps)
     if (!result.ok) {
       refused('read prompts', result.reason)
       return { ok: false, error: result.error } as const
@@ -371,6 +401,7 @@ export async function readPromptsAction(request: unknown) {
 
 const saveMatchesRequestSchema = z.object({
   projectId: projectIdSchema,
+  market: marketSchema.optional(),
   expectedRevision: revisionSchema.nullable(),
   scope: z.unknown(),
   matches: z.unknown(),
@@ -386,9 +417,9 @@ export async function saveMatchesAction(request: unknown) {
   if (!scope.success) return scopeRefusal(parsed.data.scope)
   const matches = matchesSchema.safeParse(parsed.data.matches)
   if (!matches.success) return malformed
-  const { projectId, expectedRevision, confirmedPromptIds } = parsed.data
+  const { projectId, market, expectedRevision, confirmedPromptIds } = parsed.data
   try {
-    const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)
+    const prompts = await readPitchPrompts({ projectId, scope: scope.data, market }, peecDeps)
     if (!prompts.ok) {
       refused('save matches', prompts.reason)
       return { ok: false, error: prompts.error } as const
@@ -434,7 +465,7 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
       refused('load evidence', `draft-behind draft=${draftId}`)
       return conflict
     }
-    const loaded = await loadEvidence({ projectId, revision }, loadDeps)
+    const loaded = await loadEvidence({ projectId, revision, market: read.draft.prospect.market }, loadDeps)
     if (!loaded.ok) return loaded
     // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
     if (loaded.competitorFailure !== null) refused('load competitors', `${loaded.competitorFailure} project=${projectId}`)
@@ -488,7 +519,7 @@ export async function suggestMatchesAction(request: unknown) {
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
-    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, { ...suggestDeps, peec })
+    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email, market: read.draft.prospect.market }, { ...suggestDeps, peec })
     if (!result.ok) {
       refused('suggest', result.reason)
       return { ok: false, error: result.error } as const

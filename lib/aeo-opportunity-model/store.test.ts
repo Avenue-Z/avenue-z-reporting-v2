@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The store's SQL against a real Postgres engine (PGlite, in memory) with the real migrations 0035 and 0038. `db.batch`
+// The store's SQL against a real Postgres engine (PGlite, in memory) with the real migrations 0035, 0038 and 0040. `db.batch`
 // (neon-http, one transaction) runs here inside one PGlite transaction, so a failed statement rolls the batch back.
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -10,7 +10,7 @@ import { buildReport, makePresentation, type Assumptions, type Prospect } from '
 import { SAMPLE_SOURCE } from './preview-example'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { createDraft } from './drafts-store'
-import { latestRunModelId, listOpportunities, saveVersion } from './store'
+import { getSavedVersion, latestRunModelId, listOpportunities, recordPresented, recordReviewed, saveVersion } from './store'
 
 const local = vi.hoisted(() => ({
   pg: null as unknown as PGlite,
@@ -50,6 +50,7 @@ beforeAll(async () => {
   local.pg = new PGlite()
   await local.pg.exec((await readFile('drizzle/0035_aeo_opportunity_versions.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
   await local.pg.exec((await readFile('drizzle/0038_aeo_opportunity_drafts.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
+  await local.pg.exec((await readFile('drizzle/0040_aeo_opportunity_version_review.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
@@ -257,7 +258,7 @@ describe('listOpportunities', () => {
     expect(first).toEqual({
       kind: 'draft', id: DRAFT, runId: null, brand: 'Acme', domain: 'acme.com', status: 'Draft', draftInProgress: false,
       step: 'assumptions', evidenceLoaded: true, headline: null, versionCount: 0, matches: 'Checked',
-      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x', latestVersionId: null, draftId: DRAFT,
+      updatedAt: '2026-12-04T10:00:00.123Z', updatedBy: 'd@x', latestVersionId: null, draftId: DRAFT, market: 'US',
     })
     expect(second).toMatchObject({ step: 'prospect', evidenceLoaded: false, matches: 'None yet' })
   })
@@ -292,6 +293,32 @@ describe('listOpportunities', () => {
     expect((await listOpportunities({ tab: 'all' })).rows[0]).toMatchObject({
       headline: { label: 'New', value: '2' }, draftInProgress: true, updatedAt: '2026-12-05T10:00:00.000Z', updatedBy: 'drafter@x',
     })
+  })
+
+  it('a run reads the forecast length of its newest version, and a version that stores none reads 12', async () => {
+    const at = (months?: number) => {
+      const payload = live('Base', { label: 'L', value: 'V' })
+      return months === undefined ? payload : { ...payload, report: { ...payload.report, months } }
+    }
+    const months = async () => (await listOpportunities({ tab: 'all' })).rows[0].headline?.months
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: at() })
+    expect(await months()).toBe(12)
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: at(24) })
+    expect(await months()).toBe(24)
+    await version({ id: uuid(3), runId: RUN, savedAt: '2026-12-03T10:00:00Z', payload: at(12) })
+    expect(await months()).toBe(12)
+  })
+
+  it("a run reads its newest version's country, a draft its own, and one that stores none reads the U.S.", async () => {
+    const at = (market?: string) => ({ ...live('Base', { label: 'L', value: 'V' }), ...(market ? { prospect: { project: 'p', brand: 'b', domain: 'b.com', market } } : {}) })
+    const markets = async () => Object.fromEntries((await listOpportunities({ tab: 'all' })).rows.map((r) => [r.id, r.market]))
+    await run(RUN)
+    await version({ id: uuid(1), runId: RUN, savedAt: '2026-12-01T10:00:00Z', payload: at() })
+    await draft({ id: DRAFT, prospect: { project: 'P', brand: 'B', domain: 'b.ca', market: 'CA' }, updatedAt: '2026-12-01T09:00:00Z' })
+    expect(await markets()).toEqual({ [RUN]: 'US', [DRAFT]: 'CA' })
+    await version({ id: uuid(2), runId: RUN, savedAt: '2026-12-02T10:00:00Z', payload: at('GB') })
+    expect(await markets()).toEqual({ [RUN]: 'GB', [DRAFT]: 'CA' })
   })
 
   it('a run carries its newest version id to open, and its open draft id when it has one (ruling R17)', async () => {
@@ -410,5 +437,47 @@ describe('latestRunModelId (Task 16 fix round 1, ruling R25)', () => {
     await saveVersion({ id: V2, runId: RUN, presentation: newer, fingerprint: 'f2', staff: 's@x', draft: null })
     vi.useRealTimers()
     expect(await latestRunModelId(RUN)).toBe('b'.repeat(64))
+  })
+})
+
+describe('recordReviewed (docs/superpowers/specs/2026-12-16-aeo-opportunity-review-follow-ups-design.md, 4.2)', () => {
+  const save = (id = RUN, runId: string | null = null) => saveVersion({ id, runId, presentation, fingerprint: `f-${id}`, staff: 's@x', draft: null })
+
+  it('a new version has no review, and so does a new version of a reviewed one', async () => {
+    await save()
+    expect(await getSavedVersion(RUN)).toMatchObject({ reviewedBy: null, reviewedAt: null })
+    await recordReviewed(RUN, 'first@x')
+    await save(V2, RUN)
+    expect(await getSavedVersion(V2)).toMatchObject({ reviewedBy: null, reviewedAt: null })
+  })
+  it('keeps the first reviewer, and answers a second call with the first', async () => {
+    await save()
+    const first = await recordReviewed(RUN, 'first@x')
+    expect(first).toEqual({ reviewedBy: 'first@x', reviewedAt: expect.any(Date) })
+    expect(await recordReviewed(RUN, 'second@x')).toEqual(first)
+    expect(await getSavedVersion(RUN)).toMatchObject(first!)
+  })
+  it('two people at once both get the one that was stored', async () => {
+    await save()
+    const [a, b] = await Promise.all([recordReviewed(RUN, 'a@x'), recordReviewed(RUN, 'b@x')])
+    expect(a).toEqual(b)
+    expect(await getSavedVersion(RUN)).toMatchObject(a!)
+  })
+  it('an unknown version is null', async () => {
+    expect(await recordReviewed(RUN, 'first@x')).toBeNull()
+  })
+  it('the database refuses half a review', async () => {
+    await save()
+    for (const half of [`reviewed_by = 'a@x'`, 'reviewed_at = now()']) {
+      await expect(local.pg.query(`update aeo_opportunity_versions set ${half} where id = '${RUN}'`)).rejects.toThrow('aeo_opportunity_versions_review_pair')
+    }
+  })
+  it('a review and a presentation never change each other, the payload or its fingerprint', async () => {
+    await save()
+    const before = await getSavedVersion(RUN)
+    const review = await recordReviewed(RUN, 'first@x')
+    expect(await getSavedVersion(RUN)).toEqual({ ...before, ...review })
+    await recordPresented(RUN, 'later@x')
+    expect(await getSavedVersion(RUN)).toEqual({ ...before, ...review, presentedBy: 'later@x', presentedAt: expect.any(Date) })
   })
 })

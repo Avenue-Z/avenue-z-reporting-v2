@@ -100,7 +100,7 @@ describe('one load, from the saved scope to the vendors and back', () => {
     const profound = profoundFetch()
     const store: VolumeStore = { readKept: vi.fn(async () => new Map()), keep: vi.fn(async () => {}) }
 
-    const result = await loadEvidence({ projectId: 'pitch', revision: 4 }, deps(peec, profound, store))
+    const result = await loadEvidence({ projectId: 'pitch', revision: 4, market: 'US' }, deps(peec, profound, store))
     expect(result.ok).toBe(true)
     if (!result.ok) return
 
@@ -120,7 +120,7 @@ describe('one load, from the saved scope to the vendors and back', () => {
       .toEqual([['example term', '2026-09-28', '2026-10-31']])
     expect(result.evidence.rows.find((row) => row.promptId === 'p-seen')?.profoundVolume).toBe(300)
     // The kept-volume store is read and written under that one month, never a neighbour's.
-    expect(store.readKept).toHaveBeenCalledWith(['example term'], MONTH, profoundSettingsKey())
+    expect(store.readKept).toHaveBeenCalledWith(['example term'], MONTH, profoundSettingsKey('US'))
     expect(store.keep).toHaveBeenCalledWith(expect.objectContaining({ month: MONTH, keywordKey: 'example term', volume: 300 }))
 
     // The evidence records the range that was asked for, and the page prints those same days in every time zone.
@@ -178,7 +178,7 @@ describe('the Profound month window', () => {
     vi.setSystemTime(new Date('2026-12-14T15:00:00Z'))
     const week = { country_code: 'USA', platform: 'chatgpt.com', matching_type: 'phrase_match', frequency: 'Week - Monday Start', date: '2026-10-05', volume: 90 }
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ info: { total_rows: 1, truncated: false }, data: [week] }))
-    expect((await readProfoundVolume({ keyword: 'example term', month: MONTH }, { key: 'test-key', fetcher })).volume).toBeNull()
+    expect((await readProfoundVolume({ market: 'US', keyword: 'example term', month: MONTH }, { key: 'test-key', fetcher })).volume).toBeNull()
   })
 })
 

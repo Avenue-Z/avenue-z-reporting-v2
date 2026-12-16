@@ -7,6 +7,7 @@ import { suggestMatches, type SuggestDeps } from '../suggest'
 import { batches, readAhrefsVolumes } from './ahrefs'
 import type { KeptVolume, VolumeStore } from '../profound-volume-store'
 import { readMappedDemand, STORE_BUDGET_MS } from './demand'
+import { MARKETS, type MarketCode } from '../markets'
 import { listPeecPitches, peecEvidenceClient, ENGINES_BUDGET_MS, readPeecDataWindow, readPeecEnginesWithData, readPeecPitch, readPeecVisibility } from './peec'
 import { profoundMonthWindow, profoundSettingsKey, readProfoundVolume } from './profound'
 import { EvidenceError } from './request'
@@ -14,7 +15,7 @@ import { EvidenceError } from './request'
 const projects = [
   { id: 'pitch', name: 'Example Pitch', country_code: 'US', status: 'PITCH_ENDED' },
   { id: 'active', name: 'Unfinished', country_code: 'US', status: 'PITCH' },
-  { id: 'other', name: 'Other Market', country_code: 'CA', status: 'PITCH_ENDED' },
+  { id: 'other', name: 'Other Market', country_code: 'DE', status: 'PITCH_ENDED' },
 ]
 const brand = { id: 'owned', name: 'Example', is_own: true, domains: ['example.test'] }
 const channel = { id: 'engine-a', description: 'Example engine' }
@@ -101,7 +102,7 @@ describe('Peec evidence', () => {
 
   it('selects completed US pitches and distinguishes measured zeros from missing observations', async () => {
     const { client, fetcher } = peecFixture()
-    expect(await listPeecPitches(client)).toEqual([{ id: 'pitch', name: 'Example Pitch', country: 'US' }])
+    expect(await listPeecPitches(client)).toEqual({ pitches: [{ id: 'pitch', name: 'Example Pitch', market: 'US' }], leftOut: { DE: 1 } })
     const pitch = await readPeecPitch(client, 'pitch')
     const result = await readPeecVisibility(client, pitch, selection)
     expect(result).toMatchObject({ observedCount: 2, zeroCount: 1, meanVisibility: 0.25 })
@@ -310,7 +311,7 @@ describe('only the evidence load makes the competitor request (Task 4 fix round 
       readSetup: vi.fn(async () => null), saveSetup: vi.fn(async () => null),
       chat: vi.fn(async () => { throw new Error('no model in this test') }),
     } as unknown as SuggestDeps
-    await suggestMatches({ projectId: 'pitch', scope: SETUP_SCOPE, staff: 'staff@avenuez.com' }, deps)
+    await suggestMatches({ projectId: 'pitch', scope: SETUP_SCOPE, staff: 'staff@avenuez.com', market: 'US' }, deps)
     expect(reportBodies(fetcher).length).toBeGreaterThan(0)
     expect(rivalRequests(fetcher)).toEqual([])
   })
@@ -323,7 +324,7 @@ describe('only the evidence load makes the competitor request (Task 4 fix round 
       readMappedDemand: vi.fn(async () => ({ profound: [], ahrefs: null, profoundStats: { kept: 0, asked: 0 }, rows: [] })),
       now: () => 1_000_000, log: () => {},
     } as unknown as LoadDeps
-    const result = await loadEvidence({ projectId: 'pitch', revision: 1 }, deps)
+    const result = await loadEvidence({ projectId: 'pitch', revision: 1, market: 'US' }, deps)
     if (!result.ok) throw new Error(result.error)
     expect(rivalRequests(fetcher).filter((body) => body.offset === 0)).toEqual([
       { ...REPORT, having: [{ field: 'brand_id', operator: 'in', values: [rivalA.id, rivalB.id, rivalC.id] }], limit: 500, offset: 0 },
@@ -355,7 +356,7 @@ const monthly = { country_code: 'USA', platform: 'chatgpt.com', matching_type: '
 const profoundResponse = (data: unknown[], truncated = false) => Response.json({
   info: { total_rows: data.length, truncated }, data,
 })
-const lookup = { keyword: 'sample term', month: '2026-10' }
+const lookup = { market: 'US' as const, keyword: 'sample term', month: '2026-10' }
 
 describe('Profound evidence', () => {
   it('includes the overlapping week and reads just the requested complete-month row', async () => {
@@ -409,7 +410,7 @@ describe('Ahrefs evidence and demand fallback', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
       keywords: [{ keyword: 'test zero', country: 'us', volume: 0 }],
     }, { headers: { 'x-api-units-cost-total-actual': '50', 'x-api-cache': 'no_cache' } }))
-    const result = await readAhrefsVolumes(['test zero', 'TEST ZERO', 'test missing'], { key: 'test-key', fetcher })
+    const result = await readAhrefsVolumes(['test zero', 'TEST ZERO', 'test missing'], 'US', { key: 'test-key', fetcher })
     expect(result.rows.map((row) => row.volume)).toEqual([0, null])
     expect(result.usage).toEqual({ units: 50, requests: [{ units: 50, cache: 'no_cache' }] })
     const [called, init] = fetcher.mock.calls[0]
@@ -418,8 +419,8 @@ describe('Ahrefs evidence and demand fallback', () => {
     expect(Object.fromEntries(url.searchParams)).toMatchObject({ country: 'us', select: 'keyword,country,volume', limit: '2' })
     expect(init?.method).toBe('GET')
     fetcher.mockClear()
-    await expect(readAhrefsVolumes([], { fetcher })).resolves.toMatchObject({ usage: null, rows: [] })
-    await expect(readAhrefsVolumes(['bad,delimiter'], { fetcher })).rejects.toMatchObject({ code: 'invalid_scope' })
+    await expect(readAhrefsVolumes([], 'US', { fetcher })).resolves.toMatchObject({ usage: null, rows: [] })
+    await expect(readAhrefsVolumes(['bad,delimiter'], 'US', { fetcher })).rejects.toMatchObject({ code: 'invalid_scope' })
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -436,7 +437,7 @@ describe('Ahrefs evidence and demand fallback', () => {
   it('splits more than 50 distinct keywords into batches and merges them in order', async () => {
     const terms = Array.from({ length: 120 }, (_, i) => `term ${i}`)
     const fetcher = echoAhrefs()
-    const result = await readAhrefsVolumes([...terms, 'term 0'], { key: 'test-key', fetcher })
+    const result = await readAhrefsVolumes([...terms, 'term 0'], 'US', { key: 'test-key', fetcher })
     const urls = requested(fetcher)
     expect(urls.map((url) => url.searchParams.get('keywords')!.split(',').length)).toEqual([50, 50, 20])
     expect(urls.map((url) => url.searchParams.get('limit'))).toEqual(['50', '50', '20'])
@@ -448,7 +449,7 @@ describe('Ahrefs evidence and demand fallback', () => {
   it('keeps every request URL within 6,000 characters when keywords are long', async () => {
     const terms = Array.from({ length: 40 }, (_, i) => `${String(i).padStart(2, '0')} ${'é'.repeat(197)}`)
     const fetcher = echoAhrefs()
-    const result = await readAhrefsVolumes(terms, { key: 'test-key', fetcher })
+    const result = await readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher })
     const urls = requested(fetcher)
     expect(urls.length).toBeGreaterThan(1)
     expect(urls.every((url) => url.href.length <= 6_000)).toBe(true)
@@ -460,11 +461,11 @@ describe('Ahrefs evidence and demand fallback', () => {
     const terms = Array.from({ length: 150 }, (_, i) => `term ${i}`)
     const failing = echoAhrefs()
     failing.mockResolvedValueOnce(Response.json({ keywords: [] })).mockResolvedValueOnce(new Response('busy', { status: 429 }))
-    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher: failing })).rejects.toMatchObject({ code: 'rate_limited' })
+    await expect(readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher: failing })).rejects.toMatchObject({ code: 'rate_limited' })
     expect(failing).toHaveBeenCalledTimes(2)
 
     const unmetered = echoAhrefs((call): Record<string, string> => (call === 1 ? {} : { 'x-api-units-cost-total-actual': '50' }))
-    const result = await readAhrefsVolumes(terms.slice(0, 60), { key: 'test-key', fetcher: unmetered })
+    const result = await readAhrefsVolumes(terms.slice(0, 60), 'US', { key: 'test-key', fetcher: unmetered })
     expect(result.usage).toEqual({ units: null, requests: [{ units: 50, cache: null }, { units: null, cache: null }] })
   })
 
@@ -475,7 +476,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
       return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50', 'x-api-cache': 'no_cache' } })
     }).mockResolvedValueOnce(new Response('busy', { status: 429 }))
-    const sent = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: busy }).catch((error: unknown) => error)
+    const sent = await readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher: busy }).catch((error: unknown) => error)
     expect(sent).toMatchObject({ code: 'rate_limited', usage: { units: null, requests: [{ units: 50, cache: 'no_cache' }, { units: null, cache: null }] } })
 
     const wrong = echoAhrefs()
@@ -483,7 +484,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
       return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50' } })
     }).mockResolvedValueOnce(Response.json({ keywords: [{ keyword: 'term 0', country: 'us', volume: 1 }] }, { headers: { 'x-api-units-cost-total-actual': '50' } }))
-    const decoded = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: wrong }).catch((error: unknown) => error)
+    const decoded = await readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher: wrong }).catch((error: unknown) => error)
     expect(decoded).toMatchObject({ code: 'invalid_response', usage: { units: 100, requests: [{ units: 50, cache: null }, { units: 50, cache: null }] } })
 
     let clock = 0
@@ -493,7 +494,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       const keywords = new URL(String(input)).searchParams.get('keywords')!.split(',')
       return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) }, { headers: { 'x-api-units-cost-total-actual': '50' } })
     })
-    const timedOut = await readAhrefsVolumes(terms, { key: 'test-key', fetcher: late, deadline: 1_000, now: () => clock }).catch((error: unknown) => error)
+    const timedOut = await readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher: late, deadline: 1_000, now: () => clock }).catch((error: unknown) => error)
     expect(timedOut).toMatchObject({ code: 'timeout', usage: { units: 50, requests: [{ units: 50, cache: null }] } })
   })
 
@@ -501,7 +502,7 @@ describe('Ahrefs evidence and demand fallback', () => {
     const terms = Array.from({ length: 60 }, (_, i) => `term ${i}`)
     const fetcher = echoAhrefs()
     fetcher.mockResolvedValueOnce(Response.json({ keywords: [{ keyword: 'term 59', country: 'us', volume: 1 }] }))
-    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
+    await expect(readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('refreshes demand when a pitch has more fallback keywords than one Ahrefs batch holds', async () => {
@@ -509,8 +510,8 @@ describe('Ahrefs evidence and demand fallback', () => {
       readProfoundVolume(input, { key: 'test-key', fetcher: async () => profoundResponse([]) })
     const fetcher = echoAhrefs()
     const mappings = Array.from({ length: 75 }, (_, i) => ({ promptId: String(i), profoundTerm: `gap ${i}`, ahrefsKeyword: `proxy ${i}` }))
-    const result = await readMappedDemand(mappings, { month: '2026-10' }, {
-      profound, ahrefs: (terms) => readAhrefsVolumes(terms, { key: 'test-key', fetcher }),
+    const result = await readMappedDemand(mappings, { market: 'US', month: '2026-10' }, {
+      profound, ahrefs: (terms, market) => readAhrefsVolumes(terms, market, { key: 'test-key', fetcher }),
     })
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(result.rows.every((row) => row.ahrefsQueried && typeof row.ahrefsVolume === 'number')).toBe(true)
@@ -520,7 +521,7 @@ describe('Ahrefs evidence and demand fallback', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
       keywords: [{ keyword: 'different', country: 'ca', volume: 999 }],
     }))
-    await expect(readAhrefsVolumes(['expected'], { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
+    await expect(readAhrefsVolumes(['expected'], 'US', { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
   })
 
   it('uses Ahrefs only for approved fallback when Profound has no observation and counts a shared pool once', async () => {
@@ -528,7 +529,7 @@ describe('Ahrefs evidence and demand fallback', () => {
       .mockResolvedValueOnce(profoundResponse([monthly]))
       .mockResolvedValueOnce(profoundResponse([]))
     const profound = vi.fn((input) => readProfoundVolume(input, { key: 'test-key', fetcher }))
-    const ahrefs = vi.fn((terms) => readAhrefsVolumes(terms, {
+    const ahrefs = vi.fn((terms, market) => readAhrefsVolumes(terms, market, {
       key: 'test-key',
       fetcher: async () => Response.json({ keywords: [{ keyword: 'same proxy', country: 'us', volume: 1100 }] }),
     }))
@@ -538,10 +539,10 @@ describe('Ahrefs evidence and demand fallback', () => {
       { promptId: '3', profoundTerm: 'MISSING', ahrefsKeyword: 'same proxy' },
       { promptId: '4', profoundTerm: null, ahrefsKeyword: null },
     ]
-    const result = await readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })
+    const result = await readMappedDemand(mappings, { market: 'US', month: '2026-10' }, { profound, ahrefs })
     expect(profound).toHaveBeenCalledTimes(2)
     expect(ahrefs).toHaveBeenCalledTimes(1)
-    expect(ahrefs).toHaveBeenCalledWith(['same proxy', 'same proxy'])
+    expect(ahrefs).toHaveBeenCalledWith(['same proxy', 'same proxy'], 'US')
     expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried])).toEqual([
       [0, false], [null, true], [null, true], [null, false],
     ])
@@ -557,7 +558,7 @@ describe('Ahrefs evidence and demand fallback', () => {
   it('readMappedDemand looks up Ahrefs for a row with no Profound term', async () => {
     const profound = vi.fn<typeof readProfoundVolume>()
     const ahrefs = vi.fn<typeof readAhrefsVolumes>().mockResolvedValue({ rows: [{ keyword: 'protein powder', volume: 1000 }] } as Awaited<ReturnType<typeof readAhrefsVolumes>>)
-    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'protein powder' }], { month: '2026-10' }, { profound, ahrefs })
+    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'protein powder' }], { market: 'US', month: '2026-10' }, { profound, ahrefs })
     expect(profound).toHaveBeenCalledTimes(0)
     expect(result.rows[0]).toMatchObject({ ahrefsVolume: 1000, ahrefsQueried: true })
   })
@@ -566,7 +567,7 @@ describe('Ahrefs evidence and demand fallback', () => {
     const profound = vi.fn<typeof readProfoundVolume>().mockRejectedValue(new EvidenceError('Profound', 'timeout'))
     const ahrefs = vi.fn<typeof readAhrefsVolumes>()
     const mappings = [{ promptId: '1', profoundTerm: 'term', ahrefsKeyword: 'approved' }]
-    await expect(readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs })).rejects.toMatchObject({ code: 'timeout' })
+    await expect(readMappedDemand(mappings, { market: 'US', month: '2026-10' }, { profound, ahrefs })).rejects.toMatchObject({ code: 'timeout' })
     expect(ahrefs).not.toHaveBeenCalled()
   })
 })
@@ -604,7 +605,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const profound = answering({ b: 20, c: null })
     const ahrefs = vi.fn(async (terms: readonly string[]) => ({ rows: terms.map((keyword) => ({ keyword, volume: 5 })), usage: null, retrievedAt: null, country: 'us' }) as Awaited<ReturnType<typeof readAhrefsVolumes>>)
     const log = vi.fn()
-    const result = await readMappedDemand([term('1', ' A '), term('2', 'b'), term('3', 'c', 'proxy c')], { month: MONTH, organizationId: ORG },
+    const result = await readMappedDemand([term('1', ' A '), term('2', 'b'), term('3', 'c', 'proxy c')], { market: 'US', month: MONTH, organizationId: ORG },
       { profound, ahrefs, store }, { log })
     // Issue #757: kept under the request settings, organization included. Spelled out so a format change is a decision.
     expect(store.readKept).toHaveBeenCalledWith(['a', 'b', 'c'], MONTH, `USA|chatgpt.com|phrase_match|${ORG}`)
@@ -613,7 +614,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     expect(store.keep).toHaveBeenCalledWith({ keywordKey: 'b', month: MONTH, settingsKey: `USA|chatgpt.com|phrase_match|${ORG}`, volume: 20, fetchedAt: new Date(RETRIEVED) })
     expect(result.profoundStats).toEqual({ kept: 1, asked: 2 })
     expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried, row.ahrefsVolume])).toEqual([[10, false, null], [20, false, null], [null, true, 5]])
-    expect(ahrefs).toHaveBeenCalledWith(['proxy c'])
+    expect(ahrefs).toHaveBeenCalledWith(['proxy c'], 'US')
     expect(result.profound).toContainEqual({ ...answerOf('A', 10), retrievedAt: '2026-11-20T00:00:00.000Z' })
     expect(log).not.toHaveBeenCalled()
   })
@@ -621,7 +622,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
   it('treats terms differing only in case and spaces as one key', async () => {
     const store = fakeStore()
     const profound = answering({ 'running shoes': 30 })
-    const result = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { month: MONTH },
+    const result = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { market: 'US', month: MONTH },
       { profound, ahrefs: noAhrefs(), store })
     expect(store.readKept).toHaveBeenCalledWith(['running shoes'], MONTH, 'USA|chatgpt.com|phrase_match|-')
     expect(store.keep.mock.calls[0][0].settingsKey).toBe('USA|chatgpt.com|phrase_match|-')
@@ -631,7 +632,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
 
     const warm = fakeStore({ 'running shoes': { volume: 30, fetchedAt: RETRIEVED } })
     const again = vi.fn<typeof readProfoundVolume>()
-    const reloaded = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { month: MONTH },
+    const reloaded = await readMappedDemand([term('1', 'Running Shoes '), term('2', 'running shoes')], { market: 'US', month: MONTH },
       { profound: again, ahrefs: noAhrefs(), store: warm })
     expect(again).not.toHaveBeenCalled()
     expect(reloaded.rows.map((row) => row.profoundVolume)).toEqual([30, 30])
@@ -644,7 +645,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const profound = vi.fn((input: Parameters<typeof readProfoundVolume>[0]) => pending.get(input.keyword)!.promise)
     const ahrefs = noAhrefs()
     let settled = false
-    const read = readMappedDemand(['t1', 't2', 't3', 't4'].map((keyword, i) => term(String(i), keyword, 'proxy')), { month: MONTH },
+    const read = readMappedDemand(['t1', 't2', 't3', 't4'].map((keyword, i) => term(String(i), keyword, 'proxy')), { market: 'US', month: MONTH },
       { profound, ahrefs, store }).finally(() => { settled = true })
     const outcome = read.catch((error: unknown) => error)
     await flush()
@@ -671,7 +672,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const keywords = ['t1', 't2', 't3', 't4', 't5', 't6']
     const pending = new Map(keywords.map((keyword) => [keyword, deferred<ReturnType<typeof answerOf>>()]))
     const profound = vi.fn((input: Parameters<typeof readProfoundVolume>[0]) => pending.get(input.keyword)!.promise)
-    const outcome = readMappedDemand(keywords.map((keyword, i) => term(String(i), keyword)), { month: MONTH }, { profound, ahrefs: noAhrefs(), store })
+    const outcome = readMappedDemand(keywords.map((keyword, i) => term(String(i), keyword)), { market: 'US', month: MONTH }, { profound, ahrefs: noAhrefs(), store })
       .catch((error: unknown) => error)
     await flush()
     pending.get('t1')!.reject(new EvidenceError('Profound', 'timeout'))
@@ -687,7 +688,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     failing.readKept.mockRejectedValue(new Error('relation "aeo_opportunity_profound_volumes" does not exist'))
     const log = vi.fn()
     const profound = answering({ x: 1, y: 2 })
-    const result = await readMappedDemand([term('1', 'x'), term('2', 'y')], { month: MONTH }, { profound, ahrefs: noAhrefs(), store: failing }, { log })
+    const result = await readMappedDemand([term('1', 'x'), term('2', 'y')], { market: 'US', month: MONTH }, { profound, ahrefs: noAhrefs(), store: failing }, { log })
     expect(profound).toHaveBeenCalledTimes(2)
     expect(result.profoundStats).toEqual({ kept: 0, asked: 2 })
     expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=2026-10']])
@@ -698,7 +699,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const slowLog = vi.fn()
     const asked = answering({ x: 1, y: 2 })
     let done = false
-    const read = readMappedDemand([term('1', 'x'), term('2', 'y')], { month: MONTH }, { profound: asked, ahrefs: noAhrefs(), store: hanging }, { log: slowLog })
+    const read = readMappedDemand([term('1', 'x'), term('2', 'y')], { market: 'US', month: MONTH }, { profound: asked, ahrefs: noAhrefs(), store: hanging }, { log: slowLog })
       .finally(() => { done = true })
     await vi.advanceTimersByTimeAsync(STORE_BUDGET_MS - 1)
     expect(asked).not.toHaveBeenCalled()
@@ -720,7 +721,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     })
     const log = vi.fn()
     let done = false
-    const read = readMappedDemand([term('1', 'fails'), term('2', 'hangs'), term('3', 'works')], { month: MONTH },
+    const read = readMappedDemand([term('1', 'fails'), term('2', 'hangs'), term('3', 'works')], { market: 'US', month: MONTH },
       { profound: answering({ fails: 1, hangs: 2, works: 3 }), ahrefs: noAhrefs(), store }, { log }).finally(() => { done = true })
     await vi.advanceTimersByTimeAsync(STORE_BUDGET_MS - 1)
     expect(done).toBe(false)
@@ -738,7 +739,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     store.readKept.mockRejectedValue(missing())
     store.keep.mockRejectedValue(missing())
     const log = vi.fn()
-    const result = await readMappedDemand([term('1', 'secret one'), term('2', 'secret two'), term('3', 'secret null', 'proxy')], { month: MONTH },
+    const result = await readMappedDemand([term('1', 'secret one'), term('2', 'secret two'), term('3', 'secret null', 'proxy')], { market: 'US', month: MONTH },
       { profound: answering({ 'secret one': 1, 'secret two': 2 }), ahrefs: noAhrefs(), store }, { log })
     expect(result.rows.map((row) => row.profoundVolume)).toEqual([1, 2, null])
     expect(result.profoundStats).toEqual({ kept: 0, asked: 3 })
@@ -753,21 +754,21 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const store = fakeStore()
     store.readKept.mockRejectedValue(new Error('down'))
     const log = vi.fn()
-    await readMappedDemand([term('1', 'x')], { month: '2026-10<script>' }, { profound: answering({ x: 1 }), ahrefs: noAhrefs(), store }, { log })
+    await readMappedDemand([term('1', 'x')], { market: 'US', month: '2026-10<script>' }, { profound: answering({ x: 1 }), ahrefs: noAhrefs(), store }, { log })
     expect(store.readKept).toHaveBeenCalledWith(['x'], '2026-10<script>', 'USA|chatgpt.com|phrase_match|-')
     expect(log.mock.calls).toEqual([['[aeo-opportunity-model] profound_kept_read_failed month=invalid']])
   })
 
   it('profoundSettingsKey names every request setting the answer depends on, in a fixed order', () => {
-    expect(profoundSettingsKey()).toBe('USA|chatgpt.com|phrase_match|-')
-    expect(profoundSettingsKey(ORG)).toBe(`USA|chatgpt.com|phrase_match|${ORG}`)
-    expect(profoundSettingsKey(ORG)).not.toBe(profoundSettingsKey())
+    expect(profoundSettingsKey('US')).toBe('USA|chatgpt.com|phrase_match|-')
+    expect(profoundSettingsKey('US', ORG)).toBe(`USA|chatgpt.com|phrase_match|${ORG}`)
+    expect(profoundSettingsKey('US', ORG)).not.toBe(profoundSettingsKey('US'))
   })
 
   it('with no store the read behaves as today', async () => {
     const profound = answering({ x: 4 })
     const log = vi.fn()
-    const result = await readMappedDemand([term('1', 'x'), term('2', 'y', 'proxy')], { month: MONTH }, { profound, ahrefs: noAhrefs() }, { log })
+    const result = await readMappedDemand([term('1', 'x'), term('2', 'y', 'proxy')], { market: 'US', month: MONTH }, { profound, ahrefs: noAhrefs() }, { log })
     expect(profound).toHaveBeenCalledTimes(2)
     expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsQueried])).toEqual([[4, false], [null, true]])
     expect(result.profoundStats).toEqual({ kept: 0, asked: 2 })
@@ -776,7 +777,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
 
   it('does not read the store when there are no Profound terms', async () => {
     const store = fakeStore()
-    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'proxy' }], { month: MONTH },
+    const result = await readMappedDemand([{ promptId: '1', profoundTerm: null, ahrefsKeyword: 'proxy' }], { market: 'US', month: MONTH },
       { profound: vi.fn<typeof readProfoundVolume>(), ahrefs: noAhrefs(), store })
     expect(store.readKept).not.toHaveBeenCalled()
     expect(result.profoundStats).toEqual({ kept: 0, asked: 0 })
@@ -784,7 +785,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
 
   it('wraps an unexpected Profound failure as request_failed and carries the counts', async () => {
     const profound = vi.fn<typeof readProfoundVolume>().mockRejectedValue(new TypeError('boom'))
-    const error = await readMappedDemand([term('1', 'x')], { month: MONTH }, { profound, ahrefs: noAhrefs(), store: fakeStore() })
+    const error = await readMappedDemand([term('1', 'x')], { market: 'US', month: MONTH }, { profound, ahrefs: noAhrefs(), store: fakeStore() })
       .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(EvidenceError)
     expect(error).toMatchObject({ source: 'Profound', code: 'request_failed', profoundStats: { kept: 0, asked: 1 } })
@@ -798,7 +799,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     })
     const now = () => (started.length >= 1 ? 2_000 : 0)
     const mappings = Array.from({ length: 10 }, (_, i) => term(String(i), `term ${i}`))
-    const error = await readMappedDemand(mappings, { month: MONTH }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now })
+    const error = await readMappedDemand(mappings, { market: 'US', month: MONTH }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now })
       .catch((e: unknown) => e)
     expect(error).toMatchObject({ source: 'Profound', code: 'timeout', profoundStats: { kept: 0, asked: started.length } })
   })
@@ -808,7 +809,7 @@ describe('readMappedDemand keeps Profound volumes', () => {
     const failure = new EvidenceError('Ahrefs', 'rate_limited', 429)
     failure.usage = { units: null, requests: [{ units: null, cache: null }] }
     const ahrefs = vi.fn(async () => { throw failure })
-    const error = await readMappedDemand([term('1', 'a'), term('2', 'b', 'proxy')], { month: MONTH },
+    const error = await readMappedDemand([term('1', 'a'), term('2', 'b', 'proxy')], { market: 'US', month: MONTH },
       { profound: answering({}), ahrefs, store }).catch((e: unknown) => e)
     expect(error).toBe(failure)
     expect(error).toMatchObject({ source: 'Ahrefs', code: 'rate_limited', usage: failure.usage, profoundStats: { kept: 1, asked: 1 } })
@@ -823,7 +824,7 @@ describe('Deadline and configuration hooks', () => {
       return Response.json({ keywords: keywords.map((keyword) => ({ keyword, country: 'us', volume: 1 })) })
     })
     const now = () => (fetcher.mock.calls.length >= 1 ? 2_000 : 0)
-    await expect(readAhrefsVolumes(terms, { key: 'test-key', fetcher, deadline: 1_000, now }))
+    await expect(readAhrefsVolumes(terms, 'US', { key: 'test-key', fetcher, deadline: 1_000, now }))
       .rejects.toMatchObject({ source: 'Ahrefs', code: 'timeout' })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
@@ -836,7 +837,7 @@ describe('Deadline and configuration hooks', () => {
     })
     const mappings = Array.from({ length: 10 }, (_, i) => ({ promptId: String(i), profoundTerm: `term ${i}`, ahrefsKeyword: null }))
     const now = () => (started.length >= 1 ? 2_000 : 0)
-    await expect(readMappedDemand(mappings, { month: '2026-10' }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now }))
+    await expect(readMappedDemand(mappings, { market: 'US', month: '2026-10' }, { profound, ahrefs: vi.fn() }, { deadline: 1_000, now }))
       .rejects.toMatchObject({ source: 'Profound', code: 'timeout' })
     expect(started.length).toBeLessThanOrEqual(4)
   })
@@ -846,9 +847,9 @@ describe('Deadline and configuration hooks', () => {
       readProfoundVolume(input, { key: 'test-key', fetcher: async () => profoundResponse([]) })
     const ahrefs = vi.fn(async () => ({ rows: [], usage: null, retrievedAt: null, country: 'us' }))
     const now = () => 0
-    await readMappedDemand([{ promptId: '1', profoundTerm: 'gap', ahrefsKeyword: 'proxy' }], { month: '2026-10' },
+    await readMappedDemand([{ promptId: '1', profoundTerm: 'gap', ahrefsKeyword: 'proxy' }], { market: 'US', month: '2026-10' },
       { profound, ahrefs }, { deadline: 1_000, now })
-    expect(ahrefs).toHaveBeenCalledWith(['proxy'], { deadline: 1_000, now })
+    expect(ahrefs).toHaveBeenCalledWith(['proxy'], 'US', { deadline: 1_000, now })
   })
 
   it('reports a missing Peec token as configuration', () => {
@@ -866,5 +867,106 @@ describe('Deadline and configuration hooks', () => {
     const long = '語'.repeat(200)
     expect(batches([long, long, long])).toHaveLength(1)
     expect(batches(Array<string>(9).fill(long))).toHaveLength(3)
+  })
+})
+
+// Spec 2026-12-15 section 4: the pitch's country reaches every vendor. A UK or Canada pitch read with a U.S. filter
+// anywhere would look fine and be wrong, so each request is spelled out here.
+describe('countries', () => {
+  const pitchIn = (country: string | null, promptCountry = country) => {
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input))
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null
+      if (Number(body?.offset ?? url.searchParams.get('offset'))) return Response.json({ data: [] })
+      switch (url.pathname.split('/').at(-1)) {
+        case 'projects': return Response.json({ data: [{ id: 'pitch', name: 'Example Pitch', country_code: country, status: 'PITCH_ENDED' }] })
+        case 'brands': return Response.json({ data: body ? [] : [brand, rivalA] })
+        case 'model-channels': return Response.json({ data: [channel] })
+        case 'topics': return Response.json({ data: [] })
+        case 'prompts': return Response.json({ data: url.searchParams.get('is_archived') === 'true' ? []
+          : [prompt('home', { user_location: { country: promptCountry }, topic: null }), prompt('elsewhere', { user_location: { country: 'FR' }, topic: null })] })
+        default: throw new Error('Unexpected fixture request')
+      }
+    })
+    return { client: new PeecClient('test-key', { fetch: fetcher, sleep: async () => {} }), fetcher }
+  }
+
+  it.each([['GB', 'GB'], ['CA', 'CA'], ['US', 'US'], [null, 'US']] as const)('reads a %s pitch from Peec as %s in every report', async (country, market) => {
+    const { client, fetcher } = pitchIn(country, market)
+    const pitch = await readPeecPitch(client, 'pitch')
+    expect(pitch.market).toBe(market)
+    const window = { startDate: selection.startDate, endDate: selection.endDate }
+    await readPeecDataWindow(client, pitch)
+    await readPeecEnginesWithData(client, pitch, window)
+    const result = await readPeecVisibility(client, pitch, selection)
+    // The window, the engines, the own report and the competitor report.
+    const filters = reportBodies(fetcher).map((body) => (body.filters as { field: string }[]).find((f) => f.field === 'country_code'))
+    expect(filters.length).toBeGreaterThanOrEqual(4)
+    for (const filter of filters) expect(filter).toEqual({ field: 'country_code', operator: 'in', values: [market] })
+    // Only the prompts asked in the pitch's own country.
+    expect(result.rows.map((row) => row.promptId)).toEqual(['home'])
+    expect(result.scope.country).toBe(market)
+  })
+
+  it('counts pitches in a country it does not cover by code, with no name, and says so when one is opened', async () => {
+    const { client } = pitchIn('DE')
+    const listed = await listPeecPitches(client)
+    expect(listed).toEqual({ pitches: [], leftOut: { DE: 1 } })
+    expect(JSON.stringify(listed)).not.toContain('Example Pitch')
+    await expect(readPeecPitch(client, 'pitch')).rejects.toMatchObject({ source: 'Peec', code: 'unsupported_country' })
+    await expect(readPeecPitch(client, 'gone')).rejects.toMatchObject({ source: 'Peec', code: 'invalid_scope' })
+  })
+
+  const CODES: [MarketCode, string, string][] = [['US', 'USA', 'us'], ['GB', 'UK', 'gb'], ['CA', 'CAN', 'ca']]
+
+  it.each(CODES)('asks Profound for %s as %s and refuses an answer for another country', async (market, region) => {
+    const row = { ...monthly, volume: 7 }
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(profoundResponse([{ ...row, country_code: region }]))
+      .mockResolvedValueOnce(profoundResponse([{ ...row, country_code: region === 'USA' ? 'UK' : 'USA' }]))
+    const result = await readProfoundVolume({ ...lookup, market }, { key: 'test-key', fetcher })
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).regions).toEqual([region])
+    expect(result).toMatchObject({ volume: 7, scope: { region } })
+    await expect(readProfoundVolume({ ...lookup, market }, { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it.each(CODES)('asks Ahrefs for %s (%s) as %s and refuses an answer for another country', async (market, _region, country) => {
+    const row = { keyword: 'term', volume: 5 }
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ keywords: [{ ...row, country }] }))
+      .mockResolvedValueOnce(Response.json({ keywords: [{ ...row, country: country === 'us' ? 'gb' : 'us' }] }))
+    const result = await readAhrefsVolumes(['term'], market, { key: 'test-key', fetcher })
+    expect(new URL(String(fetcher.mock.calls[0][0])).searchParams.get('country')).toBe(country)
+    expect(result.country).toBe(country)
+    await expect(readAhrefsVolumes(['term'], market, { key: 'test-key', fetcher })).rejects.toMatchObject({ code: 'invalid_response' })
+  })
+
+  it('never serves a volume kept for one country to another', () => {
+    expect(CODES.map(([market]) => profoundSettingsKey(market))).toEqual([
+      'USA|chatgpt.com|phrase_match|-', 'UK|chatgpt.com|phrase_match|-', 'CAN|chatgpt.com|phrase_match|-',
+    ])
+  })
+
+  it('reads kept, fresh and fallback volumes for the one country asked for', async () => {
+    const readKept = vi.fn<VolumeStore['readKept']>(async () => new Map([['kept', { volume: 3, fetchedAt: '2026-11-02T10:00:00.000Z' }]]))
+    const keep = vi.fn<VolumeStore['keep']>(async () => {})
+    const profound = vi.fn(async (input: Parameters<typeof readProfoundVolume>[0]) => readProfoundVolume(input, {
+      key: 'test-key',
+      fetcher: async () => profoundResponse(input.keyword === 'fresh' ? [{ ...monthly, country_code: MARKETS[input.market].profound, volume: 9 }] : []),
+    }))
+    const ahrefs = vi.fn(async (terms: readonly string[], market: MarketCode) => readAhrefsVolumes(terms, market, {
+      key: 'test-key', fetcher: async () => Response.json({ keywords: [{ keyword: 'proxy', country: MARKETS[market].ahrefs, volume: 4 }] }),
+    }))
+    const result = await readMappedDemand([
+      { promptId: '1', profoundTerm: 'kept', ahrefsKeyword: null },
+      { promptId: '2', profoundTerm: 'fresh', ahrefsKeyword: null },
+      { promptId: '3', profoundTerm: 'missing', ahrefsKeyword: 'proxy' },
+    ], { market: 'GB', month: '2026-10' }, { profound, ahrefs, store: { readKept, keep } })
+    expect(readKept).toHaveBeenCalledWith(['kept', 'fresh', 'missing'], '2026-10', 'UK|chatgpt.com|phrase_match|-')
+    expect(keep).toHaveBeenCalledWith(expect.objectContaining({ keywordKey: 'fresh', settingsKey: 'UK|chatgpt.com|phrase_match|-' }))
+    expect(profound.mock.calls.map(([input]) => input.market)).toEqual(['GB', 'GB'])
+    expect(ahrefs).toHaveBeenCalledWith(['proxy'], 'GB')
+    expect(result.profound.map((row) => row.scope.region)).toEqual(['UK', 'UK', 'UK'])
+    expect(result.rows.map((row) => [row.profoundVolume, row.ahrefsVolume])).toEqual([[3, null], [9, null], [null, 4]])
   })
 })

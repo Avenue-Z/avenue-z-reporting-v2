@@ -2,7 +2,7 @@
 # Brief p.4 step 4 (topics contributing most). Workbook Topic View!A4:F4.
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.topics
-version: 1.0.0
+version: 1.2.0
 kind: tabular
 fields:
   - {name: topic, type: string, min_length: 1}  # brief p.4 step 4 (topics contributing most), workbook Topic View!A4

@@ -1,6 +1,10 @@
 import { z } from 'zod'
-import { allocateDemand, baseTopicPriority, MODEL_MONTHS, projectScenario, SCENARIOS, type DemandGroup, type ModelRates, type Scenario } from './model'
+import {
+  allocateDemand, baseTopicPriority, HORIZONS, horizonOf, projectScenario, SCENARIOS, type DemandGroup, type Horizon, type ModelRates, type Scenario,
+} from './model'
+import { horizonSchema } from './horizon'
 import { evidenceSchema, groupEvidence, type Evidence } from './evidence'
+import { MARKETS, marketSchema, regionSchema } from './markets'
 import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, type TopicPrompt, type TopicRow } from './topics'
@@ -10,10 +14,10 @@ import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/c
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
 
-// The pilot uses the verified U.S. evidence. Capture a domain, rather than collecting URLs with paths or credentials.
+// Capture a domain, rather than collecting URLs with paths or credentials.
 const domain = z.string().trim().toLowerCase().max(253).regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/)
 const name = z.string().trim().min(1).max(120)
-export const prospectSchema = z.object({ project: name, brand: name, domain, market: z.literal('US') })
+export const prospectSchema = z.object({ project: name, brand: name, domain, market: marketSchema })
 export type Prospect = z.infer<typeof prospectSchema>
 
 const lift = z.number().min(0).max(100)
@@ -24,7 +28,9 @@ export const hasCents = (value: number) => Number.isSafeInteger(Math.round(value
 const moneyInput = z.number().nonnegative().refine(hasCents).nullable()
 const byScenario = <T extends z.ZodType>(value: T) => z.object({ Low: value, Base: value, High: value })
 export const liftsSchema = byScenario(lift).refine(({ Low, Base, High }) => Low <= Base && Base <= High)
-const assumptionsSchema = z.object({ scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput })
+const assumptionsSchema = z.object({
+  scenario: z.enum(SCENARIOS), lifts: liftsSchema, lifetimeRevenue: moneyInput, costPerClick: moneyInput, horizonMonths: horizonSchema,
+})
 export type Assumptions = z.infer<typeof assumptionsSchema>
 
 const displayText = z.string().max(750)
@@ -34,7 +40,7 @@ const projection = z.object({
   values: z.object({ visibility: displayText, exposure: displayText, visits: displayText, customers: displayText, revenue: displayText, search: displayText }),
   headline: stat,
   capped: z.boolean(),
-  points: z.array(z.object({ month: displayText, visibility: z.number().min(0).max(100) })).length(13),
+  points: z.array(z.object({ month: displayText, visibility: z.number().min(0).max(100) })).min(Math.min(...HORIZONS) + 1).max(Math.max(...HORIZONS) + 1),
 })
 export type DisplayProjection = z.infer<typeof projection>
 const evidence = z.object({
@@ -54,7 +60,7 @@ const evidence = z.object({
 export type DisplayEvidence = z.infer<typeof evidence>
 
 const savedReport = z.object({
-  label: displayText, market: displayText, months: z.literal(12), summary: z.array(stat).length(3),
+  label: displayText, market: displayText, months: z.literal([...HORIZONS]), summary: z.array(stat).length(3),
   results: byScenario(projection), evidence,
 })
 const sourceText = z.string().max(1000)
@@ -65,7 +71,7 @@ const savedSourceSchema = z.object({
   setupRevision: sourceCount,
   loadedAt: sourceText,
   peec: z.object({ startDate: sourceText, endDate: sourceText, engines: z.array(sourceText).max(20) }),
-  profound: z.object({ month: sourceText, region: z.literal('USA'), platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
+  profound: z.object({ month: sourceText, region: regionSchema, platform: z.literal('chatgpt.com'), matchType: z.literal('phrase_match') }),
   ahrefs: z.object({ retrievedAt: sourceText.nullable(), units: sourceCount.nullable(), requestCount: sourceCount }),
   // Prompts whose match was a suggestion not yet checked. A version saved before this has none, which reads as 0.
   suggestedCount: sourceCount.optional(),
@@ -86,7 +92,14 @@ const presentationBase = { prospect: prospectSchema, inputs: assumptionsSchema, 
 export const presentationSchema = z.discriminatedUnion('version', [
   z.object({ version: z.literal(1), model: z.literal('sample-v1'), ...presentationBase, modelRates: modelRatesSchema.optional() }),
   z.object({ version: z.literal(2), model: z.literal('live-v1'), ...presentationBase, source: savedSourceSchema, modelRates: modelRatesSchema.optional() }),
-])
+]).superRefine(({ inputs, report }, ctx) => {
+  // The length is in three places: the inputs, the report and the points. They agree, or the version is not one the model built.
+  const months = horizonOf(inputs)
+  if (report.months !== months) ctx.addIssue({ code: 'custom', path: ['report', 'months'], message: 'months' })
+  for (const scenario of SCENARIOS) {
+    if (report.results[scenario].points.length !== months + 1) ctx.addIssue({ code: 'custom', path: ['report', 'results', scenario, 'points'], message: 'points' })
+  }
+})
 export type Presentation = z.infer<typeof presentationSchema>
 
 /** What a saved live version records about its evidence (spec section 9). Client-safe: the browser hashes this too. */
@@ -203,11 +216,11 @@ export function sampleReportSource(example: PreviewExample): ReportSource {
  * prompt count and pooled demand. The sample has no per-group visibility, so that column is missing (null), never the
  * overall average (click-through 2026-12-10: one Uncategorized row read as thin on a screenshare).
  */
-function sampleTopics(source: ReportSource, demand: ReturnType<typeof allocateDemand>, baseLift: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
+function sampleTopics(source: ReportSource, demand: ReturnType<typeof allocateDemand>, baseLift: number | null, rates: ModelRates, ltv: number | null, horizon: Horizon): TopicRow[] {
   const prompts: TopicPrompt[] = source.groups.flatMap((group, index) => Array.from({ length: group.promptCount }, () => ({
     topic: group.label, visibility: null, demandShare: demand.rows[index]?.demandPerPrompt ?? null,
   })))
-  return buildTopics(prompts, baseLift, rates, ltv)
+  return buildTopics(prompts, baseLift, rates, ltv, horizon)
 }
 
 /**
@@ -219,15 +232,17 @@ export function reportTopics(source: ReportSource, inputs: Omit<Assumptions, 'sc
   const demand = allocateDemand(source.groups, rates)
   const baseLift = inputs?.lifts.Base ?? null
   const ltv = inputs?.lifetimeRevenue ?? null
-  if (!source.prompts) return sampleTopics(source, demand, baseLift, rates, ltv)
+  const horizon = horizonOf(inputs)
+  if (!source.prompts) return sampleTopics(source, demand, baseLift, rates, ltv, horizon)
   const prompts: TopicPrompt[] = source.prompts.map(({ topic, visibility, group }) => ({
     topic, visibility, demandShare: group === null ? null : demand.rows[group]?.demandPerPrompt ?? null,
   }))
-  return buildTopics(prompts, baseLift, rates, ltv)
+  return buildTopics(prompts, baseLift, rates, ltv, horizon)
 }
 
 /** The working preview and the saved view use the same numbers, labels and chart points. */
 export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'scenario'> | null, rates: ModelRates) {
+  const horizon = horizonOf(inputs)
   const demand = allocateDemand(source.groups, rates)
   const summary: StatValue[] = [
     { label: KPI_LABELS[0], value: percent.format(source.observed.meanVisibility), detail: visibilityDetail(source.observed.promptCount, demand.totalPrompts, source.observed.zeroCount) },
@@ -240,7 +255,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
   function project(scenario: Scenario, assumptions: NonNullable<typeof inputs>): DisplayProjection {
     const result = projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand: demand.monthlyDemand,
-      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates,
+      liftPoints: assumptions.lifts[scenario], lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates, horizon,
     })
     const values = {
       visibility: show(result.finalVisibility, percent), exposure: show(result.exposure, whole),
@@ -265,7 +280,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     monthlyDemand: show(row.monthlyDemand, decimal), source: row.source === 'Ahrefs' ? 'Ahrefs fallback' : row.source ?? 'Unavailable',
   }))
   const priorities = demand.rows
-    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base) : null }))
+    .map((row) => ({ label: row.label, promptCount: row.promptCount, score: inputs ? baseTopicPriority(row.monthlyDemand, inputs.lifts.Base, horizon) : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
     .map((row) => ({ ...row, score: show(row.score, whole) }))
   const topics = reportTopics(source, inputs, rates).map((row) => ({
@@ -273,13 +288,15 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     exposure: show(row.exposure, whole), value: showDollars(row.value),
   }))
   // Audit finding 7: lines 2 to 4 are Method & Sources!B4:B5, Inputs!A16:A19 with E16:E19 (RATE_SOURCES), and brief p.2.
+  // The rates and the dollar inputs are the sheet's, and no source gives them by country. A U.S. result keeps its exact words.
+  const sharedRates = source.market === MARKETS.US.name ? '' : ' The fixed rates are the same for every country.'
   const methodology = [
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
-    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${MODEL_MONTHS} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
-    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.`,
+    `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${horizon} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
+    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.${sharedRates}`,
   ]
-  return { label: source.label, market: source.market, months: MODEL_MONTHS, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
+  return { label: source.label, market: source.market, months: horizon, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }
 
 /**
@@ -300,3 +317,10 @@ export async function presentationFingerprint(value: Presentation): Promise<stri
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+
+/**
+ * R33: savedSource stores suggestedCount as the version's evidence rows still 'suggested' at save time (above),
+ * so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved before the field existed has
+ * none and shows no label. A sample (version 1) has no source and never shows it.
+ */
+export const savedOnSuggested = (presentation: Presentation) => presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0

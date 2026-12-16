@@ -1,4 +1,4 @@
-import { baseTopicPriority, type ModelRates } from './model'
+import { baseTopicPriority, type Horizon, type ModelRates } from './model'
 
 /** The workbook's own row name for a prompt without a Peec topic (Topic View!A7). */
 export const UNCATEGORIZED = 'Uncategorized'
@@ -23,7 +23,9 @@ const byCodeUnit = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0)
  * demand is SUMIF of each prompt's share, exposure is today's Base priority, value is exposure x visit rate x conversion
  * rate x LTV. The workbook shows 0 visibility when no prompt was observed; this shows null (spec 5.5, on purpose).
  */
-export function buildTopics(prompts: readonly TopicPrompt[], baseLiftPoints: number | null, rates: ModelRates, ltv: number | null): TopicRow[] {
+export function buildTopics(
+  prompts: readonly TopicPrompt[], baseLiftPoints: number | null, rates: ModelRates, ltv: number | null, horizon: Horizon,
+): TopicRow[] {
   const buckets = new Map<string, TopicPrompt[]>()
   for (const prompt of prompts) {
     const name = prompt.topic === null || !prompt.topic.trim() ? UNCATEGORIZED : prompt.topic
@@ -35,7 +37,7 @@ export function buildTopics(prompts: readonly TopicPrompt[], baseLiftPoints: num
     const seen = list.flatMap((prompt) => prompt.visibility === null ? [] : [prompt.visibility])
     const shares = list.flatMap((prompt) => prompt.demandShare === null ? [] : [prompt.demandShare])
     const demand = shares.length ? shares.reduce((sum, share) => sum + share, 0) : null
-    const exposure = demand === null || baseLiftPoints === null ? null : baseTopicPriority(demand, baseLiftPoints)
+    const exposure = demand === null || baseLiftPoints === null ? null : baseTopicPriority(demand, baseLiftPoints, horizon)
     return {
       topic,
       promptCount: list.length,

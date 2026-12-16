@@ -34,6 +34,8 @@ const ROUTES = [
   'api/auth/supermetrics-callback',
   'api/cache-warm',
   'api/discovery/sm-dimension-values',
+  // The AEO Opportunity Model's branded PDF: staff only (opportunityAccess), checked by the route and again by its page.
+  'api/export/aeo-opportunity-model/pdf',
   'api/export/pdf',
   'api/health/sweep',
   'api/lock-sweep',

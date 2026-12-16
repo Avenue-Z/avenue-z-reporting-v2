@@ -2,7 +2,7 @@
 # Brief p.2 class 2, p.3 step 2. Workbook Model Data!H4:P4.
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.demand_rows
-version: 1.0.0
+version: 1.2.0
 kind: tabular
 fields:
   - {name: term, type: string, min_length: 1}  # brief p.2 class 2, p.3 step 2, workbook Model Data!H4, Model Data!J4

@@ -19,7 +19,7 @@ const TOPIC_VISIBILITY = { 'Topic A': 0.4115119402985075, 'Topic B': 0.266137499
 describe("the AEO Opportunity Model workbook's aggregate cells", () => {
   it('projects Low, Base and High to the workbook final visibilities and the Low totals', () => {
     const project = (liftPoints: number) => projectScenario({
-      baseline: SUMMARY_B8, monthlyDemand: MONTHLY_DEMAND, liftPoints, lifetimeRevenue: null, costPerClick: null, rates: MODEL_RATES,
+      baseline: SUMMARY_B8, monthlyDemand: MONTHLY_DEMAND, liftPoints, lifetimeRevenue: null, costPerClick: null, rates: MODEL_RATES, horizon: 12,
     })
     expect(DEFAULT_LIFTS).toEqual({ Low: 10, Base: 20, High: 30 }) // Inputs!B15:D15 (10%, 20%, 30%)
 

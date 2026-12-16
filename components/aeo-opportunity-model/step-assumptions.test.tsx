@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
@@ -800,4 +801,82 @@ test('R29: the newer row arriving just before the retry clears the timers, so no
     expect(screen.queryByText(HELD_RELOAD)).toBeNull()
   }
   expect(refresh).toHaveBeenCalledTimes(1)
+})
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+const lengths = () => within(screen.getByRole('group', { name: 'Forecast length' }))
+const length = (months: number) => lengths().getByRole('radio', { name: `${months} months` })
+const pick = (months: number) => act(async () => { fireEvent.click(length(months)); await vi.advanceTimersByTimeAsync(0) })
+const MONTH_12 = BUILTIN_CONFIG.guidance.lift
+
+test('forecast length: four choices, and a draft with none stored is today\'s 12 months, word for word', () => {
+  show()
+  expect(lengths().getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value)).toEqual(['6', '12', '18', '24'])
+  expect(length(12)).toBeChecked()
+  expect(screen.getByRole('group', { name: 'Visibility lift by month 12' })).toBeVisible()
+  expect(MONTH_12).toContain('by month 12.')
+  expect(screen.getByText(MONTH_12)).toBeVisible()
+})
+
+test('forecast length: the strip behind the pills has a colour the theme defines, so the picked one stands out', () => {
+  show()
+  const strip = length(12).closest('div')!
+  const fill = [...strip.classList].find((c) => c.startsWith('bg-'))!.slice('bg-'.length)
+  expect(readFileSync('app/globals.css', 'utf8')).toContain(`--color-${fill}:`)
+  // The card and the picked pill are bg-surface, so the strip can't be.
+  expect(fill).not.toBe('bg-surface')
+})
+
+test('forecast length: 24 changes the heading and the lift guidance and saves, and 12 goes back', async () => {
+  actions.updateDraftAction.mockImplementation(async (request: { revision: number }) => ({ ok: true, revision: request.revision + 1 }))
+  show()
+  await pick(24)
+  expect(length(24)).toBeChecked()
+  expect(screen.getByRole('group', { name: 'Visibility lift by month 24' })).toBeVisible()
+  expect(screen.getByText(MONTH_12.replace('month 12', 'month 24'))).toBeVisible()
+  expect(screen.queryByText(/month 12/)).toBeNull()
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenLastCalledWith({ draftId: ID, revision: 3, inputs: { ...INPUTS, horizonMonths: 24 } })
+  await pick(12)
+  expect(screen.getByText(MONTH_12)).toBeVisible()
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenLastCalledWith({ draftId: ID, revision: 4, inputs: { ...INPUTS, horizonMonths: 12 } })
+})
+
+test('forecast length: a stored 24 opens as 24, and a lift typed after keeps it', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: true, revision: 4 })
+  show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+  expect(length(24)).toBeChecked()
+  type('High', '40')
+  await wait(800)
+  expect(actions.updateDraftAction.mock.calls[0][0].inputs).toEqual({ ...INPUTS, lifts: { ...INPUTS.lifts, High: '40' }, horizonMonths: 24 })
+})
+
+test('forecast length: it saves while a lift is blank, and See results stays off', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: true, revision: 4 })
+  const blank = { ...INPUTS, lifts: { ...INPUTS.lifts, Low: '' } }
+  show({ inputs: blank })
+  await pick(6)
+  await wait(800)
+  expect(actions.updateDraftAction).toHaveBeenLastCalledWith({ draftId: ID, revision: 3, inputs: { ...blank, horizonMonths: 6 } })
+  expect(screen.getByRole('button', { name: 'See results' })).toBeDisabled()
+})
+
+test('forecast length: the choices lock with the fields after a conflict', async () => {
+  actions.updateDraftAction.mockResolvedValue({ ok: false, error: 'conflict' })
+  show()
+  expect(length(6)).toBeEnabled()
+  await pick(24)
+  await wait(800)
+  expect(screen.getByLabelText('Base')).toHaveAttribute('readonly')
+  for (const months of [6, 12, 18, 24]) expect(length(months)).toBeDisabled()
+})
+
+// ---- Dollars outside the U.S. (Paul, PR 803 review) ----
+
+test.each([['GB', true], ['CA', true], ['US', false]] as const)('a %s pitch asks for LTV and CPC in U.S. dollars: %s, and the labels do not change', (market, asks) => {
+  show({ prospect: { ...draft().prospect, market } })
+  expect(screen.queryAllByText('Enter LTV and CPC in U.S. dollars.')).toHaveLength(asks ? 1 : 0)
+  for (const label of ['Industry average LTV ($)', 'Industry average CPC ($)']) expect(screen.getByLabelText(label)).toBeVisible()
 })
