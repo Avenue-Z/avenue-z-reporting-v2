@@ -23,6 +23,10 @@ import { SlAnalysis } from '@/components/report-sections/organic-social/social-l
 /** What a page's boxes are for: a report month (`YYYY-MM`), or one snapshot date (`YYYY-MM-DD`, Technical Audit). */
 export type AeoBoxPeriod = { kind: 'month'; month: string } | { kind: 'snapshot'; date: string }
 
+/** Who the page is drawn for, when the page decides it itself (Technical Audit). `client` gets what a client gets, whatever the
+ *  session's email. `team`, or left out: the email alone decides. */
+export type AeoBoxViewer = 'team' | 'client'
+
 /** True when the tab's `sharedParts` holds `commentary`. It is stored JSON: anything that is not an array of pins is off. */
 export function aeoCommentaryOn(client: Pick<Client, 'reportSectionConfig'>, tab: AeoTabKey): boolean {
   const pins: unknown = client.reportSectionConfig?.[tab]?.sharedParts
@@ -49,22 +53,27 @@ const readSectionBoxes = cache((slug: string, tab: AeoTabKey) =>
 
 const CLIENT: CommentaryCapabilities = { canEdit: false, canApprove: false }
 
-/** What a viewer with `caps` sees of one box's rows for the period (un-redacted). */
-function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: CommentaryCapabilities): ReturnType<typeof aeoMonthView> {
+/** What a viewer with `caps` sees of one box's rows for the period (un-redacted). `draftFirst`: a snapshot's box opens on a
+ *  waiting draft, even one older than the approved entry. Section boxes only: the publish checklist counts every draft, and a
+ *  section box shows one entry with no list to pick from, so a draft behind a newer approved entry could not be reached.
+ *  Insights and Recommendations list every entry, so they open on the newest. */
+function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: CommentaryCapabilities, draftFirst: boolean): ReturnType<typeof aeoMonthView> {
   if (period.kind === 'month') return aeoMonthView(rows, period.month, caps)
   const own = rows.filter((e) => e.periodStart === period.date && e.periodEnd === period.date)
   const entries = visibleEntries(own, caps)
-  return { entries, initial: pickDefaultEntry(entries), carriedMonth: null, history: historyEntries(own, caps) }
+  const draft = draftFirst ? pickDefaultEntry(entries.filter((e) => e.status === 'draft')) : null
+  const initial = draft ?? pickDefaultEntry(entries)
+  return { entries, initial, carriedMonth: null, history: historyEntries(own, caps) }
 }
 
 /** The props both panels share, for this viewer; null when a client has nothing to see. */
-async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod) {
+async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod, draftFirst: boolean, viewer?: AeoBoxViewer) {
   const email = (await auth())?.user?.email ?? null
-  const capabilities = { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
-  const { entries, initial, carriedMonth, history } = periodView(rows, period, capabilities)
+  const capabilities = viewer === 'client' ? CLIENT : { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
+  const { entries, initial, carriedMonth, history } = periodView(rows, period, capabilities, draftFirst)
   if (!capabilities.canEdit && !initial) return null
   // What a client is shown for this period: the PDF prints it, whoever exports.
-  const forClient = periodView(rows, period, CLIENT).initial
+  const forClient = periodView(rows, period, CLIENT, false).initial
   const labelOf = (e: CommentaryEntry) => (period.kind === 'month' ? monthName(entryEndMonth(e)) : snapshotLabel(period.date))
   return {
     // A new month or a newly saved entry starts the panel again, so no open editor or old pick outlives either.
@@ -89,9 +98,9 @@ async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod) {
   }
 }
 
-async function SectionBoxBody({ clientSlug, tab, viewKey, period }: { clientSlug: string; tab: AeoTabKey; viewKey: CommentaryViewKey; period: AeoBoxPeriod }) {
+async function SectionBoxBody({ clientSlug, tab, viewKey, period, viewer }: { clientSlug: string; tab: AeoTabKey; viewKey: CommentaryViewKey; period: AeoBoxPeriod; viewer?: AeoBoxViewer }) {
   const rows = await readSectionBoxes(clientSlug, tab)
-  const box = rows && await boxFor(rows.filter((e) => e.viewKey === viewKey), period)
+  const box = rows && await boxFor(rows.filter((e) => e.viewKey === viewKey), period, true, viewer)
   if (!box) return null
   const node = (
     <SlAnalysis key={box.key} clientSlug={clientSlug} viewKey={viewKey} labels={ANALYSIS_LABELS} {...box.props}
@@ -100,11 +109,11 @@ async function SectionBoxBody({ clientSlug, tab, viewKey, period }: { clientSlug
   return <ChartBoxCell box={{ node, clientHas: box.clientHas }} />
 }
 
-async function TabBoxBody({ clientSlug, tab, kind, period }: { clientSlug: string; tab: AeoTabKey; kind: 'insights' | 'recommendations'; period: AeoBoxPeriod }) {
+async function TabBoxBody({ clientSlug, tab, kind, period, viewer }: { clientSlug: string; tab: AeoTabKey; kind: 'insights' | 'recommendations'; period: AeoBoxPeriod; viewer?: AeoBoxViewer }) {
   const viewKey = kind === 'insights' ? tab : recommendationsViewKeyFor(tab)
   if (!viewKey) return null
   const rows = await readBox(clientSlug, tab, `${kind} box`, (clientId) => getCommentaryForView(clientId, viewKey))
-  const box = rows && await boxFor(rows, period)
+  const box = rows && await boxFor(rows, period, false, viewer)
   if (!box) return null
   const labels = kind === 'insights' ? INSIGHTS_LABELS : RECOMMENDATIONS_LABELS
   return (
@@ -124,13 +133,13 @@ function Box({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** The Analysis box under one section of an AEO tab. */
-export function AeoSectionBox<T extends AeoTabKey>({ clientSlug, tab, section, period }: {
-  clientSlug: string; tab: T; section: AeoSectionId<T>; period: AeoBoxPeriod
+export function AeoSectionBox<T extends AeoTabKey>({ clientSlug, tab, section, period, viewer }: {
+  clientSlug: string; tab: T; section: AeoSectionId<T>; period: AeoBoxPeriod; viewer?: AeoBoxViewer
 }) {
-  return <Box name="Analysis"><SectionBoxBody clientSlug={clientSlug} tab={tab} viewKey={aeoSectionViewKey(tab, section)} period={period} /></Box>
+  return <Box name="Analysis"><SectionBoxBody clientSlug={clientSlug} tab={tab} viewKey={aeoSectionViewKey(tab, section)} period={period} viewer={viewer} /></Box>
 }
 
 /** An AEO tab's Insights box (top) or Recommendations box (bottom). */
-export function AeoTabBox(props: { clientSlug: string; tab: AeoTabKey; kind: 'insights' | 'recommendations'; period: AeoBoxPeriod }) {
+export function AeoTabBox(props: { clientSlug: string; tab: AeoTabKey; kind: 'insights' | 'recommendations'; period: AeoBoxPeriod; viewer?: AeoBoxViewer }) {
   return <Box name={props.kind === 'insights' ? 'Insights' : 'Recommendations'}><TabBoxBody {...props} /></Box>
 }
