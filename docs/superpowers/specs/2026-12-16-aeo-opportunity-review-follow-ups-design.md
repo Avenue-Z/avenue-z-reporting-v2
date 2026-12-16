@@ -68,7 +68,7 @@ The same function decides in four places, so they can't disagree: the saved page
 starts), the export page (so its URL can't be printed by hand), and the review action (first check only).
 
 `savedOnSuggested` moves from `preview.tsx:219` to `presentation.ts`. `preview.tsx` is a client module, and a server route can't call a function
-from one.
+from one. `pdfBlock` tests for a missing count itself: `savedOnSuggested`, the label and the hub keep reading it as 0, as their tests pin.
 
 ### 4.2 The record
 
@@ -91,7 +91,7 @@ Any Avenue Z staff member with access can review, including the person who saved
 
 | State | In place of today's Download PDF button |
 |---|---|
-| Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` with prefetch off, as the Make a new version link (`preview.tsx:276`): that request writes a draft (`page.tsx:44-69`) |
+| Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` with prefetch off, as the Make a new version link (`preview.tsx:276`): that request writes a draft (`app/tools/new-business/aeo-opportunity-model/page.tsx:44-69`) |
 | Checked, not reviewed | A button, `Mark reviewed`, and `Read the report and confirm the matches before it goes to a prospect.` |
 | Reviewed | `Reviewed by <email> on <date, New York>` and Download PDF |
 | Sample | Download PDF, as today |
@@ -128,10 +128,12 @@ runs (section 2). The columns are nullable, so the code already running isn't af
    contains 0040, before the tool reaches `main`. The manual workflow (`.github/workflows/db-migrate.yml`) migrates whatever ref it is run on, so
    running it on today's `main` would apply none of them and still pass. Read the tables back every time.
 
+Before each run, list what is pending. `MIGRATIONS-PENDING.md` has no entry for 0039, so a run may apply that too. Add its entry with this one.
+
 Each needs my written yes at the time, and each is recorded in `MIGRATIONS-PENDING.md`. The next number is 0040 today. If another migration lands on `dev` first, regenerate it, so the journal
 stays in order. To roll back, redeploy the old code and leave the columns.
 
-Versions already saved count as not reviewed. Staging has no PDF button today, so nobody loses one.
+Versions already saved have no review. One with unchecked matches, or no count, needs a new version first. Staging has no PDF button today, so nobody loses one.
 
 ## 5. AI-output review (Avenue Z's rule for anything that leaves the building)
 

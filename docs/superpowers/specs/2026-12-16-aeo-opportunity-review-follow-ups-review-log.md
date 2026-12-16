@@ -13,6 +13,11 @@ Spec: `2026-12-16-aeo-opportunity-review-follow-ups-design.md`.
 | m1 | MINOR | Evidence does not reload by itself on a draft made from a version | Fixed in 4.3, since the spec said something false |
 | m2 | MINOR | A version with no `suggestedCount` had no stated answer | Fixed in 4.1: `not-checked` |
 
+## Round 2 (2026-12-16, changed lines only)
+
+0 BLOCKER, 0 MAJOR, 4 MINOR. Round 1 fixes confirmed. All four were one-line clarifications with one fix each, so they are in the spec: how a
+missing count is read (4.1), what happens to versions already saved (4.5), the missing 0039 record (4.5), and a full path (4.3).
+
 ## For the plan
 
 | # | Item |
