@@ -13,9 +13,11 @@ const tenth = (value: number) => Math.round(value * 10) / 10
  */
 export function suggestedLifts(rival: CompetitorRoom | null, today: number, modelLifts: Record<Scenario, number>): SuggestedLifts {
   // Rounded down, so no suggestion can pass 100%. The nudge is for 1 - 0.8, which code holds as just under 0.2.
-  const room = Math.floor(Math.max(0, 1 - today) * 1000 + 1e-9) / 10
+  const nudged = Math.floor(Math.max(0, 1 - today) * 1000 + 1e-9) / 10
+  // An average can sit a hair above a tenth (0.8300000000000002), and then the nudge is a tenth too many.
+  const room = today + nudged / 100 > 1 ? Math.max(0, tenth(nudged - 0.1)) : nudged
   const gap = rival?.status === 'observed' ? rival.points : null
-  if (gap !== null && gap > 0) {
+  if (gap !== null && gap > 0 && room > 0) {
     const High = Math.min(gap, room)
     return { from: 'pitch', capped: false, lifts: { Low: tenth(High / 3), Base: tenth((2 * High) / 3), High } }
   }

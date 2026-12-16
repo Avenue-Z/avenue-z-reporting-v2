@@ -33,10 +33,17 @@ it('keeps Low, Base, High order and at most one decimal for every gap', () => {
   }
 })
 
-it('never sets off the 100% cap, for any visibility', () => {
+// An average of many prompts carries noise past its last digit, like 0.8300000000000002.
+it('never sets off the 100% cap, for a visibility a hair above or below any tenth of a point too', () => {
   for (let i = 0; i <= 10_000; i += 1) {
-    const today = i / 10_000
-    // projectScenario's own test for the cap (model.ts, visibilityCapped).
-    expect(today + suggestedLifts(gap(100), today, MODEL).lifts.High / 100).toBeLessThanOrEqual(1)
+    for (const noise of [0, 2e-16, 1e-12, -1e-12]) {
+      const today = Math.min(1, Math.max(0, i / 10_000 + noise))
+      // projectScenario's own test for the cap (model.ts, visibilityCapped).
+      if (today + suggestedLifts(gap(100), today, MODEL).lifts.High / 100 > 1) throw new Error(`capped at ${today}`)
+    }
   }
+})
+
+it('a brand with no room left is not told that 0 comes from its top competitor', () => {
+  expect(suggestedLifts(gap(0.1), 0.9993, MODEL)).toEqual({ from: 'model', capped: true, lifts: { Low: 0, Base: 0, High: 0 } })
 })

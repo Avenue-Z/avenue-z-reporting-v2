@@ -290,6 +290,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
 
   const lineId = `${ids}-room`
   const rivalId = `${ids}-rival`
+  const suggestionId = `${ids}-suggestion`
   // While held for a newer row the stopped queue is not a conflict, so no error shows (R26), only the held line (R29).
   const saveError = held ? null : stopped ? stoppedLine(save) : save.error
   const locked = stopped || busy || held
@@ -327,7 +328,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
               return (
                 <Field key={scenario} id={`${ids}-${scenario}`} label={scenario} after={REQUIRED} value={inputs.lifts[scenario]} unit={LIFT_UNIT}
                   readOnly={locked} maxLength={TYPED_MAX} mark={mark}
-                  describedBy={mark === 'room' ? lineId : mark === 'competitor' ? rivalId : undefined}
+                  describedBy={mark === undefined ? suggestionId : `${mark === 'room' ? lineId : rivalId} ${suggestionId}`}
                   error={inputs.lifts[scenario].trim() || left.has(scenario) ? liftError(inputs.lifts[scenario], scenario) : undefined}
                   onBlur={() => leave(scenario)}
                   onChange={(value) => change({ ...inputs, lifts: { ...inputs.lifts, [scenario]: value } })} />
@@ -340,7 +341,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
             return [<p key={scenario} className="text-sm text-[#FFFC60]">{mark === 'room' ? overRoomLine(scenario) : overCompetitorLine(scenario)}</p>]
           })}
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
-          <p className="text-xs text-text-muted">{liftSuggestion(suggested ?? { from: 'model', capped: false }, liftsText(suggested?.lifts ?? config.lifts))}</p>
+          <p id={suggestionId} className="text-xs text-text-muted">{liftSuggestion(suggested ?? { from: 'model', capped: false }, liftsText(suggested?.lifts ?? config.lifts))}</p>
           <Guidance text={guidanceFor(config.guidance.lift, months)} />
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">

@@ -281,6 +281,14 @@ const MODEL_LINE = 'Suggested from the model: Low 10, Base 20, High 30.'
 const CAPPED_LINE = 'Suggested from the model, kept to the room to grow: Low 10, Base 15, High 15.'
 const shownLifts = () => ['Low', 'Base', 'High'].map((label) => (screen.getByLabelText(label) as HTMLInputElement).value)
 
+test('each lift is read out with the line that says where its number came from', () => {
+  show({ evidence: evidence({ top: 0.5 }), inputs: BLANK_LIFTS })
+  for (const label of ['Low', 'Base', 'High']) expect(screen.getByLabelText(label)).toHaveAccessibleDescription(PITCH_LINE)
+  // A marked lift is still read out with the line it passed, first.
+  type('High', '40')
+  expect(screen.getByLabelText('High')).toHaveAccessibleDescription(`Top tracked competitor: 50%. Room to catch up: 35.6 points. ${PITCH_LINE}`)
+})
+
 test('a pitch with a competitor ahead opens on the gap, two thirds and one third of it, and says where they came from', () => {
   for (const blank of ['', ' ']) {
     show({ evidence: evidence({ top: 0.5 }), inputs: { ...INPUTS, lifts: { Low: blank, Base: blank, High: blank } } })
