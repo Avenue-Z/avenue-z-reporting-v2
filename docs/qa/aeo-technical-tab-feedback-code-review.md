@@ -2,7 +2,7 @@
 
 **Feature under review:** PR #816, `feat(aeo): Melena's feedback: hints for the crawl counts, a sortable issue list, and filled arcs`
 
-**Diff range reviewed:** `eec8ffef..0a58b270` on `feat/aeo-technical-tab-feedback`, two commits. No unrelated code. Line numbers below are those of `0a58b270`.
+**Diff range reviewed:** `eec8ffef..96e6ebd5` on `feat/aeo-technical-tab-feedback`, three commits. No unrelated code. The last one, `96e6ebd5`, answers Thomas's review (finding 5) and changes wording only. Line numbers below are those of `96e6ebd5`.
 
 **Reviewers:** Paul and Thomas, on GitHub.
 
@@ -20,9 +20,10 @@
 Claude drafted the three hints in §1, and clients will read them.
 
 - **Reviewer:** Melena. #816 does not merge until she approves the text.
-- **Checks:** the meaning is right for a Screaming Frog crawl, and it suits a client who has never used the tool.
+- **Checks:** the meaning is right for a Screaming Frog crawl, no hint ranks a whole category, and the text suits a client who has never used the tool.
+- **Meaning against the vendor's definition:** Thomas checked the first draft against [Screaming Frog's guide](https://www.screamingfrog.co.uk/seo-spider/tutorials/quick-start-guide/#finding-errors-issues) and two hints were wrong (finding 5). The text in §1 is the corrected one.
 - **Record:** in #816, with her name, the date and the final text.
-- **Status:** waiting.
+- **Status:** waiting. She approves the corrected text, not the first draft. §1 is updated if she changes it.
 
 ---
 
@@ -32,9 +33,10 @@ Claude drafted the three hints in §1, and clients will read them.
 
 - **The three counts** are the issue types Screaming Frog reports in its Issues Overview export, counted by the type it gives each one (`lib/technical-audit/sf.ts:151`). So "Issues: 14" is 14 kinds of problem, not 14 pages. The pages are the "URLs affected" line under the bars.
 - **The hints** (`health-tiles.tsx:128`). They never print in the PDF:
-  - **Issues:** Problems found on the site that should ideally be fixed. Start here.
+  - **Issues:** Problems found on the site that should ideally be fixed.
   - **Warnings:** Things worth checking. Some need a fix, and others are fine as they are.
-  - **Opportunities:** Possible improvements, not errors. These are lower priority, and the count doesn’t need to reach zero.
+  - **Opportunities:** Possible improvements, not errors. The count doesn’t need to reach zero.
+- **Type is not priority.** The export gives each issue a type and, in a column of its own, a priority (`lib/technical-audit/sf.ts:129`). Screaming Frog's own example is a warning with a high priority. So the hints say what a category is and never which to fix first. That priority feeds the Severity in the issue list, which takes the highest one when several tools report the same issue.
 - **The order the list opens in** is unchanged. `priorityOf` (`lib/technical-audit/issues.ts:62`) multiplies three things: the severity's weight, the base-10 logarithm of the URLs affected plus one, and 1 plus 0.25 for each source after the first. So a severe issue on few pages can rank below a milder one on very many.
 - **Sorting** (`issue-list.tsx:38` and `:45`):
   - A heading's first click puts the highest first, the second the lowest first, and the third goes back to the ranked order.
@@ -44,7 +46,7 @@ Claude drafted the three hints in §1, and clients will read them.
   - The hidden issues and the PDF have plain headings. The PDF always prints the ranked order.
 - **The arc's start** (`v2/gauge.tsx:76`): the grey track has round ends, and the fill had flat ones, so half a disc of grey showed below the fill. The fill now has its own half disc there. It sits wholly below the line the arc starts from, so a small value is not drawn larger than it is.
 - **The arc's value end** (`v2/gauge.tsx:74`) stays flat below 100%. A round one would run about 3 points past the value and over the competitor mark. At 100% and over there is nothing to run past but the track's own round end, so the fill is round and covers it.
-- **Who sees it:** the Technical Performance changes show on every snapshot. The arcs show only for a client with a start month, and no client has one yet.
+- **Who sees it:** the Technical Performance changes show on every snapshot. The arcs show on any Overview that uses the new model gauges. That is a client with a start month (none has one yet), or a client whose saved layout already has version 2 of that part, with or without a start month (`v2/layout.ts:36`).
 
 ---
 
@@ -60,8 +62,10 @@ Claude drafted the three hints in §1, and clients will read them.
   - The tab as staff at 1280px and as a client at 375px: the page never scrolls sideways. At 768px the table scrolls inside its card, by the same amount as with the old headings.
   - The PDF has no hint and no sort button, and its rows are in the ranked order.
 - **A separate review** of the whole diff, by an agent that did not write it. It also drew the old and new arcs at ten times their size and counted the grey pixels at the start: none are left. Its findings are in §3.
-- **Suites at `0a58b270`:** 770 test files and 11,413 tests pass, and so do `tsc` and `check:rsc`. ESLint on the changed files and `next build` passed just before the last rebase, which brought in #812 only.
-- **Not checked:** a real client's data, a real client login, and the real export route. The hints were not compared with Screaming Frog's own definitions, because its site refuses automated reads.
+- **Thomas's own run at `0a58b270`:** targeted tests, types, lint and `check:rsc` pass. He also confirmed the sorting, its ties and filters, the ranked order in the export, and the arcs in Chrome at no data, zero, partial, full and over 100%.
+- **Suites at `96e6ebd5`:** 770 test files and 11,413 tests pass in CI, with types, the build and `check:rsc`. ESLint on the changed files passes. On the author's machine, which was overloaded, one or two database tests timed out in full runs; the one that timed out both times passes alone, three times out of three.
+- **Not from this PR:** CI's dependency scan fails at `96e6ebd5`, because an advisory for `vite` (GHSA-p4f5-76q4-ffq7) was published that day. It has its own PR, and the scan has to pass before #816 merges.
+- **Not checked:** a real client's data, a real client login, and the real export route. The vendor's definitions were checked by Thomas only: its site refuses automated reads.
 
 ---
 
@@ -76,6 +80,7 @@ Claude drafted the three hints in §1, and clients will read them.
 | 2 | ○ | CONFIRMED, fixed before the PR | `issue-list.tsx:59` | The "URLs affected" heading broke onto two lines and left its arrow at the far side of the column |
 | 3 | ○ | CONFIRMED, left as is | `v2/gauge.tsx:74` | A value from 99.95% to 99.99% prints as 100.0% and keeps the stub at the right end |
 | 4 | ○ | CONFIRMED, was there before | `components/ui/info-tooltip.tsx` | Hints open on hover only, so a keyboard can't reach them |
+| 5 | ● | CONFIRMED (Thomas), fixed in `96e6ebd5` | `health-tiles.tsx:128`, `:130` | Two hints gave a whole category a priority: "Start here" for Issues and "lower priority" for Opportunities |
 
 One reported finding was wrong: that the sort arrows draw about 112px wide, because the design kit stretches every drawing under it. `peec-ai/design/frames.module.css:21` undoes that rule on these tabs, and the arrows measured 12px on the page.
 
@@ -91,10 +96,12 @@ One reported finding was wrong: that the sort arrows draw about 112px wide, beca
 
 **4. Hover-only hints.** The "?" can't take focus. Every hint in the app works this way. Suggested fix: make it a button, in the shared component.
 
+**5. Priority in the hints.** The crawl keeps type and priority apart, so a warning can matter more than an issue, and a client told to start with Issues could leave it. Both phrases are gone. The third hint never ranked its category and did not change.
+
 ---
 
 ## §5 Follow-ups
 
-- **Blocks the merge:** Melena's approval of the three hints.
+- **Blocks the merge:** Melena's approval of the three hints, in the corrected wording.
 - **Its own PR, after #813 merges:** a switch that hides "AI crawler visits vs. human visits" on Content Impact from clients. This is from the same feedback.
 - **Cleanup:** finding 4, for all hints at once. Finding 3 only if a client ever shows it.
