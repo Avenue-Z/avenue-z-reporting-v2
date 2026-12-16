@@ -13,7 +13,8 @@ transcript and Tina's notes go to the reviewer separately.
 | 2 | Make the modeled commercial value the added value | 17:05 to 18:51 | It is renamed "Incremental modeled value". The math is already the added value (section 4) | B |
 | 3 | Make assumptions and sources open and close | 19:43 to 20:32 | The panel becomes a section that starts closed, and the PDF leaves it out (section 5) | C |
 
-The PRs are independent: each is cut from `dev`, stands alone, and they can merge in any order.
+The PRs are independent: each is cut from `dev` and builds and passes on its own. A can merge any time. I'll merge B before C, so the PDF never says "entered
+industry average LTV" with no LTV on it (4.1).
 
 **Does not change:** any formula or figure, the shape of what is saved, versions already saved, the evidence and its signature, the data contract
 and gate rules, the model sheet, and what the app reads from Peec, Profound or Ahrefs. No migration and no new vendor call.
@@ -103,6 +104,11 @@ My 2026-12-09 decision (item A, pinned in `step-assumptions.test.tsx:277-284,301
 | How it's calculated (`presentation.ts:297`) | Commercial value uses the industry average LTV. | Incremental modeled value uses the industry average LTV. |
 | Hub row | $X modeled commercial value | $X incremental modeled value |
 
+**The PDF's line prints the amount** (my decision, 2026-12-16, from Paul's review), since C takes the LTV off the PDF and nothing else there shows it: `Added value on
+top of today's visibility, using an industry average LTV of $220.` The amount is the version's own `inputs.lifetimeRevenue`, which is never blank when the headline is
+the value. It is never rounded: `showDollars`, without the cents when they are .00, so $220 and $220.50. `Projection` gets it through one optional prop that
+only the PDF passes, as `chartHeight` is today. Results and the saved page keep the line in the table, and nothing stored changes.
+
 Results shows no line under its headline today (`step-results.tsx:337`). It will show the headline's own line when it has one, as the saved page does. With no
 monthly demand the headline is "Modeled visits" with no line (`presentation.ts:265-269`), and that stays.
 
@@ -124,6 +130,12 @@ no detail and uses only the label.
   already labels their dollar figure "Industry average LTV", whatever the stored line called it.
 - Anything else (search value, visits, the new name): show what was stored.
 
+On the PDF, a version under either name gets the line with its amount (4.1).
+
+**Versions already marked reviewed.** The PDF is drawn from current code, and `pdfBlock` (`pdf.ts:27-31`) only checks that a review exists, which is recorded once
+(`store.ts:81-84`). So a version reviewed before these PRs prints the new name and line, and no assumptions and sources (section 5), without a second review. That is
+accepted: every figure is the one the reviewer read.
+
 The stored method text is not touched. An old version keeps "Commercial value uses the industry average LTV." inside "How it's calculated".
 
 ### 4.3 A tab open during the release
@@ -143,8 +155,8 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 - **The PDF leaves it out** (my decision, 2026-12-16). The PDF's reader is the prospect (`sources-panel.tsx:54-57`), and at 20:08 the call treated the panel as
   context for staff. So the last block of `report-pdf.tsx` (`:48-58`) goes: the panel, and for a version with no panel data, the Saved assumptions and
   Methodology printed in its place, which say the same things. `SourcesPanel`'s `print` option and `ENTERED_BY_US` then have no user and go too.
-- What the PDF loses: the observed evidence lines, the entered lifts, LTV and CPC, the four fixed rates and how it's calculated. All of it stays on the saved page.
-  What it keeps: the headline figures, the projection with its caveat and evidence note, the comparison, the topics, and any note about old sources. The brief's
+- What the PDF loses: the observed evidence lines, the entered lifts and CPC, the LTV's own row, the four fixed rates and how it's calculated. All of it stays on the saved page.
+  What it keeps: the headline figures, the projection with its caveat, evidence note and the LTV in its line (4.1), the comparison, the topics, and any note about old sources. The brief's
   panel (p.4) is for the results screen, and it asks only for a "concise" branded export.
 - The caveat and the evidence note sit under the chart, outside the panel, so closing it hides neither. The fixed rates stay open on Assumptions (`step-assumptions.tsx:355-375`), which
   keeps them "visible and attributable" (brief p.2). "Saved assumptions" on the saved page stays, so the lifts, LTV and CPC can be read with the panel closed. On
@@ -158,13 +170,15 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 |---|---|
 | Very small gap, such as 0.1 | Used as it is: High 0.1, Base 0.1, Low 0, so Low's value is $0. Valid, and the person types over it. The gap is the ceiling, as the sheet's own note says. A brand level with the leader gets 10, 20, 30 instead |
 | Very large gap, such as 60 | Used as it is: 20, 40, 60. No cap was asked for. The sheet's guidance under the fields still says to be conservative |
-| Evidence loaded again after the lifts were saved to the draft | The lifts stay. The suggestion line and the marks use the new evidence |
+| Evidence loaded again after the lifts were saved to the draft | The lifts stay, filled or typed: a draft stores the values and not where they came from (`drafts-store.ts:30-36`), and new evidence never touches them (`:94-99`). This will be common, since a save needs evidence under a day old (`aeo-opportunity-model.ts:216`). The suggestion line shows the new numbers right under the fields. If the gap shrank but is above 0, a lift above it is marked |
+| A new version made from a saved one | The same: its lifts are copied (`app/tools/new-business/aeo-opportunity-model/page.tsx:60-63`) and its evidence is loaded fresh |
+| A line saying the lifts differ from the suggestion | Not added. It would show after every deliberate edit, and the current suggestion is already right under the fields |
 | The person clears one lift | It stays blank and asks for a value, as today |
 | The person clears all three, leaves and comes back | They fill in again |
 | Results opened by link with blank lifts | Unchanged: it asks for each lift. Only Assumptions fills |
 | The model sheet can't be read | `config.lifts` is the built-in 10, 20, 30, as today |
 | The draft is held for a newer row, or someone else changed it | Unchanged: the fields are read only and nothing is sent |
-| An old version with no LTV | Its headline is not the value, so it shows as stored |
+| An old version with no LTV | Its headline is not the value, so it shows as stored, on the PDF too. If that is search value, its line names a CPC the PDF doesn't print. New versions can't reach this, since LTV is required |
 
 ## 7. Tests (written first)
 
@@ -177,7 +191,8 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 | A | Opening and leaving sends no write. A first edit to LTV saves the filled lifts with it. See results sends them |
 | A | A leading brand opens with no warning. With a gap above 0, a lift above it is still marked. The room mark still shows in every state |
 | A | Replaced: the item A tests that say a blank draft stays blank (`step-assumptions.test.tsx:277-284,301-314`) and the blank-field tests that start from three blank lifts (`:575-608`). Kept: `:286-299`, `:610-616` and `:618-624` |
-| B | Each text in 4.1 on Results, the saved page, the PDF and the hub, and the old name nowhere in them for a new version |
+| B | Each text in 4.1 on Results, the saved page, the PDF and the hub, and the old name nowhere in them for a new version. "How it's calculated" is checked on Results and the saved page only, so this holds whether or not C is in |
+| B | The PDF's line has the amount: $220 for 220, $220.50 for 220.5, $1,250 for 1250, for a new version, an old one and a sample. Results and the saved page show no amount in theirs |
 | B | No monthly demand: the headline on Results is "Modeled visits" with no line |
 | B | An old stored version, with the line used before 2026-12-09 and the one after: new name and line on the saved page, PDF and hub, and the object handed in is unchanged |
 | B | An old version whose headline is search value or visits shows it as stored |
@@ -187,11 +202,12 @@ safe. The inputs are already in the draft, so a reload and a second click save i
 | B | Updated for the new words: `presentation.test.ts:50,265`, `preview.test.tsx:98,104,125,272`, `step-results.test.tsx:74,168,225,241`. The hub tests that store the old name (`hub.test.tsx:97-115`) become the old version cases |
 | C | Closed at first on Results and the saved page, opens with every line, and the region keeps its name |
 | C | The PDF has no Assumptions and sources, Saved assumptions or Methodology, for a live version, one saved without its rates, and a sample. Everything else in it is the same, caveat and evidence note included |
-| C | Replaced: the PDF's panel tests (`report-pdf.test.tsx:133-154`), and the panel's part of `:156-163` and `:165-181` |
+| C | Replaced: the PDF's panel tests (`report-pdf.test.tsx:133-154`), and the panel's part of `:156-163` and `:165-181`. Updated: `:78`, which finds "24 months" in the panel, reads it from the scenario comparison's column heading |
 | C | Updated to open the panel first: `sources-panel.test.tsx:64-74`, `step-results.test.tsx:250-252,274-281,606-617`, `preview.test.tsx:310-319,344-346,374-376` |
 | All | `npm run type-check`, the full suite, and a read-only look at a saved version, a sample and its PDF on a local build. The longer topics heading is checked in the PDF |
 
 Docs in the same PRs: the traceability rows for the lifts, the value's name, the panel and the PDF (`docs/qa/aeo-opportunity-model-traceability.md`).
+PR C also marks what it replaces in `2026-12-16-aeo-opportunity-pdf-design.md`: `:32`, `:36-37`, `:39-43`, `:91` and `:93-94`, the panel, its stand-in and "Entered by Avenue Z".
 
 **Rolling back:** each PR reverts on its own. After reverting B, a version saved with the new name shows that name in its headline and the old one in its tables.
 

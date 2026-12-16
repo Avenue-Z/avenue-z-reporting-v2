@@ -40,3 +40,14 @@ The brief's page numbers were checked against the PDF: the value's name is on pa
 ## After round 2 (2026-12-16, my decision, not a review round)
 
 The PDF leaves out assumptions and sources (5, 7). The other three questions in 8 were already answered by the call or the sheet, so they are closed there with the reason.
+
+## Paul's review (2026-12-16, approved at `57d85077`, four comments, none blocking)
+
+I checked each against the code, and repeated the test runs on a rough version of each change: A broke 4, C 6 and 5, B 14 plus the 3 hub tests.
+
+| # | Comment | What I did |
+|---|---|---|
+| 1 | A version already marked reviewed prints a different PDF | Stated as accepted in 4.2 |
+| 2 | The PDF's line names an LTV the reader can't see | The PDF's line prints the amount, in 4.1 |
+| 3 | Filled lifts stay when evidence is loaded again | Stated in 6, with the same case for a new version made from a saved one. The extra line by the fields is declined there, with the reason |
+| 4 | One more broken test, an older spec out of date, and B and C overlap on the PDF | Fixed in 7. B merges before C |
