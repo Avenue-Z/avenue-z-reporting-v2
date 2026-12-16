@@ -12,16 +12,18 @@ Nothing is deployed, no database has been migrated, and the Shopify app is still
 
 ## Next, in order
 
-1. Paul settles Avenue-Z/data-warehouse#241's country table question (it drops rows with zero impressions).
+1. Done 2026-12-16: Avenue-Z/data-warehouse#241's country table keeps rows with zero impressions. #241, #259 and
+   Avenue-Z/avenue-z-reporting-v2#646 are up to date with `dev`.
 2. Merge the warehouse work, then run the paid media column rollout (connector runbook, section 6)
    before any connector deploy. One image serves every job; the new image can't write the old tables.
 3. Apply migration 0041 to a database before the app code reaches that environment, and grant the
    connectors' read-only role `select` on `shopify_installs`.
 4. Set `SHOPIFY_APP_CLIENT_ID` and `SHOPIFY_APP_CLIENT_SECRET` in Vercel (Paul enters them).
 5. Plan task B4 step 6: key, fixed address, deploy (connector runbook, section 7). Check Google's current price first.
-6. Plan part C: development store test, then distribution, data access request, fee and submission (Paul only).
-7. Plan task A5 (the dashboard reads the store numbers), after Avenue-Z/avenue-z-reporting-v2#646 merges. That PR's
-   migration 0035 needs a new number after 0041.
+6. Plan part C: development store test (Paul's Shopify user can't create one until the organization owner gives it the
+   App developer role), then distribution, data access request, fee and submission (Paul only).
+7. Plan task A5 (the dashboard reads the store numbers), after Avenue-Z/avenue-z-reporting-v2#646 merges. That PR
+   and #811 both hold a migration 0041: whichever merges second renumbers.
 
 Submission block checked 2026-12-16: none of the 40 apps is published or in review, so we can submit. Only one new
 app can be in review at a time, so no other draft should be submitted first. Check again just before submitting.
