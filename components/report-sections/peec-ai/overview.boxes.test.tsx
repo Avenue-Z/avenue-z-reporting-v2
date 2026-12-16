@@ -8,18 +8,19 @@ import type { OverviewSectionId } from './v2/sections'
 // or not. The page, the boxes and the rules are the real ones; the database, the session and the vendors are made up. What one
 // box shows to whom is in commentary/boxes.test.tsx; Content Impact's own version of this is content-impact.boxes.test.tsx.
 
-const h = vi.hoisted(() => ({ user: null as { email: string; role: string } | null, rows: [] as unknown[] }))
+const h = vi.hoisted(() => ({ user: null as { email: string; role: string } | null, rows: [] as unknown[], peec: false, kpis: undefined as string[] | undefined }))
 
 vi.mock('@/auth', () => ({ auth: async () => (h.user ? { user: h.user } : null) }))
 vi.mock('@/lib/db/queries', () => ({
   getClientBySlug: async () => ({
-    id: 'c1', slug: 'acme', peecCustomerProjectId: null, profoundCategoryId: 'c', ga4PropertyId: null, ga4Config: null,
-    reportSectionConfig: { 'peec-ai': { designFrom: '2026-11', sharedParts: [{ id: 'commentary', version: 1 }] } },
+    id: 'c1', slug: 'acme', peecCustomerProjectId: h.peec ? 'p' : null, profoundCategoryId: 'c', ga4PropertyId: null, ga4Config: null,
+    reportSectionConfig: { 'peec-ai': { designFrom: '2026-11', sharedParts: [{ id: 'commentary', version: 1 }], ...(h.kpis ? { kpis: h.kpis } : {}) } },
   }),
   getSectionTemplate: async () => null,
   getCommentaryForViewPrefix: async (_id: string, prefix: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey.startsWith(prefix)),
   getCommentaryForView: async (_id: string, key: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey === key),
 }))
+vi.mock('@/lib/peec/client', async (orig) => ({ ...(await orig<object>()), getPeecOverview: async () => FIXTURE_PEEC_CTX.data }))
 vi.mock('@/lib/profound/client', () => ({ getProfoundOverview: async () => FIXTURE_PEEC_CTX.data }))
 vi.mock('@/lib/profound/sentiment-kpi', () => ({ getProfoundSentimentKpi: async () => null }))
 vi.mock('@/lib/aeo/v2/visibility', () => ({ getVisibilityV2: async () => ({}) }))
@@ -45,6 +46,8 @@ beforeEach(() => {
   vi.stubEnv('COMMENTARY_APPROVERS', APPROVER)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   h.user = null
+  h.peec = false
+  h.kpis = undefined
   h.rows = KEYS.flatMap((key) => [entry(key, 'Draft'), entry(key, 'Approved')])
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks() })
@@ -60,14 +63,23 @@ function found(node: unknown, name: string): El[] {
 }
 const run = (el: El) => (el.type as (props: unknown) => El)(el.props)
 
-/** The panel props of each box the page draws, in page order; null for a box with nothing to send. */
+/** A provider's section. A client whose only KPI is the rank gets one that waits for it: the same props, with the rank in. */
+function layout(provider: El): El {
+  const drawn = run(provider)
+  const [waiting] = found(drawn, 'SettledProviderSection')
+  return waiting ? report.ProviderSection({ ...waiting.props, kpi: { ...(waiting.props.kpi as object), tracked: { status: 'error' } } } as never) : drawn
+}
+
+/** The panel props of each box the page draws, in page order, every provider's sections in turn; null for a box with nothing
+ *  to send. */
 async function sent(audience: unknown): Promise<(Record<string, unknown> | null)[]> {
   const tree = await report.PeecAIReport({ audience: audience as 'client', clientSlug: 'acme', dateRange: 'custom:2026-11-01,2026-11-30' })
   const [insights, recommendations] = found(tree, 'AeoTabBox')
-  const [provider] = found(tree, 'ProviderSection')
-  const [body] = found(run(provider), 'OverviewBody')
-  const boxFor = body.props.boxFor as (id: OverviewSectionId) => El
-  return Promise.all([insights, ...(['01', '02', '03', '04', '05'] as const).map(boxFor), recommendations].map(async (box) => {
+  const sections = found(tree, 'ProviderSection').flatMap((provider) => {
+    const [body] = found(layout(provider), 'OverviewBody')
+    return (['01', '02', '03', '04', '05'] as const).map(body.props.boxFor as (id: OverviewSectionId) => El)
+  })
+  return Promise.all([insights, ...sections, recommendations].map(async (box) => {
     const suspense = run(run(box)).props.children as El // Box, then its error boundary's child
     const served = await run(suspense.props.children as El)
     if (!served) return null
@@ -101,9 +113,33 @@ describe.each([
   })
 })
 
+describe('the client\'s page, opened by a staff approver: every way its sections are drawn', () => {
+  beforeEach(() => { h.user = { email: APPROVER, role: 'INTERNAL_ADMIN' } })
+  const SECTION_KEYS = KEYS.slice(1, -1)
+  it('both providers: the five boxes under each', async () => {
+    h.peec = true
+    const boxes = await sent('client')
+    expect(boxes.map((b) => b?.viewKey)).toEqual([KEYS[0], ...SECTION_KEYS, ...SECTION_KEYS, KEYS[6]])
+    for (const b of boxes) expect(b).toMatchObject({ capabilities: { canEdit: false, canApprove: false } })
+    expect(JSON.stringify(boxes)).not.toContain('Draft text')
+  })
+  it('a section that waits for its only KPI, the rank', async () => {
+    h.kpis = ['visibility-rank']
+    const tree = await report.PeecAIReport({ audience: 'client', clientSlug: 'acme', dateRange: 'custom:2026-11-01,2026-11-30' })
+    expect(found(run(found(tree, 'ProviderSection')[0]), 'SettledProviderSection')).toHaveLength(1)
+    const boxes = await sent('client')
+    expect(boxes.map((b) => b?.viewKey)).toEqual(KEYS)
+    expect(JSON.stringify(boxes)).not.toContain('Draft text')
+  })
+})
+
 it('an audience that is not "internal" is a client\'s page', async () => {
   h.user = { email: APPROVER, role: 'INTERNAL_ADMIN' }
-  for (const audience of [undefined, 'staff']) expect(JSON.stringify(await sent(audience))).not.toContain('Draft text')
+  for (const audience of [undefined, 'staff']) {
+    const payload = JSON.stringify(await sent(audience))
+    expect(payload).toContain('Approved text')
+    expect(payload).not.toContain('Draft text')
+  }
 })
 
 describe('the staff page', () => {
@@ -118,6 +154,8 @@ describe('the staff page', () => {
   })
   it('a client role never gets a draft there either, whatever the email', async () => {
     h.user = { email: APPROVER, role: 'CLIENT_ADMIN' }
-    expect(JSON.stringify(await sent('internal'))).not.toContain('Draft text')
+    const payload = JSON.stringify(await sent('internal'))
+    expect(payload).toContain('Approved text')
+    expect(payload).not.toContain('Draft text')
   })
 })
