@@ -384,7 +384,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
           )}
 
           {view && result && (
-            <TopicsTable months={view.report.months} rows={result.gate.topics.map((row, index) => {
+            <TopicsTable months={view.report.months} market={prospect.market} rows={result.gate.topics.map((row, index) => {
               // The display strings of the same rows, in the same order (both from reportTopics, presentation.ts).
               const shownRow = view.report.evidence.topics?.[index]
               return {

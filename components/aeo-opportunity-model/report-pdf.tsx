@@ -41,7 +41,7 @@ export function OpportunityReportPdf({ presentation, savedOn }: { presentation: 
       <div data-export-block=""><Comparison results={report.results} selected={inputs.scenario} months={months} market={prospect.market} /></div>
       {topics.length > 0 && !noTopicBreakdown(topics) && (
         <div>
-          <TopicsTable rows={topics.slice(0, PDF_TOPICS)} months={months} print />
+          <TopicsTable rows={topics.slice(0, PDF_TOPICS)} months={months} market={prospect.market} print />
           {topics.length > PDF_TOPICS && <p data-export-table-more="" className="pt-2 text-xs text-white/70">{topTopicsLine(topics.length)}</p>}
         </div>
       )}
