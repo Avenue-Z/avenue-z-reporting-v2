@@ -270,6 +270,8 @@ export const MODELED_CUSTOMERS = 'Modeled customers'
  */
 export const COMMERCIAL_VALUE = 'Incremental modeled value'
 export const COMMERCIAL_VALUE_LINE = "Added value on top of today's visibility, using the entered industry average LTV."
+/** The same line on the PDF, with the amount: a prospect keeps that page, and nothing else on it needs to show the LTV. */
+export const pdfValueLine = (ltv: string) => `Added value on top of today's visibility, using an industry average LTV of ${ltv}.`
 const OLD_COMMERCIAL_VALUE = 'Modeled commercial value'
 /**
  * A stored headline as shown. Versions saved before that day store the old name: they show the new name and line, which is

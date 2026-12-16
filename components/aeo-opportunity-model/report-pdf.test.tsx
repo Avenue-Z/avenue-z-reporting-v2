@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import { oldWords } from '@/lib/aeo-opportunity-model/old-words.test-support'
 import { buildReport, makePresentation, savedSource, type Presentation } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { OpportunityReportPdf } from './report-pdf'
@@ -70,6 +71,39 @@ it('shows the same figures as the saved version: headline, projection on its sce
   const comparison = within(region('Scenario comparison'))
   expect(comparison.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['12 months', 'Low', 'Base', 'High'])
   expect(comparison.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
+})
+
+// New business call, 2026-12-16, and Paul's review of its spec: the PDF is what a prospect keeps, so its line has the amount.
+const LTV_LINE = "Added value on top of today's visibility, using an industry average LTV of "
+it.each([[220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('an LTV of %s prints in the line under the value, unrounded, in a new version and one saved under the old name', (lifetimeRevenue, amount) => {
+  const built = live(two, { inputs: { lifetimeRevenue } })
+  for (const version of [built, oldWords(built)]) {
+    show(version)
+    const projection = within(region('Where visibility could go'))
+    expect(projection.getByText('Incremental modeled value')).toBeVisible()
+    expect(projection.getByText(LTV_LINE + amount)).toBeVisible()
+    expect(projection.queryByText(/the entered industry average LTV/)).toBeNull()
+    cleanup()
+  }
+})
+
+it('a sample has the amount too, and the old names are nowhere in a new version', () => {
+  for (const version of [sample(), live()]) {
+    show(version)
+    expect(within(region('Where visibility could go')).getByText(`${LTV_LINE}$250.`)).toBeVisible()
+    expect(within(region('Scenario comparison')).getByText('Incremental modeled value')).toBeVisible()
+    expect(within(region('Topics with the most opportunity')).getByText('Base incremental modeled value (monthly, directional)')).toBeVisible()
+    for (const old of [/modeled commercial value/i, /base commercial value/i]) expect(screen.queryByText(old)).toBeNull()
+    cleanup()
+  }
+})
+
+it('an old version with no LTV leads with its search value and its own line, as stored', () => {
+  show(live(two, { inputs: { lifetimeRevenue: null } }))
+  const projection = within(region('Where visibility could go'))
+  expect(projection.getByText('Equivalent search value')).toBeVisible()
+  expect(projection.getByText('Scenario estimate using the entered industry average CPC.')).toBeVisible()
+  expect(projection.queryByText(/LTV/)).toBeNull()
 })
 
 it('a 24 month version says 24 everywhere and 12 nowhere', () => {

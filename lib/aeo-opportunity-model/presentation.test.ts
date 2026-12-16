@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { buildReport, customersShown, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, savedSource, tableFigure, type Assumptions, type Prospect } from './presentation'
+import { buildReport, customersShown, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, showEntered, savedSource, tableFigure, type Assumptions, type Prospect } from './presentation'
 import { allocateDemand, MODEL_RATES, type Horizon } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
@@ -275,6 +275,10 @@ it('audit finding 5: coverage with no prompts at all shows Not available, never 
   const empty = { ...SAMPLE_SOURCE, groups: [] }
   const { summary } = buildReport(empty, reportInputs, MODEL_RATES)
   expect(summary[2].value).toBe('Not available')
+})
+
+it.each([[220, '$220'], [220.5, '$220.50'], [1250, '$1,250'], [0, '$0'], [0.05, '$0.05']])('showEntered: an entered %s keeps its cents only when it has any', (value, text) => {
+  expect(showEntered(value)).toBe(text)
 })
 
 it('audit finding 5: the headline detail names the industry average LTV or CPC', () => {

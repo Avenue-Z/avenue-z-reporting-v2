@@ -147,6 +147,8 @@ export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximu
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const show = (value: number | null, format: Intl.NumberFormat) => value === null ? '—' : format.format(value)
 export const showDollars = (value: number | null) => show(value, dollars)
+/** An entered amount inside a sentence: its cents only when it has any, and never rounded. */
+export const showEntered = (value: number) => dollars.format(value).replace(/\.00$/, '')
 
 /**
  * Clarity round 2: a stored dollar or count figure as the screen shows it, whole, without false precision (brief p.4,

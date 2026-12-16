@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
+  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, showEntered, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
   type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
@@ -20,7 +20,7 @@ import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE, shownHeadline,
+  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, pdfValueLine, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE, shownHeadline,
 } from './messages'
 import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -184,8 +184,15 @@ export function Summary({ stats }: { stats: StatValue[] }) {
   return <dl className={cn(box, 'grid gap-4 p-5 sm:grid-cols-3')}>{stats.map((stat, index) => <Stat key={index} {...stat} label={KPI_LABELS[index] ?? stat.label} />)}</dl>
 }
 
-/** `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. */
-export function Projection({ selected, scenario, months, market, chartHeight = 224 }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number }) {
+/**
+ * `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. `ltv`: the PDF's too,
+ * the version's own LTV, printed in the line under the value.
+ */
+export function Projection({ selected, scenario, months, market, chartHeight = 224, ltv }: {
+  selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number; ltv?: number | null
+}) {
+  const headline = selected && shownHeadline(selected.headline)
+  const detail = headline?.label === COMMERCIAL_VALUE && ltv != null ? pdfValueLine(showEntered(ltv)) : headline?.detail
   return (
     <section className={cn(box, 'space-y-4 p-5')} aria-labelledby="results-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,12 +201,12 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
           <p className="mt-0.5 text-xs text-white/70">{months}-month ramp from observed visibility.</p>
         </div>
       </div>
-      {selected ? (
+      {selected && headline ? (
         <div>
           <dl aria-live="polite" className="grid gap-4 border-b border-white/10 pb-4 sm:grid-cols-3">
             <Stat label={FINAL_VISIBILITY} value={selected.values.visibility} detail={`${scenario} scenario`} />
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
-            <Stat {...shownHeadline(selected.headline)} value={roundShown(selected.headline.value)} />
+            <Stat label={headline.label} value={roundShown(selected.headline.value)} detail={detail} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{resultsCaveat(market)}</p>
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
