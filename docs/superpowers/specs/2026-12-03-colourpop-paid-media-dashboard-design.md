@@ -143,25 +143,60 @@ secret and token in per-client env vars (`SHOPIFY_KIND_PATCHES_CLIENT_ID`, `_CLI
 `SHOPIFY_ADMIN_TOKEN_KIND_PATCHES`; routes `app/api/shopify/install` and `callback`). That does not scale: every client
 needs a new app and a redeploy.
 
-The replacement is one app with **public distribution, unlisted**: reviewed by Shopify once, not listed in the App
-Store, installed by each store owner from a link we send. Shopify's review takes days to weeks, so it starts now and
-runs alongside the pilot; ColourPop does not need it (its shop numbers come from Triple Whale), so it never blocks the
-pilot.
+The replacement is **one app, "Avenue Z Reporting", with public distribution and limited visibility** (Shopify's current
+name for "unlisted": it has a listing page and a link, but is not in App Store search). A client installs it from that
+link and does nothing else. A custom app cannot do this: it installs on one store, or on several stores of one Plus
+organization. Shopify reviews a limited-visibility app exactly as it reviews any other. ColourPop does not need the app
+(its shop numbers come from Triple Whale), so it never blocks the pilot. Rules below are from shopify.dev, read
+2026-12-16; the build plan is `docs/superpowers/plans/2026-12-16-shopify-app.md`.
 
-- **One client id and secret** for every client. The OAuth install returns an offline token per store, stored per client
-  encrypted in Neon, never as a per-client env var. Neon, not Secret Manager: the app's only Google credential is the
-  read-only BigQuery key, and the warehouse connectors already read Neon. Today's callback
-  (`app/api/shopify/callback/route.ts`) only prints the token for pasting into `.env.local`, so the install flow is new
-  work. No Shopify connector exists in the warehouse yet; it is built with the first client whose shop totals come from
-  Shopify (product spec, section 13).
-- **Review requirements** (Shopify's rules for public apps): the three mandatory privacy webhooks (`customers/data_request`,
-  `customers/redact`, `shop/redact`); a privacy policy URL and a basic listing; a protected customer data request if any
-  scope reads customer details, so the app asks for the fewest scopes the reports need (aggregate sales, orders, new
-  and returning customers); and an install flow a reviewer can run on a test store. Unverified, to check when choosing
-  scopes: `read_orders` alone returns about the last 60 days (year-over-year needs `read_all_orders`), and new versus
-  returning customers likely needs protected customer data access.
-- **Migration:** existing clients (Kind Patches) install the new app, and their old custom app is removed once the new
-  token is proven.
+**State, 2026-12-16:** the app exists as a draft in Avenue Z's Shopify organization. No distribution method is chosen
+(the choice is permanent), and it has no scopes, installs or allowlist yet. It can be tested on a development store as
+it is.
+
+**How a store connects:**
+
+1. The store owner installs the app from its Shopify listing. Shopify grants the scopes itself (managed installation),
+   so there is no OAuth redirect page to build, and the app never asks for a shop domain.
+2. Shopify opens the app's screen inside the store's admin. The screen sends Shopify's signed ID token to our server,
+   which checks it and records the store in Neon (`shopify_installs`).
+3. A team member links that store to a client (`shopify_installs.client_id`). An unlinked store is never pulled, because
+   anyone holding the link can install the app.
+4. The warehouse's Shopify connector pulls daily totals for linked stores.
+
+**Keys: none stored per store.** A public app may ask Shopify for a one-hour key for any store that has it installed, by
+signing the request with the app's own private key ("application-only access"). The connector does that on each run. So
+there is one private key in Secret Manager and no per-store token, encryption key or refresh job. This replaces the
+earlier plan to store each store's token encrypted in Neon. It also meets Shopify's expiring-token rule.
+
+**What it reads:** daily total sales, orders, new customers and returning customers through ShopifyQL, with one scope,
+`read_reports`. No customer-level row is ever requested or stored. Shopify still requires **Level 2 protected customer
+data** approval for any ShopifyQL query, even totals, so the request and its data protection answers are part of the
+review (product spec O23).
+
+**The screen inside Shopify.** Review requires a working one. It shows the connection state and the store's own totals
+for the last 30 days, drawn by Shopify's own metric cards, which read with the viewer's own access. It says what is
+shared with Avenue Z, what is not, and links the privacy policy. It has no login of its own, so a reviewer needs no test
+account from us.
+
+**No charges.** The app is free: no billing code, no paid plan, and no mention of fees, retainers or agency services on
+the screen or the listing, which describe a reporting tool. (Shopify charges Avenue Z a one-time App Store registration
+fee; that is ours, not a merchant's.)
+
+**One fixed address.** Shopify requires public apps to list the addresses their Admin API calls come from. Every such
+call comes from the connector, through one reserved static address in Google Cloud. Vercel makes no Admin API calls for
+this app, so its changing addresses never matter.
+
+**Privacy messages.** Four signed webhooks: `customers/data_request` and `customers/redact` (we hold nothing about
+individual customers, so they are acknowledged and logged without their contents), `app/uninstalled` (stops the pulls),
+and `shop/redact` (deletes the store's rows from the warehouse and Neon, within Shopify's 30 days).
+
+**Deadline that can block it.** From 2027-01-01 (11:59 PM ET), one Avenue Z custom app without an address allowlist can
+stop new installs of any of our apps on outside stores, possibly including this one. Avenue Z has 16 older Shopify apps;
+their owners need to act before then. Nothing in this build fixes that.
+
+**Kind Patches** stays on its own app for now. Its configurable dashboard runs arbitrary ShopifyQL live from Vercel,
+which daily totals cannot replace (product spec O24).
 
 ### 5.3 Shared access across platforms (the Business Manager pattern)
 
@@ -180,7 +215,7 @@ person's login.
 | Snapchat | Avenue Z organization in Snap Business Manager, with a shared member user and our Marketing API app | Shares its ad account with our organization (Business Details → Ad Accounts → Account Sharing) | One OAuth refresh token for the shared user; accounts shared in are listed by `/v1/me/source_organizations?shared_entity_type=ad_account` | Likely, since Snap tokens follow the user's permissions and pick up newly shared accounts without a new token. To verify on the first shared account (O9) |
 | TikTok Ads (phase 3) | Avenue Z Business Center, with our developer app | Adds our Business Center as a partner and assigns its ad account to it | One advertiser authorization from a Business Center admin | Expected; check when TikTok is built |
 | AppLovin (AXON) | None found. The report key belongs to one AppLovin account | Sends its report key | That client's key, stored per client in Secret Manager under a name kept in its `clients` row | No, as far as the docs go. Ask AppLovin whether an agency key exists (O10) |
-| Shopify (not in the pilot) | The public, unlisted app (5.2). Shopify's collaborator access is for staff signing in to a store, not for API data | Installs the app from our link | A per-store offline token from the install | One app; a token per store, stored by the install flow |
+| Shopify (not in the pilot) | The public, limited-visibility app (5.2). Shopify's collaborator access is for staff signing in to a store, not for API data | Installs the app from its Shopify listing link | A one-hour key per store, requested on each run with the app's private key | Yes. One private key; no per-store token |
 | LinkedIn (not in the pilot) | The existing connector's setup, unchanged | — | — | — |
 
 **Shared identities to create first (phase 0).** Each home above is owned by a shared Avenue Z mailbox, not a person,
@@ -355,9 +390,9 @@ reason, as the offboarding connectors did.
 
 | Phase | When | What |
 |---|---|---|
-| 0 | Now, alongside the offboarding | Create the shared Avenue Z homes in 5.3 (Triple Whale partner account, Snap organization with its member user and Marketing API app), then send ColourPop the access requests (Triple Whale invite and shop id, Snapchat account sharing, AppLovin key; Meta and Google done 2026-12-03). Add ColourPop's Meta and Google account ids to its `clients` row. Create the public, unlisted Shopify app in the Partner Dashboard and decide its scopes (5.2). No code on the offboarding's critical path. |
-| 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the marts in section 6; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). In parallel, not gating the pilot: the Shopify app's install flow, privacy webhooks and per-store token storage, then submit it for Shopify review (5.2). |
-| 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short (product spec O17 lists what that fallback needs first); Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. Once Shopify approves the app: move Kind Patches to it and retire its custom app (5.2). |
+| 0 | Now, alongside the offboarding | Create the shared Avenue Z homes in 5.3 (Triple Whale partner account, Snap organization with its member user and Marketing API app), then send ColourPop the access requests (Triple Whale invite and shop id, Snapchat account sharing, AppLovin key; Meta and Google done 2026-12-03). Add ColourPop's Meta and Google account ids to its `clients` row. Create the shared Shopify app and decide its scopes (5.2; draft created 2026-12-16). No code on the offboarding's critical path. |
+| 1 | After the Dec 18 offboarding gate | Triple Whale connector and the pixel check (10.1); Meta connector extensions; the marts in section 6; Executive Summary, Meta and Google Ads tabs; goals table; CSV export. Parity (10.2). In parallel, not gating the pilot: the Shopify app's screen, install record, privacy webhooks and warehouse connector, then submit it for Shopify review (5.2). |
+| 2 | After phase 1 parity | Snapchat and AppLovin connectors and tabs, with the D15 history fallback if their APIs stop short (product spec O17 lists what that fallback needs first); Creative Analysis (Meta first, then the other channels as their creative data lands); insights rules. Kind Patches moves to the shared Shopify app once product spec O24 is settled (5.2). |
 | 3 | Superseded by the product spec's phases (section 13 there) | TikTok Ads arrives with the TikTok Shop phase and fills ColourPop's TikTok tab when it restarts TikTok; then Blitz, LinkedIn and lead-gen, and the portal with the goals screen and LLM insight drafts. |
 
 ## 12. Open items

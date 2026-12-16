@@ -61,7 +61,7 @@ The pilot's D1 to D17 hold for the whole product. The product adds these.
 | P3 | **Purchases only, until a lead-gen client moves over.** Everything built counts purchases and revenue; no result-type setting, no leads column and no lead labels are built now. The lead-gen design is a phase 4 note (section 8): a result type per client with a per-channel override, the same tab structure with cost per lead in place of CPA and no ROAS, and Executive Summary blends computed only over purchase channels. Metric labels and formulas live in one definitions table, so phase 4 changes one place. | Paul, 2026-12-03 (O16) |
 | P4 | **One rule for which Paid Media pages a client gets.** A client with a `paid_media_config` gets the new pages; one without keeps today's Paid Media overview and sub-tabs (Renaissance). For a client with the config, a tab shows when `channels` lists it and `hiddenReports` does not hide it. TikTok DTC (ads to the website) and TikTok Shop are separate tabs, as the brief requires. | Product brief; my call on the rule |
 | P5 | **Shared agency access** on every platform that offers it (pilot D17, section 5.3): one Avenue Z home per platform owned by a shared mailbox, clients share into it, connectors read with one credential. Per-client credentials only where a platform has no agency model, stored in Secret Manager and named in the client row. | Paul, 2026-12-03 |
-| P6 | **One public, unlisted Shopify app** for every client store, reviewed once by Shopify (pilot 5.2). | Paul, 2026-12-03 |
+| P6 | **One public Shopify app with limited visibility** ("unlisted") for every client store, reviewed once by Shopify. The client only installs it: no per-client app, secret or stored token. It is free, with no charges of any kind (pilot 5.2). | Paul, 2026-12-03 and 2026-12-16 |
 | P7 | **Rollout order:** ColourPop pilot → TikTok Shop → Blitz → LinkedIn and lead-gen → client portal (section 13). | Paul, 2026-12-03 |
 | P8 | **Blitz is designed in outline only** until the Blitz team says where the per-video record lives (O11). No pilot client runs Blitz. | Paul, 2026-12-03 |
 | P9 | **Insights are rules plus staff notes until the portal phase.** LLM-drafted insights come later, through Glean, and reach a client only after a staff approver signs them off (section 10). | Pilot D9; AI review layer |
@@ -89,8 +89,8 @@ In words, until the diagram (section 15) exists:
 4. **This app** reads marts through `lib/bq` in server components, joins them with Neon config (goals, product map,
    commentary), and renders the report sections. Nothing calls a vendor API at page load.
 5. **Two inputs come from people, not APIs:** goals and benchmarks, and (once O11 is settled) the Blitz video record.
-6. **The Shopify app** is the one write path into this system from outside: its install flow runs in this app and
-   stores each store's offline token (section 6.2).
+6. **The Shopify app** is the one write path into this system from outside: its screen and webhooks run in this app and
+   record which stores have it installed, never a token (pilot 5.2). A team member links each store to a client.
 
 ## 6. Data sources and access
 
@@ -105,7 +105,7 @@ In words, until the diagram (section 15) exists:
 | AXON (AppLovin) | AXON tab, Creative | None found | Report key per client (pilot O10) | Pilot |
 | TikTok Ads | TikTok tab, GMV Max on the TikTok Shop tab, Creative | Business Center, with our developer app | One advertiser authorization | TikTok Shop phase (needed there for GMV Max) |
 | TikTok Shop | TikTok Shop tab, Executive (GMV) | Partner Center app, authorized by each shop | Per-shop token from the app's authorization | TikTok Shop phase |
-| Shopify | Shop totals when there is no Triple Whale (P2) | The public app (P6) | Per-store offline token, encrypted in Neon | App and install flow alongside the pilot; the warehouse connector (none exists yet) with the first client without Triple Whale |
+| Shopify | Shop totals when there is no Triple Whale (P2) | The public app (P6) | The app's private key, in Secret Manager; a one-hour key per store is requested on each run | App and warehouse connector alongside the pilot; used by the first client without Triple Whale |
 | LinkedIn Ads | LinkedIn tab, Creative | The existing connector's setup | As today | LinkedIn phase |
 | Blitz record | Blitz tab | Depends on O11 (Trybe, a sheet or our own table) | Depends on O11 | Blitz phase |
 
@@ -119,7 +119,9 @@ Partner Center app (section 13).
   Triple Whale partner key if pilot O8 allows) live in Secret Manager in `avenue-z-data-warehouse-prod`, one secret each.
 - **Per-client credentials** (AppLovin report keys, Triple Whale keys if pilot O8 says per shop) live in Secret Manager, one
   secret per client; the client row stores only the secret's name, as `hubspot_token_env_var` does for HubSpot.
-- **Per-store tokens from an app install** (Shopify, TikTok Shop) are written by the install flow, encrypted, to Neon,
+- **Shopify** needs no per-store secret: the connector signs each request with the app's one private key, also in Secret
+  Manager (pilot 5.2).
+- **Per-store tokens from an app install** (TikTok Shop) are written by the install flow, encrypted, to Neon,
   never to an env var, so a new store needs no redeploy. Neon, because the app's only Google credential is the read-only
   BigQuery key (`lib/bq/client.ts`) and the warehouse connectors already read Neon.
 - Shared logins and the homes in 6.1 are owned by a shared Avenue Z mailbox with at least two staff admins.
@@ -135,7 +137,7 @@ and the Triple Whale shop id in `triplewhale_shop_id`, which the configurable da
 | `channels` | The channel tabs this client gets (P4): any of `meta`, `google-ads`, `snapchat`, `axon`, `linkedin`, `tiktok`, `tiktok-shop`, `blitz`. These are the sub-tab ids (section 9). |
 | `attributionSource` | `triple_whale` or `platform` (P2). |
 | `shopTotalsSource` | `triple_whale` or `shopify` (P2). |
-| Account ids | Snapchat ad account, AXON account (its Supermetrics login too, for history: pilot D15), TikTok advertiser, TikTok Shop shop id, Shopify store domain. |
+| Account ids | Snapchat ad account, AXON account (its Supermetrics login too, for history: pilot D15), TikTok advertiser, TikTok Shop shop id. A Shopify store is linked in `shopify_installs.client_id` instead (pilot 5.2). |
 | Secret names | For per-client credentials only (6.2). |
 | `internalOnly` | While true, the new tabs render only under `/dashboard`; the portal page, portal sidebar, `exportablePages` and the export route leave them out (pilot 7.5). |
 
@@ -277,6 +279,11 @@ items continue the numbering:
 | O18 | **TikTok Shop orders in Shopify.** Whether the TikTok Shop client syncs Shop orders into Shopify, and how to tell them apart (sales channel), so shop totals leave them out. | Builder, with the TikTok Shop client |
 | O19 | **Cross-client Blitz view.** The brief's Blitz client filter implies one view across clients. The report routes are per client; a cross-client view is a new internal page. Decide in the Blitz phase. | Paul, at phase 3 |
 | O20 | **Who owns search for each client.** Before a client's Google Ads tab is shown, the team that runs its search confirms the numbers belong in this view (P11). For ColourPop, ask Dianna. | Paul with Dianna |
+| O21 | **Do Shopify's metric cards work with the address allowlist on?** Their data calls start in the merchant's browser, not at our fixed address. Test on a development store before submitting; if they are blocked, the screen shows the connection state and the dates pulled instead. | Builder |
+| O22 | **Can Avenue Z submit a new app now?** Shopify allows one new app in review at a time, and blocks a submission while any app the organization already has on the App Store has under 10 paid installs. Once this app is published the same rule blocks our next new app until this one has 10. Check the organization's published apps before submitting. | Paul |
+| O23 | **Data protection answers for Level 2 approval:** how long we keep data, who can see it, how access is logged and what we do in an incident. They must be true, so they need an owner. The privacy policy text needs the same sign-off. | Paul with Thomas |
+| O24 | **How Kind Patches moves to the shared app.** Its configurable dashboard runs arbitrary ShopifyQL live from Vercel (`lib/dashboard/adapters/shopify.ts`), which has no fixed address. Either its metrics move to the warehouse or those calls go through the fixed address. Until then its own app stays, and needs its own allowlist before 2027-01-01. The old install routes (`app/api/shopify/install`, `callback`) go with it. | Paul and the builder |
+| O25 | **How far back ShopifyQL goes and what a no-sales day returns.** The docs' 60-day limit is on `read_orders`, not `read_reports`; check on the first real store, since year-over-year needs 13 months. | Builder |
 
 ## 15. Architecture diagram
 
@@ -285,6 +292,7 @@ Drawn 2026-12-03 from this spec and the pilot spec, as a private claude.ai page 
 connectors, BigQuery `raw`, dbt and the marts (8), the app's cached reads and report sections (9), the readers (staff
 now, clients in phase 5), the app-install flows, staff inputs, and Neon holding configuration only (7), with the phase
 each part lands in. Update it when a decision or open item here changes a box or an arrow (O8, O10, O11, O12, O13, O18).
+Changed since it was drawn: Shopify stores no token (6.2), and its connector calls out through one fixed address.
 
 ## Appendix A. Coverage against the product brief
 
