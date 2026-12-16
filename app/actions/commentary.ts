@@ -164,7 +164,6 @@ export async function approveCommentary(clientSlug: string, id: string): Promise
  *  scoped to clientSlug on the same basis as approveCommentary. */
 export async function revokeCommentary(clientSlug: string, id: string): Promise<Result> {
   const session = await auth()
-  const email = session?.user?.email
   if (!commentaryCapabilities(session?.user).canApprove) return { ok: false, error: 'forbidden' }
 
   const client = await getClientBySlug(clientSlug)
