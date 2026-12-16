@@ -19,7 +19,7 @@ const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
 export async function CrawlersSection({ requests, look = 'classic' }: { requests: ContentImpactRequests; look?: AeoLook }) {
   const scatter = valueOf(await requests.scatter) ?? SCATTER_UNAVAILABLE
   return (
-    <SectionCard chart {...CRAWLERS} look={look}>
+    <SectionCard whole {...CRAWLERS} look={look}>
       <BotVsHumanScatter {...scatter} {...lookProp(look)} />
     </SectionCard>
   )

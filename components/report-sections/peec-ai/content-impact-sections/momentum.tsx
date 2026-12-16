@@ -105,7 +105,7 @@ export async function MomentumSection({ requests, look = 'classic' }: { requests
   }
 
   return (
-    <SectionCard chart {...MOMENTUM} look={look}>
+    <SectionCard whole {...MOMENTUM} look={look}>
       <SlopeChart input={slopeInput} compareActive={requests.compareIso !== null} {...lookProp(look)} />
     </SectionCard>
   )

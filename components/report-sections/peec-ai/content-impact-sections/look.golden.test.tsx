@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { streamPage } from './__fixtures__/stream'
 import * as harbor from './__fixtures__/harbor'
+import { DISCOVERY } from './heads'
 import { HEIGHTS } from './heights'
 
 // Every word and number a reader sees on Content Impact, whatever it looks like. The snapshot holds text only, never a class,
@@ -159,11 +160,11 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
 
   // What the PDF reads: what may not split, what stays with the next part, what wraps, is hidden or is still loading.
   it.each([['on screen', undefined], ['in the PDF', ExportModeProvider]])('marks the same parts for the PDF, %s', async (_where, Around) => {
-    // Less a block that holds a table, and what keeps the pill's label with its table: the next test.
+    // Less a block that holds a table or another block, and what keeps the pill's label with its table: the next tests.
     const marks = (root: HTMLElement) => Object.fromEntries(
       ['block', 'keep-with-next', 'wrap', 'hide', 'pending', 'table', 'row', 'toggle-label'].map((mark) =>
         // The glow marker is the kit frame's own, and has nothing in it.
-        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].filter((el) => (mark !== 'block' || !el.querySelector('table')) && (mark !== 'keep-with-next' || !el.matches('[data-export-toggle-label]'))).map((el) => el.textContent)]))
+        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].filter((el) => (mark !== 'block' || !el.querySelector('table, [data-export-block]')) && (mark !== 'keep-with-next' || !el.matches('[data-export-toggle-label]'))).map((el) => el.textContent)]))
     const classic = marks((await settled(CLASSIC, props, Around)).root)
     const { root } = await settled(KIT, props, Around)
     expect(isKit(root)).toBe(true)
@@ -186,6 +187,14 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
     }
   })
 
+  // A short card that may split leaves its empty frame at the end of a page and its tiles on the next.
+  it('in the PDF, How quickly does new content get found stays whole in the kit look', async () => {
+    const card = async (client: unknown) => [...(await settled(client, props, ExportModeProvider)).root.querySelectorAll('h3')]
+      .find((el) => el.textContent === DISCOVERY.title)!.parentElement!.parentElement!
+    expect((await card(KIT)).matches('[data-export-block]')).toBe(true)
+    expect((await card(CLASSIC)).matches('[data-export-block]')).toBe(false)
+  })
+
   it('goes by the section\'s width, not the window\'s: a sidebar can leave a tablet less room than its window says', async () => {
     const { root } = await settled(KIT)
     const tiles = [...root.querySelectorAll('.grid')].filter((el) => el.querySelector(`.${kit.kpi}`))
@@ -195,6 +204,8 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
       expect(grid.closest('.\\@container')).not.toBeNull()
     }
     expect(Object.values(HEIGHTS.kit).join(' ')).not.toMatch(/(^| )(sm|md|lg|xl):/)
+    // What is laid out another way in a wide section has a placeholder of another height there.
+    for (const id of ['discovery', 'momentum', 'crawlers'] as const) expect(HEIGHTS.kit[id], id).toMatch(/(^| )@2xl:h-/)
   })
 })
 

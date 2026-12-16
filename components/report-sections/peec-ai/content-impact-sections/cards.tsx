@@ -24,13 +24,13 @@ export const CARD: Record<AeoLook, { card: string; title: string; description: s
 export function SectionCard({
   title,
   description,
-  chart = false,
+  whole = false,
   pending = false,
   look = 'classic',
   children,
 }: Head & {
-  /** A card holding a chart: one unbreakable block in the PDF export. */
-  chart?: boolean
+  /** One unbreakable block in the PDF export: a card holding a chart, or a short one. */
+  whole?: boolean
   /** Still loading. */
   pending?: boolean
   look?: AeoLook
@@ -38,7 +38,7 @@ export function SectionCard({
 }) {
   const c = CARD[look]
   return (
-    <div className={c.card} {...(chart ? { 'data-export-block': '' } : {})} {...(pending ? PENDING : {})}>
+    <div className={c.card} {...(whole ? { 'data-export-block': '' } : {})} {...(pending ? PENDING : {})}>
       {/* In the PDF export the title stays on the page of what follows it. */}
       <div data-export-keep-with-next="">
         <h3 className={c.title || undefined}>{title}</h3>

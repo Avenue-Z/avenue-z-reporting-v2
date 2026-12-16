@@ -1,4 +1,4 @@
-/* A kit tile on Content Impact, where four sit in a row, or two on a phone, some of them inside a card. At the kit's 24px and
+/* A kit tile on Content Impact, where four sit in a row, or two in a narrow section, some of them inside a card. At the kit's 24px and
    30px a value such as 1,234,567 is wider than the tile, so its sides get narrower and the value shrinks with the tile. The
    kit (organic-social/design/kit.module.css) is in no cascade layer, so a class is doubled to outrank its rule by
    specificity, whatever order the two stylesheets load in. */

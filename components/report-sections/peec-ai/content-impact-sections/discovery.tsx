@@ -24,7 +24,7 @@ export async function DiscoverySection({ requests, look = 'classic' }: { request
   const timing = timingState === 'ok' && firstVisits ? summariseTiming(timingPages, firstVisits.byAnchor) : EMPTY_TIMING
 
   return (
-    <SectionCard {...DISCOVERY} look={look}>
+    <SectionCard whole={look === 'kit'} {...DISCOVERY} look={look}>
       <TimeToFirstCards {...timing} look={look} />
       {timingState !== 'ok' && (
         <div className={cn('flex h-20 items-center justify-center', EMPTY_FRAME[look])}>
