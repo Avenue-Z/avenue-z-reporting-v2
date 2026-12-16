@@ -18,23 +18,22 @@ function logSafe(value: string): string {
 }
 
 /**
- * The header shop is unsigned, so it is checked against the signed body. shop/redact deletes, so it fails closed: the body
- * must be a JSON object whose shop_domain is present and equal to the header shop, with no `customer` key. app/uninstalled needs a JSON object, and
- * a myshopify_domain that is present must match; an absent one passes, because that field name is unconfirmed until
- * staging (the caller logs it). Every other topic acts on nothing and is 'ok' without parsing. Returns 'ok', 'missing' (uninstalled only) or 'reject'.
+ * The header shop is unsigned, so it is checked against the signed body. Both topics that change a row fail closed:
+ * shop/redact needs a JSON object whose shop_domain is present and equal to the header shop, with no `customer` key;
+ * app/uninstalled needs a JSON object whose myshopify_domain is a string equal to the header shop (absent, null or
+ * different is refused). Every other topic acts on nothing and passes without parsing.
  */
-function checkSignedShop(topic: string, shop: string, rawBody: string): 'ok' | 'missing' | 'reject' {
-  if (topic !== 'shop/redact' && topic !== 'app/uninstalled') return 'ok'
+function signedShopMatches(topic: string, shop: string, rawBody: string): boolean {
+  if (topic !== 'shop/redact' && topic !== 'app/uninstalled') return true
   let body: unknown
-  try { body = JSON.parse(rawBody) } catch { return 'reject' }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'reject'
+  try { body = JSON.parse(rawBody) } catch { return false }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
   const rec = body as Record<string, unknown>
   const same = (v: unknown) => typeof v === 'string' && v.toLowerCase() === shop
   // A signed customers/* body also carries shop_domain, so it must not pass as shop/redact: that payload is only
   // shop_id and shop_domain, never a customer.
-  if (topic === 'shop/redact') return same(rec.shop_domain) && !('customer' in rec) ? 'ok' : 'reject'
-  if (rec.myshopify_domain === undefined) return 'missing'
-  return same(rec.myshopify_domain) ? 'ok' : 'reject'
+  if (topic === 'shop/redact') return same(rec.shop_domain) && !('customer' in rec)
+  return same(rec.myshopify_domain)
 }
 
 export async function POST(req: Request) {
@@ -50,12 +49,10 @@ export async function POST(req: Request) {
   const { shop, triggeredAt } = hook
   const topic = logSafe(hook.topic)
 
-  const check = checkSignedShop(topic, shop, rawBody)
-  if (check === 'reject') {
+  if (!signedShopMatches(topic, shop, rawBody)) {
     console.error(`[shopify-app] webhook ${topic} for ${shop} does not match its signed body`)
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  if (check === 'missing') console.log(`[shopify-app] ${topic} for ${shop}: body had no myshopify_domain to check`)
 
   try {
     if (topic === 'app/uninstalled') await markUninstalled(shop, triggeredAt)

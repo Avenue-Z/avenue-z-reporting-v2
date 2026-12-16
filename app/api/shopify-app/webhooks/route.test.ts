@@ -13,7 +13,7 @@ const SHOP = 'test-store.myshopify.com'
 const sign = (body: string) => createHmac('sha256', SECRET).update(body, 'utf8').digest('base64')
 const AT = new Date(Date.now() - 60_000).toISOString()
 
-function req(topic: string, body: object | string = { shop_domain: SHOP }, over: Record<string, string> = {}, signWith?: string) {
+function req(topic: string, body: object | string = topic === 'app/uninstalled' ? { myshopify_domain: SHOP } : { shop_domain: SHOP }, over: Record<string, string> = {}, signWith?: string) {
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
   return new Request('http://localhost/api/shopify-app/webhooks', {
     method: 'POST',
@@ -103,13 +103,11 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
     expect((await POST(req('app/uninstalled', body))).status).toBe(401)
     expect(markUninstalled).not.toHaveBeenCalled()
   })
-  test('app/uninstalled without myshopify_domain: still processed, one log line says the field was missing', async () => {
-    const res = await POST(req('app/uninstalled', { id: 1 }))
-    expect(res.status).toBe(200)
-    expect(markUninstalled).toHaveBeenCalledWith(SHOP, new Date(AT))
-    expect(logged()).toContain('myshopify_domain')
-    expect(logged()).toContain(SHOP)
-  })
+  test.each([['absent', { id: 1 }], ['null', { myshopify_domain: null }], ['mismatched', { myshopify_domain: 'other-store.myshopify.com' }]])(
+    'app/uninstalled with myshopify_domain %s: 401, no database call', async (_n, body) => {
+      expect((await POST(req('app/uninstalled', body))).status).toBe(401)
+      expect(markUninstalled).not.toHaveBeenCalled()
+    })
   test.each(['customers/redact', 'customers/data_request', 'orders/create'])('%s with a signed body that is not a JSON object: still 200', async (topic) => {
     for (const body of ['not json', '[]', 'null']) expect((await POST(req(topic, body))).status).toBe(200)
   })

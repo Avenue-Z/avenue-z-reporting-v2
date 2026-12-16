@@ -48,7 +48,7 @@ changes if the app is recreated; `client_id` in `shopify.app.toml` must match it
 2. Deploy the screen and settings (`shopify.app.toml`), install on the store, open the app from its admin.
 3. Check: the four cards draw, the status line settles, and the response carries
    `Content-Security-Policy: frame-ancestors https://<that store> https://admin.shopify.com;`.
-4. Uninstall, and confirm `uninstalled_at` is set on the row.
+   Use a real uninstall for this: Shopify's sample payload (for example from a CLI-triggered test) has `myshopify_domain` null and is answered 401.4. Uninstall, and confirm `uninstalled_at` is set on the row.
 
 ## Submitting
 
