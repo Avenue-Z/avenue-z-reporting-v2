@@ -39,6 +39,15 @@ describe('HealthTiles', () => {
     paths.forEach((p, i) => expect(infos[i].startsWith(p)).toBe(true))
   })
 
+  test('Issues, Warnings and Opportunities each say what they are, beside their label', () => {
+    const m = { ...EMPTY, sfIssueTypesIssue: 14, sfIssueTypesWarning: 26, sfIssueTypesOpportunity: 33 }
+    render(<HealthTiles metrics={m} prevMetrics={null} previousDate={null} viewer="client" reasons={{}} />)
+    const hintOf = (label: string) => screen.getByText(label).parentElement!.querySelector('[data-testid="info"]')?.textContent
+    expect(hintOf('Issues')).toBe('Problems found on the site that should ideally be fixed. Start here.')
+    expect(hintOf('Warnings')).toBe('Things worth checking. Some need a fix, and others are fine as they are.')
+    expect(hintOf('Opportunities')).toBe('Possible improvements, not errors. These are lower priority, and the count doesn’t need to reach zero.')
+  })
+
   test('an empty Ahrefs or SF tile shows the run’s reason to the team, not to a client', () => {
     render(<HealthTiles metrics={EMPTY} prevMetrics={null} previousDate={null} viewer="team" reasons={REASONS} />)
     expect(screen.getAllByText('No data for this snapshot')).toHaveLength(2)

@@ -125,9 +125,9 @@ function HealthScore({ m, prev, previousDate, viewer, reason }: TileProps & { re
 
 function CrawlIssues({ m, prev, previousDate, viewer, reason }: TileProps & { reason?: string | null }) {
   const rows = [
-    { label: 'Issues', color: RED, cur: m?.sfIssueTypesIssue ?? null, prev: prev?.sfIssueTypesIssue ?? null, urls: m?.sfUrlsIssue ?? null },
-    { label: 'Warnings', color: AMBER, cur: m?.sfIssueTypesWarning ?? null, prev: prev?.sfIssueTypesWarning ?? null, urls: m?.sfUrlsWarning ?? null },
-    { label: 'Opportunities', color: NEUTRAL, cur: m?.sfIssueTypesOpportunity ?? null, prev: prev?.sfIssueTypesOpportunity ?? null, urls: m?.sfUrlsOpportunity ?? null },
+    { label: 'Issues', info: 'Problems found on the site that should ideally be fixed. Start here.', color: RED, cur: m?.sfIssueTypesIssue ?? null, prev: prev?.sfIssueTypesIssue ?? null, urls: m?.sfUrlsIssue ?? null },
+    { label: 'Warnings', info: 'Things worth checking. Some need a fix, and others are fine as they are.', color: AMBER, cur: m?.sfIssueTypesWarning ?? null, prev: prev?.sfIssueTypesWarning ?? null, urls: m?.sfUrlsWarning ?? null },
+    { label: 'Opportunities', info: 'Possible improvements, not errors. These are lower priority, and the count doesn’t need to reach zero.', color: NEUTRAL, cur: m?.sfIssueTypesOpportunity ?? null, prev: prev?.sfIssueTypesOpportunity ?? null, urls: m?.sfUrlsOpportunity ?? null },
   ]
   const empty = rows.every((r) => r.cur === null)
   const max = Math.max(1, ...rows.flatMap((r) => [r.cur ?? 0, r.prev ?? 0]))
@@ -139,7 +139,10 @@ function CrawlIssues({ m, prev, previousDate, viewer, reason }: TileProps & { re
           <div className="flex flex-col gap-3">
             {rows.map((r) => (
               <div key={r.label} className="flex flex-col gap-1">
-                <p className="text-xs font-bold text-white">{r.label}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="text-xs font-bold text-white">{r.label}</p>
+                  <InfoTooltip text={r.info} />
+                </div>
                 <Bar value={r.cur ?? 0} max={max} color={r.color} label={`${r.label}: ${r.cur ?? 0} issue types`} />
                 {r.prev !== null && previousDate && (
                   <Bar value={r.prev} max={max} color={r.color} faint label={`${r.label} on ${fmtDate(previousDate)}: ${r.prev} issue types`} />
