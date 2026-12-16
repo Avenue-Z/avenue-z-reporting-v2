@@ -390,7 +390,7 @@ it('the saved page offers the PDF, and keeps none of the PDF\'s own marks or wor
 
 // ---- No PDF until the matches are checked and someone reviewed it (spec 2026-12-16 review follow-ups, 4.3) ----
 
-const ASK_REVIEW = 'Read the report and confirm the matches before it goes to a prospect.'
+const ASK_REVIEW = 'Check the matched terms in "Evidence and demand mappings" below before this goes to a prospect.'
 function withCount(suggestedCount: number | undefined) {
   const live = liveVersion(true)
   if (live.version !== 2) throw new Error('live fixture')
@@ -413,6 +413,10 @@ it('checked: one click records the review, then shows who the server stored and 
   review.mockReturnValue(new Promise((resolve) => { answer = resolve }))
   render(<SavedOpportunityPresentation id="test-version" presentation={withCount(0)} isPresented={false} review={null} />)
   expect(screen.getByText(ASK_REVIEW)).toBeVisible()
+  // The section it names is on the page with the terms in it, and stays closed: staff screenshare this page.
+  const matches = screen.getByText('Evidence and demand mappings').closest('details')
+  expect(matches).not.toHaveAttribute('open')
+  expect(matches).toHaveTextContent('Profound head term')
   expect(pdfButton()).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Mark reviewed' }))
   expect(screen.getByRole('button', { name: 'Recording…' })).toBeDisabled()
