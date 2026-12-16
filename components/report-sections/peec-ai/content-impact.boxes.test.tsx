@@ -149,7 +149,7 @@ function expectEachSectionThenItsBox(root: ParentNode, keys = SECTION_KEYS) {
   expect(sections).toHaveLength(5)
   sections.forEach((section, i) => {
     const [content, ...after] = section.children
-    expect(content.className).toBe(f.overBox)
+    expect(content.className).toBe(`${f.overBox} @container`) // what is in it goes by its width, not the window's
     expect(shown(content)).toEqual([])
     expect(after.flatMap(shown)).toEqual(keys.includes(SECTION_KEYS[i]) ? [SECTION_KEYS[i]] : [])
     expect(after).toHaveLength(keys.includes(SECTION_KEYS[i]) ? 1 : 0)

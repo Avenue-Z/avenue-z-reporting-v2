@@ -161,7 +161,7 @@ export async function ContentImpactReport({
     kpis: newView ? (
       <>
         <h3 className={f.kicker} data-export-keep-with-next="">{KPI_TITLE}</h3>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">{kpis}</div>
+        <div className="mt-3 grid grid-cols-2 gap-3 @2xl:grid-cols-4" data-export-block="">{kpis}</div>
       </>
     ) : (
       <div>
@@ -203,13 +203,14 @@ export async function ContentImpactReport({
   const page = box ? (
     // Its direct children are the blocks, 40px apart. Each section is in a plain block of its own (never flex or grid), with
     // its commentary box 12px under it. A box is beside its Section, never inside: neither can take the other down.
+    // The block is a container: the sidebar takes 230px or so, so what is in it goes by its own width, not the window's.
     <AeoPage>
       <AeoTabBox {...box} kind="insights" />
       <AeoSectionHead title={TITLE} description={INTRO} />
       {narrative}
       {(Object.keys(sections) as (keyof typeof sections)[]).map((id) => (
         <section key={id}>
-          <div className={f.overBox}>{sections[id]}</div>
+          <div className={`${f.overBox} @container`}>{sections[id]}</div>
           <AeoSectionBox {...box} section={id} />
         </section>
       ))}

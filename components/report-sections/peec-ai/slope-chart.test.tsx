@@ -74,7 +74,7 @@ test('the kit look: nothing to draw is one centred line, with no frame inside th
   }
 })
 
-test('the kit look: on a phone the legend goes under the chart, at full width; from sm up it is beside it, as in the classic look', () => {
+test('the kit look: in a narrow section the legend goes under the chart, at full width; in a wide one it is beside it, as in the classic look', () => {
   const layout = (look?: 'kit') => {
     const legend = render(<SlopeChart input={INPUT} compareActive {...(look ? { look } : {})} />).container.querySelector('ul')!
     return { row: [...legend.parentElement!.classList], legend: [...legend.classList] }
@@ -82,8 +82,8 @@ test('the kit look: on a phone the legend goes under the chart, at full width; f
   const classic = layout()
   expect(classic.row).toEqual(['flex', 'gap-4'])
   const kitted = layout('kit')
-  expect(kitted.row).toEqual(['flex', 'gap-4', 'flex-col', 'sm:flex-row'])
-  expect(kitted.legend).toEqual(expect.arrayContaining(['w-full', 'sm:w-56']))
+  expect(kitted.row).toEqual(['flex', 'gap-4', 'flex-col', '@2xl:flex-row'])
+  expect(kitted.legend).toEqual(expect.arrayContaining(['w-full', '@2xl:w-56']))
   expect(kitted.legend).not.toContain('w-56')
   expect(kitted.legend.filter((c) => !/w-/.test(c) || c.startsWith('overflow'))).toEqual(classic.legend.filter((c) => c !== 'w-56'))
 })

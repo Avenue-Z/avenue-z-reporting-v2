@@ -9,9 +9,10 @@
   .tile.tile { padding-left: 16px; padding-right: 16px; }
 }
 
-/* 1,234,567 is 4.72em wide in the kit's type, so at 20% of the tile it fits at any width; 12,345,678 ends inside the padding.
-   A number broken across two lines reads as two numbers, so it never wraps. */
-.tile .value.value { font-size: clamp(18px, 20cqi, 30px); white-space: nowrap; }
+/* At 16% of the tile's width a number may be 6.25em wide. 1,234,567 is 4.72em in the kit's type and about 5.2em in a system
+   font, which a reader gets when Google's fonts are blocked; 12,345,678 is 5.3em and 6em. A number broken across two lines
+   reads as two numbers, so it never wraps. */
+.tile .value.value { font-size: clamp(14px, 16cqi, 30px); white-space: nowrap; }
 
 /* A value or a change still loading: one empty line of that text, so it is exactly as tall. */
 .line::before { content: '\a0'; }

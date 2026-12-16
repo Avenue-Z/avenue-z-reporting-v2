@@ -125,7 +125,7 @@ describe.each([
     expect({ status, detail }).toEqual({ status: 'down', detail: 'peec.getOverview: Peec is down' })
   })
 
-  it.each(['getCoverageProjection', 'runReport', 'getUrlCitations', 'getOwnedUrlCitations', 'firstVisitDates', 'getData'])(
+  it.each(['getClientBySlug', 'getCoverageProjection', 'runReport', 'getUrlCitations', 'getOwnedUrlCitations', 'firstVisitDates', 'getData'])(
     'says down when only %s fails', async (fn) => {
       script.down.set(fn, `${fn} is down`)
       const { status, detail } = await probe()

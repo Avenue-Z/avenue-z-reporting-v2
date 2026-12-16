@@ -124,9 +124,9 @@ export default function SlopeChart({ input, compareActive, look = 'classic' }: P
   return (
     <div className="space-y-3">
       {toggles}
-      {/* Beside a legend of 224px a phone leaves the chart no width, so the kit look puts the legend under it there. */}
-      <div className={cn('flex gap-4', look === 'kit' && 'flex-col sm:flex-row')}>
-        <div className={look === 'kit' ? 'sm:flex-1' : 'flex-1'}>
+      {/* Beside a legend of 224px a narrow section leaves the chart little or no width, so the kit look puts the legend under it there. */}
+      <div className={cn('flex gap-4', look === 'kit' && 'flex-col @2xl:flex-row')}>
+        <div className={look === 'kit' ? '@2xl:flex-1' : 'flex-1'}>
           <ResponsiveContainer width="100%" height={420}>
             <LineChart data={chartData} margin={{ top: 16, right: 16, bottom: 8, left: 0 }}>
               <CartesianGrid stroke="#FFFFFF14" {...(look === 'kit' ? { strokeDasharray: '4 4' } : {})} />
@@ -162,7 +162,7 @@ export default function SlopeChart({ input, compareActive, look = 'classic' }: P
           </ResponsiveContainer>
         </div>
         {/* data-export-wrap: the legend is the only key to the lines, so its names print in full, not cut at "…". */}
-        <ul className={cn('flex', look === 'kit' ? 'w-full sm:w-56' : 'w-56', 'shrink-0 flex-col gap-1 pr-1', exportMode ? 'overflow-visible' : 'overflow-y-auto')} data-export-wrap="">
+        <ul className={cn('flex', look === 'kit' ? 'w-full @2xl:w-56' : 'w-56', 'shrink-0 flex-col gap-1 pr-1', exportMode ? 'overflow-visible' : 'overflow-y-auto')} data-export-wrap="">
           {legendItems.map((p) => (
             <li
               key={p.url}

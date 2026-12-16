@@ -156,7 +156,8 @@ placeholder. A slow or failed request affects only the sections that read it.
 - A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
 - **Two looks, one set of sections.** From the client's start month on (`aeoNewView`, decided once in the frame) every part is
   given `look="kit"`; before it, or with none, the tab is as it was, which `content-impact.golden.test.tsx` pins.
-  `look.golden.test.tsx` holds the two to the same words, numbers and data. Placeholder heights are in `heights.ts`.
+  `look.golden.test.tsx` holds the two to the same words, numbers and data. Placeholder heights are in `heights.ts`. The kit
+  look's columns and heights go by the section's width (`@container`, `@2xl:`), not the window's: the sidebar takes about 230px.
 - **The new view has seven commentary boxes** (`commentary/boxes.tsx`), all for the month of its fixed dates: Insights on top
   (`peec-ai:content-impact`), an Analysis box under each section (`peec-ai:content-impact:section:` then `kpis`, `content`,
   `discovery`, `momentum` or `crawlers`) and Recommendations last (`peec-ai:content-impact:recommendations`). Prompt gaps has

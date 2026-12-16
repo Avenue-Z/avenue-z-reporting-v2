@@ -143,7 +143,7 @@ const TIMING: Record<AeoLook, Record<'grid' | 'tile' | 'icon' | 'label' | 'value
     url: 'block max-w-full truncate wrap-anywhere text-[10px] text-white/40 underline-offset-2 hover:text-white/70 hover:underline',
   },
   kit: {
-    grid: 'grid grid-cols-2 gap-3 sm:grid-cols-4',
+    grid: 'grid grid-cols-2 gap-3 @2xl:grid-cols-4', // by the section's width (content-impact.tsx)
     tile: `${kit.kpi} ${s.tile}`,
     icon: 'mb-2 h-4 w-4',
     label: `block ${kit.t}`,

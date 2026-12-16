@@ -138,7 +138,7 @@ export function ContentPerformanceTable({
   return (
     <SectionCard {...CONTENT} look={look}>
       {exportMode ? (
-        <p data-export-toggle-label="" className="text-xs font-semibold text-white">{SCOPES.find(([v]) => v === scope)![1]}</p>
+        <p data-export-toggle-label="" {...(look === 'kit' ? { 'data-export-keep-with-next': '' } : {})} className="text-xs font-semibold text-white">{SCOPES.find(([v]) => v === scope)![1]}</p>
       ) : (
       <div role="group" aria-label="Content scope" className={look === 'kit' ? kit.topics : 'inline-flex w-fit gap-1 rounded-lg border border-white/[0.06] p-0.5'}>
         {SCOPES.map(([value, label]) => (

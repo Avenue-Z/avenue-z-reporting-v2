@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { streamPage } from './__fixtures__/stream'
 import * as harbor from './__fixtures__/harbor'
+import { HEIGHTS } from './heights'
 
 // Every word and number a reader sees on Content Impact, whatever it looks like. The snapshot holds text only, never a class,
 // a tag or the nesting (content-impact.golden.test.tsx pins those), so a change of look cannot touch it: if it changes, a
@@ -158,11 +159,11 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
 
   // What the PDF reads: what may not split, what stays with the next part, what wraps, is hidden or is still loading.
   it.each([['on screen', undefined], ['in the PDF', ExportModeProvider]])('marks the same parts for the PDF, %s', async (_where, Around) => {
-    // Less a block that holds a table: the next test.
+    // Less a block that holds a table, and what keeps the pill's label with its table: the next test.
     const marks = (root: HTMLElement) => Object.fromEntries(
       ['block', 'keep-with-next', 'wrap', 'hide', 'pending', 'table', 'row', 'toggle-label'].map((mark) =>
         // The glow marker is the kit frame's own, and has nothing in it.
-        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].filter((el) => mark !== 'block' || !el.querySelector('table')).map((el) => el.textContent)]))
+        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].filter((el) => (mark !== 'block' || !el.querySelector('table')) && (mark !== 'keep-with-next' || !el.matches('[data-export-toggle-label]'))).map((el) => el.textContent)]))
     const classic = marks((await settled(CLASSIC, props, Around)).root)
     const { root } = await settled(KIT, props, Around)
     expect(isKit(root)).toBe(true)
@@ -180,7 +181,20 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
     for (const table of kitted) {
       expect(table.closest('[data-export-block]')).toBeNull()
       expect(table.querySelectorAll('tbody tr:not([data-export-row])')).toHaveLength(0)
+      // Whatever is between the title and the table stays with the table too.
+      expect(table.previousElementSibling!.matches('[data-export-keep-with-next], :has([data-export-keep-with-next])')).toBe(true)
     }
+  })
+
+  it('goes by the section\'s width, not the window\'s: a sidebar can leave a tablet less room than its window says', async () => {
+    const { root } = await settled(KIT)
+    const tiles = [...root.querySelectorAll('.grid')].filter((el) => el.querySelector(`.${kit.kpi}`))
+    expect(tiles).toHaveLength(2)
+    for (const grid of tiles) {
+      expect([...grid.classList]).toEqual(expect.arrayContaining(['grid-cols-2', '@2xl:grid-cols-4']))
+      expect(grid.closest('.\\@container')).not.toBeNull()
+    }
+    expect(Object.values(HEIGHTS.kit).join(' ')).not.toMatch(/(^| )(sm|md|lg|xl):/)
   })
 })
 

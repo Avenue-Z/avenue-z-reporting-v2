@@ -15,14 +15,15 @@ export const HEIGHTS: Record<AeoLook, Heights> = {
     crawlers: 'h-[484px]',
     gaps: 'h-[1088px]',
   },
-  // The same parts at the kit's sizes, measured in a browser at 375, 1280 and 1440px.
+  // The same parts at the kit's sizes, measured in a browser at ten window widths from 320 to 1440px. They go by the section's
+  // own width (the @container in content-impact.tsx), as the tiles and the momentum legend do: a phone, a tablet, then wide.
   kit: {
     content: 'h-[731px]',
-    discovery: 'h-[372px] sm:h-[167px]',
-    // On a phone the legend is under the chart: 641 down to the chart's end, a 16 gap, and 14 rows of 22 with 4 between (360).
-    momentum: 'h-[1017px] sm:h-[517px]',
+    discovery: 'h-[364px] @sm:h-[327px] @2xl:h-[167px]',
+    // Below @2xl the legend is under the chart: 14 rows of 22 with 4 between (360), and a 16 gap.
+    momentum: 'h-[1017px] @sm:h-[963px] @lg:h-[909px] @2xl:h-[517px]',
     momentumOff: 'h-64',
-    crawlers: 'h-[580px] sm:h-[484px]', // its text wraps on a phone
+    crawlers: 'h-[580px] @sm:h-[548px] @lg:h-[516px] @2xl:h-[484px]', // its text wraps
     gaps: 'h-[1050px]',
   },
 }
