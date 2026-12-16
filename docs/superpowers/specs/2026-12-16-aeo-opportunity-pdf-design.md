@@ -9,7 +9,8 @@ A saved opportunity gets a **Download PDF** button. It downloads a short Avenue 
 - **Saved versions only.** A saved version is a snapshot staff chose to keep, so the PDF can't change under them. Drafts and Results have
   no button.
 - **Nothing is sent.** Staff download the file, read it and send it themselves. That is the human review before a prospect sees it.
-- **No number is worked out again.** The PDF shows the strings stored in the version, through the same components as the saved page.
+- **No number is worked out again.** The PDF shows the same figures as the saved page, through the same components. Both round some stored
+  strings for display with the same helpers (`roundShown`, `tableFigure`).
 
 ## 2. What's in it, in order
 
@@ -18,20 +19,24 @@ US Letter landscape, dark, with the size, margins and fonts the client report PD
 
 | Block | Source | Notes |
 |---|---|---|
-| Header | Avenue Z logo, brand, domain, country, forecast length, saved date in New York time | The project name is left out: it's an internal label |
+| Header | Avenue Z logo, report name, brand, domain, country (`report.market`), forecast length, saved date in New York time | The project name is left out: it's an internal label |
 | Sample tag | `presentation.version === 1` | "Sample data", so a sample can't pass for a real prospect |
+| Suggested label | `source.suggestedCount > 0` | Under the header, beside the Sample tag, whether or not there are topics: the suggested matches feed every figure |
 | Old source notes | `StaleNotes`, as the saved page | Live versions only |
 | Three headline figures | `report.summary` | Same names as the saved page |
 | Projection and chart | `report.results[scenario]` | The scenario the version was saved on, its caveat and the evidence note |
 | Scenario comparison | `report.results` | Low, Base and High with the caveat |
-| Topics | `report.evidence.topics` | First 10 in stored order. With more, a line says "Showing the top 10 of N topics." |
-| Suggested label | `source.suggestedCount > 0` | Above the topics, as the saved page |
-| Assumptions and sources | `panelEntries` | "How it's calculated" printed open |
+| Topics | `report.evidence.topics` | First 10 in stored order. With more, a line says "Showing the top 10 of N topics." Left out when the only topic is Uncategorized |
+| Assumptions and sources | `panelEntries` | "How it's calculated" printed open. The group the saved page titles "You entered" reads "Entered by Avenue Z" here, in the title and in each line's source, because the reader is the prospect. The stored entries, the saved page and the gate don't change |
 
 Left out: the demand mapping table (one row per demand group, up to 500). It stays in the tool.
 
 **Older versions.** With no stored topics, the topics block is left out. With no panel data (a sample, or a version saved without its
 rates), the PDF shows Saved assumptions and the methodology in place of the panel.
+
+**Page breaks.** The print rules in `export-theme.css` only act on marked elements, so the page marks them: `data-export-block` on the
+header, the headline figures, the projection and the comparison (never split across pages). `data-export-table` and `data-export-row` on the
+topics and panel tables (split only between rows, header row repeated). `data-export-keep-with-next` on the titles over them.
 
 ## 3. Flow
 
@@ -39,12 +44,17 @@ rates), the PDF shows Saved assumptions and the methodology in place of the pane
 2. The route checks `opportunityAccess` (Avenue Z staff only), then the body, then reads the version (`getSavedVersion`).
 3. It opens `/export/aeo-opportunity-model/<versionId>` in the server's browser with the requester's own session cookie and prints it with
    `renderPdf`, unchanged.
-4. That page checks access again by itself (`requireStaff`, `opportunityAccess`). The proxy already covers `/export/*`.
-5. The answer is the file, named `AEO Opportunity - <brand> - <saved date>.pdf`, never cached.
+4. That page checks access again by itself (`requireStaff`, `opportunityAccess`). The proxy already covers `/export/*`. It answers in ways
+   the renderer can tell apart, so an error page is never printed as a PDF: no access redirects to `/unauthorized` (the renderer stops at
+   `auth`), a bad or unknown id is `notFound()` (404), and a failed read throws (500). It wraps the report in the same shell as the client
+   export page: `.export-theme` at `CONTENT_WIDTH`, `EXPORT_PAGE_CSS` inline, the same fallback fonts link, `ExportModeProvider` (a still
+   chart) and `ExportReadyReporter` (without it nothing is ever printed).
+5. The answer is the file, named `AEO Opportunity - <brand> - <saved date>.pdf`, never cached. A sample is named
+   `AEO Opportunity - Sample - <brand> - <saved date>.pdf`. Characters a filesystem rejects are removed, and the date is New York's.
 
 The client report export (`/api/export/pdf`, `/export/[clientSlug]/[section]`) is **not edited**. It's on every client's live path. The new
-route repeats its session cookie pattern, base URL rule and 4 MB limit, and says so in a comment. `next.config.ts` gets one more entry so the
-server's browser ships with the new function.
+route repeats its session cookie pattern, base URL rule, 4 MB limit, runtime and 60 s ceiling, and says so in a comment. `next.config.ts` gets
+one more entry so the server's browser ships with the new function.
 
 `/export/aeo-opportunity-model` is a fixed path, so it wins over `/export/[clientSlug]`. No client may use that slug.
 
@@ -52,13 +62,14 @@ server's browser ships with the new function.
 
 | Case | Answer | Staff see |
 |---|---|---|
-| Not signed in, a client, or no access | 403 | "Couldn't make the PDF. Try again." (they can't reach the button) |
+| Not signed in, a client, or no access | 403 | "You don't have access to this PDF." (a session that ended with the page open) |
 | Bad id or body | 400 | same |
 | No such version | 404 | "This version is no longer available." |
 | The version can't be read | 500, `step=read` | "Couldn't make the PDF. Try again." |
 | The page isn't ready in 40 s | 504 | "The PDF took too long. Try again." |
 | Render fails, or no base URL in production | 500 with the step | "Couldn't make the PDF. Try again." |
-| Over 4 MB | 413 | "Couldn't make the PDF. Try again." |
+| Over 4 MB | 413 | "This report is too large to export as a PDF." |
+| The connection drops, or no answer in 70 s | none | "Couldn't make the PDF. Try again." |
 | Double click | The button is off while it works | "Preparing PDF…" |
 
 One log line per request: the version id, the outcome, the failed step and the time. Never the brand, the URL or the cookie.
@@ -69,8 +80,13 @@ One log line per request: the version id, the outcome, the failed step and the t
   the file name (quotes, slashes and non-English letters in a brand), `no-store`, and a log line with no brand in it.
 - Page: refuses without access, 404 for a bad or unknown id, renders the stored strings for a 12 month U.S. version, a 24 month one and a UK
   one, shows "Sample data" only for a sample, leaves out the project name, prints the methodology open, says "top 10 of N" only past 10, and
-  works for an older version with no topics or panel.
-- The saved page: the button's working, error and done states. Nothing else on the page changes.
+  works for an older version with no topics or panel (Saved assumptions and the methodology in their place). The suggested label shows with and
+  without topics, and never on a sample. The panel says "Entered by Avenue Z" and never "You entered". The page break marks of section 2 and
+  each part of the shell in section 3 are there. Old source notes, the scenario's caveat and evidence note, the New York saved date. A failed
+  read throws and no access redirects.
+- The saved page: the button's working, error and done states. Nothing else on the page changes: its HTML, button aside, is compared byte for
+  byte with the HTML pinned before the change.
+- `next.config.ts` ships the server's browser with the new route.
 - By hand: a real PDF from a local server on the dev database, read page by page for cut tables and empty boxes.
 
 ## 6. Not included
