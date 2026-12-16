@@ -2,7 +2,7 @@
 
 **Feature under review:** PR #813, `feat(aeo): Content Impact in the new look, with a commentary box per section`
 
-**Diff range reviewed:** `7f6d6604...2ad9b597` on `feat/aeo-content-impact-kit`, cut from `dev` at `64d26419` and merged with `dev` at `7f6d6604`. No unrelated code.
+**Diff range reviewed:** `eec8ffef...3931c0f3` on `feat/aeo-content-impact-kit`, cut from `dev` at `64d26419` and last merged with `dev` at `eec8ffef`. No unrelated code.
 
 **Plan and design:** `docs/superpowers/plans/2026-12-10-aeo-organic-look.md` (Tasks 14 and 15) and `docs/superpowers/specs/2026-12-10-aeo-organic-look-design.md` (sections 3, 5, 6, 7).
 
@@ -37,7 +37,8 @@
 | Analysis, five of them | Under each section | `peec-ai:content-impact:section:` then `kpis`, `content`, `discovery`, `momentum` or `crawlers` |
 | Recommendations | Last, after Prompt gaps | `peec-ai:content-impact:recommendations` |
 
-- **Which text a box shows.** The page's month is the month of its last day. A box shows that month's text, or else the newest earlier approved text, labelled with its month. Clients get approved text only: drafts and staff names are removed on the server.
+- **Which text a box shows.** The page's month is the month of its last day. A box shows that month's text, or else the newest earlier approved text, labelled with its month.
+- **Who a box is for.** The page decides, not the viewer's email. The portal and the PDF export are a client's page (`audience="client"`): its boxes hold approved text only, and drafts, staff names, times, history and edit buttons are removed on the server. This holds even for an email that may edit or approve, so staff who open the portal see what a client sees. On the dashboard (`audience="internal"`), which client roles can't open, the email decides who may edit and who may approve.
 - **Turning the boxes on.** One setting per tab: the `commentary` pin under `report_section_config['peec-ai:content-impact'].sharedParts`. The Overview's pin does not turn these on.
 - **A box and its section can't break each other.** The box sits beside its section, outside that section's error card. If the data fails, the box stays. If the commentary can't be read, the sections stay and one line is logged.
 - **The staff health check** (`?health=1`) still runs every section and reports every source. It doesn't read the boxes, as on the Overview.
@@ -52,9 +53,10 @@
 - **A production build with made-up data, in a browser.** 45 pages: 1440, 1280 and 375px; staff and client; boxes with text, empty, draft and carried over from an earlier month; a range on each side of the start month; no start month; every source failing. Measured on each new page: 40px between blocks, 12px from a section to its box, no sideways scroll, no number split over two lines.
 - **Numbers in any font.** Every tile was measured at 12 widths from 320 to 1440px, with Nunito Sans loaded, blocked, and replaced by two wider fonts, up to 12,345,678. No number leaves its tile or takes two lines.
 - **No jump while loading.** Each placeholder was measured against the finished section at ten widths. They are within 16px, except one chart at 414px (38px), 320px phones (up to 48px), and Prompt gaps, whose height depends on its rows (about 200 to 245px shorter with made-up rows).
-- **PDF.** Ten exports, read and looked at: no draft, no staff email, no empty box. Tables break between rows only, repeat their header row and keep their title.
+- **Who sees drafts.** The tests open the client's page as a client, as client roles with an editor's and an approver's email, and as staff who may approve. They read everything the server sends, not only what is drawn, for all seven boxes, on screen and in the export. Seven tests failed before the fix. Two more hold the dashboard to what staff had: drafts, Edit, Approve and history.
+- **PDF.** Six exports at `2ad9b597`, before the fix of finding 9, read and looked at. They were drawn as the client's page, as the real export always is, with a client's session: no draft, no staff email, no empty box. Tables break between rows only, repeat their header row and keep their title.
 - **Not done.** No real client data was used to check the new look: no client has a start month yet, and setting one is a database change. It is not checked on staging either.
-- **Checks at `2ad9b597`:** all 11,441 tests in 770 files, types, changed-file ESLint, `check:rsc` (run outside `.claude`, where it really scans) and a production build pass.
+- **Checks at `3931c0f3`:** all 11,541 tests in 773 files, types, changed-file ESLint, `check:rsc` (run outside `.claude`, where it really scans) and a production build pass.
 
 ---
 
@@ -72,7 +74,7 @@ Severity: **●** correctness, **○** cleanup or convention. Status: CONFIRMED 
 | 6 | ○ | CONFIRMED, fixed in `de7a8dad` | tests | No test for the PDF with boxes on, or for a client who can see Prompt gaps |
 | 7 | ● | CONFIRMED, fixed in `94151400` | `cards.tsx`, `kit-tile.module.css`, `heights.ts` | On a tablet four tiles shared a row too narrow for them, and a number such as 1,234,567 ran out of its tile |
 | 8 | ○ | CONFIRMED, fixed in `2ad9b597` | `discovery.tsx` | In the PDF without boxes, one card could leave its empty frame at the end of a page and print its content on the next |
-| 9 | ● | CONFIRMED, open, all AEO tabs | `commentary/boxes.tsx` | Who sees drafts goes by email alone. Someone with an Avenue Z address and a client role would see drafts |
+| 9 | ● | CONFIRMED, **merge gate for #813**, fixed in `39cc90a5` | `content-impact.tsx` | On a client's page the boxes went by email alone, so a client role with an Avenue Z email got unpublished text |
 | 10 | ○ | CONFIRMED, open | `content-impact.tsx` | The AI synopsis card, switched off today, still has the old style |
 | 11 | ● | CONFIRMED, open, not from this PR | `slope-chart.tsx` | The old look's momentum chart is still invisible on a phone |
 
@@ -92,7 +94,9 @@ Severity: **●** correctness, **○** cleanup or convention. Status: CONFIRMED 
 
 **8. The split card.** It is short, so in the new look it now prints whole.
 
-**9. Who sees drafts.** The boxes are shared with the Overview and treat an Avenue Z address as staff, whatever its role. This PR keeps that the same on purpose. PR #801 adds a way for a page to pass in who is viewing.
+**9. Who sees drafts. This had to be fixed before #813 merges.** Thomas reproduced it: on a client's page, a client role with an Avenue Z email received the unpublished Recommendations text. The page knew its audience but didn't tell the boxes, which went by the email. Since `39cc90a5` the page passes it once, in the props all seven boxes share, through the `viewer` option #801 added. Any audience other than `internal` counts as a client. How it was checked is in §2.
+
+The Overview's boxes, this tab's old shared box, and the save and approve actions still go by email alone. They are a follow-up in §5.
 
 **10. The AI synopsis.** It is behind `SHOW_AI_NARRATIVE`, which is off. Give the card the new style in the change that turns it on.
 
@@ -103,8 +107,7 @@ Severity: **●** correctness, **○** cleanup or convention. Status: CONFIRMED 
 ## §5 Follow-ups
 
 - **Before a client gets the new look:** set a start month on staging only, then check the page, the boxes and the PDF with real data.
-- **After #801 merges:** pass the viewer to the boxes on every AEO tab, so a client role never sees drafts (finding 9).
+- **Its own PR:** the Overview's boxes, the save and approve actions, and the shared Insights box (this tab's old view, and most other reports) still decide by email alone (finding 9). Give them the page's audience or the session's role too.
 - **With the flag:** restyle the AI synopsis card when `SHOW_AI_NARRATIVE` goes on (finding 10).
 - **Decide together:** whether to fix the old look's momentum chart on a phone (finding 11), or let it retire.
 - **Already raised, not touched here:** Momentum's citation share always compares the last 30 days, whatever range is picked. Fixing it changes numbers.
-- **Small, on both looks:** a staff PDF of Prompt gaps prints the "Visible to client" switch. It did before this PR too.
