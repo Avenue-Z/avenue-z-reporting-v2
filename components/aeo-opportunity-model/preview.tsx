@@ -20,7 +20,7 @@ import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
+  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE, shownHeadline,
 } from './messages'
 import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -199,7 +199,7 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
           <dl aria-live="polite" className="grid gap-4 border-b border-white/10 pb-4 sm:grid-cols-3">
             <Stat label={FINAL_VISIBILITY} value={selected.values.visibility} detail={`${scenario} scenario`} />
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
-            <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
+            <Stat {...shownHeadline(selected.headline)} value={roundShown(selected.headline.value)} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{resultsCaveat(market)}</p>
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>

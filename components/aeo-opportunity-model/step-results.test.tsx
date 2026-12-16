@@ -71,7 +71,7 @@ const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
 // Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
-const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base incremental modeled value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const SOURCES = [
@@ -164,8 +164,10 @@ describe('layout (spec 5.5, bug 1)', () => {
     // Audit finding 5: the old labels are gone.
     expect(card.queryByText('Visibility at month 12')).toBeNull()
     expect(card.queryByText('Extra AI exposure')).toBeNull()
-    // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26).
-    expect(card.getByText('Modeled commercial value')).toBeVisible()
+    // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26), under the
+    // name and the line the 2026-12-16 new business call asked for.
+    expect(card.getByText('Incremental modeled value')).toBeVisible()
+    expect(card.getByText("Added value on top of today's visibility, using the entered industry average LTV.")).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Brief p.5 (Model logic and interpretation to preserve): the two lines sit right after the caveat.
@@ -222,7 +224,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(table.getByRole('columnheader', { name: 'Base' })).toBeVisible()
     // Audit finding 5: one label per figure, the same constants as the projection card.
     expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
-      'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Modeled commercial value', 'Equivalent search value',
+      'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Incremental modeled value', 'Equivalent search value',
     ])
   })
 
@@ -238,7 +240,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(projection().getByText('$1,739,347')).toBeVisible()
     const table = within(screen.getByRole('region', { name: 'Scenario comparison' }))
     const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)
-    expect(row('Modeled commercial value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
+    expect(row('Incremental modeled value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
     expect(row('Equivalent search value')).toEqual(['$45,772', '$91,545', '$137,317'])
     // Paul review fix 5: customers keep one decimal, as the sheet shows them (stored 3,478.69, 6,957.39, 10,436.08).
     expect(row('Modeled customers')).toEqual(['3,478.7', '6,957.4', '10,436.1'])
@@ -250,6 +252,14 @@ describe('layout (spec 5.5, bug 1)', () => {
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     expect(panel.getByText('$250.00')).toBeVisible()
     expect(panel.getByText('$1.50')).toBeVisible()
+  })
+
+  test('with no monthly demand the headline is Modeled visits, with no line under it', () => {
+    const empty = evidence()
+    show({ source: { kind: 'pitch', pitchId: 'or_now' }, token: 'a'.repeat(64), evidence: { ...empty, rows: empty.rows.map((r) => ({ ...r, profoundTerm: null, profoundVolume: null, matchStatus: null })) } })
+    expect(projection().getByText('Modeled visits')).toBeVisible()
+    expect(projection().queryByText('Incremental modeled value')).toBeNull()
+    expect(projection().queryByText(/Added value on top/)).toBeNull()
   })
 
   test('item B3: the scenario comparison carries the caveat too', () => {

@@ -2,12 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildEvidence, liveReportSource } from './evidence'
 import { signEvidence, verifyEvidence } from './evidence-token'
 import { MODEL_RATES } from './model'
+import { oldWords } from './old-words.test-support'
 import { buildReport, makePresentation, presentationFingerprint, savedSource, type Assumptions } from './presentation'
 import { SAMPLE_SOURCE } from './preview-example'
 
 // A U.S. result must not move when a country is added: the same evidence, signature and fingerprint, so every draft and
 // version saved before countries existed still opens, verifies and replays. The literals were taken from the code as it was
 // just before countries (80bf1cd9). If one changes, saved U.S. work is affected: find out why, never just update it.
+// The two version hashes are checked with the words of then put back (old-words.test-support.ts), since "Incremental
+// modeled value" (2026-12-16) is in every newly built version. The evidence and its signature did not move.
 const pitch = { id: 'pitch-1', name: 'Pitch One', market: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [{ id: 'c1', description: 'ChatGPT' }] }
 const row = (promptId: string, topic: string | null, visibility: number | null) =>
   ({ promptId, text: 'Synthetic', topic, archived: false, visibility, visibleChats: visibility === null ? null : 1, totalChats: visibility === null ? null : 2 })
@@ -53,7 +56,9 @@ describe('a U.S. result is byte for byte what it was before countries', () => {
     const evidence = built()
     const live = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), inputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
     const sample = makePresentation(prospect, inputs, buildReport(SAMPLE_SOURCE, inputs, MODEL_RATES))
-    expect(await presentationFingerprint(live)).toBe('d1ad767a34c27e358b38eda76a4629a89ba0f5165330c70d5d8f5bafc03e9c53')
-    expect(await presentationFingerprint(sample)).toBe('101d26973d52f294a2963841241db1fcc1a740473cc8c6f4149939c72b493698')
+    expect(await presentationFingerprint(oldWords(live))).toBe('d1ad767a34c27e358b38eda76a4629a89ba0f5165330c70d5d8f5bafc03e9c53')
+    expect(await presentationFingerprint(oldWords(sample))).toBe('101d26973d52f294a2963841241db1fcc1a740473cc8c6f4149939c72b493698')
+    expect(await presentationFingerprint(live)).toBe('NEW_MLIVE')
+    expect(await presentationFingerprint(sample)).toBe('NEW_MSAMPLE')
   })
 })

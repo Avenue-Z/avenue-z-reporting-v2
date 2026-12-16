@@ -9,7 +9,7 @@ import type { PreviewExample } from './preview-example'
 import { modelConfigSchema } from './sheet/config'
 import { buildTopics, type TopicPrompt, type TopicRow } from './topics'
 import { RATE_SOURCES } from './contract'
-import { coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/components/aeo-opportunity-model/messages'
+import { COMMERCIAL_VALUE, COMMERCIAL_VALUE_LINE, coverageDetail, KPI_LABELS, NOT_AVAILABLE, visibilityDetail } from '@/components/aeo-opportunity-model/messages'
 
 export const OPPORTUNITY_PATH = '/tools/new-business/aeo-opportunity-model'
 export const versionIdSchema = z.uuidv4()
@@ -263,7 +263,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
       revenue: showDollars(result.commercialValue), search: showDollars(result.equivalentSearchValue),
     }
     const headline = result.commercialValue !== null
-      ? { label: 'Modeled commercial value', value: values.revenue, detail: 'Scenario estimate using the entered industry average LTV.' }
+      ? { label: COMMERCIAL_VALUE, value: values.revenue, detail: COMMERCIAL_VALUE_LINE }
       : result.equivalentSearchValue !== null
         ? { label: 'Equivalent search value', value: values.search, detail: 'Scenario estimate using the entered industry average CPC.' }
         : { label: 'Modeled visits', value: values.visits }
@@ -294,7 +294,7 @@ export function buildReport(source: ReportSource, inputs: Omit<Assumptions, 'sce
     `Observed visibility averages the per-prompt values, including measured zeros. Peec’s pooled view counts ${source.observed.visibleChats} visible chats out of ${source.observed.totalChats}, or ${percent.format(source.observed.visibleChats / source.observed.totalChats)} before dashboard rounding.`,
     `Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at ${percent.format(rates.ahrefsDemandFactor)} of the matched volume (${RATE_SOURCES.ahrefsDemandFactor}). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.`,
     `Demand grows at ${percent.format(rates.annualDemandGrowth)} annually (${RATE_SOURCES.annualDemandGrowth}). Visibility increases linearly to the selected lift across ${horizon} months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.`,
-    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). Commercial value uses the industry average LTV. Equivalent search value uses the industry average CPC.${sharedRates}`,
+    `Modeled visits use the ${percent.format(rates.visitRate)} AI recommendation visit rate (${RATE_SOURCES.visitRate}). Modeled customers use the ${percent.format(rates.conversionRate)} AI referral traffic conversion rate (${RATE_SOURCES.conversionRate}). ${COMMERCIAL_VALUE} uses the industry average LTV. Equivalent search value uses the industry average CPC.${sharedRates}`,
   ]
   return { label: source.label, market: source.market, months: horizon, summary, results, evidence: { sourcePeriods, promptCount: demand.totalPrompts, rows, priorities, topics, methodology } }
 }
