@@ -288,6 +288,13 @@
       "when": 1797435608849,
       "tag": "0040_aeo_opportunity_version_review",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797452200625,
+      "tag": "0041_creative_funnel_pages",
+      "breakpoints": true
     }
   ]
 }
