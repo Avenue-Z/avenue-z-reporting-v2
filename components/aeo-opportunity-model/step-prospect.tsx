@@ -1,6 +1,6 @@
 'use client'
 // Step 1, Prospect (spec 5.2). On …/new it picks a finished pitch, fills Brand and the first usable domain from it
-// (today's rule, `onEvidence` in preview.tsx) and the project from its name, then Continue creates the draft and opens Evidence.
+// (today's rule, `onEvidence` in preview.tsx), the project from its name and the country from the pitch, then Continue creates the draft and opens Evidence.
 // On a draft it edits the stored prospect, and a saved opportunity's draft keeps its prospect read only (spec 4).
 import { useEffect, useId, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -10,7 +10,8 @@ import { recordDraftRevision, writeDraft } from './draft-save-queue'
 import { CONTINUE, DOMAIN_INVALID, DRAFT_CONFLICT, PROSPECT_INVALID } from './messages'
 import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import type { Draft, DraftProspect, DraftStep } from '@/lib/aeo-opportunity-model/drafts-store'
-import { MODEL_MONTHS } from '@/lib/aeo-opportunity-model/model'
+import { marketName, type MarketCode } from '@/lib/aeo-opportunity-model/markets'
+import { horizonOf } from '@/lib/aeo-opportunity-model/model'
 import { OPPORTUNITY_PATH, prospectSchema } from '@/lib/aeo-opportunity-model/presentation'
 
 /** A draft's page at a step. The step is in the URL so the browser's Back works (spec 4). */
@@ -23,7 +24,6 @@ export const FROM_PITCH_NOTE = "Brand and domain came from the pitch. Fix them i
 export const SAVED_AS_DRAFT = 'Saved as a draft'
 // Spec 5.2.
 export const TRY_SAMPLE = 'Try it with sample data'
-export const MARKET = 'United States'
 // Click-through item 3 (2026-12-09): the pitch box keeps its height while it loads, after a search with no match, and with
 // no pitches, so the fields below never move. My wording, wording approved 2026-12-09.
 export const LOADING_PITCHES = 'Loading pitches.'
@@ -36,7 +36,7 @@ const FIELDS = [
   { key: 'domain', label: 'Domain', max: 253 },
 ] as const
 const EMPTY: DraftProspect = { project: '', brand: '', domain: '', market: 'US' }
-type Pitch = { id: string; name: string }
+type Pitch = { id: string; name: string; market: MarketCode }
 /** What the picked pitches filled in, and the pitch that last did. Brand and domain stay as the last pitch with a brand filled them. */
 type Filled = { pitchId: string; project: string; brand?: string; domain?: string }
 type Written = { ok: true; href: string; replace?: boolean } | { ok: false; error: string }
@@ -115,20 +115,21 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
       setError(result.error)
       return
     }
-    const { brand } = result.pitch
+    // The country is the pitch's and can't be typed. It is read with the pitch, so it is right even if the list is old.
+    const { brand, market } = result.pitch
     // Project defaults to the pitch name (spec 5.2). Brand and domain follow today's rule (`onEvidence` in preview.tsx):
     // a pitch with no brand name leaves them and the earlier fill as they were, else its brand and the first domain
     // prospectSchema accepts once normalizeDomain has cut it to the host (issue E).
     const project = result.pitch.name
     if (!brand.name) {
       setFilled((earlier) => ({ ...earlier, pitchId: pitch.id, project }))
-      setProspect((current) => ({ ...current, project }))
+      setProspect((current) => ({ ...current, project, market }))
       return
     }
     const domain = brand.domains.map((value) => prospectSchema.shape.domain.safeParse(normalizeDomain(value))).find((parsed) => parsed.success)
     const next = { project, brand: brand.name, domain: domain?.data ?? '' }
     setFilled({ pitchId: pitch.id, ...next })
-    setProspect((current) => ({ ...current, ...next }))
+    setProspect((current) => ({ ...current, ...next, market }))
   }
 
   /** One write at a time. After a success the step stays busy while the next page loads, so nothing writes twice. */
@@ -254,10 +255,10 @@ export function StepProspect({ draft }: { draft: Draft | null }) {
         ))}
         <div className="min-w-0 space-y-1.5">
           <span className="block text-xs text-text-muted">Market</span>
-          <p className="py-1.5 text-sm text-text-muted">{MARKET}</p>
+          <p className="py-1.5 text-sm text-text-muted">{marketName(prospect.market)}</p>
         </div>
       </div>
-      <p className="text-xs text-text-muted">{`${MODEL_MONTHS}-month model.`}{filled?.brand !== undefined && picked ? ` ${FROM_PITCH_NOTE}` : ''}</p>
+      <p className="text-xs text-text-muted">{`${horizonOf(draft?.inputs ?? null)}-month model.`}{filled?.brand !== undefined && picked ? ` ${FROM_PITCH_NOTE}` : ''}</p>
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={primaryBtnCls} disabled={!canContinue} onClick={onContinue}>{CONTINUE}</button>

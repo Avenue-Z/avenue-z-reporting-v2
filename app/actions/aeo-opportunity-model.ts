@@ -10,6 +10,7 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { evidenceSourceKey, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { EvidenceSigningError, signEvidence, verifyEvidence } from '@/lib/aeo-opportunity-model/evidence-token'
+import { marketSchema } from '@/lib/aeo-opportunity-model/markets'
 import { evidenceMessage, loadEvidence, NO_PROMPTS_MESSAGE, PROMPTS_DEADLINE_MS, readPitchPrompts, type LoadDeps } from '@/lib/aeo-opportunity-model/load'
 import { defaultScope, keepCurrentMatches, matchesSchema, MAX_CHANNELS, projectIdSchema, scopeSchema, stampChecks, type SetupScope } from '@/lib/aeo-opportunity-model/setup'
 import { readSetup, saveSetup } from '@/lib/aeo-opportunity-model/setup-store'
@@ -274,8 +275,12 @@ export async function listPitchesAction() {
   const access = await authorizeWrite()
   if (!access.ok) return access
   try {
-    const pitches = (await listPeecPitches(peecEvidenceClient()))
-      .map(({ id, name }) => ({ id, name }))
+    const { pitches: found, leftOut } = await listPeecPitches(peecEvidenceClient())
+    // An ended pitch in a country the tool doesn't cover isn't listed. Country codes and counts only, never a name.
+    const missed = Object.entries(leftOut)
+    if (missed.length > 0) console.info(`[aeo-opportunity-model] list pitches left out countries=${missed.map(([code, count]) => `${code}:${count}`).join(',')}`)
+    const pitches = found
+      .map(({ id, name, market }) => ({ id, name, market }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en'))
     return { ok: true, pitches } as const
   } catch (error) {
@@ -331,6 +336,7 @@ export async function openPitchAction(projectId: unknown) {
   const basePitch = {
     id: found.id,
     name: found.name,
+    market: found.market,
     brand: { name: found.ownBrand.name, domains: found.ownBrand.domains },
     channels: found.channels.map(({ id: channelId, description }) => ({ id: channelId, description })),
   }
@@ -347,7 +353,9 @@ export async function openPitchAction(projectId: unknown) {
   return { ok: true, pitch, setup, defaultScope: initial?.scope ?? null } as const
 }
 
-const promptsRequestSchema = z.object({ projectId: projectIdSchema, scope: z.unknown() })
+// `market` is the draft's country. A pitch now in another one is refused here too, so nobody checks matches that Get evidence
+// would then refuse. A tab from before it was sent sends none and reads the pitch as it is, as it did.
+const promptsRequestSchema = z.object({ projectId: projectIdSchema, market: marketSchema.optional(), scope: z.unknown() })
 
 export async function readPromptsAction(request: unknown) {
   const access = await authorizeWrite()
@@ -357,7 +365,7 @@ export async function readPromptsAction(request: unknown) {
   const scope = scopeSchema().safeParse(parsed.data.scope)
   if (!scope.success) return scopeRefusal(parsed.data.scope)
   try {
-    const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data }, peecDeps)
+    const result = await readPitchPrompts({ projectId: parsed.data.projectId, scope: scope.data, market: parsed.data.market }, peecDeps)
     if (!result.ok) {
       refused('read prompts', result.reason)
       return { ok: false, error: result.error } as const
@@ -371,6 +379,7 @@ export async function readPromptsAction(request: unknown) {
 
 const saveMatchesRequestSchema = z.object({
   projectId: projectIdSchema,
+  market: marketSchema.optional(),
   expectedRevision: revisionSchema.nullable(),
   scope: z.unknown(),
   matches: z.unknown(),
@@ -386,9 +395,9 @@ export async function saveMatchesAction(request: unknown) {
   if (!scope.success) return scopeRefusal(parsed.data.scope)
   const matches = matchesSchema.safeParse(parsed.data.matches)
   if (!matches.success) return malformed
-  const { projectId, expectedRevision, confirmedPromptIds } = parsed.data
+  const { projectId, market, expectedRevision, confirmedPromptIds } = parsed.data
   try {
-    const prompts = await readPitchPrompts({ projectId, scope: scope.data }, peecDeps)
+    const prompts = await readPitchPrompts({ projectId, scope: scope.data, market }, peecDeps)
     if (!prompts.ok) {
       refused('save matches', prompts.reason)
       return { ok: false, error: prompts.error } as const
@@ -434,7 +443,7 @@ export async function loadOpportunityEvidenceAction(request: unknown) {
       refused('load evidence', `draft-behind draft=${draftId}`)
       return conflict
     }
-    const loaded = await loadEvidence({ projectId, revision }, loadDeps)
+    const loaded = await loadEvidence({ projectId, revision, market: read.draft.prospect.market }, loadDeps)
     if (!loaded.ok) return loaded
     // The competitor report failed alone: the load stands with competitors unavailable (H16). A code and the project only.
     if (loaded.competitorFailure !== null) refused('load competitors', `${loaded.competitorFailure} project=${projectId}`)
@@ -488,7 +497,7 @@ export async function suggestMatchesAction(request: unknown) {
     }
     // defaultScope picks no engine for a pitch with more than 20 (setup.ts:62-67).
     if (scope.channelIds.length === 0) return { ok: false, error: PICK_ENGINES_MESSAGE } as const
-    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email }, { ...suggestDeps, peec })
+    const result = await suggestMatches({ projectId: pitchId, scope, staff: access.email, market: read.draft.prospect.market }, { ...suggestDeps, peec })
     if (!result.ok) {
       refused('suggest', result.reason)
       return { ok: false, error: result.error } as const

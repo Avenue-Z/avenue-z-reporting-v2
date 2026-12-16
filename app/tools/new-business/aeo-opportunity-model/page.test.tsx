@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { buildReport, makePresentation, OPPORTUNITY_PATH } from '@/lib/aeo-opportunity-model/presentation'
+import { buildReport, makePresentation, OPPORTUNITY_PATH, type Assumptions } from '@/lib/aeo-opportunity-model/presentation'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { BUILTIN_CONFIG, BUILTIN_MODEL_ID } from '@/lib/aeo-opportunity-model/sheet/config'
@@ -155,6 +155,17 @@ it('?from= carries the version inputs as the form strings the old reopen used (r
   expect(m.create).toHaveBeenCalledWith(expect.objectContaining({
     inputs: { scenario: 'High', lifts: { Low: '2.5', Base: '7', High: '12.25' }, lifetimeRevenue: '1200.50', costPerClick: '' },
   }))
+})
+
+it('?from= carries a forecast length that is not 12, and a 12 month version carries none', async () => {
+  const from = async (saved: Assumptions) => {
+    m.create.mockClear()
+    m.saved.mockResolvedValue({ id: VERSION, runId: RUN, presentation: makePresentation(prospect, saved, buildReport(SAMPLE_SOURCE, saved, MODEL_RATES)) })
+    await thrown({ from: VERSION })
+    return m.create.mock.calls[0][0].inputs
+  }
+  expect((await from({ ...inputs, horizonMonths: 24 })).horizonMonths).toBe(24)
+  expect(Object.keys(await from(inputs))).not.toContain('horizonMonths')
 })
 
 it('?from= on a version whose opportunity already has a draft opens that draft, with no step so it opens where it was', async () => {

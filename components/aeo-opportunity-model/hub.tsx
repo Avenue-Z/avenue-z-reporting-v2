@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { deleteDraftAction, listOpportunitiesAction } from '@/app/actions/aeo-opportunity-model'
 import { fmtEasternDateTime } from '@/lib/aeo-outbound/metrics'
+import { marketName } from '@/lib/aeo-opportunity-model/markets'
+import { DEFAULT_HORIZON } from '@/lib/aeo-opportunity-model/model'
 import { OPPORTUNITY_PATH, roundShown } from '@/lib/aeo-opportunity-model/presentation'
 import type { HubCursor, HubRow, HubTab, listOpportunities } from '@/lib/aeo-opportunity-model/store'
 import { ConfirmDialog } from '@/components/aeo-outbound/confirm-dialog'
@@ -17,7 +19,7 @@ import { RowMenu } from '@/components/aeo-outbound/row-menu'
 import { STATUS_UI } from '@/components/aeo-outbound/status'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
-import { CONTINUE, NEW_OPPORTUNITY, SETTINGS_PATH, STEP_LABELS } from './messages'
+import { CONTINUE, monthsLabel, NEW_OPPORTUNITY, SETTINGS_PATH, STEP_LABELS } from './messages'
 
 // Spec 5.1, word for word.
 export const HUB_TITLE = 'AEO Opportunity Model'
@@ -31,10 +33,13 @@ export const DELETE_DRAFT = 'Delete draft'
 // From the approved mockup (.superpowers/mockups/opportunity-hub-v1.html, hub screen).
 export const SEARCH_PLACEHOLDER = 'Search prospect, brand or who made it'
 export const versionCount = (n: number) => `${n} ${n === 1 ? 'version' : 'versions'}`
-/** "Base: $412K modeled value": the scenario, then the value and the headline's label in lower case, as the mockup shows. */
-export const headlineParts = (h: { scenario: string; label: string; value: string }) => ({
+/**
+ * "Base: $412K modeled value": the scenario, then the value and the headline's label in lower case, as the mockup shows.
+ * A forecast that isn't 12 months says so ("Base, 24 months: "), since its figure covers a different stretch of time.
+ */
+export const headlineParts = (h: NonNullable<HubRow['headline']>) => ({
   // Clarity round 2: whole dollars, as Results and the saved view show the same figure.
-  scenario: `${h.scenario}: `, figure: `${roundShown(h.value)} ${h.label.charAt(0).toLowerCase()}${h.label.slice(1)}`,
+  scenario: `${h.scenario}${h.months === DEFAULT_HORIZON ? '' : `, ${monthsLabel(h.months)}`}: `, figure: `${roundShown(h.value)} ${h.label.charAt(0).toLowerCase()}${h.label.slice(1)}`,
 })
 // Not in the spec or the mockup (UNVERIFIED copy, listed for Thomas).
 export const KEEP_DRAFT = 'Keep draft'
@@ -82,6 +87,8 @@ export interface HubProps {
 }
 
 const cursorKey = (c: HubCursor | null) => (c ? `${c.updatedAt}|${c.id}` : null)
+/** The domain, with the country when it isn't the U.S.: almost every row is, so naming it on all of them says nothing. */
+const domainLine = (r: HubRow) => [r.domain, r.market === 'US' ? '' : marketName(r.market)].filter(Boolean).join(' · ')
 const brandOf = (r: HubRow) => r.brand || NO_BRAND
 
 export function Hub({ initial, tab, q, admin }: HubProps) {
@@ -241,7 +248,7 @@ export function Hub({ initial, tab, q, admin }: HubProps) {
                 <tr key={r.id} data-testid={`row-${r.id}`} className="border-t border-white/[0.06] align-top">
                   <td className="px-4 py-3">
                     <div className="whitespace-nowrap font-semibold">{brandOf(r)}</div>
-                    {r.domain && <div className="mt-0.5 text-xs text-text-muted">{r.domain}</div>}
+                    {domainLine(r) && <div className="mt-0.5 text-xs text-text-muted">{domainLine(r)}</div>}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`${pillCls} ${STATUS_CLS[r.status]}`}>{r.status}</span>

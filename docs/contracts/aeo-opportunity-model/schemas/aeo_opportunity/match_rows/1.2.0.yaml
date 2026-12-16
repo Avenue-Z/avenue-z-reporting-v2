@@ -2,7 +2,7 @@
 # Brief p.2 class 2, p.3 step 2. Workbook none (closest is Ahrefs Context!E4, Mapping Status).
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.match_rows
-version: 1.0.0
+version: 1.2.0
 kind: tabular
 fields:
   - {name: profoundTerm, type: string, nullable: true}  # brief p.2 class 2, p.3 step 2, workbook Profound Demand!A4

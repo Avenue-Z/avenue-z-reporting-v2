@@ -2,7 +2,7 @@
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 # The runtime enforcement is lib/aeo-opportunity-model/gate.ts (runGate). See README.md in this folder.
 system: aeo-opportunity-model
-version: 1.0.0
+version: 1.2.0
 inputs:
   - {name: project_details, schema: aeo_opportunity.project_details@1, source: {kind: api, format: json}, mode: observe}
   - {name: evidence, schema: aeo_opportunity.evidence@1, source: {kind: api, format: json}, mode: observe}

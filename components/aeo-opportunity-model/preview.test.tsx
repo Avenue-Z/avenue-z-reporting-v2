@@ -114,7 +114,7 @@ it('clarity round 2: a saved version stored with cents shows whole dollars and w
 
 // ---- Round A, item 2 (Thomas: option A): the saved page shows the topics table Results shows ----
 
-// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts:133-136).
+// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
@@ -351,4 +351,32 @@ it('issue A: the back link opens the hub\'s All tab as All opportunities, since 
   const back = screen.getByRole('link', { name: '‹ All opportunities' })
   expect(back).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model')
   expect(screen.queryByRole('link', { name: 'Saved versions' })).toBeNull()
+})
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+it('a 24 month version says 24 in the header, the comparison, the topics note and the panel, and 12 nowhere', () => {
+  const inputs = { ...panelInputs, horizonMonths: 24 } as const
+  const report = buildReport(liveReportSource(panelEvidence), inputs, sheetRates)
+  const presentation = makePresentation(savedProspect, inputs, report, savedSource(panelEvidence, sheetRates), { id: 'a'.repeat(64), rates: sheetRates })
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  expect(screen.getByText(/24-month model$/)).toBeVisible()
+  const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
+  expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
+  expect(screen.getByText(TOPICS_NOTE.replace('12-month', '24-month'))).toBeVisible()
+  const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+  expect(panel.getByText('Forecast length')).toBeInTheDocument()
+  expect(panel.getByText('24 months')).toBeInTheDocument()
+  expect(document.body.textContent).not.toMatch(/12[- ]month|month 12|months 1–12/)
+})
+
+// ---- The branded PDF (docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md) ----
+
+it('the saved page offers the PDF, and keeps none of the PDF\'s own marks or words', () => {
+  const { container } = render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented />)
+  expect(screen.getByRole('button', { name: 'Download PDF' })).toBeEnabled()
+  expect([...container.querySelectorAll('*')].flatMap((el) => el.getAttributeNames()).filter((name) => name.startsWith('data-export'))).toEqual([])
+  expect(screen.getAllByText('You entered').length).toBeGreaterThan(0)
+  expect(screen.queryByText('Entered by Avenue Z')).toBeNull()
+  expect(screen.getByText("How it's calculated").closest('details')).not.toHaveAttribute('open')
 })

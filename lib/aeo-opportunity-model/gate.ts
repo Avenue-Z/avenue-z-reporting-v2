@@ -3,16 +3,17 @@
 // projectScenario, allocateDemand and reportTopics, never on buildReport's display strings (which show null as a dash).
 // Three kinds of rule:
 //   1. the typed contract (contract.ts GROUPS): every field present, of the right type and range, nothing extra.
-//   2. cross-field rules: the null chain of model.ts:115-130, the 13 point ramp, the scenario, the panel, the caveat, the
+//   2. cross-field rules: the null chain of projectScenario, the ramp, the scenario, the panel, the caveat, the
 //      suggested label and coverage.
 //   3. a recount: the results and the topic rows must equal what projectScenario and reportTopics give for the same
 //      source, inputs and rates, so a missing number can never pass as 0 (Brief p.5, spec 5.5).
 // A violation names a rule code and a place, never a value from the data. It never throws. Codes only reach logs (spec 10).
 import { validateRow, validateRows, type FieldViolation } from '@/lib/organic-social/aeo-informed/contract-validate'
 import { GROUPS, PANEL_GROUPS, RATE_SOURCES, showsSuggestedLabel, type GroupName, type PanelEntry } from './contract'
-import { allocateDemand, MODEL_MONTHS, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
+import { allocateDemand, horizonOf, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
 import { hasCents, liftsSchema, reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
 import { liveReportSource, type Evidence } from './evidence'
+import { marketOfRegion } from './markets'
 import { SAMPLE_SOURCE } from './preview-example'
 import type { TopicRow } from './topics'
 
@@ -42,8 +43,9 @@ export const GATE_RULES: GateRule[] = [
   { code: 'null_chain_value', severity: 'error', plain: 'Commercial value is empty exactly when customers or lifetime revenue are empty (for a topic, when its exposure or lifetime revenue is).', spec: 'commercial value exactly when customers or LTV is' },
   { code: 'null_chain_search', severity: 'error', plain: 'Equivalent search value is empty exactly when visits or cost per click are empty.', spec: 'search value exactly when visits or CPC is' },
   { code: 'results_source', severity: 'error', plain: 'Each scenario\'s numbers equal a fresh run of the model on the same evidence, inputs and rates, so no number is 0 where the model gives another value or none.', spec: 'a missing number is null, never 0, run on the raw numbers from projectScenario' },
-  { code: 'ramp_points', severity: 'error', plain: 'Each scenario\'s ramp has 13 monthly points from today\'s visibility to today\'s plus the lift, capped at 100%, and final visibility is its last point.', spec: 'ramp has 13 points from today\'s visibility to today\'s plus the lift, capped at 100%' },
+  { code: 'ramp_points', severity: 'error', plain: 'Each scenario\'s ramp has one point per month plus today, from today\'s visibility to today\'s plus the lift, capped at 100%, and final visibility is its last point.', spec: 'ramp has 13 points from today\'s visibility to today\'s plus the lift, capped at 100%' },
   { code: 'topics_source', severity: 'error', plain: 'The topic rows equal a fresh grouping of the same evidence by Peec topic, row by row, so a topic with no demand or no observed prompt is never shown as 0.', spec: 'Presentation: top topics (Topic View!A4:F4), a missing number is null, never 0' },
+  { code: 'market', severity: 'error', plain: 'The prospect\'s country is the one the evidence was read for, and the built-in sample is always U.S.', spec: 'Project: market. Countries spec section 4.3' },
   { code: 'scenario', severity: 'error', plain: 'The selected scenario is Low, Base or High.', spec: 'selected scenario is one of the three' },
   { code: 'user_inputs', severity: 'error', plain: 'Low is no more than Base and Base no more than High, and lifetime revenue and cost per click are entered and have at most 2 decimals.', spec: 'User inputs: Low <= Base <= High, >= 0, 2 decimals, LTV and CPC required (audit finding 4)' },
   { code: 'panel_entry', severity: 'error', plain: 'Every line of the assumptions and sources panel is classed observed, entered or fixed and names a source, all three groups are there, and the fixed lines cite the four Inputs!E16:E19 sources.', spec: 'every assumptions entry has a class and a source' },
@@ -94,7 +96,7 @@ export function resultGateInput({ prospect, evidence, inputs, rates, panel, cave
     const { monthlyDemand } = allocateDemand(source.groups, rates)
     results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
       baseline: source.observed.meanVisibility, monthlyDemand, liftPoints: inputs.lifts[s],
-      lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick, rates,
+      lifetimeRevenue: inputs.lifetimeRevenue, costPerClick: inputs.costPerClick, rates, horizon: horizonOf(inputs),
     })])) as GateInput['results']
     topics = reportTopics(source, inputs, rates)
   } catch {
@@ -139,12 +141,16 @@ export function runGate(input: GateInput): GateViolation[] {
   const baseline: number | null = source.observed.meanVisibility
   const ltv = inputs.lifetimeRevenue
   const cpc = inputs.costPerClick
+  // Read as it is, never corrected: a length the model doesn't offer fails the contract below, and the recount refuses it.
+  const horizon = horizonOf(inputs)
 
   // ---- 1. the typed contract, group by group ----
   check('project_details', {
     project: prospect.project, brand: prospect.brand, domain: prospect.domain, market: prospect.market,
-    scenario: inputs.scenario, horizonMonths: MODEL_MONTHS, evidenceDate: source.sourcePeriods[0]?.date,
+    scenario: inputs.scenario, horizonMonths: horizon, evidenceDate: source.sourcePeriods[0]?.date,
   }, 'project')
+  // A UK prospect on U.S. demand would look right and be wrong, so the two are compared, never just each checked alone.
+  if (prospect.market !== (evidence === 'sample' ? 'US' : marketOfRegion(evidence.profound.region))) err('market', 'project.market')
   const [peec, profound, ahrefs] = source.sourcePeriods
   check('evidence', {
     promptCount: source.observed.promptCount, zeroCount: source.observed.zeroCount, meanVisibility: source.observed.meanVisibility,
@@ -191,7 +197,7 @@ export function runGate(input: GateInput): GateViolation[] {
   const rateSources = new Set(Object.values(RATE_SOURCES))
   if (fixedSources.size !== rateSources.size || [...rateSources].some((s) => !fixedSources.has(s))) err('panel_entry', 'panel.fixed.source')
 
-  // ---- 3. per scenario: the contract, the null chain (model.ts:115-130), the ramp (model.ts:109-113) and a recount ----
+  // ---- 3. per scenario: the contract, projectScenario's null chain and ramp, and a recount ----
   for (const key of Object.keys(results)) if (!(SCENARIOS as readonly string[]).includes(key)) err('contract_field', `results.${key}`)
   for (const s of SCENARIOS) {
     const r: unknown = results[s]
@@ -208,7 +214,7 @@ export function runGate(input: GateInput): GateViolation[] {
     // The recount. projectScenario refuses a lift or an input out of range, which contract_field already reports.
     let expected: ReturnType<typeof projectScenario> | null = null
     try {
-      expected = projectScenario({ baseline, monthlyDemand: demand.monthlyDemand, liftPoints: inputs.lifts[s], lifetimeRevenue: ltv, costPerClick: cpc, rates })
+      expected = projectScenario({ baseline, monthlyDemand: demand.monthlyDemand, liftPoints: inputs.lifts[s], lifetimeRevenue: ltv, costPerClick: cpc, rates, horizon })
     } catch { expected = null }
     if (expected) {
       for (const k of OUTPUT_FIELDS) {
@@ -224,14 +230,14 @@ export function runGate(input: GateInput): GateViolation[] {
       if (ramp.length !== 0 || o.finalVisibility !== null) err('ramp_points', at('ramp'))
       continue
     }
-    if (ramp.length !== MODEL_MONTHS + 1) { err('ramp_points', at('ramp')); continue }
+    if (ramp.length !== horizon + 1) { err('ramp_points', at('ramp')); continue }
     const lift = typeof inputs.lifts[s] === 'number' ? inputs.lifts[s] / 100 : NaN
     ramp.forEach((point: unknown, month) => {
       if (!isObj(point)) return
-      const want = Math.min(1, baseline + lift * month / MODEL_MONTHS)
+      const want = Math.min(1, baseline + lift * month / horizon)
       if (point.month !== month || !same(point.visibility, want)) err('ramp_points', `${at('ramp')}[${month}]`)
     })
-    const last: unknown = ramp[MODEL_MONTHS]
+    const last: unknown = ramp[horizon]
     if (typeof o.finalVisibility !== 'number' || !isObj(last) || !same(o.finalVisibility, last.visibility)) err('ramp_points', at('finalVisibility'))
   }
 

@@ -37,5 +37,6 @@ export function draftInputsOf(inputs: Assumptions): DraftInputs {
     lifts: { Low: numberInput(inputs.lifts.Low), Base: numberInput(inputs.lifts.Base), High: numberInput(inputs.lifts.High) },
     lifetimeRevenue: usdInput(inputs.lifetimeRevenue),
     costPerClick: usdInput(inputs.costPerClick),
+    ...(inputs.horizonMonths === undefined ? {} : { horizonMonths: inputs.horizonMonths }),
   }
 }

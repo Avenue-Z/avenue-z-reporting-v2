@@ -14,7 +14,7 @@ vi.mock('@/lib/db/client', () => ({
 const DAY = 24 * 60 * 60 * 1000
 const now = new Date('2026-12-14T12:00:00.000Z')
 // Today's Profound request settings: USA, chatgpt.com, phrase_match, no organization.
-const S = profoundSettingsKey()
+const S = profoundSettingsKey('US')
 
 beforeAll(async () => {
   local.pg = new PGlite()
@@ -72,7 +72,7 @@ describe('profound volume store', () => {
   it('a row kept under other request settings is not served, and both can be kept side by side', async () => {
     const at = new Date(now.getTime() - DAY)
     const others = [
-      profoundSettingsKey('3f1c2b4a-1111-4222-8333-444455556666'),
+      profoundSettingsKey('US', '3f1c2b4a-1111-4222-8333-444455556666'),
       'GBR|chatgpt.com|phrase_match|-', 'USA|perplexity.ai|phrase_match|-', 'USA|chatgpt.com|exact_match|-',
     ]
     for (const [i, other] of others.entries()) await keepVolume({ keywordKey: 'k', month: '2026-11', settingsKey: other, volume: i + 1, fetchedAt: at })

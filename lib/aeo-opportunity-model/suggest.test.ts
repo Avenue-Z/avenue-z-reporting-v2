@@ -11,7 +11,7 @@ import { BATCH_SIZE, MAX_COMPLETION_TOKENS, MAX_SUGGESTED_TERMS, QUESTION_CHARS,
 
 const SCOPE = { startDate: '2026-11-01', endDate: '2026-11-30', channelIds: ['c1'], profoundMonth: '2026-11' }
 const STAFF = 'staff@avenuez.com'
-const INPUT = { projectId: 'proj', scope: SCOPE, staff: STAFF }
+const INPUT = { projectId: 'proj', scope: SCOPE, staff: STAFF, market: 'US' as const }
 const FAILED = "Search terms couldn't be suggested right now. You can add them under Check matches."
 const OUT_OF_CREDIT = "Search terms couldn't be suggested: this tool's ChatGPT account is out of credit. Contact Thomas to turn it back on. Until then, you can add search terms yourself under Check matches."
 const KEY_BROKEN = "Search terms couldn't be suggested: this tool's ChatGPT key isn't working. Contact Thomas to fix it. Until then, you can add search terms yourself under Check matches."
@@ -67,7 +67,7 @@ function deps(over: {
     peec: vi.fn(() => ({}) as never),
     readPeecPitch: vi.fn(async () => {
       if (over.peecError) throw over.peecError
-      return { id: 'proj', name: 'Now Sports', country: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [], competitorBrandIds: [] }
+      return { id: 'proj', name: 'Now Sports', market: 'US', ownBrand: { id: 'b', name: 'Brand', domains: [] }, channels: [], competitorBrandIds: [] }
     }),
     readPeecVisibility: vi.fn(async () => visibilityOf(rows)),
     now: () => 1_000_000,
@@ -466,4 +466,13 @@ describe('suggestMatches', () => {
       expect(line).not.toMatch(/SECRET|secret|avenuez|@/)
     }
   })
+})
+
+// m1 (countries review): the term step runs before the load, so it checks the country too.
+it('a pitch in another country than its draft sends nothing to ChatGPT and saves nothing', async () => {
+  const { d, chat, saveSetup } = deps({})
+  expect(await suggestMatches({ ...INPUT, market: 'GB' }, d)).toEqual({
+    ok: false, error: "This pitch's country is United States. Start a new opportunity to use it.", reason: 'country_changed' })
+  expect(chat).not.toHaveBeenCalled()
+  expect(saveSetup).not.toHaveBeenCalled()
 })

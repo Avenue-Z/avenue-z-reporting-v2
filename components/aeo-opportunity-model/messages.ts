@@ -82,7 +82,7 @@ export const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in
 export const YOU_SET = 'You set these'
 export const SET_BY_MODEL = 'Set by the model'
 // The approved mockup, step 3 (.superpowers/mockups/opportunity-hub-v1.html:139, :142, :144, :148, :153).
-export const LIFT_HEADING = 'Visibility lift by month 12'
+export const liftHeading = (months: number) => `Visibility lift by month ${months}`
 /** Brief p.4 step 3, "Make clear which values are required" (audit finding 4: LTV and CPC are required). */
 export const REQUIRED = 'required'
 export const FIXED_RATES = 'Fixed rates'
@@ -147,7 +147,7 @@ export const EDIT = 'Edit'
 export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
 /**
  * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
- * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
+ * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts). When the two differ, this card
  * names its count against the same total coverage uses. The "of" form is my wording, approved 2026-12-09.
  */
 export const kpiQuestions = (observed: number, total: number) =>
@@ -186,19 +186,17 @@ export const FINAL_VISIBILITY = 'Final target visibility'
 export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
 /** Item B1: Summary!A18's name for the table, on Results and the saved view. Was the mockup's "Low, Base and High side by side". */
 export const COMPARE_TITLE = 'Scenario comparison'
-/** Item B1: Results' column head, on the saved view too (Summary!A19 heads it "Scenario", the case names). */
-export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
 export const SELECTED_MARK = '◂'
 export const TOPICS_TITLE = 'Topics with the most opportunity'
 /**
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
  * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
- * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:133-136).
- * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
+ * (months + 1) / (2 * months), the ramp averaged across the months of the forecast (baseTopicPriority, model.ts).
+ * So the rows never sum to the totals. My wording, approved 2026-12-09 with "an average month of the Base case"
  * in place of "one month at the Base lift".
  */
-export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+export const topicsNote = (months: number) => `Directional, to rank topics, not a replacement for the ${months}-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.`
 /**
  * Staging 2026-12-14: in place of the topics table when its only row is Uncategorized, which happens when no prompt in the
  * pitch carries a Peec topic (buildTopics, topics.ts). That one row only repeats the summary, so there is nothing to rank.
@@ -207,7 +205,7 @@ export const TOPICS_NONE = "This pitch has no Peec topics, so there's no topic b
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
- * baseTopicPriority, model.ts:133-136), so their labels say monthly. My wording, approved 2026-12-09.
+ * baseTopicPriority, model.ts), so their labels say monthly. My wording, approved 2026-12-09.
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
@@ -217,11 +215,33 @@ export const TOPIC_COLUMNS = [
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
 /** Spec 5.5 (:184), word for word: the methodology text under the panel. */
 export const HOW_CALCULATED = "How it's calculated"
+
+// The branded PDF (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md).
+export const PDF_TITLE = 'AEO Opportunity Report'
+/** The PDF's reader is the prospect, so what staff typed never reads "You entered" there. */
+export const ENTERED_BY_US = 'Entered by Avenue Z'
+/** How many topics the PDF prints, and the line under them when there are more. */
+export const PDF_TOPICS = 10
+export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} of ${total} topics.`
+export const DOWNLOAD_PDF = 'Download PDF'
+export const PREPARING_PDF = 'Preparing PDF…'
+export const PDF_FAILED = "Couldn't make the PDF. Try again."
+/** By the route's error code. Any other answer is PDF_FAILED. */
+export const PDF_ERRORS: Partial<Record<string, string>> = {
+  forbidden: "You don't have access to this PDF.",
+  'not-found': 'This version is no longer available.',
+  'too-large': 'This report is too large to export as a PDF.',
+  'still-loading': 'The PDF took too long. Try again.',
+}
 /** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
 export const OBSERVED_LABELS = {
   visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
   profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
 } as const
+/** The forecast length: the picker's legend on Assumptions and its line in the panel. */
+export const FORECAST_LENGTH = 'Forecast length'
+/** A length as shown: the picker, the panel, and the comparison's first column head on Results and the saved view (item B1). */
+export const monthsLabel = (months: number) => `${months} months`
 /** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
 export const liftLabel = (scenario: string) => `${scenario} visibility lift`
 // Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.

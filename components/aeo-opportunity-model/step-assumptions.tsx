@@ -17,7 +17,7 @@ import { RATE_CELLS, RATE_SOURCES } from '@/lib/aeo-opportunity-model/contract'
 import type { Draft, DraftInputs } from '@/lib/aeo-opportunity-model/drafts-store'
 import { competitorRoom, liveReportSource, type CompetitorRoom } from '@/lib/aeo-opportunity-model/evidence'
 import { numberInput, parseLift, parseMoney } from '@/lib/aeo-opportunity-model/inputs'
-import { SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity-model/model'
+import { HORIZONS, horizonOf, SCENARIOS, type ModelRates, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import { liftsSchema, percent } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import type { ModelConfig } from '@/lib/aeo-opportunity-model/sheet/config'
@@ -26,11 +26,11 @@ import {
   type SendResult,
 } from './draft-save-queue'
 import {
-  competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, CPC_REQUIRED, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
-  LIFT_HEADING, LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftLine, liftRequired, liftSuggestion, overCompetitorLine, overRoomLine, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
+  competitorLine, COMPETITORS_UNAVAILABLE, COST_PER_CLICK, CPC_REQUIRED, DRAFT_CONFLICT, DRAFT_DELETED, FIXED_NOTE, FIXED_RATES, FORECAST_LENGTH, GET_EVIDENCE, HELD_LOADING, HELD_RELOAD, LIFETIME_REVENUE,
+  LTV_REQUIRED, LIFT_ORDER, LIFT_RANGE, LIFT_UNIT, liftHeading, liftLine, monthsLabel, liftRequired, liftSuggestion, overCompetitorLine, overRoomLine, MONEY_INVALID, NO_COMPETITORS, NO_COMPETITORS_SEEN, REQUIRED, SEE_RESULTS, SET_BY_MODEL,
   TERMS_CHANGED, YOU_SET,
 } from './messages'
-import { Guidance } from './guidance'
+import { Guidance, guidanceFor } from './guidance'
 import { draftHref } from './step-prospect'
 
 type Mark = 'room' | 'competitor'
@@ -224,6 +224,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
   // A pitch reads its evidence (spec 5.5). The sample tracks no competitors, so it shows no competitor line (Round A, C5).
   const rival = draft.source.kind === 'pitch' && draft.evidence ? competitorRoom(draft.evidence) : null
 
+  const months = horizonOf(inputs)
   const values = { Low: parseLift(inputs.lifts.Low), Base: parseLift(inputs.lifts.Base), High: parseLift(inputs.lifts.High) }
   const ltv = parseMoney(inputs.lifetimeRevenue)
   const cpc = parseMoney(inputs.costPerClick)
@@ -287,8 +288,21 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-set`}>
         <span id={`${ids}-set`} className="text-xs font-bold uppercase tracking-wide text-[#60FDFF]">{YOU_SET}</span>
+        {/* The first choice, since the lift below is the lift by its last month. */}
+        <fieldset disabled={locked} className="space-y-2">
+          <legend className="text-lg font-bold text-white">{FORECAST_LENGTH}</legend>
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-bg-subtle p-1">
+            {HORIZONS.map((horizonMonths) => (
+              <label key={horizonMonths} className="cursor-pointer">
+                <input className="peer sr-only" type="radio" name={`${ids}-length`} value={horizonMonths} checked={months === horizonMonths}
+                  onChange={() => change({ ...inputs, horizonMonths })} />
+                <span className="block rounded-full px-3 py-1 text-xs font-semibold text-text-muted hover:text-white peer-checked:bg-bg-surface peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-white">{monthsLabel(horizonMonths)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <fieldset className="space-y-2">
-          <legend className="text-lg font-bold text-white">{LIFT_HEADING}</legend>
+          <legend className="text-lg font-bold text-white">{liftHeading(months)}</legend>
           {today !== null && room !== null && (
             <p id={lineId} className="text-xs text-text-muted">{liftLine(percent.format(today), numberInput(room))}</p>
           )}
@@ -317,7 +331,7 @@ function AssumptionsBody({ draft, config, fromResults, held, onBehind, heldLine 
           })}
           {invalidOrder && <p role="alert" className="text-sm text-[#FF6B6B]">{LIFT_ORDER}</p>}
           <p className="text-xs text-text-muted">{liftSuggestion(numberInput(config.lifts.Low), numberInput(config.lifts.Base), numberInput(config.lifts.High))}</p>
-          <Guidance text={config.guidance.lift} />
+          <Guidance text={guidanceFor(config.guidance.lift, months)} />
         </fieldset>
         <div className="space-y-3 border-t border-white/[0.06] pt-3">
           <div>

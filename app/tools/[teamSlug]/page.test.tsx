@@ -53,7 +53,7 @@ test('the New Business picker lists both tools', async () => {
   render(await TeamToolsPage({ params: Promise.resolve({ teamSlug: 'new-business' }) }))
   expect(screen.getByRole('heading', { name: 'New Business' })).toBeInTheDocument()
   expect(screen.getAllByRole('link')).toHaveLength(2)
-  expect(screen.getByRole('link', { name: /AEO Outbound Snapshot/ })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
+  expect(screen.getByRole('link', { name: /AEO Outbound Report/ })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
   expect(screen.getByRole('link', { name: /AEO Opportunity Model Tool/ })).toHaveAttribute('href', '/tools/new-business/aeo-opportunity-model')
 })
 
