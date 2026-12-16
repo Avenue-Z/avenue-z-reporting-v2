@@ -117,6 +117,9 @@ Recommendations at the bottom. Earlier pages, and clients with no start month, k
   its month. Never a later one, never an earlier draft. Editing carried text starts a new draft for the page's month; the
   earlier entry keeps its text.
 - **Box ids never change.** They are part of the stored `view_key`: renaming one orphans its rows.
+- **Who a box is for.** A page can pass `viewer="client"`: its boxes then hold what a client gets, whatever the session's email.
+  Content Impact passes it from its `audience` (client in the portal and the PDF export) and Technical Audit from the session's
+  role and email and whether it is an export. The Overview passes nothing, so there the email alone decides.
 - **Reads.** All of a tab's section boxes share one query (`getCommentaryForViewPrefix`).
 - **Technical Audit** draws the same boxes on every snapshot, with no start month and no month rule: a box shows its own
   snapshot's text or nothing (`components/report-sections/peec-ai/MAINTAINING.md`).
@@ -182,6 +185,8 @@ check.
 Note these are **not** the platform `ClientRole` values. Commentary permissions are
 email-based and orthogonal to `INTERNAL_ADMIN` / `CLIENT_VIEWER` / etc. An
 `INTERNAL_ANALYST` can edit commentary; an approver is a specific named person.
+Some pages narrow this on the server: on a client's page the Content Impact and Technical Audit boxes give
+neither capability, whatever the email ([The AEO boxes](#the-aeo-boxes)).
 
 Any editor may delete any draft — a deliberate product decision (2026-07-14). Deleting
 is not a greater power than editing, since an editor can already gut a draft by editing it.

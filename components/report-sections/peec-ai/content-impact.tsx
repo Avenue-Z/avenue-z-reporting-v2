@@ -4,7 +4,7 @@ import { AeoPage, AeoSectionHead } from './design/frames'
 import f from './design/frames.module.css'
 import { SectionHeader } from './section-header'
 import { PeecOnlyTabNotice } from './peec-only-notice'
-import { AeoSectionBox, AeoTabBox } from './commentary/boxes'
+import { AeoSectionBox, AeoTabBox, type AeoBoxViewer } from './commentary/boxes'
 import { logIfMalformedDesignFrom } from './v2/layout'
 import type { AEOModel } from '@/lib/peec/models'
 import { lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
@@ -199,7 +199,9 @@ export async function ContentImpactReport({
 
   // The new view's commentary boxes are for the month of the fixed dates, as its figures are. Null in an old view only.
   const boxMonth = newView ? aeoPageMonth(fixedRange) : null
-  const box = boxMonth && { clientSlug, tab: TAB, period: { kind: 'month', month: boxMonth } } as const
+  // Who they are for is the page's audience, for every box at once: an email that may edit never opens a draft on a client's page.
+  const viewer: AeoBoxViewer = audience === 'internal' ? 'team' : 'client'
+  const box = boxMonth && { clientSlug, tab: TAB, period: { kind: 'month', month: boxMonth }, viewer } as const
   const page = box ? (
     // Its direct children are the blocks, 40px apart. Each section is in a plain block of its own (never flex or grid), with
     // its commentary box 12px under it. A box is beside its Section, never inside: neither can take the other down.

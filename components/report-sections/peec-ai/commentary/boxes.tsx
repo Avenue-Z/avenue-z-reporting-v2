@@ -23,8 +23,8 @@ import { SlAnalysis } from '@/components/report-sections/organic-social/social-l
 /** What a page's boxes are for: a report month (`YYYY-MM`), or one snapshot date (`YYYY-MM-DD`, Technical Audit). */
 export type AeoBoxPeriod = { kind: 'month'; month: string } | { kind: 'snapshot'; date: string }
 
-/** Who the page is drawn for, when the page decides it itself (Technical Audit). `client` gets what a client gets, whatever the
- *  session's email. `team`, or left out: the email alone decides. */
+/** Who the page is drawn for, when the page decides it itself (Content Impact, Technical Audit). `client` gets what a client
+ *  gets, whatever the session's email. `team`, or left out (the Overview): the email alone decides. */
 export type AeoBoxViewer = 'team' | 'client'
 
 /** True when the tab's `sharedParts` holds `commentary`. It is stored JSON: anything that is not an array of pins is off. */

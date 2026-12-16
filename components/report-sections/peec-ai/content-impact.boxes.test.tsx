@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Fragment, type ComponentProps } from 'react'
+import { cloneElement, Fragment, isValidElement, Suspense, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { act, render } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -134,6 +134,25 @@ const newRender = () => memo.clears.forEach((clear) => clear())
 async function settled(props: Props = {}, Around: typeof ExportModeProvider | typeof Fragment = Fragment) {
   newRender()
   return streamPage(<Around><TooltipProvider><ContentImpactReport {...report(props)} /></TooltipProvider></Around>).settled()
+}
+
+/** The page as the server sends it: every component up to the browser's own run, Suspense and the boxes' wrappers opened. */
+async function opened(node: unknown): Promise<unknown> {
+  if (Array.isArray(node)) return Promise.all(node.map(opened))
+  if (!isValidElement(node)) return node
+  const el = node as ReactElement<Record<string, unknown>>
+  if (typeof el.type === 'function' && (el.type.constructor.name === 'AsyncFunction' || ['AeoTabBox', 'AeoSectionBox', 'Box', 'AeoPage'].includes(el.type.name))) {
+    return opened(await (el.type as (props: unknown) => unknown)(el.props))
+  }
+  if (el.props.children === undefined) return el
+  const children = await opened(el.props.children)
+  if (el.type === Suspense) return <Fragment key={el.key}>{children as ReactNode}</Fragment>
+  return cloneElement(el, {}, ...(Array.isArray(children) ? children : [children]) as ReactNode[])
+}
+/** Every prop of the page, as text: it all reaches the browser, drawn or not. */
+async function sent(props: Props) {
+  newRender()
+  return JSON.stringify(await opened(await ContentImpactReport(report(props))), (key, value) => (key === '_owner' || key === '_store' ? undefined : value))
 }
 
 /** The new view's blocks: the direct children of the page's frame, less its glow marker. */
@@ -285,6 +304,61 @@ describe('a client viewer', () => {
   })
 })
 
+// The portal and the export draw the client's page. Who opens it can still have an email that may edit or approve, so the
+// page's audience decides what its boxes hold, never that email.
+describe.each([
+  ['a client', { email: 'viewer@harbor.example', role: 'CLIENT_VIEWER' }],
+  ['a client role with an editor\'s email', { email: EDITOR, role: 'CLIENT_VIEWER' }],
+  ['a client role with an approver\'s email', { email: APPROVER, role: 'CLIENT_ADMIN' }],
+  ['staff who may approve', { email: APPROVER, role: 'INTERNAL_ADMIN' }],
+])('the client\'s page, opened by %s', (_who, user) => {
+  const ALL = [TAB, ...SECTION_KEYS, RECOMMENDATIONS]
+  const draft = (key: string) => entry(key, { status: 'draft', updatedAt: '2026-09-10T00:00:00.000Z' }, 'Draft')
+  beforeEach(() => { h.user = user })
+
+  it('drafts only: no box, and nothing of them is sent', async () => {
+    h.rows = ALL.map(draft)
+    const props = await sent({ audience: 'client' })
+    for (const hidden of ['Draft text', 'avenuez.com', 'T00:00:00', '"capabilities"']) expect(props).not.toContain(hidden)
+    for (const Around of [Fragment, ExportModeProvider]) {
+      const root = await settled({ audience: 'client' }, Around)
+      expect(root.querySelectorAll(`.${f.overBox} + *`)).toHaveLength(0)
+      expect(root.textContent).not.toMatch(/Insights|Recommendations|\+ Add/)
+    }
+  })
+
+  it('a newer draft beside approved text: all seven boxes send and show the approved text only', async () => {
+    h.rows = ALL.flatMap((key) => [draft(key), entry(key)])
+    const props = await sent({ audience: 'client' })
+    for (const hidden of ['Draft text', 'avenuez.com', 'T00:00:00']) expect(props).not.toContain(hidden)
+    expect(props.match(/"canEdit":false,"canApprove":false/g)).toHaveLength(7)
+    expect(props.match(/"history":\[\]/g)).toHaveLength(7)
+    for (const key of ALL) expect(props).toContain(textOf(key))
+    for (const Around of [Fragment, ExportModeProvider]) {
+      const root = await settled({ audience: 'client' }, Around)
+      expect(shown(root)).toEqual(ALL)
+      expect(root.innerHTML).not.toMatch(/Draft text|avenuez\.com/)
+      expect([...root.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /Edit|Approve|Revoke|Delete|Add|History/.test(t!))).toEqual([])
+    }
+  })
+})
+
+describe('the staff page', () => {
+  it.each([['an editor', EDITOR, false], ['an approver', APPROVER, true]])('%s still gets every draft, its Edit button and, to approve, its history', async (_who, email, approves) => {
+    h.user = { email, role: 'INTERNAL_ADMIN' }
+    const keys = [TAB, ...SECTION_KEYS, RECOMMENDATIONS]
+    h.rows = keys.map((key) => entry(key, { status: 'draft' }, 'Draft'))
+    const props = await sent({})
+    expect(props.match(new RegExp(`"canEdit":true,"canApprove":${approves}`, 'g'))).toHaveLength(7)
+    expect(props.match(/"history":\[\{/g) ?? []).toHaveLength(approves ? 7 : 0)
+    const root = await settled()
+    expect(shown(root)).toEqual(keys)
+    const buttons = [...root.querySelectorAll('button')].map((b) => b.textContent)
+    expect(buttons.filter((t) => t === 'Edit')).toHaveLength(7)
+    expect(buttons.filter((t) => t === 'Approve')).toHaveLength(approves ? 7 : 0)
+  })
+})
+
 // An export draws the client's page whoever asks for it (export/report-element.tsx), so a staff one must print what a client's does.
 describe('the PDF', () => {
   it('a staff export with drafts waiting reads as the client\'s own', async () => {
@@ -301,12 +375,7 @@ describe('the PDF', () => {
     for (const email of [EDITOR, APPROVER]) {
       h.user = { email, role: 'INTERNAL_ADMIN' }
       const staff = await settled({ audience: 'client' }, ExportModeProvider)
-      expect(staff.textContent).toBe(client.textContent)
-      expect(staff.innerHTML).not.toMatch(/Draft text|avenuez\.com/)
-      // A box a client would not see is an empty cell the PDF hides, so it leaves no gap.
-      const cells = blocks(staff).flatMap((el) => [...el.querySelectorAll(`:scope > .${f.overBox} + *`)])
-      expect(cells.map((el) => [shown(el), el.hasAttribute('data-export-hide')])).toEqual([[[kpis], false], [[], true], [[discovery], false], [[], true], [[], true]])
-      for (const el of staff.querySelectorAll('[data-export-hide]')) expect(el.innerHTML).toBe('')
+      expect(staff.innerHTML).toBe(client.innerHTML)
     }
   })
 })
