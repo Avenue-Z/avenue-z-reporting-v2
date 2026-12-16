@@ -1512,6 +1512,39 @@ it('C1: a no-evidence save whose draft is gone answers deleted, logs the code an
   expect(await savedVersionIds()).toHaveLength(0)
 })
 
+const UNCONFIRMED = 'This save could not be confirmed. Open All opportunities or reload before trying again.'
+
+// A lost answer: the save landed and cleared its draft, then Save was clicked again with the same request id.
+it('a sample save retried after it landed answers with the version it saved, first and later versions alike', async () => {
+  const first = { ...await request(), draftId: await sampleDraft(), draftRevision: 1 }
+  expect(await saveOpportunityVersionAction(first)).toEqual({ ok: true, id: first.requestId })
+  expect(await getDraft(first.draftId)).toBeNull()
+  const landed = await getSavedVersion(first.requestId)
+  expect(await saveOpportunityVersionAction(first)).toEqual({ ok: true, id: first.requestId })
+
+  const again = await createDraftAction({ source: { kind: 'sample' }, prospect: typedProspect, runId: first.requestId })
+  if (!again.ok) throw new Error(again.error)
+  const second = { ...await request(), previousVersionId: first.requestId, draftId: again.draftId, draftRevision: 1 }
+  expect(await saveOpportunityVersionAction(second)).toEqual({ ok: true, id: second.requestId })
+  expect(await getDraft(again.draftId)).toBeNull()
+  expect(await saveOpportunityVersionAction(second)).toEqual({ ok: true, id: second.requestId })
+
+  expect((await savedVersionIds()).toSorted()).toEqual([first.requestId, second.requestId].toSorted())
+  expect(await getSavedVersion(first.requestId)).toEqual(landed)
+})
+
+it('a retry that is not the save that landed is never answered as saved and changes nothing', async () => {
+  const landed = { ...await request(), draftId: await sampleDraft(), draftRevision: 1 }
+  expect(await saveOpportunityVersionAction(landed)).toEqual({ ok: true, id: landed.requestId })
+  const before = await getSavedVersion(landed.requestId)
+  const other = { ...await request({ ...initial, scenario: 'Base' }), requestId: landed.requestId, draftId: landed.draftId, draftRevision: 1 }
+  await errorLines(async () => expect(await saveOpportunityVersionAction(other)).toEqual({ ok: false, error: UNCONFIRMED }))
+  signIn('INTERNAL_ANALYST', teammate)
+  await errorLines(async () => expect(await saveOpportunityVersionAction(landed)).toEqual({ ok: false, error: UNCONFIRMED }))
+  expect(await savedVersionIds()).toEqual([landed.requestId])
+  expect(await getSavedVersion(landed.requestId)).toEqual(before)
+})
+
 it('C2: only the autosave refusal changes, create and save keep the before saving copy', async () => {
   expect(await createDraftAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
   expect(await saveOpportunityVersionAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
