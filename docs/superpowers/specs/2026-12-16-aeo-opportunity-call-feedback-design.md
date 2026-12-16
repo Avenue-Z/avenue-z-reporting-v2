@@ -43,6 +43,7 @@ idea for later), and the repeated figures (change 3 closes the longest repeat, a
 One pure function, `suggestedLifts(rival, today, modelLifts)`, in a new `lib/aeo-opportunity-model/suggested-lifts.ts`.
 
 - `rival`: what `competitorRoom` answers, or null for the sample. `today`: today's visibility, 0 to 1. `modelLifts`: `config.lifts`, from the model sheet.
+- With no evidence (`today` is null, a route the page already closes) it is not called, nothing fills and the line reads as today.
 - Answer: `{ from: 'pitch' | 'model', lifts: { Low, Base, High } }`, each in points with at most one decimal (or the sheet's own two).
 
 | Case | `from` | High | Base | Low |
@@ -51,15 +52,16 @@ One pure function, `suggestedLifts(rival, today, modelLifts)`, in a new `lib/aeo
 | Everything else: the sample, none tracked, report unavailable, none seen, or the brand is level or ahead (`points` is 0) | `model` | the sheet's High | the sheet's Base | the sheet's Low |
 
 - Thirds are rounded to one decimal. Low is at most Base and Base at most High for every gap from 0.1 to 100 (all 1,000 checked).
-- In the `model` case each lift is capped at the room to grow, so a suggestion never passes 100%.
+- In the `model` case each lift is capped at the room to grow, rounded **down** to one decimal. The room shown on screen is rounded to the nearest tenth, which can
+  land just past 100% and wrongly show the cap warning (4,795 of 10,001 values checked). Rounded down, 0 did.
 - Example: today 14.4%, top competitor 50%, gap 35.6. High 35.6, Base 23.7, Low 11.9.
 
 The call set High (the gap) and said Low is conservative. It did not give numbers for Low and Base. Thirds are the sheet's own proportions (10, 20, 30).
 
 ### 3.2 When it fills
 
-`AssumptionsBody` starts its `inputs` state (`step-assumptions.tsx:176`) with the suggestion **only when all three stored lifts are blank**. Anything typed,
-even one field, and anything copied from a saved version (`page.tsx:60-61`) is left as it is.
+`AssumptionsBody` starts its `inputs` state (`step-assumptions.tsx:176`) with the suggestion **only when all three stored lifts are blank** (empty after trimming, the fields' own rule, `:44`). Anything typed,
+even one field, and anything copied from a saved version (`app/tools/new-business/aeo-opportunity-model/page.tsx:60-61`) is left as it is.
 
 Opening the step writes nothing. The filled lifts reach the draft with the first edit of any field (`change`, `:210-215`) or with See results (`:255`), as every
 input does today. A draft left before either stays blank and fills again when it is next opened, from the evidence it has then.
@@ -70,6 +72,7 @@ input does today. A draft left before either stays blank and fills again when it
 |---|---|
 | The suggestion line (`:333`), `from: pitch` | `Suggested from this pitch: Low 11.9, Base 23.7, High 35.6. High matches the top tracked competitor.` |
 | The same line, `from: model` | Today's words: `Suggested from the model: Low 10, Base 20, High 30.` |
+| The same line, when the cap changed a lift | `Suggested from the model, kept to the room to grow: Low 10, Base 15, High 15.` |
 
 The line always shows the current suggestion, so after an edit or a new Get evidence the person can compare. The fields stay editable, "required" stays, and See
 results still needs LTV and CPC.
@@ -83,7 +86,7 @@ them user-entered. The gate and contract read them as that too.
 
 ### 3.4 What this replaces
 
-My 2026-12-09 decision (item A, pinned in `step-assumptions.test.tsx:274-314`) that the suggestion is never typed in. Tina asked for the opposite.
+My 2026-12-09 decision (item A, pinned in `step-assumptions.test.tsx:277-284,301-314`) that the suggestion is never typed in. Tina asked for the opposite.
 
 ## 4. PR B: "Incremental modeled value"
 
@@ -98,19 +101,22 @@ My 2026-12-09 decision (item A, pinned in `step-assumptions.test.tsx:274-314`) t
 | How it's calculated (`presentation.ts:297`) | Commercial value uses the industry average LTV. | Incremental modeled value uses the industry average LTV. |
 | Hub row | $X modeled commercial value | $X incremental modeled value |
 
-Results shows no line under its headline today (`step-results.tsx:337`). It gets the same line there, since that is the screen people were looking at on the call.
+Results shows no line under its headline today (`step-results.tsx:337`). It will show the headline's own line when it has one, as the saved page does. With no
+monthly demand the headline is "Modeled visits" with no line (`presentation.ts:265-269`), and that stays.
 
 The name is one constant, `COMMERCIAL_VALUE` in `messages.ts`, and `presentation.ts:266` reads it instead of its own copy. The line is a second constant beside it.
 
-**Stays as it is:** "Incremental AI exposure", "Modeled visits", "Modeled customers", "Equivalent search value" and the caveat. Field names in code, the contract, the
+**Stays as it is:** "Incremental AI exposure" and the caveat. Also "Modeled visits", "Modeled customers" and "Equivalent search value": they come from the same
+incremental exposure, but the call and Tina's note named only the value (section 8). Field names in code, the contract, the
 gate and the sheet (`commercialValue`, `revenue`) stay too: no reader sees them.
 
-This departs from the brief on purpose: pages 4 and 5 say "modeled commercial value". The call and Tina's note are newer.
+This departs from the brief on purpose: pages 2 and 4 say "modeled commercial value". The call and Tina's note are newer.
 
 ### 4.2 Versions already saved
 
 They keep every stored byte and their fingerprint. Left alone, an old version's page would say "Modeled commercial value" in the headline and "Incremental modeled
-value" in the table under it. So the two places that show a stored headline read it through one function, `shownHeadline(stored)`:
+value" in the table under it. So the two places that show a stored headline read it through one function, `shownHeadline({ label, detail? })`, which answers `{ label, detail? }`. The hub has
+no detail and uses only the label.
 
 - The stored label is exactly `Modeled commercial value`: show the new name and the new line. It is true of those versions (section 2).
 - Anything else (search value, visits, the new name): show what was stored.
@@ -120,8 +126,9 @@ The stored method text is not touched. An old version keeps "Commercial value us
 ### 4.3 A tab open during the release
 
 Save compares a fingerprint the browser and the server each build (`aeo-opportunity-model.ts`, `saveOpportunityVersionAction`), and the name is part of it. A
-Results tab opened before the release is refused once, with "The reviewed result has changed. Reload and review it again before saving." Its inputs are already in the
-draft, so a reload and a second click save it. Nothing is lost and no code is needed.
+Results tab opened before the release should be refused with "The reviewed result has changed. Reload and review it again before saving." **Unverified,** since it
+depends on which deployment answers an old tab: it could also fail with "Could not save the version. Try again.", or save the old name on the old one. All three are
+safe. The inputs are already in the draft, so a reload and a second click save it, and an old name is shown as the new one (4.2). No code is needed.
 
 ## 5. PR C: assumptions and sources opens and closes
 
@@ -130,10 +137,11 @@ draft, so a reload and a second click save it. Nothing is lost and no code is ne
 
 - Where: Results and the saved page, both through `SourcesPanel`. The section stays a named region, so it can still be found by its name when closed.
 - Inside, nothing changes: the three groups, every line and source, and "How it's calculated", which still opens on its own.
-- **The PDF stays as it is,** printed open in full. Nobody asked to remove it and the brief (p.4) asks for the panel. Tina said on the call it isn't really meant for
-  the prospect, so whether the PDF keeps it is hers to decide (section 8).
+- **The PDF stays as it is,** printed open in full. Nobody asked to remove it and the brief (p.4) asks for the panel. The call treated it as context
+  for staff, so whether the PDF keeps it is Tina's to decide (section 8).
 - The caveat and the evidence note sit under the chart, outside the panel, so closing it hides neither. The fixed rates stay open on Assumptions (`step-assumptions.tsx:355-375`), which
-  keeps them "visible and attributable" (brief p.2). "Saved assumptions" on the saved page stays, so the lifts, LTV and CPC can be read with the panel closed.
+  keeps them "visible and attributable" (brief p.2). "Saved assumptions" on the saved page stays, so the lifts, LTV and CPC can be read with the panel closed. On
+  Results the lifts still show above the chart, and LTV and CPC are one click away. That is accepted.
 - The gate checks the panel's entries, not whether it is open, so a save is unaffected.
 - A version with no panel data keeps its Methodology section, which already opens and closes (`preview.tsx:168`).
 
@@ -141,7 +149,7 @@ draft, so a reload and a second click save it. Nothing is lost and no code is ne
 
 | Case | What happens |
 |---|---|
-| Very small gap, such as 0.1 | Used as it is: High 0.1, Base 0.1, Low 0. Valid, and the value is close to $0. The person types over it |
+| Very small gap, such as 0.1 | Used as it is: High 0.1, Base 0.1, Low 0, so Low's value is $0. Valid, and the person types over it. A brand level with the leader gets 10, 20, 30 instead (section 8) |
 | Very large gap, such as 60 | Used as it is: 20, 40, 60. No cap was asked for. The sheet's guidance under the fields still says to be conservative |
 | Evidence loaded again after the lifts were saved to the draft | The lifts stay. The suggestion line and the marks use the new evidence |
 | The person clears one lift | It stays blank and asks for a value, as today |
@@ -156,17 +164,21 @@ draft, so a reload and a second click save it. Nothing is lost and no code is ne
 | PR | Test |
 |---|---|
 | A | `suggestedLifts`: a gap, each of the five `model` cases, the cap at the room to grow, gaps 0.1 and 100, and order plus one decimal over every gap |
-| A | Blank lifts open filled for a pitch with a competitor ahead, for each competitor state, and for the sample, with the right suggestion line |
+| A | Blank lifts (spaces count as blank) open filled for a pitch with a competitor ahead, for each competitor state, and for the sample, with the right one of the three suggestion lines |
 | A | One typed lift, or a version's copied lifts: nothing is filled |
 | A | Opening and leaving sends no write. A first edit to LTV saves the filled lifts with it. See results sends them |
 | A | A leading brand opens with no warning. With a gap above 0, a lift above it is still marked. The room mark still shows in every state |
-| A | Replaced: the item A tests that say a blank draft stays blank (`step-assumptions.test.tsx:274-314`) and the blank-field tests that start from three blank lifts (`:575-620`) |
+| A | Replaced: the item A tests that say a blank draft stays blank (`step-assumptions.test.tsx:277-284,301-314`) and the blank-field tests that start from three blank lifts (`:575-620`). Kept: one blank lift blocks See results (`:286-299`) |
 | B | Each text in 4.1 on Results, the saved page, the PDF and the hub, and the old name nowhere in them for a new version |
+| B | No monthly demand: the headline on Results is "Modeled visits" with no line |
 | B | An old stored version: new name and line on the saved page, PDF and hub, and the object handed in is unchanged |
 | B | An old version whose headline is search value or visits shows it as stored |
 | B | The browser's and the server's fingerprints still match (the save action's own test), and every figure is equal before and after |
+| B | Updated on purpose: the pinned hashes in `presentation.test.ts:25-28,71,202`. They hash a newly built version, and new versions store new words. Versions already in the database keep their bytes, which a new test proves by reading one with the old words back unchanged. The comment at `:201` says the hash never moves, so it is rewritten |
+| B | Updated for the new words: `presentation.test.ts:50,265`, `preview.test.tsx:98,104,125,272`, `step-results.test.tsx:74,168,225,241`. The hub tests that store the old name (`hub.test.tsx:97-115`) become the old version cases |
 | C | Closed at first on Results and the saved page, opens with every line, and the region keeps its name |
 | C | The PDF has no `<details>`, prints every line, and its output is the same as before |
+| C | Updated to open the panel first: `sources-panel.test.tsx:64-74`, `step-results.test.tsx:250-252,274-281,606-617`, `preview.test.tsx:310-319,344-346,374-376` |
 | All | `npm run type-check`, the full suite, and a read-only look at a saved version, a sample and its PDF on a local build. The longer topics heading is checked in the PDF |
 
 Docs in the same PRs: the traceability rows for the lifts, the value's name and the panel (`docs/qa/aeo-opportunity-model-traceability.md`).
@@ -177,3 +189,5 @@ Docs in the same PRs: the traceability rows for the lifts, the value's name and 
 
 1. Should the prospect's PDF keep assumptions and sources? It stays until she says otherwise.
 2. Are one third and two thirds of High right for Low and Base?
+3. A brand just behind the leader opens with almost nothing, and a brand level with it opens at 10, 20, 30. Is that right, or should a small gap use 10, 20, 30 too?
+4. Should visits, customers and search value also say "incremental"? They are, but nobody asked for it.
