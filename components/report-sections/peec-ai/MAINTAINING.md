@@ -129,3 +129,68 @@ This applies to the new Overview's overrides under `report_section_config['peec-
   `lib/profound/sentiment-kpi.ts`, which reads category and brand from the client row only. "Used as a source %" is
   unavailable on Profound (no per-answer retrieval metric).
 - The GA4 KPI and Profound sentiment fetches run only when the layout includes `kpi-cards@2`.
+
+## How Content Impact loads
+
+`content-impact.tsx` is only the page's frame. It starts every request at once with `startContentImpact`
+(`content-impact-sections/requests.ts`), awaits none of them on a normal page, and draws each section behind its own error boundary and
+placeholder. A slow or failed request affects only the sections that read it.
+
+| Component (`content-impact-sections/`) | Awaits |
+|---|---|
+| `CitationShareTile` | `overview` |
+| `PromptCoverageTile` | `coverage`, `coveragePrior`, `overview` |
+| `AiReferralTile`, `OrganicTile` | `traffic`, `trafficPrior` |
+| `ContentTableSection` | `calendar`, `calendarPages`, `ownedCitations`, `overview`, and `coverage`, `perPath`, `pathSource`, `pathChannel` with their priors |
+| `DiscoverySection` | `calendar`, `calendarPages`, `firstVisits`, `clientRow` |
+| `MomentumSection` | `pathSource`, `pathChannel`, `urlCitations`, with their priors |
+| `CrawlersSection` | `scatter` |
+| `GapsSection` | `coverage`, `overview`, `clientRow`, `session`, and `coveragePrior` (compared with the previous period) or `coverageGapsPrior` (otherwise) |
+| `NarrativeSection` (drawn only when `SHOW_AI_NARRATIVE` is on) | `overview`, `coverage`, `coveragePrior`, `traffic`, `trafficPrior`, `urlCitations` |
+
+- **A new request goes in `requests.ts`**, through `settle()`, which logs a failure once however many sections read it. A
+  section never fetches: it awaits fields of `requests`. `streaming.test.tsx` pins the table, so change both together.
+- `calendarPages` and `ownedCitations` wait for the overview, and `firstVisits` for `calendarPages`, so a slow overview holds
+  up the table and the timing cards too.
+- **Every placeholder carries `data-export-pending`** (use `SectionSkeleton` or `KpiSkeleton`), or the PDF prints it.
+- A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
+- The overview is asked for by the range's preset name (`last_30_days`), never its dates: it is cached under that name and
+  shared with the Overview tab.
+- A title and description live once, in `heads.ts`; those of Prompt gaps in `gaps-head.ts`, which no `'use client'` file may
+  import, even through another, or they reach a client viewer's browser with the block off (`gaps-head.test.ts`).
+- A headline number is worked out once, in `derive.ts`.
+- **The staff health check (`?health=1`) is the one case where the frame waits.** The probe reads what was fetched the moment
+  the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
+  runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so put each new one in
+  its own, as a single server component, and add it to the list in `health.test.tsx`.
+
+## Technical Audit's commentary boxes
+
+`technical-audit/index.tsx` draws the same boxes as the new Overview (`commentary/boxes.tsx`), on every snapshot: this tab reads
+no start month.
+
+| Box | Where | View key |
+|---|---|---|
+| Insights | above the sections | `peec-ai:technical-audit` (the key it always had) |
+| Analysis, one per section | under the section | `peec-ai:technical-audit:section:health`, `:change`, `:issues` |
+| Recommendations | below the sections | `peec-ai:technical-audit:recommendations` |
+
+- One pin turns all of them on: `commentary` in `report_section_config['peec-ai:technical-audit'].sharedParts`.
+- An entry belongs to exactly one snapshot: its period starts and ends on the snapshot's date. Nothing carries over, so a
+  snapshot with no text of its own has empty boxes.
+- The staff checklist's Commentary item is done when Insights is approved and none of the five boxes has a draft left on that
+  snapshot. Otherwise it says how many drafts are waiting. The item never holds up publishing.
+- An old draft beside a newer approved entry still counts. A section box shows one entry and has no list, so staff see its
+  waiting draft before the approved text; with several drafts, the next one shows once the first is dealt with. Insights and
+  Recommendations open on the newest entry, and an older draft is in their date list. Clients and the PDF always get the
+  approved text.
+- **Approving an old draft replaces the newer approved text** for clients. Unless that is wanted, remove the draft: Edit, then
+  "Remove analysis" on a section box, "Delete draft" on Insights and Recommendations. Any editor can.
+- The page decides who is looking and tells every box (`viewer`): a client role, an email outside Avenue Z or the PDF export is
+  a client, even when the email alone could edit. The other AEO tabs leave `viewer` out, so there the email alone decides.
+- The checklist has its own read (`loadTechAuditView`, staff only), awaited because the checklist is built from it. The staff
+  health check sees `cached()` reads and a page that throws, and this is neither, so the failure is recorded by hand:
+  `?health=1` says `down` and names the read. The check runs the page but never draws its boxes, so the boxes' own reads don't
+  happen there. The hourly sweep doesn't open this tab; only staff who add `?health=1` by hand see it.
+- A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the
+  commentary. Each logs one line with the client, the tab and the error's name.

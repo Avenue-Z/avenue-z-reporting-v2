@@ -1,6 +1,7 @@
 import { CheckFailed, OpenAiError, type chatJson } from '@/lib/openai/chat'
 import { PAID_MODEL } from '@/lib/organic-social/paid-sentiment/model'
 import { keywordKey } from './keyword-key'
+import type { MarketCode } from './markets'
 import { readPitchPrompts, type LoadDeps, type PitchPromptRow } from './load'
 import { collapseTerms } from './overlap'
 import { keepCurrentMatches, type Match, type SetupScope } from './setup'
@@ -124,8 +125,8 @@ function counts(rows: PitchPromptRow[], matches: Match[]) {
   }
 }
 
-export async function suggestMatches(input: { projectId: string; scope: SetupScope; staff: string }, deps: SuggestDeps): Promise<SuggestResult> {
-  const prompts = await readPitchPrompts({ projectId: input.projectId, scope: input.scope }, deps)
+export async function suggestMatches(input: { projectId: string; scope: SetupScope; staff: string; market: MarketCode }, deps: SuggestDeps): Promise<SuggestResult> {
+  const prompts = await readPitchPrompts({ projectId: input.projectId, scope: input.scope, market: input.market }, deps)
   if (!prompts.ok) return { ok: false, error: prompts.error, reason: prompts.reason }
   const rows = prompts.rows
 

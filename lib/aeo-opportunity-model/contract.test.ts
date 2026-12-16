@@ -39,8 +39,15 @@ describe('the four fixed rates and their sources (spec 5.5, Inputs!E16:E19)', ()
 })
 
 describe('the contract groups (spec 10)', () => {
-  it('version 1.0.0', () => {
-    expect(CONTRACT_VERSION).toBe('1.0.0')
+  it('version 1.2.0', () => {
+    expect(CONTRACT_VERSION).toBe('1.2.0')
+  })
+  it('allows the countries the tool covers', () => {
+    expect(GROUPS.project_details.fields.find((f) => f.name === 'market')?.oneOf).toEqual(['US', 'GB', 'CA'])
+  })
+  it('allows the four forecast lengths, and a ramp month up to the longest', () => {
+    expect(GROUPS.project_details.fields.find((f) => f.name === 'horizonMonths')?.oneOf).toEqual([6, 12, 18, 24])
+    expect(GROUPS.ramp_points.fields.find((f) => f.name === 'month')).toMatchObject({ min: 0, max: 24 })
   })
   it('every group and every field names its brief line and workbook cell', () => {
     for (const [name, group] of Object.entries(GROUPS)) {
@@ -60,7 +67,7 @@ describe('the contract groups (spec 10)', () => {
     ])
   })
   it('the outputs and ramp groups describe exactly what projectScenario returns', () => {
-    const result = projectScenario({ baseline: 0.1, monthlyDemand: 100, liftPoints: 20, lifetimeRevenue: 10, costPerClick: 1, rates: MODEL_RATES })
+    const result = projectScenario({ baseline: 0.1, monthlyDemand: 100, liftPoints: 20, lifetimeRevenue: 10, costPerClick: 1, rates: MODEL_RATES, horizon: 12 })
     const { ramp, ...rest } = result
     expect(GROUPS.outputs.fields.map((f) => f.name).sort()).toEqual(Object.keys(rest).sort())
     expect(GROUPS.ramp_points.fields.map((f) => f.name).sort()).toEqual(Object.keys(ramp[0]).sort())

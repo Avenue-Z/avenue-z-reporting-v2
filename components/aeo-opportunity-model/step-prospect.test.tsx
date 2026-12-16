@@ -14,10 +14,10 @@ vi.mock('@/app/actions/aeo-opportunity-model', () => actions)
 const PATH = '/tools/new-business/aeo-opportunity-model'
 const ID = '99999999-8888-4777-8666-555555555555'
 const NEW_ID = '11111111-2222-4333-8444-555555555555'
-const PITCHES = [{ id: 'or_now', name: 'Now Sports' }, { id: 'or_show', name: 'Now Showing Co' }, { id: 'or_acme', name: 'Acme' }]
-const opened = (over: { name?: string; brand?: string; domains?: string[] } = {}) => ({
+const PITCHES = [{ id: 'or_now', name: 'Now Sports', market: 'US' }, { id: 'or_show', name: 'Now Showing Co', market: 'US' }, { id: 'or_acme', name: 'Acme', market: 'US' }]
+const opened = (over: { name?: string; brand?: string; domains?: string[]; market?: string } = {}) => ({
   ok: true,
-  pitch: { id: 'or_now', name: over.name ?? 'Now Sports', brand: { name: over.brand ?? 'Now Sports Brand', domains: over.domains ?? ['https://nowsports.com/shop', 'nowsports.com', 'other.com'] }, channels: [] },
+  pitch: { id: 'or_now', name: over.name ?? 'Now Sports', market: over.market ?? 'US', brand: { name: over.brand ?? 'Now Sports Brand', domains: over.domains ?? ['https://nowsports.com/shop', 'nowsports.com', 'other.com'] }, channels: [] },
   setup: null,
 })
 const draft = (over: Partial<Draft> = {}): Draft => ({
@@ -126,6 +126,39 @@ test('picking a pitch fills the project with its name, and the brand and first u
   expect(screen.getByText(/^12-month model\./)).toBeVisible()
   // All three stay editable.
   for (const label of ['Project name', 'Brand', 'Domain']) expect(field(label)).not.toHaveAttribute('readonly')
+})
+
+// Countries: the pitch sets the country, and it can't be typed.
+test.each(['', 'Now Sports Brand'])('a UK pitch sets the country it shows and the draft it creates (brand %j)', async (brand) => {
+  actions.openPitchAction.mockResolvedValue(opened({ market: 'GB', brand }))
+  render(<StepProspect draft={null} />)
+  expect(screen.getByText('United States')).toBeVisible()
+  fireEvent.click(await screen.findByRole('button', { name: 'Now Sports' }))
+  expect(await screen.findByText('United Kingdom')).toBeVisible()
+  expect(screen.queryByText('United States')).toBeNull()
+  type('Brand', 'Now Sports UK')
+  type('Domain', 'nowsports.co.uk')
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(actions.createDraftAction).toHaveBeenCalledWith({
+    source: { kind: 'pitch', pitchId: 'or_now' },
+    prospect: { project: 'Now Sports', brand: 'Now Sports UK', domain: 'nowsports.co.uk', market: 'GB' },
+  }))
+})
+
+test('the sample is always the U.S., also after a UK pitch was picked', async () => {
+  actions.openPitchAction.mockResolvedValue(opened({ market: 'GB' }))
+  render(<StepProspect draft={null} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Now Sports' }))
+  await screen.findByText('United Kingdom')
+  fireEvent.click(screen.getByRole('button', { name: 'Try it with sample data' }))
+  await waitFor(() => expect(actions.createDraftAction.mock.calls[0][0]).toMatchObject({ source: { kind: 'sample' }, prospect: { market: 'US' } }))
+})
+
+test("a draft shows its own country, and Continue sends it back unchanged", async () => {
+  render(<StepProspect draft={draft({ prospect: { project: 'P', brand: 'B', domain: 'b.ca', market: 'CA' } })} />)
+  expect(screen.getByText('Canada')).toBeVisible()
+  fireEvent.click(continueButton())
+  await waitFor(() => expect(actions.updateDraftAction.mock.calls[0][0].prospect.market).toBe('CA'))
 })
 
 test('a pitch with no brand name leaves brand and domain as typed, as today', async () => {
@@ -462,4 +495,12 @@ test("a saved opportunity's draft shows the prospect read only, and Continue onl
   expect(push).toHaveBeenCalledWith(`${PATH}/draft/${ID}?step=evidence`)
   expect(actions.updateDraftAction).not.toHaveBeenCalled()
   expect(actions.createDraftAction).not.toHaveBeenCalled()
+})
+
+test('a draft on a longer forecast says its own length, and one with none stored says 12', () => {
+  const { unmount } = render(<StepProspect draft={draft({ inputs: { ...draft().inputs, horizonMonths: 24 } })} />)
+  expect(screen.getByText(/^24-month model\./)).toBeVisible()
+  unmount()
+  render(<StepProspect draft={draft()} />)
+  expect(screen.getByText(/^12-month model\./)).toBeVisible()
 })

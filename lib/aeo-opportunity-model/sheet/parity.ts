@@ -1,5 +1,5 @@
 import { evidenceSchema, liveReportSource, type EvidenceRow } from '../evidence'
-import { allocateDemand, DEFAULT_LIFTS, demandGrowth, MODEL_MONTHS, MODEL_RATES, projectScenario, type ModelRates, type Scenario } from '../model'
+import { allocateDemand, DEFAULT_LIFTS, demandGrowth, DEFAULT_HORIZON, MODEL_RATES, projectScenario, type ModelRates, type Scenario } from '../model'
 import { reportTopics } from '../presentation'
 import { findInputRows, normalizeLabel, parseInputs } from './parse-inputs'
 
@@ -150,7 +150,7 @@ export function checkParity(values: ParityValues, rates: ModelRates = MODEL_RATE
   // Monthly Model!C17, the 12-month demand: SUM(C5:C16), each month SUM(Model Data!Q) x the growth factor. The workbook
   // sums 0 where the app has no demand, so a missing app value is compared as 0.
   const c17 = `${tab(PARITY_RANGES.monthly)}!C17`
-  const months = Array.from({ length: MODEL_MONTHS }, (_, i) => i + 1)
+  const months = Array.from({ length: DEFAULT_HORIZON }, (_, i) => i + 1)
   results.push(compare(c17, required(at(values.demand12, 0, 0), c17),
     months.reduce((sum, month) => sum + (demand.monthlyDemand ?? 0) * demandGrowth(rates, month), 0)))
 
@@ -173,7 +173,7 @@ export function checkParity(values: ParityValues, rates: ModelRates = MODEL_RATE
   for (const scenario of ['Low', 'Base', 'High'] as const) {
     const p = projectScenario({
       baseline: evidence.observed.meanVisibility, monthlyDemand: demand.monthlyDemand, liftPoints: lifts[scenario],
-      lifetimeRevenue: ltv, costPerClick: cpc, rates,
+      lifetimeRevenue: ltv, costPerClick: cpc, rates, horizon: DEFAULT_HORIZON,
     })
     const start = columns[scenario].charCodeAt(0)
     const rateGap = scenario !== 'Low' && ratesBlank ? GAP_REASONS.scenarioRates : null

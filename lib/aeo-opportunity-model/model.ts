@@ -1,4 +1,11 @@
-export const MODEL_MONTHS = 12
+/** The forecast lengths staff can pick, in months. 12 is the workbook's own (Inputs!B9) and the default. */
+export const HORIZONS = [6, 12, 18, 24] as const
+export type Horizon = (typeof HORIZONS)[number]
+export const DEFAULT_HORIZON: Horizon = 12
+/** The one reader of a stored length. 12 is stored as no field, so no inputs and no length both read as 12. */
+export const horizonOf = (inputs: { horizonMonths?: Horizon } | null): Horizon => inputs?.horizonMonths ?? DEFAULT_HORIZON
+/** Growth is annual whatever the forecast length. */
+const MONTHS_PER_YEAR = 12
 
 export interface ModelRates {
   annualDemandGrowth: number
@@ -86,19 +93,26 @@ export function allocateDemand(groups: readonly DemandGroup[], rates: ModelRates
 }
 
 /**
- * The demand growth factor for a month of the 12: (1 + annual growth)^(month / 12), as Monthly Model!C5:C16 apply
- * Inputs!B16 over Inputs!B9 months. One place for the formula: projectScenario and the workbook check both use it.
+ * The demand growth factor for a month: (1 + annual growth)^(month / 12), as Monthly Model!C5:C16 apply Inputs!B16. The rate
+ * is annual, so it never follows the forecast length. One place for the formula: projectScenario and the workbook check both use it.
  */
-export const demandGrowth = (rates: ModelRates, month: number) => (1 + rates.annualDemandGrowth) ** (month / MODEL_MONTHS)
+export const demandGrowth = (rates: ModelRates, month: number) => (1 + rates.annualDemandGrowth) ** (month / MONTHS_PER_YEAR)
 
-export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick, rates }: {
+/** Checked before any month is built, so a length from a hand-made request never sizes a loop. */
+function checkHorizon(horizon: number) {
+  if (!(HORIZONS as readonly number[]).includes(horizon)) throw new RangeError('Forecast length is not one the model offers.')
+}
+
+export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeRevenue, costPerClick, rates, horizon }: {
   baseline: number | null
   monthlyDemand: number | null
   liftPoints: number
   lifetimeRevenue: number | null
   costPerClick: number | null
   rates: ModelRates
+  horizon: Horizon
 }) {
+  checkHorizon(horizon)
   const validRate = (value: number) => Number.isFinite(value) && value >= 0 && value <= 1
   const lift = liftPoints / 100
   if (!validRate(lift) || (baseline !== null && !validRate(baseline))) throw new RangeError('Visibility is outside its valid range.')
@@ -106,9 +120,9 @@ export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeR
     if (value !== null && (!Number.isFinite(value) || value < 0)) throw new RangeError('Numeric model inputs must be finite and non-negative.')
   }
 
-  const ramp = baseline === null ? [] : Array.from({ length: MODEL_MONTHS + 1 }, (_, month) => ({
+  const ramp = baseline === null ? [] : Array.from({ length: horizon + 1 }, (_, month) => ({
     month,
-    visibility: Math.min(1, baseline + lift * month / MODEL_MONTHS),
+    visibility: Math.min(1, baseline + lift * month / horizon),
   }))
   const finalVisibility = ramp.at(-1)?.visibility ?? null
   const visibilityCapped = baseline !== null && baseline + lift > 1
@@ -130,7 +144,8 @@ export function projectScenario({ baseline, monthlyDemand, liftPoints, lifetimeR
   }
 }
 
-/** Topic View!E5 uses starting demand and the uncapped Base lift averaged across months 1–12. */
-export function baseTopicPriority(monthlyDemand: number | null, baseLiftPoints: number) {
-  return monthlyDemand === null ? null : monthlyDemand * (baseLiftPoints / 100) * ((MODEL_MONTHS + 1) / (2 * MODEL_MONTHS))
+/** Topic View!E5 uses starting demand and the uncapped Base lift averaged across the months of the forecast. */
+export function baseTopicPriority(monthlyDemand: number | null, baseLiftPoints: number, horizon: Horizon) {
+  checkHorizon(horizon)
+  return monthlyDemand === null ? null : monthlyDemand * (baseLiftPoints / 100) * ((horizon + 1) / (2 * horizon))
 }

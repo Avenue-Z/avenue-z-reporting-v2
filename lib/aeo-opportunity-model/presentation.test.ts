@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { buildReport, customersShown, reportTopics, makePresentation, presentationFingerprint, presentationSchema, roundShown, saveVersionSchema, savedSource, tableFigure, type Assumptions, type Prospect } from './presentation'
-import { allocateDemand, MODEL_RATES } from './model'
+import { allocateDemand, MODEL_RATES, type Horizon } from './model'
 import { BUILTIN_MODEL_ID } from './sheet/config'
 import { evidenceSchema, liveReportSource } from './evidence'
 import { SAMPLE_SOURCE } from './preview-example'
@@ -198,6 +198,15 @@ it('browser and server fingerprints match with topics', async () => {
   expect(await presentationFingerprint(once())).toBe(await presentationFingerprint(server))
 })
 
+// Captured before the forecast length was added. A 12 month version's stored bytes never move, so this literal doesn't either.
+const LIVE_12_MONTH_PIN = '3ab787267a09d547e0bf91cb03e4f7e5a1ea27723d56bf2aa1fc67632d17670e'
+
+it('keeps a live 12 month presentation byte-identical', async () => {
+  const evidence = evidenceTopics()
+  const built = makePresentation(prospect, inputs, buildReport(liveReportSource(evidence), reportInputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+  expect(await presentationFingerprint(built)).toBe(LIVE_12_MONTH_PIN)
+})
+
 it('reportTopics joins a prompt to its group by identity, so colliding labels never swap shares', () => {
   const group = (label: string, keyword: string, volume: number) => ({ label, promptCount: 1, profound: { keyword, volume }, ahrefs: { keyword: '', volume: null } })
   const source = {
@@ -295,4 +304,86 @@ it('clarity round 2: the stored presentation keeps its exact strings, so saved d
   const report = buildReport(SAMPLE_SOURCE, { lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5 }, MODEL_RATES)
   expect(report.results!.Base.values.revenue).toBe('$1,739,347.23')
   expect(report.results!.Low.values.customers).toBe('3,478.69')
+})
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+const presentationAt = (horizonMonths?: Horizon) => {
+  const evidence = evidenceTopics()
+  const at = { ...inputs, horizonMonths }
+  return makePresentation(prospect, at, buildReport(liveReportSource(evidence), at, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+}
+
+it('a 12 is stored as no field, so it has the bytes of a version saved before lengths existed', async () => {
+  const stored = presentationAt(12)
+  expect(await presentationFingerprint(stored)).toBe(LIVE_12_MONTH_PIN)
+  expect(JSON.stringify(stored)).not.toContain('horizonMonths')
+})
+
+it.each([6, 18, 24] as const)('%i months saves its own points, length and method line', (months) => {
+  const { inputs: saved, report } = presentationAt(months)
+  expect(saved.horizonMonths).toBe(months)
+  expect(report.months).toBe(months)
+  for (const { points } of Object.values(report.results)) {
+    expect(points).toHaveLength(months + 1)
+    expect(points.at(-1)?.month).toBe(`M${months}`)
+  }
+  expect(report.evidence.methodology).toHaveLength(4)
+  expect(report.evidence.methodology[2]).toContain(`linearly to the selected lift across ${months} months, capped`)
+})
+
+it('the topic rows and the priorities average over the chosen length', () => {
+  const source = liveReportSource(evidenceTopics())
+  const exposure = (horizonMonths?: Horizon) => reportTopics(source, { ...reportInputs, horizonMonths }, MODEL_RATES)[0].exposure!
+  // (24 + 1) / 48 against (12 + 1) / 24.
+  expect(exposure(24) / exposure()).toBeCloseTo((25 / 48) / (13 / 24), 9)
+  const score = (horizonMonths?: Horizon) => buildReport(source, { ...reportInputs, horizonMonths }, MODEL_RATES).evidence.priorities[0].score
+  expect(score(6)).not.toBe(score())
+})
+
+it('refuses a version whose months, points and inputs disagree, and still opens one saved with no length', () => {
+  const stored = () => JSON.parse(JSON.stringify(presentationAt(24)))
+  expect(presentationSchema.safeParse(stored()).success).toBe(true)
+  const months = stored(); months.report.months = 12
+  const points = stored(); points.report.results.Base.points.pop()
+  const noLength = stored(); delete noLength.inputs.horizonMonths
+  for (const broken of [months, points, noLength]) expect(presentationSchema.safeParse(broken).success).toBe(false)
+  expect(presentationSchema.safeParse(JSON.parse(JSON.stringify(presentationAt()))).success).toBe(true)
+})
+
+it.each([0, 7, 12.5, 36, '24', null])('a save request refuses a length of %j', (horizonMonths) => {
+  const body = { requestId: '668e89ad-b31a-4cfb-b47f-fafb7d7bb1ee', prospect, inputs, reviewed: 'a'.repeat(64), modelId: BUILTIN_MODEL_ID }
+  expect(saveVersionSchema.safeParse({ ...body, inputs: { ...inputs, horizonMonths: 24 } }).success).toBe(true)
+  expect(saveVersionSchema.safeParse({ ...body, inputs: { ...inputs, horizonMonths } }).success).toBe(false)
+})
+
+// ---- Countries (same spec, section 4) ----
+
+const presentationIn = (market: 'US' | 'GB' | 'CA', region: 'USA' | 'UK' | 'CAN') => {
+  const base = evidenceTopics()
+  const evidence = { ...base, profound: { ...base.profound, region } }
+  return makePresentation({ ...prospect, market }, inputs, buildReport(liveReportSource(evidence), inputs, MODEL_RATES), savedSource(evidence, MODEL_RATES))
+}
+
+it.each([['GB', 'UK', 'United Kingdom'], ['CA', 'CAN', 'Canada']] as const)('a %s version stores its country, says the rates are shared, and reads back', (market, region, name) => {
+  const stored = presentationIn(market, region)
+  expect(stored.prospect.market).toBe(market)
+  expect(stored.report.market).toBe(name)
+  expect(stored.version === 2 && stored.source.profound.region).toBe(region)
+  const { methodology, sourcePeriods } = stored.report.evidence
+  expect(methodology).toHaveLength(4)
+  expect(methodology[3]).toMatch(/Equivalent search value uses the industry average CPC\. The fixed rates are the same for every country\.$/)
+  expect(sourcePeriods[2].scope).toBe(`${market === 'GB' ? 'UK' : 'Canada'} average monthly search volume`)
+  expect(presentationSchema.parse(JSON.parse(JSON.stringify(stored)))).toEqual(stored)
+})
+
+it('a U.S. version says nothing about other countries', () => {
+  expect(JSON.stringify(presentationIn('US', 'USA'))).not.toContain('every country')
+})
+
+it('refuses a country or a region the tool does not cover', () => {
+  const stored = () => JSON.parse(JSON.stringify(presentationIn('GB', 'UK')))
+  const country = stored(); country.prospect.market = 'DE'
+  const region = stored(); region.source.profound.region = 'GBR'
+  expect([country, region].map((value) => presentationSchema.safeParse(value).success)).toEqual([false, false])
 })

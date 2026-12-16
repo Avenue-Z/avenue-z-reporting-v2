@@ -40,7 +40,7 @@ it). **Differs on purpose** (the brief line that asks for it is cited).
 | Final visibility | `Monthly Model!D17` = month 12 | `model.ts:113` | Same |
 | Topic priority score | `Topic View!E5` = demand x Base lift x 6.5/12 | `baseTopicPriority`, `model.ts:134-136`, per topic at `topics.ts:38` (D at `:37`, F at `:45`) | Same (541.67 both, demand 5,000, lift 20) |
 | Four fixed rates | `Inputs!B16:B19` 47.5%, 20%, 6.4%, 11.4% | Read from the synced sheet config (`sheet/current.ts:68`). `MODEL_RATES` (`model.ts:11-16`) is the built-in fallback (`sheet/config.ts:25-26`) | Same values |
-| Renaissance demo, Low | `Monthly Model!E17:G17` 1,412.7 / 90.4 / 10.3, `D17` 41.2% | `model.test.ts:48` | Reproduced: 1,412.71 / 90.41 / 10.31 / 41.18% |
+| Renaissance demo, Low | `Monthly Model!E17:G17` 1,412.7 / 90.4 / 10.3, `D17` 41.2% | `model.test.ts:48` | Reproduced: 1,412.71 / 90.41 / 10.31 / 41.18%. Base and High: `sheet/renaissance.test.ts`, on the workbook's own formulas |
 
 ## 2. How it was proven
 
@@ -60,7 +60,8 @@ the session scratchpad and was not committed.
 
 Since then the repo has a read-only check that runs the workbook itself, on the sheet's own rates and lifts
 (`scripts/aeo-model-sheet-parity.mts`, described in `docs/contracts/aeo-opportunity-model/README.md`). On 2026-12-09 it
-read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the sheet can't be compared yet.
+read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the sheet can't be compared yet. On 2026-12-16
+`--corrected` filled the sheet's blank cells in memory and all 136 passed.
 
 ## 3. Where the workbook is wrong and the code is right
 
@@ -75,9 +76,9 @@ read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the s
 
 | Difference | Workbook | Code | Why |
 | --- | --- | --- | --- |
-| Market and horizon fixed | `Inputs!B7` and `B9` editable | U.S. (`vendors/peec.ts:6`, `vendors/profound.ts:6`) and 12 months (`model.ts:1`) | Pilot scope M2 in `docs/superpowers/specs/2026-12-08-aeo-opportunity-live-evidence-design.md:24` |
+| Market and horizon picked, not typed | `Inputs!B7` and `B9` editable | The country is the Peec pitch's: U.S., UK or Canada (`markets.ts`). The length is 6, 12, 18 or 24 months (`HORIZONS`, `model.ts`) | A typed country could disagree with the evidence, and the gate refuses that. `docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md` |
 | Evidence comes from APIs | Pasted into `Peec Snapshot`, `Profound Demand`, `Ahrefs Context` | Read live (`load.ts`, `vendors/`) | Decisions doc, "Evidence intake", `docs/official-feedback/aeo-opportunity-model-tool-decisions-for-approval.md:9` |
-| Profound scope | Whatever the analyst pastes into `Profound Demand` | ChatGPT, U.S. and monthly rows only (`vendors/profound.ts:6-8`, `:74`) | The pilot reads one platform, one market and one month, so a pasted mix can't creep in |
+| Profound scope | Whatever the analyst pastes into `Profound Demand` | ChatGPT, the pitch's country and monthly rows only (`readProfoundVolume`, `vendors/profound.ts`) | The tool reads one platform, one country and one month, so a pasted mix can't creep in |
 | Shared demand pools | One pool per text: `Model Data!N5` takes `H5` when present, else `J5`, and `O5` = `1/COUNTIF($N$5:$N$104,N5)`. So a Profound term in one row and the same text as an Ahrefs keyword in another share one pool. A row with `H5` always reads as Profound (`I5` is a `SUMIF`, a number even with no match, W3), so it stays in its `H5` pool | One pool per source and term (`model.ts:57`). After the app's Ahrefs fallback (W3) a row pools under its Ahrefs keyword | A Profound volume and an Ahrefs volume for the same text are different numbers, and a pool holds one volume (`model.ts:59-61` refuses a conflict) |
 | Row limit | 100 prompts (`Model Data!5:104`) | 500 (`load.ts:11`) | More room. The math is the same |
 
@@ -102,8 +103,9 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.4 step 4 | Topics contributing most | By Peec topic, `topics.ts:26-49`, table `step-results.tsx:367` | `Topic View!A4:F7` | Met (hub work, section 7, G1) |
 | p.4 step 4 | Assumptions and sources panel, observed vs entered vs fixed | `sources-panel.tsx:30-40`, shown at `step-results.tsx:378` | `Method & Sources` | Met (hub work, section 7, G4) |
 | p.4 step 5 | Switch scenario, results update, clean screenshare | `step-results.tsx:289-291` | `Inputs!B8` | Met (hub work, section 7, B1 to B3) |
-| p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Partly. Suggest is built and tested but off by default until the OpenAI data controls are confirmed, so matches are typed per pitch |
-| p.4 | Caveat next to results | `step-results.tsx:323`, `:362` | `Summary!A26:B29` | Met |
+| p.4 step 5 | A branded export to send after the call ("a useful next step") | Download PDF on a saved version: `pdf-button.tsx`, `app/api/export/aeo-opportunity-model/pdf/route.ts`, `report-pdf.tsx`. Not before the matches are checked and someone marks the version reviewed (`pdfBlock` in `pdf.ts`, `pdf-review.tsx`). Staff send it themselves | n/a | Met |
+| p.4 | Fast, first pass with no analyst help | Suggested matches (`suggest.ts:130`), on only with `AEO_OPPORTUNITY_SUGGEST=1` (`suggest.ts:19`) | `Model Data!H` typed by an analyst | Met where the switch is on, which it is on staging. Off by default, so production types its matches until `AEO_OPPORTUNITY_SUGGEST=1` is set there |
+| p.4 | Caveat next to results | `step-results.tsx:342`, `:382`, `topics-table.tsx:87` | `Summary!A26:B29` | Met |
 | p.5 | Don't fill in missing values or show them as zero | `presentation.ts:135`, `model.ts:128-129` | n/a (the workbook shows 0) | Met |
 | p.5 | One-time snapshot, not a trend | One mean (`vendors/peec.ts:198`) | `Inputs!B10` | Met |
 | p.5 | Profound first, Ahrefs fallback x 20% | `model.ts:42-43`, `:69` | `Model Data!L5,Q5` | Met (see W3) |
@@ -111,7 +113,7 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.5 priority 1 | Model logic separate from the screens | `lib/aeo-opportunity-model/model.ts` holds no UI code | n/a | Met |
 | p.5 priority 2 | Agreed input contract | `contract.ts`, gate rules `gate.ts:36`, `:106` | Tab headers row 4 | Met (hub work, section 7) |
 | p.5 priority 3 | Fix #VALUE! before polish | W1, W2 | | Met |
-| p.5 priority 4 | Renaissance plus one real prospect | `model.test.ts:48`. Now Sports live read (`2026-12-03-aeo-opportunity-model-tool.md:188`). Workbook check (section 2) | `Monthly Model!17` | Met |
+| p.5 priority 4 | Renaissance plus one real prospect | `sheet/renaissance.test.ts`: both brands through the workbook's own formulas, all three scenarios. Live, with the blanks filled in memory: 136 of 136 cells (`docs/findings/2026-12-16-aeo-renaissance-corrected-workbook.md`). Now Sports live read (`2026-12-03-aeo-opportunity-model-tool.md:188`) | `Monthly Model!17` | Met. The team still has to agree the Renaissance LTV and CPC (issue 711) |
 | p.6 priority 5 | Rates kept in one place | The synced sheet is the one source (`sheet/current.ts:68`). `MODEL_RATES` (`model.ts:11-16`) is only the fallback (`sheet/config.ts:25-26`) | `Inputs!B16:B19` | Met |
 
 ## 6. Gaps to close before Tina sees it again

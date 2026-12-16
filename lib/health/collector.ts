@@ -21,6 +21,11 @@ export function recordFetch(rec: SourceHealth): void {
   if (bucket) bucket.push(rec)
 }
 
+/** True in health mode only. A component that returns before its fetches finish must wait for them then. */
+export function isCollecting(): boolean {
+  return store.getStore() !== undefined
+}
+
 export function getCollected(): SourceHealth[] {
   return store.getStore() ?? []
 }

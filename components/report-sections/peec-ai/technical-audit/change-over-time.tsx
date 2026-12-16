@@ -2,9 +2,10 @@
 // 02 · Change over time (spec §5.4, Appendix A.1): a strip of six KPI tiles (value, delta vs the previous snapshot,
 // sparkline) and one trend chart for the KPI picked in the strip, on its own axis, with the selected and previous
 // snapshots marked. A month without the data is a gap, never a zero; a delta is "—" when either month lacks it.
-import { useState } from 'react'
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useId, useState } from 'react'
+import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { deltaTone, KPI_DEFS, kpiDelta, kpiValue, type KpiDef, type KpiKey, type ViewMetrics } from '@/lib/technical-audit/kpis'
 import type { SeriesPoint } from '@/lib/technical-audit/view'
 import { fmtDate, fmtDelta, fmtKpi, TONE_COLOR } from './format'
@@ -36,7 +37,7 @@ function Sparkline({ points }: { points: SeriesPoint[] }) {
   const d = sparkPath(points.map((p) => p.value))
   const lone = points.length === 1 && points[0].value !== null
   return (
-    <svg viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" className="h-7 w-full" aria-hidden>
+    <svg viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" className="mt-2 h-7 w-full" aria-hidden>
       {d && <path d={d} fill="none" stroke={LINE} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
       {lone && <circle cx={SPARK_W / 2} cy={SPARK_H / 2} r={2} fill={LINE} />}
     </svg>
@@ -53,11 +54,12 @@ function KpiTile({ def, cur, prev, points, active, onSelect }: {
       type="button"
       aria-pressed={active}
       onClick={onSelect}
-      className={`flex flex-col gap-1 rounded-2xl border bg-bg-surface p-4 text-left ${active ? 'border-[#60FDFF]' : 'border-white/[0.06]'}`}
+      className={`${kit.kpi} flex flex-col text-left`}
+      style={active ? { borderColor: 'var(--cyan)' } : undefined}
     >
-      <span className="text-xs text-text-muted">{def.label}</span>
-      <span className="text-xl font-extrabold text-white">{fmtKpi(def.unit, cur)}</span>
-      <span className="text-xs font-bold" style={{ color: tone ? TONE_COLOR[tone] : '#8A8A8A' }}>
+      <span className={kit.t}>{def.label}</span>
+      <span className={`${kit.v} break-words`}>{fmtKpi(def.unit, cur)}</span>
+      <span className={kit.d} style={{ color: tone ? TONE_COLOR[tone] : '#8A8A8A' }}>
         {fmtDelta(def.unit, d)}
       </span>
       <Sparkline points={points} />
@@ -67,13 +69,21 @@ function KpiTile({ def, cur, prev, points, active, onSelect }: {
 
 function TrendChart({ def, points, selectedDate, previousDate }: { def: KpiDef; points: SeriesPoint[]; selectedDate: string; previousDate: string | null }) {
   const exportMode = useExportMode()
+  const fillId = useId()
   const dates = new Set(points.map((p) => p.date))
   const bounded = def.unit === 'pct' || def.key === 'health'
   return (
     <div className="h-72 w-full" role="img" aria-label={`${def.label} over time`}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={points} margin={{ top: 16, right: 16, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+        {/* right: half of "Selected" (about 22px) hangs past the newest point. */}
+        <AreaChart data={points} margin={{ top: 16, right: 28, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={LINE} stopOpacity={0.35} />
+              <stop offset="1" stopColor={LINE} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="rgba(255,255,255,0.08)" strokeDasharray="4 4" vertical={false} />
           <XAxis dataKey="date" tickFormatter={(d: string) => fmtDate(d)} tick={{ fill: '#8A8A8A', fontSize: 11 }} stroke="rgba(255,255,255,0.1)" />
           <YAxis domain={bounded ? [0, 100] : ['auto', 'auto']} tick={{ fill: '#8A8A8A', fontSize: 11 }} stroke="rgba(255,255,255,0.1)" width={56}
             tickFormatter={(v: number) => fmtKpi(def.unit, v)} />
@@ -90,9 +100,10 @@ function TrendChart({ def, points, selectedDate, previousDate }: { def: KpiDef; 
           {dates.has(selectedDate) && (
             <ReferenceLine x={selectedDate} stroke="#FFFFFF" label={{ value: 'Selected', fill: '#FFFFFF', fontSize: 11, position: 'top' }} />
           )}
-          <Line type="monotone" dataKey="value" name={def.label} stroke={LINE} strokeWidth={2} dot={{ r: 3, fill: LINE }}
-            connectNulls={false} {...(exportMode ? { isAnimationActive: false } : {})} />
-        </LineChart>
+          {/* fillOpacity 1: Recharts' own 0.6 would fade the gradient again, and the dots with it. */}
+          <Area type="monotone" dataKey="value" name={def.label} stroke={LINE} strokeWidth={2} fill={`url(#${fillId})`} fillOpacity={1}
+            dot={{ r: 3, fill: LINE }} connectNulls={false} {...(exportMode ? { isAnimationActive: false } : {})} />
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   )
@@ -110,14 +121,19 @@ export function ChangeOverTime({ series, metrics, prevMetrics, selectedDate, pre
   const def = KPI_DEFS.find((d) => d.key === active) ?? KPI_DEFS[0]
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {KPI_DEFS.map((d) => (
-          <KpiTile key={d.key} def={d} cur={kpiValue(d.key, metrics)} prev={kpiValue(d.key, prevMetrics)}
-            points={series[d.key]} active={d.key === active} onSelect={() => setActive(d.key)} />
-        ))}
+      {/* Columns follow the strip's own width, not the window's (a sidebar takes part of that). What must fit a tile is a
+          seven-digit number at 30px: 1,234,567 is 142px wide in Nunito Sans and about 157px in the system font a browser falls back
+          to. A tile has (strip - gaps) / columns - 50 for it. Six columns never do: 143px at the page's full width. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">
+          {KPI_DEFS.map((d) => (
+            <KpiTile key={d.key} def={d} cur={kpiValue(d.key, metrics)} prev={kpiValue(d.key, prevMetrics)}
+              points={series[d.key]} active={d.key === active} onSelect={() => setActive(d.key)} />
+          ))}
+        </div>
       </div>
-      <div className="rounded-2xl border border-white/[0.06] bg-bg-surface p-6">
-        <h3 className="text-sm font-bold text-white">{def.label}</h3>
+      <div className={kit.card}>
+        <h3>{def.label}</h3>
         {!exportMode && <p className="mt-0.5 text-xs text-text-muted">Pick a KPI above to chart it.</p>}
         <TrendChart def={def} points={series[def.key]} selectedDate={selectedDate} previousDate={previousDate} />
       </div>

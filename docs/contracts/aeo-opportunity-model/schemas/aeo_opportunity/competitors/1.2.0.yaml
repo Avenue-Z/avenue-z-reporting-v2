@@ -2,7 +2,7 @@
 # Brief p.2 (lifts set with the competitive landscape in mind). Workbook Peec Snapshot!G4, Inputs!E15.
 # Generated from lib/aeo-opportunity-model/contract.ts by scripts/gen-aeo-opportunity-contract.ts. Do not edit by hand. contract-yaml.test.ts fails if this file drifts.
 schema: aeo_opportunity.competitors
-version: 1.0.0
+version: 1.2.0
 kind: tabular
 fields:
   - {name: status, type: string, enum: ["none-tracked", "unavailable", "observed"]}  # brief p.2 (lifts set with the competitive landscape in mind), workbook none (Peec Snapshot!A4:I4 has no state column)

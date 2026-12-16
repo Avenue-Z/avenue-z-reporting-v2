@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { resultGateInput, runGate, GATE_RULES, type GateInput } from './gate'
 import { RATE_SOURCES, showsSuggestedLabel, type PanelEntry } from './contract'
-import { allocateDemand, MODEL_RATES, projectScenario, SCENARIOS, type ModelRates, type Scenario } from './model'
+import { allocateDemand, horizonOf, HORIZONS, MODEL_RATES, projectScenario, SCENARIOS, type Horizon, type ModelRates, type Scenario } from './model'
 import { reportTopics, type Assumptions, type Prospect, type ReportSource } from './presentation'
 import { evidenceSchema, liveReportSource, type Evidence } from './evidence'
 import { SAMPLE_SOURCE } from './preview-example'
@@ -42,7 +42,7 @@ function build(evidence: Evidence | 'sample', shared: Assumptions = inputs): Gat
   const { monthlyDemand } = allocateDemand(source.groups, MODEL_RATES)
   const results = Object.fromEntries(SCENARIOS.map((s) => [s, projectScenario({
     baseline: source.observed.meanVisibility, monthlyDemand, liftPoints: assumptions.lifts[s],
-    lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates: MODEL_RATES,
+    lifetimeRevenue: assumptions.lifetimeRevenue, costPerClick: assumptions.costPerClick, rates: MODEL_RATES, horizon: horizonOf(assumptions),
   })])) as GateInput['results']
   return {
     prospect: { ...prospect }, evidence, inputs: assumptions, rates: { ...MODEL_RATES }, results,
@@ -53,6 +53,7 @@ function build(evidence: Evidence | 'sample', shared: Assumptions = inputs): Gat
 
 const sample = () => build('sample')
 const live = () => build(liveEvidence())
+const sample24 = () => build('sample', { ...inputs, horizonMonths: 24 })
 const codes = (g: GateInput) => runGate(g).map((v) => v.code)
 const errors = (g: GateInput) => runGate(g).filter((v) => v.severity === 'error')
 const anyRecord = (x: unknown) => x as Record<string, unknown>
@@ -64,6 +65,15 @@ describe('a good input passes', () => {
   })
   it('the live fixture passes with no error and no warning (2 of 3 prompts have demand)', () => {
     expect(runGate(live())).toEqual([])
+  })
+  it.each(HORIZONS)('%i months passes on the sample and on the live fixture', (horizonMonths) => {
+    expect(runGate(build('sample', { ...inputs, horizonMonths }))).toEqual([])
+    expect(runGate(build(liveEvidence(), { ...inputs, horizonMonths }))).toEqual([])
+  })
+  it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s prospect passes on evidence read for %s', (market, region) => {
+    const evidence = liveEvidence()
+    const g = build({ ...evidence, profound: { ...evidence.profound, region } })
+    expect(runGate({ ...g, prospect: { ...g.prospect, market } })).toEqual([])
   })
   it('audit finding 4: a null LTV or CPC is refused as user_inputs, and the numbers stay null, never 0 (Brief p.5)', () => {
     const g = build('sample', { ...inputs, lifetimeRevenue: null, costPerClick: null })
@@ -145,6 +155,16 @@ const MUTATIONS: Record<string, { base: () => GateInput; mutate: Mut }[]> = {
     { base: sample, mutate: (g) => { g.results.Base.finalVisibility = g.results.Base.ramp[11].visibility } },
     // a ramp above 100% is never shown (cap): baseline 0.3 plus a 90 point lift reaches 1 and stops there
     { base: () => build(liveEvidence(), { ...inputs, lifts: { Low: 10, Base: 20, High: 90 } }), mutate: (g) => { g.results.High.ramp[12].visibility = 1.2 } },
+    { base: sample24, mutate: (g) => { g.results.Base.ramp.pop() } },
+    { base: sample24, mutate: (g) => { g.results.Base.ramp.push({ month: 25, visibility: 1 }) } },
+    // a 12 month ramp under a 24 month forecast
+    { base: sample24, mutate: (g) => { for (const s of SCENARIOS) g.results[s].ramp = sample().results[s].ramp } },
+  ],
+  market: [
+    // a U.S. prospect on UK evidence, the other way round, and a sample that claims another country
+    { base: live, mutate: (g) => { liveOnly(g.evidence).profound.region = 'UK' } },
+    { base: live, mutate: (g) => { g.prospect.market = 'GB' } },
+    { base: sample, mutate: (g) => { g.prospect.market = 'CA' } },
   ],
   scenario: [
     { base: sample, mutate: (g) => { anyRecord(g.inputs).scenario = 'Medium' } },
@@ -267,6 +287,19 @@ describe('it never throws', () => {
     liveOnly(g.evidence).rows[1] = { ...e.rows[0], promptId: 'p2', ahrefsKeyword: 'other', profoundVolume: 5 }
     expect(() => runGate(g)).not.toThrow()
     expect(runGate(g)).toContainEqual({ code: 'contract_field', severity: 'error', where: 'evidence' })
+  })
+})
+
+describe("a length that isn't offered", () => {
+  it.each([7, 1e9])('%d is a contract error, and returns at once', (months) => {
+    const bad = { ...inputs, horizonMonths: months as Horizon }
+    const violation = { code: 'contract_field', severity: 'error', where: 'project.horizonMonths' }
+    const { prospect, evidence, rates, panel, caveat } = sample()
+    const built = resultGateInput({ prospect, evidence, inputs: bad, rates, panel, caveat })
+    expect(built.results).toEqual({})
+    expect(runGate(built)).toContainEqual(violation)
+    // The gate alone, on numbers someone else built.
+    expect(runGate({ ...sample(), inputs: bad })).toContainEqual(violation)
   })
 })
 

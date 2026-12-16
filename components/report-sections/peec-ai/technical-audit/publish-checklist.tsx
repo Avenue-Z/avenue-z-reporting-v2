@@ -5,6 +5,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { publishSnapshot, unpublishSnapshot } from '@/app/actions/tech-audit'
 import { isGscSlot, publishWarnings, type ChecklistItem } from '@/lib/technical-audit/checklist'
 import { GscUploadSlot } from './gsc-upload-slot'
@@ -13,7 +14,8 @@ const GOOD = '#60FF80'
 const BAD = '#FF4444'
 const WARN = '#FFFC60'
 const MARK = { done: { glyph: '✓', color: GOOD }, todo: { glyph: '○', color: WARN }, problem: { glyph: '!', color: BAD } } as const
-const PILL = 'rounded-full px-6 py-3 text-sm font-bold disabled:opacity-50'
+const BTN = `${kit.btn} disabled:opacity-50`
+const PUBLISH = `${kit.btn} ${kit.primary} disabled:opacity-50`
 
 export function PublishChecklist({ clientSlug, snapshotId, items, status }: {
   clientSlug: string
@@ -41,9 +43,9 @@ export function PublishChecklist({ clientSlug, snapshotId, items, status }: {
   }
 
   return (
-    <section data-print-hidden className="rounded-2xl border border-white/5 bg-bg-surface p-6">
-      <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Staff only</span>
-      <h3 className="mt-1 text-lg font-extrabold text-white">Before you publish</h3>
+    <section data-print-hidden className={kit.card}>
+      <span className="mb-1 block text-xs font-bold uppercase tracking-wider text-text-muted">Staff only</span>
+      <h3>Before you publish</h3>
       <ul className="mt-4 space-y-3">
         {items.map((item) => {
           const m = MARK[item.state]
@@ -79,15 +81,15 @@ export function PublishChecklist({ clientSlug, snapshotId, items, status }: {
 
       <div className="mt-5 flex gap-3">
         {status === 'published' ? (
-          <button type="button" disabled={pending} onClick={() => run(unpublishSnapshot)} className={PILL} style={{ background: '#3a3a3a', color: '#FFF' }}>
+          <button type="button" disabled={pending} onClick={() => run(unpublishSnapshot)} className={BTN}>
             Unpublish
           </button>
         ) : confirming ? (
           <>
-            <button type="button" disabled={pending} onClick={() => run(publishSnapshot)} className={PILL} style={{ background: GOOD, color: '#000' }}>
+            <button type="button" disabled={pending} onClick={() => run(publishSnapshot)} className={PUBLISH}>
               Publish anyway
             </button>
-            <button type="button" disabled={pending} onClick={() => setConfirming(false)} className={PILL} style={{ background: '#3a3a3a', color: '#FFF' }}>
+            <button type="button" disabled={pending} onClick={() => setConfirming(false)} className={BTN}>
               Cancel
             </button>
           </>
@@ -96,8 +98,7 @@ export function PublishChecklist({ clientSlug, snapshotId, items, status }: {
             type="button"
             disabled={pending}
             onClick={() => (warnings.length > 0 ? setConfirming(true) : run(publishSnapshot))}
-            className={PILL}
-            style={{ background: GOOD, color: '#000' }}
+            className={PUBLISH}
           >
             Publish
           </button>

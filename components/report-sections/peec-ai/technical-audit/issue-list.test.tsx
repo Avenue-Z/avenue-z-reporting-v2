@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
 import type { ViewIssue } from '@/lib/technical-audit/view'
+import kit from '../../organic-social/design/kit.module.css'
+import f from '../design/frames.module.css'
 import { IssueList } from './issue-list'
 
 const refresh = vi.fn()
@@ -157,5 +159,34 @@ describe('IssueList', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).not.toBeDisabled())
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('both tables are the kit\'s, straight inside a kit card, with rows kept whole in the PDF', () => {
+    const { container } = render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={issues} viewer="team" />)
+    expect(container.firstElementChild!.className).toBe(kit.card)
+    const tables = [...container.querySelectorAll('table')]
+    expect(tables).toHaveLength(2)
+    for (const t of tables) {
+      expect(t.className).toBe(`${kit.table} ${f.table}`)
+      expect(t.parentElement!.className).toBe(kit.tableScroll)
+      // The kit sets the cells' padding, size and lines. A header's alignment and color are the two it takes from Tailwind.
+      for (const th of t.querySelectorAll('th')) expect([...th.classList].sort()).toEqual(['text-left', 'text-text-muted'])
+      for (const el of t.querySelectorAll('tr, td')) expect(el.className).not.toMatch(/\b(p[xy]?-|border|text-(xs|sm)\b)/)
+      for (const row of t.querySelectorAll('tbody tr')) {
+        expect(row.className).toBe('align-top')
+        expect(row.hasAttribute('data-export-block')).toBe(true)
+      }
+    }
+    for (const label of ['Source', 'Severity']) expect(screen.getByLabelText(label).classList.contains(kit.field)).toBe(true)
+  })
+
+  it('the row controls are the kit\'s small buttons and field', () => {
+    render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('A')]} viewer="team" />)
+    const look = (name: string) => { const b = screen.getByRole('button', { name }); return [b.className, b.getAttribute('style')] }
+    expect([look('Hide'), look('Add note')]).toEqual([[kit.tbtn, null], [kit.tbtn, null]])
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }))
+    expect(look('Save note')).toEqual([`${kit.tbtn} ${kit.primary}`, null])
+    expect(look('Cancel')).toEqual([`${kit.tbtn} ${kit.ghost}`, null])
+    expect(screen.getByLabelText('Note').classList.contains(kit.field)).toBe(true)
   })
 })

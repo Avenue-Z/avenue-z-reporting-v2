@@ -70,7 +70,7 @@ const SUGGESTED = 'Based on suggested matches, not yet checked.'
 const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
-// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts:133-136).
+// Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
 const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
@@ -195,7 +195,7 @@ describe('layout (spec 5.5, bug 1)', () => {
   })
 
   test('item B4: when a question has no Peec reading, both cards count against the same total and say which questions they mean', () => {
-    // p2 has no visibility reading, so Summary!B8 averages p1 alone, while coverage counts both questions (model.ts:80).
+    // p2 has no visibility reading, so Summary!B8 averages p1 alone, while coverage counts both questions (allocateDemand, model.ts).
     const partial = evidenceSchema.parse({
       ...evidence(), observed: { promptCount: 1, zeroCount: 0, meanVisibility: 0.2, visibleChats: 5, totalChats: 20 },
       rows: evidence().rows.map((row) => (row.promptId === 'p2' ? { ...row, visibility: null } : row)),
@@ -465,6 +465,21 @@ describe('Save version (spec 5.5, 9)', () => {
     expect(body.reviewed).toBe(await presentationFingerprint(server))
   })
 
+  test('a 24 month draft saves its length with the fingerprint the server rebuilds', async () => {
+    vi.stubGlobal('crypto', webcrypto)
+    actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
+    const data = evidence('checked')
+    show({ source: { kind: 'pitch', pitchId: 'or_now' }, evidence: data, token: 'a'.repeat(64), inputs: { ...INPUTS, horizonMonths: 24 } })
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(actions.saveOpportunityVersionAction).toHaveBeenCalled())
+    const body = actions.saveOpportunityVersionAction.mock.calls[0][0]
+    const sent = { lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 250, costPerClick: 1.5, scenario: 'Base', horizonMonths: 24 } as const
+    expect(body.inputs).toEqual(sent)
+    const server = makePresentation(body.prospect, sent, buildReport(liveReportSource(data), sent, BUILTIN_CONFIG.rates), savedSource(data, BUILTIN_CONFIG.rates), { id: BUILTIN_MODEL_ID, rates: BUILTIN_CONFIG.rates })
+    expect(server.report.months).toBe(24)
+    expect(body.reviewed).toBe(await presentationFingerprint(server))
+  })
+
   test('on rates accepted from the sheet it sends that model id and the fingerprint the server rebuilds on them', async () => {
     vi.stubGlobal('crypto', webcrypto)
     actions.saveOpportunityVersionAction.mockResolvedValue({ ok: true, id: SAVED })
@@ -581,4 +596,58 @@ test('R29: Results held for a newer row says it is loading the latest changes, i
   expect(screen.getByText('Loading your latest changes.')).toBeVisible()
   view.rerender(<StepResults draft={draft({ revision: 5 })} model={MODEL} />)
   expect(screen.queryByText('Loading your latest changes.')).toBeNull()
+})
+
+// ---- Forecast length (docs/superpowers/specs/2026-12-15-aeo-opportunity-horizon-market-design.md) ----
+
+describe('forecast length', () => {
+  const firstHead = () => within(screen.getByRole('region', { name: 'Scenario comparison' })).getAllByRole('columnheader')[0]
+  const points = () => chart.props.at(-1)!.data as { month: string }[]
+  const panel = () => within(screen.getByRole('region', { name: 'Assumptions and sources' }))
+
+  test('24 months: the chart, the column, the topics note and the panel all say 24', () => {
+    show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    expect(points()).toHaveLength(25)
+    expect(points().at(-1)?.month).toBe('M24')
+    expect(firstHead()).toHaveTextContent('24 months')
+    expect(screen.getByText('Directional, to rank topics, not a replacement for the 24-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.')).toBeVisible()
+    expect(panel().getByText('Forecast length')).toBeVisible()
+    expect(panel().getByText('24 months')).toBeVisible()
+    expect(document.body.textContent).not.toMatch(/12[- ]month|month 12/)
+  })
+
+  test('12 months reads as it did, with no new line', () => {
+    show()
+    expect(points()).toHaveLength(13)
+    expect(firstHead()).toHaveTextContent('12 months')
+    expect(screen.getByText(TOPICS_NOTE)).toBeVisible()
+    expect(screen.queryByText('Forecast length')).toBeNull()
+  })
+
+  test('picking another scenario keeps the length', async () => {
+    vi.useFakeTimers()
+    show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    fireEvent.click(screen.getByRole('radio', { name: 'High' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(actions.updateDraftAction.mock.calls[0][0].inputs).toEqual({ ...INPUTS, scenario: 'High', horizonMonths: 24 })
+    expect(points()).toHaveLength(25)
+  })
+})
+
+// ---- Dollars outside the U.S. (Paul, PR 803 review) ----
+
+test.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s pitch says its dollars are U.S. dollars beside the projection, the comparison and the topics', (market, region) => {
+  const ev = evidence('checked')
+  show({ ...pitchDraft({ evidence: { ...ev, profound: { ...ev.profound, region } } }), prospect: { ...draft().prospect, market } })
+  const line = `${CAVEAT} Dollar figures are in U.S. dollars.`
+  for (const name of ['Where visibility could go', 'Scenario comparison', 'Topics with the most opportunity']) expect(within(screen.getByRole('region', { name })).getByText(line)).toBeVisible()
+  expect(saveButton()).toBeEnabled()
+})
+
+test('a U.S. pitch and the sample say nothing about the currency', () => {
+  for (const over of [pitchDraft({ evidence: evidence('checked') }), draft()]) {
+    const { container } = show(over)
+      expect(container).not.toHaveTextContent('U.S. dollars')
+    cleanup()
+  }
 })

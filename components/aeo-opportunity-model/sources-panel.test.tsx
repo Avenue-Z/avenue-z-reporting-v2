@@ -37,6 +37,16 @@ test('entered shows the lifts, and Not entered for a missing dollar figure, neve
   expect(entered(250, 0).slice(3)).toEqual([['Industry average LTV ($)', '$250.00'], ['Industry average CPC ($)', '$0.00']])
 })
 
+test('a forecast length that is not 12 is one more entered line after the lifts, and 12 adds nothing', () => {
+  const today = panelEntries(SAMPLE_SOURCE, none, MODEL_RATES)
+  expect(panelEntries(SAMPLE_SOURCE, { ...none, horizonMonths: 12 }, MODEL_RATES)).toEqual(today)
+  const longer = panelEntries(SAMPLE_SOURCE, { ...none, horizonMonths: 24 }, MODEL_RATES)
+  const at = longer.findIndex((e) => e.label === 'Forecast length')
+  expect(longer[at]).toEqual({ group: 'entered', label: 'Forecast length', value: '24 months', source: 'You entered' })
+  expect(longer[at - 1].label).toBe('High visibility lift')
+  expect(longer.filter((_, i) => i !== at)).toEqual(today)
+})
+
 test('a live pitch with no Ahrefs call says so for the retrieval time', () => {
   const evidence = evidenceSchema.parse({
     version: 2, pitch: { id: 'p', name: 'P' }, brandName: 'B', setupRevision: 1, loadedAt: '2026-12-08T10:00:00.000Z',

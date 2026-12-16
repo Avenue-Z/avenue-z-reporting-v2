@@ -9,17 +9,20 @@ import { LineChart } from '@/components/charts/line-chart'
 import { Button } from '@/components/ui/button'
 import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
+import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, roundShown, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
+  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
+  type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
-  cappedLine, COMMERCIAL_VALUE, COMPARE_HEAD, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  MODELED_CUSTOMERS, MODELED_VISITS, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
+  cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
+  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
+import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { StaleNotes } from './stale-notes'
 import { SuggestedLabel } from './suggested-label'
@@ -62,7 +65,7 @@ const compareMetrics = {
   customers: MODELED_CUSTOMERS, revenue: COMMERCIAL_VALUE, search: SEARCH_VALUE,
 } satisfies Record<keyof DisplayProjection['values'], string>
 
-function Comparison({ results, selected }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario }) {
+export function Comparison({ results, selected, months, market }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario; months: number; market: MarketCode }) {
   return (
     <section className={box} aria-labelledby="comparison-heading">
       <h2 id="comparison-heading" className="px-5 pb-3 pt-4 text-lg font-extrabold text-white">{COMPARE_TITLE}</h2>
@@ -70,7 +73,7 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
         <table className="w-full min-w-[26rem] text-left">
           <thead>
             <tr className="border-y border-white/10 bg-bg-subtle/70">
-              <th scope="col" className={headCell}>{COMPARE_HEAD}</th>
+              <th scope="col" className={headCell}>{monthsLabel(months)}</th>
               {SCENARIOS.map((scenario) => <th key={scenario} scope="col" className={cn(headCell, 'text-right', scenario === selected && 'text-brand-cyan')}>{scenario}</th>)}
             </tr>
           </thead>
@@ -90,7 +93,7 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
         </table>
       </div>
       {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-      <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+      <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>
     </section>
   )
 }
@@ -98,11 +101,14 @@ function Comparison({ results, selected }: { results: Record<Scenario, DisplayPr
 /**
  * `suggested`: the version was saved on matches not yet checked (R33). Shown with the topics table only.
  * `panel`: the assumptions and sources panel, or null for a version that stores no panel data (audit finding 2).
+ * `months`: the version's forecast length. `market`: the prospect's country, for the topics caveat.
  */
-function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null }) {
+function Evidence({ evidence, suggested, panel, months, market }: {
+  evidence: DisplayEvidence; suggested: boolean; panel: PanelEntry[] | null; months: number; market: MarketCode
+}) {
   return (
     <div className="grid gap-4">
-      <Details title="Evidence and demand mappings" summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
+      <Details title={DEMAND_MAPPINGS} summary={`${evidence.promptCount} prompts · ${evidence.rows.length} demand groups`}>
         <dl className="grid gap-4 px-5 py-4 text-sm sm:grid-cols-3">
           {evidence.sourcePeriods.map((source) => (
             <div key={source.label}><dt className="font-bold text-white">{source.label}</dt><dd className="mt-1 text-white/70">{source.date}<br />{source.scope}</dd></div>
@@ -140,7 +146,7 @@ function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; s
       {evidence.topics ? (
         <>
           {suggested && <SuggestedLabel />}
-          <TopicsTable rows={savedTopicRows(evidence.topics)} />
+          <TopicsTable rows={savedTopicRows(evidence.topics)} months={months} market={market} />
         </>
       ) : (
         <Details title="Base topic priorities" summary="Directional ranking using the Base lift">
@@ -174,11 +180,12 @@ function Evidence({ evidence, suggested, panel }: { evidence: DisplayEvidence; s
  * (presentationSchema's summary, length 3, since 2101eb88), and older ones store older labels, so the name comes from
  * the place, never from what was stored.
  */
-function Summary({ stats }: { stats: StatValue[] }) {
+export function Summary({ stats }: { stats: StatValue[] }) {
   return <dl className={cn(box, 'grid gap-4 p-5 sm:grid-cols-3')}>{stats.map((stat, index) => <Stat key={index} {...stat} label={KPI_LABELS[index] ?? stat.label} />)}</dl>
 }
 
-function Projection({ selected, scenario, months }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number }) {
+/** `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. */
+export function Projection({ selected, scenario, months, market, chartHeight = 224 }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number }) {
   return (
     <section className={cn(box, 'space-y-4 p-5')} aria-labelledby="results-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,11 +201,11 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
             <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
           </dl>
-          <p className="mt-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+          <p className="mt-3 text-xs text-white/70">{resultsCaveat(market)}</p>
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
-            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless />
+            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={chartHeight} frameless />
           </figure>
         </div>
       ) : (
@@ -208,24 +215,38 @@ function Projection({ selected, scenario, months }: { selected: DisplayProjectio
   )
 }
 
-export function SavedOpportunityPresentation({ id, presentation, isPresented }: {
-  id: string; presentation: Presentation; isPresented: boolean
+/**
+ * Audit finding 2: the panel Results showed, from what the version stores. A live version keeps the source periods
+ * (report.evidence.sourcePeriods, from buildReport), the observed counts (savedSource, presentation.ts) and the rates it
+ * was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
+ * panel: nothing is filled in by guess.
+ */
+export const savedPanel = (presentation: Presentation) => presentation.version === 2 && presentation.modelRates
+  ? panelEntries({ sourcePeriods: presentation.report.evidence.sourcePeriods, observed: presentation.source.observed }, presentation.inputs, presentation.modelRates.rates)
+  : null
+
+export function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] }) {
+  return (
+    <section className={cn(box, 'p-5')} aria-labelledby="saved-assumptions">
+      <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>
+      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {SCENARIOS.map((item) => <Stat key={item} label={liftLabel(item)} value={`${numberInput(inputs.lifts[item])} pp`} />)}
+        <Stat label={LIFETIME_REVENUE} value={enteredDollars(inputs.lifetimeRevenue)} />
+        <Stat label={COST_PER_CLICK} value={enteredDollars(inputs.costPerClick)} />
+      </dl>
+    </section>
+  )
+}
+
+export function SavedOpportunityPresentation({ id, presentation, isPresented, review }: {
+  id: string; presentation: Presentation; isPresented: boolean; review: Review | null
 }) {
   const [presented, setPresented] = useState(isPresented)
   const [marking, setMarking] = useState(false)
   const [error, setError] = useState('')
   const { prospect, inputs, report } = presentation
-  // R33: savedSource stores suggestedCount as the version's evidence rows still 'suggested' at save time
-  // (presentation.ts:99), so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved
-  // before the field existed has none and shows no label. A sample (version 1) has no source and never shows it.
-  const suggested = presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0
-  // Audit finding 2: the panel Results showed, from what the version stores. A live version keeps the source periods
-  // (report.evidence.sourcePeriods, from buildReport), the observed counts (savedSource, presentation.ts) and the rates it
-  // was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
-  // panel: nothing is filled in by guess.
-  const panel = presentation.version === 2 && presentation.modelRates
-    ? panelEntries({ sourcePeriods: report.evidence.sourcePeriods, observed: presentation.source.observed }, inputs, presentation.modelRates.rates)
-    : null
+  const suggested = savedOnSuggested(presentation)
+  const panel = savedPanel(presentation)
 
   async function markPresented() {
     setMarking(true)
@@ -250,6 +271,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           <Link className="text-sm font-bold text-brand-cyan hover:underline" href={OPPORTUNITY_PATH}>{ALL_OPPORTUNITIES}</Link>
           <div className="flex flex-wrap items-center gap-3">
             <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}?from=${id}`} prefetch={false}>Make a new version</Link>
+            <PdfOrReview id={id} presentation={presentation} stored={review} />
             {presented ? <p role="status" className="text-sm font-bold text-brand-cyan">Presented</p> : (
               <Button onClick={markPresented} disabled={marking}>{marking ? 'Recording…' : 'Mark presented'}</Button>
             )}
@@ -265,17 +287,10 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           text. A sample stores no source and shows none, as on Results. */}
       {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       <Summary stats={report.summary} />
-      <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} />
-      <Comparison results={report.results} selected={inputs.scenario} />
-      <section className={cn(box, 'p-5')} aria-labelledby="saved-assumptions">
-        <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {SCENARIOS.map((item) => <Stat key={item} label={liftLabel(item)} value={`${numberInput(inputs.lifts[item])} pp`} />)}
-          <Stat label={LIFETIME_REVENUE} value={enteredDollars(inputs.lifetimeRevenue)} />
-          <Stat label={COST_PER_CLICK} value={enteredDollars(inputs.costPerClick)} />
-        </dl>
-      </section>
-      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} />
+      <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} market={prospect.market} />
+      <Comparison results={report.results} selected={inputs.scenario} months={report.months} market={prospect.market} />
+      <SavedAssumptions inputs={inputs} />
+      <Evidence evidence={report.evidence} suggested={suggested} panel={panel} months={report.months} market={prospect.market} />
     </div>
   )
 }

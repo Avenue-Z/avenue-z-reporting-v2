@@ -1,6 +1,7 @@
 // Messages shared by the opportunity pages and the server actions, so each has one source. A plain module (no
 // 'use client', no 'use server'), so client files, server pages and app/actions/aeo-opportunity-model.ts can all import
 // it. The pattern is components/aeo-outbound/messages.ts.
+import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 
 // One home each for copy and constants used in more than one file (final review, minor 4).
 /** The hub list's failure copy: the hub page's and listOpportunitiesAction's. */
@@ -82,7 +83,7 @@ export const NO_COMPETITORS_SEEN = 'No competitors showed up on these prompts in
 export const YOU_SET = 'You set these'
 export const SET_BY_MODEL = 'Set by the model'
 // The approved mockup, step 3 (.superpowers/mockups/opportunity-hub-v1.html:139, :142, :144, :148, :153).
-export const LIFT_HEADING = 'Visibility lift by month 12'
+export const liftHeading = (months: number) => `Visibility lift by month ${months}`
 /** Brief p.4 step 3, "Make clear which values are required" (audit finding 4: LTV and CPC are required). */
 export const REQUIRED = 'required'
 export const FIXED_RATES = 'Fixed rates'
@@ -99,6 +100,8 @@ export const LTV_REQUIRED = 'Enter the industry average LTV.'
 export const CPC_REQUIRED = 'Enter the industry average CPC.'
 export const LIFT_UNIT = 'pp'
 export const LIFT_ORDER = 'Keep the lifts in Low ≤ Base ≤ High order.'
+/** Above LTV and CPC outside the U.S. The labels stay the brief's. */
+export const ENTER_USD = 'Enter LTV and CPC in U.S. dollars.'
 export const MONEY_INVALID = 'Enter a non-negative USD amount with up to two decimal places.'
 /** Today's range line (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:377) with its dash written as "to" (plan: no dashes in copy). UNVERIFIED wording. */
 export const LIFT_RANGE = 'Enter 0 to 100.'
@@ -127,6 +130,9 @@ export const SAVE_FAILED = 'Could not save the version. Try again.'
 // Step 4, Results (spec 5.5, 8, 10).
 /** The caveat under the chart (brief p.4 Caveat-forward, audit finding 6). Results, the saved view and the gate in the save use this one constant. */
 export const RESULTS_CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
+/** The caveat where the dollars are shown. Every dollar is USD for every country, and a bare $ reads as local money in Canada, so
+ *  outside the U.S. it says so (Paul, PR 803 review). Drawn with the page, never stored, so a U.S. version and every saved one is unchanged. */
+export const resultsCaveat = (market: MarketCode) => market === 'US' ? RESULTS_CAVEAT : `${RESULTS_CAVEAT} Dollar figures are in U.S. dollars.`
 /** Brief p.5 (Model logic and interpretation to preserve), audit finding 6: shown right after the caveat on the results
  *  and the saved view. Display only: not part of the gate, the stored version or the methodology lines. */
 export const EVIDENCE_NOTE = 'Current visibility is a one-time Peec snapshot, not a trend. Profound demand is directional and topic-level, not exact volume for each prompt.'
@@ -147,7 +153,7 @@ export const EDIT = 'Edit'
 export const KPI_LABELS = ['Current AI visibility', 'Monthly AI demand', 'Demand coverage'] as const
 /**
  * Mockup :167, with its 20 as the prompt count. Item B4: Summary!B8 averages only the prompts with a Peec reading
- * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts:80). When the two differ, this card
+ * (observed), while Demand coverage counts every prompt (allocateDemand, model.ts). When the two differ, this card
  * names its count against the same total coverage uses. The "of" form is my wording, approved 2026-12-09.
  */
 export const kpiQuestions = (observed: number, total: number) =>
@@ -186,19 +192,17 @@ export const FINAL_VISIBILITY = 'Final target visibility'
 export const INCREMENTAL_EXPOSURE = 'Incremental AI exposure'
 /** Item B1: Summary!A18's name for the table, on Results and the saved view. Was the mockup's "Low, Base and High side by side". */
 export const COMPARE_TITLE = 'Scenario comparison'
-/** Item B1: Results' column head, on the saved view too (Summary!A19 heads it "Scenario", the case names). */
-export const COMPARE_HEAD = '12 months'
 /** Mockup :179: the selected case's column ("Base ◂"). */
 export const SELECTED_MARK = '◂'
 export const TOPICS_TITLE = 'Topics with the most opportunity'
 /**
  * Item B2: under the topics title. Topic View!A2 calls topic value "a directional prioritization view, not a replacement
  * for the Summary total". Each figure is an average month of the Base case: starting demand times the Base lift times
- * (MODEL_MONTHS + 1) / (2 * MODEL_MONTHS), the ramp averaged across months 1 to 12 (baseTopicPriority, model.ts:133-136).
- * So the rows never sum to the 12-month figures. My wording, approved 2026-12-09 with "an average month of the Base case"
+ * (months + 1) / (2 * months), the ramp averaged across the months of the forecast (baseTopicPriority, model.ts).
+ * So the rows never sum to the totals. My wording, approved 2026-12-09 with "an average month of the Base case"
  * in place of "one month at the Base lift".
  */
-export const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
+export const topicsNote = (months: number) => `Directional, to rank topics, not a replacement for the ${months}-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.`
 /**
  * Staging 2026-12-14: in place of the topics table when its only row is Uncategorized, which happens when no prompt in the
  * pitch carries a Peec topic (buildTopics, topics.ts). That one row only repeats the summary, so there is nothing to rank.
@@ -207,7 +211,7 @@ export const TOPICS_NONE = "This pitch has no Peec topics, so there's no topic b
 export const PANEL_TITLE = 'Assumptions and sources'
 /**
  * Spec 5.5 (:166-167): the columns of Topic View!A4:F4. Item B2: the last three are monthly figures (buildTopics, topics.ts;
- * baseTopicPriority, model.ts:133-136), so their labels say monthly. My wording, approved 2026-12-09.
+ * baseTopicPriority, model.ts), so their labels say monthly. My wording, approved 2026-12-09.
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
@@ -217,11 +221,44 @@ export const TOPIC_COLUMNS = [
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
 /** Spec 5.5 (:184), word for word: the methodology text under the panel. */
 export const HOW_CALCULATED = "How it's calculated"
+
+// The branded PDF (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md).
+export const PDF_TITLE = 'AEO Opportunity Report'
+/** The PDF's reader is the prospect, so what staff typed never reads "You entered" there. */
+export const ENTERED_BY_US = 'Entered by Avenue Z'
+/** How many topics the PDF prints, and the line under them when there are more. */
+export const PDF_TOPICS = 10
+export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} of ${total} topics.`
+export const DOWNLOAD_PDF = 'Download PDF'
+export const PREPARING_PDF = 'Preparing PDF…'
+export const PDF_FAILED = "Couldn't make the PDF. Try again."
+/** Spec 2026-12-16 review follow-ups, 4.3 and 4.4: what stands between a live version and its PDF. */
+export const PDF_NOT_CHECKED = 'Check the matches before making a PDF.'
+export const MARK_REVIEWED = 'Mark reviewed'
+/** The saved page's closed section with the matched terms. The review prompt names it, so both read it here. */
+export const DEMAND_MAPPINGS = 'Evidence and demand mappings'
+/** Issue 810: says where the terms are. The section stays closed, because staff screenshare this page. */
+export const REVIEW_PROMPT = `Read the report and check the terms in "${DEMAND_MAPPINGS}" before it goes to a prospect.`
+export const REVIEW_FAILED = 'Could not record the review. Try again.'
+export const reviewedLine = (by: string, day: string) => `Reviewed by ${by} on ${day}`
+/** By the route's error code. Any other answer is PDF_FAILED. */
+export const PDF_ERRORS: Partial<Record<string, string>> = {
+  forbidden: "You don't have access to this PDF.",
+  'not-checked': PDF_NOT_CHECKED,
+  'not-reviewed': 'Someone needs to mark this version reviewed first.',
+  'not-found': 'This version is no longer available.',
+  'too-large': 'This report is too large to export as a PDF.',
+  'still-loading': 'The PDF took too long. Try again.',
+}
 /** Spec 5.5 (:186): what the Observed group lists, in its words, sentence case. */
 export const OBSERVED_LABELS = {
   visibility: KPI_LABELS[0], prompts: 'Prompt count', zeros: 'Zero count', peecDates: 'Peec dates', peecEngines: 'Peec engines',
   profoundMonth: 'Profound month', ahrefsRetrieval: 'Ahrefs retrieval time',
 } as const
+/** The forecast length: the picker's legend on Assumptions and its line in the panel. */
+export const FORECAST_LENGTH = 'Forecast length'
+/** A length as shown: the picker, the panel, and the comparison's first column head on Results and the saved view (item B1). */
+export const monthsLabel = (months: number) => `${months} months`
 /** Today's saved view label for a lift (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:445). */
 export const liftLabel = (scenario: string) => `${scenario} visibility lift`
 // Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.
