@@ -238,7 +238,7 @@ export const MARK_REVIEWED = 'Mark reviewed'
 /** The saved page's closed section with the matched terms. The review prompt names it, so both read it here. */
 export const DEMAND_MAPPINGS = 'Evidence and demand mappings'
 /** Issue 810: says where the terms are. The section stays closed, because staff screenshare this page. */
-export const REVIEW_PROMPT = `Check the matched terms in "${DEMAND_MAPPINGS}" below before this goes to a prospect.`
+export const REVIEW_PROMPT = `Read the report and check the matched terms in "${DEMAND_MAPPINGS}" below before it goes to a prospect.`
 export const REVIEW_FAILED = 'Could not record the review. Try again.'
 export const reviewedLine = (by: string, day: string) => `Reviewed by ${by} on ${day}`
 /** By the route's error code. Any other answer is PDF_FAILED. */

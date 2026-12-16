@@ -93,7 +93,7 @@ Any Avenue Z staff member with access can review, including the person who saved
 | State | In place of today's Download PDF button |
 |---|---|
 | Not checked | `Check the matches before making a PDF.` with a link, `Check matches`, to `?from=<id>` with prefetch off, as the Make a new version link (`preview.tsx:276`): that request writes a draft (`app/tools/new-business/aeo-opportunity-model/page.tsx:44-69`) |
-| Checked, not reviewed | A button, `Mark reviewed`, and `Check the matched terms in "Evidence and demand mappings" below before this goes to a prospect.` (issue 810: it names the section, which stays closed because staff screenshare this page) |
+| Checked, not reviewed | A button, `Mark reviewed`, and `Read the report and check the matched terms in "Evidence and demand mappings" below before it goes to a prospect.` (issue 810: it names the section, which stays closed because staff screenshare this page) |
 | Reviewed | `Reviewed by <email> on <date, New York>` and Download PDF |
 | Sample | Download PDF, as today |
 
