@@ -34,6 +34,6 @@ test('the New Business sidebar lists both tools at their own URLs', () => {
   nav.pathname = '/tools/new-business'
   render(<Sidebar />)
   expect(screen.getByText('New Business')).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'AEO Outbound Snapshot' }).getAttribute('href')).toBe('/tools/new-business/aeo-outbound-snapshot')
+  expect(screen.getByRole('link', { name: 'AEO Outbound Report' }).getAttribute('href')).toBe('/tools/new-business/aeo-outbound-snapshot')
   expect(screen.getByRole('link', { name: 'AEO Opportunity Model Tool' }).getAttribute('href')).toBe('/tools/new-business/aeo-opportunity-model')
 })
