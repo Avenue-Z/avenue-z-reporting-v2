@@ -338,6 +338,7 @@ function liveVersion(modelRates: boolean) {
 it('audit finding 2: a live version with its rates shows the panel Results shows, with the methodology once, under How it\'s calculated', () => {
   const presentation = liveVersion(true)
   render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
+  fireEvent.click(screen.getByText('Assumptions and sources'))
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
   // Every line equals a fresh build from the same evidence, inputs and rates: what Results showed (step-results.tsx).
@@ -349,6 +350,15 @@ it('audit finding 2: a live version with its rates shows the panel Results shows
   for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
   expect(panel.getByText(/Incremental modeled value uses the entered LTV\./)).toBeInTheDocument()
   expect(screen.queryByText('Methodology')).toBeNull()
+})
+
+it('the saved page starts with the panel closed, and Saved assumptions still shows the lifts, LTV and CPC', () => {
+  render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented review={null} />)
+  const region = screen.getByRole('region', { name: 'Assumptions and sources' })
+  expect(region.querySelector('details')).not.toHaveAttribute('open')
+  expect(within(region).getByText('Observed')).not.toBeVisible()
+  const saved = within(screen.getByRole('region', { name: 'Saved assumptions' }))
+  for (const label of ['Low visibility lift', 'Base visibility lift', 'High visibility lift', 'Industry average LTV ($)', 'Industry average CPC ($)']) expect(saved.getByText(label)).toBeVisible()
 })
 
 it('audit finding 2: a version saved without its rates shows no panel and keeps the Methodology details', () => {
@@ -373,6 +383,7 @@ it('audit finding 4: a version saved before LTV and CPC were required, with both
   // The read schema (getSavedVersion parses with it) keeps null LTV and CPC, so an old version still opens.
   const presentation = presentationSchema.parse(JSON.parse(JSON.stringify(stored)))
   render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented review={null} />)
+  fireEvent.click(screen.getByText('Assumptions and sources'))
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getByText('Not entered')).toBeVisible()
   expect(within(panel.getByRole('row', { name: /Industry average CPC/ })).getByText('Not entered')).toBeVisible()
@@ -403,6 +414,7 @@ it('a 24 month version says 24 in the header, the comparison, the topics note an
   const table = within(screen.getByRole('region', { name: 'Scenario comparison' })).getByRole('table')
   expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
   expect(screen.getByText(TOPICS_NOTE.replace('12-month', '24-month'))).toBeVisible()
+  fireEvent.click(screen.getByText('Assumptions and sources'))
   const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
   expect(panel.getByText('Forecast length')).toBeInTheDocument()
   expect(panel.getByText('24 months')).toBeInTheDocument()

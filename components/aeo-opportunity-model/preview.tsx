@@ -228,11 +228,11 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
  * was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
  * panel: nothing is filled in by guess.
  */
-export const savedPanel = (presentation: Presentation) => presentation.version === 2 && presentation.modelRates
+const savedPanel = (presentation: Presentation) => presentation.version === 2 && presentation.modelRates
   ? panelEntries({ sourcePeriods: presentation.report.evidence.sourcePeriods, observed: presentation.source.observed }, presentation.inputs, presentation.modelRates.rates)
   : null
 
-export function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] }) {
+function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] }) {
   return (
     <section className={cn(box, 'p-5')} aria-labelledby="saved-assumptions">
       <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>

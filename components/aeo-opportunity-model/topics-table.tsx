@@ -35,8 +35,9 @@ export function savedTopicRows(topics: NonNullable<DisplayEvidence['topics']>): 
 export const noTopicBreakdown = (rows: readonly TopicCells[]) => rows.length === 1 && rows[0].topic === UNCATEGORIZED
 
 // The marks app/export/export-theme.css acts on: where a table may split between pages, and what stays with it. They go on
-// in the PDF only, so Results and the saved page render as they did.
-const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' } }
+// in the PDF only, so Results and the saved page render as they did. `kept` goes on the last two rows: they stay with the row
+// before them, so the PDF never ends on a page with one row.
+const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' }, kept: { 'data-export-table-more': '' } }
 // export-theme.css shrinks every th in a printed table to a small column heading. A row's own name is a th too, so it keeps its size.
 const printRowHead = 'text-xs! tracking-normal!'
 // The printed cells are also tight, which would push the outer columns past the card's title.
@@ -58,7 +59,9 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
     <section className={cn(cardCls, 'min-w-0 p-0')} aria-labelledby={`${id}-topics`}>
       <h2 id={`${id}-topics`} className="px-5 pt-4 text-lg font-bold text-white" {...(print && PRINT.title)}>{TOPICS_TITLE}</h2>
       {/* Item B2: each row is an average month and directional (Topic View!A2). */}
-      <p className="px-5 pb-3 pt-1 text-xs text-text-muted" {...(print && PRINT.title)}>{topicsNote(months)}</p>
+      <p className={cn('px-5 pb-3 pt-1 text-xs text-text-muted', print && 'pb-1')} {...(print && PRINT.title)}>{topicsNote(months)}</p>
+      {/* The table ends the PDF, so a line under it could take a last page to itself. There the caveat sits above it. */}
+      {print && <p className="px-5 pb-3 text-xs text-white/70" {...PRINT.title}>{resultsCaveat(market)}</p>}
       <div className="overflow-x-auto" {...(print && PRINT.table)}>
         <table className="w-full text-left">
           <thead>
@@ -69,8 +72,8 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)}>
+            {rows.map((row, index) => (
+              <tr key={row.topic} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)} {...(print && index > 0 && index >= rows.length - 2 && PRINT.kept)}>
                 <th scope="row" className={cn(bodyCell, 'font-semibold text-white', print && printRowHead, print && printEdges)}>{row.topic}</th>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.promptCount}</td>
                 <td className={cn(bodyCell, 'text-right text-white')}>{row.visibility}</td>
@@ -84,7 +87,7 @@ export function TopicsTable({ rows, months, market, print = false }: { rows: Top
         </table>
       </div>
       {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-      <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>
+      {!print && <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>}
     </section>
   )
 }

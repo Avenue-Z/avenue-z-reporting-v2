@@ -231,8 +231,6 @@ export const HOW_CALCULATED = "How it's calculated"
 
 // The branded PDF (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md).
 export const PDF_TITLE = 'AEO Opportunity Report'
-/** The PDF's reader is the prospect, so what staff typed never reads "You entered" there. */
-export const ENTERED_BY_US = 'Entered by Avenue Z'
 /** How many topics the PDF prints, and the line under them when there are more. */
 export const PDF_TOPICS = 10
 export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} of ${total} topics.`
