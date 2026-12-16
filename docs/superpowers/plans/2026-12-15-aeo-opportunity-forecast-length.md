@@ -260,7 +260,7 @@ export const guidanceFor = (text: string, months: number) => months === DEFAULT_
 - [ ] **Step 7: Open the PR** with base `dev`. The body says what it does and why, where each number comes from, the test output, the screenshots, and these rollback steps:
   1. List drafts with a length other than 12 (read only, ids only).
   2. Send staff those draft links. Ask them to close any open tab on one, and not to open or delete it.
-  3. Roll back, fix, roll forward, tell staff they're clear. Saved versions need nothing.
+  3. Roll back, fix, roll forward, tell staff they're clear. Until then, don't quote the hub's figure for a saved version that isn't 12 months: the old hub doesn't name the length.
 - [ ] **Step 8: Self-review comment, then the `self-reviewed` label.** Stop there. Paul reviews and I merge.
 
 **After Tina's round, on staging:** save one version at each length and check it against a separate calculation, at desktop and 375 px. Tina confirms the second-year growth before an 18 or 24 month forecast is shown to a prospect (D3).

@@ -9,7 +9,7 @@ USA, IND, UK, CAN, AUS, NLD, PHL, ESP, DEU, JPN, VNM, FRA, BRA, PAK, SGP, IDN, N
 BEL, HKG, SAU, POL, ROU, IRL, TWN, UKR, PER, KOR, DNK
 
 **The UK comes back as `UK`, not `GBR`.** Profound's docs describe `regions` as ISO alpha-3 codes, and every other country here follows
-that. The tool refuses a row whose `country_code` isn't the one it asked for (`vendors/profound.ts:87`), so a `GBR` row in the markets table
+that. The tool refuses a row whose `country_code` isn't the one it asked for (the `country_code` check in `readProfoundVolume`, `vendors/profound.ts`), so a `GBR` row in the markets table
 would fail every UK pitch.
 
 **Settled 2026-12-16: send `UK`.** Two more requests, same keyword, for January 2026 with the window the tool sends (2025-12-29 to 2026-01-31):

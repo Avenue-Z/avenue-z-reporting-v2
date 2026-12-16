@@ -91,6 +91,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
   const router = useRouter()
   const ids = useId()
   const pitchId = draft.source.kind === 'pitch' ? draft.source.pitchId : null
+  const { market } = draft.prospect
   const [evidence, setEvidence] = useState<Evidence | null>(draft.evidence)
   // The pitch setup's revision as last read: undefined until read, null when the pitch has no setup yet.
   const [setupRevision, setSetupRevision] = useState<number | null | undefined>(undefined)
@@ -232,7 +233,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
         return
       }
       if (setupRevision === null && scope) {
-        const saved = await saveMatchesAction({ projectId: pitchId, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
+        const saved = await saveMatchesAction({ projectId: pitchId, market, expectedRevision: null, scope, matches: [], confirmedPromptIds: [] })
         if (!saved.ok) {
           // Usually someone saved first. Read the pitch again and follow what is saved, so the next press works and the
           // picker shows the scope it will use. The save's own message stays: a failed re-read changes nothing, and the
@@ -252,7 +253,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
         const fresh = await openPitchAction(pitchId)
         if (!fresh.ok) return stop(fresh.error)
         const saved = await saveMatchesAction({
-          projectId: pitchId, expectedRevision: fresh.setup?.revision ?? null, scope,
+          projectId: pitchId, market, expectedRevision: fresh.setup?.revision ?? null, scope,
           matches: (fresh.setup?.matches ?? []).map(toInput), confirmedPromptIds: [],
         })
         if (!saved.ok) return stop(saved.error)
@@ -344,7 +345,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
         setAskEngines(true)
         return
       }
-      const prompts = await readPromptsAction({ projectId: pitchId, scope: tableScope })
+      const prompts = await readPromptsAction({ projectId: pitchId, market, scope: tableScope })
       if (!prompts.ok) {
         setTableError(prompts.error)
         return
@@ -367,7 +368,7 @@ export function StepEvidence({ draft, rates, suggestOn = false, onPickEngines, o
     // True once Get evidence is queued: the lock then stays held and passes to it (getEvidence's fromSave).
     let handedOff = false
     try {
-      const result = await saveMatchesAction({ projectId: pitchId, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
+      const result = await saveMatchesAction({ projectId: pitchId, market, expectedRevision: table.revision, scope: table.scope, matches, confirmedPromptIds })
       if (!result.ok) return result.error
       // The setup moved on, so the loaded evidence is now out of date and the step asks to Get evidence again (spec 5.3).
       // The scope saved is the table's, so the picker follows it (issue #756).

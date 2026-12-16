@@ -132,7 +132,7 @@ country codes (no names).
    countries inside the same project stay out, as non-U.S. ones do today.
 3. `prospect.market` (draft, request and saved version) accepts the codes in `markets.ts`.
 4. `loadEvidence` gets the draft's market. Before any Profound or Ahrefs call it refuses when:
-   - the pitch's market isn't the draft's: "This pitch is for {country}. Start a new opportunity to use it."
+   - the pitch's market isn't the draft's: "This pitch's country is {country}. Start a new opportunity to use it."
    - the Profound month is before the country's first month: "Profound has no {country} data before January 2026. Pick a later month."
 5. `readMappedDemand` passes the market to Profound (`regions`, response check, settings key) and Ahrefs (`country`, response
    check). A row for any other country is refused, as today.
@@ -171,7 +171,7 @@ country codes (no names).
 | 6 | Code rolled back after a 24 month or UK version was saved | Saved versions are kept but won't open until we roll forward. Drafts are at risk: old code reads a 24 month draft as 12 and its next autosave erases the length (`drafts-store.ts:74-80`), and it tells staff to delete a UK draft (`DRAFT_CORRUPT`) | fix, see 5.1 |
 | 7 | Profound has no volume for a term in that country | Missing, then Ahrefs for that same country, as today | fix |
 | 8 | Profound returns another country's rows | Refused, `invalid_response` | fix |
-| 9 | A pitch's country changes in Peec after a draft exists | Refused before any paid call (4.2) | fix |
+| 9 | A pitch's country changes in Peec after a draft exists | Refused before any paid call (4.2). Check matches refuses it too, so nobody checks matches that can't be used | fix |
 | 10 | Same term in two countries | Separate kept volumes, since the settings key holds the region | fix |
 | 11 | A pitch mixes countries | Only the pitch's country counts. Nothing on screen says others were left out | file |
 | 12 | Vendor timeouts, retries and limits | Unchanged | decline |
@@ -181,9 +181,10 @@ country codes (no names).
 
 Prefer a fix forward. If a rollback can't be avoided, each PR's description carries these steps:
 
-1. List the ids of drafts with a length other than 12 or a country other than U.S. (read only, ids only).
-2. Tell staff not to open or delete those drafts.
-3. Roll back, fix, roll forward, then tell staff they're clear. Saved versions need nothing.
+1. List the ids of drafts and saved versions with a length other than 12 or a country other than U.S. (read only, ids only).
+2. Tell staff not to open or delete those drafts. Tell them not to quote the hub's figure for those saved versions either: the old
+   hub shows a 24 month total without saying it's 24 months, and the version won't open.
+3. Roll back, fix, roll forward, then tell staff they're clear. The saved versions themselves need nothing and open again.
 
 ## 6. Tests, written first
 

@@ -546,8 +546,31 @@ it('lists pitches sorted by name', async () => {
 
 it('logs how many ended pitches were left out for their country, by code and count only', async () => {
   vi.mocked(listPeecPitches).mockResolvedValue({ pitches: [{ id: 'a', name: 'alpha', market: 'US' }], leftOut: { DE: 2, FR: 1 } })
-  const lines = await errorLines(() => listPitchesAction())
-  expect(lines).toEqual(['[aeo-opportunity-model] list pitches left out countries=DE:2,FR:1'])
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  // Not an error: it happens on every list read while such a pitch exists.
+  expect(await errorLines(() => listPitchesAction())).toEqual([])
+  expect(info.mock.calls).toEqual([['[aeo-opportunity-model] list pitches left out countries=DE:2,FR:1']])
+  info.mockRestore()
+})
+
+it("Check matches refuses a pitch whose country is no longer the draft's, and saves nothing", async () => {
+  peecReturns([peecRow('p1')])
+  vi.mocked(readPeecPitch).mockResolvedValue({ ...peecPitch, market: 'GB' } as never)
+  const CHANGED = { ok: false, error: "This pitch's country is United Kingdom. Start a new opportunity to use it." }
+  const lines = await errorLines(async () => {
+    expect(await readPromptsAction({ projectId: 'proj', market: 'US', scope: SCOPE })).toEqual(CHANGED)
+    expect(await saveMatchesAction(saveRequest({ market: 'US' }))).toEqual(CHANGED)
+  })
+  expect(lines).toEqual([
+    '[aeo-opportunity-model] read prompts failed reason=country_changed',
+    '[aeo-opportunity-model] save matches failed reason=country_changed',
+  ])
+  expect(readPeecVisibility).not.toHaveBeenCalled()
+  expect(await readSetup('proj')).toBeNull()
+  // The draft's own country is let through, and a tab from before this build sends none and works as it did.
+  expect(await readPromptsAction({ projectId: 'proj', market: 'GB', scope: SCOPE })).toMatchObject({ ok: true })
+  expect(await saveMatchesAction(saveRequest())).toMatchObject({ ok: true, revision: 1 })
+  expect(await readPromptsAction({ projectId: 'proj', market: 'FR', scope: SCOPE })).toEqual({ ok: false, error: INVALID })
 })
 
 it('opens a new pitch with setup null, and a saved one with its setup', async () => {
