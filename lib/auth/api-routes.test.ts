@@ -42,6 +42,9 @@ const ROUTES = [
   'api/perf/boundary',
   'api/shopify/callback',
   'api/shopify/install',
+  // The shared Shopify app's screen inside the store's admin (a GET returning HTML): no login, only the frame header and the
+  // ID-token call below. Nothing on it is per-user.
+  'shopify-app',
   // The shared Shopify app's embedded screen: no session, the credential is Shopify's signed ID token, checked by the route
   // (lib/shopify-app/id-token.ts); 401 for anything else.
   'api/shopify-app/session',
