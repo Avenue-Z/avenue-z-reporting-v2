@@ -186,6 +186,8 @@ no start month.
   approved text.
 - **Approving an old draft replaces the newer approved text** for clients. Unless that is wanted, remove the draft: Edit, then
   "Remove analysis" on a section box, "Delete draft" on Insights and Recommendations. Any editor can.
+- The page decides who is looking and tells every box (`viewer`): a client role, an email outside Avenue Z or the PDF export is
+  a client, even when the email alone could edit. The other AEO tabs leave `viewer` out, so there the email alone decides.
 - The checklist has its own read (`loadTechAuditView`, staff only), awaited because the checklist is built from it. The staff
   health check does not see it (it records `cached()` fetches only), so a failure shows only in the checklist and one log line.
 - A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the

@@ -249,6 +249,45 @@ describe('who sees what', () => {
   })
 })
 
+describe('a page that has already decided who is looking', () => {
+  const draw = (viewer?: 'team' | 'client', period: AeoBoxPeriod = DEC) => Promise.all([
+    serve(<AeoSectionBox clientSlug="acme" tab="peec-ai" section="kpis" period={period} viewer={viewer} />),
+    serve(<AeoTabBox clientSlug="acme" tab="peec-ai" kind="insights" period={period} viewer={viewer} />),
+    serve(<AeoTabBox clientSlug="acme" tab="peec-ai" kind="recommendations" period={period} viewer={viewer} />),
+  ])
+  const KEYS = [KPIS, 'peec-ai', 'peec-ai:recommendations'] as const
+  const SNAP = { periodStart: '2026-11-01', periodEnd: '2026-11-01' }
+
+  test.each([['a month', DEC, {}], ['a snapshot', { kind: 'snapshot', date: '2026-11-01' }, SNAP]] as const)(
+    'client, on %s: an approver\'s email gets what a client gets', async (_name, period, over) => {
+      h.rows = KEYS.flatMap((viewKey) => [entry(`d-${viewKey}`, '<p>Draft text.</p>', { viewKey, status: 'draft', ...over }), entry(`a-${viewKey}`, '<p>Approved text.</p>', { viewKey, ...over })])
+      h.email = CLIENT_EMAIL
+      const asClient = JSON.stringify(await draw(undefined, period))
+      h.email = APPROVER
+      newRender()
+      const served = await draw('client', period)
+      expect(JSON.stringify(served)).toBe(asClient)
+      for (const s of served) expect(panel(s)).toMatchObject({ capabilities: { canEdit: false, canApprove: false }, history: [] })
+      expect(asClient).not.toContain('Draft text.')
+      expect(asClient).not.toContain('@avenuez.com')
+    })
+
+  test('client, with nothing approved: no box', async () => {
+    h.rows = KEYS.map((viewKey) => entry(viewKey, '<p>Draft text.</p>', { viewKey, status: 'draft' }))
+    h.email = APPROVER
+    expect(await draw('client')).toEqual([null, null, null])
+  })
+
+  test.each([CLIENT_EMAIL, EDITOR, APPROVER])('team, or left out: the email alone decides, as before (%s)', async (email) => {
+    h.rows = KEYS.flatMap((viewKey) => [entry(`d-${viewKey}`, '<p>Draft text.</p>', { viewKey, status: 'draft' }), entry(`a-${viewKey}`, '<p>Approved text.</p>', { viewKey })])
+    h.email = email
+    const left = await draw()
+    newRender()
+    expect(JSON.stringify(await draw('team'))).toBe(JSON.stringify(left))
+    for (const s of left) expect(panel(s).capabilities).toEqual({ canEdit: email !== CLIENT_EMAIL, canApprove: email === APPROVER })
+  })
+})
+
 describe('the month view', () => {
   test('a section box: its title, the month beside it, the page month to save, and the Recommendations box its own key', async () => {
     h.rows = [entry('a', '<p>December text.</p>')]

@@ -40,6 +40,13 @@ const TAB = 'peec-ai:technical-audit'
 const BOXES: CommentaryViewKey[] = [TAB, `${TAB}:section:health`, `${TAB}:section:change`, `${TAB}:section:issues`, `${TAB}:recommendations`]
 const STAFF = { user: { role: 'INTERNAL_ADMIN', email: 'strategist@avenuez.com' } }
 const CLIENT = { user: { role: 'CLIENT_VIEWER', email: 'someone@client.example' } }
+/** Everyone the page serves its client view to. The box's own rule goes by email, and these two emails may edit and approve. */
+const CLIENT_VIEWS = [
+  ['a client', CLIENT, {}],
+  ['a client role with an editor\'s internal email', { user: { role: 'CLIENT_VIEWER', email: 'strategist@avenuez.com' } }, {}],
+  ['a client admin with an approver\'s internal email', { user: { role: 'CLIENT_ADMIN', email: 'approver@avenuez.com' } }, {}],
+  ['an approver\'s export', { user: { role: 'INTERNAL_ADMIN', email: 'approver@avenuez.com' } }, { exporting: true }],
+] as const
 
 /** The text of one box's entry, unique to its box, snapshot and state. */
 const textOf = (viewKey: string, date: string, status: string) => `${viewKey} ${date} ${status}.`
@@ -82,12 +89,12 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
-describe('what a client gets (edge 8)', () => {
+describe.each(CLIENT_VIEWS)('what a client gets (edge 8): %s', (_name, session, props) => {
   test('a draft here and approved text on other snapshots: no box, no text, no staff email', async () => {
     h.rows = BOXES.flatMap((k) => [entry(k, '2026-11-01', 'draft'), entry(k, '2026-10-01', 'approved'), entry(k, '2026-12-01', 'approved')])
-    const page = await serve(CLIENT)
-    const props = sent(page)
-    for (const hidden of ['draft.', 'approved.', '@avenuez.com', 'T00:00:00']) expect(props).not.toContain(hidden)
+    const page = await serve(session, props)
+    const json = sent(page)
+    for (const hidden of ['draft.', 'approved.', '@avenuez.com', 'T00:00:00']) expect(json).not.toContain(hidden)
     const { container } = render(page)
     expect(container.querySelectorAll('section')).toHaveLength(3)
     expect(screen.queryByText(/^(Analysis|Insights|Recommendations)$/)).toBeNull()
@@ -95,15 +102,18 @@ describe('what a client gets (edge 8)', () => {
 
   test('approved text for this snapshot, in all five boxes and nothing else', async () => {
     h.rows = BOXES.flatMap((k) => [entry(k, '2026-11-01', 'draft'), entry(k, '2026-11-01', 'approved'), entry(k, '2026-10-01', 'approved')])
-    const page = await serve(CLIENT)
-    const props = sent(page)
-    for (const hidden of ['draft.', '2026-10-01 approved', '@avenuez.com', 'T00:00:00']) expect(props).not.toContain(hidden)
+    const page = await serve(session, props)
+    const json = sent(page)
+    for (const hidden of ['draft.', '2026-10-01 approved', '@avenuez.com', 'T00:00:00']) expect(json).not.toContain(hidden)
+    expect(json.match(/"history":\[\]/g)).toHaveLength(5)
+    expect(json.match(/"canEdit":false,"canApprove":false/g)).toHaveLength(5)
     const { container } = render(page)
+    expect(screen.queryByRole('button', { name: /Edit|Approve|Revoke|Delete|^\+? ?Add/ })).toBeNull()
     for (const k of BOXES) expect(container.textContent).toContain(textOf(k, '2026-11-01', 'approved'))
   })
 
   test('a client causes no checklist read', async () => {
-    await serve(CLIENT)
+    await serve(session, props)
     expect(h.readPrefix.mock.calls.map((c) => c[1])).not.toContain(TAB)
   })
 })
@@ -118,6 +128,15 @@ test('a staff PDF prints the approved text, and never a draft or the checklist',
 })
 
 describe('what staff get', () => {
+  test('an approver still gets the draft, its staff email, the buttons and the history in all five boxes', async () => {
+    h.rows = BOXES.flatMap((k) => [entry(k, '2026-11-01', 'draft')])
+    const page = await serve({ user: { role: 'INTERNAL_ADMIN', email: 'approver@avenuez.com' } }, { snapshot: '2026-11-01' })
+    expect(sent(page).match(/"history":\[\{/g)).toHaveLength(5)
+    const { container } = render(page)
+    for (const k of BOXES) expect(container.textContent).toContain(textOf(k, '2026-11-01', 'draft'))
+    expect(screen.getAllByRole('button', { name: 'Approve' })).toHaveLength(5)
+  })
+
   test('an add button on every empty box, and the checklist counts the drafts of this snapshot', async () => {
     render(await serve(STAFF, { snapshot: '2026-11-01' }))
     for (const [name, n] of [['+ Add insights', 1], ['+ Add analysis', 3], ['+ Add recommendations', 1]] as const) {

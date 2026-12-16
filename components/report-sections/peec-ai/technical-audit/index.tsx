@@ -82,7 +82,7 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
         </ReportErrorBoundary>
       )}
 
-      <AeoTabBox clientSlug={clientSlug} tab={TAB} kind="insights" period={period} />
+      <AeoTabBox clientSlug={clientSlug} tab={TAB} kind="insights" period={period} viewer={viewer} />
 
       <ReportErrorBoundary sectionName="Health scores">
         <section className="min-w-0 space-y-6">
@@ -91,7 +91,7 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
             <HealthTiles metrics={view.metrics} prevMetrics={view.prevMetrics} previousDate={previous?.snapshotDate ?? null} viewer={viewer}
               reasons={{ sf: runReason(view.runs, 'sf'), ahrefs: runReason(view.runs, 'ahrefs') }} />
           </div>
-          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="health" period={period} />
+          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="health" period={period} viewer={viewer} />
         </section>
       </ReportErrorBoundary>
 
@@ -107,7 +107,7 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
               previousDate={previous?.snapshotDate ?? null}
             />
           </div>
-          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="change" period={period} />
+          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="change" period={period} viewer={viewer} />
         </section>
       </ReportErrorBoundary>
 
@@ -117,11 +117,11 @@ export async function TechnicalAuditPage({ clientSlug, snapshot, exporting = fal
           <div className={f.overBox}>
             <IssueList clientSlug={clientSlug} snapshotId={selected.id} issues={view.issues} viewer={viewer} />
           </div>
-          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="issues" period={period} />
+          <AeoSectionBox clientSlug={clientSlug} tab={TAB} section="issues" period={period} viewer={viewer} />
         </section>
       </ReportErrorBoundary>
 
-      <AeoTabBox clientSlug={clientSlug} tab={TAB} kind="recommendations" period={period} />
+      <AeoTabBox clientSlug={clientSlug} tab={TAB} kind="recommendations" period={period} viewer={viewer} />
     </AeoPage>
   )
 }

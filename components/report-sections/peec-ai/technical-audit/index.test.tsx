@@ -81,18 +81,18 @@ async function show(session: unknown, { snapshot, exporting = false, told = fals
 }
 
 describe('TechnicalAuditPage', { timeout: 20_000 }, () => {
-  // A box belongs to the snapshot on screen (spec 2026-12-10 section 6.3).
+  // A box belongs to the snapshot on screen (spec 2026-12-10 section 6.3), and is drawn for the page's viewer.
   test.each([
-    ['the newest snapshot', CLIENT, undefined, '2026-11-01'],
-    ['an older one picked', CLIENT, '2026-10-01', '2026-10-01'],
-    ['a draft date, for staff', STAFF, '2026-12-01', '2026-12-01'],
-    ['a draft date, for a client: the latest published one', CLIENT, '2026-12-01', '2026-11-01'],
-    ['a staff PDF of a draft date: the latest published one', STAFF, '2026-12-01', '2026-11-01'],
-  ])('every box gets the date of the snapshot on screen: %s', async (name, session, snapshot, date) => {
+    ['the newest snapshot', CLIENT, undefined, '2026-11-01', 'client'],
+    ['an older one picked', CLIENT, '2026-10-01', '2026-10-01', 'client'],
+    ['a draft date, for staff', STAFF, '2026-12-01', '2026-12-01', 'team'],
+    ['a draft date, for a client: the latest published one', CLIENT, '2026-12-01', '2026-11-01', 'client'],
+    ['a staff PDF of a draft date: the latest published one', STAFF, '2026-12-01', '2026-11-01', 'client'],
+  ])('every box gets the date of the snapshot on screen, and who is looking: %s', async (name, session, snapshot, date, viewer) => {
     all = [snap('2026-12-01', 'draft'), ...all]
     const exporting = name.includes('PDF')
     await show(session, { snapshot, exporting, told: exporting })
-    const box = (over: object) => ({ clientSlug: 'acme', tab: 'peec-ai:technical-audit', ...over, period: { kind: 'snapshot', date } })
+    const box = (over: object) => ({ clientSlug: 'acme', tab: 'peec-ai:technical-audit', ...over, period: { kind: 'snapshot', date }, viewer })
     expect(screen.getAllByTestId('box').map((el) => JSON.parse(el.dataset.props!))).toEqual([
       box({ kind: 'insights' }), box({ section: 'health' }), box({ section: 'change' }), box({ section: 'issues' }), box({ kind: 'recommendations' }),
     ])
