@@ -1,5 +1,6 @@
 // The YouTube tab's tiles in the kit (spec docs/superpowers/specs/2026-12-14-youtube-tab-design.md 4.2 and 4.3): the Data
-// row and the Posts row under its heading, on synthetic answers.
+// row and the Posts row under its heading, on synthetic answers. Jasmine removed Avg. View Duration and Watch Time from the
+// Data row and Avg. Percentage Viewed and Dislikes from the Posts row (2026-12-16). Dash still sends all four.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 
@@ -28,8 +29,9 @@ const specs = outlineSpecsFor('YOUTUBE')
 /** Every metric 100 against a prior of 80, unless named. */
 const answer = (over: Record<string, Partial<TotalMetric>> = {}) => buildOutlineKpis('YOUTUBE',
   Object.fromEntries(specs.map((s) => [metricFor(s), { value: 100, context: 80, context_change: null, ...(over[metricFor(s)] ?? {}) }])), specs)
-const POSTS = ['TOTAL_VIDEO_VIEWS', 'TOTAL_AVG_VIEW_DURATION', 'TOTAL_AVG_VIEW_PERCENTAGE', 'TOTAL_ESTIMATED_SECONDS_WATCHED',
-  'TOTAL_ENGAGEMENTS', 'TOTAL_LIKES', 'TOTAL_DISLIKES', 'TOTAL_COMMENTS', 'TOTAL_SHARES', 'TOTAL_VIDEOS_ADDED_TO_PLAYLIST']
+const DATA_SHOWN = ['SUBSCRIBERS_TOTAL', 'SUBSCRIBERS_NET_NEW', 'ENGAGEMENTS', 'VIEWS']
+const POSTS = ['TOTAL_VIDEO_VIEWS', 'TOTAL_AVG_VIEW_DURATION', 'TOTAL_ESTIMATED_SECONDS_WATCHED',
+  'TOTAL_ENGAGEMENTS', 'TOTAL_LIKES', 'TOTAL_COMMENTS', 'TOTAL_SHARES', 'TOTAL_VIDEOS_ADDED_TO_PLAYLIST']
 const allPostsNull = Object.fromEntries(POSTS.map((m) => [m, { value: null, context: null }]))
 
 const tiles = (el: HTMLElement) => [...el.querySelectorAll(`.${kit.kpi}`)].map((t) => t.textContent ?? '')
@@ -48,27 +50,26 @@ beforeEach(() => {
 })
 
 describe('the Data row', () => {
-  test('six tiles in the outline order, durations read as durations', async () => {
+  test('four tiles in the outline order, none of them the two she removed', async () => {
     getOutlineKpis.mockResolvedValue(answer({ AVG_VIEW_DURATION: { value: 42.5 }, ESTIMATED_SECONDS_WATCHED: { value: 18720 } }))
     const el = await drawData()
-    const t = tiles(el)
-    expect(titles(el)).toEqual(['Subscribers', 'Subscribers - Net New', 'Avg. View Duration', 'Engagements', 'Watch Time', 'Video Views'])
-    expect(t[2]).toContain('42.5s')
-    expect(t[4]).toContain('5h:12m')
+    expect(titles(el)).toEqual(['Subscribers', 'Subscribers - Net New', 'Engagements', 'Video Views'])
+    expect(values(el)).toEqual(['100', '100', '100', '100'])
     expect(getOutlineMediaKpis).not.toHaveBeenCalled()
   })
   // PR 779 review: a null is a number Dash has not sent, so it must never read as 0 subscribers, down 100%.
   test('a null Data metric is a blank tile with no change, the rest as they are', async () => {
-    for (const [i, m] of ['SUBSCRIBERS_TOTAL', 'SUBSCRIBERS_NET_NEW', 'AVG_VIEW_DURATION', 'ENGAGEMENTS', 'ESTIMATED_SECONDS_WATCHED', 'VIEWS'].entries()) {
+    for (const [i, m] of DATA_SHOWN.entries()) {
       getOutlineKpis.mockResolvedValue(answer({ [m]: { value: null, context: 90 } }))
       const el = await drawData()
-      expect(titles(el), m).toHaveLength(6)
-      expect(values(el).map((v) => v === ''), m).toEqual([0, 1, 2, 3, 4, 5].map((n) => n === i))
+      expect(titles(el), m).toHaveLength(4)
+      expect(values(el).map((v) => v === ''), m).toEqual([0, 1, 2, 3].map((n) => n === i))
       expect(changes(el)[i], m).toBeNull()
     }
   })
-  test('all six Data metrics null: one no data card, while the Posts row keeps its values', async () => {
-    getOutlineKpis.mockResolvedValue(answer(Object.fromEntries(['SUBSCRIBERS_TOTAL', 'SUBSCRIBERS_NET_NEW', 'AVG_VIEW_DURATION', 'ENGAGEMENTS', 'ESTIMATED_SECONDS_WATCHED', 'VIEWS'].map((m) => [m, { value: null, context: 90 }]))))
+  // The two removed metrics keep their values here: a number nobody can see must not hold off the no data card.
+  test('all four shown Data metrics null: one no data card, while the Posts row keeps its values', async () => {
+    getOutlineKpis.mockResolvedValue(answer(Object.fromEntries(DATA_SHOWN.map((m) => [m, { value: null, context: 90 }]))))
     const el = await drawData()
     expect(el.textContent).toContain('No data for this period.')
     expect(tiles(el)).toEqual([])
@@ -90,38 +91,31 @@ describe('the Data row', () => {
 })
 
 describe('the Posts row', () => {
-  test('its heading in the Data label style, then ten tiles in the outline order', async () => {
+  test('its heading in the Data label style, then eight tiles in the outline order, none of them the two she removed', async () => {
     getOutlineKpis.mockResolvedValue(answer())
     const el = await drawPosts()
     const head = el.querySelector(`h3.${labels.label}`)
     expect(head?.textContent).toBe('Posts Published During Reporting Period')
     expect(OUTLINE_BREAKDOWN_HEADING.YOUTUBE).toBe('Posts Published During Reporting Period')
-    expect(titles(el)).toEqual(['Video Views', 'Avg. View Duration', 'Avg. Percentage Viewed',
-      'Watch Time', 'Engagements', 'Likes', 'Dislikes', 'Comments', 'Shares', 'Added to Playlist'])
+    expect(titles(el)).toEqual(['Video Views', 'Avg. View Duration', 'Watch Time', 'Engagements', 'Likes', 'Comments', 'Shares', 'Added to Playlist'])
     expect(el.querySelector('[data-export-block]')).not.toBeNull()
   })
-  // Two decimals, as the outline prints them (31.26%, 0.00%). Every other channel keeps the whole percent.
-  test('Avg. Percentage Viewed is the fraction as a percent with two decimals, above 100% as it is', async () => {
-    for (const [value, text] of [[0.2512, '25.12%'], [1.2, '120.00%'], [0.0049, '0.49%'], [0, '0.00%']] as const) {
-      getOutlineKpis.mockResolvedValue(answer({ TOTAL_AVG_VIEW_PERCENTAGE: { value } }))
-      expect(tiles(await drawPosts())[2]).toContain(`Avg. Percentage Viewed`)
-      expect(values(await drawPosts())[2]).toBe(text)
-    }
+  test('its Avg. View Duration and Watch Time stay and read as durations', async () => {
+    getOutlineKpis.mockResolvedValue(answer({ TOTAL_AVG_VIEW_DURATION: { value: 42.5 }, TOTAL_ESTIMATED_SECONDS_WATCHED: { value: 18720 } }))
+    const v = values(await drawPosts())
+    expect([v[1], v[2]]).toEqual(['42.5s', '5h:12m'])
   })
   test('a zero prior shows the no-prior mark', async () => {
     getOutlineKpis.mockResolvedValue(answer({ TOTAL_COMMENTS: { value: 5, context: 0 } }))
-    const t = tiles(await drawPosts())[7]
+    const t = tiles(await drawPosts())[5]
     expect(t).toContain('—')
     expect(t).not.toMatch(/[↑↓]/)
   })
-  test('Dislikes falling reads as good (inverted), Likes falling reads as bad', async () => {
-    getOutlineKpis.mockResolvedValue(answer({ TOTAL_DISLIKES: { value: 50, context: 100 }, TOTAL_LIKES: { value: 50, context: 100 } }))
-    const el = await drawPosts()
-    const delta = (i: number) => el.querySelectorAll(`.${kit.kpi}`)[i].querySelector(`.${kit.d} span`)!
-    expect(delta(6).className).toContain(kit.up)
-    expect(delta(5).className).toContain(kit.down)
+  test('Likes falling reads as bad', async () => {
+    getOutlineKpis.mockResolvedValue(answer({ TOTAL_LIKES: { value: 50, context: 100 } }))
+    expect((await drawPosts()).querySelectorAll(`.${kit.kpi}`)[4].querySelector(`.${kit.d} span`)!.className).toContain(kit.down)
   })
-  test('all ten Posts metrics null: the no data card under the heading, while the Data row keeps its values', async () => {
+  test('all eight shown Posts metrics null: the no data card under the heading, while the Data row keeps its values', async () => {
     getOutlineKpis.mockResolvedValue(answer(allPostsNull))
     const posts = await drawPosts()
     expect(posts.querySelector(`h3.${labels.label}`)?.textContent).toBe('Posts Published During Reporting Period')
@@ -132,15 +126,15 @@ describe('the Posts row', () => {
   test('one null Posts metric is a blank tile with no change, the rest as they are', async () => {
     getOutlineKpis.mockResolvedValue(answer({ TOTAL_SHARES: { value: null, context: 90 } }))
     const el = await drawPosts()
-    expect(titles(el)).toHaveLength(10)
-    expect(titles(el)[8]).toBe('Shares')
-    expect(values(el)).toEqual(['100', '1m:40s', '10000.00%', '1m:40s', '100', '100', '100', '100', '', '100'])
-    expect(changes(el)[8]).toBeNull()
+    expect(titles(el)).toHaveLength(8)
+    expect(titles(el)[6]).toBe('Shares')
+    expect(values(el)).toEqual(['100', '1m:40s', '1m:40s', '100', '100', '100', '', '100'])
+    expect(changes(el)[6]).toBeNull()
   })
   test('a real 0 still reads 0 with its change', async () => {
     getOutlineKpis.mockResolvedValue(answer({ TOTAL_SHARES: { value: 0, context: 90 } }))
     const el = await drawPosts()
-    expect(values(el)[8]).toBe('0')
-    expect(changes(el)[8]).toContain('100%')
+    expect(values(el)[6]).toBe('0')
+    expect(changes(el)[6]).toContain('100%')
   })
 })

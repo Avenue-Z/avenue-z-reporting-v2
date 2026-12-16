@@ -57,6 +57,17 @@ export function splitCardPages(pdf: PdfText): number[] {
   return pdf.pages.map((_, i) => i + 1).filter((p) => count(p, 'More', 'stats') !== count(p, 'View', 'post'))
 }
 
+/** Pages that open with the annotations of a graph printed on the page before: an annotation ("11/25 | ...") above the page's
+ *  first graph legend. Only for YouTube's tab, whose legend word is "YouTube" (its titles and page heading print in
+ *  capitals). A list longer than a page is the one honest way to be named here. */
+export function strayAnnotationPages(pdf: PdfText): number[] {
+  const top = (page: number, is: (i: number) => boolean) => Math.min(...pdf.words.flatMap((w, i) => (w.page === page && is(i) ? [w.yMin] : [])))
+  return pdf.pages.map((_, i) => i + 1).filter((p) => {
+    const entry = top(p, (i) => pdf.words[i].text === '|' && /^\d{1,2}\/\d{1,2}$/.test(pdf.words[i - 1]?.text ?? ''))
+    return entry < Infinity && entry < top(p, (i) => pdf.words[i].text === 'YouTube')
+  })
+}
+
 /** Link annotations in the file (each is a `/URI` action). */
 export function countLinks(bytes: Buffer): number {
   return (bytes.toString('latin1').match(/\/URI\s*\(/g) ?? []).length

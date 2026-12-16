@@ -4,7 +4,7 @@
 // which Renaissance reads, are not touched. Keyed by channel name so the TikTok rows can sit
 // here before TikTok joins CHANNELS; they switch on when it does.
 import { PLATFORM_KPIS, type DashChannel, type KpiSpec } from './metrics'
-import { tiles } from './youtube/contract'
+import { drawnTiles } from './youtube/contract'
 
 /** A row of the outline. `unavailable` marks a row Dash does not offer: it is shown blank with
  *  that flag and never requested (Jasmine's rule for missing data: "flag it for review and leave
@@ -50,9 +50,9 @@ export const OUTLINE_KPI_OVERRIDES: Partial<Record<string, Record<string, KpiSpe
 }
 
 const row = (key: string, label: string): OutlineRow => ({ key, label })
-/** YouTube's rows are the contract's tiles, never typed here. A tile the outline reads as good when it falls carries it. */
+/** YouTube's rows are the contract's drawn tiles, never typed here. A tile the outline reads as good when it falls carries it. */
 function youtubeRows(section: 'data' | 'posts'): OutlineRow[] {
-  return tiles(section).map((e) => ({ ...row(e.key!, e.label), ...(e.lowerIsBetter ? { lowerIsBetter: true as const } : {}) }))
+  return drawnTiles(section).map((e) => ({ ...row(e.key!, e.label), ...(e.lowerIsBetter ? { lowerIsBetter: true as const } : {}) }))
 }
 const notInDash = (key: string, label: string): OutlineRow => ({ key, label, unavailable: NOT_IN_DASH })
 const DATA_HEAD = [

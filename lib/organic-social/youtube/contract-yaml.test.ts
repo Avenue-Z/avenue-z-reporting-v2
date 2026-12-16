@@ -42,7 +42,8 @@ describe('what is generated', () => {
     const o = files[`schemas/youtube/outline/${CONTRACT_VERSION}.yaml`]
     const ids = [...o.matchAll(/\{id: (\w+),/g)].map((m) => m[1])
     expect(ids).toEqual(OUTLINE.map((e) => e.id))
-    expect(o).toContain('{id: P7, outline: "Dislikes", label: "Dislikes", report: TOTAL_GROUPED_METRIC, source: TOTAL_DISLIKES, format: number, lower_is_better: true}')
+    expect(o).toContain('{id: P7, outline: "Dislikes", label: "Dislikes", report: TOTAL_GROUPED_METRIC, source: TOTAL_DISLIKES, format: number, lower_is_better: true, removed: "Jasmine, 2026-12-16"}')
+    expect(o.match(/removed: "/g)).toHaveLength(5)
   })
   it('a raw schema is a JSON Schema that requires every More stats field', () => {
     const s = files[`schemas/dash/youtube_content/${CONTRACT_VERSION}.yaml`]
