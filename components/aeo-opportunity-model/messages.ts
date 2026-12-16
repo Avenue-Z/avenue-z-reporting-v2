@@ -226,9 +226,17 @@ export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} o
 export const DOWNLOAD_PDF = 'Download PDF'
 export const PREPARING_PDF = 'Preparing PDF…'
 export const PDF_FAILED = "Couldn't make the PDF. Try again."
+/** Spec 2026-12-16 review follow-ups, 4.3 and 4.4: what stands between a live version and its PDF. */
+export const PDF_NOT_CHECKED = 'Check the matches before making a PDF.'
+export const MARK_REVIEWED = 'Mark reviewed'
+export const REVIEW_PROMPT = 'Read the report and confirm the matches before it goes to a prospect.'
+export const REVIEW_FAILED = 'Could not record the review. Try again.'
+export const reviewedLine = (by: string, day: string) => `Reviewed by ${by} on ${day}`
 /** By the route's error code. Any other answer is PDF_FAILED. */
 export const PDF_ERRORS: Partial<Record<string, string>> = {
   forbidden: "You don't have access to this PDF.",
+  'not-checked': PDF_NOT_CHECKED,
+  'not-reviewed': 'Someone needs to mark this version reviewed first.',
   'not-found': 'This version is no longer available.',
   'too-large': 'This report is too large to export as a PDF.',
   'still-loading': 'The PDF took too long. Try again.',

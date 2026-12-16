@@ -77,6 +77,15 @@ export async function recordPresented(id: string, staff: string) {
   return Boolean(alreadyPresented)
 }
 
+/** Who reviewed a version, first one wins: two people at once both get the one that was stored. Null is no such version. */
+export async function recordReviewed(id: string, staff: string): Promise<{ reviewedBy: string; reviewedAt: Date } | null> {
+  const review = { reviewedBy: versions.reviewedBy, reviewedAt: versions.reviewedAt }
+  const [updated] = await db.update(versions).set({ reviewedAt: new Date(), reviewedBy: staff })
+    .where(and(eq(versions.id, id), isNull(versions.reviewedAt))).returning(review)
+  const [row] = updated ? [updated] : await db.select(review).from(versions).where(eq(versions.id, id)).limit(1)
+  return row?.reviewedBy && row.reviewedAt ? { reviewedBy: row.reviewedBy, reviewedAt: row.reviewedAt } : null
+}
+
 export const HUB_PAGE_SIZE = 50
 export const HUB_TABS = ['all', 'drafts', 'saved', 'presented'] as const
 export type HubTab = (typeof HUB_TABS)[number]

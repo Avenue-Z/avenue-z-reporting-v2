@@ -2,9 +2,9 @@
 // The branded PDF's one page of content (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md, 2). The same
 // components as the saved page (preview.tsx), so the two can never show different figures. The reader is a prospect: no
 // control, no link, and neither the project name nor the Peec pitch name (report.label), which are internal.
-import type { Presentation } from '@/lib/aeo-opportunity-model/presentation'
+import { savedOnSuggested, type Presentation } from '@/lib/aeo-opportunity-model/presentation'
 import { PDF_TITLE, PDF_TOPICS, SAMPLE_DATA, topTopicsLine } from './messages'
-import { Comparison, Projection, SavedAssumptions, savedOnSuggested, savedPanel, Summary } from './preview'
+import { Comparison, Projection, SavedAssumptions, savedPanel, Summary } from './preview'
 import { SourcesPanel } from './sources-panel'
 import { StaleNotes } from './stale-notes'
 import { SuggestedLabel } from './suggested-label'

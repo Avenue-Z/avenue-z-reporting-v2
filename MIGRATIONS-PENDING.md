@@ -533,3 +533,17 @@ Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it
 ## AEO Opportunity Model saved drafts (applied on dev 2026-12-08 and staging 2026-12-10, production pending)
 
 `drizzle/0038_aeo_opportunity_drafts.sql` adds one table, `aeo_opportunity_drafts`, with a revision for compare and swap writes, two checks, one foreign key to `aeo_opportunity_runs`, a partial unique index on `run_id` and a hub sort index. No existing table or row changes. Applied on dev (Neon host `ep-still-tree-aqs8ui6d`) on 2026-12-08 with `npm run db:migrate`, on my written go for dev only. Before it ran, the newest applied migration was 0037 (created_at 1796763018109) and the table did not exist. Read back afterwards: the newest migration row is 0038 (created_at 1796773532291), the table exists with its four constraints (pkey, step, evidence_pair, run_id foreign key) and three indexes (pkey, run_idx, updated_idx), and it holds 0 rows. Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-10 in the same run as `0037` (see above). Read back: the newest migration row is 0038 (created_at 1796773532291), and the table exists with 13 columns, its four constraints (pkey, step, evidence_pair, run_id foreign key), three indexes (pkey, run_idx, updated_idx) and 0 rows. Production is not applied and needs my written go. Apply in journal order after `0037`. Until it is applied the drafts store cannot read or write, so nothing may call it before then. Rolling back the app leaves the table in place and unused.
+
+## AEO Opportunity Model kept Profound volumes (on staging, dev and production pending)
+
+`drizzle/0039_aeo_opportunity_profound_volumes.sql` adds one table, `aeo_opportunity_profound_volumes`, keyed by keyword, month and request settings. It keeps Profound volumes so the same term isn't asked for twice. No existing table or row changes.
+
+I checked both databases read only on 2026-12-16. Staging (`ep-restless-union-aqkw7ig0`) has recorded it (40 ledger rows) and the table is there. Dev (`ep-still-tree-aqs8ui6d`) hasn't (45 ledger rows, no table), so the next dev run applies it together with `0040`. Production is not applied. Apply it in journal order after `0038`. Without the table, evidence still loads: the read and the write each log a line and every term is asked for again (`lib/aeo-opportunity-model/vendors/demand.ts`).
+
+## AEO Opportunity Model version review (dev, staging and production pending)
+
+`drizzle/0040_aeo_opportunity_version_review.sql` adds `reviewed_by` and `reviewed_at` to `aeo_opportunity_versions`, both nullable, and the check `aeo_opportunity_versions_review_pair` (both empty or both set). No existing row changes, and code already running isn't affected.
+
+**Run it on each database before the code that uses it.** Every read and insert of a saved version names these columns, so without them every saved page, save and PDF fails. `npm run build` doesn't run migrations. On 2026-12-16 a read-only check showed `0040` as the only one pending on staging, and `0039` and `0040` on dev. Production needs `0035` to `0040` in order, from a checkout that contains `0040`. Rolling back the app leaves the columns in place and unused.
+
+Numbering note: if another migration reaches `dev` first, regenerate this one. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.

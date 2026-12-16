@@ -11,7 +11,8 @@ import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, roundShown, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
+  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
+  type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
@@ -20,7 +21,7 @@ import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
   MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
-import { PdfButton } from './pdf-button'
+import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
 import { StaleNotes } from './stale-notes'
 import { SuggestedLabel } from './suggested-label'
@@ -212,13 +213,6 @@ export function Projection({ selected, scenario, months, chartHeight = 224 }: { 
 }
 
 /**
- * R33: savedSource stores suggestedCount as the version's evidence rows still 'suggested' at save time (presentation.ts:99),
- * so > 0 is showsSuggestedLabel's rule (contract.ts:25) over the same rows. A version saved before the field existed has
- * none and shows no label. A sample (version 1) has no source and never shows it.
- */
-export const savedOnSuggested = (presentation: Presentation) => presentation.version === 2 && (presentation.source.suggestedCount ?? 0) > 0
-
-/**
  * Audit finding 2: the panel Results showed, from what the version stores. A live version keeps the source periods
  * (report.evidence.sourcePeriods, from buildReport), the observed counts (savedSource, presentation.ts) and the rates it
  * was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
@@ -241,8 +235,8 @@ export function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] })
   )
 }
 
-export function SavedOpportunityPresentation({ id, presentation, isPresented }: {
-  id: string; presentation: Presentation; isPresented: boolean
+export function SavedOpportunityPresentation({ id, presentation, isPresented, review }: {
+  id: string; presentation: Presentation; isPresented: boolean; review: Review | null
 }) {
   const [presented, setPresented] = useState(isPresented)
   const [marking, setMarking] = useState(false)
@@ -274,7 +268,7 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           <Link className="text-sm font-bold text-brand-cyan hover:underline" href={OPPORTUNITY_PATH}>{ALL_OPPORTUNITIES}</Link>
           <div className="flex flex-wrap items-center gap-3">
             <Link className="text-sm font-bold text-brand-cyan hover:underline" href={`${OPPORTUNITY_PATH}?from=${id}`} prefetch={false}>Make a new version</Link>
-            <PdfButton versionId={id} />
+            <PdfOrReview id={id} presentation={presentation} stored={review} />
             {presented ? <p role="status" className="text-sm font-bold text-brand-cyan">Presented</p> : (
               <Button onClick={markPresented} disabled={marking}>{marking ? 'Recording…' : 'Mark presented'}</Button>
             )}

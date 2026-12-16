@@ -24,7 +24,7 @@ import { chatJson, OpenAiError } from '@/lib/openai/chat'
 import { revalidatePath } from 'next/cache'
 import {
   createDraftAction, deleteDraftAction, listOpportunitiesAction, listPitchesAction, loadOpportunityEvidenceAction, markOpportunityPresentedAction,
-  openPitchAction, readPromptsAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction, checkModelSheetNowAction,
+  openPitchAction, readPromptsAction, reviewOpportunityVersionAction, saveMatchesAction, saveOpportunityVersionAction, suggestMatchesAction, updateDraftAction, checkModelSheetNowAction,
 } from './aeo-opportunity-model'
 
 const local = vi.hoisted(() => ({
@@ -110,6 +110,7 @@ beforeAll(async () => {
   await local.pg.exec(await readFile('drizzle/0036_aeo_opportunity_pitch_setups.sql', 'utf8'))
   await local.pg.exec(await readFile('drizzle/0037_aeo_model_sheet_state.sql', 'utf8'))
   await local.pg.exec(await readFile('drizzle/0038_aeo_opportunity_drafts.sql', 'utf8'))
+  await local.pg.exec((await readFile('drizzle/0040_aeo_opportunity_version_review.sql', 'utf8')).replaceAll('--> statement-breakpoint', ''))
   local.db = drizzle(local.pg)
 })
 beforeEach(async () => {
@@ -1515,4 +1516,75 @@ it('C2: only the autosave refusal changes, create and save keep the before savin
   expect(await createDraftAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
   expect(await saveOpportunityVersionAction(null)).toEqual({ ok: false, error: DRAFT_INPUT })
   expect(await updateDraftAction(null)).toEqual({ ok: false, error: AUTOSAVE_INPUT })
+})
+
+// ---- The review a PDF needs (docs/superpowers/specs/2026-12-16-aeo-opportunity-review-follow-ups-design.md, 4.2) ----
+
+const UNAVAILABLE = 'The saved version is unavailable.'
+const REVIEW_FAILED = 'Could not record the review. Try again.'
+async function savedLive(status: 'checked' | 'suggested' = 'checked') {
+  const evidence = liveEvidence()
+  evidence.rows[0].matchStatus = status
+  const submitted = await liveRequest(evidence)
+  expect(await saveOpportunityVersionAction(submitted)).toEqual({ ok: true, id: submitted.requestId })
+  return submitted.requestId
+}
+const reviewOf = async (id: string) => {
+  const saved = await getSavedVersion(id)
+  return [saved?.reviewedBy, saved?.reviewedAt]
+}
+
+it('records who reviewed a version from the session, and the first reviewer stays', async () => {
+  const id = await savedLive()
+  const before = await getSavedVersion(id)
+  signIn('INTERNAL_ANALYST', teammate)
+  const first = await reviewOpportunityVersionAction(id)
+  expect(first).toEqual({ ok: true, reviewedBy: teammate, reviewedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) })
+  signIn()
+  expect(await reviewOpportunityVersionAction(id)).toEqual(first)
+  expect(await getSavedVersion(id)).toEqual({ ...before, reviewedBy: teammate, reviewedAt: expect.any(Date) })
+  expect(vi.mocked(revalidatePath)).toHaveBeenCalledWith(`/tools/new-business/aeo-opportunity-model/saved/${id}`)
+})
+
+it('refuses to review a version with unchecked matches, one that does not say, and a sample, and writes nothing', async () => {
+  const unchecked = await savedLive('suggested')
+  const silent = await savedLive()
+  await local.pg.query("update aeo_opportunity_versions set payload = payload #- '{source,suggestedCount}' where id = $1", [silent])
+  for (const id of [unchecked, silent]) expect(await reviewOpportunityVersionAction(id)).toEqual({ ok: false, error: 'Check the matches before making a PDF.' })
+  const sample = await request()
+  await saveOpportunityVersionAction(sample)
+  expect(await reviewOpportunityVersionAction(sample.requestId)).toEqual({ ok: false, error: "This version can't be reviewed." })
+  for (const id of [unchecked, silent, sample.requestId]) expect(await reviewOf(id)).toEqual([null, null])
+})
+
+it('refuses a review with no access, from another origin, with a bad id or for a version that is not there', async () => {
+  const id = await savedLive()
+  for (const bad of ['nope', null, { id }, randomUUID()]) expect(await reviewOpportunityVersionAction(bad)).toEqual({ ok: false, error: UNAVAILABLE })
+  signIn('CLIENT_ADMIN')
+  expect(await reviewOpportunityVersionAction(id)).toMatchObject({ ok: false, error: 'Access denied.' })
+  signIn()
+  local.origin = 'https://outside.example.test'
+  expect(await reviewOpportunityVersionAction(id)).toMatchObject({ ok: false, error: 'Access denied.' })
+  expect(await reviewOf(id)).toEqual([null, null])
+})
+
+it('a failed read and a failed write both say so, and the log names the version and never the person', async () => {
+  const id = await savedLive()
+  await local.pg.exec('alter table aeo_opportunity_versions rename to versions_gone')
+  let lines: string[]
+  try {
+    lines = await errorLines(async () => expect(await reviewOpportunityVersionAction(id)).toEqual({ ok: false, error: REVIEW_FAILED }))
+  } finally {
+    await local.pg.exec('alter table versions_gone rename to aeo_opportunity_versions')
+  }
+  await local.pg.exec("create function no_write() returns trigger language plpgsql as $$ begin raise exception 'no'; end $$; create trigger no_write before update on aeo_opportunity_versions for each row execute function no_write()")
+  try {
+    lines.push(...await errorLines(async () => expect(await reviewOpportunityVersionAction(id)).toEqual({ ok: false, error: REVIEW_FAILED })))
+  } finally {
+    await local.pg.exec('drop trigger no_write on aeo_opportunity_versions; drop function no_write()')
+  }
+  expect(lines).toHaveLength(2)
+  for (const line of lines) expect(line).toMatch(new RegExp(`^\\[aeo-opportunity-model\\] mark reviewed failed version=${id} reason=\\w+$`))
+  expect(lines.join()).not.toContain('@')
+  expect(await reviewOpportunityVersionAction(id)).toMatchObject({ ok: true })
 })
