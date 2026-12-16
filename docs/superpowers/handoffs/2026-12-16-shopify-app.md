@@ -23,6 +23,9 @@ Nothing is deployed, no database has been migrated, and the Shopify app is still
 7. Plan task A5 (the dashboard reads the store numbers), after Avenue-Z/avenue-z-reporting-v2#646 merges. That PR's
    migration 0035 needs a new number after 0041.
 
+Submission block checked 2026-12-16: none of the 40 apps is published or in review, so we can submit. Only one new
+app can be in review at a time, so no other draft should be submitted first. Check again just before submitting.
+
 Still to decide: how long data is kept, who can see it, and the contact address on the privacy page.
 
 ## Only a real store can prove
