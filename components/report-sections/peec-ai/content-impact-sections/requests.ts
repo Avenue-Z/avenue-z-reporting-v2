@@ -58,7 +58,8 @@ export type ContentImpactRequests = {
   coverageGapsPrior: Settled<CoverageProjection | null>
   /** Null when no new published page has a date to measure from. */
   firstVisits: Settled<FirstVisits | null>
-  scatter: Settled<BotVsHumanScatterView>
+  /** Null when the crawler section is hidden from the client the page is for. */
+  scatter: Settled<BotVsHumanScatterView | null>
   clientRow: Settled<Awaited<ReturnType<typeof getClientBySlug>>>
   session: Settled<Awaited<ReturnType<typeof readSession>>>
 }
@@ -84,7 +85,7 @@ function primaryOwnedDomainOf(p: PeecOverview | null): string | null {
     .trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null
 }
 
-export function startContentImpact({ clientSlug, dateRange, fixedRange, compareRange, audience }: {
+export function startContentImpact({ clientSlug, dateRange, fixedRange, compareRange, audience, skipCrawlers = false }: {
   clientSlug: string
   /** The range as the page was given it: a preset by its name, or none for Last 30 Days. */
   dateRange?: string
@@ -92,6 +93,8 @@ export function startContentImpact({ clientSlug, dateRange, fixedRange, compareR
   fixedRange?: string
   compareRange?: string
   audience: ReportAudience
+  /** The page leaves the crawler section out, so its visits are not fetched. */
+  skipCrawlers?: boolean
 }): ContentImpactRequests {
   // On an old view some requests take the range as given, a preset by its name, and others its ISO dates. Keep each as it
   // is: the overview is cached under the preset's name and shared with the Overview tab. The new view gives them all its
@@ -112,7 +115,7 @@ export function startContentImpact({ clientSlug, dateRange, fixedRange, compareR
   // C1(d): requests that depend on the Peec overview or the calendar start as soon as those answer.
   const overviewP = getPeecOverview(clientSlug, range)  // multi-client: uses peecCustomerProjectId from config; honors the page date range
   // §D: AI crawler visits (Profound) vs. human GA4 sessions per page, same days on both axes.
-  const scatterP = loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
+  const scatterP = skipCrawlers ? Promise.resolve(null) : loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
   const calendarP = getContentCalendarData(clientSlug)        // null when contentCalendarSheetId not configured
   const clientRowP = getClientBySlug(clientSlug)              // React.cache-memoized; prompt-gaps visibility + decline threshold + GA4 connected
   const overviewOrNullP = overviewP.catch(() => null)

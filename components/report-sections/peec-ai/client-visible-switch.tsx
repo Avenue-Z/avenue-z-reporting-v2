@@ -3,22 +3,25 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { setClientVisible } from '@/app/actions/report-sections'
+import { setClientHidden, setClientVisible } from '@/app/actions/report-sections'
 import type { AeoLook } from './content-impact-sections/look'
 import { SwitchPill } from './v2/switch-pill'
 
-/** Admin-only switch that opens an internal-by-default block to the client. */
+/** The "Visible to client" switch: opens an internal-by-default block to the client (admins only) or, when `hideable`, hides a
+ *  block clients see by default (any internal staff). The server action checks the role. */
 export function ClientVisibleSwitch({
   clientSlug,
   viewKey,
   blockId,
   checked,
+  hideable = false,
   look = 'classic',
 }: {
   clientSlug: string
   viewKey: string
   blockId: string
   checked: boolean
+  hideable?: boolean
   look?: AeoLook
 }) {
   const router = useRouter()
@@ -28,7 +31,8 @@ export function ClientVisibleSwitch({
   function toggle() {
     setError(null)
     startTransition(async () => {
-      const res = await setClientVisible(clientSlug, viewKey, blockId, !checked)
+      // Turning it off (`checked` now) hides the block.
+      const res = hideable ? await setClientHidden(clientSlug, viewKey, blockId, checked) : await setClientVisible(clientSlug, viewKey, blockId, !checked)
       if (!res.ok) {
         setError(res.error)
         return

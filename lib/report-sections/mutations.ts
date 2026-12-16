@@ -16,21 +16,29 @@ export const INTERNAL_ONLY_BLOCK_VIEW_KEYS: Record<(typeof INTERNAL_ONLY_BLOCKS)
   'prompt-gaps': 'peec-ai:content-impact',
 }
 
+/** Blocks clients see unless staff hide them per client (clientHidden), the opposite default to INTERNAL_ONLY_BLOCKS, each
+ *  with the one viewKey it lives under. */
+export const CLIENT_HIDEABLE_BLOCK_VIEW_KEYS: Record<string, string> = {
+  crawlers: 'peec-ai:content-impact',
+}
+
 /** When re-saving a section override, preserve a prior sharedParts opt-in if the new
  *  payload doesn't set one. An explicit sharedParts in `next` wins. Keeps a body-only
  *  edit from dropping a client's commentary (shared-part) opt-in.
  *  clientVisible is always carried from `prev` and never taken from `next`: only
- *  setClientVisible may change it. kpis is the same: only setAeoKpis may change it.
+ *  setClientVisible may change it. clientHidden is the same: only setClientHidden may change it.
+ *  kpis is the same: only setAeoKpis may change it.
  *  designFrom is the same: only scripts/set-aeo-design-from.ts may change it. */
 export function mergePreservingSharedParts(
   prev: SectionOverride | undefined,
   next: SectionOverride,
 ): SectionOverride {
   const sharedParts = next.sharedParts ?? prev?.sharedParts
-  const { clientVisible: _ignored, kpis: _ignoredKpis, designFrom: _ignoredDesignFrom, ...rest } = next
+  const { clientVisible: _ignored, clientHidden: _ignoredHidden, kpis: _ignoredKpis, designFrom: _ignoredDesignFrom, ...rest } = next
   const merged: SectionOverride = sharedParts === undefined ? rest : { ...rest, sharedParts }
   const withVisible = prev?.clientVisible === undefined ? merged : { ...merged, clientVisible: prev.clientVisible }
-  const withKpis = prev?.kpis === undefined ? withVisible : { ...withVisible, kpis: prev.kpis }
+  const withHidden = prev?.clientHidden === undefined ? withVisible : { ...withVisible, clientHidden: prev.clientHidden }
+  const withKpis = prev?.kpis === undefined ? withHidden : { ...withHidden, kpis: prev.kpis }
   return prev?.designFrom === undefined ? withKpis : { ...withKpis, designFrom: prev.designFrom }
 }
 
@@ -52,6 +60,25 @@ export function isClientVisible(
   blockId: string,
 ): boolean {
   return cfg?.[viewKey]?.clientVisible?.includes(blockId) ?? false
+}
+
+export function applyClientHidden(
+  cfg: ReportSectionConfig,
+  viewKey: string,
+  blockId: string,
+  hidden: boolean,
+): ReportSectionConfig {
+  const prev = cfg[viewKey] ?? {}
+  const others = (prev.clientHidden ?? []).filter((id) => id !== blockId)
+  return { ...cfg, [viewKey]: { ...prev, clientHidden: hidden ? [...others, blockId] : others } }
+}
+
+export function isClientHidden(
+  cfg: ReportSectionConfig | null | undefined,
+  viewKey: string,
+  blockId: string,
+): boolean {
+  return cfg?.[viewKey]?.clientHidden?.includes(blockId) ?? false
 }
 
 export function applyPinVersion(

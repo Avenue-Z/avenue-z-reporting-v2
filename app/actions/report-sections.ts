@@ -6,8 +6,8 @@ import { db } from '@/lib/db/client'
 import { clients, sectionTemplates } from '@/lib/db/schema'
 import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
 import { auth } from '@/auth'
-import { canEditDashboard } from '@/lib/dashboard/permissions'
-import { applyClientVisible, INTERNAL_ONLY_BLOCKS, INTERNAL_ONLY_BLOCK_VIEW_KEYS, applyFreeze, applyPinVersion, applyUnfreeze, computeFreeze, computePromotion, freezeViolations, mergePreservingSharedParts, promotionViolations, validateSectionOverride } from '@/lib/report-sections/mutations'
+import { canEditDashboard, isInternalStaff } from '@/lib/dashboard/permissions'
+import { applyClientHidden, applyClientVisible, CLIENT_HIDEABLE_BLOCK_VIEW_KEYS, INTERNAL_ONLY_BLOCKS, INTERNAL_ONLY_BLOCK_VIEW_KEYS, applyFreeze, applyPinVersion, applyUnfreeze, computeFreeze, computePromotion, freezeViolations, mergePreservingSharedParts, promotionViolations, validateSectionOverride } from '@/lib/report-sections/mutations'
 import { REGISTRIES } from '@/lib/report-sections/registries'
 import { lookup } from '@/lib/report-sections/registry'
 import { resolveSection } from '@/lib/report-sections/resolve'
@@ -94,6 +94,9 @@ export async function saveReportSectionConfig(slug: string, section: string, raw
   if (raw && typeof raw === 'object' && 'clientVisible' in raw) {
     return { ok: false, error: 'clientVisible is set with setClientVisible' }
   }
+  if (raw && typeof raw === 'object' && 'clientHidden' in raw) {
+    return { ok: false, error: 'clientHidden is set with setClientHidden' }
+  }
   if (raw && typeof raw === 'object' && 'kpis' in raw) {
     return { ok: false, error: 'kpis is set with setAeoKpis' }
   }
@@ -133,6 +136,26 @@ export async function setClientVisible(
   const client = await getClientBySlug(slug)
   if (!client) return { ok: false, error: 'client not found' }
   return persist(slug, applyClientVisible(client.reportSectionConfig ?? {}, viewKey, blockId, visible))
+}
+
+/** Hides a block from one client's viewers, or shows it to them again. Internal staff only, analysts included. */
+export async function setClientHidden(
+  slug: string,
+  viewKey: string,
+  blockId: string,
+  hidden: boolean,
+): Promise<Result> {
+  const session = await auth()
+  if (!session?.user) return { ok: false, error: 'unauthenticated' }
+  if (!isInternalStaff(session.user.role)) return { ok: false, error: 'forbidden' }
+  // A server action takes whatever the wire sends: only a block that can be hidden, under its own viewKey.
+  if (!Object.hasOwn(CLIENT_HIDEABLE_BLOCK_VIEW_KEYS, blockId) || viewKey !== CLIENT_HIDEABLE_BLOCK_VIEW_KEYS[blockId]) {
+    return { ok: false, error: 'invalid' }
+  }
+  if (typeof hidden !== 'boolean') return { ok: false, error: 'invalid' }
+  const client = await getClientBySlug(slug)
+  if (!client) return { ok: false, error: 'client not found' }
+  return persist(slug, applyClientHidden(client.reportSectionConfig ?? {}, viewKey, blockId, hidden))
 }
 
 /**

@@ -138,6 +138,34 @@ describe.each(VIEWS)('Content Impact, while its requests are pending: %s', (_vie
     expect(stream.drawn().innerHTML).not.toMatch(/prompt gaps|tracked prompts where/i)
   })
 
+  it('the crawler section hidden: a client gets no placeholder and no word of it, and its visits are not fetched', async () => {
+    script.client = harbor.withCrawlersHidden(client as typeof harbor.clientRow)
+    for (const name of EVERYTHING) hold(name)
+    const stream = page({ audience: 'client' })
+    await until(stream, TITLES.slice(0, -2))
+    expect(stream.drawn().innerHTML).not.toMatch(/AI crawler|crawled most|from Profound|visible to client|hidden from client/i)
+    expect(fetchers.scatter).not.toHaveBeenCalled()
+  })
+
+  it('the crawler section hidden: staff still get it, marked, with the switch off', async () => {
+    script.client = harbor.withCrawlersHidden(client as typeof harbor.clientRow)
+    const root = await page().settled()
+    const card = [...root.querySelectorAll('h3')].find((h) => h.textContent === 'AI crawler visits vs. human visits, by page')!.closest('[data-export-block]')!
+    expect(card.textContent).toContain('Hidden from client')
+    expect(card.textContent).toContain('How to read it: both axes use a log scale')
+    expect(card.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('the crawler section shown: staff get the switch on and no mark; a client gets neither', async () => {
+    const staff = await page().settled()
+    expect(staff.textContent).not.toContain('Hidden from client')
+    const card = [...staff.querySelectorAll('h3')].find((h) => h.textContent === 'AI crawler visits vs. human visits, by page')!.closest('[data-export-block]')!
+    expect(card.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
+    const theirs = await page({ audience: 'client' }).settled()
+    expect(theirs.textContent).toContain('AI crawler visits vs. human visits, by page')
+    expect(theirs.querySelector('[role="switch"]')).toBeNull()
+  })
+
   it('one answer draws the sections that only needed that one', async () => {
     for (const name of EVERYTHING) if (name !== TRAFFIC) hold(name)
     const answerTraffic = hold(TRAFFIC)

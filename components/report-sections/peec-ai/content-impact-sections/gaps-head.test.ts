@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { CRAWLERS } from './crawlers-head'
 import { GAPS } from './gaps-head'
 
-// A client viewer with Prompt gaps switched off must not be sent its words. Whatever a 'use client' file imports, directly
+// A client viewer with Prompt gaps switched off, or the crawler section hidden, must not be sent its words. Whatever a 'use client' file imports, directly
 // or through another file, can end up in the browser's JavaScript, whether or not the block is drawn.
 
 const ROOT = process.cwd()
@@ -37,12 +38,12 @@ function reachedByTheBrowser(): Set<string> {
   return found
 }
 
-test("no 'use client' file brings the Prompt gaps title or description to the browser", () => {
+test.each([['Prompt gaps', GAPS], ['AI crawler', CRAWLERS]])("no 'use client' file brings the %s title or description to the browser", (_block, head) => {
   const reached = [...reachedByTheBrowser()]
   expect(reached).toContain(join(PEEC, 'content-impact-sections/heads.ts')) // through the content table: the walk works
   const telling = reached.filter((file) => {
     const src = readFileSync(file, 'utf8')
-    return src.includes(GAPS.title) || src.includes(GAPS.description!)
+    return src.includes(head.title) || src.includes(head.description!)
   })
   expect(telling.map((file) => file.slice(PEEC.length + 1))).toEqual([])
 })

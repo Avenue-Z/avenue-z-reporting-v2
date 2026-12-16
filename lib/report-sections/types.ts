@@ -27,6 +27,8 @@ export type SectionOverride = {
   thresholds?: Record<string, number>
   /** Internal-only block ids (INTERNAL_ONLY_BLOCKS) opened to this client's viewers. Written only by setClientVisible. */
   clientVisible?: string[]
+  /** Blocks (CLIENT_HIDEABLE_BLOCK_VIEW_KEYS) staff have hidden from this client's viewers; absent = shown. Written only by setClientHidden. */
+  clientHidden?: string[]
   /** AEO Overview v2 Snapshot KPIs (peec-ai only): the ids the client's strip shows, catalog order, at most 5.
    *  Absent = never saved (defaults apply); [] = staff chose none. Written only by setAeoKpis. */
   kpis?: KpiId[]
