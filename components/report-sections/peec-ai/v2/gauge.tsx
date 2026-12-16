@@ -67,9 +67,14 @@ export function ModelGauge({
         className="w-full max-w-[220px]"
       >
         <path d={track} fill="none" stroke="#3a3a3a" strokeWidth={10} strokeLinecap="round" />
-        {/* A butt cap: a round one runs 5 units (about 3 points) past the value and over the competitor tick. */}
+        {/* A butt cap: a round one runs 5 units (about 3 points) past the value and over the competitor tick. A full gauge has
+            nothing past it but the track's own round end, which it covers. */}
         {filled && angle > -90 && (
-          <path d={fill} fill="none" stroke={color} strokeWidth={10} strokeLinecap="butt" />
+          <>
+            <path d={fill} fill="none" stroke={color} strokeWidth={10} strokeLinecap={angle < 90 ? 'butt' : 'round'} />
+            {/* The fill's own round start, over the track's. Half a disc: a whole one would draw a small value past its place. */}
+            <path data-fill-start d={`M ${start.x - 5} ${start.y} A 5 5 0 0 0 ${start.x + 5} ${start.y} Z`} fill={color} />
+          </>
         )}
         {tickIn && tickOut && (
           <line data-tick x1={tickIn.x} y1={tickIn.y} x2={tickOut.x} y2={tickOut.y} stroke="#FFFFFF" strokeWidth={2} />

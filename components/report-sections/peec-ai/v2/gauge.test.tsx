@@ -34,7 +34,7 @@ describe('ModelGauge', () => {
   test('sits in a kit card, its drawing and colors as before', () => {
     const card = render(gauge(metric())).container.firstElementChild!
     expect([...card.classList].sort()).toEqual([kit.card, 'flex', 'flex-col', 'items-center', 'text-center'].sort())
-    expect([...card.querySelectorAll('path')].map((p) => p.getAttribute('stroke'))).toEqual(['#3a3a3a', MODEL_COLORS.ChatGPT])
+    expect([...card.querySelectorAll('path:not([data-fill-start])')].map((p) => p.getAttribute('stroke'))).toEqual(['#3a3a3a', MODEL_COLORS.ChatGPT])
     expect(card.querySelector('[data-tick]')!.getAttribute('stroke')).toBe('#FFFFFF')
   })
   test('shows a falling change in the bad tone', () => {
@@ -108,7 +108,7 @@ describe('ModelGauge fill arc', () => {
     return { x: 60 + 50 * Math.sin(rad), y: 60 - 50 * Math.cos(rad) }
   }
   const fillOf = (you: number) => {
-    const paths = render(gauge(metric({ you }))).container.querySelectorAll('path')
+    const paths = render(gauge(metric({ you }))).container.querySelectorAll('path:not([data-fill-start])')
     expect(paths).toHaveLength(2)
     const fill = paths[1]
     const nums = fill.getAttribute('d')!.trim().split(/\s+/).slice(-2).map(Number)
@@ -148,5 +148,27 @@ describe('ModelGauge fill end against the competitor tick', () => {
     const tickAngle = angleOf(Number(tick.getAttribute('x1')), Number(tick.getAttribute('y1')))
     const tickHalfWidth = ((Number(tick.getAttribute('stroke-width')) / 2 / 50) * 180) / Math.PI
     expect(drawnEnd).toBeLessThan(tickAngle - tickHalfWidth)
+  })
+})
+
+// Melena, 16 Dec 2026: the track's round end showed as a grey stub under the start of the fill.
+describe('ModelGauge fill at the full arc', () => {
+  test.each([[99.9, 'butt'], [100, 'round'], [130, 'round']])('at %s%% the value end is %s, so a full gauge covers the track\'s round end', (you, cap) => {
+    const fill = render(gauge(metric({ you }))).container.querySelectorAll('path')[1]
+    expect(fill.getAttribute('stroke-linecap')).toBe(cap)
+  })
+})
+
+describe('ModelGauge fill start', () => {
+  const startOf = (over: Partial<ModelMetricV2>) => render(gauge(metric(over))).container.querySelector('[data-fill-start]')
+  test.each([0.5, 17.3, 100, 130])('at %s%% the fill covers the track\'s round start, in the model colour', (you) => {
+    const start = startOf({ you })!
+    expect(start.getAttribute('fill')).toBe(MODEL_COLORS.ChatGPT)
+    // The half disc under the arc's start, (10, 60), as wide as the track. It never rises over the start line, so it can't
+    // draw a small value past its place.
+    expect(start.getAttribute('d')).toBe('M 5 60 A 5 5 0 0 0 15 60 Z')
+  })
+  test.each([0, -5, null])('at %s nothing is filled, so the track keeps its own start', (you) => {
+    expect(startOf({ you })).toBeNull()
   })
 })
