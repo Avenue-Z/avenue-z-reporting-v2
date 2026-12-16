@@ -2,7 +2,7 @@
 
 **Feature under review:** PR #816, `feat(aeo): Melena's feedback: hints for the crawl counts, a sortable issue list, and filled arcs`
 
-**Diff range reviewed:** `eec8ffef..96e6ebd5` on `feat/aeo-technical-tab-feedback`, three commits. No unrelated code. The last one, `96e6ebd5`, answers Thomas's review (finding 5) and changes wording only. Line numbers below are those of `96e6ebd5`.
+**Diff range reviewed:** `eec8ffef..de043794` on `feat/aeo-technical-tab-feedback`, four commits. No unrelated code. The last two change the hints' wording only: `96e6ebd5` answers Thomas's review (finding 5), and `de043794` a later review round (finding 6). Line numbers below are those of `de043794`.
 
 **Reviewers:** Paul and Thomas, on GitHub.
 
@@ -21,7 +21,7 @@ Claude drafted the three hints in §1, and clients will read them.
 
 - **Reviewer:** Melena. #816 does not merge until she approves the text.
 - **Checks:** the meaning is right for a Screaming Frog crawl, no hint ranks a whole category, and the text suits a client who has never used the tool.
-- **Meaning against the vendor's definition:** Thomas checked the first draft against [Screaming Frog's guide](https://www.screamingfrog.co.uk/seo-spider/tutorials/quick-start-guide/#finding-errors-issues) and two hints were wrong (finding 5). The text in §1 is the corrected one.
+- **Meaning against the vendor's definition:** Thomas checked the first draft against [Screaming Frog's guide](https://www.screamingfrog.co.uk/seo-spider/tutorials/quick-start-guide/#finding-errors-issues) and two hints were wrong (finding 5). The Opportunities hint was reworded again after that check (finding 6). The text in §1 is the current one.
 - **Record:** in #816, with her name, the date and the final text.
 - **Status:** waiting. She approves the corrected text, not the first draft. §1 is updated if she changes it.
 
@@ -35,7 +35,7 @@ Claude drafted the three hints in §1, and clients will read them.
 - **The hints** (`health-tiles.tsx:128`). They never print in the PDF:
   - **Issues:** Problems found on the site that should ideally be fixed.
   - **Warnings:** Things worth checking. Some need a fix, and others are fine as they are.
-  - **Opportunities:** Possible improvements, not errors. The count doesn’t need to reach zero.
+  - **Opportunities:** Possible improvements, not errors. Some are worth making, and others may not suit the site.
 - **Type is not priority.** The export gives each issue a type and, in a column of its own, a priority (`lib/technical-audit/sf.ts:129`). Screaming Frog's own example is a warning with a high priority. So the hints say what a category is and never which to fix first. That priority feeds the Severity in the issue list, which takes the highest one when several tools report the same issue.
 - **The order the list opens in** is unchanged. `priorityOf` (`lib/technical-audit/issues.ts:62`) multiplies three things: the severity's weight, the base-10 logarithm of the URLs affected plus one, and 1 plus 0.25 for each source after the first. So a severe issue on few pages can rank below a milder one on very many.
 - **Sorting** (`issue-list.tsx:38` and `:45`):
@@ -64,6 +64,7 @@ Claude drafted the three hints in §1, and clients will read them.
 - **A separate review** of the whole diff, by an agent that did not write it. It also drew the old and new arcs at ten times their size and counted the grey pixels at the start: none are left. Its findings are in §3.
 - **Thomas's own run at `0a58b270`:** targeted tests, types, lint and `check:rsc` pass. He also confirmed the sorting, its ties and filters, the ranked order in the export, and the arcs in Chrome at no data, zero, partial, full and over 100%.
 - **Suites at `96e6ebd5`:** 770 test files and 11,413 tests pass in CI, with types, the build and `check:rsc`. ESLint on the changed files passes. On the author's machine, which was overloaded, one or two database tests timed out in full runs; the one that timed out both times passes alone, three times out of three.
+- **At `de043794`:** the 1,143 tests of the AEO tabs pass, with types, ESLint and `check:rsc`. Only the hint's text differs from `96e6ebd5`.
 - **Not from this PR:** CI's dependency scan fails at `96e6ebd5`, because an advisory for `vite` (GHSA-p4f5-76q4-ffq7) was published that day. It has its own PR, and the scan has to pass before #816 merges.
 - **Not checked:** a real client's data, a real client login, and the real export route. The vendor's definitions were checked by Thomas only: its site refuses automated reads.
 
@@ -81,6 +82,7 @@ Claude drafted the three hints in §1, and clients will read them.
 | 3 | ○ | CONFIRMED, left as is | `v2/gauge.tsx:74` | A value from 99.95% to 99.99% prints as 100.0% and keeps the stub at the right end |
 | 4 | ○ | CONFIRMED, was there before | `components/ui/info-tooltip.tsx` | Hints open on hover only, so a keyboard can't reach them |
 | 5 | ● | CONFIRMED (Thomas), fixed in `96e6ebd5` | `health-tiles.tsx:128`, `:130` | Two hints gave a whole category a priority: "Start here" for Issues and "lower priority" for Opportunities |
+| 6 | ○ | CONFIRMED, fixed in `de043794` | `health-tiles.tsx:130` | The Opportunities hint still played its category down: "The count doesn’t need to reach zero" |
 
 One reported finding was wrong: that the sort arrows draw about 112px wide, because the design kit stretches every drawing under it. `peec-ai/design/frames.module.css:21` undoes that rule on these tabs, and the arrows measured 12px on the page.
 
@@ -97,6 +99,8 @@ One reported finding was wrong: that the sort arrows draw about 112px wide, beca
 **4. Hover-only hints.** The "?" can't take focus. Every hint in the app works this way. Suggested fix: make it a button, in the shared component.
 
 **5. Priority in the hints.** The crawl keeps type and priority apart, so a warning can matter more than an issue, and a client told to start with Issues could leave it. Both phrases are gone. The third hint never ranked its category and did not change.
+
+**6. Opportunities played down.** An opportunity can have a medium priority, and the list under the tiles shows it. A client told that the count can stay could leave one that matters. The hint now says that some are worth making, as the Warnings hint does.
 
 ---
 
