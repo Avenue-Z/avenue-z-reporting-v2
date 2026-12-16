@@ -5,6 +5,7 @@ import f from './design/frames.module.css'
 import { SectionHeader } from './section-header'
 import { PeecOnlyTabNotice } from './peec-only-notice'
 import { AeoSectionBox, AeoTabBox } from './commentary/boxes'
+import { logIfMalformedDesignFrom } from './v2/layout'
 import type { AEOModel } from '@/lib/peec/models'
 import { lacksPeecProject, SHOW_AI_NARRATIVE } from '@/lib/constants'
 import type { ReportAudience } from './ctx'
@@ -102,6 +103,7 @@ export async function ContentImpactReport({
   // A client with no Peec project has no data for this tab; render nothing that could fetch.
   const clientRow = await getClientBySlug(clientSlug)
   if (lacksPeecProject(clientRow ?? {})) return <PeecOnlyTabNotice />
+  logIfMalformedDesignFrom(clientRow)
   // Old or new view, decided here only. An old view keeps the range as it came: its cached pulls are keyed on it.
   const newView = aeoNewView(clientRow, fixedRange)
   const look: AeoLook = newView ? 'kit' : 'classic'

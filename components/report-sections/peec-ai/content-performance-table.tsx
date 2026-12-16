@@ -166,6 +166,8 @@ export function ContentPerformanceTable({
         defaultSortKey="citationShare"
         defaultSortDir="desc"
         emptyMessage={emptyMessage}
+        // Under a commentary box, a table kept whole would leave its title alone on an almost empty page of the PDF.
+        exportBreakable={look === 'kit'}
       />
       {!ga4Connected && (
         <p className="text-[10px] text-text-muted">Connect GA4 page-level data to populate session and engagement columns.</p>

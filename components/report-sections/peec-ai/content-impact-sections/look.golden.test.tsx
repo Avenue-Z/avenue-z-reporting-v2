@@ -12,7 +12,7 @@ import * as harbor from './__fixtures__/harbor'
 // text, the same data in every chart and table, the same marks for the PDF.
 
 /** The client, and the requests that fail or never answer in this test, by name. */
-const script = vi.hoisted(() => ({ client: null as unknown, role: 'INTERNAL_ADMIN', down: new Set<string>(), held: false }))
+const script = vi.hoisted(() => ({ client: null as unknown, role: 'INTERNAL_ADMIN', gapsOpen: false, down: new Set<string>(), held: false }))
 const answer = vi.hoisted(() => <A extends unknown[], R>(name: string, reply: (...args: A) => R) =>
   vi.fn(async (...args: A) => {
     if (script.held) await new Promise(() => {})
@@ -27,7 +27,7 @@ const recorded = vi.hoisted(() => <P extends object>(name: string, Real: Compone
 })
 
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => ({ user: { email: 'someone@harbor.example', role: script.role } })) }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => script.client) }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => (script.gapsOpen ? harbor.withGapsOpen(script.client as typeof harbor.clientRow) : script.client)) }))
 vi.mock('@/lib/peec/client', async (orig) => ({ ...(await orig<object>()), getPeecOverview: answer('overview', harbor.overview) }))
 vi.mock('@/lib/ga4/client', async (orig) => ({ ...(await orig<object>()), ga4Query: answer('ga4', harbor.ga4) }))
 vi.mock('@/lib/ga4/first-visit', async (orig) => ({ ...(await orig<object>()), getFirstVisitDates: answer('first visits', harbor.firstVisits) }))
@@ -76,6 +76,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {}) // Recharts: no size to draw in
   script.client = CLASSIC
   script.role = 'INTERNAL_ADMIN'
+  script.gapsOpen = false
   script.down.clear()
   script.held = false
 })
@@ -129,6 +130,7 @@ const CASES: [string, Props, () => void][] = [
   ['two AI models picked', { models: ['ChatGPT', 'Gemini'] }, () => {}],
   ['every request failing', { compareRange: 'previous_year' }, () => { for (const name of EVERYTHING) script.down.add(name) }],
   ['a client viewer with Prompt gaps off', { audience: 'client' }, () => { script.role = 'CLIENT_VIEWER' }],
+  ['a client viewer with Prompt gaps open', { audience: 'client' }, () => { script.role = 'CLIENT_VIEWER'; script.gapsOpen = true }],
 ]
 
 describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
@@ -139,6 +141,7 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
     const kitted = await settled(KIT, props)
     expect([isKit(classic.root), isKit(kitted.root)]).toEqual([false, true])
     expect(kitted.root.textContent).toBe(classic.root.textContent)
+    if (props.audience === 'client') expect(kitted.root.textContent!.includes('Prompt gaps')).toBe(script.gapsOpen)
   })
 
   it('draws every chart and table from the same data', async () => {
@@ -155,15 +158,29 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
 
   // What the PDF reads: what may not split, what stays with the next part, what wraps, is hidden or is still loading.
   it.each([['on screen', undefined], ['in the PDF', ExportModeProvider]])('marks the same parts for the PDF, %s', async (_where, Around) => {
+    // Less a block that holds a table: the next test.
     const marks = (root: HTMLElement) => Object.fromEntries(
       ['block', 'keep-with-next', 'wrap', 'hide', 'pending', 'table', 'row', 'toggle-label'].map((mark) =>
         // The glow marker is the kit frame's own, and has nothing in it.
-        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].map((el) => el.textContent)]))
+        [mark, [...root.querySelectorAll(`[data-export-${mark}]:not(.${kit.glowMark})`)].filter((el) => mark !== 'block' || !el.querySelector('table')).map((el) => el.textContent)]))
     const classic = marks((await settled(CLASSIC, props, Around)).root)
     const { root } = await settled(KIT, props, Around)
     expect(isKit(root)).toBe(true)
     expect(marks(root)).toEqual(classic)
     expect(classic.block.length).toBeGreaterThan(0)
+  })
+
+  // The one difference: with a commentary box above it, a table kept whole leaves its title alone on an almost empty page.
+  it('in the PDF, a table stays whole in the classic look and may break between rows in the kit one', async () => {
+    const tables = async (client: unknown) => [...(await settled(client, props, ExportModeProvider)).root.querySelectorAll('[data-export-table]')]
+    const [classic, kitted] = [await tables(CLASSIC), await tables(KIT)]
+    expect(classic.length).toBeGreaterThan(0)
+    expect(kitted).toHaveLength(classic.length)
+    for (const table of classic) expect(table.closest('[data-export-block]')).not.toBeNull()
+    for (const table of kitted) {
+      expect(table.closest('[data-export-block]')).toBeNull()
+      expect(table.querySelectorAll('tbody tr:not([data-export-row])')).toHaveLength(0)
+    }
   })
 })
 
@@ -254,6 +271,17 @@ describe('before the start month', () => {
     expect(boxOf(before.props)).toEqual({ ...boxOf(without.props), beforeMonth: month })
     const rest = (props: [string, object][]) => props.filter(([name]) => name !== 'SharedPartsHeader')
     expect(rest(before.props)).toEqual(rest(without.props))
+  })
+
+  it.each([['2026-13', '2026-13'], [null, 'null']])('a malformed start month (%s) is the page of a client with none, and one line says so', async (designFrom, value) => {
+    const said = () => vi.mocked(console.error).mock.calls.map(([line]) => String(line)).filter((line) => line.includes('designFrom'))
+    const without = await settled(CLASSIC)
+    await settled(KIT)
+    expect(said()).toEqual([])
+    const malformed = await settled(harbor.clientFrom(designFrom as string))
+    expect(said()).toEqual([`[aeo] designFrom setting is invalid slug=harbor value="${value}"`])
+    expect(malformed.root.innerHTML).toBe(without.root.innerHTML)
+    expect(malformed.props).toEqual(without.props)
   })
 
   // A range nothing can be worked out from throws, with a start month or without, and the report's error card shows.

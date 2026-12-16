@@ -59,6 +59,7 @@ export function PromptGapsTable({ rows, look = 'classic' }: { rows: PromptGapRow
       defaultSortKey="status"
       defaultSortDir="asc"
       emptyMessage="No prompt gaps in this period"
+      exportBreakable={look === 'kit'}
     />
   )
 }

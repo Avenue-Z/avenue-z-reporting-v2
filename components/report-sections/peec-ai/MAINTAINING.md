@@ -54,7 +54,7 @@ A client gets the new look on the Overview and Content Impact tabs from a per-cl
   client with no `designFrom`, keep the old view. So does a range that is not two real dates in order. A missing or
   malformed value (`2026-13`, `null`) means the old view; one line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
 - Commentary follows the same split: the old view hides entries whose `periodEnd` is in the start month or later, and a
-  save that would be hidden is refused with a reason. The new Overview draws its own boxes (below).
+  save that would be hidden is refused with a reason. The new view of both tabs draws its own boxes (below).
 - The new Overview's layout overrides live under `report_section_config['peec-ai:v2']`; the KPI choice stays under
   `['peec-ai'].kpis`. The old view's `versions`, `order`, `hidden` and `extraParts` under `['peec-ai']` are untouched
   by the start month.
@@ -160,7 +160,8 @@ placeholder. A slow or failed request affects only the sections that read it.
 - **The new view has seven commentary boxes** (`commentary/boxes.tsx`), all for the month of its fixed dates: Insights on top
   (`peec-ai:content-impact`), an Analysis box under each section (`peec-ai:content-impact:section:` then `kpis`, `content`,
   `discovery`, `momentum` or `crawlers`) and Recommendations last (`peec-ai:content-impact:recommendations`). Prompt gaps has
-  none. An old view keeps the one shared Insights box. A box goes beside its `Section`, in a block of its own, never inside:
+  none. This tab's own pin turns them on: `commentary` in `report_section_config['peec-ai:content-impact'].sharedParts`. An old
+  view keeps the one shared Insights box. A box goes beside its `Section`, in a block of its own, never inside:
   inside, the section's crash would take the box with it and the health check would miss that section.
 - An old view asks for the overview by the range's preset name (`last_30_days`), never its dates: it is cached under that name
   and shared with the Overview tab. The new view fixes the dates before its first wait and gives every request those, as the new

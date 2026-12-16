@@ -125,6 +125,13 @@ test('the kit look: the switch is a kit pill, saves once while a save is running
   expect(sw.getAttribute('aria-disabled')).not.toBe('true')
 })
 
+test('in the PDF only the kit look\'s card may break, and only when it holds the table', () => {
+  const whole = (over: Parameters<typeof renderBlock>[0]) => renderBlock(over).container.firstElementChild!.hasAttribute('data-export-block')
+  const unusable = { ok: false, reason: 'incomplete' } as const
+  expect([whole({}), whole({ result: unusable })]).toEqual([true, true])
+  expect([whole({ look: 'kit' }), whole({ look: 'kit', result: unusable })]).toEqual([false, true])
+})
+
 test('the kit look: an unusable result says so in a kit card', () => {
   const { container } = renderBlock({ look: 'kit', result: { ok: false, reason: 'incomplete' } })
   expect(container.firstElementChild!.classList.contains(kit.card)).toBe(true)

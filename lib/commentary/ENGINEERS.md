@@ -87,8 +87,8 @@ Every section calls `SharedPartsHeader` as the first child of its returned JSX
 (`meta-ads/index.tsx`, `linkedin-ads/index.tsx`, `paid-search/index.tsx`,
 `organic-social/index.tsx`, `peec-ai/index.tsx`, `peec-ai/pr-influence.tsx`,
 `peec-ai/content-impact.tsx`). The peec-ai Overview call is guarded on
-`{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new AEO Overview
-draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
+`{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new view of the AEO Overview
+and of Content Impact draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
 
 `SharedPartsHeader` separates two identities: `viewKey` is the content identity the
 commentary is keyed by, and `configKey` (defaults to `viewKey`) is where the per-client
@@ -100,13 +100,18 @@ separate commentary streams.
 
 ### The AEO boxes
 
-From a client's start month on, the AEO Overview does not call `SharedPartsHeader`. `PeecAIReport` draws the boxes in
-`components/report-sections/peec-ai/commentary/boxes.tsx`: Insights on top (`peec-ai`), an Analysis box under each section
-(`peec-ai:section:<id>`), and Recommendations at the bottom (`peec-ai:recommendations`). Earlier pages, and clients with no
-start month, keep the render path above.
+From a client's start month on, the AEO Overview and Content Impact do not call `SharedPartsHeader`. They draw the boxes in
+`components/report-sections/peec-ai/commentary/boxes.tsx`: Insights on top, an Analysis box under each section, and
+Recommendations at the bottom. Earlier pages, and clients with no start month, keep the render path above.
 
-- **One pin.** The tab's `commentary` pin (`reportSectionConfig['peec-ai'].sharedParts`) turns all of them on. A pin under a
-  box's own key does nothing.
+| Tab | Insights | Analysis | Recommendations |
+|---|---|---|---|
+| Overview | `peec-ai` | `peec-ai:section:<id>` | `peec-ai:recommendations` |
+| Content Impact | `peec-ai:content-impact` | `peec-ai:content-impact:section:<id>` | `peec-ai:content-impact:recommendations` |
+
+- **One pin per tab.** A tab's own `commentary` pin turns all of its boxes on, and no other tab's:
+  `reportSectionConfig['peec-ai'].sharedParts` for the Overview, `reportSectionConfig['peec-ai:content-impact'].sharedParts`
+  for Content Impact. A pin under a box's own key does nothing.
 - **The month rule** ([aeo-month.ts](./aeo-month.ts)). A page's month is the month of its last day; an entry's month is the
   month its period **ends** in. A box shows the page month's own entry, else the newest earlier approved one, labelled with
   its month. Never a later one, never an earlier draft. Editing carried text starts a new draft for the page's month; the

@@ -55,7 +55,8 @@ export function PromptGapsBlock({
   const c = CARD[look]
 
   return (
-    <div className={c.card} data-export-block="">
+    // In the PDF the kit look's table may break between rows, as Content performance's does, so the card must not be a block.
+    <div className={c.card} {...(look === 'kit' && result.ok ? {} : { 'data-export-block': '' })}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         {/* The kit look lets the description wrap, so the switch stays at the right of it. */}
         <div {...(look === 'kit' ? { className: 'min-w-0 flex-[1_1_240px]' } : {})} data-export-keep-with-next="">

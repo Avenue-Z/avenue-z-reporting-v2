@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ComponentProps } from 'react'
+import { Fragment, type ComponentProps } from 'react'
 import { act, render } from '@testing-library/react'
+import { ExportModeProvider } from '@/components/export/export-mode'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
@@ -35,12 +36,20 @@ const h = vi.hoisted(() => ({
   readPrefix: vi.fn(),
   readView: vi.fn(),
   down: new Set<string>(),
-  unreadable: new Set<string>(),
+  crash: '',
 }))
-/** A request of the page, which can fail, or answer something its section cannot read. */
+/** A request of the page, which can fail. */
 const answer = vi.hoisted(() => <A extends unknown[], R>(name: string, reply: (...args: A) => R) => async (...args: A) => {
   if (h.down.has(name)) throw new Error(`${name} is down`)
-  return (h.unreadable.has(name) ? [null] : reply(...args)) as R
+  return reply(...args)
+})
+/** A module of sections, one of which throws when `h.crash` names it. */
+const crashing = vi.hoisted(() => async (orig: () => Promise<object>, name: string) => {
+  const real = await orig() as Record<string, (props: unknown) => unknown>
+  return { ...real, [name]: (props: unknown) => {
+    if (h.crash === name) throw new Error(`${name} crashed`)
+    return real[name](props)
+  } }
 })
 
 vi.mock('@/auth', () => ({ auth: async () => ({ user: h.user }) }))
@@ -60,6 +69,11 @@ vi.mock('@/lib/peec/url-citations', async (orig) => ({
 vi.mock('@/lib/peec/coverage-projection', async (orig) => ({ ...(await orig<object>()), getCoverageProjection: answer('coverage', harbor.coverage) }))
 vi.mock('@/lib/content-calendar/client', () => ({ getContentCalendarData: answer('calendar', harbor.calendar) }))
 vi.mock('./bot-vs-human-scatter-data', () => ({ loadBotVsHumanScatter: answer('scatter', harbor.scatter) }))
+vi.mock('./content-impact-sections/kpis', (orig) => crashing(orig, 'CitationShareTile'))
+vi.mock('./content-impact-sections/content', (orig) => crashing(orig, 'ContentTableSection'))
+vi.mock('./content-impact-sections/discovery', (orig) => crashing(orig, 'DiscoverySection'))
+vi.mock('./content-impact-sections/momentum', (orig) => crashing(orig, 'MomentumSection'))
+vi.mock('./content-impact-sections/crawlers', (orig) => crashing(orig, 'CrawlersSection'))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/app/actions/report-sections', () => ({ setClientVisible: vi.fn() }))
 vi.mock('@/app/actions/commentary', () => ({ saveCommentary: vi.fn(), approveCommentary: vi.fn(), revokeCommentary: vi.fn(), deleteCommentaryDraft: vi.fn() }))
@@ -104,7 +118,7 @@ beforeEach(() => {
   h.user = { email: EDITOR, role: 'INTERNAL_ADMIN' }
   h.rows = [TAB, ...SECTION_KEYS, RECOMMENDATIONS].map((key) => entry(key))
   h.down.clear()
-  h.unreadable.clear()
+  h.crash = ''
   h.readPrefix.mockImplementation(async (_id: string, prefix: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey.startsWith(prefix)))
   h.readView.mockImplementation(async (_id: string, key: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey === key))
 })
@@ -117,9 +131,9 @@ afterEach(() => {
 type Props = Partial<ComponentProps<typeof ContentImpactReport>>
 const report = (props: Props) => ({ clientSlug: harbor.SLUG, dateRange: harbor.AUGUST, audience: 'internal' as const, ...props })
 const newRender = () => memo.clears.forEach((clear) => clear())
-async function settled(props: Props = {}) {
+async function settled(props: Props = {}, Around: typeof ExportModeProvider | typeof Fragment = Fragment) {
   newRender()
-  return streamPage(<TooltipProvider><ContentImpactReport {...report(props)} /></TooltipProvider>).settled()
+  return streamPage(<Around><TooltipProvider><ContentImpactReport {...report(props)} /></TooltipProvider></Around>).settled()
 }
 
 /** The new view's blocks: the direct children of the page's frame, less its glow marker. */
@@ -164,6 +178,12 @@ describe('the new view', () => {
     expect(blocks(root).slice(-2).map((el) => [heading(el), shown(el)])).toEqual([[SECTIONS.crawlers, [`${PREFIX}crawlers`]], [undefined, [RECOMMENDATIONS]]])
   })
 
+  it('a client with Prompt gaps open: it comes after the crawlers, with no box, and Recommendations is still last', async () => {
+    h.client = harbor.withCommentary(harbor.withGapsOpen(harbor.clientFrom('2026-08')))
+    const root = await settled({ audience: 'client' })
+    expect(blocks(root).slice(-3).map((el) => [heading(el), shown(el)])).toEqual([[SECTIONS.crawlers, [`${PREFIX}crawlers`]], ['Prompt gaps', []], [undefined, [RECOMMENDATIONS]]])
+  })
+
   it('reads the tab in three queries, the sections in one', async () => {
     await settled()
     expect(h.readPrefix.mock.calls).toEqual([['harbor-id', PREFIX]])
@@ -198,15 +218,21 @@ describe('when something fails', () => {
     expect(shown(root)).toEqual([TAB, ...SECTION_KEYS, RECOMMENDATIONS])
   })
 
-  it('one section crashing: its error card is followed by its box', async () => {
-    h.unreadable.add('url citations')
+  it.each([
+    ['CitationShareTile', 0, 'Citation Share'],
+    ['ContentTableSection', 1, SECTIONS.content],
+    ['DiscoverySection', 2, SECTIONS.discovery],
+    ['MomentumSection', 3, SECTIONS.momentum],
+    ['CrawlersSection', 4, SECTIONS.crawlers],
+  ])('%s crashing: its error card is followed by its box', async (name, at, title) => {
+    h.crash = name
     newRender()
-    const body = await ContentImpactReport(report({ compareRange: 'previous_year' }))
+    const body = await ContentImpactReport(report({}))
     const { container } = await act(async () => render(<TooltipProvider>{body}</TooltipProvider>))
     await vi.waitFor(() => expect(container.querySelector('[data-export-pending]')).toBeNull())
     const contents = expectEachSectionThenItsBox(container)
-    expect(contents.map((el) => el.textContent!.includes('Failed to load'))).toEqual([false, false, false, true, false])
-    expect(contents[3].textContent).toContain(`Failed to load ${SECTIONS.momentum}`)
+    expect(contents.map((el) => el.textContent!.includes('Failed to load'))).toEqual(contents.map((_, i) => i === at))
+    expect(contents[at].textContent).toContain(`Failed to load ${title}`)
     expect(shown(container)).toEqual([TAB, ...SECTION_KEYS, RECOMMENDATIONS])
   })
 
@@ -256,6 +282,32 @@ describe('a client viewer', () => {
     const root = await settled({ audience: 'client' })
     h.client = harbor.clientFrom('2026-08')
     expect(root.innerHTML).toBe((await settled({ audience: 'client' })).innerHTML)
+  })
+})
+
+// An export draws the client's page whoever asks for it (export/report-element.tsx), so a staff one must print what a client's does.
+describe('the PDF', () => {
+  it('a staff export with drafts waiting reads as the client\'s own', async () => {
+    const JULY = { periodStart: '2026-07-01', periodEnd: '2026-07-31' }
+    const draft = (key: string) => entry(key, { status: 'draft', updatedAt: '2026-09-10T00:00:00.000Z' }, 'Draft')
+    const [kpis, content, discovery] = SECTION_KEYS
+    // On screen staff see the draft everywhere but on discovery, momentum and crawlers.
+    h.rows = [draft(TAB), entry(TAB), draft(kpis), entry(kpis, JULY, 'July'), draft(content), entry(discovery), draft(RECOMMENDATIONS)]
+    h.user = { email: 'viewer@harbor.example', role: 'CLIENT_VIEWER' }
+    const client = await settled({ audience: 'client' }, ExportModeProvider)
+    expect(shown(client)).toEqual([TAB, kpis, discovery])
+    expect(client.textContent).toContain(`AnalysisJuly 2026${textOf(kpis, 'July')}`)
+
+    for (const email of [EDITOR, APPROVER]) {
+      h.user = { email, role: 'INTERNAL_ADMIN' }
+      const staff = await settled({ audience: 'client' }, ExportModeProvider)
+      expect(staff.textContent).toBe(client.textContent)
+      expect(staff.innerHTML).not.toMatch(/Draft text|avenuez\.com/)
+      // A box a client would not see is an empty cell the PDF hides, so it leaves no gap.
+      const cells = blocks(staff).flatMap((el) => [...el.querySelectorAll(`:scope > .${f.overBox} + *`)])
+      expect(cells.map((el) => [shown(el), el.hasAttribute('data-export-hide')])).toEqual([[[kpis], false], [[], true], [[discovery], false], [[], true], [[], true]])
+      for (const el of staff.querySelectorAll('[data-export-hide]')) expect(el.innerHTML).toBe('')
+    }
   })
 })
 

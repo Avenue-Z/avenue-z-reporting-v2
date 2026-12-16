@@ -51,6 +51,13 @@ export const withCommentary = (client: typeof clientRow) => {
   return { ...client, id: 'harbor-id', reportSectionConfig: { ...config, [tab]: { ...config[tab], sharedParts: [{ id: 'commentary', version: 1 }] } } }
 }
 
+/** The same client with Prompt gaps open to its own people. */
+export const withGapsOpen = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, reportSectionConfig: { ...config, [tab]: { ...config[tab], clientVisible: ['prompt-gaps'] } } }
+}
+
 // ── Peec ─────────────────────────────────────────────────────────────────────
 
 const domain = (name: string, type: string, citationCount: number, priorCitationCount: number) => ({
