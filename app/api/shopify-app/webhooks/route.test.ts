@@ -103,8 +103,43 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
     expect(res.status).toBe(401)
     expect(markUninstalled).not.toHaveBeenCalled()
   })
-  test('a body that is not JSON is not cross-checked', async () => {
-    expect((await POST(req('app/uninstalled', 'not json'))).status).toBe(200)
+  test.each([['not json', 'not json'], ['a JSON array', '[]'], ['JSON null', 'null']])('app/uninstalled with %s: 401, no database call', async (_n, body) => {
+    expect((await POST(req('app/uninstalled', body))).status).toBe(401)
+    expect(markUninstalled).not.toHaveBeenCalled()
+  })
+  test('app/uninstalled without myshopify_domain: still processed, one log line says the field was missing', async () => {
+    const res = await POST(req('app/uninstalled', { id: 1 }))
+    expect(res.status).toBe(200)
+    expect(markUninstalled).toHaveBeenCalledWith(SHOP, new Date(AT))
+    expect(logged()).toContain('myshopify_domain')
+    expect(logged()).toContain(SHOP)
+  })
+  test('app/uninstalled with a matching myshopify_domain: processed', async () => {
+    expect((await POST(req('app/uninstalled', { myshopify_domain: SHOP.toUpperCase() }))).status).toBe(200)
+    expect(markUninstalled).toHaveBeenCalled()
+  })
+  test.each([
+    ['not json', 'not json'],
+    ['a JSON array', '[]'],
+    ['a missing shop_domain', { shop_id: 1 }],
+    ['an app/uninstalled-shaped body', { myshopify_domain: SHOP }],
+    ['a shop_domain that is not a string', { shop_domain: 5 }],
+  ])('shop/redact with %s: 401, no database call', async (_n, body) => {
+    expect((await POST(req('shop/redact', body))).status).toBe(401)
+    expect(requestRedact).not.toHaveBeenCalled()
+  })
+})
+
+describe('the topic header is unsigned', () => {
+  test('it is logged without control characters and cut to 64 characters', async () => {
+    const topic = 'x'.repeat(100) + '\u001b[31m'
+    const res = await POST(req('weird\tthing' + topic.slice(0, 5), '{}', {}))
+    expect(res.status).toBe(200)
+    expect(logged()).not.toContain('\t')
+    const long = await POST(req('a'.repeat(200)))
+    expect(long.status).toBe(200)
+    expect(logged()).not.toContain('a'.repeat(65))
+    expect(logged()).toContain('a'.repeat(64))
   })
 })
 

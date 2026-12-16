@@ -15,19 +15,29 @@ export const dynamic = 'force-dynamic'
 /** Shopify's webhook bodies are small; refuse a declared size far beyond that before reading it. */
 const MAX_BODY_BYTES = 1_000_000
 
+/** A header value made safe to log: control characters removed, at most 64 characters. */
+function logSafe(value: string): string {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, 64)
+}
+
 /**
- * The shop named inside the signed body, for the topics that carry one (shop/redact: shop_domain; app/uninstalled: the
- * shop object's myshopify_domain). The header is unsigned, so a replayed body with another shop in the header is caught here.
+ * The header shop is unsigned, so it is checked against the signed body. shop/redact deletes, so it fails closed: the body
+ * must be a JSON object whose shop_domain is present and equal to the header shop. app/uninstalled needs a JSON object, and
+ * a myshopify_domain that is present must match; an absent one passes, because that field name is unconfirmed until
+ * staging (the caller logs it). Returns 'ok', 'missing' (uninstalled only) or 'reject'.
  */
-function signedShop(topic: string, rawBody: string): string | null {
-  const key = topic === 'shop/redact' ? 'shop_domain' : topic === 'app/uninstalled' ? 'myshopify_domain' : null
-  if (!key) return null
-  try {
-    const value = (JSON.parse(rawBody) as Record<string, unknown> | null)?.[key]
-    return typeof value === 'string' ? value.toLowerCase() : null
-  } catch {
-    return null
+function checkSignedShop(topic: string, shop: string, rawBody: string): 'ok' | 'missing' | 'reject' {
+  let body: unknown
+  try { body = JSON.parse(rawBody) } catch { return 'reject' }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return 'reject'
+  const rec = body as Record<string, unknown>
+  const same = (v: unknown) => typeof v === 'string' && v.toLowerCase() === shop
+  if (topic === 'shop/redact') return same(rec.shop_domain) ? 'ok' : 'reject'
+  if (topic === 'app/uninstalled') {
+    if (rec.myshopify_domain === undefined) return 'missing'
+    return same(rec.myshopify_domain) ? 'ok' : 'reject'
   }
+  return 'ok'
 }
 
 export async function POST(req: Request) {
@@ -43,13 +53,15 @@ export async function POST(req: Request) {
   const rawBody = await req.text()
   const hook = readWebhook(req.headers, rawBody, secret)
   if (!hook) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { topic, shop, triggeredAt } = hook
+  const { shop, triggeredAt } = hook
+  const topic = logSafe(hook.topic)
 
-  const bodyShop = signedShop(topic, rawBody)
-  if (bodyShop && bodyShop !== shop) {
-    console.error(`[shopify-app] webhook ${topic} header shop does not match the signed body`)
+  const check = checkSignedShop(topic, shop, rawBody)
+  if (check === 'reject') {
+    console.error(`[shopify-app] webhook ${topic} for ${shop} does not match its signed body`)
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  if (check === 'missing') console.log(`[shopify-app] ${topic} for ${shop}: body had no myshopify_domain to check`)
 
   try {
     if (topic === 'app/uninstalled') await markUninstalled(shop, triggeredAt)
