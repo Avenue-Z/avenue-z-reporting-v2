@@ -77,7 +77,7 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
           key={shown.id}
           ref={frame}
           title={`Creative Funnel for ${report.clientName}, ${report.label}`}
-          className="block h-[calc(100dvh-16rem)] min-h-96 w-full rounded-lg border border-white/10"
+          className="block h-[calc(100dvh-16rem)] min-h-96 w-full rounded-lg border border-white/10 [color-scheme:dark]"
           src={shown.src}
           sandbox={REPORT_SANDBOX}
           onLoad={() => setShown({ ...shown, loaded: true })}

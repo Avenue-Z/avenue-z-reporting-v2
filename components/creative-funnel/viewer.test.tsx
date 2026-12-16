@@ -29,6 +29,11 @@ test('renders only the loading line on the server, then mounts a locked frame', 
   expect(report).toHaveAttribute('sandbox', REPORT_SANDBOX)
 })
 
+test('uses a dark color scheme so plain-text errors are readable in the frame', async () => {
+  render(view('1'))
+  expect(await frame()).toHaveClass('[color-scheme:dark]')
+})
+
 test('client comes first and navigation keeps a shared range or falls back to the first', () => {
   const { rerender } = render(view('1'))
   const [client, range] = screen.getAllByRole('combobox')
