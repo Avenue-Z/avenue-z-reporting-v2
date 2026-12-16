@@ -177,7 +177,8 @@ placeholder. A slow or failed request affects only the sections that read it.
   Overview does; only the owned-citations change still goes by the range's name (`planOwnedCitations`).
 - A title and description live once, in `heads.ts`; those of the two blocks a client may not see in `gaps-head.ts` and
   `crawlers-head.ts`, which no `'use client'` file may import, even through another, or they reach that client's browser
-  (`gaps-head.test.ts`).
+  (`gaps-head.test.ts`). A chart's own labels ("AI crawler visits (log scale)") are in its client component, so they are in the
+  portal's JavaScript files even when the section is hidden. They are fixed wording, never a client's data.
 - A headline number is worked out once, in `derive.ts`.
 - **The staff health check (`?health=1`) is the one case where the frame waits.** The probe reads what was fetched the moment
   the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
