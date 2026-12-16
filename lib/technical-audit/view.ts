@@ -1,5 +1,6 @@
 import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
 import { mapWithConcurrency } from '@/lib/concurrency'
+import { recordFetch } from '@/lib/health/collector'
 import type { SnapshotCommentary } from './checklist'
 import { KPI_DEFS, kpiValue, toViewMetrics } from './kpis'
 import type { KpiKey, ViewMetrics } from './kpis'
@@ -165,8 +166,9 @@ export async function rowOverrideKeys(clientId: string, snapshotId: string, rowK
 const COMMENTARY_TAB = 'peec-ai:technical-audit'
 
 /** Commentary is bound to a snapshot by its single-day period (start = end = snapshot date); deleted entries don't count.
- *  Every box's key starts with the tab's own, which is the Insights box's. A failed read logs one line, with the error's name
- *  and never its message, and gives undefined: the tab stays up and the checklist says so. */
+ *  Every box's key starts with the tab's own, which is the Insights box's. A failed read gives undefined: the tab stays up and
+ *  the checklist says so. It logs one line and tells the staff health check (?health=1), which would otherwise see only a
+ *  page that throws. Both get the error's name, never its message. */
 async function snapshotCommentary(clientId: string, clientSlug: string, snapshotDate: string): Promise<SnapshotCommentary | undefined> {
   try {
     const entries = (await getCommentaryForViewPrefix(clientId, COMMENTARY_TAB)).filter(
@@ -177,7 +179,9 @@ async function snapshotCommentary(clientId: string, clientSlug: string, snapshot
       waitingDrafts: entries.filter((e) => e.status === 'draft').length,
     }
   } catch (e) {
-    console.error(`[aeo] checklist commentary read failed slug=${clientSlug} tab=${COMMENTARY_TAB} error=${e instanceof Error ? e.name : 'unknown'}`)
+    const error = e instanceof Error ? e.name : 'unknown'
+    console.error(`[aeo] checklist commentary read failed slug=${clientSlug} tab=${COMMENTARY_TAB} error=${error}`)
+    recordFetch({ vendor: 'db', fn: 'getCommentaryForViewPrefix', ok: false, error })
   }
 }
 
