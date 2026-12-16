@@ -95,7 +95,8 @@ export async function ContentImpactReport({
   dateRange?: string
   compareRange?: string
   models?: AEOModel[] | null
-  /** Who the report is for. Required so every caller states it; gates the internal-only prompt gaps block. */
+  /** Who the report is for. Required so every caller states it: it gates the internal-only prompt gaps block, and
+   *  only `internal` may open commentary drafts or edit. */
   audience: ReportAudience
 }) {
   // A preset such as Last 30 Days moves at midnight UTC, so it becomes fixed dates before the first wait (as on the Overview).

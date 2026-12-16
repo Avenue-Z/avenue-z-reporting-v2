@@ -247,7 +247,9 @@ Selection is pure and lives in [select.ts](./select.ts):
   `all` array, so it costs no extra query.
 
 A client with nothing approved sees nothing (`index.tsx` returns `null`). Staff always
-get the panel, so they can write the first entry.
+get the panel, so they can write the first entry. The AEO boxes of a page that passes
+`viewer="client"` are the exception: there staff get what a client gets
+([The AEO boxes](#the-aeo-boxes)).
 
 ---
 

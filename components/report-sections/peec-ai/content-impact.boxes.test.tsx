@@ -136,7 +136,7 @@ async function settled(props: Props = {}, Around: typeof ExportModeProvider | ty
   return streamPage(<Around><TooltipProvider><ContentImpactReport {...report(props)} /></TooltipProvider></Around>).settled()
 }
 
-/** The page as the server sends it: every component up to the browser's own run, Suspense and the boxes' wrappers opened. */
+/** The page with its seven boxes opened, down to the panels that run in the browser. The sections need not be: none gets commentary. */
 async function opened(node: unknown): Promise<unknown> {
   if (Array.isArray(node)) return Promise.all(node.map(opened))
   if (!isValidElement(node)) return node
