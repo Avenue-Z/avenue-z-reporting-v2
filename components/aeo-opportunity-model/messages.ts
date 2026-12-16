@@ -267,11 +267,13 @@ export const MODELED_CUSTOMERS = 'Modeled customers'
 /**
  * New business call, 2026-12-16: the value counts only what is added on top of today's visibility (projectScenario,
  * model.ts), so its name says so. Stored in every new version's headline with the line under it.
+ * "The entered LTV", never an industry average: staff enter the client's own when they know it (Inputs!E20, guidance in
+ * sheet/config.ts), and nothing records which one it is (Paul's review of #822).
  */
 export const COMMERCIAL_VALUE = 'Incremental modeled value'
-export const COMMERCIAL_VALUE_LINE = "Added value on top of today's visibility, using the entered industry average LTV."
+export const COMMERCIAL_VALUE_LINE = "Added value on top of today's visibility, using the entered LTV."
 /** The same line on the PDF, with the amount: a prospect keeps that page, and nothing else on it needs to show the LTV. */
-export const pdfValueLine = (ltv: string) => `Added value on top of today's visibility, using an industry average LTV of ${ltv}.`
+export const pdfValueLine = (ltv: string) => `Added value on top of today's visibility, using an LTV of ${ltv}.`
 const OLD_COMMERCIAL_VALUE = 'Modeled commercial value'
 /**
  * A stored headline as shown. Versions saved before that day store the old name: they show the new name and line, which is

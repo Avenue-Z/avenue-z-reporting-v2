@@ -40,7 +40,7 @@ describe('coverageDetail (the Results card and the saved summary)', () => {
 
 // New business call, 2026-12-16: one name for the value everywhere, on versions saved before it too.
 describe('shownHeadline (the saved page, the PDF and the hub)', () => {
-  const NEW = { label: 'Incremental modeled value', detail: "Added value on top of today's visibility, using the entered industry average LTV." }
+  const NEW = { label: 'Incremental modeled value', detail: "Added value on top of today's visibility, using the entered LTV." }
 
   test.each([
     ['saved before 2026-12-09', { label: 'Modeled commercial value', detail: 'Scenario estimate using the entered lifetime revenue.' }],

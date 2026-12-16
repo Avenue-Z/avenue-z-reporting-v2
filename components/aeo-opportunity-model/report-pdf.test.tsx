@@ -74,7 +74,8 @@ it('shows the same figures as the saved version: headline, projection on its sce
 })
 
 // New business call, 2026-12-16, and Paul's review of its spec: the PDF is what a prospect keeps, so its line has the amount.
-const LTV_LINE = "Added value on top of today's visibility, using an industry average LTV of "
+// Paul's review of #822: staff enter the client's own LTV when they know it, so the line never calls it an industry average.
+const LTV_LINE = "Added value on top of today's visibility, using an LTV of "
 it.each([[0, '$0.'], [220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('an LTV of %s prints in the line under the value, unrounded, in a new version and one saved under the old name', (lifetimeRevenue, amount) => {
   const built = live(two, { inputs: { lifetimeRevenue } })
   for (const version of [built, oldWords(built)]) {
@@ -82,7 +83,7 @@ it.each([[0, '$0.'], [220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('a
     const projection = within(region('Where visibility could go'))
     expect(projection.getByText('Incremental modeled value')).toBeVisible()
     expect(projection.getByText(LTV_LINE + amount)).toBeVisible()
-    expect(projection.queryByText(/the entered industry average LTV/)).toBeNull()
+    expect(projection.queryByText(/the entered LTV|industry average/)).toBeNull()
     cleanup()
   }
 })

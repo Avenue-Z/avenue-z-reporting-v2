@@ -13,8 +13,8 @@ transcript and Tina's notes go to the reviewer separately.
 | 2 | Make the modeled commercial value the added value | 17:05 to 18:51 | It is renamed "Incremental modeled value". The math is already the added value (section 4) | B |
 | 3 | Make assumptions and sources open and close | 19:43 to 20:32 | The panel becomes a section that starts closed, and the PDF leaves it out (section 5) | C |
 
-The PRs are independent: each is cut from `dev` and builds and passes on its own. A can merge any time. I'll merge B before C, so the PDF never says "entered
-industry average LTV" with no LTV on it (4.1).
+The PRs are independent: each is cut from `dev` and builds and passes on its own. A can merge any time. I'll merge B before C, so the PDF never says "the
+entered LTV" with no LTV on it (4.1).
 
 **Does not change:** any formula or figure, the shape of what is saved, versions already saved, the evidence and its signature, the data contract
 and gate rules, the model sheet, and what the app reads from Peec, Profound or Ahrefs. No migration and no new vendor call.
@@ -98,14 +98,15 @@ My 2026-12-09 decision (item A, pinned in `step-assumptions.test.tsx:277-284,301
 | Where | Now | New |
 |---|---|---|
 | Headline on Results, saved page and PDF (`presentation.ts:266`) | Modeled commercial value | Incremental modeled value |
-| Line under it on the saved page and PDF (`presentation.ts:266`, `preview.tsx:43`) | Scenario estimate using the entered industry average LTV. | Added value on top of today's visibility, using the entered industry average LTV. |
+| Line under it on the saved page and PDF (`presentation.ts:266`, `preview.tsx:43`) | Scenario estimate using the entered industry average LTV. | Added value on top of today's visibility, using the entered LTV. |
 | Scenario comparison, all three (`messages.ts:267`) | Modeled commercial value | Incremental modeled value |
 | Topics table, all three (`messages.ts:218`) | Base commercial value (monthly, directional) | Base incremental modeled value (monthly, directional) |
-| How it's calculated (`presentation.ts:297`) | Commercial value uses the industry average LTV. | Incremental modeled value uses the industry average LTV. |
+| How it's calculated (`presentation.ts:297`) | Commercial value uses the industry average LTV. | Incremental modeled value uses the entered LTV. |
 | Hub row | $X modeled commercial value | $X incremental modeled value |
 
 **The PDF's line prints the amount** (my decision, 2026-12-16, from Paul's review), since C takes the LTV off the PDF and nothing else there shows it: `Added value on
-top of today's visibility, using an industry average LTV of $220.` The amount is the version's own `inputs.lifetimeRevenue`, which is never blank when the headline is
+top of today's visibility, using an LTV of $220.` (Changed after Paul's review of #822: these lines said "industry average LTV", which is untrue when staff
+enter the client's own, as `Inputs!E20` tells them to.) The amount is the version's own `inputs.lifetimeRevenue`, which is never blank when the headline is
 the value. It is never rounded: `showDollars`, without the cents when they are .00, so $220 and $220.50. `Projection` gets it through one optional prop that
 only the PDF passes, as `chartHeight` is today. Results and the saved page keep the line in the table, and nothing stored changes.
 

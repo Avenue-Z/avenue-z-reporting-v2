@@ -29,7 +29,7 @@ it('keeps the sample presentation byte-identical apart from the new topics', asy
   expect(createHash('sha256').update(oldText(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES))))).digest('hex'))
     .toBe('0de7d233cd9425be31019b2e8bd471f1e5e0d87cee2d669f488c80c9a5299a1b')
   expect(await presentationFingerprint(oldWords(makePresentation(prospect, inputs, report)))).toBe('4a5b1e1aedbbd90a49842210bba778ab2154b6f50fa9a31c2f99133b44d9af27')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('da28bf6df07d4ea2c169fe764c4cd934cc8ba9f840c78bd3e4a9badbcc7fa718')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('88099fbef858adcc855bc0ca8eff18b3e62d25644b0a5c3134aecc8697f2d034')
 })
 
 it('item B4: the saved visibility detail names its count against the total when a prompt has no reading, and is unchanged otherwise', () => {
@@ -51,7 +51,7 @@ it('audit finding 7: methodology lines 2 to 4 read exactly as the sources suppor
   const [, demand, ramp, value] = buildReport(SAMPLE_SOURCE, reportInputs, MODEL_RATES).evidence.methodology
   expect(demand).toBe("Profound head-term demand is used first. Ahrefs proxy volume is used only when Profound demand is missing, at 20% of the matched volume (SimilarWeb's 2026 Generative AI Landscape). When multiple prompts share a head term or Ahrefs proxy, demand is allocated evenly across matching prompts to reduce double counting.")
   expect(ramp).toBe("Demand grows at 47.5% annually (Gartner's AI Spending Forecast 2027 | Worldwide AI and Generative AI Spending Guide). Visibility increases linearly to the selected lift across 12 months, capped at 100%. Incremental exposure uses each month's demand and the gain over observed visibility.")
-  expect(value).toBe("Modeled visits use the 6.4% AI recommendation visit rate (Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility). Modeled customers use the 11.4% AI referral traffic conversion rate (SimilarWeb's 2025 Global Ecommerce Report). Incremental modeled value uses the industry average LTV. Equivalent search value uses the industry average CPC.")
+  expect(value).toBe("Modeled visits use the 6.4% AI recommendation visit rate (Profound's AI Mention Effect | SimilarWeb's Downstream Impact of AI Visibility). Modeled customers use the 11.4% AI referral traffic conversion rate (SimilarWeb's 2025 Global Ecommerce Report). Incremental modeled value uses the entered LTV. Equivalent search value uses the industry average CPC.")
   const all = [demand, ramp, value].join(' ')
   for (const gone of ['Similarweb\u2019s ratio', 'demand proxy', 'consistent with', 'Profound measures']) expect(all).not.toContain(gone)
 })
@@ -204,7 +204,7 @@ it('browser and server fingerprints match with topics', async () => {
 
 // Captured before the forecast length was added, with the words of then (oldWords). A saved 12 month version keeps these
 // bytes for good. A new one has the second hash, since 2026-12-16 changed the words a new version stores.
-const LIVE_12_MONTH_NEW_WORDS = '25f1108fd32580621af5b7d04103d6fee0285422cdcf5074dd98e95953b8f00c'
+const LIVE_12_MONTH_NEW_WORDS = 'f8dc139ea348c42e5c03a74ed568b3ef6cb6fc75e4a10597fc6679146f089b5b'
 const LIVE_12_MONTH_PIN = '3ab787267a09d547e0bf91cb03e4f7e5a1ea27723d56bf2aa1fc67632d17670e'
 
 it('a version already saved with the old words reads back with its bytes and its hash unchanged', async () => {
@@ -281,10 +281,10 @@ it.each([[220, '$220'], [220.5, '$220.50'], [1250, '$1,250'], [0, '$0'], [0.05, 
   expect(showEntered(value)).toBe(text)
 })
 
-it('audit finding 5: the headline detail names the industry average LTV or CPC', () => {
+it('audit finding 5: the headline detail names the entered LTV, which may be the client\'s own, or the industry average CPC', () => {
   const value = buildReport(SAMPLE_SOURCE, { ...reportInputs, lifetimeRevenue: 250, costPerClick: null }, MODEL_RATES).results!.Base.headline
   expect(value.label).toBe('Incremental modeled value')
-  expect(value.detail).toBe("Added value on top of today's visibility, using the entered industry average LTV.")
+  expect(value.detail).toBe("Added value on top of today's visibility, using the entered LTV.")
   const search = buildReport(SAMPLE_SOURCE, { ...reportInputs, lifetimeRevenue: null, costPerClick: 1.5 }, MODEL_RATES).results!.Base.headline
   expect(search.detail).toBe('Scenario estimate using the entered industry average CPC.')
 })

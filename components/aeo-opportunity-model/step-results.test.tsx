@@ -167,7 +167,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26), under the
     // name and the line the 2026-12-16 new business call asked for.
     expect(card.getByText('Incremental modeled value')).toBeVisible()
-    expect(card.getByText("Added value on top of today's visibility, using the entered industry average LTV.")).toBeVisible()
+    expect(card.getByText("Added value on top of today's visibility, using the entered LTV.")).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Brief p.5 (Model logic and interpretation to preserve): the two lines sit right after the caveat.
@@ -289,7 +289,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(panel.queryByText(NOT_ENTERED)).toBeNull()
     for (const source of SOURCES) expect(panel.getByText(source)).toBeVisible()
     expect(panel.getByText("How it's calculated")).toBeVisible()
-    expect(panel.getByText(/Incremental modeled value uses the industry average LTV\./)).toBeInTheDocument()
+    expect(panel.getByText(/Incremental modeled value uses the entered LTV\./)).toBeInTheDocument()
   })
 
   test('a sample draft says Sample data and shows no suggested label', () => {
