@@ -3,6 +3,9 @@ client_id = "<from the Dev Dashboard; public, but Paul confirms it>"
 application_url = "https://reporting.avenuez.com/shopify-app"
 embedded = true
 
+[auth]
+redirect_urls = [ "https://reporting.avenuez.com/shopify-app" ]
+
 [access_scopes]
 scopes = "read_reports"
 

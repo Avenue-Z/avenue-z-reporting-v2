@@ -14,7 +14,7 @@ export interface ScreenResponse {
 
 const COPY = {
   checking: 'Checking the connection…',
-  linked: 'Connected. Your daily totals are included in your Avenue Z reports.',
+  linked: 'Connected. Your daily totals are shared with Avenue Z for your reports.',
   notLinked: 'Installed. Your Avenue Z team will finish connecting this store.',
   failed: "We couldn't confirm the connection. Reload this page to try again.",
   shared:

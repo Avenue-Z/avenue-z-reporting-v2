@@ -138,7 +138,7 @@ const answer = (status: number, body: unknown) => async () => ({
   status,
   json: async () => body,
 })
-const LINKED = 'Connected. Your daily totals are included in your Avenue Z reports.'
+const LINKED = 'Connected. Your daily totals are shared with Avenue Z for your reports.'
 const NOT_LINKED = 'Installed. Your Avenue Z team will finish connecting this store.'
 const FAILED = "We couldn't confirm the connection. Reload this page to try again."
 
