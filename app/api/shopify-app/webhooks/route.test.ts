@@ -32,7 +32,7 @@ const logged = () => [...log.mock.calls, ...err.mock.calls].flat().join(' ')
 beforeEach(() => {
   vi.stubEnv('SHOPIFY_APP_CLIENT_SECRET', SECRET)
   markUninstalled.mockReset().mockResolvedValue(undefined)
-  requestRedact.mockReset().mockResolvedValue(undefined)
+  requestRedact.mockReset().mockResolvedValue(true)
   log = vi.spyOn(console, 'log').mockImplementation(() => {})
   err = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -66,6 +66,14 @@ describe('topics', () => {
     expect(res.status).toBe(200)
     expect(requestRedact).toHaveBeenCalledWith(SHOP, new Date(AT))
     expect(markUninstalled).not.toHaveBeenCalled()
+    expect(logged()).toBe('')
+  })
+  test('shop/redact that did not apply: still 200, and one line with the topic and shop only', async () => {
+    requestRedact.mockResolvedValue(false)
+    const res = await POST(req('shop/redact', { shop_id: 991122, shop_domain: SHOP }))
+    expect(res.status).toBe(200)
+    expect(log.mock.calls).toEqual([[`[shopify-app] shop/redact for ${SHOP} ignored`]])
+    expect(err).not.toHaveBeenCalled()
   })
   test.each(['customers/data_request', 'customers/redact'])('%s: 200, logs topic and shop, and no part of the body', async (topic) => {
     const body = { shop_domain: SHOP, customer: { email: 'jane.doe@example.com', first_name: 'Janeunique' }, orders_requested: [991122] }

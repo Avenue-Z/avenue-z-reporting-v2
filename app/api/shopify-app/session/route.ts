@@ -1,7 +1,7 @@
 /**
  * The shared Shopify app's embedded screen calls this with Shopify's signed ID token
- * (Authorization: Bearer <token>). The shop recorded is the one inside the verified token, never one from the body,
- * query or a header. No Admin API call is made and no per-store token is kept. Not behind the login: the token is
+ * (Authorization: Bearer <token>). The shop and the time recorded are the ones inside the verified token, never from the
+ * body, query or a header. No Admin API call is made and no per-store token is kept. Not behind the login: the token is
  * the credential (see lib/auth/api-routes.test.ts).
  */
 import { NextResponse } from 'next/server'
@@ -25,14 +25,14 @@ export async function POST(req: Request) {
   }
 
   const token = /^Bearer (\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
-  const shop = token ? await shopFromIdToken(token, { clientId, secret }) : null
-  if (!shop) return unauthorized()
+  const open = token ? await shopFromIdToken(token, { clientId, secret }) : null
+  if (!open) return unauthorized()
 
   try {
-    return NextResponse.json(await recordOpen(shop, new Date()))
+    return NextResponse.json(await recordOpen(open.shop, open.issuedAt))
   } catch {
     // The error is left out of the log: it can carry the query text. The shop is verified, so it is safe to name.
-    console.error(`[shopify-app] could not record an open for ${shop}`)
+    console.error(`[shopify-app] could not record an open for ${open.shop}`)
     return NextResponse.json({ error: 'Could not record the open' }, { status: 500 })
   }
 }

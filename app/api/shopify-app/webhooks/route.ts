@@ -56,8 +56,10 @@ export async function POST(req: Request) {
 
   try {
     if (topic === 'app/uninstalled') await markUninstalled(shop, triggeredAt)
-    else if (topic === 'shop/redact') await requestRedact(shop, triggeredAt)
-    else if (topic === 'customers/data_request' || topic === 'customers/redact') {
+    else if (topic === 'shop/redact') {
+      // Ignored means the store looks live, or has no row: worth a line, since nothing will be deleted.
+      if (!(await requestRedact(shop, triggeredAt))) console.log(`[shopify-app] ${topic} for ${shop} ignored`)
+    } else if (topic === 'customers/data_request' || topic === 'customers/redact') {
       console.log(`[shopify-app] ${topic} for ${shop}: nothing stored about customers`)
     } else {
       console.log(`[shopify-app] ignored webhook ${topic} for ${shop}`)

@@ -11,10 +11,12 @@ const SECRET = 'made-up-client-secret-for-tests'
 const CLIENT_ID = 'made-up-client-id'
 const SHOP = 'test-store.myshopify.com'
 
+const ISSUED = Math.floor(Date.now() / 1000) - 5
+
 function token(shop = SHOP) {
   const now = Math.floor(Date.now() / 1000)
   return new SignJWT({ dest: `https://${shop}`, sub: '1' }).setProtectedHeader({ alg: 'HS256' })
-    .setIssuer(`https://${shop}/admin`).setAudience(CLIENT_ID).setExpirationTime(now + 60).setNotBefore(now - 5)
+    .setIssuer(`https://${shop}/admin`).setAudience(CLIENT_ID).setExpirationTime(now + 60).setNotBefore(now - 5).setIssuedAt(ISSUED)
     .sign(new TextEncoder().encode(SECRET))
 }
 const req = (headers: Record<string, string> = {}, url = 'http://localhost/api/shopify-app/session', body?: string) =>
@@ -42,7 +44,7 @@ describe('no or bad token', () => {
   })
 })
 
-test('valid token: records the shop from the token, ignoring any shop in the body or query', async () => {
+test('valid token: records the shop and the issue time from the token, ignoring any shop in the body or query', async () => {
   const res = await POST(req(
     { authorization: `Bearer ${await token()}`, 'x-shopify-shop-domain': 'evil.myshopify.com', 'content-type': 'application/json' },
     'http://localhost/api/shopify-app/session?shop=evil.myshopify.com',
@@ -51,8 +53,7 @@ test('valid token: records the shop from the token, ignoring any shop in the bod
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ linked: true })
   expect(recordOpen).toHaveBeenCalledTimes(1)
-  expect(recordOpen.mock.calls[0][0]).toBe(SHOP)
-  expect(recordOpen.mock.calls[0][1]).toBeInstanceOf(Date)
+  expect(recordOpen).toHaveBeenCalledWith(SHOP, new Date(ISSUED * 1000))
 })
 
 test('an unlinked store reports linked: false', async () => {

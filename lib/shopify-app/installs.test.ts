@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { markUninstalled, purgeRedacted, recordOpen, requestRedact, shopForClient } from './installs'
+import { markUninstalled, purgeRedacted, queueMissedRedacts, recordOpen, requestRedact, shopForClient } from './installs'
 
 const local = vi.hoisted(() => ({ pg: null as unknown as PGlite, db: null as unknown as ReturnType<typeof drizzle> }))
 vi.mock('@/lib/db/client', () => ({ db: new Proxy({}, { get: (_target, key) => Reflect.get(local.db, key) }) }))
@@ -73,21 +73,21 @@ describe('shopify installs', () => {
   })
   it('uninstall for a store never seen changes nothing', async () => {
     await markUninstalled(OTHER, T(1))
-    await requestRedact(OTHER, T(60))
+    expect(await requestRedact(OTHER, T(60))).toBe(false)
     expect(await row(OTHER)).toBeUndefined()
   })
-  it('redact 48h after an uninstall is recorded, even if the uninstall webhook never came', async () => {
+  it('redact with a lost uninstall webhook: a last open 50h before applies, and the row reads as uninstalled', async () => {
     await recordOpen(SHOP, T(0))
-    await requestRedact(SHOP, T(49))
+    expect(await requestRedact(SHOP, T(50))).toBe(true)
     const r = await row()
-    expect(r.redact_requested_at).toEqual(T(49))
-    expect(r.uninstalled_at).toEqual(T(49))
+    expect(r.redact_requested_at).toEqual(T(50))
+    expect(r.uninstalled_at).toEqual(T(50))
   })
   it('redact keeps an uninstall time already recorded and the first redact time', async () => {
     await recordOpen(SHOP, T(0))
     await markUninstalled(SHOP, T(1))
-    await requestRedact(SHOP, T(49))
-    await requestRedact(SHOP, T(50))
+    expect(await requestRedact(SHOP, T(49))).toBe(true)
+    expect(await requestRedact(SHOP, T(50))).toBe(true)
     const r = await row()
     expect(r.uninstalled_at).toEqual(T(1))
     expect(r.redact_requested_at).toEqual(T(49))
@@ -96,12 +96,65 @@ describe('shopify installs', () => {
     await recordOpen(SHOP, T(0))
     await markUninstalled(SHOP, T(1))
     await recordOpen(SHOP, T(10))
-    await requestRedact(SHOP, T(49))
+    expect(await requestRedact(SHOP, T(49))).toBe(false)
     expect((await row()).redact_requested_at).toBeNull()
+  })
+  it('a store that uninstalls and reopens 30 minutes later stays live and linked after the redact at 48h', async () => {
+    await recordOpen(SHOP, T(0))
+    await local.pg.query('update shopify_installs set client_id = $1', [CLIENT])
+    await markUninstalled(SHOP, T(1))
+    await recordOpen(SHOP, T(1.5))
+    expect(await requestRedact(SHOP, T(49))).toBe(false)
+    expect(await row()).toMatchObject({ uninstalled_at: null, redact_requested_at: null, client_id: CLIENT })
+    expect(await shopForClient(CLIENT)).toBe(SHOP)
+  })
+  it('a recorded uninstall is proof: the redact at 48h applies even when the app was open just before it', async () => {
+    await recordOpen(SHOP, T(0.9))
+    await markUninstalled(SHOP, T(1))
+    expect(await requestRedact(SHOP, T(49))).toBe(true)
+    expect(await row()).toMatchObject({ uninstalled_at: T(1), redact_requested_at: T(49) })
+  })
+  it.each([['exactly 49h before', T(49)], ['at the same moment', T(0)]])(
+    'with no recorded uninstall, a last open %s the redact protects the store', async (_n, at) => {
+      await recordOpen(SHOP, T(0))
+      expect(await requestRedact(SHOP, at)).toBe(false)
+      expect(await row()).toMatchObject({ uninstalled_at: null, redact_requested_at: null })
+      expect(await requestRedact(SHOP, new Date(T(49).getTime() + 1))).toBe(true)
+    })
+  it('an uninstall at the moment of the last open is ignored, 1 ms later it counts', async () => {
+    await recordOpen(SHOP, T(0))
+    await markUninstalled(SHOP, T(0))
+    expect((await row()).uninstalled_at).toBeNull()
+    await markUninstalled(SHOP, new Date(T(0).getTime() + 1))
+    expect((await row()).uninstalled_at).toEqual(new Date(T(0).getTime() + 1))
+  })
+  it.each([['just before', T(0.999)], ['at', T(1)]])('an open issued %s the uninstall but recorded after it does not clear it', async (_n, at) => {
+    await recordOpen(SHOP, T(0))
+    await markUninstalled(SHOP, T(1))
+    await requestRedact(SHOP, T(49))
+    await recordOpen(SHOP, at)
+    expect(await row()).toMatchObject({ uninstalled_at: T(1), redact_requested_at: T(49), installed_at: T(0), last_opened_at: at })
+  })
+  it('after a redact with no recorded uninstall, an open issued before the request does not clear it and a later one does', async () => {
+    await recordOpen(SHOP, T(0))
+    await requestRedact(SHOP, T(50))
+    await recordOpen(SHOP, T(49.9))
+    expect(await row()).toMatchObject({ uninstalled_at: T(50), redact_requested_at: T(50), installed_at: T(0) })
+    await recordOpen(SHOP, T(50.1))
+    expect(await row()).toMatchObject({ uninstalled_at: null, redact_requested_at: null, installed_at: T(50.1) })
+  })
+  it('uninstall, reinstall, second uninstall, then both redacts: deleted on the first request', async () => {
+    await recordOpen(SHOP, T(0))
+    await markUninstalled(SHOP, T(1))
+    await recordOpen(SHOP, T(1.5))
+    await markUninstalled(SHOP, T(2))
+    expect(await requestRedact(SHOP, T(49))).toBe(true)
+    expect(await requestRedact(SHOP, T(50))).toBe(true)
+    expect(await row()).toMatchObject({ uninstalled_at: T(2), redact_requested_at: T(49), installed_at: T(1.5) })
   })
   it('reopening after a redact request clears it', async () => {
     await recordOpen(SHOP, T(0))
-    await requestRedact(SHOP, T(49))
+    await requestRedact(SHOP, T(50))
     await recordOpen(SHOP, T(60))
     const r = await row()
     expect(r.redact_requested_at).toBeNull()
@@ -111,15 +164,44 @@ describe('shopify installs', () => {
   it('purge removes rows whose request is over 14 days old and no others', async () => {
     const day = 24
     await recordOpen(SHOP, T(0))
-    await requestRedact(SHOP, T(49))
+    await requestRedact(SHOP, T(50))
     await recordOpen(OTHER, T(0))
-    await requestRedact(OTHER, T(49 + 10 * day))
+    await requestRedact(OTHER, T(50 + 10 * day))
     await recordOpen('third-store.myshopify.com', T(0))
-    expect(await purgeRedacted(T(49 + 14 * day))).toBe(0)
-    expect(await purgeRedacted(T(49 + 14 * day + 1))).toBe(1)
+    expect(await purgeRedacted(T(50 + 14 * day))).toBe(0)
+    expect(await purgeRedacted(T(50 + 14 * day + 1))).toBe(1)
     expect(await row(SHOP)).toBeUndefined()
     expect(await row(OTHER)).toBeDefined()
     expect(await row('third-store.myshopify.com')).toBeDefined()
+  })
+  it('queues a deletion for a store uninstalled over 3 days ago whose shop/redact never came', async () => {
+    await recordOpen(SHOP, T(0))
+    await markUninstalled(SHOP, T(1))
+    expect(await queueMissedRedacts(T(73))).toBe(0)
+    expect((await row()).redact_requested_at).toBeNull()
+    const now = new Date(T(73).getTime() + 1)
+    expect(await queueMissedRedacts(now)).toBe(1)
+    expect(await row()).toMatchObject({ uninstalled_at: T(1), redact_requested_at: now })
+  })
+  it('queueing leaves a live store alone and keeps the first time of one already queued', async () => {
+    await recordOpen(SHOP, T(0))
+    await recordOpen(OTHER, T(0))
+    await markUninstalled(OTHER, T(1))
+    await requestRedact(OTHER, T(49))
+    expect(await queueMissedRedacts(T(1000))).toBe(0)
+    expect(await row()).toMatchObject({ uninstalled_at: null, redact_requested_at: null })
+    expect((await row(OTHER)).redact_requested_at).toEqual(T(49))
+  })
+  it('with no shop/redact at all, daily runs delete the row under 30 days after the uninstall', async () => {
+    await recordOpen(SHOP, T(0))
+    await markUninstalled(SHOP, T(1))
+    let day = 0
+    // The worst phase: each run lands just as its limit is reached, so it has to wait for the next one.
+    for (; day < 40 && (await row()); day++) {
+      await queueMissedRedacts(T(1 + day * 24))
+      await purgeRedacted(T(1 + day * 24))
+    }
+    expect(day - 1).toBe(19)
   })
   it('deleting a client keeps the install and unlinks it', async () => {
     await recordOpen(SHOP, T(0))
