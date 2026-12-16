@@ -24,6 +24,8 @@ export function readWebhook(headers: Headers, rawBody: string, secret: string):
   const shop = headers.get('x-shopify-shop-domain')
   const at = headers.get('x-shopify-triggered-at')
   if (!topic || !shop || !isValidShop(shop) || !at || !ISO_UTC.test(at)) return null
+  // The time and the delivery id are unsigned headers, so neither an age limit nor a delivery-id store would stop a
+  // replay, and an age limit would refuse Shopify's own retries. Only a future time is refused (see MAX_FUTURE_MS).
   const triggeredAt = new Date(at)
   if (Number.isNaN(triggeredAt.getTime()) || triggeredAt.getTime() > Date.now() + MAX_FUTURE_MS) return null
   return { topic, shop, triggeredAt }

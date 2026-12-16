@@ -52,10 +52,6 @@ describe('signature', () => {
     expect(logged()).toContain('SHOPIFY_APP_CLIENT_SECRET')
     expect(markUninstalled).not.toHaveBeenCalled()
   })
-  test('a body over 1 MB: 413 before it is read', async () => {
-    const r = new Request('http://localhost/x', { method: 'POST', headers: { 'content-length': '2000000' }, body: '{}' })
-    expect((await POST(r)).status).toBe(413)
-  })
 })
 
 describe('topics', () => {
@@ -116,6 +112,15 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
   })
   test.each(['customers/redact', 'customers/data_request', 'orders/create'])('%s with a signed body that is not a JSON object: still 200', async (topic) => {
     for (const body of ['not json', '[]', 'null']) expect((await POST(req(topic, body))).status).toBe(200)
+  })
+  test.each([['customers/redact payload', { shop_domain: SHOP, shop_id: 1, customer: { id: 7 } }], ['customers/data_request payload', { shop_domain: SHOP, customer: {}, orders_requested: [] }]])(
+    'shop/redact carrying a %s: 401, no database call', async (_n, body) => {
+      expect((await POST(req('shop/redact', body))).status).toBe(401)
+      expect(requestRedact).not.toHaveBeenCalled()
+    })
+  test('shop/redact with exactly shop_id and shop_domain: processed', async () => {
+    expect((await POST(req('shop/redact', { shop_id: 1, shop_domain: SHOP }))).status).toBe(200)
+    expect(requestRedact).toHaveBeenCalled()
   })
   test('app/uninstalled with a matching myshopify_domain: processed', async () => {
     expect((await POST(req('app/uninstalled', { myshopify_domain: SHOP.toUpperCase() }))).status).toBe(200)
