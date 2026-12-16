@@ -24,20 +24,18 @@ function logSafe(value: string): string {
  * The header shop is unsigned, so it is checked against the signed body. shop/redact deletes, so it fails closed: the body
  * must be a JSON object whose shop_domain is present and equal to the header shop. app/uninstalled needs a JSON object, and
  * a myshopify_domain that is present must match; an absent one passes, because that field name is unconfirmed until
- * staging (the caller logs it). Returns 'ok', 'missing' (uninstalled only) or 'reject'.
+ * staging (the caller logs it). Every other topic acts on nothing and is 'ok' without parsing. Returns 'ok', 'missing' (uninstalled only) or 'reject'.
  */
 function checkSignedShop(topic: string, shop: string, rawBody: string): 'ok' | 'missing' | 'reject' {
+  if (topic !== 'shop/redact' && topic !== 'app/uninstalled') return 'ok'
   let body: unknown
   try { body = JSON.parse(rawBody) } catch { return 'reject' }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'reject'
   const rec = body as Record<string, unknown>
   const same = (v: unknown) => typeof v === 'string' && v.toLowerCase() === shop
   if (topic === 'shop/redact') return same(rec.shop_domain) ? 'ok' : 'reject'
-  if (topic === 'app/uninstalled') {
-    if (rec.myshopify_domain === undefined) return 'missing'
-    return same(rec.myshopify_domain) ? 'ok' : 'reject'
-  }
-  return 'ok'
+  if (rec.myshopify_domain === undefined) return 'missing'
+  return same(rec.myshopify_domain) ? 'ok' : 'reject'
 }
 
 export async function POST(req: Request) {

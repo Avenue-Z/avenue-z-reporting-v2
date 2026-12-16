@@ -114,6 +114,9 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
     expect(logged()).toContain('myshopify_domain')
     expect(logged()).toContain(SHOP)
   })
+  test.each(['customers/redact', 'customers/data_request', 'orders/create'])('%s with a signed body that is not a JSON object: still 200', async (topic) => {
+    for (const body of ['not json', '[]', 'null']) expect((await POST(req(topic, body))).status).toBe(200)
+  })
   test('app/uninstalled with a matching myshopify_domain: processed', async () => {
     expect((await POST(req('app/uninstalled', { myshopify_domain: SHOP.toUpperCase() }))).status).toBe(200)
     expect(markUninstalled).toHaveBeenCalled()
@@ -131,15 +134,14 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
 })
 
 describe('the topic header is unsigned', () => {
-  test('it is logged without control characters and cut to 64 characters', async () => {
-    const topic = 'x'.repeat(100) + '\u001b[31m'
-    const res = await POST(req('weird\tthing' + topic.slice(0, 5), '{}', {}))
+  test('control characters the Headers class accepts are removed before the topic is logged', async () => {
+    const res = await POST(req('weird\u0001to\tpic\u007f', '{}'))
     expect(res.status).toBe(200)
-    expect(logged()).not.toContain('\t')
-    const long = await POST(req('a'.repeat(200)))
-    expect(long.status).toBe(200)
-    expect(logged()).not.toContain('a'.repeat(65))
-    expect(logged()).toContain('a'.repeat(64))
+    expect(logged()).toContain('ignored webhook weirdtopic for')
+  })
+  test('a long topic is cut to 64 characters in the log', async () => {
+    expect((await POST(req('a'.repeat(200)))).status).toBe(200)
+    expect(logged()).toContain('a'.repeat(64) + ' for')
   })
 })
 
