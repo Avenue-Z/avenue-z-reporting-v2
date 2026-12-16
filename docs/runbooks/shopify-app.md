@@ -30,7 +30,8 @@ failing store in its log.
 - A store stopped pulling: find the store in the job's log, then check its row (`client_id` set, `uninstalled_at` empty).
   An uninstalled store is skipped on purpose.
 - A backfill is the same job run with `--accounts example-store.myshopify.com --start-date <13 months back>`.
-- A store that reinstalled: it counts as back once someone opens the app in its admin. Then backfill the days it missed. If
+- A store that reinstalled: it counts as back once someone opens the app in its admin. If it was
+  uninstalled for about 2 days or more, its history has been deleted: run the full 13-month backfill. Otherwise backfill the days it missed. If
   its row had already been purged, the open made a new one: link it again first.
 
 ## A deletion request

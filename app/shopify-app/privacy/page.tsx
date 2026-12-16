@@ -48,8 +48,8 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">After you uninstall</h2>
           <p>
-            Shopify sends us a deletion request, and your store&apos;s data is deleted within 30 days of uninstalling, even if that
-            request never reaches us, unless you install and open the app again before then.
+            Shopify sends us a deletion request, and your store&apos;s data is deleted within 30 days of uninstalling, unless you
+            install and open the app again before then.
           </p>
         </section>
         <section>

@@ -27,7 +27,6 @@ describe('the privacy policy', () => {
       'within 30 days',
       'which Avenue Z client the store belongs to',
       'when Shopify asked for deletion',
-      'even if that request never reaches us',
       'unless you install and open the app again',
     ])
       expect(t).toContain(s)
