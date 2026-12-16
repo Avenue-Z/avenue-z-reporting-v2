@@ -60,7 +60,8 @@ the session scratchpad and was not committed.
 
 Since then the repo has a read-only check that runs the workbook itself, on the sheet's own rates and lifts
 (`scripts/aeo-model-sheet-parity.mts`, described in `docs/contracts/aeo-opportunity-model/README.md`). On 2026-12-09 it
-read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the sheet can't be compared yet.
+read 136 cells: 115 passed, 0 failed, 21 not counted, each with the reason the sheet can't be compared yet. On 2026-12-16
+`--corrected` filled the sheet's blank cells in memory and all 136 passed.
 
 ## 3. Where the workbook is wrong and the code is right
 
@@ -111,7 +112,7 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.5 priority 1 | Model logic separate from the screens | `lib/aeo-opportunity-model/model.ts` holds no UI code | n/a | Met |
 | p.5 priority 2 | Agreed input contract | `contract.ts`, gate rules `gate.ts:36`, `:106` | Tab headers row 4 | Met (hub work, section 7) |
 | p.5 priority 3 | Fix #VALUE! before polish | W1, W2 | | Met |
-| p.5 priority 4 | Renaissance plus one real prospect | `model.test.ts:48`. Now Sports live read (`2026-12-03-aeo-opportunity-model-tool.md:188`). Workbook check (section 2) | `Monthly Model!17` | Met |
+| p.5 priority 4 | Renaissance plus one real prospect | `sheet/renaissance.test.ts`: both brands through the workbook's own formulas, all three scenarios. Live, with the blanks filled in memory: 136 of 136 cells (`docs/findings/2026-12-16-aeo-renaissance-corrected-workbook.md`). Now Sports live read (`2026-12-03-aeo-opportunity-model-tool.md:188`) | `Monthly Model!17` | Met. The team still has to agree the Renaissance LTV and CPC (issue 711) |
 | p.6 priority 5 | Rates kept in one place | The synced sheet is the one source (`sheet/current.ts:68`). `MODEL_RATES` (`model.ts:11-16`) is only the fallback (`sheet/config.ts:25-26`) | `Inputs!B16:B19` | Met |
 
 ## 6. Gaps to close before Tina sees it again

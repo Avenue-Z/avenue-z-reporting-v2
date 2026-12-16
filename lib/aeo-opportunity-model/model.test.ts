@@ -45,9 +45,8 @@ describe('pilot calculation contract', () => {
 
   // The AEO Opportunity Model workbook's Renaissance demo, as totals only (no prompt text): the average of
   // Model Data!E5:E104 and the sum of Model Data!Q5:Q104, the allocated Low demand after the 20% Ahrefs factor.
-  // Low reconciles to the workbook's own Monthly Model row 17. Base and High read blank rate cells there (C16:D21),
-  // so they reconcile to the same formulas with the shared rates, as the plan worked out
-  // (docs/superpowers/plans/2026-12-03-aeo-opportunity-model-tool.md, "Renaissance workbook diagnostic").
+  // Low reconciles to the workbook's own Monthly Model row 17. Base and High read blank rate cells there (C16:D21), so
+  // sheet/renaissance.test.ts checks them against the sheet's own formulas with those cells filled.
   // $1,000 LTV and $4 CPC are illustrative: the workbook holds instruction text in both cells.
   it('reconciles to the Renaissance workbook across all three scenarios', () => {
     const low = projectScenario({ ...workbook, liftPoints: DEFAULT_LIFTS.Low, rates: MODEL_RATES, horizon: 12 })

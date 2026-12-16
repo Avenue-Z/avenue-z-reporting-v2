@@ -24,8 +24,37 @@
 //
 // Run from the repo root (GOOGLE_SERVICE_ACCOUNT_KEY comes from .env.local):
 //   AEO_MODEL_SHEET_ID=<model workbook id> npx tsx --env-file=.env.local scripts/aeo-model-sheet-parity.mts
+//
+// --corrected (issue 711) answers what the check above can't: do Base, High and the value cells match once the blank
+// cells are filled? It reads the workbook's formulas and works them out here (sheet/workbook.ts). First every formula must
+// give Google's own answer on the sheet as it is, or the run stops. Then it fills the blanks in memory only, works the
+// workbook out again and compares every cell, so nothing is a gap. LTV and CPC are illustrative where the sheet has none.
 import { checkParity, formatResult, formatSummary, ParityInputError, PARITY_RANGES, parityModel, summarizeParity, type ParityValues } from '../lib/aeo-opportunity-model/sheet/parity'
-import { readValueRanges, SheetReadError } from '../lib/aeo-opportunity-model/sheet/read'
+import { correctBlanks, differsFromSheet, gridCells, parityValuesOf } from '../lib/aeo-opportunity-model/sheet/corrected'
+import { readModelSheet, readValueRanges, SheetReadError } from '../lib/aeo-opportunity-model/sheet/read'
+
+// Illustrative until the team agrees them (issue 711). Used only where the sheet holds no number.
+const ILLUSTRATIVE = { lifetimeRevenue: 1000, costPerClick: 4 }
+
+/** The workbook with its blanks filled, or null when the calculator doesn't give Google's own answers first. */
+async function correctedValues(sheetId: string): Promise<ParityValues | null> {
+  const cells = gridCells((await readModelSheet(sheetId)).grid)
+  const tabs = [...new Set(Object.keys(cells).map((address) => address.slice(0, address.lastIndexOf('!'))))]
+  const answers = await readValueRanges(sheetId, tabs.map((tab) => `'${tab}'!A1:Z1000`))
+  const live: Record<string, unknown> = {}
+  answers.forEach((rows, t) => rows.forEach((row, r) => row.forEach((value, c) => {
+    live[`${tabs[t]}!${String.fromCharCode(65 + c)}${r + 1}`] = value
+  })))
+  const { checked, differs } = differsFromSheet(cells, live)
+  console.log(`formulas: ${checked} worked out here, ${differs.length} not matching Google's own answer`)
+  if (differs.length > 0) {
+    console.error(`FAIL the calculator can't be trusted on ${differs.slice(0, 20).join(', ')}`)
+    return null
+  }
+  const corrected = correctBlanks(cells, ILLUSTRATIVE)
+  console.log(`filled in memory: ${corrected.filled.join(', ')}`)
+  return parityValuesOf(corrected.cells)
+}
 
 async function main(): Promise<number> {
   const sheetId = process.env.AEO_MODEL_SHEET_ID?.trim()
@@ -34,15 +63,21 @@ async function main(): Promise<number> {
     return 1
   }
 
-  const keys = Object.keys(PARITY_RANGES) as (keyof typeof PARITY_RANGES)[]
-  let read: unknown[][][]
+  let values: ParityValues
   try {
-    read = await readValueRanges(sheetId, keys.map((key) => PARITY_RANGES[key]))
+    if (process.argv.includes('--corrected')) {
+      const corrected = await correctedValues(sheetId)
+      if (corrected === null) return 1
+      values = corrected
+    } else {
+      const keys = Object.keys(PARITY_RANGES) as (keyof typeof PARITY_RANGES)[]
+      const read = await readValueRanges(sheetId, keys.map((key) => PARITY_RANGES[key]))
+      values = Object.fromEntries(keys.map((key, i) => [key, read[i]])) as ParityValues
+    }
   } catch (e) {
     console.error(`FAIL the sheet read failed, reason=${e instanceof SheetReadError ? e.reason : 'unknown'}.`)
     return 1
   }
-  const values = Object.fromEntries(keys.map((key, i) => [key, read[i]])) as ParityValues
 
   // The sheet's own rates and lifts, through the sync's parser. A problem names its key, never the value.
   const model = parityModel(values)
