@@ -380,3 +380,18 @@ it('the saved page offers the PDF, and keeps none of the PDF\'s own marks or wor
   expect(screen.queryByText('Entered by Avenue Z')).toBeNull()
   expect(screen.getByText("How it's calculated").closest('details')).not.toHaveAttribute('open')
 })
+
+// ---- Dollars outside the U.S. (Paul, PR 803 review) ----
+
+const USD_LINE = 'Modeled value at stake, not guaranteed traffic, customers, or revenue. Dollar figures are in U.S. dollars.'
+it.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s version says its dollars are U.S. dollars beside the projection and the comparison', (market, region) => {
+  const source = { ...panelEvidence, profound: { ...panelEvidence.profound, region } }
+  const presentation = makePresentation({ ...savedProspect, market }, panelInputs, buildReport(liveReportSource(source), panelInputs, sheetRates), savedSource(source, sheetRates))
+  render(<SavedOpportunityPresentation id="test-version" presentation={presentation} isPresented />)
+  for (const name of ['Where visibility could go', 'Scenario comparison']) expect(within(screen.getByRole('region', { name })).getByText(USD_LINE)).toBeVisible()
+})
+
+it('a U.S. version says nothing about the currency', () => {
+  const { container } = render(<SavedOpportunityPresentation id="test-version" presentation={liveVersion(true)} isPresented />)
+  expect(container).not.toHaveTextContent('U.S. dollars')
+})

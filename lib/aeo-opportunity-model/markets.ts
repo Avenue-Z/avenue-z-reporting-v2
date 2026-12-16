@@ -1,6 +1,7 @@
 // The countries the tool covers, one row each (spec 2026-12-15 4.1). A plain module with no server import: the browser reads it
-// too. The codes are each vendor's own, proven by request (docs/findings/2026-12-15-aeo-profound-countries.md): Profound takes
-// and answers UK where its docs describe alpha-3. To add a country, probe its three codes first, then add a row here.
+// too. Profound's codes are proven by request (docs/findings/2026-12-15-aeo-profound-countries.md): it takes and answers UK where
+// its docs describe alpha-3. Ahrefs' and Peec's UK and Canada codes are from their docs, not yet proven by request (spec section 2).
+// To add a country, prove its Profound code by request first, read the other two in the vendors' docs, then add a row here.
 import { z } from 'zod'
 
 /** Our codes are Peec's. The pitch sets the country, so staff see it and never pick it. */
