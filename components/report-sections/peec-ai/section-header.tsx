@@ -1,9 +1,10 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-// Canonical AEO section header. All four AEO tabs (Overview, PR Influence,
-// Content Impact, Technical Performance) must use this so the treatment stays
-// consistent. Tabs vary the icon and copy; visual treatment is fixed here.
+// The AEO section header of the old look. PR Influence, Content Impact and the
+// Overview's old view must use this so the treatment stays consistent. Tabs vary
+// the icon and copy; visual treatment is fixed here. The new Overview and
+// Technical Audit use AeoSectionHead (design/frames.tsx) instead.
 // See docs/official-feedback/feedback-log.md FB-001.
 
 type Props = {

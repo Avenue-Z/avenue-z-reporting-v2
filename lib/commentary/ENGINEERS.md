@@ -118,6 +118,8 @@ Recommendations at the bottom. Earlier pages, and clients with no start month, k
   earlier entry keeps its text.
 - **Box ids never change.** They are part of the stored `view_key`: renaming one orphans its rows.
 - **Reads.** All of a tab's section boxes share one query (`getCommentaryForViewPrefix`).
+- **Technical Audit** draws the same boxes on every snapshot, with no start month and no month rule: a box shows its own
+  snapshot's text or nothing (`components/report-sections/peec-ai/MAINTAINING.md`).
 
 > **Orphaned code:** `resolveCommentaryView(slug, subsection)` in [views.ts](./views.ts)
 > is left over from the original page-level design, where the four route files mapped a

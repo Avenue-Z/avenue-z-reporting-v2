@@ -33,9 +33,13 @@ const DAY_MS = 86_400_000
 
 export const isGscSlot = (k: ChecklistItem['key']): k is GscSlot => (GSC_SLOTS as readonly string[]).includes(k)
 
+/** Where one snapshot's commentary stands: its Insights box, and the drafts not approved yet across all five of its boxes. */
+export interface SnapshotCommentary { insights: 'none' | 'draft' | 'approved'; waitingDrafts: number }
+
 export interface ChecklistInput {
   runs: { source: TaSource; status: TaRunStatus; lastError?: string | null }[]
-  commentary: 'none' | 'draft' | 'approved'
+  /** Absent when it could not be read. */
+  commentary?: SnapshotCommentary
   status: 'draft' | 'published'
   /** False when the brand has not opted into commentary for this view: the Commentary item is left out. */
   commentaryEnabled?: boolean
@@ -55,6 +59,15 @@ function gscDateItem(runs: ChecklistInput['runs'], snapshotDate: string, gscExpo
     key: 'gsc_date', label: 'GSC export date', state: 'problem',
     detail: `Exported ${fmtDate(gscExportDate)}, ${Math.abs(days)} days ${days < 0 ? 'before' : 'after'} the crawl (${fmtDate(snapshotDate)}). Check it is this month's export.`,
   }
+}
+
+/** Done when Insights is approved and no draft is left in any box (spec 2026-12-10 §6.3). */
+function commentaryItem(commentary: SnapshotCommentary | undefined): ChecklistItem {
+  const item = { key: 'commentary', label: 'Commentary', state: 'todo' } as const
+  if (!commentary) return { ...item, detail: 'Could not read the commentary. Reload to check.' }
+  const { insights, waitingDrafts: n } = commentary
+  if (n > 0) return { ...item, detail: `${n} ${n === 1 ? 'draft' : 'drafts'} not approved yet` }
+  return insights === 'approved' ? { ...item, state: 'done' } : item
 }
 
 export function buildChecklist({ runs, commentary, status, commentaryEnabled = true, snapshotDate, gscExportDate }: ChecklistInput): ChecklistItem[] {
@@ -77,11 +90,7 @@ export function buildChecklist({ runs, commentary, status, commentaryEnabled = t
     state: status === 'published' ? 'done' : 'todo',
   })
   if (!commentaryEnabled) return items
-  items.push(
-    commentary === 'approved'
-      ? { key: 'commentary', label: 'Commentary', state: 'done' }
-      : { key: 'commentary', label: 'Commentary', state: 'todo', detail: commentary === 'draft' ? 'Draft, not approved yet' : undefined },
-  )
+  items.push(commentaryItem(commentary))
   return items
 }
 

@@ -636,11 +636,11 @@ describe('forecast length', () => {
 
 // ---- Dollars outside the U.S. (Paul, PR 803 review) ----
 
-test.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s pitch says its dollars are U.S. dollars beside the projection and the comparison', (market, region) => {
+test.each([['GB', 'UK'], ['CA', 'CAN']] as const)('a %s pitch says its dollars are U.S. dollars beside the projection, the comparison and the topics', (market, region) => {
   const ev = evidence('checked')
   show({ ...pitchDraft({ evidence: { ...ev, profound: { ...ev.profound, region } } }), prospect: { ...draft().prospect, market } })
   const line = `${CAVEAT} Dollar figures are in U.S. dollars.`
-  for (const name of ['Where visibility could go', 'Scenario comparison']) expect(within(screen.getByRole('region', { name })).getByText(line)).toBeVisible()
+  for (const name of ['Where visibility could go', 'Scenario comparison', 'Topics with the most opportunity']) expect(within(screen.getByRole('region', { name })).getByText(line)).toBeVisible()
   expect(saveButton()).toBeEnabled()
 })
 

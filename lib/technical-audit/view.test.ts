@@ -6,10 +6,10 @@ const h = vi.hoisted(() => ({
   getSnapshots: vi.fn(),
   getSnapshotBundle: vi.fn(),
   getOverrides: vi.fn(),
-  getCommentaryForView: vi.fn(),
+  getCommentaryForViewPrefix: vi.fn(),
   issueMap: new Map() as Map<string, { key: string; name: string }>,
 }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug: h.getClientBySlug, getCommentaryForView: h.getCommentaryForView }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: h.getClientBySlug, getCommentaryForViewPrefix: h.getCommentaryForViewPrefix }))
 vi.mock('./store', () => ({ getSnapshots: h.getSnapshots, getSnapshotBundle: h.getSnapshotBundle, getOverrides: h.getOverrides }))
 vi.mock('./issue-map', () => ({ loadIssueMap: async () => h.issueMap }))
 
@@ -44,7 +44,7 @@ beforeEach(() => {
   healthByDate = { '2026-11-01': 90, '2026-10-01': null, '2026-09-01': 80 }
   h.getClientBySlug.mockResolvedValue({ id: 'c1' })
   h.getOverrides.mockResolvedValue([])
-  h.getCommentaryForView.mockResolvedValue([])
+  h.getCommentaryForViewPrefix.mockResolvedValue([])
   h.getSnapshots.mockImplementation(async (_c: string, o: { publishedOnly: boolean }) =>
     o.publishedOnly ? all.filter((s) => s.status === 'published') : all)
   h.getSnapshotBundle.mockImplementation(async (_c: string, id: string) => {
@@ -495,35 +495,61 @@ describe('loadTechAuditView', () => {
 })
 
 describe('loadTechAuditView commentary state', () => {
-  const entry = (date: string, status: 'draft' | 'approved', over: Record<string, unknown> = {}) => ({
-    id: `e-${date}-${status}`, viewKey: 'peec-ai:technical-audit', bodyHtml: '<p>x</p>', periodStart: date, periodEnd: date,
+  const TAB = 'peec-ai:technical-audit'
+  const BOXES = [TAB, `${TAB}:section:health`, `${TAB}:section:change`, `${TAB}:section:issues`, `${TAB}:recommendations`]
+  const entry = (status: 'draft' | 'approved', over: Record<string, unknown> = {}) => ({
+    id: 'e', viewKey: TAB, bodyHtml: '<p>x</p>', periodStart: '2026-11-01', periodEnd: '2026-11-01',
     status, updatedBy: 'a@avenuez.com', updatedAt: '2026-11-02', approvedBy: null, approvedAt: null, deletedAt: null, deletedBy: null, ...over,
   })
-  const commentaryOf = async (viewer: 'team' | 'client' = 'team') => (await loadTechAuditView('x', '2026-11-01', viewer, NOW))?.commentary
+  const viewOf = (viewer: 'team' | 'client' = 'team') => loadTechAuditView('x', '2026-11-01', viewer, NOW)
+  const commentaryOf = async (rows: unknown[]) => {
+    h.getCommentaryForViewPrefix.mockResolvedValue(rows)
+    return (await viewOf())?.commentary
+  }
 
-  test('checklist reports draft commentary for the snapshot', async () => {
-    h.getCommentaryForView.mockResolvedValue([entry('2026-11-01', 'draft')])
-    expect(await commentaryOf()).toBe('draft')
-    expect(h.getCommentaryForView).toHaveBeenCalledWith('c1', 'peec-ai:technical-audit')
+  test('all five boxes are read in one query', async () => {
+    expect(await commentaryOf([])).toEqual({ insights: 'none', waitingDrafts: 0 })
+    expect(h.getCommentaryForViewPrefix.mock.calls).toEqual([['c1', TAB]])
   })
 
-  test('an approved entry gives approved, even beside a draft', async () => {
-    h.getCommentaryForView.mockResolvedValue([entry('2026-11-01', 'draft'), entry('2026-11-01', 'approved')])
-    expect(await commentaryOf()).toBe('approved')
+  test('a draft in each of the five boxes counts; only the Insights one says where Insights stands', async () => {
+    expect(await commentaryOf(BOXES.map((viewKey) => entry('draft', { viewKey })))).toEqual({ insights: 'draft', waitingDrafts: 5 })
+    for (const viewKey of BOXES.slice(1)) {
+      expect(await commentaryOf([entry('draft', { viewKey })]), viewKey).toEqual({ insights: 'none', waitingDrafts: 1 })
+    }
   })
 
-  test('entries for another snapshot date, other ranges and deleted entries are ignored', async () => {
-    h.getCommentaryForView.mockResolvedValue([
-      entry('2026-10-01', 'approved'),
-      entry('2026-11-01', 'approved', { periodEnd: '2026-11-30' }),
-      entry('2026-11-01', 'approved', { deletedAt: '2026-11-03' }),
-    ])
-    expect(await commentaryOf()).toBe('none')
+  test('an approved entry in another box never makes Insights approved', async () => {
+    for (const viewKey of BOXES.slice(1)) {
+      expect(await commentaryOf([entry('approved', { viewKey })]), viewKey).toEqual({ insights: 'none', waitingDrafts: 0 })
+    }
   })
 
-  test('is not computed for client viewers', async () => {
-    h.getCommentaryForView.mockResolvedValue([entry('2026-11-01', 'approved')])
-    expect(await commentaryOf('client')).toBeUndefined()
-    expect(h.getCommentaryForView).not.toHaveBeenCalled()
+  test('an approved Insights entry stays approved beside a draft, which still counts', async () => {
+    expect(await commentaryOf([entry('draft'), entry('approved')])).toEqual({ insights: 'approved', waitingDrafts: 1 })
   })
+
+  test('another snapshot, a longer range and deleted entries are left out', async () => {
+    const other = [{ periodStart: '2026-10-01', periodEnd: '2026-10-01' }, { periodEnd: '2026-11-30' }, { periodStart: '2026-10-01' }, { deletedAt: '2026-11-03' }]
+    expect(await commentaryOf(other.flatMap((over) => [entry('draft', over), entry('approved', over)]))).toEqual({ insights: 'none', waitingDrafts: 0 })
+  })
+
+  test('edge 8: a client viewer causes no read and gets no state', async () => {
+    h.getCommentaryForViewPrefix.mockResolvedValue([entry('draft')])
+    const view = await viewOf('client')
+    expect(view).not.toBeNull()
+    expect(view).not.toHaveProperty('commentary')
+    expect(h.getCommentaryForViewPrefix).not.toHaveBeenCalled()
+  })
+
+  test.each([['an Error', new TypeError('secret detail'), 'TypeError'], ['anything else', 'secret detail', 'unknown']])(
+    'edges 1 and 2: the read throws %s: the view still loads, with no state and one log line', async (_name, thrown, name) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      h.getCommentaryForViewPrefix.mockRejectedValue(thrown)
+      const view = await viewOf()
+      expect(view!.selected.snapshotDate).toBe('2026-11-01')
+      expect(view!.commentary).toBeUndefined()
+      expect(error.mock.calls).toEqual([[`[aeo] checklist commentary read failed slug=x tab=${TAB} error=${name}`]])
+      error.mockRestore()
+    })
 })

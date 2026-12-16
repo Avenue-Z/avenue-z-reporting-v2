@@ -174,3 +174,34 @@ placeholder. A slow or failed request affects only the sections that read it.
   the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
   runs every section, whose crash the probe must see. It finds the sections by the `Section` wrapper, so put each new one in
   its own, as a single server component, and add it to the list in `health.test.tsx`.
+
+## Technical Audit's commentary boxes
+
+`technical-audit/index.tsx` draws the same boxes as the new Overview (`commentary/boxes.tsx`), on every snapshot: this tab reads
+no start month.
+
+| Box | Where | View key |
+|---|---|---|
+| Insights | above the sections | `peec-ai:technical-audit` (the key it always had) |
+| Analysis, one per section | under the section | `peec-ai:technical-audit:section:health`, `:change`, `:issues` |
+| Recommendations | below the sections | `peec-ai:technical-audit:recommendations` |
+
+- One pin turns all of them on: `commentary` in `report_section_config['peec-ai:technical-audit'].sharedParts`.
+- An entry belongs to exactly one snapshot: its period starts and ends on the snapshot's date. Nothing carries over, so a
+  snapshot with no text of its own has empty boxes.
+- The staff checklist's Commentary item is done when Insights is approved and none of the five boxes has a draft left on that
+  snapshot. Otherwise it says how many drafts are waiting. The item never holds up publishing.
+- An old draft beside a newer approved entry still counts. A section box shows one entry and has no list, so staff see its
+  waiting draft before the approved text; with several drafts, the next one shows once the first is dealt with. Insights and
+  Recommendations open on the newest entry, and an older draft is in their date list. Clients and the PDF always get the
+  approved text.
+- **Approving an old draft replaces the newer approved text** for clients. Unless that is wanted, remove the draft: Edit, then
+  "Remove analysis" on a section box, "Delete draft" on Insights and Recommendations. Any editor can.
+- The page decides who is looking and tells every box (`viewer`): a client role, an email outside Avenue Z or the PDF export is
+  a client, even when the email alone could edit. The other AEO tabs leave `viewer` out, so there the email alone decides.
+- The checklist has its own read (`loadTechAuditView`, staff only), awaited because the checklist is built from it. The staff
+  health check sees `cached()` reads and a page that throws, and this is neither, so the failure is recorded by hand:
+  `?health=1` says `down` and names the read. The check runs the page but never draws its boxes, so the boxes' own reads don't
+  happen there. The hourly sweep doesn't open this tab; only staff who add `?health=1` by hand see it.
+- A failed read never takes the page down. The boxes it was for are not drawn, or the checklist says it could not read the
+  commentary. Each logs one line with the client, the tab and the error's name.

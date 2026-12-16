@@ -4,8 +4,10 @@
 // and adds Hide / note controls; the PDF export shows neither. Notes are plain text.
 import { useState } from 'react'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { Severity, TaIssueSource } from '@/lib/technical-audit/types'
 import type { ViewIssue, Viewer } from '@/lib/technical-audit/view'
+import f from '../design/frames.module.css'
 import { fmtDate } from './format'
 import { IssueRowControls } from './issue-row-controls'
 
@@ -22,8 +24,9 @@ const SEVERITY_FILTERS: { value: Severity | 'all'; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'high', label: 'High' }, { value: 'medium', label: 'Medium' }, { value: 'low', label: 'Low' },
 ]
 const SEVERITY_COLOR: Record<Severity, string> = { high: '#FF4444', medium: '#FFFC60', low: '#60FDFF' }
-const SELECT = 'rounded-xl border border-white/10 bg-bg-surface px-3 py-2 text-sm text-white'
-const TH = 'px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-text-muted'
+const SELECT = `${kit.field} px-3 py-2 text-sm`
+const TABLE = `${kit.table} ${f.table}`
+const TH = 'text-left text-text-muted'
 
 function HeadRow() {
   return (
@@ -38,9 +41,9 @@ function HeadRow() {
 
 function IssueRow({ issue, index, clientSlug, snapshotId, team }: { issue: ViewIssue; index?: number; clientSlug: string; snapshotId: string; team: boolean }) {
   return (
-    <tr className="border-t border-white/[0.06] align-top" data-export-block="">
-      <td className="px-3 py-3 text-sm text-text-muted">{index ?? ''}</td>
-      <td className="px-3 py-3">
+    <tr className="align-top" data-export-block="">
+      <td className="text-text-muted">{index ?? ''}</td>
+      <td>
         <p className="text-sm font-bold text-white">
           {issue.name}
           {team && issue.needsMapping && (
@@ -60,9 +63,9 @@ function IssueRow({ issue, index, clientSlug, snapshotId, team }: { issue: ViewI
         )}
         {team && <IssueRowControls clientSlug={clientSlug} snapshotId={snapshotId} issueKey={issue.key} hidden={issue.hidden} note={issue.note} />}
       </td>
-      <td className="px-3 py-3 text-sm font-bold capitalize" style={{ color: SEVERITY_COLOR[issue.severity] }}>{issue.severity}</td>
-      <td className="px-3 py-3 text-sm text-white">{issue.urls.toLocaleString('en-US')}</td>
-      <td className="px-3 py-3 text-sm text-text-muted">{issue.sources.map((s) => SOURCE_LABEL[s]).join(', ')}</td>
+      <td className="font-bold capitalize" style={{ color: SEVERITY_COLOR[issue.severity] }}>{issue.severity}</td>
+      <td>{issue.urls.toLocaleString('en-US')}</td>
+      <td className="text-text-muted">{issue.sources.map((s) => SOURCE_LABEL[s]).join(', ')}</td>
     </tr>
   )
 }
@@ -78,19 +81,19 @@ export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSl
   const hidden = team ? issues.filter((i) => i.hidden) : []
 
   return (
-    <div className="rounded-2xl border border-white/[0.06] bg-bg-surface p-6">
+    <div className={kit.card}>
       {!exportMode && (
         <div data-print-hidden className="mb-4 flex flex-wrap gap-4">
           <label className="flex items-center gap-2 text-xs text-text-muted">
             Source
-            <select className={SELECT} value={source} onChange={(e) => setSource(SOURCE_FILTERS.find((f) => f.value === e.target.value)?.value ?? 'all')}>
-              {SOURCE_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            <select className={SELECT} value={source} onChange={(e) => setSource(SOURCE_FILTERS.find((o) => o.value === e.target.value)?.value ?? 'all')}>
+              {SOURCE_FILTERS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </label>
           <label className="flex items-center gap-2 text-xs text-text-muted">
             Severity
-            <select className={SELECT} value={severity} onChange={(e) => setSeverity(SEVERITY_FILTERS.find((f) => f.value === e.target.value)?.value ?? 'all')}>
-              {SEVERITY_FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+            <select className={SELECT} value={severity} onChange={(e) => setSeverity(SEVERITY_FILTERS.find((o) => o.value === e.target.value)?.value ?? 'all')}>
+              {SEVERITY_FILTERS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </label>
         </div>
@@ -99,8 +102,8 @@ export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSl
       {visible.length === 0 ? (
         <p className="text-sm text-text-muted">No issues to show.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
+        <div className={kit.tableScroll}>
+          <table className={TABLE}>
             <HeadRow />
             <tbody>
               {visible.map((i, n) => <IssueRow key={i.key} issue={i} index={n + 1} clientSlug={clientSlug} snapshotId={snapshotId} team={team} />)}
@@ -111,9 +114,9 @@ export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSl
 
       {hidden.length > 0 && (
         <details data-print-hidden className="mt-4">
-          <summary className="cursor-pointer text-sm font-bold text-text-muted">Hidden by strategist ({hidden.length})</summary>
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full">
+          <summary className="mb-2 cursor-pointer text-sm font-bold text-text-muted">Hidden by strategist ({hidden.length})</summary>
+          <div className={kit.tableScroll}>
+            <table className={TABLE}>
               <HeadRow />
               <tbody>{hidden.map((i) => <IssueRow key={i.key} issue={i} clientSlug={clientSlug} snapshotId={snapshotId} team />)}</tbody>
             </table>

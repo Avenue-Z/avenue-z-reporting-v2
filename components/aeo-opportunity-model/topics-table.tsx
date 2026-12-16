@@ -4,9 +4,10 @@
 import { useId } from 'react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { cn } from '@/lib/utils'
+import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 import { roundShown, type DisplayEvidence } from '@/lib/aeo-opportunity-model/presentation'
 import { UNCATEGORIZED } from '@/lib/aeo-opportunity-model/topics'
-import { NOT_AVAILABLE, RESULTS_CAVEAT, TOPIC_COLUMNS, TOPICS_NONE, TOPICS_TITLE, topicsNote } from './messages'
+import { NOT_AVAILABLE, resultsCaveat, TOPIC_COLUMNS, TOPICS_NONE, TOPICS_TITLE, topicsNote } from './messages'
 
 /** One topic row as shown: the five figures are display strings. */
 export type TopicCells = { topic: string; promptCount: number; visibility: string; demand: string; exposure: string; value: string }
@@ -41,8 +42,8 @@ const printRowHead = 'text-xs! tracking-normal!'
 // The printed cells are also tight, which would push the outer columns past the card's title.
 const printEdges = 'first:pl-5! last:pr-5!'
 
-/** `months`: the forecast length the totals above it cover. `print`: inside the branded PDF. */
-export function TopicsTable({ rows, months, print = false }: { rows: TopicCells[]; months: number; print?: boolean }) {
+/** `months`: the forecast length the totals above it cover. `market`: the prospect's country, for the caveat. `print`: inside the branded PDF. */
+export function TopicsTable({ rows, months, market, print = false }: { rows: TopicCells[]; months: number; market: MarketCode; print?: boolean }) {
   const id = useId()
   if (noTopicBreakdown(rows)) {
     // The heading stays so the section is where it always is; the intro and caveat speak of rows and figures, so they go.
@@ -83,7 +84,7 @@ export function TopicsTable({ rows, months, print = false }: { rows: TopicCells[
         </table>
       </div>
       {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-      <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+      <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>
     </section>
   )
 }
