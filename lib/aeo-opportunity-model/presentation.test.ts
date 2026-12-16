@@ -29,7 +29,7 @@ it('keeps the sample presentation byte-identical apart from the new topics', asy
   expect(createHash('sha256').update(oldText(JSON.stringify(withoutTopics(buildReport(SAMPLE_SOURCE, null, MODEL_RATES))))).digest('hex'))
     .toBe('0de7d233cd9425be31019b2e8bd471f1e5e0d87cee2d669f488c80c9a5299a1b')
   expect(await presentationFingerprint(oldWords(makePresentation(prospect, inputs, report)))).toBe('4a5b1e1aedbbd90a49842210bba778ab2154b6f50fa9a31c2f99133b44d9af27')
-  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('NEW_SAMPLE')
+  expect(await presentationFingerprint(makePresentation(prospect, inputs, report))).toBe('da28bf6df07d4ea2c169fe764c4cd934cc8ba9f840c78bd3e4a9badbcc7fa718')
 })
 
 it('item B4: the saved visibility detail names its count against the total when a prompt has no reading, and is unchanged otherwise', () => {
@@ -204,7 +204,7 @@ it('browser and server fingerprints match with topics', async () => {
 
 // Captured before the forecast length was added, with the words of then (oldWords). A saved 12 month version keeps these
 // bytes for good. A new one has the second hash, since 2026-12-16 changed the words a new version stores.
-const LIVE_12_MONTH_NEW_WORDS = 'NEW_LIVE'
+const LIVE_12_MONTH_NEW_WORDS = '25f1108fd32580621af5b7d04103d6fee0285422cdcf5074dd98e95953b8f00c'
 const LIVE_12_MONTH_PIN = '3ab787267a09d547e0bf91cb03e4f7e5a1ea27723d56bf2aa1fc67632d17670e'
 
 it('a version already saved with the old words reads back with its bytes and its hash unchanged', async () => {
