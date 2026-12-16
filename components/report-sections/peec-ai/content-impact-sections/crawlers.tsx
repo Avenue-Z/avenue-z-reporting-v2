@@ -4,6 +4,7 @@ import type { BotVsHumanScatterView } from '@/lib/peec/bot-vs-human-scatter'
 import BotVsHumanScatter from '@/components/report-sections/peec-ai/bot-vs-human-scatter'
 import { SectionCard } from './cards'
 import { CRAWLERS } from './heads'
+import { lookProp, type AeoLook } from './look'
 import { valueOf, type ContentImpactRequests } from './requests'
 
 const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
@@ -15,11 +16,11 @@ const SCATTER_UNAVAILABLE: BotVsHumanScatterView = {
   clientDomain: '',
 }
 
-export async function CrawlersSection({ requests }: { requests: ContentImpactRequests }) {
+export async function CrawlersSection({ requests, look = 'classic' }: { requests: ContentImpactRequests; look?: AeoLook }) {
   const scatter = valueOf(await requests.scatter) ?? SCATTER_UNAVAILABLE
   return (
-    <SectionCard chart {...CRAWLERS}>
-      <BotVsHumanScatter {...scatter} />
+    <SectionCard chart {...CRAWLERS} look={look}>
+      <BotVsHumanScatter {...scatter} {...lookProp(look)} />
     </SectionCard>
   )
 }

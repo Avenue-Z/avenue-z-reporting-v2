@@ -5,9 +5,10 @@ import { buildContentPerformanceRows, engagementRateByPath, normPath } from '@/l
 import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource } from '@/lib/constants'
 import { ContentPerformanceTable } from '../content-performance-table'
+import { lookProp, type AeoLook } from './look'
 import { rowsOf, valueOf, type ContentImpactRequests } from './requests'
 
-export async function ContentTableSection({ requests }: { requests: ContentImpactRequests }) {
+export async function ContentTableSection({ requests, look = 'classic' }: { requests: ContentImpactRequests; look?: AeoLook }) {
   const { compareDates, compareIso } = requests
   const [
     peecResult, calendarResult, calendarPagesResult, ownedCitationsResult, coverageResult, coveragePriorResult,
@@ -145,6 +146,7 @@ export async function ContentTableSection({ requests }: { requests: ContentImpac
       rows={contentPerformanceRows}
       ga4Connected={!!ga4Rows}
       calendarConnected={!!valueOf(calendarResult)}
+      {...lookProp(look)}
     />
   )
 }

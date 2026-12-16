@@ -145,6 +145,31 @@ describe('what is asked for', () => {
     sameCalls(getOwnedUrlCitations, [[SLUG, hosts], [SLUG, hosts, before]])
   })
 
+  // The new view fixes its dates when the page starts, so a render that midnight passes through has one set of them.
+  it.each([undefined, 'last_30_days'])('fixed dates for %s: every request uses them, and owned citations are still compared', async (dateRange) => {
+    const [main, before] = [{ startDate: '2026-08-16', endDate: '2026-09-14' }, { startDate: '2026-07-17', endDate: '2026-08-15' }]
+    const fixedRange = `custom:${iso(main)}`
+    vi.setSystemTime(new Date('2026-09-16T00:00:05Z')) // the day after: the preset's own dates have moved
+    const requests = startContentImpact({ clientSlug: SLUG, dateRange, fixedRange, compareRange: 'previous_period', audience: 'internal' })
+    await all(requests)
+    expect(requests).toMatchObject({ mainDates: main, compareDates: before })
+    sameCalls(getPeecOverview, [[SLUG, fixedRange]])
+    expect(ga4Query.mock.calls.map(([params]) => params.dateRange).sort()).toEqual([
+      ...Array(4).fill(iso(before)), ...Array(2).fill(iso(main)), fixedRange, fixedRange,
+    ])
+    const hosts = ['blog.harbor.example', 'www.harbor.example']
+    sameCalls(getOwnedUrlCitations, [[SLUG, hosts], [SLUG, hosts, before]])
+    expect((await requests.ownedCitations)).toMatchObject({ status: 'fulfilled', value: { ownedPrior: harbor.ownedCitations(SLUG, hosts, before) } })
+  })
+
+  it('the same dates picked by hand: owned citations are not compared, as ever', async () => {
+    const picked = 'custom:2026-08-16,2026-09-14'
+    const requests = startContentImpact({ clientSlug: SLUG, dateRange: picked, fixedRange: picked, compareRange: 'previous_period', audience: 'internal' })
+    await all(requests)
+    expect(getOwnedUrlCitations).toHaveBeenCalledTimes(1)
+    expect(await requests.ownedCitations).toMatchObject({ value: { ownedPrior: null } })
+  })
+
   it('starts every request at once, not one after another', () => {
     startContentImpact({ clientSlug: SLUG, dateRange: AUGUST, compareRange: 'previous_year', audience: 'internal' })
     for (const [name, fetcher] of Object.entries(fetchers)) {

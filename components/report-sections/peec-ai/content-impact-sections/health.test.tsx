@@ -4,6 +4,7 @@ import type { ReactElement } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { HealthProbe } from '@/lib/health/probe'
 import { deriveStatus, parseBeacon } from '@/lib/health/derive'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { streamPage } from './__fixtures__/stream'
 import * as harbor from './__fixtures__/harbor'
 
@@ -11,7 +12,7 @@ import * as harbor from './__fixtures__/harbor'
 // returns before its requests answer; the staff health check must still see every one of them, and a section that crashes.
 // The probe, the collector and cached(), which records each fetch, are the real ones. Only what the vendors answer is made up.
 
-const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), down: new Map<string, string>(), unreadable: new Set<string>(), crash: '' }))
+const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), down: new Map<string, string>(), unreadable: new Set<string>(), crash: '', client: null as unknown }))
 /** A fetcher recorded by the real cached(), under the name the real one has. `script` is keyed by that name. */
 const source = vi.hoisted(() => async <A extends unknown[], R>(vendor: string, fn: string, reply: (...args: A) => R, options = {}) => {
   const { cached } = await import('@/lib/cache')
@@ -33,7 +34,7 @@ const sections = vi.hoisted(() => async (orig: () => Promise<object>, ...names: 
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: (...a: unknown[]) => unknown) => fn }))
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => ({ user: { role: 'INTERNAL_ADMIN' } })) }))
-vi.mock('@/lib/db/queries', async () => ({ getClientBySlug: await source('db', 'getClientBySlug', () => harbor.clientRow) }))
+vi.mock('@/lib/db/queries', async () => ({ getClientBySlug: await source('db', 'getClientBySlug', () => script.client) }))
 vi.mock('@/lib/peec/client', async (orig) => ({ ...(await orig<object>()), getPeecOverview: await source('peec', 'getOverview', harbor.overview) }))
 vi.mock('@/lib/peec/agent-analytics', async () => ({ getAgentAnalytics: await source('peec', 'getAgentAnalytics', () => null) }))
 vi.mock('@/lib/ga4/client', async (orig) => ({ ...(await orig<object>()), ga4Query: await source('ga4', 'runReport', harbor.ga4) }))
@@ -99,7 +100,12 @@ const probe = (element: ReactElement = report('previous_period')) =>
     return { beacon: parseBeacon(html)!, status: status.status, detail: status.detail }
   })
 
-describe('?health=1 on Content Impact', () => {
+describe.each([
+  ['the old view', harbor.clientRow, 0],
+  ['the new view', harbor.clientFrom('2026-08'), 1],
+])('?health=1 on Content Impact, %s', (_view, client, kitPages) => {
+  beforeEach(() => { script.client = client })
+
   it('waits for a slow request that fails, names it and says down', async () => {
     const answer = hold('getOverview')
     script.down.set('getOverview', 'Peec is down')
@@ -173,6 +179,7 @@ describe('?health=1 on Content Impact', () => {
     const open = waiting.map(hold)
     const stream = streamPage(<TooltipProvider>{report('previous_period')}</TooltipProvider>)
     await vi.waitFor(() => expect(stream.drawn().querySelectorAll('[data-export-pending]')).toHaveLength(9))
+    expect(stream.drawn().querySelectorAll(`.${kit.root}`)).toHaveLength(kitPages)
     open.forEach((release) => release())
     expect((await stream.settled()).querySelector('[data-export-pending]')).toBeNull()
   })

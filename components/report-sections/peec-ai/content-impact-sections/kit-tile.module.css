@@ -1,0 +1,17 @@
+/* A kit tile on Content Impact, where four sit in a row, or two on a phone, some of them inside a card. At the kit's 24px and
+   30px a value such as 1,234,567 is wider than the tile, so its sides get narrower and the value shrinks with the tile. The
+   kit (organic-social/design/kit.module.css) is in no cascade layer, so a class is doubled to outrank its rule by
+   specificity, whatever order the two stylesheets load in. */
+
+/* The tile's inner width is what 1cqi is a hundredth of, below. */
+.tile.tile { container-type: inline-size; }
+@media (max-width: 1100px) {
+  .tile.tile { padding-left: 16px; padding-right: 16px; }
+}
+
+/* 1,234,567 is 4.72em wide in the kit's type, so at 20% of the tile it fits at any width; 12,345,678 ends inside the padding.
+   A number broken across two lines reads as two numbers, so it never wraps. */
+.tile .value.value { font-size: clamp(18px, 20cqi, 30px); white-space: nowrap; }
+
+/* A value or a change still loading: one empty line of that text, so it is exactly as tall. */
+.line::before { content: '\a0'; }

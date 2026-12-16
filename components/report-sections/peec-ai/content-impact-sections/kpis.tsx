@@ -3,9 +3,10 @@ import { EMPTY_COVERAGE_PROJECTION } from '@/lib/peec/coverage-projection'
 import type { AEOModel } from '@/lib/peec/models'
 import { KpiCard } from './cards'
 import { aiReferral, citationShare, organic, promptCoverage } from './derive'
+import type { AeoLook } from './look'
 import { rowsOf, valueOf, type ContentImpactRequests } from './requests'
 
-type TileProps = { requests: ContentImpactRequests; models?: AEOModel[] | null }
+type TileProps = { requests: ContentImpactRequests; models?: AEOModel[] | null; look?: AeoLook }
 
 /** Each tile's words, shared with its placeholder. */
 export const kpiWords = (models?: AEOModel[] | null) => ({
@@ -24,7 +25,7 @@ export const kpiWords = (models?: AEOModel[] | null) => ({
 const shownDelta = ({ compareIso }: ContentImpactRequests, delta: number | null) =>
   compareIso !== null && delta !== null ? delta : undefined
 
-export async function CitationShareTile({ requests, models }: TileProps) {
+export async function CitationShareTile({ requests, models, look }: TileProps) {
   const { citationSharePct, citationSharePctDelta } = citationShare(valueOf(await requests.overview))
   return (
     <KpiCard
@@ -33,11 +34,12 @@ export async function CitationShareTile({ requests, models }: TileProps) {
       live={citationSharePct !== null}
       delta={shownDelta(requests, citationSharePctDelta)}
       deltaMode="pp"
+      look={look}
     />
   )
 }
 
-export async function PromptCoverageTile({ requests, models }: TileProps) {
+export async function PromptCoverageTile({ requests, models, look }: TileProps) {
   const [overview, coverage, coveragePrior] = await Promise.all([requests.overview, requests.coverage, requests.coveragePrior])
   const { promptCoveragePct, promptCoveragePctDelta } = promptCoverage({
     peecData: valueOf(overview),
@@ -52,11 +54,12 @@ export async function PromptCoverageTile({ requests, models }: TileProps) {
       live={promptCoveragePct !== null}
       delta={shownDelta(requests, promptCoveragePctDelta)}
       deltaMode="pp"
+      look={look}
     />
   )
 }
 
-export async function AiReferralTile({ requests, models }: TileProps) {
+export async function AiReferralTile({ requests, models, look }: TileProps) {
   const [traffic, trafficPrior] = await Promise.all([requests.traffic, requests.trafficPrior])
   const { aiReferralTraffic, aiReferralTrafficDelta } = aiReferral(rowsOf(traffic), rowsOf(trafficPrior))
   return (
@@ -65,11 +68,12 @@ export async function AiReferralTile({ requests, models }: TileProps) {
       value={aiReferralTraffic !== null ? aiReferralTraffic.toLocaleString() : 'None'}
       live={aiReferralTraffic !== null}
       delta={shownDelta(requests, aiReferralTrafficDelta)}
+      look={look}
     />
   )
 }
 
-export async function OrganicTile({ requests, models }: TileProps) {
+export async function OrganicTile({ requests, models, look }: TileProps) {
   const [traffic, trafficPrior] = await Promise.all([requests.traffic, requests.trafficPrior])
   const { organicTraffic, organicTrafficDelta } = organic(rowsOf(traffic), rowsOf(trafficPrior))
   return (
@@ -78,6 +82,7 @@ export async function OrganicTile({ requests, models }: TileProps) {
       value={organicTraffic !== null ? organicTraffic.toLocaleString() : 'None'}
       live={organicTraffic !== null}
       delta={shownDelta(requests, organicTrafficDelta)}
+      look={look}
     />
   )
 }

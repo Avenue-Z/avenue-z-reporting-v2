@@ -1,11 +1,13 @@
 'use client'
 
 import { expect, test, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PromptGapsResult } from '@/lib/peec/prompt-gaps'
 import { PromptGapsBlock, gatedPromptGaps, canToggleClientVisibility } from './prompt-gaps'
 import { isClientVisible } from '@/lib/report-sections/mutations'
+import { setClientVisible } from '@/app/actions/report-sections'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
 vi.mock('@/app/actions/report-sections', () => ({ setClientVisible: vi.fn(async () => ({ ok: true })) }))
@@ -103,4 +105,28 @@ test('canToggleClientVisibility: only an INTERNAL_ADMIN on the internal view', (
   expect(canToggleClientVisibility('internal', 'INTERNAL_ANALYST')).toBe(false)
   expect(canToggleClientVisibility('client', 'INTERNAL_ADMIN')).toBe(false)
   expect(canToggleClientVisibility('internal', undefined)).toBe(false)
+})
+
+test('the kit look: the switch is a kit pill, saves once while a save is running, and says why one failed', async () => {
+  let finish: (result: { ok: false; error: string }) => void = () => {}
+  vi.mocked(setClientVisible).mockClear()
+  vi.mocked(setClientVisible).mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+  renderBlock({ canToggle: true, look: 'kit' })
+  const sw = screen.getByRole('switch', { name: 'Visible to client' })
+  expect(sw.classList.contains(kit.pill)).toBe(true)
+  expect(sw.getAttribute('aria-checked')).toBe('false')
+  await act(async () => { fireEvent.click(sw) })
+  expect(sw.getAttribute('aria-disabled')).toBe('true')
+  await act(async () => { fireEvent.click(sw) })
+  expect(setClientVisible).toHaveBeenCalledTimes(1)
+  expect(setClientVisible).toHaveBeenCalledWith('acme', 'peec-ai:content-impact', 'prompt-gaps', true)
+  await act(async () => { finish({ ok: false, error: 'Not allowed' }) })
+  expect(screen.getByText('Not allowed')).toBeTruthy()
+  expect(sw.getAttribute('aria-disabled')).not.toBe('true')
+})
+
+test('the kit look: an unusable result says so in a kit card', () => {
+  const { container } = renderBlock({ look: 'kit', result: { ok: false, reason: 'incomplete' } })
+  expect(container.firstElementChild!.classList.contains(kit.card)).toBe(true)
+  expect(screen.getByText(/came back incomplete/)).toBeTruthy()
 })

@@ -6,14 +6,16 @@ import { isClientVisible } from '@/lib/report-sections/mutations'
 import type { AEOModel } from '@/lib/peec/models'
 import type { ReportAudience } from '../ctx'
 import { PromptGapsBlock, gatedPromptGaps, canToggleClientVisibility, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from '../prompt-gaps'
+import type { AeoLook } from './look'
 import { valueOf, type ContentImpactRequests } from './requests'
 
-export async function GapsSection({ requests, clientSlug, compareRange, models, audience }: {
+export async function GapsSection({ requests, clientSlug, compareRange, models, audience, look }: {
   requests: ContentImpactRequests
   clientSlug: string
   compareRange?: string
   models?: AEOModel[] | null
   audience: ReportAudience
+  look?: AeoLook
 }) {
   const [peecResult, coverageResult, gapsPriorResult, clientRowResult, sessionResult] = await Promise.all([
     requests.overview,
@@ -49,6 +51,7 @@ export async function GapsSection({ requests, clientSlug, compareRange, models, 
       clientVisible={gapsClientVisible}
       canToggle={canToggleGaps}
       clientSlug={clientSlug}
+      look={look}
     />
   )
 }

@@ -154,8 +154,12 @@ placeholder. A slow or failed request affects only the sections that read it.
   up the table and the timing cards too.
 - **Every placeholder carries `data-export-pending`** (use `SectionSkeleton` or `KpiSkeleton`), or the PDF prints it.
 - A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
-- The overview is asked for by the range's preset name (`last_30_days`), never its dates: it is cached under that name and
-  shared with the Overview tab.
+- **Two looks, one set of sections.** From the client's start month on (`aeoNewView`, decided once in the frame) every part is
+  given `look="kit"`; before it, or with none, the tab is as it was, which `content-impact.golden.test.tsx` pins.
+  `look.golden.test.tsx` holds the two to the same words, numbers and data. Placeholder heights are in `heights.ts`.
+- An old view asks for the overview by the range's preset name (`last_30_days`), never its dates: it is cached under that name
+  and shared with the Overview tab. The new view fixes the dates before its first wait and gives every request those, as the new
+  Overview does; only the owned-citations change still goes by the range's name (`planOwnedCitations`).
 - A title and description live once, in `heads.ts`; those of Prompt gaps in `gaps-head.ts`, which no `'use client'` file may
   import, even through another, or they reach a client viewer's browser with the block off (`gaps-head.test.ts`).
 - A headline number is worked out once, in `derive.ts`.

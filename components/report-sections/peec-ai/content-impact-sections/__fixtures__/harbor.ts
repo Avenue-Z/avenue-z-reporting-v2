@@ -40,6 +40,10 @@ export const clientRow = {
   reportSectionConfig: { 'peec-ai:content-impact': { thresholds: { 'prompt-gaps.decline': 1.5 } } },
 }
 
+/** The same client with a start month (`YYYY-MM`): a range whose last day is in it, or later, draws the new view. */
+export const clientFrom = (designFrom: string) =>
+  ({ ...clientRow, reportSectionConfig: { ...clientRow.reportSectionConfig, 'peec-ai': { designFrom } } })
+
 // ── Peec ─────────────────────────────────────────────────────────────────────
 
 const domain = (name: string, type: string, citationCount: number, priorCitationCount: number) => ({

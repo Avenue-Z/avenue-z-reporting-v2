@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { setClientVisible } from '@/app/actions/report-sections'
+import type { AeoLook } from './content-impact-sections/look'
+import { SwitchPill } from './v2/switch-pill'
 
 /** Admin-only switch that opens an internal-by-default block to the client. */
 export function ClientVisibleSwitch({
@@ -11,11 +13,13 @@ export function ClientVisibleSwitch({
   viewKey,
   blockId,
   checked,
+  look = 'classic',
 }: {
   clientSlug: string
   viewKey: string
   blockId: string
   checked: boolean
+  look?: AeoLook
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -31,6 +35,16 @@ export function ClientVisibleSwitch({
       }
       router.refresh()
     })
+  }
+
+  if (look === 'kit') {
+    return (
+      <div className="flex items-center gap-2">
+        {/* While a save runs the pill still takes clicks (aria-disabled keeps its focus), so they are dropped here. */}
+        <SwitchPill label="Visible to client" checked={checked} disabled={pending} onClick={() => { if (!pending) toggle() }} />
+        {error && <span className="text-xs text-red-400">{error}</span>}
+      </div>
+    )
   }
 
   return (

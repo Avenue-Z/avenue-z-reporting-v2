@@ -1,6 +1,7 @@
 'use client'
 
 import type { PromptGapRow, PromptGapStatus } from '@/lib/peec/prompt-gaps'
+import { lookProp, type AeoLook } from './content-impact-sections/look'
 import { SortableTable, type SortableColumn } from './sortable-table'
 
 const STATUS_LABEL: Record<PromptGapStatus, string> = {
@@ -47,9 +48,10 @@ const COLUMNS: SortableColumn<PromptGapRow>[] = [
   },
 ]
 
-export function PromptGapsTable({ rows }: { rows: PromptGapRow[] }) {
+export function PromptGapsTable({ rows, look = 'classic' }: { rows: PromptGapRow[]; look?: AeoLook }) {
   return (
     <SortableTable
+      {...lookProp(look)}
       columns={COLUMNS}
       rows={rows}
       rowKey={(r) => r.promptId}
