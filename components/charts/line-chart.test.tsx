@@ -570,6 +570,16 @@ describe('in the PDF export', () => {
     expect(container.querySelectorAll('text.recharts-label')).toHaveLength(0)
   })
 
+  test('animate={false} turns the line animation off outside the export, and the default keeps it on', () => {
+    lineProps.length = 0
+    render(<LineChart data={DATA} xKey="date" yKeys={[{ key: 'v' }]} animate={false} />)
+    expect(lineProps.length).toBeGreaterThan(0)
+    expect(lineProps.every((p) => p.isAnimationActive === false)).toBe(true)
+    lineProps.length = 0
+    render(<LineChart data={DATA} xKey="date" yKeys={[{ key: 'v' }]} animate />)
+    expect(lineProps.every((p) => !('isAnimationActive' in p))).toBe(true)
+  })
+
   test('outside the export nothing changes: animation stays on and no panel marker', () => {
     lineProps.length = 0
     const { container } = render(<LineChart data={DATA} xKey="date" yKeys={[{ key: 'v' }]} />)

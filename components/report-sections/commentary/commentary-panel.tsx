@@ -57,6 +57,9 @@ export function CommentaryPanel({
   labels = INSIGHTS_LABELS,
   look,
   periodLabel,
+  periodEndBefore,
+  carriedFrom,
+  clientEntry,
 }: {
   clientSlug: string
   viewKey: CommentaryViewKey
@@ -71,12 +74,21 @@ export function CommentaryPanel({
   entryNotes?: Record<string, string>
   /** The box's words (title, button, empty line). Absent: Insights, the box formerly titled Commentary. */
   labels?: CommentaryLabels
-  /** The design kit's look (commentary@2 and recommendations@2, Organic Social only; CommentarySection decides): the kit's
+  /** The design kit's look (commentary@2 and recommendations@2, Organic Social's CommentarySection and the AEO boxes): the kit's
    *  frame, label, buttons, badges and body style. Every behaviour is the same. Absent: exactly as before. */
   look?: 'kit'
   /** A snapshot-bound box (Technical Audit): names the one snapshot the box is for, e.g. 'Snapshot: Nov 1, 2026'. The
    *  editor hides its date inputs and saves `defaultPeriod`; the entry shows this in place of the period range. */
   periodLabel?: string
+  /** An old AEO view (`YYYY-MM`, the client's start month): the editor refuses an end date in this month or later. */
+  periodEndBefore?: string
+  /** The month the one shown entry is carried from ("November 2026"), when the month on screen has no text of its own. It
+   *  shows in place of `periodLabel`. The entry is another month's, so Edit opens a new entry for `defaultPeriod` prefilled
+   *  with its text, and Approve, Revoke and Delete draft are not offered on it. */
+  carriedFrom?: string
+  /** What the PDF export prints, with its month, in place of looking `clientEntryId` up in `entries`: staff can have a draft
+   *  on screen while a client still sees an earlier month's text. Never drawn outside the export. */
+  clientEntry?: { entry: CommentaryEntry; monthLabel: string }
 }) {
   const router = useRouter()
   const [collapsed, setCollapsed] = useState(false)
@@ -92,7 +104,7 @@ export function CommentaryPanel({
   const selected = entries.find((e) => e.id === selectedId) ?? null
   const exportMode = useExportMode()
 
-  if (exportMode) return <ExportCommentary entry={entries.find((e) => e.id === clientEntryId) ?? null} title={labels.title} periodLabel={periodLabel} {...(look ? { look } : {})} />
+  if (exportMode) return <ExportCommentary entry={clientEntry?.entry ?? entries.find((e) => e.id === clientEntryId) ?? null} title={labels.title} periodLabel={clientEntry?.monthLabel ?? carriedFrom ?? periodLabel} {...(look ? { look } : {})} />
   const K = look === 'kit'
 
   function refresh() {
@@ -131,10 +143,10 @@ export function CommentaryPanel({
   }
 
   return (
-    <section className={K ? `${kit.root} ${kit.tight} ${bx.box}${capabilities.canEdit ? ` ${bx.boxStaff}` : ''} mb-10` : 'mb-8 rounded-lg border border-white/[0.08] bg-bg-surface'}>
+    <section className={K ? `${kit.root} ${kit.tight} ${bx.box} mb-10` : 'mb-8 rounded-lg border border-white/[0.08] bg-bg-surface'}>
       <div className="flex items-center justify-between p-4">
         <button type="button" onClick={() => setCollapsed((c) => !c)}
-          className={K ? `flex items-center gap-2 ${kit.lbl}${capabilities.canEdit ? '' : ` ${bx.lblClient}`}` : 'flex items-center gap-2 text-sm font-extrabold text-white'}>
+          className={K ? `flex items-center gap-2 ${kit.lbl}` : 'flex items-center gap-2 text-sm font-extrabold text-white'}>
           <span>{collapsed ? '▸' : '▾'}</span> {labels.title}
         </button>
         {capabilities.canEdit && editing === null && (
@@ -145,7 +157,7 @@ export function CommentaryPanel({
       {!collapsed && (
         <div className="space-y-4 px-4 pb-4">
           {editing === 'new' && (
-            <CommentaryEditor key="new" clientSlug={clientSlug} viewKey={viewKey} onDone={handleSaved} defaultPeriod={defaultPeriod} outline={labels.outline} periodLabel={periodLabel} />
+            <CommentaryEditor key="new" clientSlug={clientSlug} viewKey={viewKey} onDone={handleSaved} defaultPeriod={defaultPeriod} outline={labels.outline} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
           )}
 
           {editing !== 'new' && entries.length > 1 && (
@@ -167,7 +179,7 @@ export function CommentaryPanel({
           {editing !== 'new' && selected && editing !== selected.id && (
             <article className="space-y-3">
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-text-muted">{periodLabel ?? `Reporting period: ${fmt(selected.periodStart)} – ${fmt(selected.periodEnd)}`}</span>
+                <span className="text-text-muted">{carriedFrom ?? periodLabel ?? `Reporting period: ${fmt(selected.periodStart)} – ${fmt(selected.periodEnd)}`}</span>
                 {entryNotes?.[selected.id] && (
                   <span className={K ? kit.edited : 'rounded bg-white/10 px-2 py-0.5 font-semibold text-text-muted'}>{entryNotes[selected.id]}</span>
                 )}
@@ -192,13 +204,13 @@ export function CommentaryPanel({
               {capabilities.canEdit && (
                 <div className="flex flex-wrap items-center gap-2">
                   <PanelButton look={look} onClick={() => setEditing(selected.id)}>Edit</PanelButton>
-                  {capabilities.canApprove && selected.status === 'draft' && (
+                  {capabilities.canApprove && !carriedFrom && selected.status === 'draft' && (
                     <PanelButton look={look} onClick={() => doApprove(selected.id)} disabled={isPending}>Approve</PanelButton>
                   )}
-                  {capabilities.canApprove && selected.status === 'approved' && (
+                  {capabilities.canApprove && !carriedFrom && selected.status === 'approved' && (
                     <PanelButton look={look} tone="ghost" onClick={() => doRevoke(selected.id)} disabled={isPending}>Revoke</PanelButton>
                   )}
-                  {selected.status === 'draft' && (
+                  {!carriedFrom && selected.status === 'draft' && (
                     <PanelButton look={look} tone="ghost" onClick={() => doDelete(selected.id)} disabled={isPending}>Delete draft</PanelButton>
                   )}
                 </div>
@@ -207,7 +219,7 @@ export function CommentaryPanel({
           )}
 
           {editing !== 'new' && selected && editing === selected.id && (
-            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} entry={selected} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} />
+            <CommentaryEditor key={selected.id} clientSlug={clientSlug} viewKey={viewKey} {...(carriedFrom ? { prefillHtml: selected.bodyHtml } : { entry: selected })} onDone={handleSaved} outline={labels.outline} defaultPeriod={defaultPeriod} periodLabel={periodLabel} {...(periodEndBefore ? { periodEndBefore } : {})} />
           )}
 
           {capabilities.canApprove && history.length > 0 && (
@@ -266,7 +278,7 @@ function ExportCommentary({ entry: shown, title, look, periodLabel }: { entry: C
   const K = look === 'kit'
   return (
     <section data-export-block="" className={K ? `${kit.root} ${kit.tight} ${bx.box} mb-8 space-y-3 p-4` : 'mb-8 space-y-3 rounded-lg border border-white/[0.08] bg-bg-surface p-4'}>
-      <h2 className={K ? `${kit.lbl} ${bx.lblClient}` : 'text-sm font-extrabold text-white'}>{title}</h2>
+      <h2 className={K ? kit.lbl : 'text-sm font-extrabold text-white'}>{title}</h2>
       <p className="text-xs text-text-muted">{periodLabel ?? `Reporting period: ${fmt(shown.periodStart)} – ${fmt(shown.periodEnd)}`}</p>
       <div
         className={K ? kit.commBody : 'text-sm text-white [&_a]:underline [&_a]:text-blue-400 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h3]:text-base [&_h3]:font-bold [&_p]:my-1'}

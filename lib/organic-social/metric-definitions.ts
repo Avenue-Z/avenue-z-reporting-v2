@@ -19,6 +19,13 @@ const SHARES = 'The number of times your posts were shared.'
 const PROFILE_CLICKS = 'The number of times your profile has been clicked from your posts.'
 const engagements = (formula: string) => `The total number of engagements your posts received. ${formula}`
 
+// YouTube: Jasmine's appendix has no YouTube rows, so these say in plain words what Dash measures (Dash's metric docs, read
+// 2026-12-14). Dash reports every YouTube metric organic and promoted together, so each says so.
+const ORGANIC_AND_PROMOTED = 'Organic and promoted.'
+const youtube = (text: string) => `${text} ${ORGANIC_AND_PROMOTED}`
+const ACTIVE = 'from every video active in the period'
+const PUBLISHED = 'from the videos published in the period, to date'
+
 export const ORGANIC_SOCIAL_DEFINITIONS: Record<DashChannel, Record<string, string>> = {
   INSTAGRAM: {
     followers: FOLLOWERS, netNewFollowers: NET_NEW, exposure: VIEWS,
@@ -61,6 +68,24 @@ export const ORGANIC_SOCIAL_DEFINITIONS: Record<DashChannel, Record<string, stri
     replies: 'The number of replies your posts received.',
     reposts: 'The number of times your posts were reposted.',
     linkClicks: 'The number of times links on your posts were clicked.',
+  },
+  YOUTUBE: {
+    followers: youtube('The total number of subscribers to your channel at the end of the period.'),
+    netNewFollowers: youtube('Subscribers gained minus subscribers lost during the period.'),
+    avgViewDuration: youtube(`The average time a view lasted, ${ACTIVE}.`),
+    engagements: youtube(`The total number of likes, dislikes, comments and shares, ${ACTIVE}.`),
+    watchTime: youtube(`The total time your videos were watched, ${ACTIVE}.`),
+    exposure: youtube(`The number of times your videos were viewed, ${ACTIVE}.`),
+    postVideoViews: youtube(`The number of times your videos were viewed, ${PUBLISHED}.`),
+    postAvgViewDuration: youtube(`The average time a view lasted, ${PUBLISHED}.`),
+    postAvgPercentViewed: youtube(`The average share of a video a viewer watched, ${PUBLISHED}.`),
+    postWatchTime: youtube(`The total time your videos were watched, ${PUBLISHED}.`),
+    postEngagements: youtube(`The total number of likes, dislikes, comments and shares, ${PUBLISHED}.`),
+    likes: youtube(`The number of likes your videos received, ${PUBLISHED}.`),
+    dislikes: youtube(`The number of dislikes your videos received, ${PUBLISHED}. Lower is better.`),
+    comments: youtube(`The number of comments your videos received, ${PUBLISHED}.`),
+    shares: youtube(`The number of times your videos were shared, ${PUBLISHED}.`),
+    playlistAdds: youtube(`The number of times your videos were added to a playlist, ${PUBLISHED}.`),
   },
 }
 

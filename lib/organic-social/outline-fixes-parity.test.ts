@@ -13,6 +13,8 @@ test('requests, shared tiles and rows that must not move', () => {
     kenect: OUTLINE_DATA_ROWS.profileClicks.INSTAGRAM,
     facebook: OUTLINE_DATA_ROWS.standard.FACEBOOK,
     linkedin: OUTLINE_DATA_ROWS.standard.LINKEDIN,
-    breakdown: OUTLINE_BREAKDOWN_ROWS,
+    // YouTube's rows come from its contract and are pinned there (youtube/contract.test.ts); every other channel's row is
+    // pinned here, unchanged.
+    breakdown: Object.fromEntries(Object.entries(OUTLINE_BREAKDOWN_ROWS).filter(([c]) => c !== 'YOUTUBE')),
   }).toMatchSnapshot()
 })

@@ -108,4 +108,25 @@ describe('the body', () => {
     expect(out.type).toBe(NoMonths)
     expect(String(error.mock.calls[0][0])).toContain('slug=c key=firstMonth')
   })
+  describe('socialListening.firstMonth (the tab starts in November 2026)', () => {
+    const NOV = 'custom:2026-11-01,2026-11-30'
+    const STARTS = { slug: 'c', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2 }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } } }
+    const body = (dateRange: string) => OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'social-listening', dateRange }), sl: { topic: 'brand', exporting: false } }) as Promise<ReactElement>
+    beforeEach(() => { getClientBySlug.mockResolvedValue(STARTS); vi.setSystemTime(new Date('2026-12-04T15:00:00Z')) })
+    test('staff asking for October are served November', async () => {
+      as('INTERNAL_ADMIN')
+      expect((await body(OCT)).props).toMatchObject({ servedRange: NOV })
+    })
+    test('a client before November opens gets the open-day line, not October', async () => {
+      as('CLIENT_VIEWER', 'someone@client.test')
+      const out = await body(OCT)
+      expect(out.type).toBe(NoMonths)
+      expect(out.props).toEqual({ text: 'Your first report opens on Dec 14' })
+    })
+    test('a client is served November once it opens', async () => {
+      as('CLIENT_VIEWER', 'someone@client.test')
+      vi.setSystemTime(new Date('2026-12-14T15:00:00Z'))
+      expect((await body(OCT)).props).toMatchObject({ servedRange: NOV })
+    })
+  })
 })

@@ -28,18 +28,29 @@ function ToolbarButton({ active, onClick, label }: { active: boolean; onClick: (
   )
 }
 
+/** 'YYYY-MM' → 'December 2026' and 'December', without timezone drift. */
+function monthWords(ym: string): { month: string; year: string } {
+  const [y, m] = ym.split('-').map(Number)
+  return { month: new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long' }), year: String(y) }
+}
+
 export function CommentaryEditor({
   clientSlug,
   viewKey,
   entry,
+  prefillHtml,
   onDone,
   defaultPeriod,
   outline = INSIGHTS_OUTLINE,
   periodLabel,
+  periodEndBefore,
 }: {
   clientSlug: string
   viewKey: CommentaryViewKey
   entry?: CommentaryEntry
+  /** A new entry that starts from earlier text (CommentaryPanel's `carriedFrom`) in place of the outline. Used only
+   *  without `entry`. */
+  prefillHtml?: string
   onDone: () => void
   defaultPeriod?: { start: string; end: string }
   /** The box's outline for a NEW entry (lib/commentary/labels.ts): absent means the Insights outline, as before this
@@ -48,6 +59,9 @@ export function CommentaryEditor({
   /** A snapshot-bound box (Technical Audit): the date inputs are hidden, this label shows instead, and the save always
    *  uses `defaultPeriod` (start = end = the snapshot date). Absent: the two date inputs, as before. */
   periodLabel?: string
+  /** An old AEO view (`YYYY-MM`, the client's start month): an end date in this month or later is refused with a reason,
+   *  as that entry would belong to the new view and never show here. Absent: as before. */
+  periodEndBefore?: string
 }) {
   const start = initialPeriod(entry, defaultPeriod)
   const [periodStart, setPeriodStart] = useState(start.start)
@@ -64,7 +78,7 @@ export function CommentaryEditor({
       StarterKit.configure({ heading: { levels: [3] }, link: false }),
       Link.configure({ openOnClick: false, autolink: true, HTMLAttributes: { rel: 'noopener noreferrer', target: '_blank' } }),
     ],
-    content: entry?.bodyHtml || outline || '',
+    content: (entry ? entry.bodyHtml : prefillHtml) || outline || '',
     immediatelyRender: false, // avoid SSR hydration mismatch in Next
     editorProps: { attributes: { class: CONTENT_CLASS } },
   })
@@ -86,6 +100,12 @@ export function CommentaryEditor({
       setError('Replace the suggested outline before saving.')
       return
     }
+    const end = periodLabel && defaultPeriod ? defaultPeriod.end : periodEnd
+    if (periodEndBefore && end.slice(0, 7) >= periodEndBefore) {
+      const { month, year } = monthWords(periodEndBefore)
+      setError(`Commentary from ${month} ${year} on is written on the new page. Pick an end date before ${month} 1.`)
+      return
+    }
     startTransition(async () => {
       const res = await saveCommentary({
         id: entry?.id,
@@ -93,7 +113,7 @@ export function CommentaryEditor({
         viewKey,
         bodyHtml: editor.getHTML(),
         periodStart: periodLabel && defaultPeriod ? defaultPeriod.start : periodStart,
-        periodEnd: periodLabel && defaultPeriod ? defaultPeriod.end : periodEnd,
+        periodEnd: end,
       })
       if (res.ok) onDone()
       else setError(res.error)

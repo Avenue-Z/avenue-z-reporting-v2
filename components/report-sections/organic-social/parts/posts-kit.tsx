@@ -14,6 +14,7 @@ import { KpiTile } from '../design/charts'
 import kit from '../design/kit.module.css'
 import { SortableTopContent } from '../sortable-top-content'
 import { InfluencerGrid } from '../influencer-grid'
+import { YoutubeVideoLists } from '../youtube-videos'
 import { topContentV2 } from './top-content'
 import { topContentV3 } from './top-content-outline'
 import { influencerPostsV1 } from './influencer-posts'
@@ -29,6 +30,7 @@ function kitPosts(node: ReactNode): ReactNode {
   const el = node as El
   const p = el.props
   if (el.type === SortableTopContent) return cloneElement(el, { look: 'kit' })
+  if (el.type === YoutubeVideoLists) return cloneElement(el, { look: 'kit' })
   // The Influencer grid draws its `lead` (the heading and totals) in the PDF's first block, so it is restyled too.
   if (el.type === InfluencerGrid) return cloneElement(el, { look: 'kit', ...(p.lead !== undefined ? { lead: kitPosts(p.lead as ReactNode) } : {}) })
   if (el.type === KpiCard) return <KpiTile key={el.key ?? undefined} {...(p as unknown as ComponentProps<typeof KpiCard>)} />

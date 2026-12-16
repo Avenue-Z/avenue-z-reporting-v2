@@ -90,7 +90,7 @@ function getReportSection(
     case 'demand-overview':
       return <DemandOverviewReport clientSlug={clientSlug} />
     case 'peec-ai':
-      return <PeecAIReport audience="client" clientSlug={clientSlug} />
+      return <PeecAIReport audience="client" clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
     case 'inbound-funnel':
       return <InboundFunnelReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
     case 'request-a-report':
@@ -184,7 +184,7 @@ export default async function PortalReportPage({
         {reportSlug !== 'executive-overview' && (
           <Suspense fallback={null}>
             {reportSlug === 'organic-social' && hasReportingMonths(client)
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry.view === 'social-listening' ? { socialListening: true } : {})} />
               : <PortalReportDateRange value={dateRange} />}
           </Suspense>
         )}

@@ -4,6 +4,9 @@
 // purpose: the jsonb config and the URL param are untrusted at runtime whatever their types say.
 
 export const MAX_REPORTING_MONTHS = 36
+/** With clientFromMonth set, the lists are not cut at MAX_REPORTING_MONTHS: they walk back at most this many finished
+ *  months (50 years), so an absurd firstMonth still ends (spec 2026-12-06-client-months-from-design.md, 3.2). */
+export const MAX_OPEN_ENDED_MONTHS = 600
 
 export type Clock = { today: string; lastCompleteUtcDay: string; liveDayInProgress: boolean }
 export type Viewer = 'team' | 'client'
@@ -29,7 +32,7 @@ export type LockedRange = {
 
 type WeekendRule = 'next-monday' | 'previous-friday'
 type Comparison = 'previous-month' | 'previous-year'
-type Config = { firstMonth: string; opensOnDay: number; weekendRule: WeekendRule; comparison: Comparison; clientMonths?: number }
+type Config = { firstMonth: string; opensOnDay: number; weekendRule: WeekendRule; comparison: Comparison; clientMonths?: number; clientFromMonth?: string }
 type Parsed = { ok: true; cfg: Config; badKey: string | null } | { ok: false; key: string }
 
 const TEAM_ROLES = new Set(['INTERNAL_ADMIN', 'INTERNAL_ANALYST'])
@@ -132,9 +135,25 @@ export function parseReportingMonths(value: unknown): Parsed {
     if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_REPORTING_MONTHS) clientMonths = v
     else bad('clientMonths')
   }
+  // Clients see every opened month from this month on, never capped; it wins over clientMonths (Jasmine, 2026-12-04;
+  // spec 2026-12-06-client-months-from-design.md). Checked last, so an earlier bad key is named first.
+  let clientFromMonth: string | undefined
+  if (hasOwn(value, 'clientFromMonth')) {
+    const v = value.clientFromMonth
+    if (typeof v === 'string' && MONTH_RE.test(v)) clientFromMonth = v
+    else bad('clientFromMonth')
+  }
   const cfg: Config = { firstMonth, opensOnDay, weekendRule, comparison }
   if (clientMonths !== undefined) cfg.clientMonths = clientMonths
+  if (clientFromMonth !== undefined) cfg.clientFromMonth = clientFromMonth
   return { ok: true, cfg, badKey }
+}
+
+/** The first month a client may ever see: the later of firstMonth and clientFromMonth, or null without clientFromMonth
+ *  (then clientMonths, if set, decides). An earlier clientFromMonth is not an error: it means "from firstMonth" (spec 3). */
+export function clientStartOf(cfg: { firstMonth: string; clientFromMonth?: string }): string | null {
+  if (cfg.clientFromMonth === undefined) return null
+  return cfg.clientFromMonth > cfg.firstMonth ? cfg.clientFromMonth : cfg.firstMonth
 }
 
 function comparisonFor(key: string, end: string, live: boolean, comparison: Comparison) {
@@ -144,7 +163,7 @@ function comparisonFor(key: string, end: string, live: boolean, comparison: Comp
   return { range: `custom:${firstOf(ref)},${refEnd}`, label: `vs ${shortDay(firstOf(ref))} to ${shortDay(refEnd)}` }
 }
 
-function option(key: string, live: boolean, end: string, cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock, agedOut: boolean): MonthOption {
+function option(key: string, live: boolean, end: string, cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock, agedOut: boolean, beforeStart: boolean): MonthOption {
   const open = opensOn(key, cfg.opensOnDay, cfg.weekendRule)
   const cmp = comparisonFor(key, end, live, cfg.comparison)
   const label = live
@@ -154,6 +173,8 @@ function option(key: string, live: boolean, end: string, cfg: Config, badKey: st
   if (viewer === 'team') {
     if (live) tag = 'Live, team only'
     else if (badKey) tag = 'Hidden from clients: config error'
+    // Before clientFromMonth: never offered to a client, opened or not.
+    else if (beforeStart) tag = 'Not shown to clients'
     else if (clock.today < open) tag = `Team only until ${shortDay(open)}`
     else if (agedOut) tag = 'No longer shown to clients'
   }
@@ -164,24 +185,35 @@ const liveExists = (current: string, clock: Clock) => clock.lastCompleteUtcDay >
 
 /** Newest first: the team gets the live month (when there is one) and every finished month back to
  *  firstMonth; a client gets the finished months that have opened, only the newest `clientMonths` of
- *  them when that is set (the team keeps the rest, tagged). Bounded by MAX_REPORTING_MONTHS. */
+ *  them when that is set (the team keeps the rest, tagged). Bounded by MAX_REPORTING_MONTHS entries.
+ *  With clientFromMonth, a client gets every opened month from the client start, never capped, and
+ *  clientMonths is ignored. Both lists then walk back at most MAX_OPEN_ENDED_MONTHS finished months
+ *  (so at most that many entries, plus the team's live month): a step bound, not an entry bound, so the
+ *  team's list always reaches as far back as the client's. */
 function monthsFor(cfg: Config, badKey: string | null, viewer: Viewer, clock: Clock): MonthOption[] {
   const current = monthOf(clock.today)
+  const start = clientStartOf(cfg)
   const out: MonthOption[] = []
   if (viewer === 'team' && current >= cfg.firstMonth && liveExists(current, clock)) {
-    out.push(option(current, true, clock.lastCompleteUtcDay, cfg, badKey, viewer, clock, false))
+    out.push(option(current, true, clock.lastCompleteUtcDay, cfg, badKey, viewer, clock, false, start !== null && current < start))
   }
   if (viewer === 'client' && badKey) return out
+  const more = start === null
+    ? (i: number) => i < MAX_REPORTING_MONTHS + 2 && out.length < MAX_REPORTING_MONTHS
+    : (i: number) => i < MAX_OPEN_ENDED_MONTHS
   let opened = 0
   let key = addMonths(current, -1)
-  for (let i = 0; i < MAX_REPORTING_MONTHS + 2 && key >= cfg.firstMonth && out.length < MAX_REPORTING_MONTHS; i++, key = addMonths(key, -1)) {
+  for (let i = 0; more(i) && key >= cfg.firstMonth; i++, key = addMonths(key, -1)) {
+    const beforeStart = start !== null && key < start
+    // Every month older than one before the client start is before it too.
+    if (viewer === 'client' && beforeStart) break
     const isOpen = clock.today >= opensOn(key, cfg.opensOnDay, cfg.weekendRule)
     if (viewer === 'client' && !isOpen) continue
     // Every month older than an opened month has opened too, so once one is past the cap all older ones are.
-    const agedOut = isOpen && cfg.clientMonths !== undefined && opened >= cfg.clientMonths
+    const agedOut = start === null && isOpen && cfg.clientMonths !== undefined && opened >= cfg.clientMonths
     if (isOpen) opened++
     if (viewer === 'client' && agedOut) break
-    out.push(option(key, false, lastOf(key), cfg, badKey, viewer, clock, agedOut))
+    out.push(option(key, false, lastOf(key), cfg, badKey, viewer, clock, agedOut, beforeStart))
   }
   return out
 }
@@ -214,15 +246,16 @@ export function resolveLockedRange(cfgValue: unknown, viewer: Viewer, clock: Clo
   // A request for an opened month older than the cap (older than the last one listed under clientMonths) is
   // replaced with the newest month and not logged. Usually the client saw it before the cap reached it, but a
   // client capped from its first month never did, so for it this is a blind spot in the attempt log. Nothing
-  // leaks either way: the newest month is served.
+  // leaks either way: the newest month is served. With clientFromMonth nothing ages out: a month before the
+  // client start is withheld on purpose, so a whole-month request for it is logged like an unopened month.
   const wholeOrLive = reqKey !== null && (reqKey === current ? liveExists(current, clock) : req!.end === lastOf(reqKey))
-  const agedOut = cfg.clientMonths !== undefined && months.length > 0 && reqKey !== null && reqKey < months[months.length - 1].key
+  const agedOut = cfg.clientFromMonth === undefined && cfg.clientMonths !== undefined && months.length > 0 && reqKey !== null && reqKey < months[months.length - 1].key
   const hiddenMonthAttempt = viewer === 'client' && match === null && wholeOrLive && !agedOut
     && reqKey! >= cfg.firstMonth && reqKey! <= current && !months.some((m) => m.key === reqKey)
   const reason: LockedRange['reason'] = badKey ? 'malformed-config'
     : months.length ? 'ok'
     : cfg.firstMonth > current ? 'not-started' : 'not-open-yet'
-  const firstOpensOn = months.length === 0 && viewer === 'client' && !badKey ? opensOn(cfg.firstMonth, cfg.opensOnDay, cfg.weekendRule) : null
+  const firstOpensOn = months.length === 0 && viewer === 'client' && !badKey ? opensOn(clientStartOf(cfg) ?? cfg.firstMonth, cfg.opensOnDay, cfg.weekendRule) : null
   return { months, month, outcome, hiddenMonthAttempt, reason, malformedKey: badKey, firstOpensOn }
 }
 

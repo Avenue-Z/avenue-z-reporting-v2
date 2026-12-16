@@ -335,6 +335,8 @@ until then.
 | 7 | Flip script (`scripts/flip-aeo-overview-v2.ts`, section 4) in its own PR; run read-only, then `--apply` after the account lead's approval | 2–6 |
 | 8 | Cleanup: delete unreferenced v1 parts and their goldens | 7 |
 
+> Slice 7 is replaced by the start-month script of `docs/superpowers/specs/2026-12-10-aeo-organic-look-design.md` (`scripts/set-aeo-design-from.ts`). Slice 8 is dropped: old views still need the v1 parts.
+
 Slices 2–6 are independent once slice 1 lands. Profound work in each slice applies the prompt-type rule in section 7.
 
 ## 9. Tina's answers (25 Nov 2026) and what's still open

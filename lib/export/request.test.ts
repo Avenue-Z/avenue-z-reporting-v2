@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { exportPagePath, parseExportRequest, type ExportRequest } from './request'
+import { exportPagePath, exportableAeoGauge, exportableAeoMatrix, exportableAeoTrend, parseExportRequest, type ExportRequest } from './request'
 
 const ok: ExportRequest = { clientSlug: 'renaissance', section: 'organic-social', subsection: null, dateRange: 'custom:2026-09-01,2026-09-30', compareRange: null, models: null, tz: 'America/New_York' }
 
@@ -151,4 +151,78 @@ test('no deltas leaves no key and no path param', () => {
 
 test('compareRange none is accepted', () => {
   expect(parseExportRequest({ ...ok, section: 'peec-ai', compareRange: 'none' })?.compareRange).toBe('none')
+})
+
+test.each(['off', 'guardian,amwins'])('aeoTrend %s is accepted and carried to the export path', (aeoTrend) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoTrend })
+  expect(r?.aeoTrend).toBe(aeoTrend)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoTrend')).toBe(aeoTrend)
+})
+
+test.each(['Guardian', 'a,b,c,d,e,f,g,h', 'a;b', '', 'a,,b', 'x'.repeat(49), 7])('aeoTrend %j is refused', (aeoTrend) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoTrend })).toBeNull()
+})
+
+test('no aeoTrend leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoTrend' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoTrend')
+})
+
+test('exportableAeoTrend keeps only a param the export would accept', () => {
+  expect(exportableAeoTrend('guardian,amwins')).toBe('guardian,amwins')
+  expect(exportableAeoTrend('off')).toBe('off')
+  expect(exportableAeoTrend('GUARDIAN')).toBeNull()
+  expect(exportableAeoTrend(undefined)).toBeNull()
+})
+
+// AEO Overview v2 (slice 3): the topic matrix's mode reaches the PDF through the export page's URL. Only a non-default mode is sent.
+test.each(['all', 'platforms'])('aeoMatrix %s is accepted and carried to the export path', (aeoMatrix) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoMatrix })
+  expect(r?.aeoMatrix).toBe(aeoMatrix)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoMatrix')).toBe(aeoMatrix)
+})
+
+test.each(['competitors', 'x', 'PLATFORMS', '', 1])('aeoMatrix %j is refused', (aeoMatrix) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoMatrix })).toBeNull()
+})
+
+test('no aeoMatrix leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoMatrix' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoMatrix')
+})
+
+test('exportableAeoMatrix keeps only a non-default mode the export would accept', () => {
+  expect(exportableAeoMatrix('all')).toBe('all')
+  expect(exportableAeoMatrix('platforms')).toBe('platforms')
+  expect(exportableAeoMatrix('competitors')).toBeNull()
+  expect(exportableAeoMatrix('x')).toBeNull()
+  expect(exportableAeoMatrix('PLATFORMS')).toBeNull()
+  expect(exportableAeoMatrix(undefined)).toBeNull()
+})
+
+// AEO Overview v2 (slice 5): the gauge grid's metric reaches the PDF through the export page's URL. Only a non-default metric is sent.
+test.each(['sov', 'source'])('aeoGauge %s is accepted and carried to the export path', (aeoGauge) => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai', aeoGauge })
+  expect(r?.aeoGauge).toBe(aeoGauge)
+  expect(new URL(exportPagePath(r as ExportRequest), 'http://x').searchParams.get('aeoGauge')).toBe(aeoGauge)
+})
+
+test.each(['visibility', 'x', 'SOV', '', 1])('aeoGauge %j is refused', (aeoGauge) => {
+  expect(parseExportRequest({ ...ok, section: 'peec-ai', aeoGauge })).toBeNull()
+})
+
+test('no aeoGauge leaves no key and no path param', () => {
+  const r = parseExportRequest({ ...ok, section: 'peec-ai' }) as ExportRequest
+  expect('aeoGauge' in r).toBe(false)
+  expect(exportPagePath(r)).not.toContain('aeoGauge')
+})
+
+test('exportableAeoGauge keeps only a non-default metric the export would accept', () => {
+  expect(exportableAeoGauge('sov')).toBe('sov')
+  expect(exportableAeoGauge('source')).toBe('source')
+  expect(exportableAeoGauge('visibility')).toBeNull()
+  expect(exportableAeoGauge('x')).toBeNull()
+  expect(exportableAeoGauge(undefined)).toBeNull()
 })

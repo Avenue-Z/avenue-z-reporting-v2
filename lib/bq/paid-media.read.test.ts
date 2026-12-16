@@ -13,6 +13,7 @@ import {
   readOutcomesBreakdown,
   readOutcomesDaily,
   readShopDaily,
+  readShopFreshThrough,
   readSpendMirrorDaily,
 } from './paid-media'
 
@@ -150,6 +151,14 @@ describe('other reads', () => {
     await readFirstDate('mart_paid_channel_daily', ['111', '222'])
     expect(sql().replace(/\s+/g, ' ')).toMatch(/select cast\(max\(first\) as string\) as d from \(select min\(event_date\) as first from mart_paid_channel_daily where account_id IN UNNEST\(@keys\) group by account_id\)/)
     expect(sql()).not.toMatch(/111|222/)
+  })
+  test('readShopFreshThrough: the newest day for this shop only, by bound param', async () => {
+    vi.mocked(bqRows).mockResolvedValue([{ d: '2026-11-29' }])
+    expect(await readShopFreshThrough('s')).toBe('2026-11-29')
+    expect(sql()).toContain('from mart_shop_daily where shop_id = @shopId')
+    expect(params()).toEqual({ shopId: 's' })
+    vi.mocked(bqRows).mockResolvedValue([{ d: null }])
+    expect(await readShopFreshThrough('s')).toBeNull()
   })
   test('readChannelFreshThrough: the newest day per channel for the given accounts only, by bound params', async () => {
     vi.mocked(bqRows).mockResolvedValue([{ channel: 'meta', d: '2026-11-29' }, { channel: 'google-ads', d: '2026-11-30' }, { channel: 'snapchat', d: null }])

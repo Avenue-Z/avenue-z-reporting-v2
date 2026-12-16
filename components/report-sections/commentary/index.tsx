@@ -8,13 +8,12 @@ import { CommentaryPanel } from './commentary-panel'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { isOrganicSocialViewKey } from '@/lib/commentary/month'
 import { monthlyCommentary } from './monthly'
-import { snapshotCommentary, snapshotDateOf } from './snapshot'
 import { kitActive } from '@/lib/organic-social/design-from'
 import { INSIGHTS_LABELS, type CommentaryLabels } from '@/lib/commentary/labels'
 
 /** One commentary box. `labels` names it (Insights by default; Recommendations for the bottom box, which is the
  *  same section under its own view key). */
-export async function CommentarySection({ clientSlug, viewKey, requestedRange, labels = INSIGHTS_LABELS, look, preview }: {
+export async function CommentarySection({ clientSlug, viewKey, requestedRange, labels = INSIGHTS_LABELS, look, preview, beforeMonth }: {
   clientSlug: string; viewKey: CommentaryViewKey; requestedRange?: string; labels?: CommentaryLabels
   /** The design kit's look (commentary@2 and recommendations@2). Applied only on an Organic Social view: pinned on any other
    *  report, the box keeps today's panel. The redactions below are the same either way; `look` is a string, so nothing new
@@ -23,15 +22,14 @@ export async function CommentarySection({ clientSlug, viewKey, requestedRange, l
   /** Staff's "Preview as client" (Organic Social, the last look fixes L5): the box renders as a client's. On locked months the
    *  month is still the real role's (monthlyCommentary); otherwise the viewer is treated as a client (no email). */
   preview?: boolean
+  /** An old AEO view (`YYYY-MM`, the client's start month): entries whose month (the month their period ends in) is this
+   *  month or later belong to the new view and are dropped right after the read, so they are in neither the entries nor the
+   *  history. The editor refuses an end date in those months. Absent: exactly as before. */
+  beforeMonth?: string
 }) {
-  // The Technical Audit snapshot page: one entry per monthly snapshot, the range being `D,D` (spec: snapshot-bound commentary).
-  const snapshotDate = viewKey === 'peec-ai:technical-audit' ? snapshotDateOf(requestedRange) : null
   const wantsKit = look === 'kit' && isOrganicSocialViewKey(viewKey)
   const [session, client] = await Promise.all([auth(), getClientBySlug(clientSlug)])
   if (!client) return null
-  if (snapshotDate) {
-    return snapshotCommentary({ client, email: session?.user?.email ?? null, viewKey, snapshotDate, labels })
-  }
   // Locked months: the box follows the month on screen (spec 3.9). Everyone else runs the code below unchanged. The kit
   // look applies only on a month on or after the client's designFrom (option B); monthlyCommentary decides by the month.
   if (hasReportingMonths(client) && isOrganicSocialViewKey(viewKey)) {
@@ -43,7 +41,9 @@ export async function CommentarySection({ clientSlug, viewKey, requestedRange, l
   const email = preview ? null : session?.user?.email ?? null
   const capabilities = { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
 
-  const all = await getCommentaryForView(client.id, viewKey)
+  const read = await getCommentaryForView(client.id, viewKey)
+  // Before picking, redaction and history: newer text must not reach the browser on an old view.
+  const all = beforeMonth ? read.filter((e) => e.periodEnd.slice(0, 7) < beforeMonth) : read
   const visible = visibleEntries(all, capabilities)
   const initial = pickDefaultEntry(visible)
   // What a client opens on, for the PDF export (it prints the client's view, whoever exports): `initial` for a client.
@@ -77,6 +77,7 @@ export async function CommentarySection({ clientSlug, viewKey, requestedRange, l
       history={history}
       labels={labels}
       {...kitLook}
+      {...(beforeMonth ? { periodEndBefore: beforeMonth } : {})}
     />
   )
 }

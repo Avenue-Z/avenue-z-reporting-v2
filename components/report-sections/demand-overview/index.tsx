@@ -1,5 +1,6 @@
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { getPeecOverview } from '@/lib/peec/client'
+import { getClientBySlug } from '@/lib/db/queries'
 import { getContactStats, getYearlyContactStats, getPipelineDeals, getContactBreakdown } from '@/lib/hubspot/client'
 import { CHART_COLORS, AI_REFERRER_DOMAINS } from '@/lib/constants'
 import { DemandJourney } from './demand-journey'
@@ -107,7 +108,8 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       dimensions: ['pagePath', 'sessionSource'],
       limit: 500,
     }),
-    getPeecOverview(clientSlug, 'year_to_date'),
+    // Only a client with its own Peec project: without one getPeecOverview throws, which would mark this section down.
+    getClientBySlug(clientSlug).then((c) => (c?.peecCustomerProjectId ? getPeecOverview(clientSlug, 'year_to_date') : null)),
   ])
 
   // ── Phase 2: HubSpot — fan out; the client's search-API rate limiter keeps
@@ -331,7 +333,8 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
 
   // ── Content funnel stages ─────────────────────────────────────────────────
   const contentStages: ContentFunnelStage[] = [
-    {
+    // No Peec data (no project, or the fetch failed) means no citation count: drop the stage rather than print 0.
+    ...(peec ? [{
       label:          'AI Citations',
       source:         'AEO · Peec AI',
       value:          totalCitations,
@@ -339,7 +342,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       detail:         'times cited in AI answers (YTD)',
       color:          CHART_COLORS.primary,
       skipConversion: false,
-    },
+    }] : []),
     {
       label:          'Organic Sessions',
       source:         'Web Analytics · GA4',

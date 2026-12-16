@@ -1,3 +1,4 @@
+import type { AeoSectionId } from '@/lib/commentary/aeo-sections'
 import type { ResolvedPart } from '@/lib/report-sections/types'
 
 export type OverviewSectionId = '01' | '02' | '03' | '04' | '05'
@@ -30,10 +31,25 @@ export const OVERVIEW_SECTIONS: Record<OverviewSectionId, { label: string; headl
   },
 }
 
+/** The commentary box under each section. The box ids are part of stored view keys: never change one. */
+export const OVERVIEW_SECTION_BOX: Record<OverviewSectionId, AeoSectionId<'peec-ai'>> = {
+  '01': 'kpis',
+  '02': 'visibility',
+  '03': 'models',
+  '04': 'topics',
+  '05': 'sources',
+}
+
 type SectionMap = Readonly<Record<string, OverviewSectionId>>
 
 /** Keyed `${id}@${version}`; later slices add entries. */
 export const V2_PART_SECTIONS: SectionMap = {
+  'kpi-cards@2': '01',
+  'visibility-chart@2': '02',
+  'brand-rankings@2': '02',
+  'llm-breakdown@2': '03',
+  'topic-matrix@1': '04',
+  'prompt-performance@1': '04',
   'cited-sources@1': '05',
 }
 

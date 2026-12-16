@@ -1,7 +1,7 @@
 'use server'
 
 import { updateTag } from 'next/cache'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clients, sectionTemplates } from '@/lib/db/schema'
 import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
@@ -13,6 +13,8 @@ import { lookup } from '@/lib/report-sections/registry'
 import { resolveSection } from '@/lib/report-sections/resolve'
 import type { PartRegistry, ReportSectionConfig } from '@/lib/report-sections/types'
 import { SHARED_PARTS } from '@/components/report-sections/shared/parts/registry'
+import { AEO_OVERVIEW_V2_TEMPLATE } from '@/components/report-sections/peec-ai/template'
+import { AEO_V2_CONFIG_KEY } from '@/lib/report-sections/aeo-design-from'
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -34,7 +36,18 @@ async function authorize(slug: string): Promise<Result & { cfg?: ReportSectionCo
 }
 
 async function persist(slug: string, cfg: ReportSectionConfig): Promise<Result> {
-  await db.update(clients).set({ reportSectionConfig: cfg, updatedAt: new Date() }).where(eq(clients.slug, slug))
+  // `cfg` is built from getClientBySlug, cached ~5min, but scripts/set-aeo-design-from.ts writes ['peec-ai'].designFrom
+  // outside the app. So in this same UPDATE the stored designFrom wins over whatever `cfg` carries: kept when stored
+  // (re-creating 'peec-ai' if `cfg` lacks it or it isn't an object), dropped when not. With none stored and a `cfg`
+  // 'peec-ai' that isn't an object, `cfg` is written as sent.
+  const next = sql`${JSON.stringify(cfg)}::jsonb`
+  const stored = sql`(${clients.reportSectionConfig} #> '{peec-ai,designFrom}')`
+  const nextPeec = sql`(case when jsonb_typeof(${next}->'peec-ai') = 'object' then ${next}->'peec-ai' end)`
+  const reportSectionConfig = sql`case
+    when ${stored} is null then coalesce(jsonb_set(${next}, '{peec-ai}', ${nextPeec} - 'designFrom'), ${next})
+    else jsonb_set(${next}, '{peec-ai}', coalesce(${nextPeec}, '{}'::jsonb) || jsonb_build_object('designFrom', ${stored}))
+  end`
+  await db.update(clients).set({ reportSectionConfig, updatedAt: new Date() }).where(eq(clients.slug, slug))
   // Same targeted bust as saveDashboardConfig: getClientBySlug is cached ~5min via
   // the 'db' tag, so without this the next render re-reads the stale config.
   updateTag('db')
@@ -81,7 +94,14 @@ export async function saveReportSectionConfig(slug: string, section: string, raw
   if (raw && typeof raw === 'object' && 'clientVisible' in raw) {
     return { ok: false, error: 'clientVisible is set with setClientVisible' }
   }
-  const template = await getSectionTemplate(section)
+  if (raw && typeof raw === 'object' && 'kpis' in raw) {
+    return { ok: false, error: 'kpis is set with setAeoKpis' }
+  }
+  if (raw && typeof raw === 'object' && 'designFrom' in raw) {
+    return { ok: false, error: 'designFrom is set with scripts/set-aeo-design-from.ts' }
+  }
+  // The new AEO Overview's template is code, not a section_templates row: check its extraParts against that.
+  const template = section === AEO_V2_CONFIG_KEY ? AEO_OVERVIEW_V2_TEMPLATE : await getSectionTemplate(section)
   const templateIds = (template?.order ?? []).map((p) => p.id)
   let parsedSection: ReportSectionConfig[string]
   try {

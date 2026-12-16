@@ -52,8 +52,9 @@ export function assertSingleChannelGraph(reportType: string | undefined, channel
  *  it drops the failing channel's series from the engagement chart without a trace, and a
  *  batching rewrite would fail every channel at once, leaving an empty chart that reads as
  *  "no data". So the guard that actually stops a batched request is CI: the characterization and
- *  wiring tests fail on one before it ships (Paul's re-review of PR 254). They cover the two GRAPH
- *  readers here, followers.ts and trends.ts; a new GRAPH reader must send through this function
+ *  wiring tests fail on one before it ships (Paul's re-review of PR 254). They cover the
+ *  GRAPH readers followers.ts and trends.ts and the YouTube totals proof in locking-client.ts
+ *  (youtube/graphs.test.ts covers the YouTube graphs); a new GRAPH reader must send through this function
  *  and get its own wiring test. */
 export async function getGraphData<M>(
   client: Pick<DashSocialClient, 'getReportsData'>,

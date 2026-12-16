@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
 import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import type { CommentaryEntry } from '@/lib/commentary/types'
-import { lockedRangeFor, requestClock } from '@/lib/organic-social/locked-range'
+import { requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import { slCapabilities } from '@/lib/organic-social/social-listening/capabilities'
@@ -81,7 +81,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   const previewing = preview && staffViewer && !exporting
   const clientView = !staffViewer || exporting || previewing
   const caps = clientView ? { canEdit: false, canApprove: false } : slCapabilities(role, email)
-  const live = lockedRangeFor(client, role, servedRange, clock)?.month?.live ?? monthOf(clock.today) === month
+  const live = socialListeningRangeFor(client, role, servedRange, clock)?.month?.live ?? monthOf(clock.today) === month
 
   let data: SlMonthData
   let entries: CommentaryEntry[]
@@ -95,7 +95,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
 
   // A box has client text when a client would open on an approved entry for this month (the same rule the commentary
   // panel prints in the PDF).
-  const clientMonths = lockedRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
+  const clientMonths = socialListeningRangeFor(client, 'CLIENT_VIEWER', servedRange, clock)?.months ?? []
   const boxRows = (id: SlBoxId) => entries.filter((e) => e.viewKey === slBoxViewKey(id))
   // Staff's preview only (never the export, never a real client): a month clients can't open YET also counts the approved
   // note they will get once it opens, so the box and its section are drawn and monthlyCommentary labels the note with the
@@ -130,13 +130,14 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         {!exporting && <GlowMark />}
         {!exporting && (
           <div className={s.topics}>
-            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+            <TopicPills topic="paid" brand={!clientView || pills.brand} industry={pills.industry} paid brandLabel="Brand" industryLabel="Industry" />
             <span className={s.hint}>Paid comments: {setting.paid.brandName}</span>
             <span className={s.spacer} />
             {toggle}
           </div>
         )}
-        {exporting && <div className={s.section}><h2>Paid Ads Sentiment</h2></div>}
+        {/* Kept with the intro under it in the PDF (export-theme.css), so the heading never ends a page alone (staging, 2026-12-03). */}
+        {exporting && <div className={s.section} data-export-keep-with-next=""><h2>Paid Ads Sentiment</h2></div>}
         <PaidPage client={client as never} paid={setting.paid} clientSlug={clientSlug} range={servedRange} month={month} role={role} email={email}
           clientView={clientView} previewing={previewing} canEdit={!clientView && caps.canEdit} canApprove={!clientView && caps.canApprove} runs={paidRuns} entries={entries} clientMonths={clientMonths} />
       </div>
@@ -210,13 +211,14 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       {!exporting && <GlowMark />}
       {!exporting && (
         <div className={s.topics}>
-          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel={`Brand: ${setting.brandTopic}`} industryLabel={`Industry: ${setting.industryTopic ?? ''}`} />
+          <TopicPills topic={shown} industry={pills.industry} paid={paidShown} brandLabel="Brand" industryLabel="Industry" />
           <span className={s.hint}>{topics}</span>
           <span className={s.spacer} />
           {toggle}
         </div>
       )}
-      {exporting && <div className={s.section}><h2>{shown === 'brand' ? 'Brand' : 'Industry'}: {topicName}</h2></div>}
+      {/* Kept with what follows it in the PDF, as the Paid heading is. */}
+      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}</h2></div>}
       {view.staffNotes.length > 0 && <div className={s.view}>{view.staffNotes.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
       {shown === 'brand' ? <BrandPage {...props} /> : <IndustryPage {...props} />}
     </div>

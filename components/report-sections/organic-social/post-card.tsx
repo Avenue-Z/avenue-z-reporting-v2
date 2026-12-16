@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { num } from '@/lib/supermetrics/format'
 import { pctCompact } from '@/lib/organic-social/format'
 import { DesignationToggle } from './designation-toggle'
@@ -60,14 +60,15 @@ export function Media({ post }: { post: TopContentPost }) {
 }
 
 /** The creative as the PDF export prints it: a video's poster frame (a player cannot print), else a
- *  placeholder; an image as it is. */
-export function ExportMedia({ post }: { post: TopContentPost }) {
+ *  placeholder; an image as it is. 4:3, or 16:9 when `wide` (CardExtras.wideInExport). */
+export function ExportMedia({ post, wide }: { post: TopContentPost; wide?: boolean }) {
   const [broken, setBroken] = useState(false)
   const c = post.creative
   const src = c?.kind === 'video' ? c.poster : c?.thumb
+  const aspect = wide ? 'aspect-video' : 'aspect-[4/3]'
   if (broken || !src) {
     return (
-      <div className="flex aspect-[4/3] items-center justify-center bg-white/[0.04] text-center text-[11px] text-text-muted">
+      <div className={`flex ${aspect} items-center justify-center bg-white/[0.04] text-center text-[11px] text-text-muted`}>
         {c?.kind === 'video' ? 'video' : 'creative no longer available'}
       </div>
     )
@@ -77,34 +78,90 @@ export function ExportMedia({ post }: { post: TopContentPost }) {
   // export is the usual case (images load while the HTML streams), as the live card's Media does.
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="aspect-[4/3] w-full object-cover" src={printImageUrl(src, 360, 270)} alt={post.caption.slice(0, 80)}
+    <img className={`${aspect} w-full object-cover`} src={wide ? printImageUrl(src, 640) : printImageUrl(src, 360, 270)} alt={post.caption.slice(0, 80)}
       ref={(el) => { if (el && el.complete && el.naturalWidth === 0) setBroken(true) }}
       onError={() => setBroken(true)} />
   )
 }
 
+/** What a channel with its own card (YouTube, spec 2026-12-14-youtube-tab-design.md 4.5) adds to the shared card. Every
+ *  key optional; all absent, the card is exactly as before. */
+export interface CardExtras {
+  /** Replaces the four shared metrics. */
+  metrics?: CardMetric[]
+  /** Drawn over the media's bottom left corner. */
+  badges?: ReactNode
+  /** The account above the date. */
+  byline?: { name: string | null; avatar: string | null }
+  /** Replaces the plain publish date. */
+  dateLabel?: string
+  /** A closed "More stats" list under the metrics, printed open in the PDF export. */
+  more?: { id: string; label: string; value: string }[]
+  /** The PDF export prints the media 16:9, not 4:3, so a card with its More stats open fits one page. */
+  wideInExport?: boolean
+}
+
+function Byline({ byline }: { byline: NonNullable<CardExtras['byline']> }) {
+  return (
+    <div className="flex items-center gap-2">
+      {byline.avatar && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={byline.avatar} alt="" className="h-5 w-5 shrink-0 rounded-full object-cover" />
+      )}
+      {byline.name && <span className="truncate text-[11px] font-bold text-white/90">{byline.name}</span>}
+    </div>
+  )
+}
+
+function MoreStats({ rows, open }: { rows: NonNullable<CardExtras['more']>; open: boolean }) {
+  return (
+    <details open={open} className="text-[11px]">
+      <summary className="cursor-pointer font-bold text-text-muted hover:text-white">More stats</summary>
+      {/* Printed open, the rows sit close: spaced, a row of cards is taller than a page (youtube-videos.test.tsx). */}
+      <dl className={open ? 'mt-1' : 'mt-1 space-y-0.5'}>
+        {rows.map((r) => (
+          <div key={r.id} data-more={r.id} className="flex justify-between gap-2 text-text-muted">
+            <dt>{r.label}</dt><dd className="tabular-nums">{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+/** The card's metric list: the channel's own when given (each row carrying its key), else the shared four. */
+function MetricList({ post, sortKey, metrics }: { post: TopContentPost; sortKey: string; metrics?: CardMetric[] }) {
+  return (
+    <ul className="space-y-0.5">
+      {(metrics ?? cardMetrics(post, sortKey)).map((m) => (
+        <li key={m.key} {...(metrics ? { 'data-metric': m.key } : {})} className={`flex justify-between text-[11px] ${m.emphasised ? 'font-bold text-white' : 'text-text-muted'}`}>
+          <span>{m.label}</span><span>{m.value}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** A card as the PDF export prints it: the whole card is one link to the post (http(s) only), "View post"
  *  reads as a link on paper, the card fills its grid cell, and staff controls are gone. */
-function ExportPostCard({ post, sortKey, look }: { post: TopContentPost; sortKey: string; look?: 'kit' }) {
+function ExportPostCard({ post, sortKey, look, extras = {} }: { post: TopContentPost; sortKey: string; look?: 'kit'; extras?: CardExtras }) {
   const href = safeHref(post.url)
   const body = (
     <>
       <div className="relative">
-        <ExportMedia post={post} />
+        <ExportMedia post={post} {...(extras.wideInExport ? { wide: true } : {})} />
         {post.mediaType === 'CAROUSEL' && (
           <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">◫ carousel</span>
         )}
+        {extras.badges && <div className="absolute bottom-2 left-2 flex gap-1">{extras.badges}</div>}
       </div>
       <div className="space-y-2 p-3">
-        <div className="text-[11px] text-text-muted">{post.publishedAt}</div>
-        <p className="line-clamp-3 text-xs text-white/90">{post.caption}</p>
-        <ul className="space-y-0.5">
-          {cardMetrics(post, sortKey).map((m) => (
-            <li key={m.key} className={`flex justify-between text-[11px] ${m.emphasised ? 'font-bold text-white' : 'text-text-muted'}`}>
-              <span>{m.label}</span><span>{m.value}</span>
-            </li>
-          ))}
-        </ul>
+        {extras.byline && <Byline byline={extras.byline} />}
+        <div className="text-[11px] text-text-muted">{extras.dateLabel ?? post.publishedAt}</div>
+        {/* An unbroken web address in a YouTube caption wraps, instead of being cut at the card's edge. */}
+        <p className={`line-clamp-3 text-xs text-white/90${extras.wideInExport ? ' break-words' : ''}`}>{post.caption}</p>
+        <MetricList post={post} sortKey={sortKey} {...(extras.metrics ? { metrics: extras.metrics } : {})} />
+        {extras.more && <MoreStats rows={extras.more} open />}
         {href && <span className="block text-[11px] text-brand-cyan underline">View post ↗</span>}
       </div>
     </>
@@ -117,10 +174,11 @@ function ExportPostCard({ post, sortKey, look }: { post: TopContentPost; sortKey
 
 /** `look="kit"` draws the card in the design kit's frame (posts-kit.module.css) inside a kit part version's block; the
  *  content, the numbers and the staff toggle are the same. Absent: the card is exactly as before. */
-export function PostCard({ post, clientSlug, canEdit, sortKey = 'engagements', look }: {
+export function PostCard({ post, clientSlug, canEdit, sortKey = 'engagements', look, metrics, badges, byline, dateLabel, more, wideInExport }: {
   post: TopContentPost; clientSlug: string; canEdit: boolean; sortKey?: string; look?: 'kit'
-}) {
-  if (useExportMode()) return <ExportPostCard post={post} sortKey={sortKey} {...(look ? { look } : {})} />
+} & CardExtras) {
+  const extras: CardExtras = { metrics, badges, byline, dateLabel, more, wideInExport }
+  if (useExportMode()) return <ExportPostCard post={post} sortKey={sortKey} extras={extras} {...(look ? { look } : {})} />
   return (
     <div className={look === 'kit' ? `w-56 shrink-0 print:w-[calc(25%-9px)] ${pk.frame}` : 'w-56 shrink-0 overflow-hidden rounded-xl print:w-[calc(25%-9px)] border border-white/[0.08] bg-white/[0.02]'}>
       <div className="relative">
@@ -128,17 +186,14 @@ export function PostCard({ post, clientSlug, canEdit, sortKey = 'engagements', l
         {post.mediaType === 'CAROUSEL' && (
           <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">◫ carousel</span>
         )}
+        {badges && <div className="absolute bottom-2 left-2 flex gap-1">{badges}</div>}
       </div>
       <div className="space-y-2 p-3">
-        <div className="text-[11px] text-text-muted">{post.publishedAt}</div>
+        {byline && <Byline byline={byline} />}
+        <div className="text-[11px] text-text-muted">{dateLabel ?? post.publishedAt}</div>
         <p className="line-clamp-3 text-xs text-white/90">{post.caption}</p>
-        <ul className="space-y-0.5">
-          {cardMetrics(post, sortKey).map((m) => (
-            <li key={m.key} className={`flex justify-between text-[11px] ${m.emphasised ? 'font-bold text-white' : 'text-text-muted'}`}>
-              <span>{m.label}</span><span>{m.value}</span>
-            </li>
-          ))}
-        </ul>
+        <MetricList post={post} sortKey={sortKey} {...(metrics ? { metrics } : {})} />
+        {more && <MoreStats rows={more} open={false} />}
         {post.url && (
           <a href={post.url} target="_blank" rel="noopener noreferrer" className="block text-[11px] text-brand-cyan hover:underline">
             View post

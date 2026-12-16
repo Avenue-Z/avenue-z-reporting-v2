@@ -1,0 +1,1752 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`in the PDF > 01: AEO tiles 1`] = `
+{
+  "attributes": [
+    "title: 0–100 score · Competitor avg 84",
+    "title: Answers that retrieved acme.com",
+    "title: Competitor avg · 18.2%",
+    "title: Competitor avg · 32.5%",
+    "title: Ranked by AI visibility among tracked brands",
+  ],
+  "text": "AI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI share of voicePeec28.4%+1.2 pts vs previous periodCompetitor avg · 18.2%AI visibility rankPeec#11 of 12↓ 1 place vs previous periodRanked by AI visibility among tracked brandsUsed as a source %Peec72.4%+4.2 pts vs previous periodAnswers that retrieved acme.comSentimentPeec93+2.5 pts vs previous period0–100 score · Competitor avg 84",
+}
+`;
+
+exports[`in the PDF > 01: GA4 failed, client not identified 1`] = `
+{
+  "attributes": [
+    "title: Brand not identified",
+    "title: Brand not identified",
+    "title: GA4 data unavailable",
+  ],
+  "text": "AI visibilityPeec--Brand not identifiedAI visibility rankPeec--Brand not identifiedAI search CVRGA4--GA4 data unavailable",
+}
+`;
+
+exports[`in the PDF > 01: GA4 tiles, against last year 1`] = `
+{
+  "attributes": [
+    "title: AI search leads ÷ AI search sessions",
+    "title: GA4 key events from AI sessions",
+    "title: GA4 sessions from AI referrers",
+    "title: of 10,400 total sessions",
+  ],
+  "text": "AI search sessionsGA41,240+26.5% vs same period last yearGA4 sessions from AI referrersShare of traffic from AIGA411.9%+1.9 pts vs same period last yearof 10,400 total sessionsAI search leadsGA431-6.1% vs same period last yearGA4 key events from AI sessionsAI search CVRGA42.5%-0.9 pts vs same period last yearAI search leads ÷ AI search sessions",
+}
+`;
+
+exports[`in the PDF > 01: Profound 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: Not available from Profound",
+    "title: Share of positive mentions",
+  ],
+  "text": "AI visibilityProfound55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%Used as a source %Profound--Not available from ProfoundSentimentProfound72%+3.4 pts vs previous periodShare of positive mentions",
+}
+`;
+
+exports[`in the PDF > 01: a change with nothing to compare 1`] = `
+{
+  "attributes": [
+    "title: GA4 sessions from AI referrers",
+    "title: No comparison data",
+  ],
+  "text": "AI search sessionsGA41,240– vs previous periodGA4 sessions from AI referrers",
+}
+`;
+
+exports[`in the PDF > 01: a model filter 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: Not available with a model filter",
+    "title: Not available with a model filter",
+  ],
+  "text": "AI visibilityPeec60.1%Competitor avg · 32.5%AI visibility rankPeec--Not available with a model filterSentimentPeec--Not available with a model filter",
+}
+`;
+
+exports[`in the PDF > 01: as a client sees it 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+  ],
+  "text": "AI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%",
+}
+`;
+
+exports[`in the PDF > 01: no KPIs picked 1`] = `
+{
+  "attributes": [],
+  "text": "No KPIs selected. Use Edit KPIs to choose up to five.",
+}
+`;
+
+exports[`in the PDF > 01: no deltas 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: GA4 sessions from AI referrers",
+    "title: Ranked by AI visibility among tracked brands",
+  ],
+  "text": "AI visibilityPeec55.2%Competitor avg · 32.5%AI visibility rankPeec#11 of 12Ranked by AI visibility among tracked brandsAI search sessionsGA41,240GA4 sessions from AI referrers",
+}
+`;
+
+exports[`in the PDF > 01: sources not connected or failed 1`] = `
+{
+  "attributes": [
+    "title: Source not connected",
+    "title: Source not connected",
+    "title: Tracked brands unavailable",
+  ],
+  "text": "AI visibility rankPeec--Tracked brands unavailableAI search sessionsGA4--Source not connectedAI search leadsGA4--Source not connected",
+}
+`;
+
+exports[`in the PDF > 01: the rank still loading 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+  ],
+  "text": "AI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI visibility rank",
+}
+`;
+
+exports[`in the PDF > 02 chart: client not identified 1`] = `
+{
+  "attributes": [],
+  "text": "4 competitors · weeklyClient brand not identified for this project.60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Delta GroupGamma CoBeta LLCRival Inc",
+}
+`;
+
+exports[`in the PDF > 02 chart: client with no data yet 1`] = `
+{
+  "attributes": [],
+  "text": "4 competitors · weeklyNo year-to-date data for Acme Corp yet.60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Delta GroupGamma CoBeta LLCRival Inc",
+}
+`;
+
+exports[`in the PDF > 02 chart: competitors off 1`] = `
+{
+  "attributes": [],
+  "text": "Acme Corp · weekly25%19%13%6%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Acme CorpSelected periodComparison period",
+}
+`;
+
+exports[`in the PDF > 02 chart: competitors off, no deltas, a model filter 1`] = `
+{
+  "attributes": [],
+  "text": "Acme Corp · weekly25%19%13%6%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Acme CorpSelected periodModel filter not applied here: all models.",
+}
+`;
+
+exports[`in the PDF > 02 chart: competitors on 1`] = `
+{
+  "attributes": [],
+  "text": "Acme Corp and 4 competitors · weekly60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Acme CorpDelta GroupGamma CoBeta LLCRival Inc",
+}
+`;
+
+exports[`in the PDF > 02 chart: seven competitors, the most at once 1`] = `
+{
+  "attributes": [],
+  "text": "Acme Corp and 7 competitors · weekly60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Acme CorpEta PartnersZeta WorksEpsilon LtdDelta GroupGamma CoBeta LLCRival Inc",
+}
+`;
+
+exports[`in the PDF > 02 table: Profound, no deltas, a model filter 1`] = `
+{
+  "attributes": [],
+  "text": "Which brands appear most often in AI answers?Model filter not applied here: all models.#BrandVisibilityShare of voiceCitation share %#1Rival Inc61.4%24.2%33.3%#2Beta LLC57.1%22.5%–#3Gamma Co52.8%20.8%28.9%#4Delta Group48.5%19.1%26.7%#5Epsilon Ltd44.2%17.4%24.5%#6Zeta Works39.9%15.7%22.3%#7Eta Partners35.6%14.0%20.1%#8Theta Labs31.3%12.3%17.9%#9Iota Media27.0%10.6%15.7%#10Kappa Direct22.7%8.9%13.5%#11Acme Corp18.4%7.2%11.3%Showing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 02 table: no brands 1`] = `
+{
+  "attributes": [],
+  "text": "Which brands appear most often in AI answers?#BrandVisibilityΔShare of voiceΔUsed as a source %ΔNo brand rankings available.",
+}
+`;
+
+exports[`in the PDF > 02 table: the client pinned under the first ten 1`] = `
+{
+  "attributes": [
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "Which brands appear most often in AI answers?#BrandVisibilityΔShare of voiceΔUsed as a source %Δ#1Rival Inc61.4%+1.5 pts24.2%-0.4 pts33.3%+2.3 pts#2Beta LLC57.1%+1.3 pts22.5%-0.4 pts––#3Gamma Co52.8%–20.8%–28.9%–#4Delta Group48.5%+0.9 pts19.1%-0.3 pts26.7%+2.3 pts#5Epsilon Ltd44.2%+0.7 pts17.4%-0.2 pts24.5%+2.3 pts#6Zeta Works39.9%+0.5 pts15.7%-0.2 pts22.3%+2.3 pts#7Eta Partners35.6%+0.3 pts14.0%-0.1 pts20.1%+2.3 pts#8Theta Labs31.3%+0.1 pts12.3%-0.1 pts17.9%+2.3 pts#9Iota Media27.0%-0.1 pts10.6%0.0 pts15.7%+2.3 pts#10Kappa Direct22.7%-0.3 pts8.9%0.0 pts13.5%+2.3 pts#11Acme Corp18.4%-0.5 pts7.2%+0.1 pts11.3%+2.3 ptsShowing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 03: citation share (Profound), no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Citation share 15.3%",
+    "aria-label: Gemini: Citation share 10.7%",
+    "aria-label: Google AI Overview: Citation share 4.7%",
+  ],
+  "text": "Metric shown: Citation shareChatGPT15.3%Competitor avg –Gemini10.7%Competitor avg –Google AI Overview4.7%Competitor avg –",
+}
+`;
+
+exports[`in the PDF > 03: client not identified 1`] = `
+{
+  "attributes": [],
+  "text": "Client brand not identified for this project.",
+}
+`;
+
+exports[`in the PDF > 03: no data 1`] = `
+{
+  "attributes": [],
+  "text": "No AI model data for this period.",
+}
+`;
+
+exports[`in the PDF > 03: no data for the selected models 1`] = `
+{
+  "attributes": [],
+  "text": "No data for the selected models.",
+}
+`;
+
+exports[`in the PDF > 03: share of voice, with nothing to compare 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Share of voice 30.6%",
+    "aria-label: Gemini: Share of voice 21.4%",
+    "aria-label: Google AI Overview: Share of voice 9.3%",
+  ],
+  "text": "Metric shown: Share of voiceChatGPT30.6%No comparison dataCompetitor avg 20.4%Gemini21.4%No comparison dataCompetitor avg 14.3%Google AI Overview9.3%No comparison dataCompetitor avg 6.2%",
+}
+`;
+
+exports[`in the PDF > 03: used as a source, against last year 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Used as a source 15.3%",
+    "aria-label: Gemini: Used as a source 10.7%",
+    "aria-label: Google AI Overview: Used as a source 4.7%",
+  ],
+  "text": "Metric shown: Used as a sourceChatGPT15.3%-1.2 pts vs same period last yearCompetitor avg –Gemini10.7%-1.2 pts vs same period last yearCompetitor avg –Google AI Overview4.7%-1.2 pts vs same period last yearCompetitor avg –",
+}
+`;
+
+exports[`in the PDF > 03: visibility 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Visibility 61.3%",
+    "aria-label: Gemini: Visibility 42.8%",
+    "aria-label: Google AI Overview: Visibility 18.6%",
+  ],
+  "text": "Metric shown: VisibilityChatGPT61.3%+2.4 pts vs previous periodCompetitor avg 50.8%Gemini42.8%+2.4 pts vs previous periodCompetitor avg 32.3%Google AI Overview18.6%+2.4 pts vs previous periodCompetitor avg 8.1%",
+}
+`;
+
+exports[`in the PDF > 04 matrix: a brand never measured, nothing to compare 1`] = `
+{
+  "attributes": [
+    "aria-label: Visibility by topic",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "Where does the brand show up by topic?TopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%–86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%–81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%–76.3%68.8%61.3%53.8%46.3%38.8%Competitors · top 8 brands",
+}
+`;
+
+exports[`in the PDF > 04 matrix: all brands 1`] = `
+{
+  "attributes": [
+    "aria-label: Visibility by topic",
+    "aria-label: Visibility by topic",
+    "title: +1.3 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?TopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%41.3%33.8%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%36.3%28.7%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%31.3%23.8%TopicKappa DirectLambda ShopPricing26.3%11.3%Support21.3%6.3%Ease of use16.3%1.3%All brands",
+}
+`;
+
+exports[`in the PDF > 04 matrix: competitors 1`] = `
+{
+  "attributes": [
+    "aria-label: Visibility by topic",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?TopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%Competitors · top 8 brands",
+}
+`;
+
+exports[`in the PDF > 04 matrix: empty 1`] = `
+{
+  "attributes": [],
+  "text": "Where does the brand show up by topic?No topic data for this period.",
+}
+`;
+
+exports[`in the PDF > 04 matrix: no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: Visibility by topic",
+  ],
+  "text": "Where does the brand show up by topic?TopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%Competitors · top 8 brands",
+}
+`;
+
+exports[`in the PDF > 04 matrix: platforms 1`] = `
+{
+  "attributes": [
+    "aria-label: Visibility by topic",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?TopicChatGPTGoogle AI OverviewPricing20.0%17.5%Support15.0%12.5%Ease of use10.0%7.5%Platforms",
+}
+`;
+
+exports[`in the PDF > 04 prompts: empty 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?No prompt data for this period.",
+}
+`;
+
+exports[`in the PDF > 04 prompts: every kind of change 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?Biggest gainsPromptTopicRankRank ΔVisibilityΔPrompt enteredPricing2.5Newly ranked20.0%+20.0 ptsPrompt upPricing2.0↑ 2 places60.0%+10.0 ptsBiggest lossesPromptTopicRankRank ΔVisibilityΔPrompt leftPricing–No longer ranked0.0%-20.0 ptsPrompt downPricing4.0↓ 2 places30.0%-20.0 pts",
+}
+`;
+
+exports[`in the PDF > 04 prompts: more than the PDF prints, up and down 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?Biggest gains: 12 of 14PromptTopicRankRank ΔVisibilityΔPrompt up 14Pricing1.0↑ 14 places50.0%0.0 ptsPrompt up 13Pricing1.0↑ 13 places50.0%0.0 ptsPrompt up 12Pricing1.0↑ 12 places50.0%0.0 ptsPrompt up 11Pricing1.0↑ 11 places50.0%0.0 ptsPrompt up 10Pricing1.0↑ 10 places50.0%0.0 ptsPrompt up 9Pricing1.0↑ 9 places50.0%0.0 ptsPrompt up 8Pricing1.0↑ 8 places50.0%0.0 ptsPrompt up 7Pricing1.0↑ 7 places50.0%0.0 ptsPrompt up 6Pricing1.0↑ 6 places50.0%0.0 ptsPrompt up 5Pricing1.0↑ 5 places50.0%0.0 ptsPrompt up 4Pricing1.0↑ 4 places50.0%0.0 ptsPrompt up 3Pricing1.0↑ 3 places50.0%0.0 ptsBiggest losses: 12 of 13PromptTopicRankRank ΔVisibilityΔPrompt down 13Pricing14.0↓ 13 places50.0%0.0 ptsPrompt down 12Pricing13.0↓ 12 places50.0%0.0 ptsPrompt down 11Pricing12.0↓ 11 places50.0%0.0 ptsPrompt down 10Pricing11.0↓ 10 places50.0%0.0 ptsPrompt down 9Pricing10.0↓ 9 places50.0%0.0 ptsPrompt down 8Pricing9.0↓ 8 places50.0%0.0 ptsPrompt down 7Pricing8.0↓ 7 places50.0%0.0 ptsPrompt down 6Pricing7.0↓ 6 places50.0%0.0 ptsPrompt down 5Pricing6.0↓ 5 places50.0%0.0 ptsPrompt down 4Pricing5.0↓ 4 places50.0%0.0 ptsPrompt down 3Pricing4.0↓ 3 places50.0%0.0 ptsPrompt down 2Pricing3.0↓ 2 places50.0%0.0 pts",
+}
+`;
+
+exports[`in the PDF > 04 prompts: no deltas 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?PromptTopicRankVisibilityPrompt upPricing2.060.0%Prompt samePricing2.040.0%Prompt enteredPricing2.520.0%Prompt newPricing3.012.5%Prompt downPricing4.030.0%Prompt leftPricing–0.0%Prompt unrankedPricing–0.0%",
+}
+`;
+
+exports[`in the PDF > 04 prompts: only downs 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?Biggest gainsNo prompts gained rank this period.Biggest lossesPromptTopicRankRank ΔVisibilityΔPrompt downPricing4.0↓ 2 places30.0%-20.0 pts",
+}
+`;
+
+exports[`in the PDF > 04 prompts: only new ones, more than the PDF prints 1`] = `
+{
+  "attributes": [
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?25 of 27 promptsPromptTopicRankRank ΔVisibilityΔPrompt new 1Pricing1.0New50.0%–Prompt new 2Pricing2.0New50.0%–Prompt new 3Pricing3.0New50.0%–Prompt new 4Pricing4.0New50.0%–Prompt new 5Pricing5.0New50.0%–Prompt new 6Pricing6.0New50.0%–Prompt new 7Pricing7.0New50.0%–Prompt new 8Pricing8.0New50.0%–Prompt new 9Pricing9.0New50.0%–Prompt new 10Pricing10.0New50.0%–Prompt new 11Pricing11.0New50.0%–Prompt new 12Pricing12.0New50.0%–Prompt new 13Pricing13.0New50.0%–Prompt new 14Pricing14.0New50.0%–Prompt new 15Pricing15.0New50.0%–Prompt new 16Pricing16.0New50.0%–Prompt new 17Pricing17.0New50.0%–Prompt new 18Pricing18.0New50.0%–Prompt new 19Pricing19.0New50.0%–Prompt new 20Pricing20.0New50.0%–Prompt new 21Pricing21.0New50.0%–Prompt new 22Pricing22.0New50.0%–Prompt new 23Pricing23.0New50.0%–Prompt new 24Pricing24.0New50.0%–Prompt new 25Pricing25.0New50.0%–",
+}
+`;
+
+exports[`in the PDF > 04 prompts: only ups 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?Biggest gainsPromptTopicRankRank ΔVisibilityΔPrompt upPricing2.0↑ 2 places60.0%+10.0 ptsBiggest lossesNo prompts lost rank this period.",
+}
+`;
+
+exports[`in the PDF > 05: Peec 1`] = `
+{
+  "attributes": [],
+  "text": "1,234 citations#PageSource typePage typeUsed as a source %ΔCitation rateΔ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitorListicle18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%Showing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 05: Profound, a model filter 1`] = `
+{
+  "attributes": [],
+  "text": "1,234 citationsNot filtered by AI model.#PageSource typeUsed as a source %ΔCitation rateΔ1Page 1https://page-1.example/aOwn19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitor18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial17.0%New1.25New5Page 5https://page-5.example/aEditorial15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorial14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorial13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorial12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorial11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorial10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorial9.0%+2.0 pts1.25+25.0%Showing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 05: cut and partial 1`] = `
+{
+  "attributes": [],
+  "text": "1,234 citationsTop 12 of 5,120 URLsPartial data for this period.#PageSource typePage typeUsed as a source %ΔCitation rateΔ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitorListicle18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%Showing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 05: no cited pages 1`] = `
+{
+  "attributes": [],
+  "text": "0 citations#PageSource typePage typeUsed as a source %ΔCitation rateΔNo cited pages for this period.",
+}
+`;
+
+exports[`in the PDF > 05: no deltas 1`] = `
+{
+  "attributes": [],
+  "text": "1,234 citations#PageSource typePage typeUsed as a source %Citation rate1Page 1https://page-1.example/aOwnArticle19.0%1.252https://page-2.example/aCompetitorListicle18.0%1.253Page 3https://page-3.example/aEditorial–17.0%1.255Page 5https://page-5.example/aEditorialListicle15.0%1.256Page 6https://page-6.example/aEditorialListicle14.0%1.257Page 7https://page-7.example/aEditorialListicle13.0%1.258Page 8https://page-8.example/aEditorialListicle12.0%1.259Page 9https://page-9.example/aEditorialListicle11.0%1.2510Page 10https://page-10.example/aEditorialListicle10.0%1.2511Page 11https://page-11.example/aEditorialListicle9.0%1.25Showing 10 of 12",
+}
+`;
+
+exports[`in the PDF > 05: range too long 1`] = `
+{
+  "attributes": [],
+  "text": "#PageSource typePage typeUsed as a source %Citation rateChoose a date range of 92 days or less to see cited pages.",
+}
+`;
+
+exports[`in the PDF > page: Show deltas on 1`] = `
+{
+  "attributes": [],
+  "text": "",
+}
+`;
+
+exports[`in the PDF > page: Show deltas with no comparison 1`] = `
+{
+  "attributes": [],
+  "text": "",
+}
+`;
+
+exports[`in the PDF > page: the section headers 1`] = `
+{
+  "attributes": [],
+  "text": "01 · SNAPSHOT KPISHow visible is the brand across AI answer engines?Up to five headline KPIs, chosen per client by the AEO strategist.02 · VISIBILITY VS COMPETITORSHow has AI visibility grown this year?Turn competitors on or off to compare trajectories, then see how every tracked brand ranks.03 · PERFORMANCE BY AI MODELHow does brand performance vary across AI models?One gauge per AI model, with the competitor average marked.04 · TOPICS & PROMPTSWhere is the brand winning and losing?Visibility by topic, then every tracked prompt with its rank and change.05 · CITED SOURCESWhich URLs do AI engines cite most?The URLs AI answers use as sources: yours, competitors' and third parties'.",
+}
+`;
+
+exports[`in the PDF > page: the section nav 1`] = `
+{
+  "attributes": [],
+  "text": "",
+}
+`;
+
+exports[`on screen > 01: AEO tiles 1`] = `
+{
+  "attributes": [
+    "title: 0–100 score · Competitor avg 84",
+    "title: Answers that retrieved acme.com",
+    "title: Competitor avg · 18.2%",
+    "title: Competitor avg · 32.5%",
+    "title: Ranked by AI visibility among tracked brands",
+  ],
+  "text": "Edit KPIsAI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI share of voicePeec28.4%+1.2 pts vs previous periodCompetitor avg · 18.2%AI visibility rankPeec#11 of 12↓ 1 place vs previous periodRanked by AI visibility among tracked brandsUsed as a source %Peec72.4%+4.2 pts vs previous periodAnswers that retrieved acme.comSentimentPeec93+2.5 pts vs previous period0–100 score · Competitor avg 84",
+}
+`;
+
+exports[`on screen > 01: GA4 failed, client not identified 1`] = `
+{
+  "attributes": [
+    "title: Brand not identified",
+    "title: Brand not identified",
+    "title: GA4 data unavailable",
+  ],
+  "text": "Edit KPIsAI visibilityPeec--Brand not identifiedAI visibility rankPeec--Brand not identifiedAI search CVRGA4--GA4 data unavailable",
+}
+`;
+
+exports[`on screen > 01: GA4 tiles, against last year 1`] = `
+{
+  "attributes": [
+    "title: AI search leads ÷ AI search sessions",
+    "title: GA4 key events from AI sessions",
+    "title: GA4 sessions from AI referrers",
+    "title: of 10,400 total sessions",
+  ],
+  "text": "Edit KPIsAI search sessionsGA41,240+26.5% vs same period last yearGA4 sessions from AI referrersShare of traffic from AIGA411.9%+1.9 pts vs same period last yearof 10,400 total sessionsAI search leadsGA431-6.1% vs same period last yearGA4 key events from AI sessionsAI search CVRGA42.5%-0.9 pts vs same period last yearAI search leads ÷ AI search sessions",
+}
+`;
+
+exports[`on screen > 01: Profound 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: Not available from Profound",
+    "title: Share of positive mentions",
+  ],
+  "text": "Edit KPIsAI visibilityProfound55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%Used as a source %Profound--Not available from ProfoundSentimentProfound72%+3.4 pts vs previous periodShare of positive mentions",
+}
+`;
+
+exports[`on screen > 01: a change with nothing to compare 1`] = `
+{
+  "attributes": [
+    "title: GA4 sessions from AI referrers",
+    "title: No comparison data",
+  ],
+  "text": "Edit KPIsAI search sessionsGA41,240– vs previous periodGA4 sessions from AI referrers",
+}
+`;
+
+exports[`on screen > 01: a model filter 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: Not available with a model filter",
+    "title: Not available with a model filter",
+  ],
+  "text": "Edit KPIsAI visibilityPeec60.1%Competitor avg · 32.5%AI visibility rankPeec--Not available with a model filterSentimentPeec--Not available with a model filter",
+}
+`;
+
+exports[`on screen > 01: as a client sees it 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+  ],
+  "text": "AI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%",
+}
+`;
+
+exports[`on screen > 01: no KPIs picked 1`] = `
+{
+  "attributes": [],
+  "text": "Edit KPIsNo KPIs selected. Use Edit KPIs to choose up to five.",
+}
+`;
+
+exports[`on screen > 01: no deltas 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+    "title: GA4 sessions from AI referrers",
+    "title: Ranked by AI visibility among tracked brands",
+  ],
+  "text": "Edit KPIsAI visibilityPeec55.2%Competitor avg · 32.5%AI visibility rankPeec#11 of 12Ranked by AI visibility among tracked brandsAI search sessionsGA41,240GA4 sessions from AI referrers",
+}
+`;
+
+exports[`on screen > 01: sources not connected or failed 1`] = `
+{
+  "attributes": [
+    "title: Source not connected",
+    "title: Source not connected",
+    "title: Tracked brands unavailable",
+  ],
+  "text": "Edit KPIsAI visibility rankPeec--Tracked brands unavailableAI search sessionsGA4--Source not connectedAI search leadsGA4--Source not connected",
+}
+`;
+
+exports[`on screen > 01: the rank still loading 1`] = `
+{
+  "attributes": [
+    "title: Competitor avg · 32.5%",
+  ],
+  "text": "Edit KPIsAI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI visibility rank",
+}
+`;
+
+exports[`on screen > 02 chart: client not identified 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterlyClient brand not identified for this project.60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Rival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectAcme CorpLambda Shop",
+}
+`;
+
+exports[`on screen > 02 chart: client with no data yet 1`] = `
+{
+  "attributes": [
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterlyNo year-to-date data for Acme Corp yet.60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Rival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen > 02 chart: competitors off 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Show competitors",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly25%19%13%6%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpSelected periodComparison period",
+}
+`;
+
+exports[`on screen > 02 chart: competitors off, no deltas, a model filter 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Show competitors",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly25%19%13%6%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpSelected periodModel filter not applied here: all models.",
+}
+`;
+
+exports[`on screen > 02 chart: competitors on 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen > 02 chart: seven competitors, the most at once 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly60%45%30%15%0%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda ShopUp to 8 lines at once. Uncheck a brand to add another.",
+}
+`;
+
+exports[`on screen > 02 table: Profound, no deltas, a model filter 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Brand",
+    "aria-label: Filter Citation share %",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Citation share %",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Visibility",
+    "data-hint: Brand visibility across all brands tracked. Profound's Visibility Score measures the percentage of mentions out of the total responses tracked. Think of it as a quick snapshot of your brand's visibility within the prompts you've chosen.",
+    "data-hint: Profound's Share of Voice score compares your brand mentions to competitors' mentions across all responses tracked. It's a quick way to benchmark your brand against the competition.",
+    "data-hint: Profound's Visibility Score measures the percentage of mentions out of the total responses tracked. Think of it as a quick snapshot of your brand's visibility within the prompts you've chosen.",
+    "data-hint: Share of all citations in tracked AI answers (Visibility prompts) that point to one of the brand's own domains. Profound does not report retrieval per answer.",
+  ],
+  "text": "Which brands appear most often in AI answers??Model filter not applied here: all models.#BrandVisibility?Share of voice?Citation share %?#1Rival Inc61.4%24.2%33.3%#2Beta LLC57.1%22.5%–#3Gamma Co52.8%20.8%28.9%#4Delta Group48.5%19.1%26.7%#5Epsilon Ltd44.2%17.4%24.5%#6Zeta Works39.9%15.7%22.3%#7Eta Partners35.6%14.0%20.1%#8Theta Labs31.3%12.3%17.9%#9Iota Media27.0%10.6%15.7%#10Kappa Direct22.7%8.9%13.5%#11Acme Corp18.4%7.2%11.3%See all 12 rows",
+}
+`;
+
+exports[`on screen > 02 table: no brands 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Brand",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Brand visibility across all brands tracked. Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of your brand mentions in AI responses compared to all tracked brands mentioned.",
+    "data-hint: Share of tracked AI answers that retrieved one of the brand's own domains.",
+  ],
+  "text": "Which brands appear most often in AI answers??#BrandVisibility?ΔShare of voice?ΔUsed as a source %?ΔNo brand rankings available.",
+}
+`;
+
+exports[`on screen > 02 table: the client pinned under the first ten 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Brand",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Brand visibility across all brands tracked. Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of your brand mentions in AI responses compared to all tracked brands mentioned.",
+    "data-hint: Share of tracked AI answers that retrieved one of the brand's own domains.",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "Which brands appear most often in AI answers??#BrandVisibility?ΔShare of voice?ΔUsed as a source %?Δ#1Rival Inc61.4%+1.5 pts24.2%-0.4 pts33.3%+2.3 pts#2Beta LLC57.1%+1.3 pts22.5%-0.4 pts––#3Gamma Co52.8%–20.8%–28.9%–#4Delta Group48.5%+0.9 pts19.1%-0.3 pts26.7%+2.3 pts#5Epsilon Ltd44.2%+0.7 pts17.4%-0.2 pts24.5%+2.3 pts#6Zeta Works39.9%+0.5 pts15.7%-0.2 pts22.3%+2.3 pts#7Eta Partners35.6%+0.3 pts14.0%-0.1 pts20.1%+2.3 pts#8Theta Labs31.3%+0.1 pts12.3%-0.1 pts17.9%+2.3 pts#9Iota Media27.0%-0.1 pts10.6%0.0 pts15.7%+2.3 pts#10Kappa Direct22.7%-0.3 pts8.9%0.0 pts13.5%+2.3 pts#11Acme Corp18.4%-0.5 pts7.2%+0.1 pts11.3%+2.3 ptsSee all 12 rows",
+}
+`;
+
+exports[`on screen > 03: citation share (Profound), no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Citation share 15.3%",
+    "aria-label: Gauge metric",
+    "aria-label: Gemini: Citation share 10.7%",
+    "aria-label: Google AI Overview: Citation share 4.7%",
+  ],
+  "text": "VisibilityShare of voiceCitation shareChatGPT15.3%Competitor avg –Gemini10.7%Competitor avg –Google AI Overview4.7%Competitor avg –",
+}
+`;
+
+exports[`on screen > 03: client not identified 1`] = `
+{
+  "attributes": [],
+  "text": "Client brand not identified for this project.",
+}
+`;
+
+exports[`on screen > 03: no data 1`] = `
+{
+  "attributes": [],
+  "text": "No AI model data for this period.",
+}
+`;
+
+exports[`on screen > 03: no data for the selected models 1`] = `
+{
+  "attributes": [],
+  "text": "No data for the selected models.",
+}
+`;
+
+exports[`on screen > 03: share of voice, with nothing to compare 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Share of voice 30.6%",
+    "aria-label: Gauge metric",
+    "aria-label: Gemini: Share of voice 21.4%",
+    "aria-label: Google AI Overview: Share of voice 9.3%",
+  ],
+  "text": "VisibilityShare of voiceUsed as a sourceChatGPT30.6%No comparison dataCompetitor avg 20.4%Gemini21.4%No comparison dataCompetitor avg 14.3%Google AI Overview9.3%No comparison dataCompetitor avg 6.2%",
+}
+`;
+
+exports[`on screen > 03: used as a source, against last year 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Used as a source 15.3%",
+    "aria-label: Gauge metric",
+    "aria-label: Gemini: Used as a source 10.7%",
+    "aria-label: Google AI Overview: Used as a source 4.7%",
+  ],
+  "text": "VisibilityShare of voiceUsed as a sourceChatGPT15.3%-1.2 pts vs same period last yearCompetitor avg –Gemini10.7%-1.2 pts vs same period last yearCompetitor avg –Google AI Overview4.7%-1.2 pts vs same period last yearCompetitor avg –",
+}
+`;
+
+exports[`on screen > 03: visibility 1`] = `
+{
+  "attributes": [
+    "aria-label: ChatGPT: Visibility 61.3%",
+    "aria-label: Gauge metric",
+    "aria-label: Gemini: Visibility 42.8%",
+    "aria-label: Google AI Overview: Visibility 18.6%",
+  ],
+  "text": "VisibilityShare of voiceUsed as a sourceChatGPT61.3%+2.4 pts vs previous periodCompetitor avg 50.8%Gemini42.8%+2.4 pts vs previous periodCompetitor avg 32.3%Google AI Overview18.6%+2.4 pts vs previous periodCompetitor avg 8.1%",
+}
+`;
+
+exports[`on screen > 04 matrix: a brand never measured, nothing to compare 1`] = `
+{
+  "attributes": [
+    "aria-label: Matrix view",
+    "aria-label: Show all brands",
+    "aria-label: Visibility by topic",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "Where does the brand show up by topic?CompetitorsPlatformsShow all brandsTopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%–86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%–81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%–76.3%68.8%61.3%53.8%46.3%38.8%",
+}
+`;
+
+exports[`on screen > 04 matrix: all brands 1`] = `
+{
+  "attributes": [
+    "aria-label: Matrix view",
+    "aria-label: Show all brands",
+    "aria-label: Visibility by topic",
+    "title: +1.3 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?CompetitorsPlatformsShow all brandsTopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda ShopPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%41.3%33.8%26.3%11.3%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%36.3%28.7%21.3%6.3%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%31.3%23.8%16.3%1.3%",
+}
+`;
+
+exports[`on screen > 04 matrix: competitors 1`] = `
+{
+  "attributes": [
+    "aria-label: Matrix view",
+    "aria-label: Show all brands",
+    "aria-label: Visibility by topic",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?CompetitorsPlatformsShow all brandsTopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%",
+}
+`;
+
+exports[`on screen > 04 matrix: empty 1`] = `
+{
+  "attributes": [],
+  "text": "Where does the brand show up by topic?No topic data for this period.",
+}
+`;
+
+exports[`on screen > 04 matrix: no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: Matrix view",
+    "aria-label: Show all brands",
+    "aria-label: Visibility by topic",
+  ],
+  "text": "Where does the brand show up by topic?CompetitorsPlatformsShow all brandsTopicAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersPricing18.8%93.8%86.3%78.8%71.3%63.7%56.3%48.8%Support13.8%88.8%81.3%73.8%66.3%58.8%51.2%43.8%Ease of use8.8%83.8%76.3%68.8%61.3%53.8%46.3%38.8%",
+}
+`;
+
+exports[`on screen > 04 matrix: platforms 1`] = `
+{
+  "attributes": [
+    "aria-label: Matrix view",
+    "aria-label: Visibility by topic",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+    "title: +5.0 pts vs previous period",
+  ],
+  "text": "Where does the brand show up by topic?CompetitorsPlatformsTopicChatGPTGoogle AI OverviewPricing20.0%17.5%Support15.0%12.5%Ease of use10.0%7.5%",
+}
+`;
+
+exports[`on screen > 04 prompts: empty 1`] = `
+{
+  "attributes": [],
+  "text": "How is the brand ranking on each tracked prompt?No prompt data for this period.",
+}
+`;
+
+exports[`on screen > 04 prompts: every kind of change 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 7Gained 2Lost 2No change 1PromptTopicRank?Rank ΔVisibilityΔPrompt enteredPricing2.5Newly ranked20.0%+20.0 ptsPrompt upPricing2.0↑ 2 places60.0%+10.0 ptsPrompt samePricing2.00 places40.0%0.0 ptsPrompt downPricing4.0↓ 2 places30.0%-20.0 ptsPrompt leftPricing–No longer ranked0.0%-20.0 ptsPrompt newPricing3.0New12.5%–Prompt unrankedPricing––0.0%0.0 pts",
+}
+`;
+
+exports[`on screen > 04 prompts: more than the PDF prints, up and down 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 27Gained 14Lost 13No change 0PromptTopicRank?Rank ΔVisibilityΔPrompt up 14Pricing1.0↑ 14 places50.0%0.0 ptsPrompt up 13Pricing1.0↑ 13 places50.0%0.0 ptsPrompt up 12Pricing1.0↑ 12 places50.0%0.0 ptsPrompt up 11Pricing1.0↑ 11 places50.0%0.0 ptsPrompt up 10Pricing1.0↑ 10 places50.0%0.0 ptsPrompt up 9Pricing1.0↑ 9 places50.0%0.0 ptsPrompt up 8Pricing1.0↑ 8 places50.0%0.0 ptsPrompt up 7Pricing1.0↑ 7 places50.0%0.0 ptsPrompt up 6Pricing1.0↑ 6 places50.0%0.0 ptsPrompt up 5Pricing1.0↑ 5 places50.0%0.0 ptsPrompt up 4Pricing1.0↑ 4 places50.0%0.0 ptsPrompt up 3Pricing1.0↑ 3 places50.0%0.0 ptsPrompt up 2Pricing1.0↑ 2 places50.0%0.0 ptsPrompt up 1Pricing1.0↑ 1 place50.0%0.0 ptsPrompt down 1Pricing2.0↓ 1 place50.0%0.0 ptsPrompt down 2Pricing3.0↓ 2 places50.0%0.0 ptsPrompt down 3Pricing4.0↓ 3 places50.0%0.0 ptsPrompt down 4Pricing5.0↓ 4 places50.0%0.0 ptsPrompt down 5Pricing6.0↓ 5 places50.0%0.0 ptsPrompt down 6Pricing7.0↓ 6 places50.0%0.0 ptsPrompt down 7Pricing8.0↓ 7 places50.0%0.0 ptsPrompt down 8Pricing9.0↓ 8 places50.0%0.0 ptsPrompt down 9Pricing10.0↓ 9 places50.0%0.0 ptsPrompt down 10Pricing11.0↓ 10 places50.0%0.0 ptsPrompt down 11Pricing12.0↓ 11 places50.0%0.0 ptsSee all 27 rows",
+}
+`;
+
+exports[`on screen > 04 prompts: no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?PromptTopicRank?VisibilityPrompt upPricing2.060.0%Prompt samePricing2.040.0%Prompt enteredPricing2.520.0%Prompt newPricing3.012.5%Prompt downPricing4.030.0%Prompt leftPricing–0.0%Prompt unrankedPricing–0.0%",
+}
+`;
+
+exports[`on screen > 04 prompts: only downs 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 1Gained 0Lost 1No change 0PromptTopicRank?Rank ΔVisibilityΔPrompt downPricing4.0↓ 2 places30.0%-20.0 pts",
+}
+`;
+
+exports[`on screen > 04 prompts: only new ones, more than the PDF prints 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 27Gained 0Lost 0No change 0PromptTopicRank?Rank ΔVisibilityΔPrompt new 1Pricing1.0New50.0%–Prompt new 2Pricing2.0New50.0%–Prompt new 3Pricing3.0New50.0%–Prompt new 4Pricing4.0New50.0%–Prompt new 5Pricing5.0New50.0%–Prompt new 6Pricing6.0New50.0%–Prompt new 7Pricing7.0New50.0%–Prompt new 8Pricing8.0New50.0%–Prompt new 9Pricing9.0New50.0%–Prompt new 10Pricing10.0New50.0%–Prompt new 11Pricing11.0New50.0%–Prompt new 12Pricing12.0New50.0%–Prompt new 13Pricing13.0New50.0%–Prompt new 14Pricing14.0New50.0%–Prompt new 15Pricing15.0New50.0%–Prompt new 16Pricing16.0New50.0%–Prompt new 17Pricing17.0New50.0%–Prompt new 18Pricing18.0New50.0%–Prompt new 19Pricing19.0New50.0%–Prompt new 20Pricing20.0New50.0%–Prompt new 21Pricing21.0New50.0%–Prompt new 22Pricing22.0New50.0%–Prompt new 23Pricing23.0New50.0%–Prompt new 24Pricing24.0New50.0%–Prompt new 25Pricing25.0New50.0%–See all 27 rows",
+}
+`;
+
+exports[`on screen > 04 prompts: only ups 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 1Gained 1Lost 0No change 0PromptTopicRank?Rank ΔVisibilityΔPrompt upPricing2.0↑ 2 places60.0%+10.0 pts",
+}
+`;
+
+exports[`on screen > 05: Peec 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitorListicle18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%See all 12 rows",
+}
+`;
+
+exports[`on screen > 05: Profound, a model filter 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that cites it.",
+    "data-hint: Share of AI answers (Visibility prompts) that cited this page.",
+  ],
+  "text": "1,234 citationsNot filtered by AI model.AllYour URLsCompetitor URLsThird-party#PageSource typeUsed as a source %?ΔCitation rate?Δ1Page 1https://page-1.example/aOwn19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitor18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial17.0%New1.25New5Page 5https://page-5.example/aEditorial15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorial14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorial13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorial12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorial11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorial10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorial9.0%+2.0 pts1.25+25.0%See all 12 rows",
+}
+`;
+
+exports[`on screen > 05: cut and partial 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsTop 12 of 5,120 URLsPartial data for this period.AllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%2https://page-2.example/aCompetitorListicle18.0%+2.0 pts1.25+25.0%3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%See all 12 rows",
+}
+`;
+
+exports[`on screen > 05: no cited pages 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "0 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?ΔNo cited pages for this period.",
+}
+`;
+
+exports[`on screen > 05: no deltas 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?Citation rate?1Page 1https://page-1.example/aOwnArticle19.0%1.252https://page-2.example/aCompetitorListicle18.0%1.253Page 3https://page-3.example/aEditorial–17.0%1.255Page 5https://page-5.example/aEditorialListicle15.0%1.256Page 6https://page-6.example/aEditorialListicle14.0%1.257Page 7https://page-7.example/aEditorialListicle13.0%1.258Page 8https://page-8.example/aEditorialListicle12.0%1.259Page 9https://page-9.example/aEditorialListicle11.0%1.2510Page 10https://page-10.example/aEditorialListicle10.0%1.2511Page 11https://page-11.example/aEditorialListicle9.0%1.25See all 12 rows",
+}
+`;
+
+exports[`on screen > 05: range too long 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "AllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?Citation rate?Choose a date range of 92 days or less to see cited pages.",
+}
+`;
+
+exports[`on screen > page: Show deltas on 1`] = `
+{
+  "attributes": [
+    "aria-label: Show deltas",
+  ],
+  "text": "Show deltas",
+}
+`;
+
+exports[`on screen > page: Show deltas with no comparison 1`] = `
+{
+  "attributes": [
+    "aria-label: Show deltas",
+  ],
+  "text": "Show deltasNo comparison selected",
+}
+`;
+
+exports[`on screen > page: the section headers 1`] = `
+{
+  "attributes": [],
+  "text": "01 · SNAPSHOT KPISHow visible is the brand across AI answer engines?Up to five headline KPIs, chosen per client by the AEO strategist.02 · VISIBILITY VS COMPETITORSHow has AI visibility grown this year?Turn competitors on or off to compare trajectories, then see how every tracked brand ranks.03 · PERFORMANCE BY AI MODELHow does brand performance vary across AI models?One gauge per AI model, with the competitor average marked.04 · TOPICS & PROMPTSWhere is the brand winning and losing?Visibility by topic, then every tracked prompt with its rank and change.05 · CITED SOURCESWhich URLs do AI engines cite most?The URLs AI answers use as sources: yours, competitors' and third parties'.",
+}
+`;
+
+exports[`on screen > page: the section nav 1`] = `
+{
+  "attributes": [
+    "aria-label: Overview sections",
+  ],
+  "text": "01 SNAPSHOT KPIS02 VISIBILITY VS COMPETITORS03 PERFORMANCE BY AI MODEL04 TOPICS & PROMPTS05 CITED SOURCES",
+}
+`;
+
+exports[`on screen, in use > 01: the KPI editor, open, then a save that fails > open 1`] = `
+{
+  "attributes": [
+    "title: Answers that retrieved acme.com",
+    "title: Competitor avg · 18.2%",
+    "title: Competitor avg · 32.5%",
+    "title: Ranked by AI visibility among tracked brands",
+    "title: Source not connected",
+  ],
+  "text": "PeecAI visibilityAI share of voiceAI visibility rankUsed as a source %SentimentGA4AI search sessionsSource not connectedShare of traffic from AISource not connectedAI search leadsSource not connectedAI search CVRSource not connected5 of 5 selectedSaveCancelAI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI share of voicePeec28.4%+1.2 pts vs previous periodCompetitor avg · 18.2%AI visibility rankPeec#11 of 12↓ 1 place vs previous periodRanked by AI visibility among tracked brandsUsed as a source %Peec72.4%+4.2 pts vs previous periodAnswers that retrieved acme.comAI search leadsGA4--Source not connected",
+}
+`;
+
+exports[`on screen, in use > 01: the KPI editor, open, then a save that fails > save failed 1`] = `
+{
+  "attributes": [
+    "title: Answers that retrieved acme.com",
+    "title: Competitor avg · 18.2%",
+    "title: Competitor avg · 32.5%",
+    "title: Ranked by AI visibility among tracked brands",
+    "title: Source not connected",
+  ],
+  "text": "PeecAI visibilityAI share of voiceAI visibility rankUsed as a source %SentimentGA4AI search sessionsSource not connectedShare of traffic from AISource not connectedAI search leadsSource not connectedAI search CVRSource not connected5 of 5 selectedSaveCancelNot allowedAI visibilityPeec55.2%+3.1 pts vs previous periodCompetitor avg · 32.5%AI share of voicePeec28.4%+1.2 pts vs previous periodCompetitor avg · 18.2%AI visibility rankPeec#11 of 12↓ 1 place vs previous periodRanked by AI visibility among tracked brandsUsed as a source %Peec72.4%+4.2 pts vs previous periodAnswers that retrieved acme.comAI search leadsGA4--Source not connected",
+}
+`;
+
+exports[`on screen, in use > 02 chart: every step, with the hover box of its last point > Daily 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly60%45%30%15%0%Nov 16Acme Corp: 25.3%Delta Group: 49.8%Gamma Co: 53.3%Beta LLC: 56.8%Rival Inc: 60.3%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen, in use > 02 chart: every step, with the hover box of its last point > Monthly 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly60%45%30%15%0%NovAcme Corp: 25.3%Delta Group: 49.8%Gamma Co: 53.3%Beta LLC: 56.8%Rival Inc: 60.3%JanAprJulSepOctNovShow competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen, in use > 02 chart: every step, with the hover box of its last point > Quarterly 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly59%44%30%15%0%Q4Acme Corp: 24.3%Delta Group: 48.8%Gamma Co: 52.3%Beta LLC: 55.8%Rival Inc: 59.3%Q1Q2Q3Q4Show competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen, in use > 02 chart: every step, with the hover box of its last point > Weekly 1`] = `
+{
+  "attributes": [
+    "aria-label: Acme Corp",
+    "aria-label: Beta LLC",
+    "aria-label: Delta Group",
+    "aria-label: Epsilon Ltd",
+    "aria-label: Eta Partners",
+    "aria-label: Gamma Co",
+    "aria-label: Iota Media",
+    "aria-label: Kappa Direct",
+    "aria-label: Lambda Shop",
+    "aria-label: Rival Inc",
+    "aria-label: Show competitors",
+    "aria-label: Theta Labs",
+    "aria-label: Zeta Works",
+  ],
+  "text": "Year to dateDailyWeeklyMonthlyQuarterly60%45%30%15%0%Nov 16Acme Corp: 25.3%Delta Group: 49.8%Gamma Co: 53.3%Beta LLC: 56.8%Rival Inc: 60.3%Jan 5Apr 6Jul 6Sep 28Oct 26Nov 16Show competitorsAcme CorpRival IncBeta LLCGamma CoDelta GroupEpsilon LtdZeta WorksEta PartnersTheta LabsIota MediaKappa DirectLambda Shop",
+}
+`;
+
+exports[`on screen, in use > 02 table: all rows, then a filter, then one that matches nothing > all rows 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Brand",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Brand visibility across all brands tracked. Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of your brand mentions in AI responses compared to all tracked brands mentioned.",
+    "data-hint: Share of tracked AI answers that retrieved one of the brand's own domains.",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "Which brands appear most often in AI answers??#BrandVisibility?ΔShare of voice?ΔUsed as a source %?Δ#1Rival Inc61.4%+1.5 pts24.2%-0.4 pts33.3%+2.3 pts#2Beta LLC57.1%+1.3 pts22.5%-0.4 pts––#3Gamma Co52.8%–20.8%–28.9%–#4Delta Group48.5%+0.9 pts19.1%-0.3 pts26.7%+2.3 pts#5Epsilon Ltd44.2%+0.7 pts17.4%-0.2 pts24.5%+2.3 pts#6Zeta Works39.9%+0.5 pts15.7%-0.2 pts22.3%+2.3 pts#7Eta Partners35.6%+0.3 pts14.0%-0.1 pts20.1%+2.3 pts#8Theta Labs31.3%+0.1 pts12.3%-0.1 pts17.9%+2.3 pts#9Iota Media27.0%-0.1 pts10.6%0.0 pts15.7%+2.3 pts#10Kappa Direct22.7%-0.3 pts8.9%0.0 pts13.5%+2.3 pts#11Acme Corp18.4%-0.5 pts7.2%+0.1 pts11.3%+2.3 pts#12Lambda Shop14.1%-0.7 pts5.5%+0.1 pts9.1%+2.3 ptsShow less",
+}
+`;
+
+exports[`on screen, in use > 02 table: all rows, then a filter, then one that matches nothing > no match 1`] = `
+{
+  "attributes": [
+    "aria-label: Clear filter",
+    "aria-label: Filter Brand",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Brand visibility across all brands tracked. Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of your brand mentions in AI responses compared to all tracked brands mentioned.",
+    "data-hint: Share of tracked AI answers that retrieved one of the brand's own domains.",
+    "placeholder: Filter brand…",
+  ],
+  "text": "Which brands appear most often in AI answers??0 of 12 rows match 1 filter Clear all filters#BrandVisibility?ΔShare of voice?ΔUsed as a source %?ΔNo rows match the current filters.",
+}
+`;
+
+exports[`on screen, in use > 02 table: all rows, then a filter, then one that matches nothing > one match 1`] = `
+{
+  "attributes": [
+    "aria-label: Clear filter",
+    "aria-label: Filter Brand",
+    "aria-label: Filter Share of voice",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter Visibility",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Brand",
+    "aria-label: Sort by Share of voice",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Brand visibility across all brands tracked. Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of AI responses where your brand appears.",
+    "data-hint: Percentage of your brand mentions in AI responses compared to all tracked brands mentioned.",
+    "data-hint: Share of tracked AI answers that retrieved one of the brand's own domains.",
+    "placeholder: Filter brand…",
+  ],
+  "text": "Which brands appear most often in AI answers??1 of 12 rows match 1 filter Clear all filters#BrandVisibility?ΔShare of voice?ΔUsed as a source %?Δ#1Rival Inc61.4%+1.5 pts24.2%-0.4 pts33.3%+2.3 pts",
+}
+`;
+
+exports[`on screen, in use > 04 prompts: each chip, and one with no prompts > Gained 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 7Gained 2Lost 2No change 1PromptTopicRank?Rank ΔVisibilityΔPrompt enteredPricing2.5Newly ranked20.0%+20.0 ptsPrompt upPricing2.0↑ 2 places60.0%+10.0 pts",
+}
+`;
+
+exports[`on screen, in use > 04 prompts: each chip, and one with no prompts > Lost 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 7Gained 2Lost 2No change 1PromptTopicRank?Rank ΔVisibilityΔPrompt downPricing4.0↓ 2 places30.0%-20.0 ptsPrompt leftPricing–No longer ranked0.0%-20.0 pts",
+}
+`;
+
+exports[`on screen, in use > 04 prompts: each chip, and one with no prompts > No change 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 7Gained 2Lost 2No change 1PromptTopicRank?Rank ΔVisibilityΔPrompt samePricing2.00 places40.0%0.0 pts",
+}
+`;
+
+exports[`on screen, in use > 04 prompts: each chip, and one with no prompts > none in the group 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Prompt",
+    "aria-label: Filter Topic",
+    "aria-label: Sort by Prompt",
+    "aria-label: Sort by Rank",
+    "aria-label: Sort by Rank Δ",
+    "aria-label: Sort by Topic",
+    "aria-label: Sort by Visibility",
+    "aria-label: Sort by Δ",
+    "data-hint: Average position of the brand in AI answers that mention it, across the selected models. Lower is better.",
+  ],
+  "text": "How is the brand ranking on each tracked prompt?All 1Gained 1Lost 0No change 0PromptTopicRank?Rank ΔVisibilityΔNo prompts in this group.",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, all rows shown > Competitor URLs 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?ΔNo URLs of this type in this period.",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, all rows shown > Third-party 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "1,234 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%12Page 12https://page-12.example/aEditorialListicle8.0%+2.0 pts1.25+25.0%4Page 4https://page-4.example/aEditorialListicle––––",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, all rows shown > Your URLs 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, rows cut > Competitor URLs 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsTop 11 of 5,120 URLsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?ΔNo URLs of this type among the rows shown.",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, rows cut > Third-party 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+    "title: No comparison data",
+    "title: No comparison data",
+  ],
+  "text": "1,234 citationsTop 11 of 5,120 URLsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ3Page 3https://page-3.example/aEditorial–17.0%New1.25New5Page 5https://page-5.example/aEditorialListicle15.0%+2.0 pts1.25+25.0%6Page 6https://page-6.example/aEditorialListicle14.0%+2.0 pts1.25+25.0%7Page 7https://page-7.example/aEditorialListicle13.0%+2.0 pts1.25+25.0%8Page 8https://page-8.example/aEditorialListicle12.0%+2.0 pts1.25+25.0%9Page 9https://page-9.example/aEditorialListicle11.0%+2.0 pts1.25+25.0%10Page 10https://page-10.example/aEditorialListicle10.0%+2.0 pts1.25+25.0%11Page 11https://page-11.example/aEditorialListicle9.0%+2.0 pts1.25+25.0%12Page 12https://page-12.example/aEditorialListicle8.0%+2.0 pts1.25+25.0%4Page 4https://page-4.example/aEditorialListicle––––",
+}
+`;
+
+exports[`on screen, in use > 05: each chip, rows cut > Your URLs 1`] = `
+{
+  "attributes": [
+    "aria-label: Filter Citation rate",
+    "aria-label: Filter Page",
+    "aria-label: Filter Page type",
+    "aria-label: Filter Source type",
+    "aria-label: Filter Used as a source %",
+    "aria-label: Filter by source",
+    "aria-label: Sort by #",
+    "aria-label: Sort by Citation rate",
+    "aria-label: Sort by Page",
+    "aria-label: Sort by Page type",
+    "aria-label: Sort by Source type",
+    "aria-label: Sort by Used as a source %",
+    "aria-label: Sort by Δ",
+    "aria-label: Sort by Δ",
+    "data-hint: Average times this page is cited in an answer that used it as a source.",
+    "data-hint: Share of AI answers that used this page as a source.",
+  ],
+  "text": "1,234 citationsTop 11 of 5,120 URLsAllYour URLsCompetitor URLsThird-party#PageSource typePage typeUsed as a source %?ΔCitation rate?Δ1Page 1https://page-1.example/aOwnArticle19.0%+2.0 pts1.25+25.0%",
+}
+`;

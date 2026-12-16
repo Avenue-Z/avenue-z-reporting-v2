@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 
-const sql = readFileSync(join(process.cwd(), 'drizzle', '0035_paid_media.sql'), 'utf8')
+const sql = readFileSync(join(process.cwd(), 'drizzle', '0041_paid_media.sql'), 'utf8')
 const statements = sql.split('--> statement-breakpoint').map((s) => s.trim()).filter(Boolean)
 
-describe('0035_paid_media migration', () => {
+describe('0041_paid_media migration', () => {
   it('adds paid_media_config to clients as nullable jsonb', () => {
     expect(sql).toMatch(/ALTER TABLE "clients" ADD COLUMN "paid_media_config" jsonb;/)
     expect(sql).not.toMatch(/paid_media_config" jsonb NOT NULL/)

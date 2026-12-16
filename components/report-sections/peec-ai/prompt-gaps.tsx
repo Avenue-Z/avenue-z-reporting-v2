@@ -2,6 +2,7 @@ import type { PromptGapsResult } from '@/lib/peec/prompt-gaps'
 import type { ReportAudience } from './ctx'
 import { PromptGapsTable } from './prompt-gaps-table'
 import { ClientVisibleSwitch } from './client-visible-switch'
+import { GAPS } from './content-impact-sections/gaps-head'
 
 export const PROMPT_GAPS_VIEW_KEY = 'peec-ai:content-impact'
 export const PROMPT_GAPS_BLOCK_ID = 'prompt-gaps'
@@ -53,14 +54,12 @@ export function PromptGapsBlock({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div data-export-keep-with-next="">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-white">Prompt gaps</h3>
+            <h3 className="text-sm font-bold text-white">{GAPS.title}</h3>
             {showChip && (
               <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-white/60">Internal</span>
             )}
           </div>
-          <p className="mt-1 text-xs text-text-muted">
-            Tracked prompts where no owned page is cited, was cited last period but isn&apos;t now, or where our average position fell, compared with the previous period.
-          </p>
+          <p className="mt-1 text-xs text-text-muted">{GAPS.description}</p>
         </div>
         {canToggle && (
           <ClientVisibleSwitch clientSlug={clientSlug} viewKey={PROMPT_GAPS_VIEW_KEY} blockId={PROMPT_GAPS_BLOCK_ID} checked={clientVisible} />

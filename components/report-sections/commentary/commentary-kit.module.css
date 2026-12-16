@@ -1,10 +1,7 @@
 /* The Insights and Recommendations boxes on the design kit (plan docs/superpowers/plans/2026-11-23-os-design-phase1.md,
-   Task 11): the frame of the kit's client analysis box (design/kit.module.css `.comm.commClient`) without its padding,
-   because the panel keeps its own inner spacing. Colours come from the kit's variables on `.root`, which the box carries.
-   Used only when the panel is drawn with `look="kit"`. */
-.box { border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--surface); }
-/* A client's label reads muted, as the kit's client box does (`.commClient .lbl`); the team's keeps the kit's yellow. */
-.box .lblClient { color: var(--muted); }
-/* The team's box: the artifact's staff frame (index.html:217; the kit's `.comm`, design/kit.module.css:166), as Social
-   Listening draws it for staff (social-listening/analysis.tsx:110). A client, a preview and the PDF keep `.box` alone. */
-.box.boxStaff { border-color: rgba(255,252,96,0.22); background: rgba(255,252,96,0.035); }
+   Task 11): the frame of the kit's analysis box (design/kit.module.css `.comm`) without its padding, because the panel
+   keeps its own inner spacing. Colours come from the kit's variables on `.root`, which the box carries. Used only when the
+   panel is drawn with `look="kit"`.
+   2026-12-08 (my call): every viewer gets the artifact's yellow staff frame (index.html:217) and the kit's yellow label,
+   so a client, a preview and the PDF see the same branded box as the team. */
+.box { border-radius: var(--r-lg); border: 1px solid rgba(255,252,96,0.22); background: rgba(255,252,96,0.035); }

@@ -13,10 +13,12 @@ import { wrapsAsBlock } from './parts/export-layout'
 import { CODE_TEMPLATES } from './template'
 import { buildOrganicSocialCtx, type OrganicSocialCtx } from './ctx'
 import { OverviewSkeleton } from './skeletons'
-import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, logMalformedConfig, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { noMonthsText, viewerForRole } from '@/lib/organic-social/reporting-months'
 import { drawnVersion } from '@/lib/organic-social/kit-wraps'
 import { kitActive, logMalformedDesignFrom, parseDesignFrom } from '@/lib/organic-social/design-from'
+import { hasYtdBlock, logMalformedChannelStartMonth, parseChannelStartMonth, youtubeFirstMonth, youtubeStartText } from '@/lib/organic-social/youtube/availability'
+import { NoData } from './no-data'
 import { NoMonths } from './no-months'
 import { AeoInformedSection } from './aeo-informed/section'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
@@ -154,7 +156,8 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
     let slClient: unknown
     let slReadFailed = false
     try { slClient = await getClientBySlug(rctx.clientSlug) } catch { slReadFailed = true }
-    const slLocked = slReadFailed ? null : lockedRangeFor(slClient, role, rctx.dateRange, requestClock())
+    // Its months start at socialListening.firstMonth when the client has one (socialListeningRangeFor), as the route and the picker.
+    const slLocked = slReadFailed ? null : socialListeningRangeFor(slClient, role, rctx.dateRange, requestClock())
     if (slLocked?.reason === 'malformed-config') logMalformedConfig(rctx.clientSlug, slLocked.malformedKey)
     if (slLocked && !slLocked.month) return <NoMonths text={noMonthsText(slLocked, viewerForRole(role))} />
     if (slLocked?.month && slLocked.outcome === 'replaced' && slLocked.hiddenMonthAttempt) {
@@ -204,6 +207,16 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   const designFrom = lockReadFailed ? null : parseDesignFrom(lockClient)
   if (designFrom?.kind === 'malformed') logMalformedDesignFrom(rctx.clientSlug, designFrom.value)
   if (locked && !locked.month) return <NoMonths text={noMonthsText(locked, viewerForRole(role))} />
+  // The YouTube tab before its first month (spec 2026-12-14-youtube-tab-design.md 4.6): the no data card, before any part
+  // renders, so no Dash request is sent. A malformed channelStartMonth is logged and designFrom decides. YouTube only.
+  if (rctx.channel === 'YOUTUBE') {
+    if (!lockReadFailed && parseChannelStartMonth(lockClient).kind === 'malformed') logMalformedChannelStartMonth(rctx.clientSlug)
+    const first = lockReadFailed ? null : youtubeFirstMonth(lockClient)
+    const monthKey = locked?.month?.key ?? null
+    if (first === null || monthKey === null || monthKey < first) {
+      return <NoData message={first === null ? 'No data for this period.' : youtubeStartText(first)} />
+    }
+  }
   // The kit only on a served month on or after designFrom; before it, each kit part draws the version it wraps, which is
   // exactly what the client drew before its pin. A failed client read means no kit.
   const kit = !lockReadFailed && kitActive(lockClient, locked?.month?.key ?? null)
@@ -218,7 +231,8 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
   const pctx: OrganicSocialCtx = kit && rctx.view === null
     ? { ...served, chartBoxes: { role, email: previewing ? null : (email ?? null), preview: previewing } }
     : served
-  const resolved = resolveSection(template, override).map((r) => ({ ...r, version: drawnVersion(r.id, r.version, kit) }))
+  // A tab with no Year to Date block (YouTube) leaves the part out: an empty slot still takes the 40px section gap.
+  const resolved = resolveSection(template, override).filter((r) => r.id !== 'ytd-review' || hasYtdBlock(rctx.channel)).map((r) => ({ ...r, version: drawnVersion(r.id, r.version, kit) }))
   const parts = resolved.map((r) => {
     const impl = lookup(ORGANIC_SOCIAL_PARTS, r.id, r.version)
     const node = impl?.render(pctx, r) ?? null

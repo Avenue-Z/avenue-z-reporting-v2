@@ -19,7 +19,9 @@
 //  - Engagement-over-time (GRAPH, time_scale=DAILY, single channel):
 //      data.metrics[METRIC].ALL_CHANNELS[date]   (value | null per day)
 
-export const CHANNELS = ['INSTAGRAM', 'FACEBOOK', 'TWITTER', 'LINKEDIN', 'TIKTOK'] as const
+import { tiles } from './youtube/contract'
+
+export const CHANNELS = ['INSTAGRAM', 'FACEBOOK', 'TWITTER', 'LINKEDIN', 'TIKTOK', 'YOUTUBE'] as const
 export type DashChannel = (typeof CHANNELS)[number]
 
 export const CHANNEL_LABEL: Record<DashChannel, string> = {
@@ -28,6 +30,7 @@ export const CHANNEL_LABEL: Record<DashChannel, string> = {
   TWITTER: 'X',
   LINKEDIN: 'LinkedIn',
   TIKTOK: 'TikTok',
+  YOUTUBE: 'YouTube',
 }
 
 /** The channels a client with NO allowlist resolves to: the four it has always had. Closed on
@@ -48,12 +51,27 @@ export function resolveChannels(allowlist?: string[] | null): DashChannel[] {
   return CHANNELS.filter((c) => up.includes(c))
 }
 
+/** Channels whose daily graphs draw reported days only: an unreported day is a gap, never a filled 0 or a carried value
+ *  (spec 2026-12-14-youtube-tab-design.md 4.4). Every other channel keeps its gap rule. */
+export const CHANNELS_SKIP_UNREPORTED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
+/** The channels whose outline tiles draw a null as a blank tile. A null is a number Dash did not send, and a 0 in its
+ *  place reads as a real 0, down 100% (PR 779 review). Every other channel draws 0, as today. */
+export const CHANNELS_BLANK_NULL: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
+
+/** Channels Overview never shows (spec 2026-12-14-youtube-tab-design.md 4.1): YouTube has its own tab and no Overview
+ *  KPIs, so it is dropped from every Overview getter and the KPI Check-In. Every other channel set is returned unchanged. */
+const OVERVIEW_EXCLUDED: ReadonlySet<DashChannel> = new Set<DashChannel>(['YOUTUBE'])
+export function OVERVIEW_CHANNELS(channels: readonly DashChannel[]): DashChannel[] {
+  return channels.filter((c) => !OVERVIEW_EXCLUDED.has(c))
+}
+
 /** Fetch targets for a getter: all resolved channels on Overview (unscoped); the single channel
  *  on a platform subpage (scoped). A scoped view for a channel outside the client's allowlist has
- *  nothing to show and is a routing/config error — throw so it surfaces as an error card rather
- *  than a silent empty state (PR #168 review R2 #2). Unscoped returns `channels` unchanged. */
+ *  nothing to show and is a routing/config error: throw so it surfaces as an error card rather
+ *  than a silent empty state (PR #168 review R2 #2). Unscoped returns `channels` without the ones
+ *  Overview never shows (OVERVIEW_CHANNELS). */
 export function resolveTargets(channels: DashChannel[], channel: DashChannel | null): DashChannel[] {
-  if (!channel) return channels
+  if (!channel) return OVERVIEW_CHANNELS(channels)
   if (!channels.includes(channel)) {
     throw new Error(`channel '${channel}' is not in this client's Organic Social allowlist`)
   }
@@ -86,7 +104,7 @@ export interface KpiSpec {
   metric: Record<ReportingBasis, string>
   /** number vs percent formatting. Carried on the spec now; consumed when M3 renders
    *  the KPI list generically (M2's headline formats its fixed five fields inline). */
-  format: 'number' | 'percent'
+  format: 'number' | 'percent' | 'duration'
   /** Rendered as a caveat under the card. No tile sets one today (Facebook's was removed after the 2026-10-02 walkthrough). */
   footnote?: string
 }
@@ -191,6 +209,11 @@ export const PLATFORM_KPIS: Record<DashChannel, KpiSpec[]> = {
     { key: 'shares',          label: 'Shares',          format: 'number',  metric: { allPosts: 'SHARES',           byPost: 'TOTAL_SHARES' } },
     { key: 'completionRate',  label: 'Avg Completion Rate', format: 'percent', metric: { allPosts: 'AVG_COMPLETION_RATE', byPost: 'AVG_COMPLETION_RATE' } },
   ],
+  // The outline's 16 tiles, derived from the contract (lib/organic-social/youtube/contract.ts), never typed here. Each tile
+  // names its own basis (bare = activity in the window, TOTAL_ = videos published in it), so both columns carry it.
+  YOUTUBE: [...tiles('data'), ...tiles('posts')].map((e) => ({
+    key: e.key!, label: e.label, format: e.format as KpiSpec['format'], metric: { allPosts: e.source.metric!, byPost: e.source.metric! },
+  })),
 }
 
 /** The subset Overview shows, by key, in display order. Overview stays 5-up. */

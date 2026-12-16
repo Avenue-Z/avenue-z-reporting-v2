@@ -4,8 +4,13 @@ import type { TrendSeries, TrendPoint } from './types'
  *  'zero'  — a missing day is genuinely 0 (a FLOW metric, e.g. engagement).
  *  'carry' — a missing day holds the last known value, never a fabricated 0
  *            (a STOCK metric, e.g. followers). Leading nulls (no prior value)
- *            are skipped so the line starts at the first real point. */
-export type GapFill = 'zero' | 'carry'
+ *            are skipped so the line starts at the first real point.
+ *  'skip'  — a missing day is a gap: no point (YouTube, whose unreported days must never read as 0, spec
+ *            2026-12-14-youtube-tab-design.md 4.4). */
+export type GapFill = 'zero' | 'carry' | 'skip'
+
+/** A YouTube graph: its one series is YouTube's (the channel has its own tab and is never on Overview). */
+export const isYoutubeSeries = (series: TrendSeries): boolean => series.channels.length === 1 && series.channels[0] === 'YouTube'
 
 /** Merge per-channel daily maps into a recharts-ready TrendSeries.
  *  Channels whose `daily` is null are dropped. Null day-values are filled per `gapFill`. */
@@ -27,6 +32,8 @@ export function buildTrendSeries(
       if (raw != null) {
         value = raw
         last = raw
+      } else if (gapFill === 'skip') {
+        continue
       } else if (gapFill === 'carry') {
         if (last == null) continue // leading null: no count to carry yet, skip the day
         value = last

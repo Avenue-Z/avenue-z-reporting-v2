@@ -4,7 +4,7 @@
  * Iterates every (client × enabledReport) URL on both the portal and
  * dashboard surfaces, plus dashboard subsections that exercise distinct
  * cached fetchers (peec-ai/{pr-influence,content-impact,technical-audit}
- * use getAgentAnalytics, which the base /peec-ai page doesn't), and hits
+ * each call some that the base /peec-ai page doesn't), and hits
  * each one. The page renders, the cached() helpers populate Next's data
  * cache, and the next real user gets a warm response.
  *
@@ -40,8 +40,9 @@ export const dynamic = 'force-dynamic'
 // app/api/discovery/sm-dimension-values/route.ts.
 export const maxDuration = 300
 
-// peec-ai subsections that call cached fetchers (getAgentAnalytics) the
-// base /peec-ai page doesn't exercise. ga4 and inbound-funnel subsections
+// peec-ai subsections that call cached fetchers the base /peec-ai page
+// doesn't exercise (for content-impact: owned URL citations, AI crawler
+// visits, first visits and the content calendar). ga4 and inbound-funnel subsections
 // share fetchers with their base, so warming the base is sufficient.
 const DASHBOARD_SUBSECTIONS: Record<string, string[]> = {
   'peec-ai': ['pr-influence', 'content-impact', 'technical-audit'],

@@ -121,7 +121,7 @@ deploy required for routine data entry.
 | Role | Access |
 |------|--------|
 | `INTERNAL_ADMIN` | All clients, all reports, admin actions |
-| `INTERNAL_ANALYST` | All clients, all reports; read-only on Reports + admin actions (but **may edit configurable dashboards**) |
+| `INTERNAL_ANALYST` | All clients, all reports; read-only on Reports + admin actions (but **may edit configurable dashboards** and **save a client's AEO Overview KPIs**) |
 | `CLIENT_ADMIN` | Own client: auth hub + enabled reports |
 | `CLIENT_VIEWER` | Own client: enabled reports (read-only) |
 

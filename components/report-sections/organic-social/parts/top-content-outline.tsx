@@ -13,11 +13,14 @@ import { safe, Fallback } from './shared'
 import { HoverHint } from '@/components/charts/hover-hint'
 import { TOP_POSTS_DEFINITION } from '@/lib/organic-social/metric-definitions'
 import { groupPostsByPlatform, loadDesignations } from './top-content'
+import { getYoutubeVideoAnswer } from '@/lib/organic-social/youtube/videos'
+import { YoutubeVideoLists } from '../youtube-videos'
 
 /** top-content@3: @2 plus the outline's rules (5 owned posts per platform row, collab by author,
  *  deck-basis Instagram rate, the outline's heading). Unpublished: pinned per client. */
 export async function TopContentOutlineSection({ ctx, ownedLimit }: { ctx: OrganicSocialCtx; ownedLimit: number }) {
   const { clientSlug, dateRange, channel, role } = ctx
+  if (channel === 'YOUTUBE') return YoutubeVideosSection({ clientSlug, dateRange })
   const r = await safe(fetchTopContentFrozenWithAuthors(clientSlug, dateRange, channel))
   if (!r.data) return <Fallback kind={r.error!} />
   // One client read for every setting. A failed read keeps today's rules: no own handles, the default section, no tab.
@@ -60,6 +63,15 @@ export async function TopContentOutlineSection({ ctx, ownedLimit }: { ctx: Organ
         {...(hiddenRows.length > 0 ? { hiddenInfluencer: hiddenRows } : {})} />
     </section>
   )
+}
+
+/** The YouTube tab's posts (spec 2026-12-14-youtube-tab-design.md 4.5): its own getter (ranked by video views, not
+ *  engagements), Top and Lowest Performing Posts, no owned or influencer split. A `section`, so the kit version wraps it
+ *  in its block as it does the other tabs' posts (posts-kit.tsx). */
+async function YoutubeVideosSection({ clientSlug, dateRange }: { clientSlug: string; dateRange: string }) {
+  const r = await safe(getYoutubeVideoAnswer(clientSlug, dateRange))
+  if (!r.data) return <Fallback kind={r.error!} />
+  return <section className="space-y-6"><YoutubeVideoLists videos={r.data} /></section>
 }
 
 export const topContentV3: PartImpl<OrganicSocialCtx> = {

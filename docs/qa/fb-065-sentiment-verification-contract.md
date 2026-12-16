@@ -1,7 +1,36 @@
 # Sentiment Insights: verification data contract (FB-065 / FB-066)
 
-**Card:** AEO PR Influence "Sentiment Insights" (Avenue Z only).
+**Card:** AEO PR Influence "Sentiment Insights" (clients with a Profound category and brand on their row).
 **Purpose:** prove that what the card renders equals what Profound actually holds, for every state, within a defined tolerance.
+
+## v2 (PR #707, 2026-12-08): what to probe now
+
+The card reads `POST /v2/reports/sentiment` (data contract, sections 2 to 5). The v1 method and figures below are
+history: v1 refuses any window ending on or after 2026-07-09, so they cannot be reproduced.
+
+**Method.** Send the card's own two requests with the client's category and brand: `group_by: []` for the pill
+(`positive / (positive + negative)`), and `group_by: ['claim']` with `occurrence`, `include_cited_websites` and
+`sort` by `occurrence` desc for the lists (claims split by dominant polarity, top 8 each, share of answers =
+`occurrence`, first 5 cited sites). With models picked, add `filter: { field: 'model', op: 'in', value: [names] }`.
+Tolerance as below (1 hour cache, continuous reprocessing).
+
+**Live, Avenue Z ("Marketing & PR"), 2026-12-08.**
+
+| Window | Selection | Pill | Lists |
+|---|---|---|---|
+| last 30 days (2026-11-07..2026-12-06) | all | 73.84% | 8 positive, 7 negative; top: Leading AI Search Optimization 25.29%; Inconsistent Employee Experience 4.69% |
+| last 30 days | ChatGPT | 69.86% | 8 positive, 6 negative (= ChatGPT's row of `group_by: ['model']`) |
+| 2026-11-07..2026-12-06 | ChatGPT + Google Gemini | 73.41% | between the two models' own figures (69.75%, 77.07%) |
+| last 30 days | Perplexity, Claude or Copilot | no-data | the category tracks none of them (`info.models`: ChatGPT, Google Gemini, Google AI Overviews) |
+| July 2026 | all | 89.44% | 8 positive, 7 negative; partial (covers July 14 on) |
+| August 2026 | all | 79.28% | 8 positive, 7 negative |
+| any window ending before 2026-07-14 (2025, March 2026, June 2026, 2026-07-01..07-13) | all | no call | "Profound's sentiment data starts on July 14, 2026; earlier dates have none." |
+| This year (2026-01-01..2026-12-07) | all | 78.39% | 8 positive, 7 negative, with the start-date note |
+
+**Observed in the UI:** not yet checked against live Profound in a browser. Thomas's review of PR #707 checked
+production builds of the dashboard, portal and PDF export against a stand-in Profound.
+
+## v1 (July 2026): history
 
 ## Method (probe-first, then verify)
 

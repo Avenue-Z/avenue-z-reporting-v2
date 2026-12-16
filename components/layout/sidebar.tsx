@@ -6,7 +6,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { signOutAction } from '@/app/actions/auth'
-import { REPORT_NAMES, NAV_GROUPS, AEO_SUBSECTIONS, GA4_SUBSECTIONS, TEAMS, visibleSubsections, organicSocialSubsections, resolveOrganicSubsection } from '@/lib/constants'
+import { REPORT_NAMES, NAV_GROUPS, aeoSubsections, GA4_SUBSECTIONS, TEAMS, organicSocialSubsections, resolveOrganicSubsection, type ToolDef } from '@/lib/constants'
 import { paidMediaTabs } from '@/lib/paid-media/v2/tabs'
 import type { Client } from '@/lib/db/schema'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
@@ -521,7 +521,7 @@ function ClientSidebar({
                               </Link>
                               {isActive && (
                                 <ul className="ml-3 mt-0.5 space-y-px border-l border-white/[0.08] pl-2.5">
-                                  {visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).map((sub) => {
+                                  {aeoSubsections(client).map((sub) => {
                                     if (sub.comingSoon) {
                                       return (
                                         <li key={sub.id ?? 'soon'}>
@@ -969,14 +969,7 @@ function TeamSidebar({
           <ul className="flex flex-col gap-0.5">
             {team?.tools.map((tool) => (
               <li key={tool.slug}>
-                <a
-                  href={tool.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block rounded-md px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:bg-white/[0.04] hover:text-white"
-                >
-                  {tool.name}
-                </a>
+                <SidebarToolLink tool={tool} />
               </li>
             ))}
           </ul>
@@ -988,6 +981,25 @@ function TeamSidebar({
         <UserFooter user={user} collapsed={collapsed} />
       </div>
     </aside>
+  )
+}
+
+// Internal routes (leading '/') open in the same tab; external tools open in a new tab.
+// Mirrors app/tools/[teamSlug]/page.tsx.
+export function SidebarToolLink({ tool }: { tool: ToolDef }) {
+  const className =
+    'block rounded-md px-3 py-2 text-sm font-semibold text-text-muted transition-colors hover:bg-white/[0.04] hover:text-white'
+  if (tool.url.startsWith('/')) {
+    return (
+      <Link href={tool.url} className={className}>
+        {tool.name}
+      </Link>
+    )
+  }
+  return (
+    <a href={tool.url} target="_blank" rel="noopener noreferrer" className={className}>
+      {tool.name}
+    </a>
   )
 }
 

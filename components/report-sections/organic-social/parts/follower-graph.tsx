@@ -1,14 +1,17 @@
 import { Suspense } from 'react'
 import type { PartImpl } from '@/lib/report-sections/types'
 import { getFollowerGraph } from '@/lib/organic-social/followers'
-import { FollowerGraph } from '../follower-graph'
+import { FollowerGraph, GraphStack } from '../follower-graph'
 import { TrendSkeleton } from '../skeletons'
 import type { OrganicSocialCtx } from '../ctx'
 import { safe, Fallback } from './shared'
 import { graphPosts } from '@/lib/organic-social/graph-posts'
 import { isoRange } from '@/lib/organic-social/base'
-import { CHANNEL_LABEL } from '@/lib/organic-social/metrics'
-import { pickPeaks, buildAnnotations, toChartAnnotations, ANNOTATION_LIMIT } from '@/lib/organic-social/annotations'
+import { CHANNEL_LABEL, type DashChannel } from '@/lib/organic-social/metrics'
+import { pickPeaks, buildAnnotations, toChartAnnotations, ANNOTATION_LIMIT, type AnnotationChart } from '@/lib/organic-social/annotations'
+import { EXTRA_DAILY_GRAPHS, channelGraphTitle, getChannelDailyGraph } from '@/lib/organic-social/youtube/graphs'
+import type { TopContentPost } from '@/lib/organic-social/content-types'
+import type { TrendSeries } from '@/lib/organic-social/types'
 import { withHides } from './annotation-hides'
 import { withNotes } from './chart-notes'
 import { todayUtc } from '@/lib/organic-social/chart-notes/validate'
@@ -53,8 +56,10 @@ export const followerGraphV1: PartImpl<OrganicSocialCtx> = {
  *  pinning follower-graph@2 in its own report_section_config, and an unpublished version can
  *  never be promoted into the shared template or frozen into a composition. The
  *  section_templates rows and the code templates pin v1. */
-export async function FollowerSectionV2({ clientSlug, dateRange, channel, role, email }: OrganicSocialCtx) {
+export async function FollowerSectionV2(ctx: OrganicSocialCtx) {
+  const { clientSlug, dateRange, channel, role, email } = ctx
   if (!channel) return null
+  if (EXTRA_DAILY_GRAPHS[channel]) return YoutubeGraphStack({ ctx, channel })
   const [graph, posts] = await Promise.all([
     safe(getFollowerGraph(clientSlug, dateRange, channel, 'netNewFollowers', 'utc')),
     safe(graphPosts(clientSlug, dateRange, channel)),
@@ -79,6 +84,59 @@ export async function FollowerSectionV2({ clientSlug, dateRange, channel, role, 
       title={`${CHANNEL_LABEL[channel]} Follower Growth Graph`}
     />
   )
+}
+
+/** One annotated daily graph: peaks, notes, then hides over the merged list, on its own chart, exactly as the follower
+ *  graph above does for its one chart. */
+async function annotatedGraph({ ctx, channel, chart, series, posts, title, valueFormat }: {
+  ctx: OrganicSocialCtx; channel: DashChannel; chart: AnnotationChart; series: TrendSeries; posts: TopContentPost[] | null
+  title: string; valueFormat?: 'duration'
+}) {
+  const { clientSlug, dateRange, role, email } = ctx
+  const { start, end } = isoRange(dateRange)
+  const peaks = pickPeaks(series, { limit: ANNOTATION_LIMIT[chart], from: start, to: end })
+  const built = buildAnnotations(peaks, posts, chart, channel)
+  const noted = await withNotes({
+    clientSlug, channel, chart, role, email: email ?? null, series,
+    from: start, to: end, today: todayUtc(), items: built, posts,
+  })
+  const { items, controls } = await withHides({ clientSlug, channel, chart, role, items: noted.items })
+  return (
+    <FollowerGraph
+      series={series}
+      annotations={toChartAnnotations(items)}
+      annotationControls={controls}
+      noteControls={noted.controls}
+      title={title}
+      {...(valueFormat ? { valueFormat } : {})}
+    />
+  )
+}
+
+/** A channel with extra daily graphs (YouTube, spec 2026-12-14-youtube-tab-design.md 4.3): its net new graph, then each extra
+ *  graph, every one annotated on its own chart under the outline's title. All requests run together; a failed one is its
+ *  own fallback card and the rest still draw. */
+async function YoutubeGraphStack({ ctx, channel }: { ctx: OrganicSocialCtx; channel: DashChannel }) {
+  const extras = EXTRA_DAILY_GRAPHS[channel] ?? []
+  const { clientSlug, dateRange } = ctx
+  const [graph, posts, ...more] = await Promise.all([
+    safe(getFollowerGraph(clientSlug, dateRange, channel, 'netNewFollowers', 'utc')),
+    safe(graphPosts(clientSlug, dateRange, channel)),
+    ...extras.map((g) => safe(getChannelDailyGraph(clientSlug, dateRange, channel, g.metric))),
+  ])
+  const p = (posts.data as TopContentPost[] | undefined) ?? null
+  const graphs = await Promise.all([
+    graph.data
+      ? annotatedGraph({ ctx, channel, chart: 'followers', series: graph.data as TrendSeries, posts: p, title: channelGraphTitle(channel, 'followers') ?? `${CHANNEL_LABEL[channel]} Follower Growth Graph` })
+      : <Fallback kind={graph.error!} />,
+    ...extras.map((g, i) => {
+      const r = more[i]
+      return r.data
+        ? annotatedGraph({ ctx, channel, chart: g.chart, series: r.data as TrendSeries, posts: p, title: `${CHANNEL_LABEL[channel]} ${g.title}`, ...(g.format === 'duration' ? { valueFormat: 'duration' as const } : {}) })
+        : <Fallback kind={r.error!} />
+    }),
+  ])
+  return <GraphStack graphs={graphs} charts={['followers', ...extras.map((g) => g.chart)]} />
 }
 
 export const followerGraphV2: PartImpl<OrganicSocialCtx> = {

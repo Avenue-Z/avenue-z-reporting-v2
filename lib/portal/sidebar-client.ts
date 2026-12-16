@@ -1,9 +1,11 @@
 import type { Client } from '@/lib/db/schema'
+import { hasProfoundCategory, lacksPeecProject } from '@/lib/constants'
 import { parseInfluencerSection } from '@/lib/organic-social/influencer-section'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
 import { paidMediaTabs } from '@/lib/paid-media/v2/tabs'
 import { aeoSettingProblem, hasAeoInformedTab, logMalformedAeoSetting } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab, logMalformedSocialListeningSetting, socialListeningSettingProblem } from '@/lib/organic-social/social-listening/setting'
+import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
 
 /** The only client fields the portal sidebar reads. The sidebar is a client component, so its
  *  props are sent to the browser of whoever is logged in, client users included. Nothing
@@ -26,6 +28,15 @@ export type PortalSidebarClient = Pick<Client, 'slug' | 'name' | 'logoUrl' | 'en
   socialListeningTab?: boolean
   /** The Paid Media tabs the portal shows, computed here (paidMediaTabs, 'portal') so the config itself never reaches the browser. */
   paidMediaTabs: { id: string | null; label: string }[]
+  /** Whether the client has the YouTube tab (hasYoutubeTab on the full row). Sent only when true, so every other client's record is
+   *  exactly as before; the trimmed dashSocialConfig carries no reportingMonths or designFrom, so without it there is no tab. */
+  youtubeTab?: boolean
+  /** Set only when the client has no Peec project, which drops AEO tabs (aeoTabDropped). Never the project id itself.
+   *  Absent for a Peec client, so its record is exactly as before. */
+  noPeecProject?: true
+  /** Set only alongside noPeecProject, when the client has a Profound category: PR Influence stays for its Profound
+   *  Sentiment Insights card. Never the category id itself. */
+  hasProfound?: true
 }
 
 /** The one place that decides what of a client record reaches the portal's browser. */
@@ -47,6 +58,8 @@ export function toPortalSidebarClient(client: Client): PortalSidebarClient {
     aeoInformedTab: hasAeoInformedTab(client),
     ...(hasSocialListeningTab(client) ? { socialListeningTab: true } : {}),
     paidMediaTabs: paidMediaTabs(client, 'portal'),
+    ...(hasYoutubeTab(client) ? { youtubeTab: true } : {}),
+    ...(lacksPeecProject(client) ? { noPeecProject: true as const, ...(hasProfoundCategory(client) ? { hasProfound: true as const } : {}) } : {}),
   }
 }
 

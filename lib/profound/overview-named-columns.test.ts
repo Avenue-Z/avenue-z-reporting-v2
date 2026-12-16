@@ -96,6 +96,162 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('getProfoundOverview brand rankings request (PR #607, finding 2)', () => {
+  it('asks for the highest visibility first in both windows, and sends no order_by elsewhere', async () => {
+    await getProfoundOverview('c', RANGE)
+    const bodies = vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body) as Body & { order_by?: unknown })
+    const rankings = bodies.filter((b) => b.dimensions.join(',') === 'asset_name')
+    expect(rankings.map((b) => b.start_date).sort()).toEqual([PRIOR, CURRENT])
+    for (const b of rankings) expect(b.order_by).toEqual({ visibility_score: 'desc' })
+    for (const b of bodies.filter((x) => x.dimensions.join(',') !== 'asset_name')) expect(b.order_by).toBeUndefined()
+  })
+})
+
+describe('the client is one exact match on the configured name (PR #624 review, round 4)', () => {
+  // Thomas's capped-page fixture: Profound answers the rankings sorted by visibility and cut at the 2,000-row limit.
+  // The page can then hold a higher-visibility brand whose name only contains the client's ("Brand Labs" for "Brand").
+  type Paged = Body & { order_by?: Record<string, string>; pagination?: { limit: number } }
+  const capped = (rows: Named[]) => (path: string, b: Paged) => {
+    if (!(path.endsWith('/visibility') && b.dimensions.join() === 'asset_name')) return profoundAnswer(b, fixture(path, b))
+    const page = [...rows]
+      .sort((x, y) => y.metrics.visibility_score - x.metrics.visibility_score)
+      .slice(0, b.pagination?.limit)
+    return profoundAnswer(b, page)
+  }
+  const filler = (n: number, vis: number) => Array.from({ length: n }, (_, i) => brand(`Other ${i}`, vis, 0.001, 5))
+
+  it('2,001 rows, the client and a similar name both in the page: only the configured brand is the client', async () => {
+    answer = capped([brand('Brand Labs', 0.60, 0.06, 1.5), brand('Rival', 0.40, 0.05, 2.1), brand('Brand', 0.18, 0.02, 3.5), ...filler(1998, 0.01)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings).toHaveLength(2000)
+    const yours = o.brandRankings.filter((b) => b.isYou)
+    expect(yours.map((b) => b.name)).toEqual(['Brand'])
+    expect(yours[0].visibility).toBeCloseTo(18)
+    expect(o.brandRankings.find((b) => b.name === 'Brand Labs')?.isYou).toBe(false)
+    // Competitor averages count Brand Labs as a competitor, and never the client.
+    const competitors = o.brandRankings.filter((b) => b.name !== 'Brand')
+    expect(o.competitorAverages.visibility).toBeCloseTo(competitors.reduce((s, b) => s + b.visibility, 0) / competitors.length)
+  })
+
+  it('2,001 rows, only the similar name makes the cutoff: the client stays unidentified', async () => {
+    answer = capped([brand('Brand Labs', 0.60, 0.06, 1.5), brand('Rival', 0.40, 0.05, 2.1), ...filler(1998, 0.01), brand('Brand', 0.001, 0.0001, 9)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings).toHaveLength(2000)
+    expect(o.brandRankings.some((b) => b.name === 'Brand')).toBe(false)
+    expect(o.brandRankings.filter((b) => b.isYou)).toEqual([])
+    expect(o.periodChange.visibilityMover).not.toBeNull()
+  })
+
+  it('the literal configured spelling wins over a more visible variant that normalizes alike (round 5)', async () => {
+    // Thomas: "Brand" 18% and "  BRAND " 60%. The model and prompt requests filter on `asset_name is Brand`, so the
+    // ranking must name the same row, or the KPI shows 60% beside a per-model 18%.
+    answer = capped([brand('  BRAND ', 0.60, 0.06, 1.5), brand('Brand', 0.18, 0.02, 3.5), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    const yours = o.brandRankings.filter((b) => b.isYou)
+    expect(yours.map((b) => b.name)).toEqual(['Brand'])
+    expect(yours[0].visibility).toBeCloseTo(18)
+    const modelBodies = vi.mocked(fetch).mock.calls
+      .map(([, init]) => JSON.parse((init as { body: string }).body) as Body & { filters?: { value: string }[] })
+      .filter((b) => b.dimensions.join() === 'model')
+    expect(modelBodies.map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+  })
+
+  it('without the literal spelling, a unique case or spacing variant is the client', async () => {
+    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou).map((b) => b.name)).toEqual(['  BRAND '])
+  })
+
+  it('without the literal spelling, two variants that normalize alike leave the client unidentified', async () => {
+    answer = capped([brand('  BRAND ', 0.18, 0.02, 3.5), brand('brand', 0.10, 0.01, 4), brand('Rival', 0.40, 0.05, 2.1)])
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou)).toEqual([])
+  })
+})
+
+// #654 (Thomas, re-review of #624): in the fallback, the ranking that matched can be spelled differently from the
+// configured name. The model and prompt reports must filter on the matched row's own name, so they describe the row the
+// rankings marked, whatever Profound's `is` filter does with case. The fake here is case-sensitive, the worst case.
+describe('the model and prompt reports filter on the matched ranking\'s spelling (#654)', () => {
+  type Filtered = Body & { filters?: { value: string }[] }
+  const bodies = (dims: string) => vi.mocked(fetch).mock.calls
+    .map(([, init]) => JSON.parse((init as { body: string }).body) as Filtered)
+    .filter((b) => b.dimensions.join() === dims)
+  const caseSensitive = (path: string, b: Body) => {
+    const filtered = (b as Filtered).filters?.[0]?.value
+    if (filtered !== undefined && filtered !== 'Brand') return profoundAnswer(b, [])
+    return profoundAnswer(b, fixture(path, b))
+  }
+
+  it('"brand" configured against "Brand" ranked: both tables come from the request filtered on "Brand"', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ profoundCategoryId: 'cat_test', peecYourBrand: 'brand', domain: 'brand.example' } as never)
+    answer = caseSensitive
+    const o = await getProfoundOverview('c-lower', RANGE)
+    expect(o.brandRankings.filter((b) => b.isYou).map((b) => b.name)).toEqual(['Brand'])
+    // Sent first with the configured spelling, in parallel with the rankings, then again with the matched one.
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['brand', 'Brand'])
+    expect(bodies('prompt').map((b) => b.filters?.[0]?.value)).toEqual(['brand', 'Brand'])
+    expect(o.llmBreakdown.map((m) => m.model)).toEqual(['ChatGPT', 'Perplexity'])
+    expect(o.trackedPrompts.map((p) => p.text)).toEqual(['best aeo agency', 'seo tips'])
+  })
+
+  it('the literal spelling configured: one request each, no second round trip', async () => {
+    answer = caseSensitive
+    const o = await getProfoundOverview('c-literal', RANGE)
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+    expect(bodies('prompt').map((b) => b.filters?.[0]?.value)).toEqual(['Brand'])
+    expect(o.llmBreakdown).toHaveLength(2)
+  })
+
+  it('no client identified: no second round trip', async () => {
+    const { getClientBySlug } = await import('@/lib/db/queries')
+    vi.mocked(getClientBySlug).mockResolvedValueOnce({ profoundCategoryId: 'cat_test', peecYourBrand: 'Nobody', domain: 'brand.example' } as never)
+    answer = caseSensitive
+    await getProfoundOverview('c-nobody', RANGE)
+    expect(bodies('model').map((b) => b.filters?.[0]?.value)).toEqual(['Nobody'])
+  })
+})
+
+// #656 review: the weekly and YTD trend lines picked the client by substring, so a tracked "Brand Labs" was drawn as the
+// client. They now use the tiles' rule.
+describe('the trend lines pick the client by the tiles\' rule (#656 review)', () => {
+  it('a tracked "Brand Labs" is a competitor on the trend lines, not the client', async () => {
+    answer = (path, b) => {
+      const rows = fixture(path, b)
+      const trend = b.dimensions.join() === 'date,asset_name'
+      return profoundAnswer(b, trend ? [...rows, day('Brand Labs', '2026-11-02', 0.9)] : rows)
+    }
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.dailyVisibility[0].visibility).toBeCloseTo(20)
+    expect(o.weeklyVisibility[0].visibility).toBeCloseTo(20)
+    // Brand Labs joins Rival among the competitors: (50 + 90) / 2.
+    expect(o.competitorDailyVisibility[0].visibility).toBeCloseTo(70)
+  })
+})
+
+describe('a brand with no row in the prior window (PR #624 review, round 3)', () => {
+  // Each window is its own top 2,000 by visibility, so a brand in today's page can sit below the cap in the prior
+  // window. Its changes are then unknown, not 0: hasPrior is false, and every consumer shows a dash.
+  it('is marked hasPrior: false, while a brand present in both windows is hasPrior: true', async () => {
+    answer = (path, b) =>
+      path.endsWith('/visibility') && b.dimensions.join() === 'asset_name' && b.start_date === PRIOR
+        ? profoundAnswer(b, [brand('Rival', 0.35, 0.04, 2.0)])
+        : profoundAnswer(b, fixture(path, b))
+    const o = await getProfoundOverview('c', RANGE)
+    const you = o.brandRankings.find((x) => x.isYou)!
+    const rival = o.brandRankings.find((x) => !x.isYou)!
+    expect(you.hasPrior).toBe(false)
+    expect(rival.hasPrior).toBe(true)
+    expect(rival.visibilityDelta).toBeCloseTo(5)
+  })
+
+  it('every brand present in both windows is hasPrior: true', async () => {
+    const o = await getProfoundOverview('c', RANGE)
+    expect(o.brandRankings.map((x) => x.hasPrior)).toEqual([true, true])
+  })
+})
+
 describe('getProfoundOverview reads Profound columns by name', () => {
   it('brand rankings: visibility, SOV and position for the client and a competitor, with deltas', async () => {
     const o = await getProfoundOverview('c', RANGE)

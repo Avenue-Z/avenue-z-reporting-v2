@@ -19,6 +19,7 @@ import {
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { CHART_COLORS } from '@/lib/constants'
 import { money } from '@/lib/paid-media/format'
+import { formatDuration } from '@/lib/organic-social/duration'
 import { PIN_CARD_WIDTH, PIN_LINE_COLOR, PIN_STUB } from './pins'
 import { useExportMode } from '@/components/export/export-mode'
 
@@ -59,8 +60,9 @@ interface LineChartProps {
    *  extra wrapper, and the chart is unchanged. */
   callouts?: ChartCallout[]
   height?: number
-  /** 'currency-cents' formats the Y axis + tooltip via money(); default = raw number. */
-  valueFormat?: 'currency-cents'
+  /** 'currency-cents' formats the Y axis + tooltip via money(); 'duration' (seconds, the YouTube tab) via formatDuration;
+   *  default = raw number. */
+  valueFormat?: 'currency-cents' | 'duration'
   /** 'month-day' prints x values that are yyyy-mm-dd days as month/day ("9/16") on the x axis and in the hover box.
    *  The data, marks, callouts and notes keep the raw key. A string, like valueFormat, so a Server Component can pass
    *  it. Absent: no formatter is passed to Recharts, and the chart renders exactly as before this prop existed. */
@@ -73,6 +75,9 @@ interface LineChartProps {
   /** Drops the chart's own bordered box, for a chart drawn inside a card that already has one (the kit's card). With
    *  callouts, the positioned layer the dots and cards need is kept. Absent: the box is drawn, as before this prop. */
   frameless?: boolean
+  /** false draws the lines complete with no draw-in animation, as the PDF export does, so a chart whose numbers change
+   *  as someone types never redraws from nothing (AEO Opportunity Model Results, spec bug 3). Absent or true: unchanged. */
+  animate?: boolean
 }
 
 const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -265,10 +270,12 @@ function areaTop(el: HTMLElement): number {
   return 0
 }
 
-export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 300, valueFormat, xFormat, shaded, frameless }: LineChartProps) {
+export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 300, valueFormat, xFormat, shaded, frameless, animate = true }: LineChartProps) {
   const yDomain = niceYDomain(data, yKeys)
   const fmt =
-    valueFormat === 'currency-cents' ? (v?: number | string) => (v !== undefined ? money(Number(v)) : '') : undefined
+    valueFormat === 'currency-cents' ? (v?: number | string) => (v !== undefined ? money(Number(v)) : '')
+    : valueFormat === 'duration' ? (v?: number | string) => (v !== undefined ? formatDuration(Number(v)) : '')
+    : undefined
   // Spread only when asked for, so a chart without xFormat hands Recharts exactly the props it did before.
   const xTicks = xFormat === 'month-day' ? { tickFormatter: (v: string | number) => formatMonthDay(v) } : {}
   const xLabel = xFormat === 'month-day'
@@ -283,6 +290,7 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
   const Chart = shaded ? ComposedChart : RechartsLineChart
   // In the PDF export the lines must be complete on first paint (no draw-in animation to catch half way).
   const exportMode = useExportMode()
+  const still = exportMode || !animate
   const [layout, setLayout] = useState<CalloutLayout | null>(null)
   const [open, setOpen] = useState<{ x: string; by: 'pointer' | 'key' } | null>(null)
   // A refresh can remove the open card's callout (a deleted draft, a top day that moved). That card
@@ -439,7 +447,7 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
             activeDot={false}
             tooltipType="none"
             legendType="none"
-            {...(exportMode ? { isAnimationActive: false } : {})}
+            {...(still ? { isAnimationActive: false } : {})}
           />
         ))}
         {yKeys.map((series) => (
@@ -452,7 +460,7 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
             strokeWidth={2}
             {...(series.dashed ? { strokeDasharray: '5 4' } : {})}
             dot={false}
-            {...(exportMode ? { isAnimationActive: false } : {})}
+            {...(still ? { isAnimationActive: false } : {})}
           />
         ))}
         {/* Marks ride the FIRST series, so a multi-series chart gets one dot per day

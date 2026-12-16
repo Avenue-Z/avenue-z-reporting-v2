@@ -78,8 +78,8 @@ describe('staff, brand', () => {
       'b-kpis', 'b-daily', 'b-sent', 'b-owned', 'b-cross', 'b-ytd', 'b-posneu', 'b-reddit', 'b-media', 'b-mediasent', 'b-themes', 'b-trends',
       'b-conv', 'b-authors', 'b-posts', 'b-takeaways', 'b-keywords',
     ])
-    expect(screen.getByRole('button', { name: /Brand: Made Up Brand/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Industry: Made Up Industry/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Brand' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Industry' })).toBeTruthy()
     expect(screen.getByText('Upload a new brand export for October 2026')).toBeTruthy()
     expect(screen.getByText('Without brand-owned channels')).toBeTruthy()
     // Every box on this tab is the mockup's analysis box.
@@ -175,7 +175,7 @@ describe('the client view (a client role, or any export)', () => {
     expect(screen.queryByText(/Upload/)).toBeNull()
     expect(screen.queryByText(/uploaded after the month opened/)).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByRole('heading', { level: 2, name: 'Brand: Made Up Brand' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Brand' })).toBeTruthy()
     expect(boxes(container)).toEqual([])
   })
 

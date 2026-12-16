@@ -4,6 +4,7 @@ import { CommentaryPanel } from './commentary-panel'
 import { CommentaryEditor } from './commentary-editor'
 import { createElement, type ReactElement } from 'react'
 import type { CommentaryEntry, CommentaryPeriodHistory } from '@/lib/commentary/types'
+import { ExportModeProvider } from '@/components/export/export-mode'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/app/actions/commentary', () => ({
@@ -243,4 +244,174 @@ test('the box title, button and empty line follow the labels prop; the default i
   expect(b.getByText('Recommendations')).toBeTruthy()
   expect(b.getByText('Add recommendations')).toBeTruthy()
   expect(b.getByText('No recommendations yet.')).toBeTruthy()
+})
+
+// AEO start month (Task 4): on an old view, staff can't save an entry whose period ends in the start month or later; it
+// would belong to the new view and never show here. The save is refused with a reason, and nothing reaches the server.
+describe('an old view refuses an end date in the new view\'s months (periodEndBefore)', () => {
+  const REFUSAL = 'Commentary from December 2026 on is written on the new page. Pick an end date before December 1.'
+  const setEnd = (c: HTMLElement, v: string) =>
+    fireEvent.change(c.querySelectorAll('input[type="date"]')[1] as HTMLInputElement, { target: { value: v } })
+
+  test('the editor refuses an end date of 2026-12-05 and never calls saveCommentary', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {}, periodEndBefore: '2026-12' }))
+    setEnd(ed.container, '2026-12-05')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(ed.container.textContent).toContain(REFUSAL)
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+
+  test('an end date before the start month saves as today', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    vi.mocked(saveCommentary).mockResolvedValue({ ok: true } as never)
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {}, periodEndBefore: '2026-12' }))
+    setEnd(ed.container, '2026-11-30')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(ed.container.textContent).not.toContain(REFUSAL)
+    expect(saveCommentary).toHaveBeenCalledWith(expect.objectContaining({ periodEnd: '2026-11-30' }))
+  })
+
+  test('without periodEndBefore the same date saves as today', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    vi.mocked(saveCommentary).mockResolvedValue({ ok: true } as never)
+    const ed = render(createElement(CommentaryEditor, { clientSlug: 'acme', viewKey: 'peec-ai', entry: ENTRY, onDone: () => {} }))
+    setEnd(ed.container, '2026-12-05')
+    await act(async () => { fireEvent.click(ed.getByRole('button', { name: 'Save draft' })) })
+    expect(saveCommentary).toHaveBeenCalledWith(expect.objectContaining({ periodEnd: '2026-12-05' }))
+  })
+
+  test('the panel hands periodEndBefore to the editor it opens', async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    const p = render(
+      <CommentaryPanel clientSlug="acme" viewKey="peec-ai" entries={[ENTRY]} initialId={ENTRY.id} clientEntryId={null}
+        capabilities={{ canEdit: true, canApprove: false }} history={[]} periodEndBefore="2026-12" />,
+    )
+    fireEvent.click(p.getByRole('button', { name: 'Edit' }))
+    setEnd(p.container, '2026-12-05')
+    await act(async () => { fireEvent.click(p.getByRole('button', { name: 'Save draft' })) })
+    expect(p.container.textContent).toContain(REFUSAL)
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+})
+
+// The AEO Overview's boxes (Task 8): a month with no text of its own shows the newest earlier approved text, labeled with
+// its month. Editing it writes the month on screen; the earlier entry is never changed. Made-up text only.
+describe('earlier text carried into the month on screen (carriedFrom)', () => {
+  const NOV: CommentaryEntry = { ...ENTRY, id: 'nov', bodyHtml: '<p>November text.</p>', periodStart: '2026-11-01', periodEnd: '2026-11-30' }
+  const DEC_DRAFT: CommentaryEntry = { ...DRAFT, id: 'dec', bodyHtml: '<p>December draft.</p>', periodStart: '2026-12-01', periodEnd: '2026-12-31' }
+  const APPROVER = { canEdit: true, canApprove: true }
+  const CLIENT = { canEdit: false, canApprove: false }
+  const month = {
+    clientSlug: 'acme', viewKey: 'peec-ai' as const, history: [] as CommentaryPeriodHistory[],
+    periodLabel: 'December 2026', defaultPeriod: { start: '2026-12-01', end: '2026-12-31' },
+  }
+  const carried = (capabilities: typeof APPROVER, entry = NOV) => (
+    <CommentaryPanel {...month} entries={[entry]} initialId={entry.id} clientEntryId={entry.id} capabilities={capabilities} carriedFrom="November 2026" />
+  )
+  const saved = async () => {
+    const { saveCommentary } = await import('@/app/actions/commentary')
+    vi.mocked(saveCommentary).mockReset()
+    vi.mocked(saveCommentary).mockResolvedValue({ ok: true } as never)
+    return vi.mocked(saveCommentary)
+  }
+
+  test('an approver sees the month it came from and Edit, but no Approve, Revoke or Delete draft', () => {
+    // A draft is never carried; given one anyway, the panel still offers nothing that changes it.
+    for (const entry of [NOV, { ...NOV, status: 'draft' as const }]) {
+      const { unmount } = render(carried(APPROVER, entry))
+      expect(screen.getByText('November 2026')).toBeTruthy()
+      expect(screen.queryByText('December 2026')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+      for (const name of ['Approve', 'Revoke', 'Delete draft']) expect(screen.queryByRole('button', { name })).toBeNull()
+      unmount()
+    }
+  })
+
+  test('a client sees the month it came from too, and no controls', () => {
+    render(carried(CLIENT))
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(screen.getByText('November text.')).toBeTruthy()
+    for (const name of ['Edit', 'Add insights']) expect(screen.queryByRole('button', { name })).toBeNull()
+  })
+
+  test("Edit opens the earlier text as this month's new entry, and Save sends no id", async () => {
+    const saveCommentary = await saved()
+    render(carried(APPROVER))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    expect(screen.queryByText(/Editing an approved entry/)).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save draft' })) })
+    expect(saveCommentary).toHaveBeenCalledTimes(1)
+    expect(saveCommentary).toHaveBeenCalledWith(expect.not.objectContaining({ id: expect.anything() }))
+    expect(saveCommentary).toHaveBeenCalledWith(expect.objectContaining({
+      clientSlug: 'acme', viewKey: 'peec-ai', bodyHtml: '<p>November text.</p>', periodStart: '2026-12-01', periodEnd: '2026-12-31',
+    }))
+  })
+
+  test('Cancel returns to the earlier text and saves nothing', async () => {
+    const saveCommentary = await saved()
+    render(carried(APPROVER))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(screen.getByText('November text.')).toBeTruthy()
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+
+  test('Add still opens a new entry without the earlier text', async () => {
+    const saveCommentary = await saved()
+    const { container } = render(carried(APPROVER))
+    fireEvent.click(screen.getByRole('button', { name: 'Add insights' }))
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    expect(container.textContent).not.toContain('November text.')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save draft' })) })
+    expect(container.textContent).toContain('Replace the suggested outline before saving.')
+    expect(saveCommentary).not.toHaveBeenCalled()
+  })
+
+  test('the editor uses prefillHtml only without an entry', () => {
+    const base = { clientSlug: 'acme', viewKey: 'peec-ai' as const, onDone: () => {}, prefillHtml: '<p>Prefilled.</p>' }
+    const fresh = render(createElement(CommentaryEditor, base))
+    expect(fresh.container.textContent).toContain('Prefilled.')
+    fresh.unmount()
+    const edit = render(createElement(CommentaryEditor, { ...base, entry: NOV }))
+    expect(edit.container.textContent).toContain('November text.')
+    expect(edit.container.textContent).not.toContain('Prefilled.')
+    edit.unmount()
+    const blank = render(createElement(CommentaryEditor, { ...base, entry: { ...NOV, bodyHtml: '' } }))
+    expect(blank.container.textContent).not.toContain('Prefilled.')
+  })
+
+  test('the PDF prints the month it came from', () => {
+    render(<ExportModeProvider>{carried(APPROVER)}</ExportModeProvider>)
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(screen.getByText('November text.')).toBeTruthy()
+    expect(screen.queryByText('December 2026')).toBeNull()
+  })
+
+  // Staff can have a December draft on screen while clients still see November's approved text.
+  const draftOverNov = (
+    <CommentaryPanel {...month} entries={[DEC_DRAFT]} initialId="dec" clientEntryId={null} capabilities={APPROVER}
+      clientEntry={{ entry: NOV, monthLabel: 'November 2026' }} />
+  )
+
+  test("the PDF prints clientEntry and its month, not staff's draft", () => {
+    const { container } = render(<ExportModeProvider>{draftOverNov}</ExportModeProvider>)
+    expect(screen.getByText('November 2026')).toBeTruthy()
+    expect(screen.getByText('November text.')).toBeTruthy()
+    expect(container.textContent).not.toContain('December')
+  })
+
+  test('on screen clientEntry is never drawn: no text, no month, no dropdown', () => {
+    const { container } = render(draftOverNov)
+    expect(screen.getByText('December draft.')).toBeTruthy()
+    expect(screen.getByText('December 2026')).toBeTruthy()
+    expect(container.innerHTML).not.toContain('November')
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
 })

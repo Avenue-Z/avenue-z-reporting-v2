@@ -519,3 +519,68 @@ test('a staff preview of a month not open yet keeps its note on the page-text se
   expect(container.textContent).toContain('Clients see this from Dec 14')
   expect(container.textContent).toContain('A made-up note.')
 })
+
+// The AEO Overview's section boxes (Task 8): the text's month beside the title, and the client's own entry in the PDF.
+const NOV: CommentaryEntry = { ...ENTRY, id: 'nov', viewKey: 'peec-ai:section:visibility', bodyHtml: '<p>November text.</p>', periodStart: '2026-11-01', periodEnd: '2026-11-30', status: 'approved', approvedBy: 'a@avenuez.com', approvedAt: '2026-12-02T00:00:00.000Z' }
+const DEC_DRAFT: CommentaryEntry = { ...NOV, id: 'dec', bodyHtml: '<p>December draft.</p>', periodStart: '2026-12-01', periodEnd: '2026-12-31', status: 'draft', approvedBy: null, approvedAt: null }
+const section = (entry: CommentaryEntry, capabilities: typeof STAFF, extra: Partial<React.ComponentProps<typeof SlAnalysis>> = {}) => (
+  <SlAnalysis clientSlug="acme" viewKey="peec-ai:section:visibility" entries={[entry]} initialId={entry.id} clientEntryId={entry.id}
+    capabilities={capabilities} history={[]} labels={ANALYSIS_LABELS} defaultPeriod={{ start: '2026-12-01', end: '2026-12-31' }} {...extra} />
+)
+
+test('monthLabel: beside the title for a client, for staff and in the PDF', () => {
+  for (const el of [section(NOV, CLIENT, { monthLabel: 'November 2026' }), section(NOV, STAFF, { monthLabel: 'November 2026' }),
+    <ExportModeProvider key="pdf">{section(NOV, STAFF, { monthLabel: 'November 2026' })}</ExportModeProvider>]) {
+    const { unmount } = render(el)
+    expect(screen.getByText('Analysis').nextElementSibling).toBe(screen.getByText('November 2026'))
+    expect(screen.getByText('November 2026').className).toBe(kit.by)
+    unmount()
+  }
+})
+
+test('monthLabel with carriedFrom: staff get the "From" note only; a client and the PDF get the month', () => {
+  const both = { monthLabel: 'November 2026', carriedFrom: 'November 2026' }
+  const staff = render(section(NOV, APPROVER, both))
+  expect(screen.getByText("From November 2026. Edit to write this month's.")).toBeTruthy()
+  expect(screen.queryByText('November 2026')).toBeNull()
+  staff.unmount()
+  const client = render(section(NOV, CLIENT, both))
+  expect(screen.getByText('November 2026')).toBeTruthy()
+  expect(client.container.textContent).not.toContain('From')
+  client.unmount()
+  render(<ExportModeProvider>{section(NOV, APPROVER, both)}</ExportModeProvider>)
+  expect(screen.getByText('November 2026')).toBeTruthy()
+})
+
+test('monthLabel is not shown in the editor', () => {
+  render(section(NOV, STAFF, { monthLabel: 'November 2026' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByText('Editing')).toBeTruthy()
+  expect(screen.queryByText('November 2026')).toBeNull()
+})
+
+test("clientEntry: the PDF prints it with its month, not staff's draft; on screen it is never drawn", () => {
+  const props = { monthLabel: 'December 2026', clientEntryId: null, clientEntry: { entry: NOV, monthLabel: 'November 2026' } }
+  const pdf = render(<ExportModeProvider>{section(DEC_DRAFT, APPROVER, props)}</ExportModeProvider>)
+  expect(screen.getByText('November text.')).toBeTruthy()
+  expect(screen.getByText('November 2026')).toBeTruthy()
+  expect(pdf.container.textContent).not.toContain('December')
+  pdf.unmount()
+  const { container } = render(section(DEC_DRAFT, APPROVER, props))
+  expect(screen.getByText('December draft.')).toBeTruthy()
+  expect(screen.getByText('December 2026')).toBeTruthy()
+  expect(container.innerHTML).not.toContain('November')
+})
+
+// Every Organic Social box passes neither prop: its markup is written out here as it was before they existed.
+test('without monthLabel and clientEntry, the markup is as before for a client, staff and the PDF', () => {
+  const entry = { ...ENTRY, status: 'approved' as const }
+  const label = `<span class="${kit.lbl}">Analysis</span>`
+  const text = `<div class="${kit.commBody}"><h3>A heading</h3><p>A made-up note.</p></div>`
+  const client = render(box([entry], CLIENT, 'e1'))
+  expect(client.container.innerHTML).toBe(`<div class="${kit.comm}"><div class="${kit.commHead}">${label}<span class="${kit.spacer}"></span></div>${text}</div>`)
+  const staff = render(box([entry], STAFF, 'e1'))
+  expect(staff.container.innerHTML).toBe(`<div class="${kit.comm}"><div class="${kit.commHead}">${label}<span class="${kit.by}">Writer</span><span class="${kit.approved}">Approved</span><span class="${kit.spacer}"></span><button type="button" class="${kit.tbtn}">Edit</button></div>${text}</div>`)
+  const pdf = render(<ExportModeProvider>{box([entry], STAFF, 'e1')}</ExportModeProvider>)
+  expect(pdf.container.innerHTML).toBe(`<div class="${kit.comm}" data-export-block=""><div class="${kit.commHead}">${label}</div>${text}</div>`)
+})

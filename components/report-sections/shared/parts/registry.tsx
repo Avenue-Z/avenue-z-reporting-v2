@@ -8,7 +8,13 @@ import type { PartImpl, PartRegistry } from '@/lib/report-sections/types'
 export type SharedCtx = { slug: string; viewKey: CommentaryViewKey; requestedRange?: string
   /** Staff's "Preview as client" (Organic Social only, the last look fixes L5). Absent everywhere else, so every other
    *  department's box gets exactly the props it got before. */
-  preview?: true }
+  preview?: true
+  /** An old AEO view (`YYYY-MM`, the client's start month): the box leaves out entries from this month on. Absent everywhere
+   *  else. */
+  beforeMonth?: string }
+
+/** The optional props a box gets only when its ctx carries them, so every other caller's props stay exactly as they were. */
+const optional = (ctx: SharedCtx) => ({ ...(ctx.preview ? { preview: true } : {}), ...(ctx.beforeMonth ? { beforeMonth: ctx.beforeMonth } : {}) })
 
 export type SharedPlacement = 'top' | 'bottom'
 
@@ -20,8 +26,8 @@ export const commentaryPart: PartImpl<SharedCtx> = {
   published: true,
   defaultLabel: 'Insights',
   render: (ctx) => ctx.requestedRange === undefined
-    ? <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} {...(ctx.preview ? { preview: true } : {})} />
-    : <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} requestedRange={ctx.requestedRange} {...(ctx.preview ? { preview: true } : {})} />,
+    ? <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} {...optional(ctx)} />
+    : <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} requestedRange={ctx.requestedRange} {...optional(ctx)} />,
 }
 
 /** Recommendations: the same section under the view's recommendations key, at the bottom. A view with no
@@ -35,8 +41,8 @@ export const recommendationsPart: PartImpl<SharedCtx> = {
     const viewKey = recommendationsViewKeyFor(ctx.viewKey)
     if (!viewKey) return null
     return ctx.requestedRange === undefined
-      ? <CommentarySection clientSlug={ctx.slug} viewKey={viewKey} labels={RECOMMENDATIONS_LABELS} {...(ctx.preview ? { preview: true } : {})} />
-      : <CommentarySection clientSlug={ctx.slug} viewKey={viewKey} requestedRange={ctx.requestedRange} labels={RECOMMENDATIONS_LABELS} {...(ctx.preview ? { preview: true } : {})} />
+      ? <CommentarySection clientSlug={ctx.slug} viewKey={viewKey} labels={RECOMMENDATIONS_LABELS} {...optional(ctx)} />
+      : <CommentarySection clientSlug={ctx.slug} viewKey={viewKey} requestedRange={ctx.requestedRange} labels={RECOMMENDATIONS_LABELS} {...optional(ctx)} />
   },
 }
 

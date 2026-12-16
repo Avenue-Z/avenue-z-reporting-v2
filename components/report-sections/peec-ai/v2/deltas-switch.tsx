@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
+import { SwitchPill } from './switch-pill'
 
 export function DeltasSwitch({ showDeltas, disabled }: { showDeltas: boolean; disabled: boolean }) {
   const router = useRouter()
@@ -21,24 +22,7 @@ export function DeltasSwitch({ showDeltas, disabled }: { showDeltas: boolean; di
 
   return (
     <div className="flex items-center gap-2">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={showDeltas}
-        aria-disabled={disabled}
-        aria-label="Show deltas"
-        onClick={toggle}
-        className={`relative h-5 w-9 rounded-full transition-colors ${
-          showDeltas && !disabled ? 'bg-[#60FF80]' : 'bg-white/20'
-        } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
-      >
-        <span
-          className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
-            showDeltas && !disabled ? 'translate-x-4' : ''
-          }`}
-        />
-      </button>
-      <span className="text-xs font-semibold uppercase tracking-widest text-text-muted">Show deltas</span>
+      <SwitchPill label="Show deltas" checked={showDeltas} disabled={disabled} onClick={toggle} />
       {disabled && <span className="text-xs text-text-muted">No comparison selected</span>}
     </div>
   )

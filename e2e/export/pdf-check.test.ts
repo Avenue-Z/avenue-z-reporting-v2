@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { cornerLevels, judgeCorners, parseBbox, printedContent, printedDifference, type PdfText, type Word } from './pdf-check'
+import { cornerLevels, judgeCorners, parseBbox, printedContent, printedDifference, splitCardPages, type PdfText, type Word } from './pdf-check'
 
 // A word at (x, y); width from its length, so neighbours on a line don't overlap.
 const w = (text: string, x: number, y: number, page = 1): Word => ({ text, page, xMin: x, yMin: y, xMax: x + text.length * 5, yMax: y + 9 })
@@ -107,4 +107,13 @@ test('corners are judged per page: every page must be imaged, and only near-blac
   expect(judgeCorners([[0, 0, 0, 0], [0, 3, 0, 0]], 2)).toEqual([])
   expect(judgeCorners([[0, 0, 0, 0], [39, 0, 0, 0]], 2)).toEqual([2])
   expect(() => judgeCorners([], 3)).toThrow(/3 pages, 0 page images/)
+})
+
+// YouTube's post cards, More stats open, printed taller than a page (staging, 2026-12-15): each row left its last lines,
+// "View post" among them, on a page of their own.
+test('a post card that starts on one page and ends on the next is named; whole cards are not', () => {
+  const card = (page: number, y: number) => [w('More', 40, y, page), w('stats', 70, y, page)]
+  const end = (page: number, y: number) => [w('View', 40, y, page), w('post', 65, y, page)]
+  expect(splitCardPages(pdf(...card(1, 100), ...end(1, 300), ...card(2, 100), ...end(2, 300)))).toEqual([])
+  expect(splitCardPages(pdf(...card(1, 100), ...end(2, 40)))).toEqual([1, 2])
 })

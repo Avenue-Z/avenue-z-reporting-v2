@@ -3,8 +3,6 @@ import { bqRows, martRef } from './client'
 import { BqUnavailable } from './errors'
 import { assertCovers } from './freshness'
 
-/** Rebuilt by the same nightly as every other Google Ads mart; its newest day gates them all. */
-export const AW_FRESHNESS_TABLE = 'mart_googleads_campaign_performance'
 
 /**
  * Default first day prod's Google Ads marts match raw. Before it, prod keeps the pre-2026-09-17-backfill
@@ -54,6 +52,11 @@ const MARTS: Record<string, AwMart> = {
   keywordConversion: { table: 'mart_googleads_keyword_conversion', dims: [...TIME, 'Keyword', 'Matchtype', 'ConversionTypeName'], metrics: ['Conversions'] },
   geoConversion: { table: 'mart_googleads_geo_conversion', dims: [...TIME, 'Region', 'Metroarea', 'ConversionTypeName'], metrics: ['Conversions'] },
 }
+
+/** Every mart the Paid Search page reads: its window ends on the oldest of their newest days for the account. */
+export const AW_PAGE_TABLES: readonly string[] = Object.values(MARTS).map((m) => m.table)
+/** What the Paid Media Overview reads for Paid Search: the KPIs (spend and clicks, conversions) and the trend. */
+export const AW_OVERVIEW_TABLES: readonly string[] = [MARTS.campaign.table, MARTS.conversion.table]
 
 export function pickAwMart(fields: string[]): AwMart {
   const has = (f: string) => fields.includes(f)
@@ -110,6 +113,6 @@ export async function readAwMart(accountId: string, fields: string[], startDate:
   if (startDate < floor) {
     throw new BqUnavailable('unsupported', `range starts ${startDate}, before the marts' Google Ads history floor ${floor}`)
   }
-  await assertCovers(AW_FRESHNESS_TABLE, endDate)
+  await assertCovers(pickAwMart(fields).table, accountId, endDate)
   return readAwMartCached(accountId, fields, startDate, endDate)
 }

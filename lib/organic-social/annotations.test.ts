@@ -149,7 +149,8 @@ test('when the posts could not be fetched, annotations still build without thumb
 })
 
 test('the limits match the deck: 2 follower annotations, 3 engagement annotations', () => {
-  expect(ANNOTATION_LIMIT).toEqual({ followers: 2, engagements: 3 })
+  // The last two are YouTube's extra daily graphs, 2 each like the follower graph (spec 2026-12-14-youtube-tab-design.md 4.3).
+  expect(ANNOTATION_LIMIT).toEqual({ followers: 2, engagements: 3, 'avg-view-duration': 2, 'video-views': 2 })
 })
 
 // The server to client boundary is ChannelTrendChart's props (trends.tsx is 'use client'), so a

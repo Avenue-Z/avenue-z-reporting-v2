@@ -119,7 +119,7 @@ export async function PaidPage({ client, paid, clientSlug, range, month, role, e
       {staff}
       {previewLine && <p className={p.previewLine}>{previewLine}</p>}
       {!clientView && !shown.approved && <StaffNote>This draft isn&apos;t approved yet. Clients see Paid Ads Sentiment only once the numbers are approved.</StaffNote>}
-      <p className={s.source}>How audiences respond to {paid.brandName}&apos;s paid social ads, from the comments on active ad campaigns: the overall sentiment, the recurring themes, and the comments behind them.</p>
+      <p className={s.source} data-export-keep-with-next="">How audiences respond to {paid.brandName}&apos;s paid social ads, from the comments on active ad campaigns: the overall sentiment, the recurring themes, and the comments behind them.</p>
       <SlSection title="Overview">
         <div className={`${s.grid} ${s.g4}`}>
           <Kpi title={PAID_TILE_TITLES.comments} value={fmt(tiles.comments.value)} delta={tiles.comments.change} label={label} />

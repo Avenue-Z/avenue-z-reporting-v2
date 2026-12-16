@@ -1,6 +1,7 @@
 import { CHANNELS, CHANNEL_LABEL, type DashChannel } from '@/lib/organic-social/metrics'
 import { SL_BOX_IDS, SL_BOX_SECTION, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import { CHART_BOX_IDS, CHART_BOX_LABEL, chartBoxViewKey, type ChartBoxId } from '@/lib/organic-social/chart-boxes'
+import { AEO_SECTION_BOXES, aeoSectionViewKey, type AeoTabKey, type AeoSectionViewKey, type AeoRecommendationsViewKey } from './aeo-sections'
 import { AEO_BOX_IDS, AEO_BOX_LABEL, aeoBoxViewKey, type AeoBoxId } from '@/lib/organic-social/aeo-tab/boxes'
 
 /** Per-channel Organic Social commentary key, e.g. 'organic-social:instagram'. The Overview
@@ -47,6 +48,8 @@ export type CommentaryViewKey =
   | SocialListeningViewKey
   | ChartBoxViewKey
   | AeoBoxViewKey
+  | AeoSectionViewKey
+  | AeoRecommendationsViewKey
 
 /** The commentary key for a single Organic Social platform subpage. */
 export function orgSocialChannelViewKey(channel: DashChannel): OrgSocialChannelViewKey {
@@ -137,13 +140,36 @@ const AEO_BOX_VIEWS = Object.fromEntries(
   AEO_BOX_IDS.map((id) => [aeoBoxViewKey(id), { label: AEO_BOX_LABEL[id], owner: 'Jasmine / Kyleah' }]),
 ) as Record<AeoBoxViewKey, { label: string; owner: string }>
 
-/** Display label + service owner per view (owners per the PRD). */
-export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner: string }> = {
+/** The AEO tabs' own entries. Their section and Recommendations boxes take the tab's label and owner (one source). */
+const AEO_TAB_VIEWS = {
   'peec-ai': { label: 'AEO Overview', owner: 'Melena' },
-  'peec-ai:pr-influence': { label: 'AEO PR Influence', owner: 'Alyssa' },
   'peec-ai:content-impact': { label: 'AEO Content Impact', owner: 'Danielle' },
   // The monthly Technical Audit snapshot page: one entry per snapshot (period start = end = the snapshot date).
   'peec-ai:technical-audit': { label: 'AEO Technical Audit', owner: 'AEO' },
+} satisfies Record<AeoTabKey, { label: string; owner: string }>
+
+/** The AEO section boxes (13) and each tab's Recommendations box (3): one entry per key, so the write path accepts
+ *  exactly these. PR Influence has neither. */
+const AEO_SECTION_VIEWS = Object.fromEntries(
+  (Object.keys(AEO_SECTION_BOXES) as AeoTabKey[]).flatMap((tab) => {
+    const { label, owner } = AEO_TAB_VIEWS[tab]
+    const sections = AEO_SECTION_BOXES[tab] as Record<string, string>
+    return [
+      ...Object.entries(sections).map(([id, name]) => [
+        aeoSectionViewKey(tab, id as never),
+        { label: `${label}, ${name}`, owner },
+      ]),
+      [`${tab}:recommendations`, { label: `${label}, Recommendations`, owner }],
+    ]
+  }),
+) as Record<AeoSectionViewKey | AeoRecommendationsViewKey, { label: string; owner: string }>
+
+/** Display label + service owner per view (owners per the PRD). */
+export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner: string }> = {
+  'peec-ai': AEO_TAB_VIEWS['peec-ai'],
+  'peec-ai:pr-influence': { label: 'AEO PR Influence', owner: 'Alyssa' },
+  'peec-ai:content-impact': AEO_TAB_VIEWS['peec-ai:content-impact'],
+  'peec-ai:technical-audit': AEO_TAB_VIEWS['peec-ai:technical-audit'],
   'paid-search': { label: 'Paid Search', owner: 'Amir' },
   'meta-ads': { label: 'Meta Advertising', owner: 'Greg' },
   'linkedin-ads': { label: 'LinkedIn Advertising', owner: 'Greg' },
@@ -165,6 +191,8 @@ export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner:
   ...CHART_BOX_VIEWS,
   // The analysis box under each AEO Informed Social graph, per range (feedback 2026-12-01).
   ...AEO_BOX_VIEWS,
+  // The AEO tabs' section boxes and Recommendations boxes (spec 6.1).
+  ...AEO_SECTION_VIEWS,
 }
 
 /** Runtime guard: is this string one of the canonical view keys? Used to reject

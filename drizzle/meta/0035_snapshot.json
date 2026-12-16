@@ -1,9 +1,176 @@
 {
-  "id": "f20b3b91-77d2-4dfd-b66f-560764dc4d43",
+  "id": "d1cfdc0e-a373-4f21-9e7c-0a619206884f",
   "prevId": "1739bd39-12b1-482f-bb0a-0e3543ce61e4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.aeo_opportunity_runs": {
+      "name": "aeo_opportunity_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "project": {
+          "name": "project",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "domain": {
+          "name": "domain",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.aeo_opportunity_versions": {
+      "name": "aeo_opportunity_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_by": {
+          "name": "saved_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "presented_by": {
+          "name": "presented_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "presented_at": {
+          "name": "presented_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "aeo_opportunity_versions_history_idx": {
+          "name": "aeo_opportunity_versions_history_idx",
+          "columns": [
+            {
+              "expression": "saved_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "aeo_opportunity_versions_run_idx": {
+          "name": "aeo_opportunity_versions_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "aeo_opportunity_versions_run_id_aeo_opportunity_runs_id_fk": {
+          "name": "aeo_opportunity_versions_run_id_aeo_opportunity_runs_id_fk",
+          "tableFrom": "aeo_opportunity_versions",
+          "tableTo": "aeo_opportunity_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "aeo_opportunity_versions_presentation_pair": {
+          "name": "aeo_opportunity_versions_presentation_pair",
+          "value": "(\"aeo_opportunity_versions\".\"presented_by\" is null) = (\"aeo_opportunity_versions\".\"presented_at\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.aeo_outbound_opens": {
       "name": "aeo_outbound_opens",
       "schema": "",
@@ -979,12 +1146,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "paid_media_config": {
-          "name": "paid_media_config",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "enabled_reports": {
           "name": "enabled_reports",
           "type": "text[]",
@@ -1275,94 +1436,6 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.paid_media_goals": {
-      "name": "paid_media_goals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "month": {
-          "name": "month",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "channel": {
-          "name": "channel",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "metric": {
-          "name": "metric",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target": {
-          "name": "target",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "direction": {
-          "name": "direction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "paid_media_goals_client_id_clients_id_fk": {
-          "name": "paid_media_goals_client_id_clients_id_fk",
-          "tableFrom": "paid_media_goals",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "paid_media_goals_client_month_channel_metric_kind_key": {
-          "name": "paid_media_goals_client_month_channel_metric_kind_key",
-          "nullsNotDistinct": true,
-          "columns": [
-            "client_id",
-            "month",
-            "channel",
-            "metric",
-            "kind"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

@@ -1054,3 +1054,97 @@ export type TechAuditSourceRunRow = typeof techAuditSourceRuns.$inferSelect
 export type TechAuditMetricsRow = typeof techAuditMetrics.$inferSelect
 export type TechAuditSourceIssueRow = typeof techAuditSourceIssues.$inferSelect
 export type TechAuditIssueOverrideRow = typeof techAuditIssueOverrides.$inferSelect
+
+export const aeoOpportunityRuns = pgTable('aeo_opportunity_runs', {
+  id: uuid('id').primaryKey(),
+  project: text('project').notNull(),
+  brand: text('brand').notNull(),
+  domain: text('domain').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// Presentation content is append-only. Recording that staff showed or reviewed it updates only confirmation metadata.
+export const aeoOpportunityVersions = pgTable('aeo_opportunity_versions', {
+  id: uuid('id').primaryKey(),
+  runId: uuid('run_id').notNull().references(() => aeoOpportunityRuns.id),
+  payload: jsonb('payload').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  savedBy: text('saved_by').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull(),
+  presentedBy: text('presented_by'),
+  presentedAt: timestamp('presented_at', { withTimezone: true }),
+  // Who confirmed the matches and the report before it could go to a prospect as a PDF (pdfBlock, lib/aeo-opportunity-model/pdf.ts).
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+}, (t) => [
+  index('aeo_opportunity_versions_history_idx').on(t.savedAt.desc(), t.id.desc()),
+  index('aeo_opportunity_versions_run_idx').on(t.runId),
+  check('aeo_opportunity_versions_presentation_pair', sql`(${t.presentedBy} is null) = (${t.presentedAt} is null)`),
+  check('aeo_opportunity_versions_review_pair', sql`(${t.reviewedBy} is null) = (${t.reviewedAt} is null)`),
+])
+
+// Saved scope and prompt matches per Peec pitch. Holds ids and terms only, never prompt text (spec M9).
+export const aeoOpportunityPitchSetups = pgTable('aeo_opportunity_pitch_setups', {
+  peecProjectId: text('peec_project_id').primaryKey(),
+  scope: jsonb('scope').notNull(),
+  matches: jsonb('matches').notNull(),
+  revision: integer('revision').notNull(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+})
+
+// A saved-for-later run of the 4-step flow (spec 9). Compare and swap on `revision`, `updated_at` is for display and sort.
+// Evidence and its token are stored together or not at all. Prompt text is never stored (spec M9).
+export const aeoOpportunityDrafts = pgTable('aeo_opportunity_drafts', {
+  id: uuid('id').primaryKey(),
+  runId: uuid('run_id').references(() => aeoOpportunityRuns.id),
+  source: jsonb('source').notNull(),
+  prospect: jsonb('prospect').notNull(),
+  step: text('step').notNull(),
+  inputs: jsonb('inputs').notNull(),
+  evidence: jsonb('evidence'),
+  evidenceToken: text('evidence_token'),
+  revision: integer('revision').notNull().default(1),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('aeo_opportunity_drafts_step', sql`${t.step} in ('prospect','evidence','assumptions','results')`),
+  check('aeo_opportunity_drafts_evidence_pair', sql`(${t.evidence} is null) = (${t.evidenceToken} is null)`),
+  uniqueIndex('aeo_opportunity_drafts_run_idx').on(t.runId).where(sql`${t.runId} is not null`),
+  index('aeo_opportunity_drafts_updated_idx').on(t.updatedAt.desc(), t.id.desc()),
+])
+
+// The model sheet check's state: one row (id 1), created by the first check's lease. `config` is the accepted rates,
+// lifts and guidance (null until the first accepted read). The posted markers advance only when Slack confirms a post.
+export const aeoModelSheetState = pgTable('aeo_model_sheet_state', {
+  id: integer('id').primaryKey(),
+  config: jsonb('config'),
+  modelId: text('model_id'),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  checkedAt: timestamp('checked_at', { withTimezone: true }),
+  okAt: timestamp('ok_at', { withTimezone: true }),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  structureHash: text('structure_hash'),
+  problems: jsonb('problems').notNull().default(sql`'[]'::jsonb`),
+  postedProblemsHash: text('posted_problems_hash'),
+  postedConfig: jsonb('posted_config'),
+}, (t) => [
+  check('aeo_model_sheet_state_single_row', sql`${t.id} = 1`),
+])
+
+// Profound keyword volumes kept for finished months, so a later run reads them here instead of paying Profound again.
+// One row per keyword and month. `keyword_key` is the normalized keyword, `month` is 'YYYY-MM'. Nulls are never kept.
+export const aeoOpportunityProfoundVolumes = pgTable('aeo_opportunity_profound_volumes', {
+  keywordKey: text('keyword_key').notNull(),
+  month: text('month').notNull(),
+  // profoundSettingsKey (vendors/profound.ts): region, platform, match type and organization (issue #757).
+  settingsKey: text('settings_key').notNull(),
+  volume: doublePrecision('volume').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.keywordKey, t.month, t.settingsKey] }),
+])

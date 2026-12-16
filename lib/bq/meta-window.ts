@@ -1,73 +1,57 @@
-import { resolveDateRange } from '@/lib/date-range'
 import { getClientBySlug } from '@/lib/db/queries'
 import { bqEnabled, logBqFallback } from './backend'
 import { BqUnavailable } from './errors'
-import { martFreshThrough } from './freshness'
-import { ISO_DATE } from './googleads'
 import type { AdsNotice, AdsWindow } from './googleads-window'
-import { META_FRESHNESS_TABLE, META_GEO_TABLE, metaAccount, metaHistoryFrom } from './meta'
-
-function daysBefore(iso: string, n: number): string {
-  const d = new Date(`${iso}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - n)
-  return d.toISOString().slice(0, 10)
-}
+import { META_PAGE_TABLES, metaAccount, metaHistoryFrom } from './meta'
+import { clipTo, daysBefore, isLate, oldestThrough, resolveIso } from './window'
 
 /**
  * The part of `dateRange` the Meta marts can answer exactly (C2), as googleAdsWindow does for Google Ads.
  * The history floor is per account; an account whose history nobody verified is unavailable rather than
- * served as zeros. The newest day is the older of the creative and geo marts' (two connector jobs), so
- * every part of the page ends on the same day. Switched off, or for a client that does not run Meta (the
- * Overview asks for every client), the range is untouched and nothing is logged.
+ * served as zeros. The newest day is the oldest of `tables`' newest days for the account (separate connector
+ * jobs), so every part of the page ends on the same day: the Meta page reads the creative and geo marts, the
+ * Overview the creative mart only. Switched off, or for a client that does not run Meta (the Overview asks
+ * for every client), the range is untouched and nothing is logged.
+ *
+ * A rolling preset (Last N Days) cut at its end keeps its N days: its start moves back with its end. The reach
+ * snapshot stores each rolling preset as N days ending the day before its pull, and until the nightly lands
+ * (00:00 to about 08:00 UTC) the marts end on that same day. So the window is exactly yesterday's stored row,
+ * and the sums and reach cover the same days. Clipping the end alone left it a day short of every stored row,
+ * and reach read "—" on every rolling preset, the page default included (finding 10, #513). A selection the
+ * marts end before is not moved: it stays empty.
  */
-export async function metaWindow(slug: string, dateRange: string): Promise<AdsWindow> {
+export async function metaWindow(slug: string, dateRange: string, tables: readonly string[] = META_PAGE_TABLES): Promise<AdsWindow> {
   if (!bqEnabled('meta', slug)) return { dateRange, notice: null }
-  let through: string, from: string, startDate: string, endDate: string, behind: string
+  let range: { startDate: string; endDate: string }, floor: string, newest: { through: string; table: string }, account: string
   try {
-    // A malformed `custom:` range from the URL is a refusal (`unsupported`), never a crash or an `error`.
-    try {
-      ;({ startDate, endDate } = resolveDateRange(dateRange))
-    } catch {
-      startDate = endDate = ''
-    }
-    if (!ISO_DATE.test(startDate) || !ISO_DATE.test(endDate)) {
-      throw new BqUnavailable('unsupported', `range ${JSON.stringify(dateRange)} is not YYYY-MM-DD`)
-    }
+    range = resolveIso(dateRange)
     const accountId = (await getClientBySlug(slug))?.metaConfig?.metaAdAccountId
     if (!accountId) return { dateRange, notice: null }
-    const account = metaAccount(accountId)
-    const floor = metaHistoryFrom(account)
-    if (!floor) throw new BqUnavailable('unsupported', `Meta account ${account} has no verified mart history`)
-    from = floor
-    const tables = [META_FRESHNESS_TABLE, META_GEO_TABLE]
-    const newest: unknown[] = await Promise.all(tables.map((t) => martFreshThrough(t)))
-    newest.forEach((d, i) => {
-      if (typeof d !== 'string' || !ISO_DATE.test(d)) {
-        throw new BqUnavailable('stale', `${tables[i]} has no readable newest day (${JSON.stringify(d)})`)
-      }
-    })
-    const i = (newest as string[])[1] < (newest as string[])[0] ? 1 : 0
-    through = newest[i] as string
-    behind = tables[i]
+    account = metaAccount(accountId)
+    const from = metaHistoryFrom(account)
+    if (!from) throw new BqUnavailable('unsupported', `Meta account ${account} has no verified mart history`)
+    floor = from
+    newest = await oldestThrough(tables, account)
   } catch (err) {
     logBqFallback('meta', slug, err, 'none')
     return { dateRange: null, notice: { kind: 'unavailable' } }
   }
-  // Same clock as the presets: `last_1_days` ends yesterday. The nightly lands at 08:00 UTC, so until
-  // 10:00 UTC a mart through the day before yesterday is normal; after it, or anything older, is a missed run.
-  const yesterday = resolveDateRange('last_1_days').endDate
-  if (through < daysBefore(yesterday, 1) || (through < yesterday && new Date().getUTCHours() >= 10)) {
-    logBqFallback('meta', slug, new BqUnavailable('stale', `${behind} holds data through ${through}`), 'none')
+  if (isLate(newest.through)) {
+    logBqFallback('meta', slug, new BqUnavailable('stale', `${newest.table} holds account ${account} through ${newest.through}`), 'none')
   }
+  // Only a selection the marts reach is moved: one they end before stays empty rather than showing days wholly
+  // outside it (Thomas, #739).
+  const n = /^last_(\d+)_days$/.exec(dateRange)
+  const shift = n && range.endDate > newest.through && newest.through >= range.startDate
+  const start = shift ? daysBefore(newest.through, Number(n[1]) - 1) : range.startDate
+  return clipTo(dateRange, start, range.endDate, floor, newest.through)
+}
 
-  const start = startDate < from ? from : startDate
-  const end = endDate > through ? through : endDate
-  if (start === startDate && end === endDate) return { dateRange, notice: null }
-  const notice: AdsNotice = {
-    kind: 'clipped',
-    from: start === startDate ? null : start,
-    through: end === endDate ? null : end,
-    empty: start > end,
-  }
-  return { dateRange: notice.empty ? null : `custom:${start},${end}`, notice }
+/**
+ * Whether `dateRange` is a preset whose end the window moved (the history floor untouched). Such a window has a
+ * stored reach row once the snapshot and the marts are in step, so a miss is a wait, not a custom range: the
+ * reach tiles say "waiting on today's snapshot" (finding 10). A custom range never has one, whatever the clip.
+ */
+export function presetCut(dateRange: string, notice: AdsNotice | null): boolean {
+  return !/[,:]/.test(dateRange) && notice?.kind === 'clipped' && notice.through != null && notice.from == null && !notice.empty
 }

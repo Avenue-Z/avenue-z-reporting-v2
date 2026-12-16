@@ -558,7 +558,8 @@ merging, not a license to merge on your own.
 INTERNAL_ADMIN    → Full access: all clients, auth hub, all reports
 INTERNAL_ANALYST  → All clients + all reports; read-only on the Reports product & admin actions.
                     Exception: MAY edit configurable dashboards (all internal staff can —
-                    see canEditDashboard in lib/dashboard/permissions.ts).
+                    see canEditDashboard in lib/dashboard/permissions.ts), and MAY save a
+                    client's AEO Overview KPIs (setAeoKpis, app/actions/aeo-kpis.ts).
 CLIENT_ADMIN      → Full access to own client: auth hub + all enabled reports
 CLIENT_VIEWER     → Read-only: own client's enabled reports only
 ```
@@ -928,6 +929,16 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - [ ] **`paidSheet.timeZone` versus the served month's New York clock**: a non-New York zone buckets comments by that zone while
   the page's month follows New York. Every client is New York today.
 
+## Known Follow-ups: AEO Opportunity Model sheet link
+
+- [ ] **Re-pin the sheet whenever a watched part of it changes on purpose.** The hourly check compares the workbook
+  with the pinned copy in `lib/aeo-opportunity-model/sheet/structure.json`, made by the read-only
+  `scripts/aeo-model-sheet-pin.mts`. When the team fixes the workbook's own Base and High formulas, or changes any
+  other watched formula, label or header on purpose, I re-run the script and commit the new pin in its own PR. Until
+  then the check reports the change as a structure problem and keeps the last accepted model.
+- [ ] **Apply migration 0037 on each database, on my go, before the check can store anything.** Until it is applied the
+  check logs `reason=state-read` and stops, and the tool shows the built-in values. Every save is also refused with "Couldn't read the model settings. Try again." until it is applied, because the save action reads the model first.
+
 ## Roadmap / Future Considerations
 
 - [ ] Scheduled PDF email delivery of reports
@@ -952,6 +963,34 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
 - shadcn/ui: https://ui.shadcn.com
 - Tremor: https://tremor.so
 - Next.js App Router: https://nextjs.org/docs/app
+
+## Client months (Organic Social locked months)
+
+Which finished months a client can pick is set per client in `dash_social_config.reportingMonths`:
+
+- **`clientMonths: N`** (all six locked-months clients ran N = 2 as written on 2026-11-13 and 2026-12-01): only the
+  newest N opened months. Older
+  months leave the client's list as new ones open, so this needs a hand edit whenever the client should keep more.
+- **`clientFromMonth: 'YYYY-MM'`** (built on `feat/client-months-from`, PR #664, spec
+  `docs/superpowers/specs/2026-12-06-client-months-from-design.md`; not written to any row yet): every opened month
+  from that month on, never capped (`clientStartOf`, `lib/organic-social/reporting-months.ts`). It wins over `clientMonths` when both are set,
+  so the key can be written before or after a deploy and the code can be rolled back safely. Months before it stay
+  team only, tagged "Not shown to clients", and a client's link to one is logged as a hidden-month attempt. With the
+  key, both lists walk back at most `MAX_OPEN_ENDED_MONTHS` (600) finished months instead of the 36-entry cap.
+  "Team only" means the month picker and the served month. A client still gets numbers from before the start in four
+  places, the same as for a month aged out under `clientMonths` (Paul's #664 review): YTD and AEO "All time"; the
+  start month's deltas against the month before, because every month compares with the month before it (`comparisonFor`,
+  `reporting-months.ts`); and Social Listening, whose page reads the month before the served month for its
+  "vs [previous month] report" changes and January to the served month for its YTD line (`servedMonths`,
+  `social-listening/view-model.ts`; `ytdSeries`, `social-listening/compare.ts`).
+- **`firstMonth` is not the way to hide early months.** Moving it up stops those months' locks being served and
+  shortens YTD (`locking-client.ts`, `lock-day.ts` `lockedFrom`, `ytd.ts`).
+
+Goal (Jasmine 2026-12-04, my call 2026-12-06): clients see every month from September 2026 on, on every tab, with
+nobody changing a setting each month. The key must be written in production before 2027-01-08 (target 2027-01-07),
+or September drops off under `clientMonths: 3` when December opens. December opens on 2027-01-12 for all six clients (APFM's
+temporary `opensOnDay: 8` was removed from staging and production on 2026-12-14).
+
 ## Known Follow-ups: Organic Social locked months (from PR #256)
 
 From the review of the lock every number build. None blocks the October set.

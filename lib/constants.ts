@@ -1,9 +1,10 @@
 import type { AEOModel } from '@/lib/peec/models'
-import type { Client } from '@/lib/db/schema'
 import { resolveChannels, type DashChannel } from '@/lib/organic-social/metrics'
 import { hasInfluencerTab, INFLUENCER_TAB_ID, INSTAGRAM_TAB_ID } from '@/lib/organic-social/influencer-tab'
 import { hasAeoInformedTab } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
+import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
+import { OUTBOUND_TOOL } from '@/lib/aeo-outbound/hub-path'
 
 /** Chart color mapping — consistent across all charts */
 export const CHART_COLORS = {
@@ -17,6 +18,7 @@ export const CHART_COLORS = {
   email: '#FFFC60', // yellow — email
   linkedin: '#60FDFF', // cyan — LinkedIn
   tiktok: '#FF6B8A', // pink — TikTok
+  youtube: '#FF3B3B', // red, YouTube
   snapchat: '#FFFC60', // yellow — Snapchat
   reddit: '#FF4500', // orange-red — Reddit
   bingAds: '#00A4EF', // Microsoft blue — Bing/Microsoft Ads
@@ -170,6 +172,44 @@ export const AEO_SUBSECTIONS: { id: string | null; label: string; comingSoon?: b
   { id: 'technical-audit',label: 'Technical Performance'},
 ]
 
+/** What choosing a client's AEO tabs reads. A full `Client` fits (peecCustomerProjectId, profoundCategoryId), and so
+ *  does the trimmed record the portal sidebar receives, which carries the noPeecProject / hasProfound flags instead of
+ *  the ids. A record with no Peec field at all is treated as having Peec. */
+export type AeoTabsClient = {
+  hiddenReports?: readonly string[] | null
+  peecCustomerProjectId?: string | null
+  profoundCategoryId?: string | null
+  noPeecProject?: boolean
+  hasProfound?: boolean
+}
+
+/** Whether the client is known to have no Peec project: the trimmed record's flag, or a full row's empty project id. */
+export function lacksPeecProject(client: AeoTabsClient): boolean {
+  return client.noPeecProject === true || (client.peecCustomerProjectId !== undefined && !client.peecCustomerProjectId)
+}
+
+/** Whether the client has a Profound category: the trimmed record's flag, or a full row's category id. */
+export function hasProfoundCategory(client: AeoTabsClient): boolean {
+  return client.hasProfound === true || !!client.profoundCategoryId
+}
+
+/** Whether an AEO tab is dropped for a client without a Peec project (e.g. one moved to Profound). Content Impact is
+ *  built mostly on Peec. Its Google Analytics blocks (AI Referral Traffic, Organic Traffic, time to first visit) don't
+ *  need Peec, but they go with the tab for now; keeping them is a product decision (PR #666, follow-ups). PR Influence
+ *  is built on Peec too, except its Sentiment Insights card, which comes from Profound, so it stays for a Profound
+ *  client and shows just that card. */
+export function aeoTabDropped(client: AeoTabsClient, id: string | null | undefined): boolean {
+  if (!lacksPeecProject(client)) return false
+  if (id === 'content-impact') return true
+  if (id === 'pr-influence') return !hasProfoundCategory(client)
+  return false
+}
+
+/** A client's AEO tabs: AEO_SUBSECTIONS less its hidden tabs and the tabs aeoTabDropped drops. */
+export function aeoSubsections(client: AeoTabsClient): typeof AEO_SUBSECTIONS {
+  return visibleSubsections(AEO_SUBSECTIONS, client.hiddenReports).filter((s) => !aeoTabDropped(client, s.id))
+}
+
 /** Sub-items shown under the Web Analytics (ga4) parent nav item */
 export const GA4_SUBSECTIONS: { id: string | null; label: string; comingSoon?: boolean }[] = [
   { id: null,                 label: 'Overview'           },
@@ -217,6 +257,9 @@ export const ORGANIC_SOCIAL_SUBSECTIONS: { id: string | null; label: string; cha
   // Last among the platform tabs. Offered only to a client whose allowlist names
   // TikTok: a client with no allowlist resolves to the four original channels (DEFAULT_CHANNELS).
   { id: 'organic-tiktok',      label: 'TikTok',    channel: 'TIKTOK' },
+  // After TikTok (spec 2026-12-14-youtube-tab-design.md 4.1). Offered only by hasYoutubeTab (youtube in the allowlist, locked
+  // months and a valid designFrom), or by youtubeTab on the portal's trimmed record; the allowlist alone never offers it.
+  { id: 'organic-youtube',     label: 'YouTube',   channel: 'YOUTUBE' },
   // The AEO Informed Social tab (spec 2026-11-12): the client's social sources as AI answer engines cite them, from Peec. Last. Offered only
   // by hasAeoInformedTab (the client's aeoInformedSocial setting and a Peec project). No channel, so with Overview hidden the report still
   // opens on the first platform tab.
@@ -238,6 +281,8 @@ export type OrganicTabsClient = {
   aeoInformedTab?: boolean
   /** The Social Listening tab, computed on the server for a trimmed record (toPortalSidebarClient), which carries it only when true. */
   socialListeningTab?: boolean
+  /** The YouTube tab, computed on the server for a trimmed record (toPortalSidebarClient), which carries it only when true. */
+  youtubeTab?: boolean
 }
 
 /** With Overview hidden the report opens on the first tab, which must stay a platform tab, so the Influencer tab (no
@@ -259,8 +304,10 @@ export function organicSocialSubsections(client: OrganicTabsClient) {
   const influencer = hasInfluencerTab(client)
   const aeo = hasAeoInformedTab(client)
   const socialListening = hasSocialListeningTab(client)
+  const youtube = client.youtubeTab === true || hasYoutubeTab(client)
   const subs = visibleSubsections(ORGANIC_SOCIAL_SUBSECTIONS, client.hiddenReports)
-    .filter((s) => (s.view === 'influencer' ? influencer : s.view === 'aeo-informed' ? aeo : s.view === 'social-listening' ? socialListening : s.channel == null || allowed.includes(s.channel)))
+    .filter((s) => (s.view === 'influencer' ? influencer : s.view === 'aeo-informed' ? aeo : s.view === 'social-listening' ? socialListening
+      : s.channel === 'YOUTUBE' ? youtube : s.channel == null || allowed.includes(s.channel)))
   // A client can hide Overview (ORGANIC_OVERVIEW_TAB_ID); its report then opens on its first
   // platform tab. Overview is kept anyway when no platform tab is left, so a client never ends
   // up with no tabs. visibleSubsections is shared with the other sections and still keeps theirs.
@@ -361,11 +408,13 @@ export const TEAMS: TeamDef[] = [
     slug: 'new-business',
     name: 'New Business',
     tools: [
+      // Defined once in lib/aeo-outbound/hub-path.ts, so its links and labels follow any rename or move.
+      OUTBOUND_TOOL,
       {
-        slug: 'aeo-outbound-snapshot',
-        name: 'AEO Outbound Snapshot',
-        url: '/tools/new-business',
-        description: 'One-page AI visibility snapshots for prospects.',
+        slug: 'aeo-opportunity-model',
+        name: 'AEO Opportunity Model Tool',
+        url: '/tools/new-business/aeo-opportunity-model',
+        description: 'Model AEO visibility and opportunity for a prospect.',
       },
     ],
   },

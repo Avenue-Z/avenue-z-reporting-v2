@@ -1,0 +1,185 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`kpi-cards@2 golden 1`] = `
+<div>
+  <div
+    class="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 min-[90rem]:grid-cols-5"
+  >
+    <div
+      class="_kpi_b455ac _tile_0ae5ce"
+      data-export-block=""
+    >
+      <div
+        class="_th_b455ac _tileHead_0ae5ce"
+      >
+        <p
+          class="_t_b455ac"
+        >
+          AI visibility
+        </p>
+        <span
+          class="rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-text-muted"
+        >
+          Peec
+        </span>
+      </div>
+      <p
+        class="_v_b455ac break-words"
+      >
+        55.2%
+      </p>
+      <p
+        class="_d_b455ac text-[#60FF80]"
+      >
+        +3.1 pts vs previous period
+      </p>
+      <p
+        class="_s_b455ac line-clamp-2 break-words"
+        title="Competitor avg · 32.5%"
+      >
+        Competitor avg · 32.5%
+      </p>
+    </div>
+    <div
+      class="_kpi_b455ac _tile_0ae5ce"
+      data-export-block=""
+    >
+      <div
+        class="_th_b455ac _tileHead_0ae5ce"
+      >
+        <p
+          class="_t_b455ac"
+        >
+          AI share of voice
+        </p>
+        <span
+          class="rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-text-muted"
+        >
+          Peec
+        </span>
+      </div>
+      <p
+        class="_v_b455ac break-words"
+      >
+        28.4%
+      </p>
+      <p
+        class="_d_b455ac text-[#60FF80]"
+      >
+        +1.2 pts vs previous period
+      </p>
+      <p
+        class="_s_b455ac line-clamp-2 break-words"
+        title="Competitor avg · 18.2%"
+      >
+        Competitor avg · 18.2%
+      </p>
+    </div>
+    <div
+      class="_kpi_b455ac _tile_0ae5ce"
+      data-export-block=""
+    >
+      <div
+        class="_th_b455ac _tileHead_0ae5ce"
+      >
+        <p
+          class="_t_b455ac"
+        >
+          Used as a source %
+        </p>
+        <span
+          class="rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-text-muted"
+        >
+          Peec
+        </span>
+      </div>
+      <p
+        class="_v_b455ac break-words"
+      >
+        72.4%
+      </p>
+      <p
+        class="_d_b455ac text-[#60FF80]"
+      >
+        +4.2 pts vs previous period
+      </p>
+      <p
+        class="_s_b455ac line-clamp-2 break-words"
+        title="Answers that retrieved acme.com"
+      >
+        Answers that retrieved acme.com
+      </p>
+    </div>
+    <div
+      class="_kpi_b455ac _tile_0ae5ce"
+      data-export-block=""
+    >
+      <div
+        class="_th_b455ac _tileHead_0ae5ce"
+      >
+        <p
+          class="_t_b455ac"
+        >
+          AI search sessions
+        </p>
+        <span
+          class="rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-text-muted"
+        >
+          GA4
+        </span>
+      </div>
+      <p
+        class="_v_b455ac break-words"
+      >
+        80
+      </p>
+      <p
+        class="_d_b455ac text-[#60FF80]"
+      >
+        +14.3% vs previous period
+      </p>
+      <p
+        class="_s_b455ac line-clamp-2 break-words"
+        title="GA4 sessions from AI referrers"
+      >
+        GA4 sessions from AI referrers
+      </p>
+    </div>
+    <div
+      class="_kpi_b455ac _tile_0ae5ce"
+      data-export-block=""
+    >
+      <div
+        class="_th_b455ac _tileHead_0ae5ce"
+      >
+        <p
+          class="_t_b455ac"
+        >
+          AI search leads
+        </p>
+        <span
+          class="rounded-full border border-white/[0.12] px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-text-muted"
+        >
+          GA4
+        </span>
+      </div>
+      <p
+        class="_v_b455ac break-words"
+      >
+        8
+      </p>
+      <p
+        class="_d_b455ac text-[#60FF80]"
+      >
+        +33.3% vs previous period
+      </p>
+      <p
+        class="_s_b455ac line-clamp-2 break-words"
+        title="GA4 key events from AI sessions"
+      >
+        GA4 key events from AI sessions
+      </p>
+    </div>
+  </div>
+</div>
+`;

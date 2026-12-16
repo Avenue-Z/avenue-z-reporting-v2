@@ -101,3 +101,14 @@ test('settledThrough is always last month or the month before last, for every lo
   }
   expect(wrong).toEqual([])
 }, 30_000)
+
+test('locking ignores clientFromMonth, valid or not', () => {
+  expect(lockedFrom({ firstMonth: '2026-07', clientFromMonth: '2026-09' })).toBe('2026-07-01')
+  expect(lockedFrom({ firstMonth: '2026-07', clientFromMonth: '2026-9' })).toBe('2026-07-01')
+  for (const today of ['2026-10-20', '2026-12-20']) {
+    for (const v of ['2026-09', '2026-9']) {
+      expect(settledThrough({ firstMonth: '2026-08', clientFromMonth: v }, today)).toBe(settledThrough({ firstMonth: '2026-08' }, today))
+    }
+  }
+})
+

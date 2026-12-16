@@ -10,7 +10,8 @@ export const CALL_TIMEOUT_MS = 75_000
 /** All of one chatJson's attempts and waits fit in this, so a step stays inside its 200 s lease (spec 7.2). */
 export const CALL_DEADLINE_MS = 150_000
 const MAX_WAIT_MS = 10_000
-const BILLING_CODES = new Set(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded'])
+// api_key_spend_limit_exceeded is a key over its own hard monthly limit (OpenAI's spend limits guide, read 2026-12-14).
+const BILLING_CODES = new Set(['credit_balance_exhausted', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_usage_limit_exceeded', 'api_key_spend_limit_exceeded'])
 
 export type ChatUsage = { input: number; cached: number; output: number; reasoning: number }
 const ZERO: ChatUsage = { input: 0, cached: 0, output: 0, reasoning: 0 }
@@ -31,6 +32,9 @@ export class CheckFailed extends Error {
 export type ChatJsonInput<T> = {
   model: string; name: string; system: string; user: unknown; schema: object; check: (v: T) => boolean; maxCompletionTokens: number
   timeoutMs?: number; deadlineMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number; now?: () => number
+  /** The name of the environment variable that holds this caller's key. Default OPENAI_API_KEY. Unset, the call fails as
+   *  openai-auth and never falls back to another key, so a caller with its own key stays isolated. */
+  keyEnv?: string
 }
 export type ChatJsonResult<T> = { value: T; modelServed: string; requestId: string | null; usage: ChatUsage }
 
@@ -60,7 +64,7 @@ function classify(status: number, body: Body | null): { code: PaidErrorCode; tra
 /** One call: at most one retry for a passing error (waiting `Retry-After` up to 10 s, else 2 s plus jitter), one for a
  *  refusal, one for an answer that fails its check. Billing, auth and request errors are never retried. */
 export async function chatJson<T>(o: ChatJsonInput<T>): Promise<ChatJsonResult<T>> {
-  const key = process.env.OPENAI_API_KEY
+  const key = process.env[o.keyEnv ?? 'OPENAI_API_KEY']
   if (!key) throw new OpenAiError('openai-auth', null, null, null)
   const sleep = o.sleep ?? realSleep
   const random = o.random ?? Math.random

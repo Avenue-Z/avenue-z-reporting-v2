@@ -1,0 +1,245 @@
+# One video of the Top or Lowest Performing list (YoutubeVideo). more is keyed by the More stats element id, M1 to M17.
+# Generated from lib/organic-social/youtube/contract.ts by scripts/gen-youtube-contract.ts. Do not edit by hand, contract-yaml.test.ts fails if this file drifts.
+schema: youtube.videos
+version: 1.2.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "views",
+      "engagements",
+      "avgViewDuration",
+      "length",
+      "isShort",
+      "caption",
+      "publishedAt",
+      "thumbnail",
+      "url",
+      "account",
+      "more"
+    ],
+    "properties": {
+      "id": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "views": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "engagements": {
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "avgViewDuration": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "length": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "isShort": {
+        "type": "boolean"
+      },
+      "caption": {
+        "type": "string"
+      },
+      "publishedAt": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}"
+      },
+      "thumbnail": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "url": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "account": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "avatar"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "more": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "M1",
+          "M2",
+          "M3",
+          "M4",
+          "M5",
+          "M6",
+          "M7",
+          "M8",
+          "M9",
+          "M10",
+          "M11",
+          "M12",
+          "M13",
+          "M14",
+          "M15",
+          "M16",
+          "M17"
+        ],
+        "properties": {
+          "M1": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "M2": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M3": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M4": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "M5": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M6": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M7": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M8": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M9": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M10": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M11": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "M12": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "M13": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M14": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M15": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M16": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "M17": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }

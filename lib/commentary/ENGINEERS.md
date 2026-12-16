@@ -23,8 +23,8 @@ picker — commentary about June stays about June when someone changes the picke
 Body text is authored in Tiptap, stored as **sanitized HTML** (`sanitize.ts` — the
 XSS boundary), and passes through a `draft → approved` flow before a client can see it.
 
-Twelve views are in scope. Labels and service owners live in `COMMENTARY_VIEWS`
-([views.ts](./views.ts)): AEO Overview, AEO PR Influence, AEO Content Impact, Paid
+Every view in scope, with its label and service owner, is in `COMMENTARY_VIEWS`
+([views.ts](./views.ts)): AEO Overview, AEO PR Influence, AEO Content Impact, AEO Technical Audit, Paid
 Search, Meta, LinkedIn, Organic Social, and one per Organic Social platform subpage
 (Instagram / Facebook / X / LinkedIn / TikTok), generated from the canonical `CHANNELS` list so a
 new Dash channel gets its view for free. A client only reaches the TikTok view if its channel
@@ -33,6 +33,10 @@ allowlist names TikTok.
 The Social Listening tab adds one view per analysis box (26, `organic-social:social-listening:<box id>`, the fixed list
 in `lib/organic-social/social-listening/boxes.ts`). The tab reads all of them in one query
 (`getCommentaryForViewPrefix`) and hands each box its rows through `monthlyCommentary`'s `entries`.
+
+The AEO tabs add one view per section box (`<tab>:section:<id>`) and one Recommendations box per tab
+(`<tab>:recommendations`); the fixed list is in [aeo-sections.ts](./aeo-sections.ts). See
+[The AEO boxes](#the-aeo-boxes).
 
 ---
 
@@ -80,18 +84,37 @@ no-op — the subpage still gates on `configKey="organic-social"` (see the heade
 just below). The upside is no per-client re-seeding when a channel is added.
 
 Every section calls `SharedPartsHeader` as the first child of its returned JSX
-(`meta-ads/index.tsx:46`, `linkedin-ads/index.tsx:46`, `paid-search/index.tsx:58`,
-`organic-social/index.tsx:35`, `peec-ai/index.tsx:138`, `peec-ai/pr-influence.tsx:447`,
-`peec-ai/content-impact.tsx:1020`). The peec-ai Overview call is guarded on
-`{clientSlug && …}` because that component's `clientSlug` prop is optional.
+(`meta-ads/index.tsx`, `linkedin-ads/index.tsx`, `paid-search/index.tsx`,
+`organic-social/index.tsx`, `peec-ai/index.tsx`, `peec-ai/pr-influence.tsx`,
+`peec-ai/content-impact.tsx`). The peec-ai Overview call is guarded on
+`{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new AEO Overview
+draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
 
 `SharedPartsHeader` separates two identities: `viewKey` is the content identity the
 commentary is keyed by, and `configKey` (defaults to `viewKey`) is where the per-client
 opt-in pin is read from — `reportSectionConfig[configKey].sharedParts`. They match for
 every section except Organic Social, whose one call site computes a per-channel `viewKey`
-for the platform subpages while pinning `configKey="organic-social"`. That is why 7 call
-sites cover 12 views: the six Organic Social views share one opt-in but keep separate
-commentary streams.
+for the platform subpages while pinning `configKey="organic-social"`. That is why one call
+site covers the Organic Social Overview and its platform subpages: they share one opt-in but keep
+separate commentary streams.
+
+### The AEO boxes
+
+From a client's start month on, the AEO Overview does not call `SharedPartsHeader`. `PeecAIReport` draws the boxes in
+`components/report-sections/peec-ai/commentary/boxes.tsx`: Insights on top (`peec-ai`), an Analysis box under each section
+(`peec-ai:section:<id>`), and Recommendations at the bottom (`peec-ai:recommendations`). Earlier pages, and clients with no
+start month, keep the render path above.
+
+- **One pin.** The tab's `commentary` pin (`reportSectionConfig['peec-ai'].sharedParts`) turns all of them on. A pin under a
+  box's own key does nothing.
+- **The month rule** ([aeo-month.ts](./aeo-month.ts)). A page's month is the month of its last day; an entry's month is the
+  month its period **ends** in. A box shows the page month's own entry, else the newest earlier approved one, labelled with
+  its month. Never a later one, never an earlier draft. Editing carried text starts a new draft for the page's month; the
+  earlier entry keeps its text.
+- **Box ids never change.** They are part of the stored `view_key`: renaming one orphans its rows.
+- **Reads.** All of a tab's section boxes share one query (`getCommentaryForViewPrefix`).
+- **Technical Audit** draws the same boxes on every snapshot, with no start month and no month rule: a box shows its own
+  snapshot's text or nothing (`components/report-sections/peec-ai/MAINTAINING.md`).
 
 > **Orphaned code:** `resolveCommentaryView(slug, subsection)` in [views.ts](./views.ts)
 > is left over from the original page-level design, where the four route files mapped a
@@ -167,7 +190,8 @@ A JSX gate like `{canEdit && <Attribution />}` does *not* stop the data reaching
 browser — every field on every entry serializes into the bundle. So everything a client
 must not receive is stripped **server-side, in the RSC**, before it becomes a prop.
 
-All of this lives in `components/report-sections/commentary/index.tsx`. Three
+All of this lives in `components/report-sections/commentary/index.tsx` and, for the AEO boxes, in `boxFor`
+(`components/report-sections/peec-ai/commentary/boxes.tsx`), with the same rules. Three
 separate redactions, each protecting a different data class:
 
 | What | Mechanism | Protects against |
@@ -196,8 +220,8 @@ it behind `canEdit`. That one is cosmetic; the three above are not.
 
 ## Read path
 
-`getCommentaryForView(clientId, viewKey)` ([lib/db/queries.ts](../db/queries.ts)) is the
-only read. `React.cache`-wrapped for per-render dedup; freshness after writes comes from
+`getCommentaryForView(clientId, viewKey)` ([lib/db/queries.ts](../db/queries.ts)) reads one view;
+`getCommentaryForViewPrefix` reads every box of a tab at once. `React.cache`-wrapped for per-render dedup; freshness after writes comes from
 `updateTag('db')`, which every action calls (it expires the tag at once, so the refresh after a save reads
 the write; `revalidateTag('db', 'max')` would serve that refresh the stale entry from next 16.2 on).
 

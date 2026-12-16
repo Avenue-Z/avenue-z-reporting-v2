@@ -24,7 +24,6 @@ vi.mock('@/lib/cache', () => ({ cached: (_v: string, _f: string, impl: unknown) 
 vi.mock('@/lib/db/client', () => ({
   db: { select: () => ({ from: () => ({ where: () => Promise.resolve(h.goals) }) }) },
 }))
-vi.mock('@/lib/bq/freshness', () => ({ martFreshThrough: vi.fn(), assertCovers: vi.fn() }))
 vi.mock('@/lib/bq/paid-media', () => ({
   readDeliveryDaily: vi.fn(),
   readOutcomesDaily: vi.fn(),
@@ -35,10 +34,12 @@ vi.mock('@/lib/bq/paid-media', () => ({
   readGeo: vi.fn(),
   readFirstDate: vi.fn(),
   readChannelFreshThrough: vi.fn(),
+  readShopFreshThrough: vi.fn(),
 }))
 
 import {
   readChannelFreshThrough,
+  readShopFreshThrough,
   readDeliveryBreakdown,
   readDeliveryDaily,
   readFirstDate,
@@ -48,7 +49,6 @@ import {
   readShopDaily,
   readSpendMirrorDaily,
 } from '@/lib/bq/paid-media'
-import { martFreshThrough } from '@/lib/bq/freshness'
 import { channelLabel, getChannelTab, getExecSummary, paidAccounts, TW_JOIN_LEVEL } from './data'
 
 const CUR = '2026-11-01'
@@ -131,7 +131,7 @@ beforeEach(() => {
   vi.mocked(readOutcomesBreakdown).mockImplementation(async () => h.outcomeBreakdown)
   vi.mocked(readGeo).mockImplementation(async () => h.geo)
   vi.mocked(readFirstDate).mockImplementation(async (table) => h.first[table] ?? null)
-  vi.mocked(martFreshThrough).mockImplementation(async (table: string) => h.fresh[table] ?? null)
+  vi.mocked(readShopFreshThrough).mockImplementation(async () => h.fresh.mart_shop_daily ?? null)
   vi.mocked(readChannelFreshThrough).mockImplementation(async (table) => {
     if (h.channelFresh[table]) return h.channelFresh[table]
     const d = h.fresh[table]
@@ -487,10 +487,7 @@ describe('a Triple Whale read that fails', () => {
   }
 
   test('shop freshness rejects: platform figures render, every Triple Whale figure says why', async () => {
-    vi.mocked(martFreshThrough).mockImplementation(async (table: string) => {
-      if (table === 'mart_shop_daily') throw missing()
-      return '2026-12-02'
-    })
+    vi.mocked(readShopFreshThrough).mockRejectedValue(missing())
     h.delivery[MTD] = [dr('meta', 300)]
     const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
     expect(s.kpis.spend?.current).toEqual({ value: 350 }) // connector spend only
@@ -501,7 +498,7 @@ describe('a Triple Whale read that fails', () => {
     expect(s.pacing?.spend).toBe(300)
     expect(s.freshness).toEqual([{ source: 'platform', through: '2026-12-02' }, TW_DOWN])
     expect(readOutcomesDaily).not.toHaveBeenCalled()
-    expectWarned('martFreshThrough(mart_shop_daily)')
+    expectWarned('readShopFreshThrough(mart_shop_daily)')
 
     const t = await getChannelTab(makeClient(), 'meta', RANGES, 'day', { level: 'campaign' })
     expect(t.kpis.spend?.current).toEqual({ value: 150 })
@@ -759,7 +756,7 @@ describe('freshness per channel (final review)', () => {
     h.outcomes[CUR] = days(CUR, 10).map((date) => out('meta', 30, 1, { date }))
     const s = await getExecSummary(makeClient(), RANGES, 'day', TODAY)
     expect(readChannelFreshThrough).toHaveBeenCalledWith('mart_paid_channel_daily', ['111', '222'])
-    expect(vi.mocked(martFreshThrough).mock.calls.map((c) => c[0])).not.toContain('mart_paid_channel_daily')
+    expect(readShopFreshThrough).toHaveBeenCalledWith('shop1')
     // Read to the freshest channel; Meta's previous period ends 22 days early, Google's 20.
     expect(readDeliveryDaily).toHaveBeenCalledWith(['111', '222'], { start: CUR, end: '2026-11-10' })
     expect(readDeliveryDaily).toHaveBeenCalledWith(['111', '222'], { start: PREV, end: '2026-10-11' })

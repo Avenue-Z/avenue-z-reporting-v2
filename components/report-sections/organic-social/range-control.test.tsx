@@ -48,3 +48,13 @@ test('clientMonths: 1 gives a client only the newest opened month; the team keep
   const team = await pickerProps({ client: one, requested: undefined, role: 'INTERNAL_ADMIN' })
   expect(team.months.map((m) => m.key)).toEqual(['2026-10', '2026-09', '2026-08'])
 })
+
+test('on the Social Listening tab the picker starts at socialListening.firstMonth; every other tab keeps every month', async () => {
+  vi.setSystemTime(new Date('2026-12-04T15:00:00Z'))
+  const c = { dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 2 }, socialListening: { enabled: true, brandTopic: 'Topic A', firstMonth: '2026-11' } } }
+  expect((await pickerProps({ client: c, requested: undefined, role: 'INTERNAL_ADMIN', socialListening: true })).months.map((m) => m.key)).toEqual(['2026-12', '2026-11'])
+  expect((await pickerProps({ client: c, requested: undefined, role: 'INTERNAL_ADMIN' })).months.map((m) => m.key)).toEqual(['2026-12', '2026-11', '2026-10', '2026-09', '2026-08'])
+  const client = await pickerProps({ client: c, requested: undefined, role: 'CLIENT_VIEWER', socialListening: true })
+  expect([client.months, client.value, client.emptyText]).toEqual([[], null, 'Your first report opens on Dec 14'])
+  expect((await pickerProps({ client: c, requested: undefined, role: 'CLIENT_VIEWER' })).months.map((m) => m.key)).toEqual(['2026-10', '2026-09'])
+})

@@ -19,6 +19,8 @@ function routesUnderApp(): string[] {
 }
 
 const ROUTES = [
+  // AEO Opportunity Model sheet check cron: authed by Authorization: Bearer CRON_SECRET, same as api/tech-audit/sweep.
+  'api/aeo-opportunity-model/sheet-check',
   // AEO Outbound (Tools > New Business): each checks the session itself, outside the proxy matcher; snapshot/[token] is
   // the public, no-login link a prospect opens.
   'api/aeo-outbound/generate',
@@ -32,6 +34,8 @@ const ROUTES = [
   'api/auth/supermetrics-callback',
   'api/cache-warm',
   'api/discovery/sm-dimension-values',
+  // The AEO Opportunity Model's branded PDF: staff only (opportunityAccess), checked by the route and again by its page.
+  'api/export/aeo-opportunity-model/pdf',
   'api/export/pdf',
   'api/health/sweep',
   'api/lock-sweep',

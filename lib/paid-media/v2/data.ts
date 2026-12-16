@@ -3,6 +3,7 @@
 import { format } from 'date-fns'
 import {
   readChannelFreshThrough,
+  readShopFreshThrough,
   readDeliveryBreakdown,
   readDeliveryDaily,
   readFirstDate,
@@ -19,7 +20,6 @@ import {
   type ShopRow,
   type SpendMirrorRow,
 } from '@/lib/bq/paid-media'
-import { martFreshThrough } from '@/lib/bq/freshness'
 import { metaAccount } from '@/lib/bq/meta'
 import type { Client, PaidMediaChannel, PaidMediaConfig, PaidMediaGoal } from '@/lib/db/schema'
 import { getGoals, goalStatus, goalTarget, pacing, prorate, type GoalStatus, type Pacing } from './goals'
@@ -291,7 +291,7 @@ export async function getExecSummary(client: Client, ranges: PaidRanges, grain: 
   const tw = twReader(client.slug)
   const [channelFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
     readChannelFreshThrough('mart_paid_channel_daily', accounts),
-    shopId ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
+    shopId ? tw.read('readShopFreshThrough(mart_shop_daily)', () => readShopFreshThrough(shopId)) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
     shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
   ])
@@ -581,7 +581,7 @@ export async function getChannelTab(
   const [channelFresh, geoFresh, twFreshRead, platformFirst, twFirstRead] = await Promise.all([
     readChannelFreshThrough('mart_paid_channel_daily', accounts),
     level === 'market' ? readChannelFreshThrough('mart_paid_geo_daily', accounts) : null,
-    readsTw ? tw.read('martFreshThrough(mart_shop_daily)', () => martFreshThrough('mart_shop_daily')) : null,
+    readsTw ? tw.read('readShopFreshThrough(mart_shop_daily)', () => readShopFreshThrough(shopId)) : null,
     readFirstDate('mart_paid_channel_daily', accounts),
     readsTw && shopId ? tw.read('readFirstDate(mart_shop_daily)', () => readFirstDate('mart_shop_daily', [shopId])) : null,
   ])

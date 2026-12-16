@@ -250,8 +250,50 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1796329818305,
-      "tag": "0035_paid_media",
+      "when": 1796678061277,
+      "tag": "0035_aeo_opportunity_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796750092327,
+      "tag": "0036_aeo_opportunity_pitch_setups",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796763018109,
+      "tag": "0037_aeo_model_sheet_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796773532291,
+      "tag": "0038_aeo_opportunity_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797269214947,
+      "tag": "0039_aeo_opportunity_profound_volumes",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797435608849,
+      "tag": "0040_aeo_opportunity_version_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797449957066,
+      "tag": "0041_paid_media",
       "breakpoints": true
     }
   ]

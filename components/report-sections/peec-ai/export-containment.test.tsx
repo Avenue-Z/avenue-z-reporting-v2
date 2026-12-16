@@ -7,7 +7,7 @@ import type { ProfoundSentiment } from '@/lib/profound/sentiment'
 import { TopEditorialDomainsTable } from './pr-influence-tables'
 import { WinnersLosersCards } from './winners-losers-cards'
 import { SentimentInsights } from './sentiment-insights'
-import { TimeToFirstCards } from './content-impact'
+import { TimeToFirstCards } from './content-impact-sections/cards'
 
 // Final review of PR 2: a live scroll box (max-h + overflow-y-auto) printed in the PDF cuts its last visible row at the
 // box edge and silently drops the rest (spec 2026-10-08 §2 "nothing cut off", §5 "scroll containers become visible").
@@ -34,8 +34,8 @@ test('Winners and Losers print every prompt, whole, each row unbreakable, with t
 })
 
 test('sentiment themes print as plain rows, each unbreakable, with no buttons and no "Click a theme" hint', () => {
-  const themes = Array.from({ length: 16 }, (_, i) => ({ title: `Theme ${i + 1}`, count: 16 - i, urls: [] as string[] }))
-  const data: ProfoundSentiment = { occurrences: 40, positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: themes.slice(0, 4) }
+  const themes = Array.from({ length: 16 }, (_, i) => ({ title: `Theme ${i + 1}`, share: 16 - i, urls: [] as string[] }))
+  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: themes.slice(0, 4), coverage: 'all' }
   const { container } = inExport(<SentimentInsights data={data} />)
   expect(screen.queryAllByRole('button')).toHaveLength(0)
   expect(container.textContent).not.toMatch(/Click a theme/)
@@ -45,8 +45,8 @@ test('sentiment themes print as plain rows, each unbreakable, with no buttons an
 // Thomas, #350 sentiment-insights.tsx:222: the footer still told the reader to open a theme, and talked about the linked
 // pages it shows; on paper themes don't open and the page lists never print.
 test("the sentiment footer doesn't ask the reader to open a theme or describe the lists that don't print", () => {
-  const themes = [{ title: 'Theme', count: 3, urls: ['https://a.example/x'] }]
-  const data: ProfoundSentiment = { occurrences: 3, positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: [] }
+  const themes = [{ title: 'Theme', share: 3, urls: ['https://a.example/x'] }]
+  const data: ProfoundSentiment = { positivePct: 70, positivePctDelta: null, positiveThemes: themes, negativeThemes: [], coverage: 'all' }
   const { container } = inExport(<SentimentInsights data={data} />)
   expect(container.textContent).toContain('Everything here comes straight from Profound.')
   expect(container.textContent).not.toMatch(/Open a theme|links shown/)

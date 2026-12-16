@@ -1,5 +1,6 @@
 // One notice per source that is stale or unreadable, shared by the Executive Summary and the channel tabs.
 import { DataDelayedNotice } from '../data-delayed-notice'
+import { isLate } from '@/lib/bq/window'
 import type { Freshness } from '@/lib/paid-media/v2/data'
 
 const SOURCE_NAME: Record<Freshness['source'], string> = { platform: 'Platform', triple_whale: 'Triple Whale', market: 'Market' }
@@ -20,7 +21,7 @@ export function FreshnessNotices({ freshness, start, end }: { freshness: Freshne
         return (
           <DataDelayedNotice
             key={f.source}
-            notice={{ kind: 'clipped', from: null, through: f.through, empty: f.through < start }}
+            notice={{ kind: 'clipped', from: null, through: f.through, empty: f.through < start, late: isLate(f.through) }}
             channel={SOURCE_NAME[f.source]}
             source={SOURCE_NAME[f.source]}
           />

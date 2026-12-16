@@ -1,10 +1,12 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 vi.mock('@/lib/cache', () => ({ cached: (_v: string, _f: string, impl: unknown) => impl }))
 vi.mock('./client', () => ({ martRef: (t: string) => t, bqRows: vi.fn(async () => [{ Cost: 1 }]) }))
 vi.mock('./freshness', () => ({ assertCovers: vi.fn(async () => undefined) }))
 
 import { bqRows } from './client'
+import { assertCovers } from './freshness'
+import { BqUnavailable } from './errors'
 import { AW_HISTORY_FROM, awHistoryFrom, readAwMart } from './googleads'
 
 const RENAISSANCE = '4136001852'
@@ -44,5 +46,24 @@ describe('readAwMart history floor', () => {
   })
   test("Renaissance's account is served from its own floor, before the default one", async () => {
     expect(await readAwMart(RENAISSANCE, ['Cost'], '2026-02-27', '2026-03-31')).toEqual([{ Cost: '1' }])
+  })
+})
+
+describe('readAwMart freshness', () => {
+  beforeEach(() => {
+    vi.mocked(bqRows).mockClear()
+  })
+  test.each([
+    [['Cost', 'Clicks', 'Impressions'], 'mart_googleads_campaign_performance'],
+    [['Keyword', 'Matchtype', 'ConversionTypeName', 'Conversions'], 'mart_googleads_keyword_conversion'],
+    [['Region', 'Metroarea', 'Clicks', 'Cost'], 'mart_googleads_geo_performance'],
+  ])('%j is checked against the account in the mart it reads (%s), health-critical: there is no live fallback', async (fields, table) => {
+    await readAwMart(RENAISSANCE, fields, '2026-04-01', '2026-04-30')
+    expect(assertCovers).toHaveBeenCalledWith(table, RENAISSANCE, '2026-04-30')
+  })
+  test("a range the account's rows do not reach is refused as stale, and nothing is read", async () => {
+    vi.mocked(assertCovers).mockRejectedValueOnce(new BqUnavailable('stale', 'behind'))
+    await expect(readAwMart(RENAISSANCE, ['Cost'], '2026-04-01', '2026-04-30')).rejects.toMatchObject({ reason: 'stale' })
+    expect(bqRows).not.toHaveBeenCalled()
   })
 })

@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
-import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
+import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, aeoTabDropped, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
 import { StickyReportHeader } from '@/components/layout/sticky-report-header'
 import { ExportPdfButton } from '@/components/export-pdf-button'
 import { exportPeriodLabel } from '@/lib/export-period'
@@ -36,12 +36,13 @@ import type { DashChannel } from '@/lib/organic-social/metrics'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { parseModelsParam, serializeModelsParam } from '@/lib/peec/models'
 import { isServerExportSection } from '@/lib/export/sections'
+import { exportableAeoGauge, exportableAeoMatrix, exportableAeoTrend } from '@/lib/export/request'
 import { resolveExportView } from '@/lib/export/report-view'
 import { exportablePages } from '@/lib/export/pages'
 import { SectionSkeleton } from './section-skeleton'
 import { HealthProbe } from '@/lib/health/probe'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
-import { lockedRangeFor, logHiddenMonthAttempt, requestClock } from '@/lib/organic-social/locked-range'
+import { lockedRangeFor, logHiddenMonthAttempt, requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
 import { OrganicRangeControl } from '@/components/report-sections/organic-social/range-control'
 import { requireStaff } from '@/lib/auth/page-access'
 import { parseAeoMin, parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
@@ -147,11 +148,11 @@ export default async function ReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; grain?: string; level?: string; campaign?: string; adset?: string }>
+  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; aeomin?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; aeoTrend?: string; aeoMatrix?: string; aeoGauge?: string; grain?: string; level?: string; campaign?: string; adset?: string }>
 }) {
   const { clientSlug } = await params
   await requireStaff()
-  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam } = await searchParams
+  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, aeomin: aeoMinParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, aeoTrend: aeoTrendParam, aeoMatrix: aeoMatrixParam, aeoGauge: aeoGaugeParam, grain: grainParam, level: levelParam, campaign: campaignParam, adset: adsetParam } = await searchParams
   // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
   const aeo = parseAeoRange(aeoParam)
   const aeoMin = parseAeoMin(aeoMinParam)
@@ -170,7 +171,7 @@ export default async function ReportPage({
 
   // A subsection the client has hidden (e.g. Technical Performance) is not reachable
   // via direct URL — fall back to the section overview.
-  const subsection = subsectionParam && client.hiddenReports?.includes(subsectionParam as ReportSlug)
+  const subsection = subsectionParam && (client.hiddenReports?.includes(subsectionParam as ReportSlug) || aeoTabDropped(client, subsectionParam))
     ? undefined
     : subsectionParam
 
@@ -221,10 +222,17 @@ export default async function ReportPage({
   // Locked months, opted-in clients only (spec 4.5). Resolved BEFORE the health branch, which serves
   // the month in place; the redirect comes after it, so the health sweep never meets a redirect.
   const locked = activeSection === 'organic-social' && hasReportingMonths(client)
-    ? lockedRangeFor(client, session?.user?.role, dateRangeParam, requestClock())
+    // The Social Listening tab's months start at socialListening.firstMonth when it has one (exactly these months otherwise).
+    ? (organicEntry?.view === 'social-listening' ? socialListeningRangeFor : lockedRangeFor)(client, session?.user?.role, dateRangeParam, requestClock())
     : null
   const servedDateRange    = locked?.month?.dateRange ?? dateRange
   const servedCompareRange = locked?.month ? locked.month.compareRange : compareRange
+  // AEO Overview: the trend chart's selection for the PDF, when the export accepts it (a hand-edited value prints the default chart).
+  const exportAeoTrend = activeSection === 'peec-ai' && !subsection ? exportableAeoTrend(aeoTrendParam) : null
+  // AEO Overview: the topic matrix's mode for the PDF, when it is not the default (Competitors).
+  const exportAeoMatrix = activeSection === 'peec-ai' && !subsection ? exportableAeoMatrix(aeoMatrixParam) : null
+  // AEO Overview: the model gauges' metric for the PDF, when it is not the default (Visibility).
+  const exportAeoGauge = activeSection === 'peec-ai' && !subsection ? exportableAeoGauge(aeoGaugeParam) : null
 
   // Title: subsection name takes precedence, then section name. Organic Social keys the title on
   // the resolved entry's channel (null → "Organic Social"; else the platform label) — no
@@ -281,8 +289,9 @@ export default async function ReportPage({
   }
 
   // The v2 compare options (the default Previous Period label, an explicit No Comparison) are for a v2 AEO Overview
-  // only: a v1 client's header stays exactly as it was (PR 532 review, finding 2).
-  const aeoOverviewV2 = activeSection === 'peec-ai' && !subsection && (await resolveAeoOverviewLayout(client)).isV2
+  // only: a v1 client's header stays exactly as it was (PR 532 review, finding 2). Resolved by the range the report
+  // gets, so the start month rule can't pick one view for the header and another for the page.
+  const aeoOverviewV2 = activeSection === 'peec-ai' && !subsection && (await resolveAeoOverviewLayout(client, servedDateRange)).isV2
 
   // The Export PDF stamp states a period only where the page range applies, which is exactly where
   // the header below shows a date picker: Executive Overview, Pacing etc. keep their own window, so a
@@ -322,7 +331,7 @@ export default async function ReportPage({
         {activeSection === 'organic-social' && (
           <Suspense fallback={null}>
             {locked
-              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} />
+              ? <OrganicRangeControl client={client} requested={dateRangeParam} role={session?.user?.role ?? null} {...(organicEntry?.view === 'social-listening' ? { socialListening: true } : {})} />
               : <GA4DatePicker dateRange={dateRange} compareRange={compareRange} />}
           </Suspense>
         )}
@@ -346,6 +355,12 @@ export default async function ReportPage({
                 models: activeSection === 'peec-ai' && models ? serializeModelsParam(models) : null,
                 // AEO Overview with Show deltas off: the PDF follows the page (every other body is unchanged).
                 ...(activeSection === 'peec-ai' && !subsection && deltasParam === 'off' ? { deltas: 'off' as const } : {}),
+                // The trend chart's selection, read back by the chart from the export page's URL.
+                ...(exportAeoTrend ? { aeoTrend: exportAeoTrend } : {}),
+                // The topic matrix's mode, read back by the matrix from the export page's URL.
+                ...(exportAeoMatrix ? { aeoMatrix: exportAeoMatrix } : {}),
+                // The model gauges' metric, read back by the gauge grid from the export page's URL.
+                ...(exportAeoGauge ? { aeoGauge: exportAeoGauge } : {}),
                 // The AEO Informed Social tab's range and min, on that tab only (every other body is unchanged).
                 ...(organicEntry?.view === 'aeo-informed' ? { aeo, aeoMin } : {}),
                 // The Technical Audit tab's snapshot, on that tab only (the route drops one that isn't a date).
@@ -367,6 +382,11 @@ export default async function ReportPage({
             lockedMonths: hasReportingMonths(client),
             // Started from the AEO tab: its page in the bulk export takes the same range and min (lib/export/bulk.ts).
             ...(organicEntry?.view === 'aeo-informed' ? { aeo, aeoMin } : {}),
+            // Started from the AEO Overview: its page in the bulk export takes the Show deltas switch and the trend selection.
+            ...(activeSection === 'peec-ai' && !subsection && deltasParam === 'off' ? { deltas: 'off' as const } : {}),
+            ...(exportAeoTrend ? { aeoTrend: exportAeoTrend } : {}),
+            ...(exportAeoMatrix ? { aeoMatrix: exportAeoMatrix } : {}),
+            ...(exportAeoGauge ? { aeoGauge: exportAeoGauge } : {}),
             // Started from the Technical Audit tab: its page in the bulk export prints the same snapshot.
             ...(techAuditTab && snapshotParam ? { snapshot: snapshotParam } : {}),
             ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),

@@ -1,9 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { cn } from '@/lib/utils'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { CitedUrlRow, CitedUrls, SourceType } from '@/lib/aeo/cited-urls'
+import f from '../design/frames.module.css'
 import { SortableTable, type SortableColumn } from '../sortable-table'
 import { deltaColumn } from './delta-columns'
 import { pctChange } from './delta'
@@ -113,28 +114,23 @@ export function CitedSourcesTable({ data, showDeltas, modelActive }: { data: Cit
         {modelActive && <span>Not filtered by AI model.</span>}
       </div>
       {!exportMode && (
-        <div role="radiogroup" aria-label="Filter by source" className="flex flex-wrap gap-2">
-          {CHIPS.map((c) => {
-            const on = chip === c.value
-            return (
-              <button
-                key={c.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => setChip(c.value)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs',
-                  on ? 'border-[#60FDFF] text-white' : 'border-white/10 text-text-muted hover:text-white',
-                )}
-              >
-                {c.label}
-              </button>
-            )
-          })}
+        <div role="radiogroup" aria-label="Filter by source" className={kit.topics}>
+          {CHIPS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={chip === c.value}
+              onClick={() => setChip(c.value)}
+              className={`${kit.pill} ${f.radio}`}
+            >
+              {c.label}
+            </button>
+          ))}
         </div>
       )}
       <SortableTable<Row>
+        look="kit"
         columns={columns}
         rows={shown}
         rowKey={(r) => r.key}

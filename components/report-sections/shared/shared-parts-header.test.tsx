@@ -98,9 +98,9 @@ test('a client opted into Insights only renders nothing at the bottom', async ()
   expect(await SharedPartsHeader({ viewKey: 'organic-social', clientSlug: 'c', placement: 'bottom' })).toBeNull()
 })
 
-test('the recommendations part renders nothing for a non Organic Social key', async () => {
-  getClientBySlug.mockResolvedValue({ reportSectionConfig: { 'peec-ai': { sharedParts: [{ id: 'recommendations', version: 1 }] } } })
-  const el = await SharedPartsHeader({ viewKey: 'peec-ai', clientSlug: 'c', placement: 'bottom' })
+test('the recommendations part renders nothing for a key with no Recommendations key', async () => {
+  getClientBySlug.mockResolvedValue({ reportSectionConfig: { 'paid-search': { sharedParts: [{ id: 'recommendations', version: 1 }] } } })
+  const el = await SharedPartsHeader({ viewKey: 'paid-search', clientSlug: 'c', placement: 'bottom' })
   expect(findByName(el, 'CommentarySection')).toBeNull()
 })
 
@@ -125,5 +125,16 @@ test('preview reaches Insights and Recommendations only when passed, on @1 and o
       expect(on?.props.preview, `v${version} ${placement}`).toBe(true)
       if (version === 2) expect(on?.props.look).toBe('kit')
     }
+  }
+})
+
+// AEO start month (Task 4): an old AEO view passes beforeMonth; every other caller doesn't, so their boxes keep today's props.
+test('beforeMonth reaches Insights and Recommendations only when passed', async () => {
+  getClientBySlug.mockResolvedValue({ reportSectionConfig: { 'organic-social': { sharedParts: [{ id: 'commentary', version: 1 }, { id: 'recommendations', version: 1 }] } } })
+  for (const placement of ['top', 'bottom'] as const) {
+    const off = findByName(await SharedPartsHeader({ viewKey: 'organic-social', clientSlug: 'c', placement }), 'CommentarySection')
+    expect('beforeMonth' in (off?.props ?? {}), placement).toBe(false)
+    const on = findByName(await SharedPartsHeader({ viewKey: 'organic-social', clientSlug: 'c', placement, beforeMonth: '2026-12' }), 'CommentarySection')
+    expect(on?.props.beforeMonth, placement).toBe('2026-12')
   }
 })

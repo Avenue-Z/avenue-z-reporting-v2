@@ -6,6 +6,7 @@ import { citationTotalsByModel } from './by-model'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { matchClientName } from '@/lib/aeo/client-match'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -21,14 +22,169 @@ function getKey(): string {
   return key
 }
 
+/**
+ * Peec answers 429 Too Many Requests past 200 requests per minute per project (https://docs.peec.ai/api/ratelimits).
+ * Staging and production share the token, and a single AEO page fans out more than a dozen Peec calls, so on 9 Dec 2026
+ * a burst of Renaissance renders failed the whole overview. So peecPost and peecGet keep at most PEEC_MAX_IN_FLIGHT
+ * requests in flight per server instance (others queue, first come first served), and retry a 429 up to
+ * PEEC_429_RETRIES times: after Retry-After or X-RateLimit-Reset when Peec sends one (at least 1 s, at most 10 s), else
+ * after about 1 s, 2 s, then 4 s (jittered up to double). Several instances can still overlap, which the retry covers.
+ * A slot covers one attempt only: it is given back during the wait, so a slot never sits idle.
+ *
+ * The cap is higher than Profound's 3 (lib/profound/client.ts) because the limits differ: Profound caps concurrent
+ * requests, Peec caps requests per minute, so no in-flight cap protects Peec's quota (the retry does) and 3 would only
+ * slow each pull. The overview alone sends 14 Peec calls at once, and the v2 pull must finish inside its 60 s deadline
+ * (PEEC_V2_DEADLINE_MS). The caller's signal (that deadline, #652) still cancels a request waiting for a slot or for
+ * a retry.
+ *
+ * Each attempt is also cut off after PEEC_REQUEST_TIMEOUT_MS (as Profound's are), so a hung request from a caller with
+ * no deadline cannot hold its slot, and stall every other Peec call on the instance, forever.
+ */
+export const PEEC_MAX_IN_FLIGHT = 8
+export const PEEC_REQUEST_TIMEOUT_MS = 45_000
+/** An error body is logged up to this many characters. */
+const LOGGED_BODY_MAX = 500
+export const PEEC_429_RETRIES = 3
+const RETRY_AFTER_MIN_S = 1
+const RETRY_AFTER_MAX_S = 10
+
+let inFlight = 0
+const waiting: (() => void)[] = []
+
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('This operation was aborted', 'AbortError')
+}
+
+/** Resolves once a slot is held. A caller aborted while queued leaves the queue without ever holding one. */
+function acquireSlot(signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted()
+  if (inFlight < PEEC_MAX_IN_FLIGHT) {
+    inFlight++
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      const i = waiting.indexOf(grant)
+      if (i >= 0) waiting.splice(i, 1)
+      reject(abortReason(signal!))
+    }
+    const grant = () => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }
+    waiting.push(grant)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+function releaseSlot(): void {
+  // Hand the slot straight to the next caller, or give it back.
+  const next = waiting.shift()
+  if (next) next()
+  else inFlight--
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted()
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(abortReason(signal!))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+/** A header's whole or fractional seconds, or NaN when it is missing, blank, negative or not a number (an HTTP date). */
+function headerSeconds(res: Response, name: string): number {
+  const raw = res.headers?.get(name)
+  const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
+  return Number.isFinite(s) && s >= 0 ? s : NaN
+}
+
+function retryInMs(res: Response, attempt: number): number {
+  // Retry-After when Peec sends it, else X-RateLimit-Reset (seconds until the window resets; the header Peec documents,
+  // https://docs.peec.ai/api/ratelimits, and the one lib/aeo-outbound/peec.ts reads), else a backoff jittered up to
+  // double (1-2 s, 2-4 s, 4-8 s), so the calls one burst refused together do not all come back at the same moment.
+  const told = [headerSeconds(res, 'retry-after'), headerSeconds(res, 'x-ratelimit-reset')].find((s) => !Number.isNaN(s))
+  const wait = told ?? 2 ** attempt * (1 + Math.random())
+  return Math.round(Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000)
+}
+
+type Attempt<T> = { retryInMs: number } | { data: T }
+
+/** One Peec request with the slot cap, the per-attempt timeout and the 429 retry. `send` makes one attempt, with the
+ *  signal it is given (the caller's, joined with the attempt's timeout), which also covers reading the body. */
+async function peecRequest<T>(path: string, send: (signal: AbortSignal) => Promise<Response>, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    await acquireSlot(signal)
+    // An abort that lands after the slot is handed over but before this resumes reached neither acquireSlot's listener
+    // (removed on the hand-over) nor the attempt's (not yet added), so check here rather than send a request nobody wants.
+    if (signal?.aborted) {
+      releaseSlot()
+      throw abortReason(signal)
+    }
+    let outcome: Attempt<T>
+    // One controller per attempt, aborted by the caller's signal or by the timeout. A plain timer rather than
+    // AbortSignal.timeout/any, so the cut-off follows the same clock as the retry waits and works wherever fetch does.
+    const attemptCtrl = new AbortController()
+    const onCallerAbort = () => attemptCtrl.abort(abortReason(signal!))
+    signal?.addEventListener('abort', onCallerAbort, { once: true })
+    const timer = setTimeout(
+      () => attemptCtrl.abort(new DOMException(`Peec request timed out after ${PEEC_REQUEST_TIMEOUT_MS}ms: ${path}`, 'TimeoutError')),
+      PEEC_REQUEST_TIMEOUT_MS,
+    )
+    try {
+      const res = await send(attemptCtrl.signal)
+      if (res.status === 429 && attempt < PEEC_429_RETRIES) {
+        await res.text().catch(() => '')
+        outcome = { retryInMs: retryInMs(res, attempt) }
+      } else if (!res.ok) {
+        const text = await res.text()
+        console.error(`[peec] ${res.status} ${path}:`, text.slice(0, LOGGED_BODY_MAX))
+        throw new Error(`Peec.AI API error ${res.status}: ${path}`)
+      } else {
+        outcome = { data: (await res.json()) as T }
+      }
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onCallerAbort)
+      releaseSlot()
+    }
+    if ('data' in outcome) return outcome.data
+    // The wait happens outside the slot, so other requests keep going meanwhile.
+    console.warn(`[peec] 429 ${path}: retry ${attempt + 1} of ${PEEC_429_RETRIES} in ${outcome.retryInMs}ms`)
+    await sleep(outcome.retryInMs, signal)
+  }
+}
+
+/**
+ * The shared Peec request (the slot cap, the per-attempt timeout and the 429 retry above) for a caller that builds its
+ * own request rather than peecPost/peecGet's: one that must not get their default `limit` or their PEEC_AI_PROJECT_ID
+ * fallback (url-citations, citation-dates), or that sets its own fetch options (agent-analytics). `path` names the
+ * request in logs and errors. `init` takes no signal (the attempt sets its own): pass the caller's as `signal`.
+ */
+export function peecFetch<T>(path: string, url: string, init: Omit<RequestInit, 'signal'> = {}, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted()
+  return peecRequest<T>(path, (attemptSignal) => fetch(url, { ...init, signal: attemptSignal }), signal)
+}
+
 // projectId: when provided, overrides PEEC_AI_PROJECT_ID env var (multi-client support)
-async function peecPost<T>(
+// signal: aborts the request, and refuses to start one once aborted (a caller's deadline, #652)
+export async function peecPost<T>(
   path: string,
   body: Record<string, unknown> = {},
-  projectId?: string
+  projectId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted()
   const pid = projectId ?? process.env.PEEC_AI_PROJECT_ID
-  const res = await fetch(`${BASE_URL}${path}`, {
+  return peecRequest<T>(path, (attemptSignal) => fetch(`${BASE_URL}${path}`, {
+    signal: attemptSignal,
     method: 'POST',
     headers: {
       'X-API-Key': getKey(),
@@ -40,35 +196,30 @@ async function peecPost<T>(
       ...body,
     }),
     cache: 'no-store',
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    console.error(`[peec] ${res.status} ${path}:`, text)
-    throw new Error(`Peec.AI API error ${res.status}: ${path}`)
-  }
-  return res.json()
+  }), signal)
 }
 
-async function peecGet<T>(
+export async function peecGet<T>(
   path: string,
   params: Record<string, string> = {},
-  projectId?: string
+  projectId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted()
   const pid = projectId ?? process.env.PEEC_AI_PROJECT_ID
   const url = new URL(`${BASE_URL}${path}`)
   if (pid) url.searchParams.set('project_id', pid)
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
-  const res = await fetch(url.toString(), {
+  return peecRequest<T>(path, (attemptSignal) => fetch(url.toString(), {
+    signal: attemptSignal,
     headers: { 'X-API-Key': getKey() },
     cache: 'no-store',
-  })
-  if (!res.ok) throw new Error(`Peec.AI API error ${res.status}: ${path}`)
-  return res.json()
+  }), signal)
 }
 
 // --- Raw API response types ---
 
-type ApiBrandRow = {
+export type ApiBrandRow = {
   brand: { id: string; name: string }
   date?: string
   prompt_id?: number | string
@@ -88,8 +239,9 @@ type ApiBrandRow = {
   mention_count: number
 }
 
-type ApiDomainRow = {
+export type ApiDomainRow = {
   domain: string
+  chat?: { id: string }
   classification: string
   model_channel?: { id: string }
   model?: { id: string }
@@ -130,6 +282,19 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
+  /** False when none of the brand's mentions in the period was sentiment-scored: `sentiment` is then 0 by
+   *  construction (sentSum / sentCount with no count), not a neutral score. Absent on older cached values. */
+  sentimentScored?: boolean
+  /** The same for the comparison period (false when the brand has no prior rows at all). */
+  priorSentimentScored?: boolean
 }
 
 export type TopDomain = {
@@ -141,6 +306,14 @@ export type TopDomain = {
   citationCount: number  // Peec citation_count (raw integer), used for share-of-period math
   priorCitationCount: number  // FB-058: prior-period citation_count, for §H.1 Citation Share delta
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -251,7 +424,7 @@ type BrandAgg = {
   posCount: number
 }
 
-function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
+export function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
   const map = new Map<string, BrandAgg>()
   for (const row of rows) {
     const key = row.brand.id
@@ -282,7 +455,7 @@ function aggregateBrandRows(rows: ApiBrandRow[]): Map<string, BrandAgg> {
   return map
 }
 
-function aggToMetrics(agg: BrandAgg) {
+export function aggToMetrics(agg: BrandAgg) {
   return {
     visibility: agg.visTotal > 0 ? (agg.visCount / agg.visTotal) * 100 : 0,
     sov: agg.sovRows > 0 ? (agg.sovSum / agg.sovRows) * 100 : 0,
@@ -341,25 +514,98 @@ function groupByDay(rows: ApiBrandRow[]): DailyPoint[] {
 
 // --- Paginated fetch for the selected date range ---
 
-async function fetchAllRows(
+/** The most rows one paged list reads. A list that reaches it may be cut, so each caller warns, naming its client (this
+ *  function does not log). 100,000 is well above a year of daily rows for a project with dozens of brands. */
+export const PEEC_MAX_ROWS = 100_000
+
+/** Peec leaves position_sum, position_count, sentiment_sum and sentiment_count out of a row with no mention, and out of a
+ *  few mentioned rows; adding an absent field gives NaN. They count as 0 on every row (a count of 0 means no position is known,
+ *  and never becomes a figure). share_of_voice is absent only when no brand was named, so it is filled with 0 only on a row
+ *  with visibility_count 0; on a mentioned row it stays as sent, so a field Peec renames shows as missing, not as a real 0%.
+ *  visibility_count and visibility_total are always sent and never defaulted: hiding their absence would hide a real fault. */
+export function withMeasuresFilled(rows: ApiBrandRow[]): ApiBrandRow[] {
+  return rows.map((r) => ({
+    ...r,
+    position_sum: r.position_sum ?? 0,
+    position_count: r.position_count ?? 0,
+    sentiment_sum: r.sentiment_sum ?? 0,
+    sentiment_count: r.sentiment_count ?? 0,
+    share_of_voice: r.share_of_voice ?? (r.visibility_count === 0 ? 0 : r.share_of_voice),
+  }))
+}
+
+export const withDataFilled = (res: { data: ApiBrandRow[] }) => ({ ...res, data: withMeasuresFilled(res.data ?? []) })
+
+/** One page of 10,000 takes 1 to 2 s and returns the same rows as twenty pages of 500, so a long list is two requests, not
+ *  thirty or more. A list whose size is an exact multiple of the page size sends one more request, which returns nothing. */
+export async function fetchAllRows(
   body: Record<string, unknown>,
-  projectId?: string
+  projectId?: string,
+  maxRows = PEEC_MAX_ROWS,
+  pageSize = 10_000,
+  signal?: AbortSignal,
 ): Promise<ApiBrandRow[]> {
-  const limit = 500
+  const limit = pageSize
   const allRows: ApiBrandRow[] = []
   let offset = 0
-  while (offset < 10000) {
+  while (offset < maxRows) {
     const page = await peecPost<{ data: ApiBrandRow[] }>(
       '/reports/brands',
       { ...body, limit, offset },
-      projectId
+      projectId,
+      signal,
     )
     const rows = page.data ?? []
-    allRows.push(...rows)
+    allRows.push(...withMeasuresFilled(rows))
     if (rows.length < limit) break
     offset += limit
   }
   return allRows
+}
+
+export function normalizeSource(id: string): AEOModel | null {
+  const s = id.toLowerCase()
+  if (s.includes('openai') || s.includes('chatgpt')) return 'ChatGPT'
+  if (s.includes('perplexity')) return 'Perplexity'
+  if (s.includes('gemini')) return 'Gemini'
+  if (s.includes('claude')) return 'Claude'
+  if (s.includes('copilot')) return 'Copilot'
+  if (s.includes('google')) return 'Google'
+  return null
+}
+
+export function categorizePrompt(text: string): string {
+  const t = text.toLowerCase()
+  if (t.includes('seo') || t.includes('search engine optimization') || t.includes('organic search') || t.includes('keyword rank')) return 'SEO & Search'
+  if (t.includes('pr ') || t.includes('public relations') || t.includes('media relations') || t.includes('press release') || t.includes('earned media') || t.includes('crisis comm')) return 'PR & Communications'
+  if (t.includes('content') || t.includes('blog') || t.includes('copywriting') || t.includes('editorial')) return 'Content Marketing'
+  if (t.includes('social media') || t.includes('instagram') || t.includes('tiktok') || t.includes('linkedin') || t.includes('facebook') || t.includes('twitter') || t.includes('x.com')) return 'Social Media'
+  if (t.includes('paid') || t.includes('ppc') || t.includes('google ads') || t.includes('meta ads') || t.includes('advertising') || t.includes('sem ') || t.includes('display ad')) return 'Paid Media'
+  if (t.includes('email') || t.includes('newsletter') || t.includes('drip') || t.includes('klaviyo') || t.includes('mailchimp')) return 'Email Marketing'
+  if (t.includes('influencer') || t.includes('creator') || t.includes('ugc') || t.includes('ambassador')) return 'Influencer & Creator'
+  if (t.includes('brand') || t.includes('reputation') || t.includes('awareness') || t.includes('identity')) return 'Brand & Reputation'
+  if (t.includes('data') || t.includes('analytics') || t.includes('reporting') || t.includes('measurement') || t.includes('attribution')) return 'Analytics & Reporting'
+  if (t.includes('ai ') || t.includes('artificial intelligence') || t.includes('machine learning') || t.includes('automation') || t.includes('aeo') || t.includes('answer engine') || t.includes('llm') || t.includes('chatgpt') || t.includes('generative')) return 'AI & Automation'
+  if (t.includes('agency') || t.includes('firm') || t.includes(' hire') || t.includes('best ') || t.includes('top ') || t.includes('leading ')) return 'Agency Selection'
+  return 'Digital Strategy'
+}
+
+
+const FACET_TAGS = new Set(['commercial', 'informational', 'transactional', 'branded', 'non-branded'])
+
+/**
+ * A prompt's topic: its first *subject* tag (intent and branded facets excluded), else keyword inference.
+ * The one place the topic rule lives, so the v2 Topics matrix and v1's prompt groups cannot drift apart.
+ */
+export function peecPromptTopic(
+  tags: { id: string }[] | undefined,
+  text: string,
+  tagNameById: ReadonlyMap<string, string>,
+): { group: string; topicSource: TopicSource } {
+  const subjectTag = (tags ?? [])
+    .map((t) => tagNameById.get(t.id))
+    .find((name): name is string => !!name && !FACET_TAGS.has(name.toLowerCase()))
+  return { group: subjectTag ?? categorizePrompt(text), topicSource: subjectTag ? 'provider' : 'inferred' }
 }
 
 // --- Main export ---
@@ -368,8 +614,8 @@ async function fetchAllRows(
  * Fetches full Peec brand visibility overview for a given client.
  *
  * @param clientSlug  Optional. When provided, resolves the Peec project ID from
- *                    clients.config.ts (peecCustomerProjectId). Falls back to the
- *                    PEEC_AI_PROJECT_ID env var when omitted (backward-compatible).
+ *                    clients.config.ts (peecCustomerProjectId), and throws when the client has
+ *                    none. Only a call with no clientSlug uses the PEEC_AI_PROJECT_ID env var.
  * @param dateRange   Optional page date range (e.g. 'last_30_days', 'this_month').
  *                    All metrics are scoped to this range; deltas compare against
  *                    the previous period of equal length by default (or the same
@@ -389,11 +635,14 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    resolvedProjectId = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    // Never the env project for a named client: PEEC_AI_PROJECT_ID belongs to another client's Peec project,
+    // so a client without its own (e.g. Profound-only) would be shown someone else's data.
+    resolvedProjectId = config?.peecCustomerProjectId ?? undefined
+    if (!resolvedProjectId) throw new Error(`[peec] no Peec project configured for ${clientSlug}`)
     resolvedYourBrand = config?.peecYourBrand ?? undefined
     resolvedYourDomain = config?.domain
   }
-  // resolvedProjectId undefined = use env var inside peecPost/peecGet
+  // resolvedProjectId undefined only for slugless legacy callers = use env var inside peecPost/peecGet
 
   const yourBrand = resolvedYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   // Scope every metric to the page date range; compare deltas against the
@@ -417,8 +666,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const pid = resolvedProjectId // shorthand
 
   const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsYTD] = await Promise.all([
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid),
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid).then(withDataFilled),
+    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid).then(withDataFilled),
     // FB-059: limit raised 500 -> 5000. A live probe against Peec for the
     // Avenue Z project returned 4,202 unique domains, of which 22 are
     // classified COMPETITOR. At limit=500 only 11 surfaced because Peec sorts
@@ -432,10 +681,12 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     peecPost<{ data: ApiDomainRow[]; totalCount: number }>('/reports/domains', { ...current, limit: 5000 }, pid),
     peecPost<{ data: ApiDomainRow[]; totalCount: number }>('/reports/domains', { ...prior, limit: 5000 }, pid),
     // FB-023: prompt-level rows now ALSO dimensioned by model so the Winners/Losers
-    // compute can filter by the active model selection. Limit bumped from 2000 to
-    // 5000 because rows are now (prompt × model). Adjust upward if Peec returns
-    // truncated pages for clients with high prompt counts.
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current, dimensions: ['prompt_id', 'model_channel_id', 'model_id'], limit: 5000 }, pid),
+    // compute can filter by the active model selection. Rows are (prompt × model),
+    // so they are paged whole: a single 5,000-row request dropped the rows past 5,000,
+    // which are the unmentioned ones (Peec sends mentioned rows first), so a prompt's
+    // visibility and share of voice were averaged over only the models that named the
+    // client and came out too high.
+    fetchAllRows({ ...current, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] }, pid),
     peecPost<{ data: ApiQueryRow[]; totalCount: number }>('/queries/search', { ...current, limit: 2000 }, pid),
     // FB-005: include both model_channel_id and model_id so we can bucket by
     // the friendly scraper id (e.g. "gemini-scraper") instead of the channel id
@@ -455,7 +706,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     // FB-023: prior-period prompt-level rows, same model-dimensioned shape as the
     // current-period fetch above. Used for the rank delta in Winners/Losers, with
     // model-filter reactivity per Tina's literal text on CSV E11.
-    peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior, dimensions: ['prompt_id', 'model_channel_id', 'model_id'], limit: 5000 }, pid),
+    fetchAllRows({ ...prior, dimensions: ['prompt_id', 'model_channel_id', 'model_id'] }, pid),
     // Daily trend series (paginated), picker-bound + a YTD variant for the chart
     // (FB-022). Independent of the calls above (only need current/ytd/pid), so
     // fetched concurrently with the batch instead of serially afterward.
@@ -463,6 +714,21 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     fetchAllRows({ ...ytd,     dimensions: ['date'] }, pid),
   ])
 
+  // A list that reached the ceiling may be cut. Say so, naming the client (the legacy no-slug path is "(env)").
+  for (const [label, rows] of [['trend', trendRows], ['YTD trend', trendRowsYTD], ['prompt', promptBrandsRes], ['prior prompt', promptBrandsPriorRes]] as const) {
+    if (rows.length >= PEEC_MAX_ROWS) console.warn(`[peec] overview ${label} rows hit ${PEEC_MAX_ROWS} for ${clientSlug ?? '(env)'}; figures may be partial`)
+  }
+
+  // --- The client ---
+  // One name, by the rule every Peec and Profound tile uses (matchClientName, #653): the brand spelled exactly as
+  // configured, else the one case or spacing variant, else nobody. Never a substring: "Renaissance Benefits" is not
+  // "Renaissance". Every client figure below (rankings, prompts, trend, per-model, period change, competitor averages)
+  // compares a row's brand name with it.
+  const youName = matchClientName(
+    [currentBrandsRes.data, priorBrandsRes.data, trendRowsYTD].flatMap((rows) => (rows ?? []).map((r) => r.brand.name)),
+    yourBrand,
+  )
+  const isYouName = (name: string): boolean => youName !== null && name === youName
 
   // --- Brand rankings ---
   const currentAgg = aggregateBrandRows(currentBrandsRes.data ?? [])
@@ -471,7 +737,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const brandRankings: BrandRanking[] = Array.from(currentAgg.entries())
     .map(([id, agg]) => {
       const curr = aggToMetrics(agg)
-      const prev = priorAgg.has(id) ? aggToMetrics(priorAgg.get(id)!) : curr
+      const hasPrior = priorAgg.has(id)
+      const prev = hasPrior ? aggToMetrics(priorAgg.get(id)!) : curr
       return {
         name: agg.name,
         visibility: curr.visibility,
@@ -482,7 +749,10 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
         sentimentDelta: curr.sentiment - prev.sentiment,
         position: curr.position,
         positionDelta: curr.position - prev.position,
-        isYou: yourBrand ? agg.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        isYou: isYouName(agg.name),
+        hasPrior,
+        sentimentScored: agg.sentCount > 0,
+        priorSentimentScored: (priorAgg.get(id)?.sentCount ?? 0) > 0,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
@@ -504,6 +774,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
           citationCount: d.citation_count ?? 0,
           priorCitationCount: prior?.citation_count ?? 0,
           type: normalizeClassification(d.classification),
+          hasPrior: prior !== undefined,
         }
       })
   }
@@ -539,33 +810,6 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     .sort((a, b) => b.percentage - a.percentage)
 
   // --- Tracked prompts ---
-  function categorizePrompt(text: string): string {
-    const t = text.toLowerCase()
-    if (t.includes('seo') || t.includes('search engine optimization') || t.includes('organic search') || t.includes('keyword rank')) return 'SEO & Search'
-    if (t.includes('pr ') || t.includes('public relations') || t.includes('media relations') || t.includes('press release') || t.includes('earned media') || t.includes('crisis comm')) return 'PR & Communications'
-    if (t.includes('content') || t.includes('blog') || t.includes('copywriting') || t.includes('editorial')) return 'Content Marketing'
-    if (t.includes('social media') || t.includes('instagram') || t.includes('tiktok') || t.includes('linkedin') || t.includes('facebook') || t.includes('twitter') || t.includes('x.com')) return 'Social Media'
-    if (t.includes('paid') || t.includes('ppc') || t.includes('google ads') || t.includes('meta ads') || t.includes('advertising') || t.includes('sem ') || t.includes('display ad')) return 'Paid Media'
-    if (t.includes('email') || t.includes('newsletter') || t.includes('drip') || t.includes('klaviyo') || t.includes('mailchimp')) return 'Email Marketing'
-    if (t.includes('influencer') || t.includes('creator') || t.includes('ugc') || t.includes('ambassador')) return 'Influencer & Creator'
-    if (t.includes('brand') || t.includes('reputation') || t.includes('awareness') || t.includes('identity')) return 'Brand & Reputation'
-    if (t.includes('data') || t.includes('analytics') || t.includes('reporting') || t.includes('measurement') || t.includes('attribution')) return 'Analytics & Reporting'
-    if (t.includes('ai ') || t.includes('artificial intelligence') || t.includes('machine learning') || t.includes('automation') || t.includes('aeo') || t.includes('answer engine') || t.includes('llm') || t.includes('chatgpt') || t.includes('generative')) return 'AI & Automation'
-    if (t.includes('agency') || t.includes('firm') || t.includes(' hire') || t.includes('best ') || t.includes('top ') || t.includes('leading ')) return 'Agency Selection'
-    return 'Digital Strategy'
-  }
-
-  function normalizeSource(id: string): string | null {
-    const s = id.toLowerCase()
-    if (s.includes('openai') || s.includes('chatgpt')) return 'ChatGPT'
-    if (s.includes('perplexity')) return 'Perplexity'
-    if (s.includes('gemini')) return 'Gemini'
-    if (s.includes('claude')) return 'Claude'
-    if (s.includes('copilot')) return 'Copilot'
-    if (s.includes('google')) return 'Google'
-    return null
-  }
-
   // FB-023: Build per-prompt-per-model position maps for the CURRENT period.
   // promptBrandsRes is now dimensioned by ['prompt_id', 'model_channel_id', 'model_id'],
   // so each row is one (prompt × model) cell. We aggregate metric averages within
@@ -575,8 +819,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   type PromptMetric = { visibility: number; sov: number; position: number }
   type PromptModelAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const promptModelAggs = new Map<string, Map<AEOModel, PromptModelAgg>>()
-  for (const row of promptBrandsRes.data ?? []) {
-    if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+  for (const row of promptBrandsRes) {
+    if (yourBrand && !isYouName(row.brand.name)) continue
     const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
     if (!uuid) continue
     const rawModelId = row.model?.id ?? row.model_channel?.id ?? ''
@@ -629,8 +873,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   const priorPositionByUuidByModel = new Map<string, Partial<Record<AEOModel, number>>>()
   {
     const priorAggs = new Map<string, Map<AEOModel, { posSum: number; posCount: number }>>()
-    for (const row of promptBrandsPriorRes.data ?? []) {
-      if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+    for (const row of promptBrandsPriorRes) {
+      if (yourBrand && !isYouName(row.brand.name)) continue
       const uuid = row.prompt?.id != null ? String(row.prompt.id) : null
       if (!uuid) continue
       const rawModelId = row.model?.id ?? row.model_channel?.id ?? ''
@@ -672,15 +916,12 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // intent and branded/non-branded facets; fall back to keyword inference when a
   // prompt carries no subject tag. Built from the real tracked prompts (one row
   // per prompt) rather than per-query-text rows.
-  const FACET_TAGS = new Set(['commercial', 'informational', 'transactional', 'branded', 'non-branded'])
   const tagNameById = new Map((tagsRes.data ?? []).map((t) => [t.id, t.name]))
 
   const trackedPrompts: TrackedPrompt[] = (promptsRes.data ?? []).map((p) => {
     const uuid = p.id
     const text = (p.messages ?? []).map((m) => m.content).filter(Boolean).join(' ').trim() || '(untitled prompt)'
-    const subjectTag = (p.tags ?? [])
-      .map((t) => tagNameById.get(t.id))
-      .find((name): name is string => !!name && !FACET_TAGS.has(name.toLowerCase()))
+    const { group, topicSource } = peecPromptTopic(p.tags, text, tagNameById)
     const m = promptMetricsById.get(uuid)
     return {
       id: uuid,
@@ -691,8 +932,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
       position: m?.position ?? 0,
       positionByModel:      positionByUuidByModel.get(uuid)      ?? {},
       priorPositionByModel: priorPositionByUuidByModel.get(uuid) ?? {},
-      group: subjectTag ?? categorizePrompt(text),
-      topicSource: subjectTag ? 'provider' : 'inferred',
+      group,
+      topicSource,
     }
   })
 
@@ -700,10 +941,10 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // weeklyVisibility/competitorWeeklyVisibility: picker-range bound (demand-overview reads these).
   // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022).
   const filterYou  = (rows: ApiBrandRow[]) => rows.filter((r) =>
-    yourBrand ? r.brand.name.toLowerCase().includes(yourBrand.toLowerCase()) : true
+    yourBrand ? isYouName(r.brand.name) : true
   )
   const filterComp = (rows: ApiBrandRow[]) => rows.filter((r) =>
-    yourBrand ? !r.brand.name.toLowerCase().includes(yourBrand.toLowerCase()) : false
+    yourBrand ? !isYouName(r.brand.name) : false
   )
   const weeklyVisibility           = groupByWeek(filterYou(trendRows))
   const competitorWeeklyVisibility = groupByWeek(filterComp(trendRows))
@@ -713,8 +954,8 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // --- LLM breakdown (your brand + own domains per model_channel) ---
   type LLMAgg = { visCount: number; visTotal: number; sovSum: number; sovRows: number; posSum: number; posCount: number }
   const llmAggMap = new Map<string, LLMAgg>()
-  for (const row of llmBrandsRes.data ?? []) {
-    if (yourBrand && !row.brand.name.toLowerCase().includes(yourBrand.toLowerCase())) continue
+  for (const row of withMeasuresFilled(llmBrandsRes.data ?? [])) {
+    if (yourBrand && !isYouName(row.brand.name)) continue
     const rawId = row.model?.id ?? row.model_channel?.id ?? ''
     const model = normalizeSource(rawId)
     if (!model) continue
@@ -793,11 +1034,11 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // --- Period change (selected range vs previous period) ---
   const brandsCurrentPts = Array.from(aggregateBrandRows(currentBrandsRes.data ?? []).entries()).map(([, a]) => ({
     name: a.name, visibility: aggToMetrics(a).visibility,
-    isYou: yourBrand ? a.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+    isYou: isYouName(a.name),
   }))
   const brandsPriorPts = Array.from(aggregateBrandRows(priorBrandsRes.data ?? []).entries()).map(([, a]) => ({
     name: a.name, visibility: aggToMetrics(a).visibility,
-    isYou: yourBrand ? a.name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+    isYou: isYouName(a.name),
   }))
   const periodChange = buildPeriodChange({
     brandsCurrent: brandsCurrentPts,
@@ -809,7 +1050,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
 
   // --- Competitor averages (current period, all non-you brands) ---
   const competitorAggs = Array.from(currentAgg.entries())
-    .filter(([, agg]) => !yourBrand || !agg.name.toLowerCase().includes(yourBrand.toLowerCase()))
+    .filter(([, agg]) => !yourBrand || !isYouName(agg.name))
     .map(([, agg]) => aggToMetrics(agg))
   const compCount = competitorAggs.length || 1
   const competitorAverages: CompetitorAverages = {
@@ -881,7 +1122,10 @@ export const getPeecOverview = cached(
     //       tell an all-brands average apart from the client's own visibility.
     //       v10 entries lack the field and would read as resolved.
     // v12: TrackedPrompt carries its Peec id (R-10, prompt gaps join coverage on it)
-    version: 'v12',
+    // v13: the client is one name by the shared exact-first rule, never a substring (#653). v12 entries can count a
+    //      brand that only contains the configured name as the client.
+    // v14: the daily trend and per-prompt rows are read whole (they stopped at 10,000 and 5,000 rows). v13 entries hold the cut lists.
+    version: 'v14',
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },

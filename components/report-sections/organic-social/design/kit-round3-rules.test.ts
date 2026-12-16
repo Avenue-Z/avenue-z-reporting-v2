@@ -62,9 +62,10 @@ test('AEO Informed never takes .tight', () => {
 // that stack on a narrow screen; each box sits after .commBody so it overrides its width cap and top margin.
 test('the appendix boxes: two equal columns, one per heading', () => {
   expect(rule('.appendixGrid')).toEqual({ display: 'grid', 'grid-template-columns': 'repeat(2, minmax(0, 1fr))', gap: '16px', 'margin-top': '10px' })
-  // A Paid card's text uses the card's full width (spec D25); every other analysis box keeps the 80ch cap.
+  // Every analysis box's text fills its box (Jasmine, 2026-12-08): Insights, Recommendations, the chart boxes, the AEO graph
+  // boxes and Social Listening all draw text with .commBody, so the cap is gone at the source. Paid kept its own rule (D25).
   expect(rule('.commBare .commBody')).toEqual({ 'max-width': 'none' })
-  expect(rule('.commBody')['max-width']).toBe('80ch')
+  expect(rule('.commBody')['max-width']).toBeUndefined()
   expect(rule('.appendixBox')).toEqual({ 'margin-top': '0', 'max-width': 'none', 'border-radius': '12px', border: '1px solid rgba(255,255,255,0.1)', background: 'var(--subtle)', padding: '14px 16px' })
   expect(css).toMatch(/@media \(max-width: 720px\) \{ \.appendixGrid \{ grid-template-columns: minmax\(0, 1fr\); \} \}/)
   expect(css.indexOf('.appendixBox {')).toBeGreaterThan(css.indexOf('.commBody {'))
@@ -76,4 +77,27 @@ test('a long appendix box: two inner columns, the heading across both, no line s
   expect(rule('.appendixCols')).toEqual({ 'column-count': '2', 'column-gap': '24px' })
   expect(rule('.appendixCols h3')).toEqual({ 'column-span': 'all' })
   expect(rule('.appendixCols p')).toEqual({ 'break-inside': 'avoid', 'overflow-wrap': 'anywhere' })
+})
+
+// Jasmine, 2026-12-08: the text of an analysis box was capped at 80 characters inside a box twice as wide. No rule in the kit
+// may cap .commBody's width again, on any selector (a width cap in ch on the analysis text is what narrowed every box).
+test('no rule caps the analysis text width', () => {
+  for (const m of css.matchAll(/([^{}]*\.commBody[^{}]*)\{([^}]*)\}/g)) {
+    expect(m[2], m[1].trim()).not.toMatch(/max-width:(?!\s*none\b)/)
+  }
+})
+
+// 2026-12-08 (my call): a client sees the same branded analysis box as the team. `.commClient` is gone from the
+// stylesheet and from analysis.tsx, so the client's box is `.comm` with `.lbl`, the same yellow frame and label as the
+// team's. Themes, takeaways (`.commPlain`) and the Paid cards (`.commBare`) draw no frame, so they look as before.
+test('a client analysis box keeps the yellow frame and the yellow label', () => {
+  expect(rule('.comm')['border']).toBe('1px solid rgba(255,252,96,0.22)')
+  expect(rule('.comm')['background']).toBe('rgba(255,252,96,0.035)')
+  expect(rule('.lbl')['color']).toBe('var(--yellow)')
+  for (const [, sel] of css.matchAll(/([^{}]+)\{[^}]*\}/g)) expect(sel, sel.trim()).not.toMatch(/\.commClient\b/)
+})
+
+test('themes, takeaways and the Paid cards still draw no frame', () => {
+  expect(rule('.commPlain')).toEqual({ border: '0', background: 'none', padding: '0' })
+  expect(rule('.commBare')).toEqual({ 'min-width': '0' })
 })

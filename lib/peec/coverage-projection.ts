@@ -150,10 +150,10 @@ async function getCoverageProjectionImpl(
   if (clientSlug) {
     const { getClientBySlug } = await import('@/lib/db/queries')
     const config = await getClientBySlug(clientSlug)
-    pid = config?.peecCustomerProjectId ?? process.env.PEEC_AI_PROJECT_ID
+    pid = config?.peecCustomerProjectId ?? undefined
     yourBrand = config?.peecYourBrand ?? process.env.PEEC_AI_YOUR_BRAND ?? ''
   }
-  if (!pid && !process.env.PEEC_AI_PROJECT_ID) return EMPTY_COVERAGE_PROJECTION
+  if (clientSlug ? !pid : !process.env.PEEC_AI_PROJECT_ID) return EMPTY_COVERAGE_PROJECTION
 
   const d = last30()
   const window = { start_date: opts.startDate ?? d.start_date, end_date: opts.endDate ?? d.end_date }

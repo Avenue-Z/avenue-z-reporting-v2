@@ -32,7 +32,7 @@ const SLOPE = {
   organicByPath: new Map<string, [number, number]>(),
   citationShareByUrlKey: new Map<string, { prior: number; current: number; url: string }>(),
 }
-const SCATTER = { points: [{ path: '/a', bots: 5, humans: 9, quadrant: 'high-bot-high-human' as const }, { path: '/b', bots: 1, humans: 2, quadrant: 'low-bot-low-human' as const }], medianBot: 3, medianHuman: 5 }
+const SCATTER = { points: [{ path: '/a', bots: 5, humans: 9, quadrant: 'high-bot-high-human' as const }, { path: '/b', bots: 1, humans: 2, quadrant: 'low-bot-low-human' as const }], medianBot: 3, medianHuman: 5, totalPages: 2, anyBots: true, anyHumans: true }
 const CLUSTERS = [{ cluster: 'Pricing', count: 4, editorialCitationDensity: 12.5, brandCitationRate: 0, brandMentionRate: 0, competitorPresence: 0, opportunityScore: 1 }]
 
 test('the visibility chart is one block at its default granularity, with its toggle buttons hidden', () => {
@@ -66,7 +66,7 @@ test("the slope chart's legend names print in full: every truncated name sits in
 
 test('the scatter and the prompt-cluster bars draw complete; the cluster card is one block', () => {
   seen.length = 0
-  inExport(<BotVsHumanScatter data={SCATTER} clientDomain="example.com" />)
+  inExport(<BotVsHumanScatter data={SCATTER} crawlerState="ok" crawlerFrom={null} crawlerTo={null} humansError={false} clientDomain="example.com" />)
   const { container } = inExport(<PromptClusterOpportunityMatrix rows={CLUSTERS} />)
   expect(seen.some((s) => s.kind === 'Scatter') && seen.some((s) => s.kind === 'Bar')).toBe(true)
   expect(seen.filter((s) => s.kind === 'Scatter' || s.kind === 'Bar').every((s) => s.props.isAnimationActive === false)).toBe(true)

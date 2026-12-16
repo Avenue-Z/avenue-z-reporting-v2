@@ -2,14 +2,31 @@ import { cached } from '@/lib/cache'
 import { bqRows, martRef } from './client'
 import { BqUnavailable } from './errors'
 import { assertCovers } from './freshness'
-import { toSmRows } from './googleads'
+import { ISO_DATE, toSmRows } from './googleads'
+import { REACH_STATE_KEY, WINDOW, accountReach, snapshotLookup } from './reach'
 
 const CAMPAIGN = 'mart_linkedin_campaign_performance'
 const CREATIVE = 'mart_linkedin_creative_performance'
-export const LI_FRESHNESS_TABLE = CAMPAIGN
+/**
+ * Every mart a LinkedIn sums read touches: the KPIs read both (landing page clicks come from the creative mart),
+ * the creative table the creative mart, the daily trend the campaign mart. The LinkedIn page and the Overview
+ * both read the KPIs, so both are clipped to the older of the two (linkedinWindow).
+ */
+export const LI_TABLES: readonly string[] = [CAMPAIGN, CREATIVE]
 
-/** Declared GAPs (parity spec): never served from the marts. */
-export const LI_LIVE_ONLY: ReadonlySet<string> = new Set(['approximateUniqueImpressions', 'memberRegion'])
+/**
+ * First day each account's marts are known to answer exactly (C10). Renaissance's is its first day of delivery,
+ * 2024-08-29: the connector backfilled the 77 days before 2025-06-30 that legacy raw never had (data-warehouse #251).
+ * Both marts matched live Supermetrics on all 77 days (2026-12-15). An account not listed is never served.
+ */
+const LI_HISTORY_FROM_BY_ACCOUNT: Record<string, string> = { '503368877': '2024-08-29' }
+
+export function linkedinHistoryFrom(accountId: string): string | null {
+  return Object.hasOwn(LI_HISTORY_FROM_BY_ACCOUNT, accountId) ? LI_HISTORY_FROM_BY_ACCOUNT[accountId] : null
+}
+
+/** Reach is not additive: the reach mart answers it for totals, for a window it holds a row for (C4). */
+const REACH = 'approximateUniqueImpressions'
 
 /** Supermetrics LIA field id → [output key, expression]. `Date` comes back keyed `date`, as LIA does. */
 const DIMS: Record<string, [string, string]> = {
@@ -35,7 +52,7 @@ const RATIOS: Record<string, [string, string, number]> = {
 
 export interface LiQuery { table: string; fields: string[] }
 
-export const isLinkedInDim = (f: string): boolean => f in DIMS
+const isLinkedInDim = (f: string): boolean => f in DIMS
 
 export function planLiQueries(fields: string[]): LiQuery[] {
   const bad = fields.filter((f) => !(f in DIMS) && !(f in SUMS) && !(f in RATIOS))
@@ -75,17 +92,75 @@ async function readOneImpl(accountId: string, q: LiQuery, startDate: string, end
   const rows = await bqRows(buildLiSql(q, maxRows ?? undefined), { account: accountId, start: startDate, end: endDate })
   return toSmRows(rows, q.fields.map(outKey))
 }
+// Health-critical, as Google Ads and Meta: since C10 nothing serves a failed read live, so the part is down.
 const readOne = cached('bigquery', 'readLinkedInMarts', readOneImpl, {
   ttlSeconds: 3600,
   version: 'v1',
   extractTags: ([accountId, , startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
 })
 
+/**
+ * Geography is not additive over days either: the region mart holds a snapshot per preset, served by reach's rule
+ * (a window with exactly its dates, never summed). Equal-date presets (this_year, year_to_date) are duplicates, so
+ * one range_key is taken, the freshest, as reach's account row. A preset LinkedIn returned no region for keeps one
+ * placeholder row (REGION_ID null): no regions, as distinct from no snapshot. Spend at 4 dp, as Supermetrics.
+ */
+const REGION_FIELDS = ['memberRegion', 'spend', 'impressions', 'clicks', 'oneClickLeads']
+interface RegionRow { values: Record<string, string>; placeholder: boolean; pulledOn: string | null }
+
+async function regionRowsImpl(accountId: string, startDate: string, endDate: string): Promise<RegionRow[]> {
+  const sql = [
+    'select region as memberRegion, round(cost, 4) as spend, impressions, clicks, leads as oneClickLeads,',
+    '  REGION_ID is null as placeholder, cast(pulled_on as string) as pulled_on',
+    `from ${martRef('mart_linkedin_region_by_range')}`,
+    `where ${WINDOW}`,
+    'qualify range_key = first_value(range_key) over (order by pulled_on desc, range_key)',
+    // Ties in region order: Supermetrics returns them A-Z, and the transform's sort is stable.
+    'order by spend desc, memberRegion',
+  ].join('\n')
+  const rows = await bqRows(sql, { account: accountId, start: startDate, end: endDate })
+  return rows.map((r) => ({ values: toSmRows([r], REGION_FIELDS)[0], placeholder: r.placeholder === true, pulledOn: r.pulled_on == null ? null : String(r.pulled_on) }))
+}
+// Only the lookup is cached, never a state, as reachRows; not health-critical for the same reason.
+const regionRows = cached('bigquery', 'linkedinRegionRows', regionRowsImpl, {
+  ttlSeconds: 3600,
+  version: 'v1',
+  healthCritical: false,
+  extractTags: ([accountId, startDate, endDate]) => ({ client: accountId, dateRange: `${startDate},${endDate}` }),
+})
+
 /** Rows keyed exactly as linkedinQuery's Supermetrics rows. Throws BqUnavailable when the marts cannot answer exactly. */
 export async function readLinkedInMarts(accountId: string, fields: string[], startDate: string, endDate: string, maxRows?: number): Promise<Record<string, string>[]> {
-  const plan = planLiQueries(fields)
-  await assertCovers(LI_FRESHNESS_TABLE, endDate)
-  const results = await Promise.all(plan.map((q) => readOne(accountId, q, startDate, endDate, maxRows ?? null)))
-  if (results.length === 1) return results[0]
-  return [Object.assign({}, ...results.map((r) => r[0] ?? {}))]
+  if (fields.includes('memberRegion')) {
+    const bad = fields.filter((f) => !REGION_FIELDS.includes(f))
+    if (bad.length) throw new BqUnavailable('unsupported', `LinkedIn geography fields not in the region mart: ${bad.join(', ')}`)
+    // Never throws, as accountReach: a stale or failed snapshot is one row naming why, never sent live (rule 5).
+    const r = await snapshotLookup('linkedin_region', accountId, startDate, endDate, () => regionRows(accountId, startDate, endDate))
+    if (typeof r === 'string') return [{ [REACH_STATE_KEY]: r }]
+    return r.filter((x) => !x.placeholder).map((x) => Object.fromEntries(fields.map((f) => [f, x.values[f]])))
+  }
+  const reach = fields.includes(REACH)
+  if (reach && fields.some(isLinkedInDim)) throw new BqUnavailable('unsupported', 'LinkedIn reach is served for totals only')
+  const plan = planLiQueries(fields.filter((f) => f !== REACH)) // unsupported fields fail before any BigQuery call
+  // The floor and freshness checks compare dates as text, which only orders YYYY-MM-DD correctly.
+  if (!ISO_DATE.test(startDate) || !ISO_DATE.test(endDate)) {
+    throw new BqUnavailable('unsupported', `range ${startDate},${endDate} is not YYYY-MM-DD`)
+  }
+  const from = linkedinHistoryFrom(accountId)
+  if (!from) throw new BqUnavailable('unsupported', `LinkedIn account ${accountId} has no verified mart history`)
+  if (startDate < from) {
+    throw new BqUnavailable('unsupported', `range starts ${startDate}, before LinkedIn account ${accountId}'s history floor ${from}`)
+  }
+  // Each mart the read touches, for this account: the connector writes the campaign and creative tables separately.
+  await Promise.all(plan.map((q) => assertCovers(q.table, accountId, endDate)))
+  // accountReach never throws: a stale or failed reach leaves the sums served, and never sends them live (rule 5).
+  const [results, r] = await Promise.all([
+    Promise.all(plan.map((q) => readOne(accountId, q, startDate, endDate, maxRows ?? null))),
+    reach ? accountReach('linkedin', accountId, startDate, endDate) : null,
+  ])
+  if (!r && results.length === 1) return results[0]
+  const row: Record<string, string> = Object.assign({}, ...results.map((x) => x[0] ?? {}))
+  if (typeof r === 'string') row[REACH_STATE_KEY] = r
+  else if (r) row[REACH] = r.reach // Frequency is derived from impressions in the transform; the mart's is unused.
+  return [row]
 }

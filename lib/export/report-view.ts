@@ -1,7 +1,7 @@
 // Which view an export is of, resolved exactly as the report pages resolve it (app/{portal,dashboard}/[clientSlug]/
 // reports/page.tsx; pinned by components/export/report-views.pages.test.tsx). Pure: the route uses it without
 // importing any report component. An unknown or hidden tab is the section's Overview, as on the page.
-import { AEO_SUBSECTIONS, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, resolveOrganicSubsection, type OrganicTabsClient, type OrganicView } from '@/lib/constants'
+import { aeoSubsections, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, resolveOrganicSubsection, type OrganicTabsClient, type OrganicView } from '@/lib/constants'
 import type { DashChannel } from '@/lib/organic-social/metrics'
 import type { ServerExportSection } from './sections'
 
@@ -37,7 +37,7 @@ export function resolveExportView(client: ExportViewClient, section: ServerExpor
     }
   }
   if (section === 'peec-ai') {
-    const tab = visibleTab(AEO_SUBSECTIONS, client, subsection)
+    const tab = visibleTab(aeoSubsections(client), client, subsection)
     return { section, subsectionId: tab?.id ?? null, channel: null, view: null, pageTitle: tab ? tab.label : (REPORT_NAMES['peec-ai'] ?? 'peec-ai') }
   }
   // One page, no tabs (spec 2026-10-09 §4).

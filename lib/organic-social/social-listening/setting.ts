@@ -16,6 +16,10 @@ export type SocialListeningSetting = {
   industrySample: number | null
   /** The Paid Ads Sentiment pill's comment sheet, or null: no Paid pill (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 3.1). */
   paid: PaidSheetSetting | null
+  /** The first month the tab offers (YYYY-MM), when it starts after reportingMonths.firstMonth; absent: from
+   *  reportingMonths.firstMonth, as before. Only the tab's months move: open days and every other tab are unchanged
+   *  (socialListeningRangeFor in ../locked-range.ts). */
+  firstMonth?: string
 }
 
 /** dash_social_config.socialListening.paidSheet, parsed. `definitions` picks the sentiment definitions set; 'senior-care'
@@ -63,14 +67,15 @@ export function parsePaidSheet(raw: unknown): { ok: true; value: PaidSheetSettin
 
 export type SocialListeningSettingParse = { kind: 'off' } | { kind: 'ok'; setting: SocialListeningSetting } | { kind: 'malformed'; reason: string }
 
-const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample', 'paidSheet'])
+const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample', 'paidSheet', 'firstMonth'])
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const topic = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 
 /**
- * `{ enabled: true, brandTopic: string, industryTopic?: string, industrySample?: 1..100 }`. Absent, or `enabled` anything but exactly true,
+ * `{ enabled: true, brandTopic: string, industryTopic?: string, industrySample?: 1..100, firstMonth?: 'YYYY-MM' }`. Absent, or `enabled` anything but exactly true,
  * is off: today's behaviour. Anything else wrong is malformed: an unknown key (a typo would otherwise drop a field silently), a topic that
  * is not a non-empty string, the two topics the same, or an industrySample that is not an integer 1 to 100 or comes without an industry
- * topic. A reason names the key, never the value.
+ * topic, or a firstMonth that is not a YYYY-MM month. A reason names the key, never the value.
  */
 export function parseSocialListeningSetting(raw: unknown): SocialListeningSettingParse {
   if (raw === undefined || raw === null) return { kind: 'off' }
@@ -98,7 +103,12 @@ export function parseSocialListeningSetting(raw: unknown): SocialListeningSettin
     if (!p.ok) return { kind: 'malformed', reason: p.reason }
     paid = p.value
   }
-  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample, paid } }
+  let firstMonth: string | undefined
+  if ('firstMonth' in o) {
+    if (typeof o.firstMonth !== 'string' || !MONTH.test(o.firstMonth)) return { kind: 'malformed', reason: 'firstMonth is not a YYYY-MM month' }
+    firstMonth = o.firstMonth
+  }
+  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample, paid, ...(firstMonth !== undefined ? { firstMonth } : {}) } }
 }
 
 /** What the tab rule reads. A full client row fits, and so does a trimmed record that carries only the server-computed boolean. */

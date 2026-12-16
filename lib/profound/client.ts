@@ -3,8 +3,10 @@ import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { matchClientName } from '@/lib/aeo/client-match'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
+import { profoundToday, profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -28,23 +30,91 @@ type ProfoundResponse = {
 
 // --- HTTP helpers ---
 
+/**
+ * Profound refuses with 429 "Too many concurrent report requests for this credential. Retry after 5 seconds." when one
+ * credential has too many requests in flight, and the AEO Overview v2 page sends several at once. So profoundPost keeps
+ * at most PROFOUND_MAX_IN_FLIGHT in flight per server instance (others queue, first come first served), and retries a
+ * 429 after Retry-After (default 5 s, the wait Profound names; at least 1 s, at most 10 s), up to PROFOUND_429_RETRIES
+ * times. Several instances can still overlap, which the retry covers. A slot covers one attempt only: it is given back
+ * during the wait, so a slot never sits idle. Each attempt is cut off after PROFOUND_REQUEST_TIMEOUT_MS, so a hung
+ * request always gives its slot back instead of blocking every later Profound call on the instance.
+ */
+export const PROFOUND_MAX_IN_FLIGHT = 3
+export const PROFOUND_429_RETRIES = 3
+export const PROFOUND_REQUEST_TIMEOUT_MS = 45_000
+const RETRY_AFTER_DEFAULT_S = 5
+const RETRY_AFTER_MIN_S = 1
+const RETRY_AFTER_MAX_S = 10
+
+let inFlight = 0
+const waiting: (() => void)[] = []
+
+async function withProfoundSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (inFlight >= PROFOUND_MAX_IN_FLIGHT) await new Promise<void>((resolve) => waiting.push(resolve))
+  else inFlight++
+  try {
+    return await run()
+  } finally {
+    // Hand the slot straight to the next caller, or give it back.
+    const next = waiting.shift()
+    if (next) next()
+    else inFlight--
+  }
+}
+
+function retryAfterMs(res: Response): number {
+  // Missing (Number(null) is 0) or an HTTP-date value falls back to the default.
+  const raw = res.headers?.get('retry-after')
+  const s = raw == null || raw.trim() === '' ? NaN : Number(raw)
+  const wait = Number.isFinite(s) && s >= 0 ? s : RETRY_AFTER_DEFAULT_S
+  return Math.min(Math.max(wait, RETRY_AFTER_MIN_S), RETRY_AFTER_MAX_S) * 1000
+}
+
+type Attempt = { retryInMs: number } | { data: ProfoundResponse }
+
 export async function profoundPost(
   path: string,
   body: Record<string, unknown>,
   options?: { revalidate?: number | false },
 ): Promise<ProfoundResponse> {
   const revalidate = options?.revalidate ?? 3600
+  for (let attempt = 0; ; attempt++) {
+    const outcome = await withProfoundSlot(async (): Promise<Attempt> => {
+      const res = await fetch(`${BASE_URL}${path}`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(PROFOUND_REQUEST_TIMEOUT_MS),
+        headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        // Pass { revalidate: false } to skip fetch-layer caching entirely (#138
+        // P9): the outer cached() wrapper around the caller already persists the
+        // small final result, and for a payload like /v1/prompts/answers that
+        // exceeds Next's 2MB data-cache limit, this fetch-level revalidate never
+        // actually caches anyway, so leaving it on is misleading, not harmful.
+        // Smaller requests (visibility, citations, sentiment) keep the default.
+        ...(revalidate === false ? {} : { next: { revalidate } }),
+      })
+      if (res.status === 429 && attempt < PROFOUND_429_RETRIES) {
+        await res.text().catch(() => '')
+        return { retryInMs: retryAfterMs(res) }
+      }
+      if (!res.ok) {
+        const text = await res.text()
+        console.error(`[profound] ${res.status} ${path}:`, text)
+        throw new Error(`Profound API error ${res.status}: ${path}`)
+      }
+      return { data: (await res.json()) as ProfoundResponse }
+    })
+    if ('data' in outcome) return outcome.data
+    // The wait happens outside the slot, so other requests keep going meanwhile.
+    console.warn(`[profound] 429 ${path}: retry ${attempt + 1} of ${PROFOUND_429_RETRIES} in ${outcome.retryInMs}ms`)
+    await new Promise((r) => setTimeout(r, outcome.retryInMs))
+  }
+}
+
+export async function profoundGet(path: string): Promise<unknown> {
   const res = await fetch(`${BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { 'X-API-Key': getKey(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    // Pass { revalidate: false } to skip fetch-layer caching entirely (#138
-    // P9): the outer cached() wrapper around the caller already persists the
-    // small final result, and for a payload like /v1/prompts/answers that
-    // exceeds Next's 2MB data-cache limit, this fetch-level revalidate never
-    // actually caches anyway, so leaving it on is misleading, not harmful.
-    // Smaller requests (visibility, citations, sentiment) keep the default.
-    ...(revalidate === false ? {} : { next: { revalidate } }),
+    headers: { 'X-API-Key': getKey() },
+    next: { revalidate: 3600 },
   })
   if (!res.ok) {
     const text = await res.text()
@@ -88,6 +158,14 @@ export type BrandRanking = {
   position: number
   positionDelta: number
   isYou?: boolean
+  /**
+   * False exactly when this brand has no row in the comparison window, true otherwise. Each window is its own top
+   * 2,000 by visibility, so a brand can be in the current page and below the cap in the prior one (PR #624 review,
+   * round 3). The deltas above are then 0 by construction, not measured, so every consumer that shows a change
+   * shows `–` with "No comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0).
+   * Optional so a cached entry written before this field existed still reads: `undefined` means "has a prior".
+   */
+  hasPrior?: boolean
 }
 
 export type TopDomain = {
@@ -99,6 +177,14 @@ export type TopDomain = {
   citationCount: number   // raw citation count (mirrors Peec TopDomain.citationCount for cross-provider use)
   priorCitationCount: number  // FB-058: prior-period citation count (from priorCountMap), for §H.1 Citation Share delta; mirrors Peec TopDomain.priorCitationCount
   type: string
+  /**
+   * False exactly when this domain has no row in the comparison window, true otherwise. The deltas above stay 0
+   * in that case (v1 parts render them as today), so a consumer that shows a delta must show `–` with "No
+   * comparison data" when `hasPrior === false` (spec 5.3: no prior value is `–`, never 0). Optional so a cached
+   * entry written before this field existed still reads: treat `undefined` as "has a prior" (the old behavior),
+   * which is why adding it needed no cache `version` bump.
+   */
+  hasPrior?: boolean
 }
 
 export type DomainType = {
@@ -287,6 +373,19 @@ function groupByDayFromRows(rows: ProfoundNamedRow[], filterFn: (asset: string) 
     .map(([date, { sum, count }]) => ({ date, visibility: sum / count }))
 }
 
+/**
+ * The client is ONE ranking, never a substring match: the visibility-sorted page can hold a more visible brand whose
+ * name only contains the client's ("Brand Labs" for "Brand"), and a substring match marked both and handed the KPIs
+ * and the synopsis the wrong one (PR #624 review, round 4). The rule is matchClientName, shared with Peec (#653): the
+ * row spelled exactly as configured (round 5: "Brand" 18% beside a more visible "  BRAND " 60% must be "Brand"), else
+ * the one case or spacing variant, else nobody. The model and prompt requests filter on the matched row's own name (#654).
+ */
+function markClient<T extends { name: string; isYou?: boolean }>(sorted: T[], yourBrand: string): T[] {
+  const you = matchClientName(sorted.map((b) => b.name), yourBrand)
+  const at = you === null ? -1 : sorted.findIndex((b) => b.name === you)
+  return sorted.map((b, i) => ({ ...b, isYou: i === at }))
+}
+
 function buildBrandRankings(
   currentRows: ProfoundNamedRow[],
   priorRows: ProfoundNamedRow[],
@@ -297,7 +396,7 @@ function buildBrandRankings(
     const name = row.dims.asset_name
     if (name) priorMap.set(name, row)
   }
-  return (currentRows ?? [])
+  const rankings = (currentRows ?? [])
     .filter((row) => row.dims.asset_name)
     .map((row) => {
       const name = row.dims.asset_name!
@@ -318,11 +417,11 @@ function buildBrandRankings(
         sentimentDelta: 0,
         position: pos,
         positionDelta: pos - priorPos,
-        isYou: yourBrand ? name.toLowerCase().includes(yourBrand.toLowerCase()) : false,
+        hasPrior: prior !== undefined,
       }
     })
     .sort((a, b) => b.visibility - a.visibility)
-    .map((b, i) => ({ ...b, rank: i + 1 }))
+  return markClient(rankings, yourBrand).map((b, i) => ({ ...b, rank: i + 1 }))
 }
 
 function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNamedRow[]): TopDomain[] {
@@ -365,6 +464,7 @@ function buildTopDomains(currentRows: ProfoundNamedRow[], priorRows: ProfoundNam
       citationCount: count,
       priorCitationCount: priorCountMap.get(domain) ?? 0,
       type,
+      hasPrior: priorShareMap.has(domain),
     }))
     .sort((a, b) => b.retrieved - a.retrieved)
 }
@@ -420,27 +520,31 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   const range = dateRange ?? 'last_30_days'
   const mainDates = parseDateRange(range)
   const compareDates = deriveCompareRange(range, compareMode) ?? mainDates
-  const current = { start_date: mainDates.startDate, end_date: mainDates.endDate }
-  const prior   = { start_date: compareDates.startDate, end_date: compareDates.endDate }
+  // Profound leaves a report's end date out, so each window is sent one day longer (profoundReportWindow); null is a
+  // range with no finished day, and the reports for that window are not sent.
+  const { current, prior } = profoundReportWindows(mainDates, compareDates)
 
   // FB-022 + FB-024: visibility trend chart is always YTD, pinned to TODAY
   // (Jan 1 of the current year through today's date), independent of the page
   // date picker. Earlier FB-022 used mainDates.endDate which still reacted to
   // custom historical ranges. Tina's literal ask: "make static to always show YTD."
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  // "Today" is Profound's (US Eastern). On its 1 January this is null (start would equal end, which Profound refuses with
+  // a 422), so the trend is empty that day.
+  const today = profoundToday()
+  const ytd = profoundReportWindow({ startDate: `${today.slice(0, 4)}-01-01`, endDate: today }, today)
 
-  const base = (dates: { start_date: string; end_date: string }) => ({
+  const base = (dates: ReportWindow) => ({
     category_id: categoryId,
     ...dates,
     pagination: { limit: 2000 },
   })
 
   const BRAND_METRICS = ['visibility_score', 'share_of_voice', 'average_position']
+  // The brand rankings ask for the highest visibility first. Without an order_by Profound sorts by average_position
+  // desc (its info.query says so), so the 2,000-row page held the worst-positioned of ~4,400 mentioned brands and
+  // left the client out of its own rankings (PR #607, finding 2; live 2 Dec 2026: Avenue Z 6th with this order).
+  const RANKINGS_ORDER = { visibility_score: 'desc' }
   const DOMAIN_METRICS = ['citation_share', 'count']
-  const brandFilter = yourBrand
-    ? { filters: [{ field: 'asset_name', operator: 'is', value: yourBrand }] }
-    : {}
 
   // Every response is read by column name (namedRows). A response that cannot be named rejects the whole
   // Overview rather than show numbers read from the wrong columns; the log names the client and the request.
@@ -454,37 +558,51 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
       }
     })
 
+  // The client's model and prompt reports filter on one asset name. They are sent with the configured spelling, in
+  // parallel with the rankings; when the ranking that matched is spelled differently (a case or spacing variant), they
+  // are sent again with that row's own name, so the tables describe the row the rankings marked (#654). That holds
+  // whether Profound's `is` filter ignores case or not.
+  const brandFilter = (name: string) => (name ? { filters: [{ field: 'asset_name', operator: 'is', value: name }] } : {})
+  const modelReport = (name: string) => forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter(name) }))
+  const promptReport = (name: string) => forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter(name) }))
+
   const [
     currentBrandsRes,
     priorBrandsRes,
     weeklyRes,
-    llmRes,
+    llmResConfigured,
     domainsRes,
     priorDomainsRes,
     domainTypesRes,
-    promptsRes,
+    promptsResConfigured,
     promptTopicsRes,
     weeklyYTDRes,
   ] = await Promise.all([
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    report('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
-    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['model'], ...brandFilter }),
-    report('/v1/reports/citations', { ...base(current), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    report('/v1/reports/citations', { ...base(prior), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] }),
-    report('/v1/reports/citations', { ...base(current), metrics: ['citation_share'], dimensions: ['citation_category'] }),
-    report('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter }),
-    report('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
+    forWindow(prior, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' })),
+    modelReport(yourBrand),
+    forWindow(current, (w) => report('/v1/reports/citations', { ...base(w), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] })),
+    forWindow(prior, (w) => report('/v1/reports/citations', { ...base(w), metrics: DOMAIN_METRICS, dimensions: ['hostname', 'citation_category'] })),
+    forWindow(current, (w) => report('/v1/reports/citations', { ...base(w), metrics: ['citation_share'], dimensions: ['citation_category'] })),
+    promptReport(yourBrand),
+    forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] })),
     // FB-022: YTD trend for the visibility chart.
-    report('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    forWindow(ytd, (w) => report('/v1/reports/visibility', { ...base(w), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' })),
   ])
 
   // --- Brand rankings ---
   const brandRankings = buildBrandRankings(currentBrandsRes, priorBrandsRes, yourBrand)
+  const matched = brandRankings.find((b) => b.isYou)?.name
+  const [llmRes, promptsRes] = matched !== undefined && matched !== yourBrand
+    ? await Promise.all([modelReport(matched), promptReport(matched)])
+    : [llmResConfigured, promptsResConfigured]
 
   // --- Weekly visibility ---
-  const isYou = (asset: string) =>
-    yourBrand ? asset.toLowerCase().includes(yourBrand.toLowerCase()) : false
+  // The client's trend line by the rule every tile uses (matchClientName, #656 review), resolved once over the trend rows'
+  // own asset names: never a substring, so a tracked "<client> Labs" is a competitor here too.
+  const youTrend = matchClientName([...weeklyRes, ...weeklyYTDRes].map((r) => r.dims.asset_name ?? ''), yourBrand)
+  const isYou = (asset: string) => youTrend !== null && asset === youTrend
   // FB-022: weeklyVisibility stays picker-range bound (demand-overview consumer).
   // dailyVisibility/competitorDailyVisibility are ALWAYS YTD for the trend chart.
   const weeklyVisibility           = groupByWeekFromRows(weeklyRes,    isYou)
@@ -625,7 +743,17 @@ export const getProfoundOverview = cached(
     // v6 = every report column is read by name from info.query. Profound returns
     //      columns alphabetically, so v5 entries hold visibility/position read
     //      from each other's columns; they must not be served.
-    version: 'v6',
+    // v7 = the brand rankings ask for the highest visibility first. v6 entries
+    //      hold the 2,000 worst-positioned brands, without the client.
+    // v8 = the client is one exact match on the configured name (round 4 on #624).
+    //      v7 entries can mark a similar, more visible name ("Brand Labs") as the client.
+    // v9 = the literal configured spelling wins over a variant that normalizes alike, and two such variants
+    //      without it leave the client unidentified (round 5). v8 entries can mark the variant.
+    // v10 = the model and prompt reports filter on the matched ranking's own spelling (#654), and the client rule is
+    //       shared with Peec (#653). v9 entries for a case or spacing variant hold reports filtered on the configured spelling.
+    // v11: the trend lines pick the client by matchClientName, not a substring (#656 review).
+    // v12: every report window ends one day later, since Profound leaves the end date out; v11 entries miss each range's last day.
+    version: 'v12',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

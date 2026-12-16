@@ -76,6 +76,9 @@ describe('designFromWriteProblem (the pin script refuses, Decisions 6 and 7)', (
     expect(designFromWriteProblem({ brandId: 1, reportingMonths: { firstMonth: '2026-08', opensOnDay: 99 } }, '2026-09', clock)).toMatch(/opensOnDay/)
     expect(designFromWriteProblem({ brandId: 1, reportingMonths: { firstMonth: '2026-08', clientMonths: 0 } }, '2026-12', clock)).toMatch(/clientMonths/)
   })
+  test('a bad clientFromMonth is refused, naming it', () => {
+    expect(designFromWriteProblem({ brandId: 1, reportingMonths: { firstMonth: '2026-08', clientFromMonth: '2026-9' } }, '2026-12', clock)).toMatch(/clientFromMonth/)
+  })
   test('a config that already has designFrom is refused, naming it', () => {
     expect(designFromWriteProblem({ ...cfg, designFrom: '2026-12' }, '2026-11', clock)).toMatch(/already.*designFrom/)
   })

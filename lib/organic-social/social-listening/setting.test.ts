@@ -240,3 +240,19 @@ describe('the Organic Social tab list', () => {
     expect(resolveOrganicSubsection(RENAISSANCE_SHAPED, 'organic-social-listening').id).toBeNull()
   })
 })
+
+describe('firstMonth (the tab starts after the client\'s first reporting month)', () => {
+  it('absent leaves the setting exactly as before', () => {
+    const p = parseSocialListeningSetting(valid)
+    expect(p.kind === 'ok' && 'firstMonth' in p.setting).toBe(false)
+  })
+  it('a YYYY-MM month is kept', () => {
+    expect(parseSocialListeningSetting({ ...valid, firstMonth: '2026-11' })).toEqual({ kind: 'ok', setting: { brandTopic: 'Topic A', industryTopic: null, industrySample: null, paid: null, firstMonth: '2026-11' } })
+  })
+  it('anything else is malformed, naming the key and never the value', () => {
+    for (const v of ['2026-13', '2026-1', 'Nov', 202611, null, '2026-11-01', ' 2026-11']) {
+      const p = parseSocialListeningSetting({ ...valid, firstMonth: v })
+      expect(p).toEqual({ kind: 'malformed', reason: 'firstMonth is not a YYYY-MM month' })
+    }
+  })
+})

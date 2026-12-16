@@ -31,6 +31,7 @@ import { RowMenu, type RowMenuItem } from './row-menu'
 import { useGenerationProgress } from './use-generation-progress'
 import { STATUS_UI, actionsFor } from './status'
 import { TEST_LINK_NOTE, shareUrl } from '@/lib/aeo-outbound/share-link'
+import { OUTBOUND_HUB_PATH } from '@/lib/aeo-outbound/hub-path'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from './ui'
 
 export { btnCls, cardCls }
@@ -172,7 +173,7 @@ export function OutboundHub({ rows, counts, cursor, q, projectStats, isAdmin, sh
   function pushSearch(next: string) {
     pushed.current = next === seenQ.current ? [] : [...pushed.current, next]
     target.current = next
-    router.push(next ? `/tools/new-business?q=${encodeURIComponent(next)}` : '/tools/new-business')
+    router.push(next ? `${OUTBOUND_HUB_PATH}?q=${encodeURIComponent(next)}` : OUTBOUND_HUB_PATH)
   }
   function onSearchInput(value: string) {
     setSearch(value)
@@ -342,7 +343,7 @@ export function OutboundHub({ rows, counts, cursor, q, projectStats, isAdmin, sh
     <>
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white">AEO Outbound Snapshot</h1>
+          <h1 className="text-2xl font-bold text-white">AEO Outbound Report</h1>
           <p className="mt-1 text-sm text-text-muted">{HUB_SUBTITLE}</p>
         </div>
         {isAdmin && <Link href="/tools/new-business/settings" className={btnCls}>{SETTINGS}</Link>}

@@ -25,6 +25,12 @@
   .joined > :first-child { border-radius: var(--r-lg) var(--r-lg) 0 0; border-right: 1px solid var(--border-soft); border-bottom: none; }
   .joined > :last-child { border-radius: 0 0 var(--r-lg) var(--r-lg); border-left: 1px solid var(--border-soft); border-top: 1px solid var(--border); }
 }
+/* The PDF keeps the two side by side. Chromium printed the export page with the narrow-screen rule above matching, so the
+   breakdown sat under the donut (staging PDF, 2026-12-03). These restate the side-by-side look and outrank the narrow
+   rules by specificity (.export-theme adds a class), so the order the stylesheets load in does not matter. */
+:global(.export-theme) .joined { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:global(.export-theme) .joined > :first-child { border-radius: var(--r-lg) 0 0 var(--r-lg); border-right: none; border-bottom: 1px solid var(--border-soft); }
+:global(.export-theme) .joined > :last-child { border-radius: 0 var(--r-lg) var(--r-lg) 0; border-left: 1px solid var(--border); border-top: 1px solid var(--border-soft); }
 
 /* The cell an analysis box sits in under its card: a column, so an empty box's "+ Add analysis" keeps its own width and
    a written box fills the row, in a plain stack and in a .pair row alike. */

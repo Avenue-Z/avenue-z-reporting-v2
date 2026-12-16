@@ -364,3 +364,16 @@ const channelFreshCached = cached('bigquery', 'paidMediaChannelFresh', channelFr
 export function readChannelFreshThrough(table: ChannelFreshMart, accounts: string[]): Promise<Partial<Record<string, string>>> {
   return channelFreshCached(table, accounts)
 }
+
+/** The newest day `mart_shop_daily` holds for this shop, so a shop whose pull failed is not hidden behind the others. */
+async function shopFreshImpl(shopId: string): Promise<string | null> {
+  const rows = await bqRows(
+    `select cast(max(event_date) as string) as d from ${martRef('mart_shop_daily')} where shop_id = @shopId`,
+    { shopId },
+  )
+  return str(rows[0]?.d)
+}
+const shopFreshCached = cached('bigquery', 'paidMediaShopFresh', shopFreshImpl, { ttlSeconds: 3600, version: 'v1' })
+export function readShopFreshThrough(shopId: string): Promise<string | null> {
+  return shopFreshCached(shopId)
+}

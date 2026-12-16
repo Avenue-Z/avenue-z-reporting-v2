@@ -2,6 +2,7 @@
 // and its delta vs the previous snapshot. Plain SVG and HTML bars, so they render on the server and print in the PDF.
 import type { ReactNode } from 'react'
 import { InfoTooltip } from '@/components/ui/info-tooltip'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { PrintAsClient } from '@/components/report-sections/organic-social/parts/print-as-client'
 import { deltaTone, kpiDelta, type KpiKey, type ViewMetrics } from '@/lib/technical-audit/kpis'
 import type { Viewer } from '@/lib/technical-audit/view'
@@ -44,13 +45,13 @@ function arc(from: number, to: number): string {
 
 function Tile({ title, source, info, children }: { title: string; source: string; info: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
+    <div className={`${kit.kpi} flex flex-col gap-4`} data-export-block="">
       <div>
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-bold text-white">{title}</h3>
+        <div className={kit.th}>
+          <h3 className={kit.t}>{title}</h3>
           <InfoTooltip text={info} />
         </div>
-        <p className="mt-0.5 text-xs text-text-muted">{source}</p>
+        <p className={kit.s}>{source}</p>
       </div>
       {children}
     </div>
@@ -64,8 +65,8 @@ function Delta({ kpi, cur, prev, unit, previousDate }: {
   const d = kpiDelta(cur, prev)
   const tone = deltaTone(kpi, d)
   return (
-    <p className="text-xs text-text-muted">
-      <span className="font-bold" style={{ color: tone ? TONE_COLOR[tone] : undefined }}>{fmtDelta(unit, d)}</span>
+    <p className={`${kit.d} text-text-muted`}>
+      <span style={{ color: tone ? TONE_COLOR[tone] : undefined }}>{fmtDelta(unit, d)}</span>
       {' '}vs {fmtDate(previousDate)}
     </p>
   )
@@ -108,13 +109,13 @@ function HealthScore({ m, prev, previousDate, viewer, reason }: TileProps & { re
     <Tile title="Site health score" source="Ahrefs Site Audit"
       info="Ahrefs Site Audit > Overview > Health Score. The share of crawled internal URLs with no errors, 0 to 100.">
       {v === null ? <NoData reason={reason} viewer={viewer} /> : (
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center">
           <svg viewBox="0 0 120 70" className="w-full max-w-60" role="img" aria-label={`Health score ${v} of 100`}>
             {GAUGE_BANDS.map((b) => <path key={b.from} d={arc(b.from, b.to)} fill="none" stroke={b.color} strokeOpacity={0.35} strokeWidth={10} />)}
             <line x1={CX} y1={CY} x2={point(v, R - 6)[0]} y2={point(v, R - 6)[1]} stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
             <circle cx={CX} cy={CY} r={3.5} fill="#FFFFFF" />
           </svg>
-          <p className="text-3xl font-extrabold text-white">{v}</p>
+          <p className={kit.v}>{v}</p>
           <Delta kpi="health" cur={v} prev={prev?.ahrefsHealthScore ?? null} unit="pts" previousDate={previousDate} />
         </div>
       )}
@@ -168,14 +169,14 @@ function Indexing({ m, prev, previousDate, viewer }: TileProps) {
     <Tile title="Indexing coverage" source="GSC Page indexing upload"
       info="GSC > Indexing > Pages. Indexed pages as a share of all known URLs.">
       {pct === null || !m ? <Blank viewer={viewer} /> : (
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center">
           <svg viewBox="0 0 120 70" className="w-full max-w-60" role="img" aria-label={`${pct.toFixed(1)}% of known URLs indexed`}>
             <path d={arc(0, 100)} fill="none" stroke={TRACK} strokeWidth={10} />
             {pct > 0 && <path d={arc(0, pct)} fill="none" stroke={NEUTRAL} strokeWidth={10} />}
           </svg>
-          <p className="text-3xl font-extrabold text-white">{pct.toFixed(1)}%</p>
-          <p className="text-xs text-text-muted">indexed of known URLs</p>
-          <p className="text-xs text-text-muted">
+          <p className={kit.v}>{pct.toFixed(1)}%</p>
+          <p className={kit.s}>indexed of known URLs</p>
+          <p className={kit.s}>
             Indexed <span className="font-bold text-white">{num(m.gscIndexed ?? 0)}</span>
             {' · '}Not indexed <span className="font-bold text-white">{num(m.gscNotIndexed ?? 0)}</span>
           </p>

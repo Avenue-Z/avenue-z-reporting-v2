@@ -1,6 +1,6 @@
+import type { ReactNode } from 'react'
 import { KpiCard } from '@/components/charts/kpi-card'
-import { num } from '@/lib/organic-social/base'
-import { pctCompact } from '@/lib/organic-social/format'
+import { tileValue } from '@/lib/organic-social/format'
 import { expectsComparison } from '@/lib/organic-social/metrics'
 import { metricDefinition } from '@/lib/organic-social/metric-definitions'
 import type { OutlineHeadline, OutlineKpi } from '@/lib/organic-social/outline-headlines'
@@ -26,8 +26,9 @@ export function OutlineTiles({ kpis, channel }: { kpis: OutlineKpi[]; channel: s
           key={k.key}
           title={k.label}
           tooltip={metricDefinition(channel, k.key)}
-          value={k.format === 'percent' ? pctCompact(k.value) : num(k.value)}
+          value={tileValue(k.format, k.value, channel)}
           delta={k.delta}
+          invertDelta={k.lowerIsBetter}
           wholeDelta
           comparisonExpected={expectsComparison(k.key)}
           subValue={k.footnote}
@@ -47,6 +48,19 @@ export function OutlineHeadlines({ headline }: { headline: OutlineHeadline }) {
       <section data-export-block="" className="space-y-3">
         <h3 className="text-sm font-extrabold uppercase tracking-widest text-text-muted">Data</h3>
         {headline.noData ? <NoData /> : <OutlineTiles kpis={headline.kpis} channel={headline.channel} />}
+      </section>
+    </div>
+  )
+}
+
+/** A breakdown row under its own heading, in the Data block's heading style (OUTLINE_BREAKDOWN_HEADING: only YouTube's
+ *  Posts row today, spec 2026-12-14-youtube-tab-design.md 4.3). The heading and its row are one export block. */
+export function HeadedTiles({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div className="space-y-6">
+      <section data-export-block="" className="space-y-3">
+        <h3 className="text-sm font-extrabold uppercase tracking-widest text-text-muted">{heading}</h3>
+        {children}
       </section>
     </div>
   )

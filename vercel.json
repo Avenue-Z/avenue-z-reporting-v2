@@ -18,6 +18,10 @@
       "schedule": "5,35 * * * *"
     },
     {
+      "path": "/api/aeo-opportunity-model/sheet-check",
+      "schedule": "50 * * * *"
+    },
+    {
       "path": "/api/tech-audit/sweep",
       "schedule": "20 6 * * *"
     }

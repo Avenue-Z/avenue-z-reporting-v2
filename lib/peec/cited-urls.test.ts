@@ -196,7 +196,7 @@ describe('getPeecCitedUrls', () => {
 
   it('logs slug and dates, then rethrows', async () => {
     getClientBySlug.mockResolvedValue({ peecCustomerProjectId: 'p1' })
-    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) } as Response)
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}), text: async () => '' } as Response)
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(getPeecCitedUrls('c', cur, null)).rejects.toThrow(/500/)
     expect(err).toHaveBeenCalledWith('[cited-sources] peec fetch failed', {
