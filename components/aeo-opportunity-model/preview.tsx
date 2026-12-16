@@ -9,6 +9,7 @@ import { LineChart } from '@/components/charts/line-chart'
 import { Button } from '@/components/ui/button'
 import { CHART_COLORS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
+import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
   OPPORTUNITY_PATH, roundShown, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation, type StatValue,
@@ -18,7 +19,7 @@ import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, RESULTS_CAVEAT, EVIDENCE_NOTE, SEARCH_VALUE,
+  MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
 } from './messages'
 import { PdfButton } from './pdf-button'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -63,7 +64,7 @@ const compareMetrics = {
   customers: MODELED_CUSTOMERS, revenue: COMMERCIAL_VALUE, search: SEARCH_VALUE,
 } satisfies Record<keyof DisplayProjection['values'], string>
 
-export function Comparison({ results, selected, months }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario; months: number }) {
+export function Comparison({ results, selected, months, market }: { results: Record<Scenario, DisplayProjection> | null; selected: Scenario; months: number; market: MarketCode }) {
   return (
     <section className={box} aria-labelledby="comparison-heading">
       <h2 id="comparison-heading" className="px-5 pb-3 pt-4 text-lg font-extrabold text-white">{COMPARE_TITLE}</h2>
@@ -91,7 +92,7 @@ export function Comparison({ results, selected, months }: { results: Record<Scen
         </table>
       </div>
       {/* Item B3: the caveat sits with every result it covers (brief p.4, Caveat-forward). */}
-      <p className="px-5 py-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+      <p className="px-5 py-3 text-xs text-white/70">{resultsCaveat(market)}</p>
     </section>
   )
 }
@@ -181,7 +182,7 @@ export function Summary({ stats }: { stats: StatValue[] }) {
 }
 
 /** `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. */
-export function Projection({ selected, scenario, months, chartHeight = 224 }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number; chartHeight?: number }) {
+export function Projection({ selected, scenario, months, market, chartHeight = 224 }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number }) {
   return (
     <section className={cn(box, 'space-y-4 p-5')} aria-labelledby="results-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -197,7 +198,7 @@ export function Projection({ selected, scenario, months, chartHeight = 224 }: { 
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
             <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
           </dl>
-          <p className="mt-3 text-xs text-white/70">{RESULTS_CAVEAT}</p>
+          <p className="mt-3 text-xs text-white/70">{resultsCaveat(market)}</p>
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
@@ -290,8 +291,8 @@ export function SavedOpportunityPresentation({ id, presentation, isPresented }: 
           text. A sample stores no source and shows none, as on Results. */}
       {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       <Summary stats={report.summary} />
-      <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} />
-      <Comparison results={report.results} selected={inputs.scenario} months={report.months} />
+      <Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={report.months} market={prospect.market} />
+      <Comparison results={report.results} selected={inputs.scenario} months={report.months} market={prospect.market} />
       <SavedAssumptions inputs={inputs} />
       <Evidence evidence={report.evidence} suggested={suggested} panel={panel} months={report.months} />
     </div>
