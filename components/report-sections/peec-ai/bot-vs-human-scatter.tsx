@@ -145,7 +145,8 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
       </div>
       <ResponsiveContainer width="100%" height={420}>
         <ScatterChart margin={{ top: 24, right: 24, bottom: 40, left: 24 }}>
-          <CartesianGrid stroke="#FFFFFF14" {...(look === 'kit' ? { strokeDasharray: '4 4' } : {})} />
+          {/* Solid in the kit look too, unlike its other grids: the caption below calls the medians "the dashed lines". */}
+          <CartesianGrid stroke="#FFFFFF14" />
           <XAxis
             type="number"
             dataKey="x"

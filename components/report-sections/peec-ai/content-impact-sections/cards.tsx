@@ -1,5 +1,5 @@
 // The frames Content Impact's sections are drawn in, and the placeholders that hold their place while they load. Each draws
-// the same elements in both looks (look.ts), with that look's classes.
+// the same parts and words in both looks (look.ts), with that look's classes.
 import { Clock, TrendingUp, TrendingDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatDaysToFirst } from '@/lib/ga4/format-speed'
@@ -76,7 +76,7 @@ const TILE: Record<AeoLook, Record<'tile' | 'label' | 'value' | 'change' | 'hint
     change: kit.d,
     hint: kit.s,
     loadingValue: `${kit.v} ${s.value} ${s.line} w-20`,
-    loadingChange: `${kit.d} ${s.line} w-32 max-w-full`,
+    loadingChange: `${kit.d} ${s.line} ${s.change} w-32 max-w-full`,
   },
 }
 
@@ -103,15 +103,16 @@ export function KpiCard({
   const t = TILE[look]
   const positive = invertDelta ? (delta != null && delta <= 0) : (delta != null && delta >= 0)
   const deltaSuffix = deltaMode === 'pp' ? 'pp' : '%'
+  const change = delta !== undefined && <>{positive ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}{deltaSuffix}</>
   return (
     <div className={t.tile}>
       <p className={t.label}>{label}</p>
       <p className={cn(t.value, live ? 'text-white' : 'text-white/20')}>
         {value}
       </p>
-      {delta !== undefined && (
+      {change && (
         <p className={cn(t.change, positive ? 'text-[#60FF80]' : 'text-[#FF4444]')}>
-          {positive ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}{deltaSuffix} vs previous period
+          {look === 'kit' ? <span className="whitespace-nowrap">{change}</span> : change} vs previous period
         </p>
       )}
       <p className={t.hint}>{hint}</p>

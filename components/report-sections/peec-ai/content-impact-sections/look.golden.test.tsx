@@ -209,6 +209,8 @@ describe('the kit look', () => {
     const change = (label: string) => [...root.querySelectorAll(`.${kit.t}`)].find((el) => el.textContent === label)!.parentElement!.querySelector(`.${kit.d}`)!
     expect(change('AI Referral Traffic').className).toContain('text-[#60FF80]')
     expect(change('Organic Traffic').className).toContain('text-[#FF4444]')
+    // In a narrow tile the line wraps, but never between the arrow and its number.
+    expect(change('AI Referral Traffic').querySelector('.whitespace-nowrap')!.textContent).toMatch(/^↑ [\d.]+%$/)
     for (const name of EVERYTHING) script.down.add(name)
     const values = [...(await settled(KIT)).root.querySelectorAll(`.${kit.v}`)]
     expect(values).toHaveLength(8)

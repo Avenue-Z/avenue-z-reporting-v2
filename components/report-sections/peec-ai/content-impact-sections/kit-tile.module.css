@@ -15,3 +15,7 @@
 
 /* A value or a change still loading: one empty line of that text, so it is exactly as tall. */
 .line::before { content: '\a0'; }
+/* "↑ 20.5% vs previous period" is 175px wide (14px, bold): in a narrower tile it takes two lines, so its placeholder does. */
+@container (max-width: 175px) {
+  .change::before { content: '\a0\a\a0'; white-space: pre; }
+}

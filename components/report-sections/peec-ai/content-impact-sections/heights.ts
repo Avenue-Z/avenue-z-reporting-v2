@@ -15,17 +15,14 @@ export const HEIGHTS: Record<AeoLook, Heights> = {
     crawlers: 'h-[484px]',
     gaps: 'h-[1088px]',
   },
-  // The same parts at the kit's sizes. Its text has a line height of 1.364 (Nunito Sans at `normal`).
+  // The same parts at the kit's sizes, measured in a browser at 375, 1280 and 1440px.
   kit: {
-    // Pills 30, space 12, a header of three lines 70, ten rows of 58 (12 + 19 + 14 + 12, and the line), See all 40.
-    content: 'h-[732px]',
-    // One row of tiles with a label of two lines and a URL; on a phone two rows, with labels of five and four.
-    discovery: 'h-[378px] sm:h-[168px]',
-    // Pills 30, what the metric covers 41, the chart 420, and 12 between them.
-    momentum: 'h-[515px]',
+    content: 'h-[731px]',
+    discovery: 'h-[372px] sm:h-[167px]',
+    // On a phone the legend is under the chart: 641 down to the chart's end, a 16 gap, and 14 rows of 22 with 4 between (360).
+    momentum: 'h-[1017px] sm:h-[517px]',
     momentumOff: 'h-64',
-    crawlers: 'h-[484px]',
-    // A header 40, ten rows of 97 (three cited sites of 18, how many more, and 24 around them), See all 40.
+    crawlers: 'h-[580px] sm:h-[484px]', // its text wraps on a phone
     gaps: 'h-[1050px]',
   },
 }

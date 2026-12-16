@@ -106,10 +106,10 @@ test('quiet pages are spread out, not crushed against the axis', () => {
   expect(xs[1] - xs[0]).toBeGreaterThan(20)
 })
 
-test('the kit look: a dashed grid, and no frame around the line that says there is nothing to draw', () => {
+test('the kit look: the grid stays solid, since the caption calls the medians the dashed lines, and no frame around the line that says there is nothing to draw', () => {
   const props = { data, crawlerState: 'ok' as const, crawlerFrom: null, crawlerTo: null, humansError: false, clientDomain: 'acme.com' }
   const grid = (c: HTMLElement) => [...c.querySelectorAll('.recharts-cartesian-grid line')].map((line) => line.getAttribute('stroke-dasharray'))
-  expect(new Set(grid(render(<BotVsHumanScatter {...props} look="kit" />).container))).toEqual(new Set(['4 4']))
+  expect(new Set(grid(render(<BotVsHumanScatter {...props} look="kit" />).container))).toEqual(new Set([null]))
   expect(new Set(grid(draw()))).toEqual(new Set([null]))
   const empty = (look?: 'kit') => render(<BotVsHumanScatter {...props} humansError {...(look ? { look } : {})} />).container.querySelector('.h-64')!
   expect(empty('kit').classList.contains('border-dashed')).toBe(false)
