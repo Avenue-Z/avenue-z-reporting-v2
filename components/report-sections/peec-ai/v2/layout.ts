@@ -11,6 +11,12 @@ import { V2_PART_SECTIONS, isV2Layout } from './sections'
 // (primitives, so the key holds across separate client-row objects), so a malformed start month logs one line per render.
 const logMalformedOnce = cache((slug: string, value: string) => logMalformedAeoDesignFrom(slug, value))
 
+/** Says once per render that a client's start month is malformed (spec 5.1). A valid or absent one says nothing. */
+export function logIfMalformedDesignFrom(client: Pick<Client, 'slug' | 'reportSectionConfig'> | null | undefined): void {
+  const designFrom = parseAeoDesignFrom(client)
+  if (designFrom.kind === 'malformed') logMalformedOnce(client?.slug ?? '', aeoDesignFromText(designFrom.value))
+}
+
 /**
  * The AEO Overview's template, the client's override, whether the resolved layout is v2 and whether this is the new view.
  * One place for the check, so PeecAIReport (which fetches by it) and both report pages (which give the picker the v2
@@ -26,8 +32,7 @@ export async function resolveAeoOverviewLayout(
   client: Pick<Client, 'slug' | 'reportSectionConfig'> | null | undefined,
   dateRange: string | undefined,
 ): Promise<{ template: SectionTemplate; override: SectionOverride | undefined; isV2: boolean; newView: boolean }> {
-  const designFrom = parseAeoDesignFrom(client)
-  if (designFrom.kind === 'malformed') logMalformedOnce(client?.slug ?? '', aeoDesignFromText(designFrom.value))
+  logIfMalformedDesignFrom(client)
   if (aeoNewView(client, dateRange)) {
     return { template: AEO_OVERVIEW_V2_TEMPLATE, override: client?.reportSectionConfig?.[AEO_V2_CONFIG_KEY], isV2: true, newView: true }
   }

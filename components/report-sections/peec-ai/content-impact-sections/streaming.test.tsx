@@ -3,6 +3,7 @@ import { Suspense, type ComponentProps, type ReactElement } from 'react'
 import { act, render } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { GA4QueryParams } from '@/lib/ga4/types'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { streamPage } from './__fixtures__/stream'
 import * as harbor from './__fixtures__/harbor'
 import type { ContentImpactRequests } from './requests'
@@ -11,7 +12,7 @@ import type { ContentImpactRequests } from './requests'
 // an invented client (harbor.ts) and held open by hand. What a settled section shows is pinned by content-impact.golden.
 
 /** How each request behaves in this test, by name; a GA4 request is named by its dimensions. Unlisted ones answer at once. */
-const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), answers: new Map<string, () => unknown>() }))
+const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), answers: new Map<string, () => unknown>(), client: null as unknown }))
 const answer = vi.hoisted(() => <A extends unknown[], R>(name: string | ((...args: A) => string), reply: (...args: A) => R) =>
   vi.fn(async (...args: A) => {
     const key = typeof name === 'string' ? name : name(...args)
@@ -21,7 +22,7 @@ const answer = vi.hoisted(() => <A extends unknown[], R>(name: string | ((...arg
 const fetchers = vi.hoisted(() => ({} as Record<string, ReturnType<typeof vi.fn>>))
 
 vi.mock('@/auth', () => ({ auth: (fetchers.session = answer('session', () => ({ user: { role: 'INTERNAL_ADMIN' } }))) }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => harbor.clientRow) }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => script.client) }))
 vi.mock('@/lib/peec/client', async (orig) => ({
   ...(await orig<object>()), getPeecOverview: (fetchers.overview = answer('overview', harbor.overview)),
 }))
@@ -90,6 +91,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {}) // Recharts: no size to draw in
   script.held.clear()
   script.answers.clear()
+  script.client = harbor.clientRow
   for (const fetcher of Object.values(fetchers)) fetcher.mockClear()
 })
 afterEach(() => {
@@ -114,12 +116,17 @@ const until = (stream: ReturnType<typeof page>, left: string[]) =>
 const tile = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll('p')].find((p) => p.textContent === label)?.nextElementSibling?.textContent
 
-describe('Content Impact, while its requests are pending', () => {
+const VIEWS: [string, unknown, number][] = [['the old view', harbor.clientRow, 0], ['the new view', harbor.clientFrom('2026-08'), 1]]
+
+describe.each(VIEWS)('Content Impact, while its requests are pending: %s', (_view, client, kitPages) => {
+  beforeEach(() => { script.client = client })
+
   it('draws every section\'s title at once, each with a placeholder the PDF export waits for', async () => {
     for (const name of EVERYTHING) hold(name)
     const stream = page({ compareRange: 'previous_year' })
     await until(stream, TITLES)
     expect(stream.drawn().querySelectorAll('[data-export-pending][aria-busy="true"]')).toHaveLength(9)
+    expect(stream.drawn().querySelectorAll(`.${kit.root}`)).toHaveLength(kitPages)
     expect(stream.drawn().textContent).toContain('How is content performing at a glance?')
     expect(stream.drawn().textContent).toContain('Tracked prompts citing owned domains')
   })
@@ -150,7 +157,9 @@ describe('Content Impact, while its requests are pending', () => {
   })
 })
 
-describe('Content Impact, when something fails', () => {
+describe.each(VIEWS)('Content Impact, when something fails: %s', (_view, client) => {
+  beforeEach(() => { script.client = client })
+
   it('a failed request is shown only by the sections that read it, and logged once for all of them', async () => {
     fail('overview')
     const settled = await page().settled()
@@ -184,7 +193,9 @@ describe('Content Impact, when something fails', () => {
   })
 })
 
-describe('Content Impact, settled', () => {
+describe.each(VIEWS)('Content Impact, settled: %s', (_view, client) => {
+  beforeEach(() => { script.client = client })
+
   it('leaves no placeholder, and asked for nothing twice', async () => {
     const settled = await page({ compareRange: 'previous_year' }).settled()
     expect(waiting(settled)).toEqual([])

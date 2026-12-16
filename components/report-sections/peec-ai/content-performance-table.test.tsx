@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ContentPerformanceRow } from '@/lib/peec/content-performance-rows'
 import { ContentPerformanceTable } from './content-performance-table'
 import { ExportModeProvider } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 
 function row(over: Partial<ContentPerformanceRow>): ContentPerformanceRow {
   return {
@@ -107,4 +108,22 @@ test('in the PDF export the active scope prints as a label, not two buttons (M5)
   expect(screen.queryByRole('button', { name: 'Avenue Z content' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'All cited pages' })).toBeNull()
   expect(screen.getByText('Avenue Z content')).toBeTruthy()
+})
+
+test('the kit look: the scope pills switch the rows, the table still sorts, and a change stays on one line', () => {
+  const rows = [
+    row({ key: 'a', title: 'Alpha guide', citationShare: 2, citationShareDelta: -1.5 }),
+    row({ key: 'b', title: 'Bravo page', citationShare: 9 }),
+    row({ key: 'c', title: 'Charlie page', scopes: ['all'] }),
+  ]
+  const { container } = render(<TooltipProvider><ContentPerformanceTable rows={rows} ga4Connected calendarConnected look="kit" /></TooltipProvider>)
+  const titles = () => [...container.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('span')!.textContent)
+  const scope = within(screen.getByRole('group', { name: 'Content scope' })).getAllByRole('button')
+  expect(scope.map((b) => [b.className, b.getAttribute('aria-pressed')])).toEqual([[kit.pill, 'true'], [kit.pill, 'false']])
+  expect(titles()).toEqual(['Bravo page', 'Alpha guide'])
+  fireEvent.click(scope[1])
+  expect(titles()).toEqual(['Bravo page', 'Alpha guide', 'Charlie page'])
+  fireEvent.click(screen.getByRole('button', { name: 'Sort by Page' }))
+  expect(titles()).toEqual(['Alpha guide', 'Bravo page', 'Charlie page'])
+  expect(screen.getByText(/↓ 1.5 pp/).closest('td')!.classList.contains('whitespace-nowrap')).toBe(true)
 })

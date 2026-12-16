@@ -84,16 +84,20 @@ function primaryOwnedDomainOf(p: PeecOverview | null): string | null {
     .trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null
 }
 
-export function startContentImpact({ clientSlug, dateRange, compareRange, audience }: {
+export function startContentImpact({ clientSlug, dateRange, fixedRange, compareRange, audience }: {
   clientSlug: string
+  /** The range as the page was given it: a preset by its name, or none for Last 30 Days. */
   dateRange?: string
+  /** New view only: the dates `dateRange` stood for when the page started, which every request then uses. */
+  fixedRange?: string
   compareRange?: string
   audience: ReportAudience
 }): ContentImpactRequests {
-  // Some requests take this range as given, a preset by its name, and others its ISO dates. Keep each as it is: the
-  // overview is cached under the preset's name and shared with the Overview tab, and planOwnedCitations compares owned
-  // citations only for a range named last_30_days.
-  const range = dateRange ?? 'last_30_days'
+  // On an old view some requests take the range as given, a preset by its name, and others its ISO dates. Keep each as it
+  // is: the overview is cached under the preset's name and shared with the Overview tab. The new view gives them all its
+  // fixed dates, which the new Overview shares the same way.
+  const named = dateRange ?? 'last_30_days'
+  const range = fixedRange ?? named
   const mainDates = parseDateRange(range)
   const mainIso = `${mainDates.startDate},${mainDates.endDate}`
 
@@ -116,7 +120,7 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
   const ownedCitationsP = overviewOrNullP.then((p) => planOwnedCitations({
     clientSlug,
     ownedHosts: ownDomainsOf(p).map(d => d.domain),
-    dateRange: range,
+    dateRange: named,  // compared only for a range named last_30_days, whatever dates the same days have
     compareDates,
     fetcher: getOwnedUrlCitations,
     onError: (which, reason) => console.error(`[content-impact] Owned URL citations ${which} error:`, reason),

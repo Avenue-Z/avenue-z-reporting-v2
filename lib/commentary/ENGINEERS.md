@@ -87,8 +87,8 @@ Every section calls `SharedPartsHeader` as the first child of its returned JSX
 (`meta-ads/index.tsx`, `linkedin-ads/index.tsx`, `paid-search/index.tsx`,
 `organic-social/index.tsx`, `peec-ai/index.tsx`, `peec-ai/pr-influence.tsx`,
 `peec-ai/content-impact.tsx`). The peec-ai Overview call is guarded on
-`{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new AEO Overview
-draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
+`{clientSlug && …}` because that component's `clientSlug` prop is optional, and the new view of the AEO Overview
+and of Content Impact draws its own boxes instead ([The AEO boxes](#the-aeo-boxes)).
 
 `SharedPartsHeader` separates two identities: `viewKey` is the content identity the
 commentary is keyed by, and `configKey` (defaults to `viewKey`) is where the per-client
@@ -100,18 +100,26 @@ separate commentary streams.
 
 ### The AEO boxes
 
-From a client's start month on, the AEO Overview does not call `SharedPartsHeader`. `PeecAIReport` draws the boxes in
-`components/report-sections/peec-ai/commentary/boxes.tsx`: Insights on top (`peec-ai`), an Analysis box under each section
-(`peec-ai:section:<id>`), and Recommendations at the bottom (`peec-ai:recommendations`). Earlier pages, and clients with no
-start month, keep the render path above.
+From a client's start month on, the AEO Overview and Content Impact do not call `SharedPartsHeader`. They draw the boxes in
+`components/report-sections/peec-ai/commentary/boxes.tsx`: Insights on top, an Analysis box under each section, and
+Recommendations at the bottom. Earlier pages, and clients with no start month, keep the render path above.
 
-- **One pin.** The tab's `commentary` pin (`reportSectionConfig['peec-ai'].sharedParts`) turns all of them on. A pin under a
-  box's own key does nothing.
+| Tab | Insights | Analysis | Recommendations |
+|---|---|---|---|
+| Overview | `peec-ai` | `peec-ai:section:<id>` | `peec-ai:recommendations` |
+| Content Impact | `peec-ai:content-impact` | `peec-ai:content-impact:section:<id>` | `peec-ai:content-impact:recommendations` |
+
+- **One pin per tab.** A tab's own `commentary` pin turns all of its boxes on, and no other tab's:
+  `reportSectionConfig['peec-ai'].sharedParts` for the Overview, `reportSectionConfig['peec-ai:content-impact'].sharedParts`
+  for Content Impact. A pin under a box's own key does nothing.
 - **The month rule** ([aeo-month.ts](./aeo-month.ts)). A page's month is the month of its last day; an entry's month is the
   month its period **ends** in. A box shows the page month's own entry, else the newest earlier approved one, labelled with
   its month. Never a later one, never an earlier draft. Editing carried text starts a new draft for the page's month; the
   earlier entry keeps its text.
 - **Box ids never change.** They are part of the stored `view_key`: renaming one orphans its rows.
+- **Who a box is for.** A page can pass `viewer="client"`: its boxes then hold what a client gets, whatever the session's email.
+  Content Impact passes it from its `audience` (client in the portal and the PDF export) and Technical Audit from the session's
+  role and email and whether it is an export. The Overview passes nothing, so there the email alone decides.
 - **Reads.** All of a tab's section boxes share one query (`getCommentaryForViewPrefix`).
 - **Technical Audit** draws the same boxes on every snapshot, with no start month and no month rule: a box shows its own
   snapshot's text or nothing (`components/report-sections/peec-ai/MAINTAINING.md`).
@@ -177,6 +185,8 @@ check.
 Note these are **not** the platform `ClientRole` values. Commentary permissions are
 email-based and orthogonal to `INTERNAL_ADMIN` / `CLIENT_VIEWER` / etc. An
 `INTERNAL_ANALYST` can edit commentary; an approver is a specific named person.
+Some pages narrow this on the server: on a client's page the Content Impact and Technical Audit boxes give
+neither capability, whatever the email ([The AEO boxes](#the-aeo-boxes)).
 
 Any editor may delete any draft — a deliberate product decision (2026-07-14). Deleting
 is not a greater power than editing, since an editor can already gut a draft by editing it.
@@ -237,7 +247,9 @@ Selection is pure and lives in [select.ts](./select.ts):
   `all` array, so it costs no extra query.
 
 A client with nothing approved sees nothing (`index.tsx` returns `null`). Staff always
-get the panel, so they can write the first entry.
+get the panel, so they can write the first entry. The AEO boxes of a page that passes
+`viewer="client"` are the exception: there staff get what a client gets
+([The AEO boxes](#the-aeo-boxes)).
 
 ---
 
