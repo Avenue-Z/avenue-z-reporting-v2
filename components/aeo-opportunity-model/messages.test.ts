@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { coverageDetail, noDemandLine } from './messages'
+import { coverageDetail, noDemandLine, shownHeadline } from './messages'
 
 // Audit finding 3: a question with no demand is missing, and one with a measured volume of 0 is at zero volume. Neither is
 // "unknown" (brief p.3, p.5, Model Data!K4). Written out word for word so a change to the copy cannot pass silently.
@@ -36,4 +36,22 @@ describe('coverageDetail (the Results card and the saved summary)', () => {
     expect(coverageDetail(positive, total, missing, zero)).toBe(text)
     expect(text).not.toMatch(/unknown/i)
   })
+})
+
+// New business call, 2026-12-16: one name for the value everywhere, on versions saved before it too.
+describe('shownHeadline (the saved page, the PDF and the hub)', () => {
+  const NEW = { label: 'Incremental modeled value', detail: "Added value on top of today's visibility, using the entered LTV." }
+
+  test.each([
+    ['saved before 2026-12-09', { label: 'Modeled commercial value', detail: 'Scenario estimate using the entered lifetime revenue.' }],
+    ['saved after it', { label: 'Modeled commercial value', detail: 'Scenario estimate using the entered industry average LTV.' }],
+    ['the hub, which has no detail', { label: 'Modeled commercial value' }],
+  ])('the old name, %s, shows the new name and line, and what was stored is untouched', (_, stored) => {
+    expect(shownHeadline(Object.freeze(stored))).toEqual(NEW)
+    expect(stored.label).toBe('Modeled commercial value')
+  })
+
+  test.each([
+    { label: 'Equivalent search value', detail: 'Scenario estimate using the entered industry average CPC.' }, { label: 'Modeled visits' }, NEW,
+  ])('$label shows as stored', (stored) => { expect(shownHeadline(stored)).toEqual(stored) })
 })

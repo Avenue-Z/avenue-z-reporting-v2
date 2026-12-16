@@ -2,7 +2,9 @@ import type { PromptGapsResult } from '@/lib/peec/prompt-gaps'
 import type { ReportAudience } from './ctx'
 import { PromptGapsTable } from './prompt-gaps-table'
 import { ClientVisibleSwitch } from './client-visible-switch'
+import { CARD } from './content-impact-sections/cards'
 import { GAPS } from './content-impact-sections/gaps-head'
+import { lookProp, type AeoLook } from './content-impact-sections/look'
 
 export const PROMPT_GAPS_VIEW_KEY = 'peec-ai:content-impact'
 export const PROMPT_GAPS_BLOCK_ID = 'prompt-gaps'
@@ -37,36 +39,41 @@ export function PromptGapsBlock({
   clientVisible,
   canToggle,
   clientSlug,
+  look = 'classic',
 }: {
   result: PromptGapsResult
   audience: ReportAudience
   clientVisible: boolean
   canToggle: boolean
   clientSlug: string
+  look?: AeoLook
 }) {
   if (audience === 'client' && !clientVisible) return null
   // Clients never see error copy (M9b): an unusable result hides the block for them.
   if (audience === 'client' && !result.ok) return null
   const showChip = audience === 'internal' && !clientVisible
+  const c = CARD[look]
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
+    // In the PDF the kit look's table may break between rows, as Content performance's does, so the card must not be a block.
+    <div className={c.card} {...(look === 'kit' && result.ok ? {} : { 'data-export-block': '' })}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div data-export-keep-with-next="">
+        {/* The kit look lets the description wrap, so the switch stays at the right of it. */}
+        <div {...(look === 'kit' ? { className: 'min-w-0 flex-[1_1_240px]' } : {})} data-export-keep-with-next="">
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-white">{GAPS.title}</h3>
+            <h3 className={c.title || undefined}>{GAPS.title}</h3>
             {showChip && (
               <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-white/60">Internal</span>
             )}
           </div>
-          <p className="mt-1 text-xs text-text-muted">{GAPS.description}</p>
+          <p className={c.description}>{GAPS.description}</p>
         </div>
         {canToggle && (
-          <ClientVisibleSwitch clientSlug={clientSlug} viewKey={PROMPT_GAPS_VIEW_KEY} blockId={PROMPT_GAPS_BLOCK_ID} checked={clientVisible} />
+          <ClientVisibleSwitch clientSlug={clientSlug} viewKey={PROMPT_GAPS_VIEW_KEY} blockId={PROMPT_GAPS_BLOCK_ID} checked={clientVisible} {...lookProp(look)} />
         )}
       </div>
       {result.ok ? (
-        <PromptGapsTable rows={result.rows} />
+        <PromptGapsTable rows={result.rows} {...lookProp(look)} />
       ) : (
         <p className="text-xs text-text-muted">{ERROR_COPY[result.reason]}</p>
       )}

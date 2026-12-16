@@ -71,7 +71,7 @@ const NOT_ENTERED = 'Not entered'
 /** The sample's Demand coverage as a percent (Summary!B9 format, audit finding 5): all 20 prompts have demand. */
 const COVERAGE = '100%'
 // Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
-const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base incremental modeled value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const SOURCES = [
@@ -110,6 +110,8 @@ const pitchDraft = (over: Partial<Draft> = {}) => draft({ source: { kind: 'pitch
 const show = (over: Partial<Draft> = {}) => render(<StepResults draft={draft(over)} model={MODEL} />)
 const projection = () => within(screen.getByRole('region', { name: 'Where visibility could go' }))
 const saveButton = () => screen.getByRole('button', { name: 'Save version' })
+/** The panel starts closed (new business call, 2026-12-16). */
+const openPanel = () => fireEvent.click(screen.getByText('Assumptions and sources'))
 const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
 // ---- Audit finding 4: a draft that reaches Results without both dollar figures shows no numbers and no Save ----
@@ -164,8 +166,10 @@ describe('layout (spec 5.5, bug 1)', () => {
     // Audit finding 5: the old labels are gone.
     expect(card.queryByText('Visibility at month 12')).toBeNull()
     expect(card.queryByText('Extra AI exposure')).toBeNull()
-    // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26).
-    expect(card.getByText('Modeled commercial value')).toBeVisible()
+    // Audit finding 4: both dollar figures are entered, so the headline is the commercial value (Summary!B26), under the
+    // name and the line the 2026-12-16 new business call asked for.
+    expect(card.getByText('Incremental modeled value')).toBeVisible()
+    expect(card.getByText("Added value on top of today's visibility, using the entered LTV.")).toBeVisible()
     const caveat = card.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
     expect(card.getByTestId('chart').compareDocumentPosition(caveat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // Brief p.5 (Model logic and interpretation to preserve): the two lines sit right after the caveat.
@@ -222,7 +226,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(table.getByRole('columnheader', { name: 'Base' })).toBeVisible()
     // Audit finding 5: one label per figure, the same constants as the projection card.
     expect(table.getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
-      'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Modeled commercial value', 'Equivalent search value',
+      'Final target visibility', 'Incremental AI exposure', 'Modeled visits', 'Modeled customers', 'Incremental modeled value', 'Equivalent search value',
     ])
   })
 
@@ -238,7 +242,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(projection().getByText('$1,739,347')).toBeVisible()
     const table = within(screen.getByRole('region', { name: 'Scenario comparison' }))
     const row = (name: string) => within(table.getByRole('rowheader', { name }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent)
-    expect(row('Modeled commercial value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
+    expect(row('Incremental modeled value')).toEqual(['$869,674', '$1,739,347', '$2,609,021'])
     expect(row('Equivalent search value')).toEqual(['$45,772', '$91,545', '$137,317'])
     // Paul review fix 5: customers keep one decimal, as the sheet shows them (stored 3,478.69, 6,957.39, 10,436.08).
     expect(row('Modeled customers')).toEqual(['3,478.7', '6,957.4', '10,436.1'])
@@ -247,9 +251,18 @@ describe('layout (spec 5.5, bug 1)', () => {
     const topics = within(screen.getByRole('region', { name: 'Topics with the most opportunity' }))
     // Protein powder, the sample's top topic: 36,507.6 x 6.4% x 11.4% x $250 = $66,589.82, shown in whole dollars.
     expect(topics.getByText('$66,590')).toBeVisible()
+    openPanel()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     expect(panel.getByText('$250.00')).toBeVisible()
     expect(panel.getByText('$1.50')).toBeVisible()
+  })
+
+  test('with no monthly demand the headline is Modeled visits, with no line under it', () => {
+    const empty = evidence()
+    show({ source: { kind: 'pitch', pitchId: 'or_now' }, token: 'a'.repeat(64), evidence: { ...empty, rows: empty.rows.map((r) => ({ ...r, profoundTerm: null, profoundVolume: null, matchStatus: null })) } })
+    expect(projection().getByText('Modeled visits')).toBeVisible()
+    expect(projection().queryByText('Incremental modeled value')).toBeNull()
+    expect(projection().queryByText(/Added value on top/)).toBeNull()
   })
 
   test('item B3: the scenario comparison carries the caveat too', () => {
@@ -269,8 +282,20 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(topics.getAllByText('Not available')).toHaveLength(SAMPLE_SOURCE.groups.length)
   })
 
+  test('the panel starts closed, so the results read without it', () => {
+    show()
+    const region = screen.getByRole('region', { name: 'Assumptions and sources' })
+    expect(within(region).getByRole('heading', { level: 2 })).toBeVisible()
+    expect(region.querySelector('details')).not.toHaveAttribute('open')
+    expect(within(region).getByText('Observed')).not.toBeVisible()
+    // Both lines a reader must not miss sit under the chart, outside the panel (brief p.4, p.5).
+    expect(projection().getByText(CAVEAT)).toBeVisible()
+    expect(projection().getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
+  })
+
   test('the panel has the three groups, the entered dollar figures, and the four sheet sources', () => {
     show()
+    openPanel()
     const panel = within(screen.getByRole('region', { name: 'Assumptions and sources' }))
     for (const name of ['Observed', 'You entered', 'Fixed by the model']) expect(panel.getByRole('heading', { name })).toBeVisible()
     // Audit finding 4: LTV and CPC are required, so Results always has both.
@@ -279,6 +304,7 @@ describe('layout (spec 5.5, bug 1)', () => {
     expect(panel.queryByText(NOT_ENTERED)).toBeNull()
     for (const source of SOURCES) expect(panel.getByText(source)).toBeVisible()
     expect(panel.getByText("How it's calculated")).toBeVisible()
+    expect(panel.getByText(/Incremental modeled value uses the entered LTV\./)).toBeInTheDocument()
   })
 
   test('a sample draft says Sample data and shows no suggested label', () => {
@@ -607,6 +633,7 @@ describe('forecast length', () => {
 
   test('24 months: the chart, the column, the topics note and the panel all say 24', () => {
     show({ inputs: { ...INPUTS, horizonMonths: 24 } })
+    openPanel()
     expect(points()).toHaveLength(25)
     expect(points().at(-1)?.month).toBe('M24')
     expect(firstHead()).toHaveTextContent('24 months')

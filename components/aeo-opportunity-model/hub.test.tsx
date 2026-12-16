@@ -94,15 +94,24 @@ test('a sample draft has no evidence line: Sample data in Matches says it, and N
 
 test('clarity round 2: a saved row stored with cents shows its headline in whole dollars', () => {
   hub({ initial: { rows: [runRow({ headline: { scenario: 'Base', label: 'Modeled commercial value', value: '$1,739,347.23', months: 12 } })], counts: { ...COUNTS, all: 1, saved: 1 }, next: null } })
-  expect(screen.getByText('$1,739,347 modeled commercial value')).toBeVisible()
+  expect(screen.getByText('$1,739,347 incremental modeled value')).toBeVisible()
 })
 
 test('a saved row names a forecast length that is not 12, so two lengths never read as the same kind of figure', () => {
   const headline = { scenario: 'Base', label: 'Modeled commercial value', value: '$412K' }
   hub({ initial: { rows: [runRow({ headline: { ...headline, months: 24 } }), runRow({ id: ID(4), runId: ID(4), headline: { ...headline, months: 12 } })], counts: { ...COUNTS, all: 2 }, next: null } })
-  const line = (id: string) => rowEl(id).getByText('$412K modeled commercial value').parentElement
-  expect(line(ID(2))).toHaveTextContent(/^Base, 24 months: \$412K modeled commercial value$/)
-  expect(line(ID(4))).toHaveTextContent(/^Base: \$412K modeled commercial value$/)
+  const line = (id: string) => rowEl(id).getByText('$412K incremental modeled value').parentElement
+  expect(line(ID(2))).toHaveTextContent(/^Base, 24 months: \$412K incremental modeled value$/)
+  expect(line(ID(4))).toHaveTextContent(/^Base: \$412K incremental modeled value$/)
+})
+
+test('a row reads the same whether its version stored the old name or the new one, and any other headline as stored', () => {
+  const rows = ['Modeled commercial value', 'Incremental modeled value', 'Equivalent search value', 'Modeled visits']
+    .map((label, i) => runRow({ id: ID(i + 2), runId: ID(i + 2), headline: { scenario: 'Base', label, value: '$412K', months: 12 } }))
+  hub({ initial: { rows, counts: { ...COUNTS, all: 4 }, next: null } })
+  expect(rows.map((r) => rowEl(r.id).getByText(/^\$412K /).textContent)).toEqual([
+    '$412K incremental modeled value', '$412K incremental modeled value', '$412K equivalent search value', '$412K modeled visits',
+  ])
 })
 
 test('a saved row shows its headline and version count, and Open goes to its newest version, not the run id', () => {
@@ -110,9 +119,9 @@ test('a saved row shows its headline and version count, and Open goes to its new
   const a = rowEl(ID(2))
   expect(a.getByText('Saved')).toBeVisible()
   // The mockup's pattern, "Base: $412K modeled value" (.superpowers/mockups/opportunity-hub-v1.html:59).
-  expect(a.getByText('$412K modeled commercial value')).toBeVisible()
-  expect(a.getByText('$412K modeled commercial value').tagName).toBe('B')
-  expect(a.getByText('$412K modeled commercial value').parentElement).toHaveTextContent(/^Base: \$412K modeled commercial value$/)
+  expect(a.getByText('$412K incremental modeled value')).toBeVisible()
+  expect(a.getByText('$412K incremental modeled value').tagName).toBe('B')
+  expect(a.getByText('$412K incremental modeled value').parentElement).toHaveTextContent(/^Base: \$412K incremental modeled value$/)
   expect(a.getByText('2 versions')).toBeVisible()
   expect(a.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `${PATH}/saved/${ID(9)}`)
   expect(a.queryByText('Draft in progress')).toBeNull()

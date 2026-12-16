@@ -110,8 +110,15 @@ export const LIFT_RANGE = 'Enter 0 to 100.'
  * Results, as LTV_REQUIRED and CPC_REQUIRED do. My wording, approved 2026-12-09.
  */
 export const liftRequired = (scenario: string) => `Enter the ${scenario} lift.`
-/** Item A: the accepted model's lifts (Inputs!B15:D15) next to the fields, never filled in. My wording, approved 2026-12-09. */
-export const liftSuggestion = (low: string, base: string, high: string) => `Suggested from the model: Low ${low}, Base ${base}, High ${high}.`
+/**
+ * New business call, 2026-12-16: the line under the lifts, always the current suggestion (suggestedLifts), so a typed lift
+ * can be compared with it. From the pitch's competitor gap, or the accepted model's lifts (Inputs!B15:D15). My wording.
+ */
+export const liftSuggestion = ({ from, capped }: { from: 'pitch' | 'model'; capped: boolean }, { Low, Base, High }: Record<'Low' | 'Base' | 'High', string>) => {
+  const lifts = `Low ${Low}, Base ${Base}, High ${High}.`
+  if (from === 'pitch') return `Suggested from this pitch: ${lifts} High matches the top tracked competitor.`
+  return `Suggested from the model${capped ? ', kept to the room to grow' : ''}: ${lifts}`
+}
 
 // Shared by the Evidence and Results steps and the save action.
 /** Spec 5.3 (:131), word for word: the Evidence step's line and the save action's refusal for evidence over a day old. */
@@ -215,7 +222,7 @@ export const PANEL_TITLE = 'Assumptions and sources'
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
-  'Base commercial value (monthly, directional)',
+  'Base incremental modeled value (monthly, directional)',
 ] as const
 /** Spec 5.5 (:186-188): the panel's three groups. */
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
@@ -224,8 +231,6 @@ export const HOW_CALCULATED = "How it's calculated"
 
 // The branded PDF (spec docs/superpowers/specs/2026-12-16-aeo-opportunity-pdf-design.md).
 export const PDF_TITLE = 'AEO Opportunity Report'
-/** The PDF's reader is the prospect, so what staff typed never reads "You entered" there. */
-export const ENTERED_BY_US = 'Entered by Avenue Z'
 /** How many topics the PDF prints, and the line under them when there are more. */
 export const PDF_TOPICS = 10
 export const topTopicsLine = (total: number) => `Showing the top ${PDF_TOPICS} of ${total} topics.`
@@ -264,7 +269,23 @@ export const liftLabel = (scenario: string) => `${scenario} visibility lift`
 // Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.
 export const MODELED_VISITS = 'Modeled visits'
 export const MODELED_CUSTOMERS = 'Modeled customers'
-export const COMMERCIAL_VALUE = 'Modeled commercial value'
+/**
+ * New business call, 2026-12-16: the value counts only what is added on top of today's visibility (projectScenario,
+ * model.ts), so its name says so. Stored in every new version's headline with the line under it.
+ * "The entered LTV", never an industry average: staff enter the client's own when they know it (Inputs!E20, guidance in
+ * sheet/config.ts), and nothing records which one it is (Paul's review of #822).
+ */
+export const COMMERCIAL_VALUE = 'Incremental modeled value'
+export const COMMERCIAL_VALUE_LINE = "Added value on top of today's visibility, using the entered LTV."
+/** The same line on the PDF, with the amount: a prospect keeps that page, and nothing else on it needs to show the LTV. */
+export const pdfValueLine = (ltv: string) => `Added value on top of today's visibility, using an LTV of ${ltv}.`
+const OLD_COMMERCIAL_VALUE = 'Modeled commercial value'
+/**
+ * A stored headline as shown. Versions saved before that day store the old name: they show the new name and line, which is
+ * true of them too, and keep every stored byte. Any other headline shows as stored.
+ */
+export const shownHeadline = (headline: { label: string; detail?: string }): { label: string; detail?: string } =>
+  headline.label === OLD_COMMERCIAL_VALUE ? { label: COMMERCIAL_VALUE, detail: COMMERCIAL_VALUE_LINE } : headline
 export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
 /** Click-through 2026-12-10: the yellow border on a lift past the room to grow, said in words on Assumptions. */

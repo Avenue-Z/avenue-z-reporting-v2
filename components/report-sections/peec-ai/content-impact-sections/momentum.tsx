@@ -5,9 +5,10 @@ import type { SlopeChartInput } from '@/lib/peec/slope-chart'
 import SlopeChart from '@/components/report-sections/peec-ai/slope-chart'
 import { SectionCard } from './cards'
 import { MOMENTUM } from './heads'
+import { lookProp, type AeoLook } from './look'
 import { rowsOf, valueOf, type ContentImpactRequests } from './requests'
 
-export async function MomentumSection({ requests }: { requests: ContentImpactRequests }) {
+export async function MomentumSection({ requests, look = 'classic' }: { requests: ContentImpactRequests; look?: AeoLook }) {
   const [
     pathSourceResult, pathSourcePriorResult, pathChannelResult, pathChannelPriorResult, urlCitationsResult, urlCitationsPriorResult,
   ] = await Promise.all([
@@ -104,8 +105,8 @@ export async function MomentumSection({ requests }: { requests: ContentImpactReq
   }
 
   return (
-    <SectionCard chart {...MOMENTUM}>
-      <SlopeChart input={slopeInput} compareActive={requests.compareIso !== null} />
+    <SectionCard whole {...MOMENTUM} look={look}>
+      <SlopeChart input={slopeInput} compareActive={requests.compareIso !== null} {...lookProp(look)} />
     </SectionCard>
   )
 }

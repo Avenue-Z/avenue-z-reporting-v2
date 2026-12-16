@@ -2,6 +2,9 @@
 
 Date: 2026-12-16. Part of PR 803. Brief p.4 step 5: "A concise branded export or follow-up report is a useful next step."
 
+**Replaced in part, 2026-12-16** by `2026-12-16-aeo-opportunity-call-feedback-design.md`, section 5: the PDF no longer has Assumptions and sources, or the Saved
+assumptions and Methodology printed in its place, so "Entered by Avenue Z" and the panel's print marks are gone too. Each part below that this changes says so.
+
 ## 1. What it does
 
 A saved opportunity gets a **Download PDF** button. It downloads a short Avenue Z branded report staff can send after the call.
@@ -29,18 +32,20 @@ US Letter landscape, dark, with the size, margins and fonts the client report PD
 | Projection and chart | `report.results[scenario]` | The scenario the version was saved on, its caveat and the evidence note. The chart is 150 px tall, not 224, so page 1 holds the header, the headline figures and this |
 | Scenario comparison | `report.results` | Low, Base and High with the caveat |
 | Topics | `report.evidence.topics` | First 10 in stored order. With more, a line says "Showing the top 10 of N topics." Left out when the only topic is Uncategorized |
-| Assumptions and sources | `panelEntries` | "How it's calculated" printed open. The group the saved page titles "You entered" reads "Entered by Avenue Z" here, in the title and in each line's source, because the reader is the prospect. The stored entries, the saved page and the gate don't change |
+| Assumptions and sources (replaced: left out of the PDF) | `panelEntries` | "How it's calculated" printed open. The group the saved page titles "You entered" reads "Entered by Avenue Z" here, in the title and in each line's source, because the reader is the prospect. The stored entries, the saved page and the gate don't change |
 
 Left out: the demand mapping table (one row per demand group, up to 500). It stays in the tool.
 
-**Older versions.** With no stored topics, the topics block is left out. With no panel data (a sample, or a version saved without its
+**Older versions.** With no stored topics, the topics block is left out. (Replaced: nothing stands in for the panel now.) With no panel data (a sample, or a version saved without its
 rates), the PDF shows Saved assumptions and the methodology in place of the panel.
 
-**Page breaks.** The print rules in `export-theme.css` only act on marked elements. `data-export-block` (never split) goes on the header,
+**Page breaks.** (Replaced for the panel, Saved assumptions and the methodology, which are no longer printed.) The print rules in `export-theme.css` only act on marked elements. `data-export-block` (never split) goes on the header,
 the headline figures, the projection, the comparison, Saved assumptions and the methodology. `data-export-table` and `data-export-row` (split
 only between rows) go on the topics and panel tables, and the topics header row repeats. `data-export-keep-with-next` goes on each title over
 a table and on the topics note. `TopicsTable` and `SourcesPanel` are shared with Results and the saved page, so their marks, the open
 methodology and "Entered by Avenue Z" come through one optional `print` prop that is off by default. Neither page's HTML changes.
+Added 2026-12-16: the topics table now ends the PDF, so in the PDF only its caveat sits above the table (with the topics note's mark) and its
+last three rows stay together (`data-export-table-more`). Otherwise the last page could hold one line or one row.
 
 ## 3. Flow
 
@@ -87,7 +92,7 @@ One log line per request: the version id, the outcome, the failed step and the t
 
 - Route: each row of section 4, a client session refused before the database is read, only the session cookie forwarded, the exact URL opened,
   the file name (quotes, slashes and non-English letters in a brand), `no-store`, and a log line with no brand in it.
-- Page: refuses without access, 404 for a bad or unknown id, renders the stored strings for a 12 month U.S. version, a 24 month one and a UK
+- Page (replaced for the panel, its stand-in and the open methodology: the PDF has none of them): refuses without access, 404 for a bad or unknown id, renders the stored strings for a 12 month U.S. version, a 24 month one and a UK
   one, shows "Sample data" only for a sample, leaves out the project name and the pitch name, prints the methodology open, says "top 10 of N" only past 10, leaves the
   topics out when Uncategorized is the only one and keeps a mix that has one, and
   works for an older version with no topics or panel (Saved assumptions and the methodology in their place). The suggested label shows with and

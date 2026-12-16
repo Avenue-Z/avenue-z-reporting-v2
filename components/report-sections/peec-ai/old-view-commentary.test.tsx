@@ -3,8 +3,8 @@ import type { ReactElement } from 'react'
 import { FIXTURE_PEEC_CTX } from './parts/__fixtures__/peec-ctx'
 
 // AEO start month (plan 2026-12 aeo-look, Task 4): an old view of the Overview and of Content Impact hands the Insights box
-// the client's start month, so it leaves out the commentary written for the new view. A new view of Content Impact, or a
-// client with no start month, hands it nothing: today's props. A new view of the Overview draws its own boxes instead.
+// the client's start month, so it leaves out the commentary written for the new view. A client with
+// no start month hands it nothing: today's props. A new view of either draws its own boxes instead.
 
 let designFrom: unknown = undefined
 const row = () => ({
@@ -80,21 +80,16 @@ describe.each([
     expect(headerProps(await draw(range))).toEqual({ viewKey, clientSlug: 'acme', beforeMonth: '2026-12' })
   })
 
+  it('a new view draws its own boxes, not this one', async () => {
+    designFrom = '2026-12'
+    const page = await draw(NEW)
+    expect(() => headerProps(page)).toThrow('no SharedPartsHeader in the tree')
+  })
+
   it('no start month, or a malformed one: today\'s props', async () => {
     for (const v of [undefined, '2026-13', null]) {
       designFrom = v
       expect(headerProps(await draw(OLD)), String(v)).toEqual({ viewKey, clientSlug: 'acme' })
     }
   })
-})
-
-it('a new view of the Overview draws its own boxes, not this one', async () => {
-  designFrom = '2026-12'
-  const page = await PeecAIReport({ audience: 'internal', clientSlug: 'acme', dateRange: NEW })
-  expect(() => headerProps(page)).toThrow('no SharedPartsHeader in the tree')
-})
-
-it('a new view of Content Impact hands it nothing', async () => {
-  designFrom = '2026-12'
-  expect('beforeMonth' in headerProps(await ContentImpactReport({ audience: 'internal', clientSlug: 'acme', dateRange: NEW }))).toBe(false)
 })
