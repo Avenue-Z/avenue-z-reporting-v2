@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { buildReport, makePresentation, presentationSchema, savedSource, type SavedSource } from '@/lib/aeo-opportunity-model/presentation'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import { oldWords } from '@/lib/aeo-opportunity-model/old-words.test-support'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { SavedOpportunityPresentation } from './preview'
 import { panelEntries } from './sources-panel'
@@ -95,13 +96,13 @@ it('says when the shown scenario reaches the 100% visibility cap', () => {
 
 it('the comparison shows a dash for a figure that was not entered and $0 for a real zero cost per click', () => {
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: 0 })
-  expect(within(metricRow('Modeled commercial value')).getAllByText('—')).toHaveLength(3)
+  expect(within(metricRow('Incremental modeled value')).getAllByText('—')).toHaveLength(3)
   expect(within(metricRow('Equivalent search value')).getAllByText('$0')).toHaveLength(3)
   cleanup()
   // Clarity round 2: whole dollars on screen (the stored strings keep their cents).
   saved({ scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: 1000, costPerClick: 4 })
   expect(within(metricRow('Equivalent search value')).getByText('$244,119')).toBeVisible()
-  expect(within(metricRow('Modeled commercial value')).getByText('$6,957,389')).toBeVisible()
+  expect(within(metricRow('Incremental modeled value')).getByText('$6,957,389')).toBeVisible()
 })
 
 it('clarity round 2: a saved version stored with cents shows whole dollars and whole customers, its entered LTV and CPC keep cents', () => {
@@ -122,7 +123,7 @@ it('clarity round 2: a saved version stored with cents shows whole dollars and w
 // ---- Round A, item 2 (Thomas: option A): the saved page shows the topics table Results shows ----
 
 // Item B2: Topic View!A4:F4 with each monthly column marked monthly (baseTopicPriority, model.ts).
-const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base commercial value (monthly, directional)']
+const TOPIC_COLUMNS = ['Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)', 'Base incremental modeled value (monthly, directional)']
 const TOPICS_NOTE = 'Directional, to rank topics, not a replacement for the 12-month totals. Each figure is an average month of the Base case, so the rows do not add up to those totals.'
 const CAVEAT = 'Modeled value at stake, not guaranteed traffic, customers, or revenue.'
 const base = { scenario: 'Base', lifts: { Low: 10, Base: 20, High: 30 }, lifetimeRevenue: null, costPerClick: null } as const
@@ -262,6 +263,36 @@ it('issue B: a sample version shows no warnings, as Results shows none for the s
   expect(screen.queryByText(STALE)).toBeNull()
 })
 
+// ---- New business call, 2026-12-16: one name for the value, on versions saved before it too ----
+
+it('a version saved under the old name shows the new name and line everywhere, and the object it was given is unchanged', () => {
+  const dollars = { ...base, lifetimeRevenue: 250, costPerClick: 1.5 }
+  const old = oldWords(makePresentation(savedProspect, dollars, buildReport(SAMPLE_SOURCE, dollars, MODEL_RATES)))
+  expect(old.report.results.Base.headline.label).toBe('Modeled commercial value')
+  const copy = structuredClone(old)
+  render(<SavedOpportunityPresentation id="test-version" presentation={old} isPresented review={null} />)
+  const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
+  expect(projection.getByText('Incremental modeled value')).toBeVisible()
+  expect(projection.getByText("Added value on top of today's visibility, using the entered LTV.")).toBeVisible()
+  expect(projection.getByText('$1,739,347')).toBeVisible()
+  expect(screen.queryByText(/modeled commercial value/i)).toBeNull()
+  expect(old).toEqual(copy)
+})
+
+it('only the headline is renamed: a project called by the old name keeps it', () => {
+  const dollars = { ...base, lifetimeRevenue: 250, costPerClick: 1.5 }
+  render(<SavedOpportunityPresentation id="test-version" isPresented review={null}
+    presentation={makePresentation({ ...savedProspect, project: 'Modeled commercial value' }, dollars, buildReport(SAMPLE_SOURCE, dollars, MODEL_RATES))} />)
+  expect(screen.getByRole('heading', { level: 1, name: 'Modeled commercial value' })).toBeVisible()
+})
+
+it('an older version whose headline is the search value shows it as stored', () => {
+  saved({ ...base, lifetimeRevenue: null, costPerClick: 1.5 })
+  const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
+  expect(projection.getByText('Equivalent search value')).toBeVisible()
+  expect(projection.getByText('Scenario estimate using the entered industry average CPC.')).toBeVisible()
+})
+
 // ---- Audit finding 5: the saved view uses the same labels as Results ----
 
 it('audit finding 5: the saved view shows the brief and sheet labels, and none of the old ones', () => {
@@ -269,7 +300,7 @@ it('audit finding 5: the saved view shows the brief and sheet labels, and none o
   const projection = within(screen.getByRole('region', { name: 'Where visibility could go' }))
   expect(projection.getByText('Final target visibility')).toBeVisible()
   expect(projection.getByText('Incremental AI exposure')).toBeVisible()
-  expect(projection.getByText('Scenario estimate using the entered industry average LTV.')).toBeVisible()
+  expect(projection.getByText("Added value on top of today's visibility, using the entered LTV.")).toBeVisible()
   expect(metricRow('Final target visibility')).toBeVisible()
   expect(metricRow('Incremental AI exposure')).toBeVisible()
   const assumptions = within(screen.getByRole('region', { name: 'Saved assumptions' }))
@@ -316,6 +347,7 @@ it('audit finding 2: a live version with its rates shows the panel Results shows
   expect(panel.getByText('Not entered')).toBeVisible()
   expect(panel.getByText("How it's calculated")).toBeInTheDocument()
   for (const note of presentation.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
+  expect(panel.getByText(/Incremental modeled value uses the entered LTV\./)).toBeInTheDocument()
   expect(screen.queryByText('Methodology')).toBeNull()
 })
 

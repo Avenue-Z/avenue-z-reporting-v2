@@ -222,7 +222,7 @@ export const PANEL_TITLE = 'Assumptions and sources'
  */
 export const TOPIC_COLUMNS = [
   'Topic', 'Prompt count', 'Current visibility', 'Base addressable demand (monthly)', 'Base incremental exposure (monthly, directional)',
-  'Base commercial value (monthly, directional)',
+  'Base incremental modeled value (monthly, directional)',
 ] as const
 /** Spec 5.5 (:186-188): the panel's three groups. */
 export const PANEL_GROUP_TITLES = { observed: 'Observed', entered: 'You entered', fixed: 'Fixed by the model' } as const
@@ -271,7 +271,23 @@ export const liftLabel = (scenario: string) => `${scenario} visibility lift`
 // Today's copy from the retired preview (1ed7ce0a:components/aeo-opportunity-model/preview.tsx:73-76, :189, :323, :354), kept for the same things.
 export const MODELED_VISITS = 'Modeled visits'
 export const MODELED_CUSTOMERS = 'Modeled customers'
-export const COMMERCIAL_VALUE = 'Modeled commercial value'
+/**
+ * New business call, 2026-12-16: the value counts only what is added on top of today's visibility (projectScenario,
+ * model.ts), so its name says so. Stored in every new version's headline with the line under it.
+ * "The entered LTV", never an industry average: staff enter the client's own when they know it (Inputs!E20, guidance in
+ * sheet/config.ts), and nothing records which one it is (Paul's review of #822).
+ */
+export const COMMERCIAL_VALUE = 'Incremental modeled value'
+export const COMMERCIAL_VALUE_LINE = "Added value on top of today's visibility, using the entered LTV."
+/** The same line on the PDF, with the amount: a prospect keeps that page, and nothing else on it needs to show the LTV. */
+export const pdfValueLine = (ltv: string) => `Added value on top of today's visibility, using an LTV of ${ltv}.`
+const OLD_COMMERCIAL_VALUE = 'Modeled commercial value'
+/**
+ * A stored headline as shown. Versions saved before that day store the old name: they show the new name and line, which is
+ * true of them too, and keep every stored byte. Any other headline shows as stored.
+ */
+export const shownHeadline = (headline: { label: string; detail?: string }): { label: string; detail?: string } =>
+  headline.label === OLD_COMMERCIAL_VALUE ? { label: COMMERCIAL_VALUE, detail: COMMERCIAL_VALUE_LINE } : headline
 export const SEARCH_VALUE = 'Equivalent search value'
 export const cappedLine = (scenario: string) => `${scenario} reaches the 100% visibility cap.`
 /** Click-through 2026-12-10: the yellow border on a lift past the room to grow, said in words on Assumptions. */

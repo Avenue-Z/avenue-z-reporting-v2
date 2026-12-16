@@ -99,7 +99,7 @@ LTV and CPC are not a difference: both are required, as in the workbook (section
 | p.4 step 4 | Current visibility and coverage | `presentation.ts:227`, `:231` | `Summary!B8:B9` | Met |
 | p.4 step 4 | Low/Base/High side by side, selected one marked | Picker `step-results.tsx:289-291`, comparison `:333-362`, mark `:341` | `Summary!A19:F22`, `B7` | Met |
 | p.4 step 4 | Final visibility and ramp | `step-results.tsx:316`, chart `:321` | `Monthly Model!D` | Met |
-| p.4 step 4 | Exposure, visits, customers, value, search value | `presentation.ts:239-243` | `Summary!B10:B14` | Met |
+| p.4 step 4 | Exposure, visits, customers, value, search value | `presentation.ts:262-266`. The value is shown as "Incremental modeled value", not the brief's "modeled commercial value" (new business call, 2026-12-16): it counts only what is added on top of today's visibility. Older versions show the new name and keep their bytes, `shownHeadline` in `messages.ts`. The PDF prints the LTV used in the line under it, `pdfValueLine` | `Summary!B10:B14` | Met |
 | p.4 step 4 | Topics contributing most | By Peec topic, `topics.ts:26-49`, table `step-results.tsx:367` | `Topic View!A4:F7` | Met (hub work, section 7, G1) |
 | p.4 step 4 | Assumptions and sources panel, observed vs entered vs fixed | `sources-panel.tsx:30-40`, shown at `step-results.tsx:378` | `Method & Sources` | Met (hub work, section 7, G4) |
 | p.4 step 5 | Switch scenario, results update, clean screenshare | `step-results.tsx:289-291` | `Inputs!B8` | Met (hub work, section 7, B1 to B3) |
