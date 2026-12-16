@@ -29,7 +29,7 @@ test('the form shows the current settings, the env admins and the note', () => {
   render(<SettingsForm {...base} />)
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   expect(screen.getByText('Changes apply to snapshots generated from now on. Existing drafts and sent links keep their words.')).toBeInTheDocument()
-  expect(screen.getByLabelText('Who can use the Outbound Snapshot')).toHaveValue('ana@avenuez.com')
+  expect(screen.getByLabelText('Who can use the Outbound Report')).toHaveValue('ana@avenuez.com')
   expect(screen.getByText('Always admins: ryan@avenuez.com.')).toBeInTheDocument()
   expect(screen.getByLabelText('Sources section title')).toHaveValue('Cited Sources')
   expect(screen.getByLabelText('The same sentence on every report')).toBeChecked()
@@ -95,7 +95,7 @@ test('both names are text inputs that Save sends, and their errors show next to 
   expect(save.mock.calls[0][0]).toEqual(expect.objectContaining({ sidebarWordmark: 'AEO Lens', series: 'AEO Lens Report' }))
 })
 
-test('the bar has Back to the AEO Outbound Snapshot hub and Save settings, and the four cards come in order', () => {
+test('the bar has Back to the AEO Outbound Report hub and Save settings, and the four cards come in order', () => {
   render(<SettingsForm {...base} />)
   expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/tools/new-business/aeo-outbound-snapshot')
   expect(screen.getByRole('button', { name: 'Save settings' })).toBeInTheDocument()
@@ -104,9 +104,9 @@ test('the bar has Back to the AEO Outbound Snapshot hub and Save settings, and t
   expect(screen.getByLabelText('Next-step sentence')).toHaveAttribute('rows', '4')
 })
 
-test('the Who can use it note says the list covers the Outbound Snapshot only, and the model is open to staff', () => {
+test('the Who can use it note says the list covers the Outbound Report only, and the model is open to staff', () => {
   render(<SettingsForm {...base} />)
-  expect(screen.getByText('People who can open the AEO Outbound Snapshot, and who can change these settings. Any Avenue Z staff member can open the AEO Opportunity Model.')).toBeInTheDocument()
+  expect(screen.getByText('People who can open the AEO Outbound Report, and who can change these settings. Any Avenue Z staff member can open the AEO Opportunity Model.')).toBeInTheDocument()
 })
 
 test('with an unsaved change Back asks; Stay keeps the page and Leave pushes', () => {
