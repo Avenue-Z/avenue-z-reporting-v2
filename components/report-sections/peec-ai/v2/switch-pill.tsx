@@ -6,8 +6,10 @@ import f from '../design/frames.module.css'
  * An on/off switch as a kit pill: the track, then its label. `disabled` is aria-disabled, so it stays focusable and still
  * announces what is set, but it draws off and dimmed; the caller ignores the click.
  */
-export function SwitchPill({ label, checked, disabled, onClick }: {
+export function SwitchPill({ label, name = label, checked, disabled, onClick }: {
   label: string
+  /** A fuller accessible name, starting with the label. */
+  name?: string
   checked: boolean
   disabled?: boolean
   onClick: () => void
@@ -19,7 +21,7 @@ export function SwitchPill({ label, checked, disabled, onClick }: {
       role="switch"
       aria-checked={checked}
       aria-disabled={disabled}
-      aria-label={label}
+      aria-label={name}
       onClick={onClick}
       className={`${kit.pill} ${f.switch}`}
     >

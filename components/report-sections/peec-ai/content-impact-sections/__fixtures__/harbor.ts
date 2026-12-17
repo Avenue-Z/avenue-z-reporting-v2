@@ -58,6 +58,13 @@ export const withGapsOpen = (client: typeof clientRow) => {
   return { ...client, reportSectionConfig: { ...config, [tab]: { ...config[tab], clientVisible: ['prompt-gaps'] } } }
 }
 
+/** The same client with the AI crawler section hidden from its own people. */
+export const withCrawlersHidden = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, reportSectionConfig: { ...config, [tab]: { ...config[tab], clientHidden: ['crawlers'] } } }
+}
+
 // ── Peec ─────────────────────────────────────────────────────────────────────
 
 const domain = (name: string, type: string, citationCount: number, priorCitationCount: number) => ({

@@ -240,7 +240,8 @@ describe('the kit look', () => {
     expect([...root.querySelectorAll(`.${kit.pill}`)].map((el) => [el.textContent, el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked')])).toEqual([
       ['Avenue Z content', 'true'], ['All cited pages', 'false'],
       ['AI Referral Traffic', 'true'], ['Organic Search Traffic', 'false'], ['Citation Share', 'false'],
-      ['Visible to client', 'false'],
+      ['Visible to client', 'true'], // the crawler section's
+      ['Visible to client', 'false'], // Prompt gaps'
     ])
     expect(root.querySelectorAll(`.${kit.tableScroll} > table.${kit.table}`)).toHaveLength(2)
     // The classic card and its frames are gone.

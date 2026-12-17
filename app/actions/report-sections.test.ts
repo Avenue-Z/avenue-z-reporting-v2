@@ -171,7 +171,7 @@ vi.mock('@/lib/db/queries', () => ({
   getSectionTemplate: async () => null,
 }))
 
-import { saveReportSectionConfig, setClientVisible } from './report-sections'
+import { saveReportSectionConfig, setClientHidden, setClientVisible } from './report-sections'
 
 // persist() writes an SQL expression (the stored designFrom wins, see report-sections.persist.test.ts); its bound
 // parameter is the config the writer sent.
@@ -236,6 +236,50 @@ describe('clientVisible guards', () => {
     const r = await setClientVisible('acme', VK, 'prompt-gaps', true)
     expect(r.ok).toBe(true)
     expect(sent()[VK].clientVisible).toEqual(['prompt-gaps'])
+  })
+})
+
+// What it writes is in report-sections.persist.test.ts, against a real database.
+describe('setClientHidden refusals', () => {
+  beforeEach(() => {
+    h.set.mockClear()
+    h.cfg = {}
+    asRole('INTERNAL_ANALYST')
+  })
+
+  test.each(['CLIENT_ADMIN', 'CLIENT_VIEWER', ''])('forbidden for the role "%s", on their own client too', async (role) => {
+    asRole(role, 'acme')
+    expect(await setClientHidden('acme', VK, 'crawlers', false)).toEqual({ ok: false, error: 'forbidden' })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  test('signed out is refused', async () => {
+    h.session = null
+    expect(await setClientHidden('acme', VK, 'crawlers', true)).toEqual({ ok: false, error: 'unauthenticated' })
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  // A server action takes whatever the wire sends.
+  test.each([
+    ['an unknown block', VK, 'nope', true],
+    ['a name every object has', VK, 'constructor', true],
+    ['Prompt gaps, which has its own switch for admins only', VK, 'prompt-gaps', false],
+    ['another tab', 'peec-ai:pr-influence', 'crawlers', true],
+    ['a value that is not a boolean', VK, 'crawlers', 'false' as unknown as boolean],
+  ])('refuses %s', async (_what, viewKey, blockId, hidden) => {
+    expect((await setClientHidden('acme', viewKey, blockId, hidden)).ok).toBe(false)
+    expect(h.set).not.toHaveBeenCalled()
+  })
+
+  test('an analyst still cannot open Prompt gaps, nor a client admin undo the hiding with a settings save', async () => {
+    expect(await setClientVisible('acme', VK, 'prompt-gaps', true)).toEqual({ ok: false, error: 'forbidden' })
+    expect((await setClientVisible('acme', VK, 'crawlers', true)).ok).toBe(false)
+    asRole('CLIENT_ADMIN', 'acme')
+    h.cfg = { [VK]: { clientHidden: ['crawlers'] } }
+    expect(await saveReportSectionConfig('acme', VK, { clientHidden: [] })).toEqual({ ok: false, error: 'clientHidden is set with setClientHidden' })
+    expect(h.set).not.toHaveBeenCalled()
+    expect((await saveReportSectionConfig('acme', VK, { sharedParts: [] })).ok).toBe(true)
+    expect(sent()[VK].clientHidden).toEqual(['crawlers'])
   })
 })
 

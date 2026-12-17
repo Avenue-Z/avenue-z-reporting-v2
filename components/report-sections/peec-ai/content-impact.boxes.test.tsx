@@ -203,6 +203,19 @@ describe('the new view', () => {
     expect(blocks(root).slice(-3).map((el) => [heading(el), shown(el)])).toEqual([[SECTIONS.crawlers, [`${PREFIX}crawlers`]], ['Prompt gaps', []], [undefined, [RECOMMENDATIONS]]])
   })
 
+  it('the crawler section hidden: its Analysis box goes with it for a client, on screen, in the PDF and in what is sent', async () => {
+    h.client = harbor.withCommentary(harbor.withCrawlersHidden(harbor.clientFrom('2026-08')))
+    for (const Around of [Fragment, ExportModeProvider]) {
+      const root = await settled({ audience: 'client' }, Around)
+      expect(shown(root)).toEqual([TAB, ...SECTION_KEYS.slice(0, -1), RECOMMENDATIONS])
+      expect(blocks(root).slice(-2).map((el) => [heading(el), shown(el)])).toEqual([[SECTIONS.momentum, [`${PREFIX}momentum`]], [undefined, [RECOMMENDATIONS]]])
+    }
+    const props = await sent({ audience: 'client' })
+    expect(props).toContain(textOf(`${PREFIX}momentum`))
+    expect(props).not.toMatch(/AI crawler|crawled most|from Profound|:crawlers|crawlerState/i)
+    expect(shown(await settled())).toEqual([TAB, ...SECTION_KEYS, RECOMMENDATIONS])
+  })
+
   it('reads the tab in three queries, the sections in one', async () => {
     await settled()
     expect(h.readPrefix.mock.calls).toEqual([['harbor-id', PREFIX]])

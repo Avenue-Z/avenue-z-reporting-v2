@@ -69,7 +69,7 @@ export function PromptGapsBlock({
           <p className={c.description}>{GAPS.description}</p>
         </div>
         {canToggle && (
-          <ClientVisibleSwitch clientSlug={clientSlug} viewKey={PROMPT_GAPS_VIEW_KEY} blockId={PROMPT_GAPS_BLOCK_ID} checked={clientVisible} {...lookProp(look)} />
+          <ClientVisibleSwitch clientSlug={clientSlug} viewKey={PROMPT_GAPS_VIEW_KEY} blockId={PROMPT_GAPS_BLOCK_ID} section={GAPS.title} checked={clientVisible} {...lookProp(look)} />
         )}
       </div>
       {result.ok ? (

@@ -153,6 +153,7 @@ Anchor Care
 0
 AI crawler visits vs. human visits, by page
 See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.
+Visible to client
 Low Bot, High Human
 High Bot, High Human
 Low Bot, Low Human
@@ -325,6 +326,7 @@ Which pages are gaining or losing momentum?
 Turn on a comparison period from the date picker to see which pages are gaining momentum across periods.
 AI crawler visits vs. human visits, by page
 See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.
+Visible to client
 Low Bot, High Human
 High Bot, High Human
 Low Bot, Low Human

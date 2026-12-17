@@ -16,11 +16,12 @@ import type { AeoSectionId } from '@/lib/commentary/aeo-sections'
 import { parseDateRange } from '@/lib/ga4/client'
 import { getClientBySlug } from '@/lib/db/queries'
 import { isCollecting } from '@/lib/health/collector'
-import { isClientVisible } from '@/lib/report-sections/mutations'
+import { isClientHidden, isClientVisible } from '@/lib/report-sections/mutations'
 import { shouldComputePromptGaps, PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from './prompt-gaps'
 import { startContentImpact } from './content-impact-sections/requests'
 import { KpiSkeleton, SectionSkeleton } from './content-impact-sections/cards'
-import { CONTENT, CRAWLERS, DISCOVERY, MOMENTUM } from './content-impact-sections/heads'
+import { CONTENT, DISCOVERY, MOMENTUM } from './content-impact-sections/heads'
+import { CRAWLERS } from './content-impact-sections/crawlers-head'
 import { GAPS } from './content-impact-sections/gaps-head'
 import { HEIGHTS } from './content-impact-sections/heights'
 import type { AeoLook } from './content-impact-sections/look'
@@ -28,7 +29,7 @@ import { AiReferralTile, CitationShareTile, OrganicTile, PromptCoverageTile, kpi
 import { ContentTableSection } from './content-impact-sections/content'
 import { DiscoverySection } from './content-impact-sections/discovery'
 import { MomentumSection } from './content-impact-sections/momentum'
-import { CrawlersSection } from './content-impact-sections/crawlers'
+import { CrawlersSection, CRAWLERS_BLOCK_ID, CRAWLERS_VIEW_KEY } from './content-impact-sections/crawlers'
 import { GapsSection } from './content-impact-sections/gaps'
 import { NarrativeSection } from './content-impact-sections/narrative'
 
@@ -112,7 +113,11 @@ export async function ContentImpactReport({
   // An old view leaves out the commentary written for the new one (spec 6.2).
   const oldViewStart = newView ? null : aeoStartMonth(clientRow)
 
-  const requests = startContentImpact({ clientSlug, dateRange, compareRange, audience, ...(newView ? { fixedRange } : {}) })
+  // Decided here for the section, its placeholder, its commentary box and its requests alike: a client gets none of them.
+  const crawlersHidden = isClientHidden(clientRow?.reportSectionConfig, CRAWLERS_VIEW_KEY, CRAWLERS_BLOCK_ID)
+  const skipCrawlers = crawlersHidden && audience !== 'internal'
+
+  const requests = startContentImpact({ clientSlug, dateRange, compareRange, audience, skipCrawlers, ...(newView ? { fixedRange } : {}) })
   const compareActive = requests.compareIso !== null
   const words = kpiWords(models)
   // Decided here, not only in GapsSection: a client viewer with the block off must not see even its placeholder.
@@ -187,10 +192,12 @@ export async function ContentImpactReport({
     ),
     crawlers: (
       <Section name={CRAWLERS.title} placeholder={<SectionSkeleton {...CRAWLERS} look={look} height={heights.crawlers} />}>
-        <CrawlersSection requests={requests} look={look} />
+        <CrawlersSection requests={requests} look={look} {...(audience === 'internal' ? { staff: { clientSlug, hidden: crawlersHidden } } : {})} />
       </Section>
     ),
   }
+
+  const drawn = (Object.keys(sections) as (keyof typeof sections)[]).filter((id) => id !== 'crawlers' || !skipCrawlers)
 
   const gaps = showGaps && (
     <Section name={GAPS.title} placeholder={<SectionSkeleton {...GAPS} look={look} height={heights.gaps} />}>
@@ -211,7 +218,7 @@ export async function ContentImpactReport({
       <AeoTabBox {...box} kind="insights" />
       <AeoSectionHead title={TITLE} description={INTRO} />
       {narrative}
-      {(Object.keys(sections) as (keyof typeof sections)[]).map((id) => (
+      {drawn.map((id) => (
         <section key={id}>
           <div className={`${f.overBox} @container`}>{sections[id]}</div>
           <AeoSectionBox {...box} section={id} />
@@ -225,7 +232,7 @@ export async function ContentImpactReport({
       <SharedPartsHeader viewKey={TAB} clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />
       <SectionHeader icon={FileText} title={TITLE} subtitle={INTRO} />
       {narrative}
-      {Object.entries(sections).map(([id, section]) => <Fragment key={id}>{section}</Fragment>)}
+      {drawn.map((id) => <Fragment key={id}>{sections[id]}</Fragment>)}
       {gaps}
     </div>
   )
