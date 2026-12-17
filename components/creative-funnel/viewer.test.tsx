@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { startTransition } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vitest'
 import { REPORT_SANDBOX } from '@/lib/aeo-outbound/sandbox'
@@ -66,6 +67,41 @@ test('changing the range keeps the current client', () => {
   render(view('3'))
   fireEvent.change(screen.getByLabelText('Date range'), { target: { value: 'week' } })
   expect(push).toHaveBeenCalledWith('?client=b&range=week')
+})
+
+test.each([
+  ['Date range', 'week', 'Client', 'b'],
+  ['Client', 'b', 'Date range', 'week'],
+])('keeps a pending %s choice when the other menu changes', async (first, value, second, next) => {
+  // Keep the router transition open until the server supplies the new selection.
+  let finish!: () => void
+  const navigation = new Promise<void>((resolve) => { finish = resolve })
+  push.mockImplementationOnce(() => startTransition(() => navigation))
+  const { rerender } = render(view('2'))
+  const previous = await frame()
+  fireEvent.load(previous)
+  try {
+    fireEvent.change(screen.getByLabelText(first), { target: { value } })
+    fireEvent.change(screen.getByLabelText(second), { target: { value: next } })
+    expect(push).toHaveBeenLastCalledWith('?client=b&range=week')
+    expect(screen.getByLabelText('Client')).toHaveValue('b')
+    expect(screen.getByLabelText('Date range')).toHaveValue('week')
+    expect(screen.getByLabelText('Client').closest('[data-pending]')).not.toBeNull()
+    expect(loading()).toBeInTheDocument()
+    expect(previous).toHaveAttribute('inert')
+  } finally {
+    await act(async () => { finish() })
+  }
+  // If the navigation is cancelled, restore the loaded report without a second request.
+  expect(await frame()).toBe(previous)
+  expect(previous).not.toHaveAttribute('inert')
+  expect(screen.getByLabelText('Client').closest('[data-pending]')).toBeNull()
+  expect(loading()).toBeNull()
+  rerender(view('4'))
+  expect(await frame()).toHaveAttribute('src', '/api/creative-funnel/pages/4')
+  rerender(view('2'))
+  expect(screen.getByLabelText('Client')).toHaveValue('a')
+  expect(screen.getByLabelText('Date range')).toHaveValue('month')
 })
 
 test('each report gets a fresh frame and loading line until its own load event', async () => {

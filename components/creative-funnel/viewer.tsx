@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useOptimistic, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { REPORT_SANDBOX } from '@/lib/aeo-outbound/sandbox'
 
@@ -16,6 +16,7 @@ const selectStyle = 'mt-1.5 w-full min-w-0 rounded-md border border-white/10 bg-
 
 export function Viewer({ reports, current }: { reports: ViewerReport[]; current: string }) {
   const router = useRouter()
+  const [selection, select] = useOptimistic(current)
   const tab = useRef('')
   const frame = useRef<HTMLIFrameElement>(null)
   const [shown, setShown] = useState<{ id: string; src: string; loaded: boolean } | null>(null)
@@ -42,21 +43,30 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
 
   const report = reports.find((r) => r.id === current)
   if (!report) return null
+  const choice = reports.find((r) => r.id === selection) ?? report
+  const pending = choice.id !== current
   const clients = new Map(reports.map((r) => [r.clientSlug, r.clientName]))
-  const ranges = reports.filter((r) => r.clientSlug === report.clientSlug)
+  const ranges = reports.filter((r) => r.clientSlug === choice.clientSlug)
 
   function navigate(client: string, range: string) {
     const options = reports.filter((r) => r.clientSlug === client)
     const next = options.find((r) => r.rangeKey === range) ?? options[0]
-    router.push(`?${new URLSearchParams({ client, range: next.rangeKey })}`)
+    // The other menu can change before the server returns the first choice.
+    startTransition(() => {
+      select(next.id)
+      router.push(`?${new URLSearchParams({ client, range: next.rangeKey })}`)
+    })
   }
 
   return (
     <>
-      <div className="grid min-w-0 grid-cols-1 gap-3 self-center @min-[32rem]:grid-cols-[2fr_3fr] @min-[32rem]:gap-4">
+      <div
+        data-pending={pending || undefined}
+        className="grid min-w-0 grid-cols-1 gap-3 self-center @min-[32rem]:grid-cols-[2fr_3fr] @min-[32rem]:gap-4"
+      >
         <label className="min-w-0 text-xs font-semibold text-text-muted">
           Client
-          <select className={selectStyle} value={report.clientSlug} onChange={(e) => navigate(e.target.value, report.rangeKey)}>
+          <select className={selectStyle} value={choice.clientSlug} onChange={(e) => navigate(e.target.value, choice.rangeKey)}>
             {Array.from(clients, ([slug, name]) => (
               <option key={slug} value={slug} className="bg-[#0f0f0f]">{name}</option>
             ))}
@@ -64,7 +74,7 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
         </label>
         <label className="min-w-0 text-xs font-semibold text-text-muted">
           Date range
-          <select className={selectStyle} value={report.rangeKey} onChange={(e) => navigate(report.clientSlug, e.target.value)}>
+          <select className={selectStyle} value={choice.rangeKey} onChange={(e) => navigate(choice.clientSlug, e.target.value)}>
             {ranges.map((r) => (
               <option key={r.rangeKey} value={r.rangeKey} className="bg-[#0f0f0f]">{r.label}</option>
             ))}
@@ -72,13 +82,14 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
         </label>
       </div>
       <div className="relative col-span-full min-h-0 min-w-0">
-        {(shown?.id !== current || !shown.loaded) && (
+        {(pending || shown?.id !== current || !shown.loaded) && (
           <p role="status" className="absolute inset-0 z-10 bg-black py-2 text-sm text-text-muted">Loading the report…</p>
         )}
         {shown?.id === current && (
           <iframe
             key={shown.id}
             ref={frame}
+            inert={pending}
             title={`Creative Funnel for ${report.clientName}, ${report.label}`}
             className="block h-full w-full rounded-lg border border-white/10 [color-scheme:dark]"
             src={shown.src}
