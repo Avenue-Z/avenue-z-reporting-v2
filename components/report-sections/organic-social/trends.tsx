@@ -52,8 +52,9 @@ function dropAgreed(overrides: Record<string, boolean>, annotations: ChartAnnota
 export function ChannelTrendChart({
   title, series, annotations, annotationControls, noteControls, shaded, frameless, valueFormat = 'number',
 }: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; annotationControls?: AnnotationControls; noteControls?: NoteControls
-  /** 'duration' prints the axis and hover in seconds as durations (YouTube's avg view duration). A string, not a
-   *  function, because this is a client component. Default 'number': the chart hands LineChart no format, as before. */
+  /** 'duration' prints the axis and hover in seconds as durations (a contract graph's format; YouTube's only such graph,
+   *  avg view duration, is off the tab). A string, not a function, because this is a client component. Default 'number': the
+   *  chart hands LineChart no format, as before. */
   valueFormat?: 'number' | 'duration' } & ChartLook) {
   // This chart's state is per view: each tab and each month gets its own instance, because both report
   // pages wrap the section in a Suspense keyed on the tab and the month (app/dashboard and app/portal
@@ -271,7 +272,8 @@ export function ChannelTrendChart({
 
 /** The chart as the PDF export prints it (spec 2026-10-06 §7): title, legend and chart as one unbreakable
  *  block; the annotations a client sees, numbered in date order, as a mark at each day's point and a list
- *  under the chart. No hover cards, toggles or note editors. */
+ *  under the chart. No hover cards, toggles or note editors. A YouTube graph and its list are one block too, so they
+ *  share a page unless they are taller than one. */
 function ExportChannelTrendChart({ title, series, annotations, shaded, frameless, valueFormat = 'number' }: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; valueFormat?: 'number' | 'duration' } & ChartLook) {
   const printable = (annotations ?? []).filter(isClientVisible).sort((a, b) => a.date.localeCompare(b.date))
   const onSeries = new Set(series.points.map((p) => String(p.date)))
@@ -281,7 +283,7 @@ function ExportChannelTrendChart({ title, series, annotations, shaded, frameless
   const marks = [...numbers].map(([x, n]) => ({ x, label: String(n) }))
   const yKeys = series.channels.map((c) => ({ key: c, label: c, color: colorFor(c) }))
   return (
-    <section className="space-y-3">
+    <section className="space-y-3" {...(isYoutubeSeries(series) ? { 'data-export-block': '' } : {})}>
       <div data-export-block="" className="space-y-3">
         <h2 className="text-sm font-extrabold uppercase tracking-widest text-text-muted">{title}</h2>
         {isEmptyTrend(series) ? <NoData /> : (
