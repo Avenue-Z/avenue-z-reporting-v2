@@ -4,7 +4,7 @@ I reviewed all 23 files in [PR #824](https://github.com/Avenue-Z/avenue-z-report
 
 Since `28f94bc8`, the header and frame sizing changed in `d0d94a7a`. Fast menu changes and their loading state were fixed in `070a6ed5`. The branch incorporated `dev` in `5734758c` and `35241b98`. I found no unrelated feature changes in the three-dot diff.
 
-Paul and Thomas review the feature on GitHub. This record documents the self-review. Paul’s approval is pending. This review record changes no code.
+Paul and I review the feature on GitHub. This record documents the self-review. Paul approved #824 at 35241b98 on 2026-12-17. This review record changes no code.
 
 | Area | Files reviewed |
 |---|---|
@@ -21,7 +21,7 @@ Staff use Tools > Paid Media > Creative Funnel to see where each Meta ad loses s
 - Every figure, chart, ad link and analysis comes from a finished HTML page generated upstream from read-only Meta data. The dashboard does no metric calculations or Meta queries. The supplied manifest provides client and range labels, the calendar dates and the pull timestamp. The dashboard warns in yellow after more than seven Eastern calendar days.
 - In the supplied report, spend and purchases are Meta totals. ROAS is attributed purchase value divided by spend. CPA is spend divided by purchases. Account ratios use totals. The customer breakdown assigns spend to each group. Trusted ads have at least 50 purchases in the selected range. Each drop-off note identifies the ad’s weakest step by comparing it with the average for similar ads. The account audit is a separate 30-day view. I verified display parity, without independently validating the upstream extraction or attribution.
 - The manual loader checks arguments, the target host, strict manifest, page byte counts, UTF-8 and SHA-256 before opening the store. It previews by default. With `--apply`, one statement saves one client's entire set. It reads the visible pages back and checks their hashes. A verification failure after the insert leaves that set live.
-- The newest whole set for each client wins by save time, then load ID. Missing ranges disappear. Previous pages remain available to staff by ID. A repeat with identical ordered keys, hashes and pull times skips the insert. A manifest-only wording change therefore does not replace pages.
+- The newest whole set for each client wins by save time, then load ID. Missing ranges disappear. Previous pages remain available to staff by ID. A repeat with identical ordered keys, hashes and pull times skips the insert. A manifest-only change to names, labels or dates therefore does not replace pages.
 - The staff page and report route each check access. The route returns 403 before a report lookup for a client or signed-out session. It returns 404 for a malformed or unknown ID and 503 for a failed read. It sends the existing report CSP and no-store, nosniff and no-referrer headers on every response.
 - The list excludes HTML. The frame fetches one report, uses `REPORT_SANDBOX` without `allow-same-origin`, and accepts a short alphanumeric tab name only from the active frame window. The URL records the client and range. Changing menus keeps the active tab. Reopening the URL starts on Overview.
 
