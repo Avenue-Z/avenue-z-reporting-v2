@@ -14,7 +14,7 @@ export function FollowerGraph({
   return <ChannelTrendChart series={series} title={title} annotations={annotations} annotationControls={annotationControls} noteControls={noteControls} {...(valueFormat ? { valueFormat } : {})} {...lookOf({ shaded, frameless })} />
 }
 
-/** A channel's follower part drawing more than one daily graph (YouTube: net new, avg view duration, video views; spec
+/** A channel's follower part drawing more than one daily graph (YouTube: net new, then video views; spec
  *  2026-12-14-youtube-tab-design.md 4.3), one after another. `charts[i]` names `graphs[i]`'s chart, so the kit draws each
  *  in its own card with its own analysis box (trends-kit.tsx). A graph whose request failed is its fallback card. */
 export function GraphStack({ graphs }: { graphs: ReactNode[]; charts: AnnotationChart[] }) {

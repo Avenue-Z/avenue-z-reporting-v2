@@ -1,7 +1,7 @@
 // The YouTube tab against its outline (spec docs/superpowers/specs/2026-12-14-youtube-tab-design.md 2a, 4.3 and 5): APFM's
 // pinned parts, in APFM's order, through the real part registry and the real getters, on a recording Dash client that
-// answers with synthetic data. Every one of the 50 outline elements is on the page, in contract order, with its value;
-// nothing else is. The commentary and recommendations boxes are the shared header every tab draws and are not part of it.
+// answers with synthetic data. Every outline element Jasmine kept is on the page, in contract order, with its value; nothing
+// else is, the five she removed on 2026-12-16 included. The commentary and recommendations boxes are the shared header every tab draws and are not part of it.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { Suspense, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
@@ -30,7 +30,7 @@ vi.mock('@/app/actions/organic-social', () => ({ setAnnotationHiddenAction: vi.f
 import { DashApiError, DashSocialClient } from '@/lib/dash-social/client'
 import type { ReportsDataParams } from '@/lib/dash-social/types'
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { cardFields, elementById, graphs, moreStats, tiles } from '@/lib/organic-social/youtube/contract'
+import { cardFields, drawnGraphs, drawnTiles, elementById, moreStats, tiles } from '@/lib/organic-social/youtube/contract'
 import { getPlatformHeadlines } from '@/lib/organic-social/headlines'
 import { getFollowerGraph } from '@/lib/organic-social/followers'
 import { getEngagementTrend } from '@/lib/organic-social/trends'
@@ -120,19 +120,34 @@ const tileTitles = (el: HTMLElement) => text(el.querySelectorAll(`.${kit.kpi} .$
 const ERROR = "Couldn't load this section."
 const EMPTY = 'No data for this period.'
 
-describe('every outline element, in contract order, and nothing else', () => {
-  test('the sixteen tiles: A1 to A6 under Data, P1 to P10 under the Posts label', async () => {
+describe('every outline element she kept, in contract order, and nothing else', () => {
+  test('the twelve tiles: four under Data, eight under the Posts label', async () => {
     const el = await drawTab()
     expect(text(el.querySelectorAll('h3'))).toEqual(['Data', 'Posts Published During Reporting Period'])
-    expect(tileTitles(part(el, 'platform-headlines'))).toEqual(tiles('data').map((e) => e.label))
-    expect(tileTitles(part(el, 'engagement-breakdown'))).toEqual(tiles('posts').map((e) => e.label))
-    expect(tileTitles(el)).toEqual([...tiles('data'), ...tiles('posts')].map((e) => e.label))
+    expect(tileTitles(part(el, 'platform-headlines'))).toEqual(drawnTiles('data').map((e) => e.label))
+    expect(tileTitles(part(el, 'engagement-breakdown'))).toEqual(drawnTiles('posts').map((e) => e.label))
+    expect(tileTitles(el)).toEqual([...drawnTiles('data'), ...drawnTiles('posts')].map((e) => e.label))
     expect(part(el, 'ytd-review').textContent).toBe('')
   })
 
-  test('the four graphs, then the two lists, are the only headings', async () => {
+  // Her words, 2026-12-16, written out here so that this does not lean on the contract's flags.
+  test('what she removed is gone, and what shares its name elsewhere stays', async () => {
     const el = await drawTab()
-    const graphTitles = graphs().map((e) => `YouTube ${e.label}`)
+    for (const t of ['Avg. View Duration', 'Watch Time']) {
+      expect(tileTitles(part(el, 'platform-headlines'))).not.toContain(t)
+      expect(tileTitles(part(el, 'engagement-breakdown'))).toContain(t)
+    }
+    for (const t of ['Avg. Percentage Viewed', 'Dislikes']) {
+      expect(tileTitles(el)).not.toContain(t)
+      expect(text(el.querySelectorAll('[data-more] dt')).filter((x) => x === t)).toHaveLength(4) // the four cards' More stats
+    }
+    expect(text(el.querySelectorAll('h2'))).not.toContain('YouTube Avg. View Duration Over Time')
+    expect(el.querySelectorAll(`.${kit.card} h2`)).toHaveLength(3)
+  })
+
+  test('the three graphs, then the two lists, are the only headings', async () => {
+    const el = await drawTab()
+    const graphTitles = drawnGraphs().map((e) => `YouTube ${e.label}`)
     expect(text(el.querySelectorAll(`.${kit.card} h2`))).toEqual(graphTitles)
     expect(text(el.querySelectorAll('[data-yt-list] h2'))).toEqual([elementById('V1').label, elementById('V2').label])
     expect(text(el.querySelectorAll('h2'))).toEqual([...graphTitles, elementById('V1').label, elementById('V2').label])
@@ -180,13 +195,15 @@ describe('every outline element, in contract order, and nothing else', () => {
 
   // The Data block and the Posts row each ask for the tiles; the requests are identical, so React.cache makes them one per
   // render on the server (it does not dedupe outside a server render, so this test sees each).
-  test('the tab asks for one tiles answer, four graphs and one content answer, all YouTube', async () => {
+  test('the tab asks for one tiles answer, three graphs and one content answer, all YouTube', async () => {
     await drawTab()
     const reports = requests.filter((p): p is ReportsDataParams => 'reportType' in p)
     const tileReqs = reports.filter((p) => p.reportType === 'TOTAL_GROUPED_METRIC')
     expect(tileReqs).toHaveLength(2)
     expect(tileReqs[1]).toEqual(tileReqs[0])
-    expect(reports.filter((p) => p.reportType === 'GRAPH').map((p) => p.metrics[0]).sort()).toEqual(graphs().map((e) => e.source.metric).sort())
+    // All 16 still: the request is part of a stored month's key, and the last day's check reads two of the four not drawn.
+    expect([...tileReqs[0].metrics].sort()).toEqual([...tiles('data'), ...tiles('posts')].map((e) => e.source.metric).sort())
+    expect(reports.filter((p) => p.reportType === 'GRAPH').map((p) => p.metrics[0]).sort()).toEqual(drawnGraphs().map((e) => e.source.metric).sort())
     // The lists and the peak posts behind the graphs (graph-posts.ts) read the same YouTube answer: one per render on the server.
     const content = requests.filter((p) => 'channel' in p)
     expect(content.length).toBeGreaterThan(0)
@@ -210,11 +227,15 @@ describe('the PDF export', () => {
   test('each graph card, the Posts row and each row of cards are their own blocks; More stats print open', async () => {
     const el = await drawTab({ exporting: true })
     const blocks = [...el.querySelectorAll('[data-export-block]')]
-    for (const t of graphs().map((e) => `YouTube ${e.label}`)) {
-      expect(blocks.filter((b) => b.querySelector('h2')?.textContent === t && b.querySelectorAll('h2').length === 1)).toHaveLength(1)
+    for (const t of drawnGraphs().map((e) => `YouTube ${e.label}`)) {
+      // The whole graph, and inside it the chart alone (the pages break there only when the graph is taller than a page).
+      const own = blocks.filter((b) => b.querySelector('h2')?.textContent === t && b.querySelectorAll('h2').length === 1)
+      expect(own).toHaveLength(2)
+      expect(own[0].querySelectorAll('ul[aria-label="Annotations"] > li').length).toBeGreaterThan(0)
+      expect(own[1].querySelector('ul[aria-label="Annotations"]')).toBeNull()
     }
     const posts = blocks.find((b) => b.querySelector('h3')?.textContent === 'Posts Published During Reporting Period')!
-    expect(tileTitles(posts as HTMLElement)).toEqual(tiles('posts').map((e) => e.label))
+    expect(tileTitles(posts as HTMLElement)).toEqual(drawnTiles('posts').map((e) => e.label))
     const rows = [...el.querySelectorAll('[data-yt-list] > [data-export-block]')]
     expect(rows).toHaveLength(2)
     expect(rows.every((r) => r.querySelectorAll('[data-post-id]').length === 2)).toBe(true)
@@ -233,14 +254,14 @@ describe('failure rows (spec section 5)', () => {
     expect(part(el, 'platform-headlines').textContent).toContain(ERROR)
     expect(part(el, 'engagement-breakdown').textContent).toContain(ERROR)
     expect(tileTitles(el)).toEqual([])
-    expect(graphCards(el)).toHaveLength(4)
+    expect(graphCards(el)).toHaveLength(3)
     expect(el.querySelectorAll('[data-yt-list] [data-post-id]')).toHaveLength(4)
   })
 
-  test('one graph fails: its card shows the error, the other three render', async () => {
+  test('one graph fails: its card shows the error, the other two render', async () => {
     failWhen = (p) => 'reportType' in p && p.reportType === 'GRAPH' && p.metrics[0] === 'VIEWS'
     const el = await drawTab()
-    expect(graphCards(el)).toEqual(graphs().filter((e) => e.id !== 'G3').map((e) => `YouTube ${e.label}`))
+    expect(graphCards(el)).toEqual(drawnGraphs().filter((e) => e.id !== 'G3').map((e) => `YouTube ${e.label}`))
     expect(part(el, 'follower-graph').textContent).toContain(ERROR)
     expect(part(el, 'engagement-trend').textContent).not.toContain(ERROR)
   })
@@ -250,8 +271,8 @@ describe('failure rows (spec section 5)', () => {
     const el = await drawTab()
     expect(part(el, 'top-content').textContent).toContain(ERROR)
     expect(el.querySelectorAll('[data-yt-list]')).toHaveLength(0)
-    expect(tileTitles(el)).toHaveLength(16)
-    expect(graphCards(el)).toHaveLength(4)
+    expect(tileTitles(el)).toHaveLength(12)
+    expect(graphCards(el)).toHaveLength(3)
   })
 
   // PR 779 review, round 2 (issue 786): the answers Dash gives a brand with no YouTube account, read 2026-12-15.
@@ -266,13 +287,13 @@ describe('failure rows (spec section 5)', () => {
     expect(tileTitles(el)).toEqual([])
     expect(part(el, 'platform-headlines').textContent).toContain(EMPTY)
     expect(part(el, 'engagement-breakdown').textContent).toContain(EMPTY)
-    expect(graphCards(el)).toEqual(graphs().map((e) => `YouTube ${e.label}`))
-    expect(part(el, 'follower-graph').textContent!.split(EMPTY)).toHaveLength(4)
+    expect(graphCards(el)).toEqual(drawnGraphs().map((e) => `YouTube ${e.label}`))
+    expect(part(el, 'follower-graph').textContent!.split(EMPTY)).toHaveLength(3)
     expect(part(el, 'engagement-trend').textContent!.split(EMPTY)).toHaveLength(2)
     expect(part(el, 'top-content').textContent!.split(EMPTY)).toHaveLength(3)
     expect(writeLock).not.toHaveBeenCalled()
     const warned = vi.mocked(console.warn).mock.calls.map((c) => c.map(String).join(' '))
-    for (const p of ['tiles', 'followers', 'avg-view-duration', 'video-views', 'engagements', 'posts']) expect(warned, p).toContain(`[organic-social] youtube not connected in Dash slug=apfm part=${p}`)
+    for (const p of ['tiles', 'followers', 'video-views', 'engagements', 'posts']) expect(warned, p).toContain(`[organic-social] youtube not connected in Dash slug=apfm part=${p}`)
     expect(vi.mocked(console.error)).not.toHaveBeenCalled()
     for (const l of warned) expect(l).not.toContain(String(BRAND))
   })
