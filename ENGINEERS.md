@@ -519,13 +519,13 @@ GWS-only OAuth is wired up: `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` set in Verce
 
 **Fix:** Once the customer-column issue is confirmed resolved, remove all `[forms-debug]` lines from `getFormSubmissionCounts`.
 
-### 🟡 Commentary Server Actions Are Untested
+### 🟡 Commentary Server Actions Are Only Partly Tested
 
 The commentary **pure logic** is well covered (`lib/commentary/*.test.ts`), as is the
 RSC props boundary (`components/report-sections/commentary/index.test.tsx`) and panel
-rendering. The four server actions in `app/actions/commentary.ts` are not: nothing
-exercises their auth gates, their `clientSlug` scoping, or their `isNull(deletedAt)`
-race guards.
+rendering. Who may call the four server actions in `app/actions/commentary.ts` is covered too
+(`app/actions/commentary.access.test.ts`). Nothing exercises their `clientSlug` scoping or their
+`isNull(deletedAt)` race guards.
 
 That is the riskiest code in the feature — every recent security fix landed there
 (`306aaaa` strip attribution, `a184063` null deletedAt/deletedBy, `ce3a605` client
@@ -534,8 +534,7 @@ approve path is the priority: its race guard is coupled to the
 `report_commentary_no_deleted_approved` CHECK constraint, so a regression there throws
 out of the action instead of returning a `Result`.
 
-**Fix:** Add `app/actions/commentary.test.ts` covering, per action: non-`@avenuez.com`
-rejected, non-approver rejected on approve/revoke, a row from another client rejected
+**Fix:** Add `app/actions/commentary.test.ts` covering, per action: a row from another client rejected
 with `not found`, and a lost delete race returning `not found` rather than `{ ok: true }`.
 See [`lib/commentary/ENGINEERS.md`](./lib/commentary/ENGINEERS.md#write-path).
 

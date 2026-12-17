@@ -6,7 +6,7 @@ import { db } from '@/lib/db/client'
 import { reportCommentary } from '@/lib/db/schema'
 import { getClientBySlug } from '@/lib/db/queries'
 import { auth } from '@/auth'
-import { canEditCommentary, canApproveCommentary } from '@/lib/commentary/permissions'
+import { commentaryCapabilities } from '@/lib/commentary/permissions'
 import { isCommentaryViewKey } from '@/lib/commentary/views'
 import { sanitizeCommentaryHtml } from '@/lib/commentary/sanitize'
 import { validateCommentaryInput, planCommentaryWrite, authorizeRowForClient, guardNotDeleted, canDeleteDraft } from '@/lib/commentary/mutations'
@@ -58,7 +58,7 @@ async function findCommentaryRow(id: string) {
 export async function saveCommentary(input: CommentaryInput): Promise<Result> {
   const session = await auth()
   const email = session?.user?.email
-  if (!canEditCommentary(email)) return { ok: false, error: 'forbidden' }
+  if (!commentaryCapabilities(session?.user).canEdit) return { ok: false, error: 'forbidden' }
   if (!isCommentaryViewKey(input.viewKey)) return { ok: false, error: 'invalid viewKey' }
 
   const client = await getClientBySlug(input.clientSlug)
@@ -135,7 +135,7 @@ export async function saveCommentary(input: CommentaryInput): Promise<Result> {
 export async function approveCommentary(clientSlug: string, id: string): Promise<Result> {
   const session = await auth()
   const email = session?.user?.email
-  if (!canApproveCommentary(email)) return { ok: false, error: 'forbidden' }
+  if (!commentaryCapabilities(session?.user).canApprove) return { ok: false, error: 'forbidden' }
 
   const client = await getClientBySlug(clientSlug)
   if (!client) return { ok: false, error: 'client not found' }
@@ -164,8 +164,7 @@ export async function approveCommentary(clientSlug: string, id: string): Promise
  *  scoped to clientSlug on the same basis as approveCommentary. */
 export async function revokeCommentary(clientSlug: string, id: string): Promise<Result> {
   const session = await auth()
-  const email = session?.user?.email
-  if (!canApproveCommentary(email)) return { ok: false, error: 'forbidden' }
+  if (!commentaryCapabilities(session?.user).canApprove) return { ok: false, error: 'forbidden' }
 
   const client = await getClientBySlug(clientSlug)
   if (!client) return { ok: false, error: 'client not found' }
@@ -201,7 +200,7 @@ export async function revokeCommentary(clientSlug: string, id: string): Promise<
 export async function deleteCommentaryDraft(clientSlug: string, id: string): Promise<Result> {
   const session = await auth()
   const email = session?.user?.email
-  if (!canEditCommentary(email)) return { ok: false, error: 'forbidden' }
+  if (!commentaryCapabilities(session?.user).canEdit) return { ok: false, error: 'forbidden' }
 
   const client = await getClientBySlug(clientSlug)
   if (!client) return { ok: false, error: 'client not found' }

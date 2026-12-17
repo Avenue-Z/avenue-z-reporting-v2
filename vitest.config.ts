@@ -41,6 +41,7 @@ export default defineConfig({
       'lib/salesforce/base.timeout.test.ts',
       'lib/supermetrics/client.retry.test.ts',
       'lib/linkedin/kpis.dash.test.ts',
+      'lib/auth/auth-config.test.ts',
       'lib/auth/jwt-callback.test.ts',
       'lib/auth/service-cookie-marker.test.ts',
       // Paid Search regression guards (converted from node:assert scripts): the

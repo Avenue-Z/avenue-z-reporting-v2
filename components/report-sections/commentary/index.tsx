@@ -1,7 +1,7 @@
 // components/report-sections/commentary/index.tsx
 import { auth } from '@/auth'
 import { getClientBySlug, getCommentaryForView } from '@/lib/db/queries'
-import { canEditCommentary, canApproveCommentary } from '@/lib/commentary/permissions'
+import { commentaryCapabilities } from '@/lib/commentary/permissions'
 import { visibleEntries, pickDefaultEntry, historyEntries, toClientSafeEntry } from '@/lib/commentary/select'
 import type { CommentaryViewKey } from '@/lib/commentary/views'
 import { CommentaryPanel } from './commentary-panel'
@@ -20,7 +20,7 @@ export async function CommentarySection({ clientSlug, viewKey, requestedRange, l
    *  crosses to the browser. */
   look?: 'kit'
   /** Staff's "Preview as client" (Organic Social, the last look fixes L5): the box renders as a client's. On locked months the
-   *  month is still the real role's (monthlyCommentary); otherwise the viewer is treated as a client (no email). */
+   *  month is still the real role's (monthlyCommentary); otherwise the viewer is treated as a client (no session user). */
   preview?: boolean
 }) {
   const wantsKit = look === 'kit' && isOrganicSocialViewKey(viewKey)
@@ -34,8 +34,7 @@ export async function CommentarySection({ clientSlug, viewKey, requestedRange, l
   // No served month here, so by the one rule the kit never applies (false for every client today).
   const kitLook = wantsKit && kitActive(client, null) ? { look: 'kit' as const } : {}
 
-  const email = preview ? null : session?.user?.email ?? null
-  const capabilities = { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
+  const capabilities = commentaryCapabilities(preview ? null : session?.user)
 
   const all = await getCommentaryForView(client.id, viewKey)
   const visible = visibleEntries(all, capabilities)
