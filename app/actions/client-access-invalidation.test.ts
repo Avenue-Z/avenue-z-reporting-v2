@@ -100,6 +100,20 @@ test.each(['duplicate', 'seat_limit'] as const)('an invite refused as %s expires
   expect(updateTag).not.toHaveBeenCalled()
 })
 
+test.each(['someone@avenuez.com', ' Someone@AvenueZ.com '])('an invite for %s is refused and nothing is written', async (email) => {
+  signedInAs('CLIENT_ADMIN', 'acme')
+  mock(addClientUser).mockResolvedValue({ ok: true })
+  expect(await inviteTeammateAction('acme', email)).toEqual({ ok: false, error: 'Avenue Z email addresses can’t be added here.' })
+  expect(addClientUser).not.toHaveBeenCalled()
+  expect(updateTag).not.toHaveBeenCalled()
+})
+
+test('staff can still make an Avenue Z address a client admin', async () => {
+  signedInAs('INTERNAL_ADMIN')
+  mock(addClientUser).mockResolvedValue({ ok: true })
+  expect((await assignClientAdminAction('acme', 'someone@avenuez.com')).ok).toBe(true)
+})
+
 test('removing a teammate expires the db tag once, after the delete', async () => {
   signedInAs('CLIENT_ADMIN', 'acme')
   mock(removeClientUser).mockResolvedValue({ ok: true })
