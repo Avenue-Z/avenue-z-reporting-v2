@@ -68,6 +68,8 @@ it('shows the same figures as the saved version: headline, projection on its sce
   expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
   expect(projection.getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
   expect(chart.mock.calls[0][0].data).toEqual(p.report.results.High.points)
+  // The PDF's chart is short, so it asks for every y label (Recharts dropped 25 from 10 15 20 30).
+  expect(chart.mock.calls[0][0]).toMatchObject({ height: 150, everyYTick: true })
   const comparison = within(region('Scenario comparison'))
   expect(comparison.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['12 months', 'Low', 'Base', 'High'])
   expect(comparison.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
