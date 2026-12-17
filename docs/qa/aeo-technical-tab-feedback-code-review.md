@@ -19,11 +19,11 @@
 
 Claude drafted the three hints in §1, and clients will read them.
 
-- **Reviewer:** Melena. #816 does not merge until she approves the text.
+- **Reviewer:** Melena. #816 could not merge until she approved the text.
 - **Checks:** the meaning is right for a Screaming Frog crawl, no hint ranks a whole category, and the text suits a client who has never used the tool.
 - **Meaning against the vendor's definition:** Thomas checked the first draft against [Screaming Frog's guide](https://www.screamingfrog.co.uk/seo-spider/tutorials/quick-start-guide/#finding-errors-issues) and two hints were wrong (finding 5). The Opportunities hint was reworded again after that check (finding 6). The text in §1 is the current one.
 - **Record:** in #816, with her name, the date and the final text.
-- **Status:** waiting. She approves the corrected text, not the first draft. §1 is updated if she changes it.
+- **Status:** approved by Melena on 2026-12-17, with no changes. Paul passed on her answer. The final text is the corrected one in §1.
 
 ---
 
@@ -106,6 +106,6 @@ One reported finding was wrong: that the sort arrows draw about 112px wide, beca
 
 ## §5 Follow-ups
 
-- **Blocks the merge:** Melena's approval of the three hints, in the corrected wording.
+- **Nothing blocks the merge.** Melena approved the three hints, in the corrected wording, on 2026-12-17.
 - **Its own PR, after #813 merges:** a switch that hides "AI crawler visits vs. human visits" on Content Impact from clients. This is from the same feedback.
 - **Cleanup:** finding 4, for all hints at once. Finding 3 only if a client ever shows it.
