@@ -103,7 +103,8 @@ require `INTERNAL_ADMIN` or `INTERNAL_ANALYST` role, and client portal routes
 (`getClientByEmail`, once per render, in `lib/auth/jwt-callback.ts`), so a
 removed or moved client user loses the old access on their next request; staff
 with no row keep the default `INTERNAL_ANALYST` view. Staff sign in
-with Google, client users with the password login.
+with Google, client users with the password login. A password session is for one
+client: a user moved to another client signs in again.
 
 ---
 

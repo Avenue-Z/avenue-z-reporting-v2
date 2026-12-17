@@ -602,4 +602,4 @@ CLIENT_ADMIN      → Own client only: auth hub + all enabled reports
 CLIENT_VIEWER     → Own client only: enabled reports, read-only
 ```
 
-Role is derived at sign-in from a DB lookup (`getClientByEmail` in `lib/db/queries.ts`) and baked into the JWT. Subsequent requests decode the role from the token — no per-request DB hit.
+Role and client are set at sign-in and re-read from the database on every request (`getClientByEmail`, in `lib/auth/jwt-callback.ts`). A password session is for one client: a user moved to another client signs in again.
