@@ -108,6 +108,12 @@ export async function getPaidMediaOverview(
   clientSlug: string,
   dateRange: string,
   compareRange: string | null = null,
+  /** Paid Search's own range: the part the warehouse holds on BigQuery (C3); null fetches nothing. */
+  paidSearchRange: string | null = dateRange,
+  /** Meta's own range: the part the Meta marts hold on BigQuery (C2); null fetches nothing. */
+  metaRange: string | null = dateRange,
+  /** LinkedIn's range: the Overview cuts it to the days every channel covers (overviewWindow); null fetches nothing. */
+  linkedinRange: string | null = dateRange,
 ): Promise<PaidMediaOverview> {
   const client = await getClientBySlug(clientSlug)
   const configured: Record<ChannelKey, boolean> = {
@@ -120,9 +126,9 @@ export async function getPaidMediaOverview(
 
   // Fetch only the channels the client runs.
   const settled = await Promise.allSettled([
-    configured['paid-search'] ? getPaidSearchKpis(clientSlug, dateRange, effectiveCompare) : Promise.resolve(null),
-    configured.meta ? getMetaKpis(clientSlug, dateRange, effectiveCompare) : Promise.resolve(null),
-    configured.linkedin ? getLinkedInKpis(clientSlug, dateRange, effectiveCompare) : Promise.resolve(null),
+    configured['paid-search'] && paidSearchRange ? getPaidSearchKpis(clientSlug, paidSearchRange, effectiveCompare) : Promise.resolve(null),
+    configured.meta && metaRange ? getMetaKpis(clientSlug, metaRange, effectiveCompare) : Promise.resolve(null),
+    configured.linkedin && linkedinRange ? getLinkedInKpis(clientSlug, linkedinRange, effectiveCompare) : Promise.resolve(null),
   ])
 
   const channels: ChannelMetrics[] = CHANNELS.map((c, i) => {
