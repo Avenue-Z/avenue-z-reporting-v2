@@ -30,7 +30,7 @@
 
 - **Tests first.** 11 tests failed before the code was written, and pass with it.
 - **Whole repository:** types, changed-file ESLint, `check:rsc` and 11,554 tests in 774 files at `fceeea9b`. The production build ran before the last edits, which changed only comments, tests and a script.
-- **The real `auth.ts`.** `auth-config.test.ts` loads it and signs in a staff member and a client user. Broken on purpose three ways, it fails each time.
+- **How `auth.ts` is wired.** `auth-config.test.ts` replaces NextAuth with a stub, takes the real configuration and calls its `jwt` callback with made-up users. Broken on purpose three ways, it fails each time. It does not run a sign-in: the next check and the staging one do.
 - **The installed Auth.js,** with made-up users, and session cookies against a local server.
 - **Independent review** of the first version. Its findings on this change are below, and both are fixed.
 - **Not checked:** the real Google sign-in. One staff member tries it on staging before production.
