@@ -1458,7 +1458,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -1516,7 +1516,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -2426,7 +2426,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -2484,7 +2484,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -3339,7 +3339,7 @@ SlopeChart.compareActive: false
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -3397,7 +3397,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -4013,7 +4013,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -4798,7 +4798,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -4856,7 +4856,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -5624,7 +5624,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -6434,7 +6434,7 @@ SlopeChart.compareActive: true
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="true" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
 </span>
 </button>
@@ -6492,7 +6492,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>

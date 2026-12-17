@@ -239,21 +239,12 @@ describe('clientVisible guards', () => {
   })
 })
 
-describe('setClientHidden', () => {
+// What it writes is in report-sections.persist.test.ts, against a real database.
+describe('setClientHidden refusals', () => {
   beforeEach(() => {
     h.set.mockClear()
     h.cfg = {}
     asRole('INTERNAL_ANALYST')
-  })
-
-  test.each(['INTERNAL_ADMIN', 'INTERNAL_ANALYST'])('%s hides the section and shows it again', async (role) => {
-    asRole(role)
-    expect(await setClientHidden('acme', VK, 'crawlers', true)).toEqual({ ok: true })
-    expect(sent()[VK].clientHidden).toEqual(['crawlers'])
-    h.set.mockClear()
-    h.cfg = { [VK]: { clientHidden: ['crawlers'], clientVisible: ['prompt-gaps'] } }
-    expect(await setClientHidden('acme', VK, 'crawlers', false)).toEqual({ ok: true })
-    expect(sent()[VK]).toEqual({ clientHidden: [], clientVisible: ['prompt-gaps'] })
   })
 
   test.each(['CLIENT_ADMIN', 'CLIENT_VIEWER', ''])('forbidden for the role "%s", on their own client too', async (role) => {

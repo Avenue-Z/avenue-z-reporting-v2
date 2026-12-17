@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyClientHidden, applyClientVisible, applyFreeze, applyPinVersion, applyUnfreeze, isClientHidden, isClientVisible, mergePreservingSharedParts, INTERNAL_ONLY_BLOCKS } from './mutations'
+import { applyClientVisible, applyFreeze, applyPinVersion, applyUnfreeze, isClientHidden, isClientVisible, mergePreservingSharedParts, INTERNAL_ONLY_BLOCKS } from './mutations'
 import type { ReportSectionConfig, SectionOverride } from './types'
 
 const VK = 'peec-ai:content-impact'
@@ -60,14 +60,6 @@ describe('clientHidden', () => {
       expect(isClientHidden(cfg, VK, 'crawlers')).toBe(false)
     }
     expect(isClientHidden({ [VK]: { clientHidden: ['crawlers'] } }, VK, 'crawlers')).toBe(true)
-  })
-
-  test('hiding then showing again leaves every other setting as it was', () => {
-    const base = { 'peec-ai': { designFrom: '2026-12' }, [VK]: { clientVisible: ['prompt-gaps'], thresholds: { x: 1 } } }
-    const hidden = applyClientHidden(base, VK, 'crawlers', true)
-    expect(hidden).toEqual({ ...base, [VK]: { ...base[VK], clientHidden: ['crawlers'] } })
-    expect(applyClientHidden(hidden, VK, 'crawlers', true)).toEqual(hidden)
-    expect(applyClientHidden(hidden, VK, 'crawlers', false)).toEqual({ ...base, [VK]: { ...base[VK], clientHidden: [] } })
   })
 
   test('a settings save keeps what is stored, and can never set it', () => {

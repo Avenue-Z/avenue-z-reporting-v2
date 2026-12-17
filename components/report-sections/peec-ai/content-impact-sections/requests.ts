@@ -252,6 +252,6 @@ export function startContentImpact({ clientSlug, dateRange, fixedRange, compareR
     firstVisits: settle(firstVisitsP, '[content-impact] GA4 §C timing error:'),
     scatter: settle(scatterP),  // never rejects: it logs its own failures
     clientRow: settle(clientRowP),
-    session: settle(readSession()),  // INTERNAL_ADMIN gets the visibility switch
+    session: settle(readSession()),  // INTERNAL_ADMIN gets the Prompt gaps switch
   }
 }

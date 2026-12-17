@@ -41,4 +41,31 @@ describe.each(['classic', 'kit'] as const)('the %s look', (look) => {
     expect(await screen.findByText('forbidden')).toBeTruthy()
     expect(h.refresh).not.toHaveBeenCalled()
   })
+
+  test('a save that throws says so beside the switch, which stays', async () => {
+    h.setClientHidden.mockRejectedValue(new Error('connection refused'))
+    render(<ClientVisibleSwitch clientSlug="acme" viewKey={VK} blockId="crawlers" checked hideable look={look} />)
+    fireEvent.click(screen.getByRole('switch'))
+    expect(await screen.findByText('Save failed')).toBeTruthy()
+    expect(screen.getByRole('switch')).toBeTruthy()
+    expect(h.refresh).not.toHaveBeenCalled()
+  })
+
+  test('a second click while the first save runs is dropped', async () => {
+    let finish = (_: { ok: boolean }) => {}
+    h.setClientHidden.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    render(<ClientVisibleSwitch clientSlug="acme" viewKey={VK} blockId="crawlers" checked hideable look={look} />)
+    fireEvent.click(screen.getByRole('switch'))
+    fireEvent.click(screen.getByRole('switch'))
+    finish({ ok: true })
+    await waitFor(() => expect(h.refresh).toHaveBeenCalledTimes(1))
+    expect(h.setClientHidden).toHaveBeenCalledTimes(1)
+  })
+
+  test('its name says which section it is for, the words on screen first', () => {
+    render(<ClientVisibleSwitch clientSlug="acme" viewKey={VK} blockId="crawlers" section="AI crawler visits" checked hideable look={look} />)
+    expect(screen.getByRole('switch', { name: 'Visible to client: AI crawler visits' })).toBeTruthy()
+    expect(screen.getByText('Visible to client')).toBeTruthy()
+    expect(screen.queryByText(/AI crawler visits/)).toBeNull()
+  })
 })

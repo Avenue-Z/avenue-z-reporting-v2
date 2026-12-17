@@ -166,6 +166,12 @@ describe.each(VIEWS)('Content Impact, while its requests are pending: %s', (_vie
     expect(theirs.querySelector('[role="switch"]')).toBeNull()
   })
 
+  it('an analyst gets the crawler switch too, though not the Prompt gaps one', async () => {
+    script.answers.set('session', () => ({ user: { role: 'INTERNAL_ANALYST' } }))
+    const root = await page().settled()
+    expect([...root.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))).toEqual(['Visible to client: AI crawler visits vs. human visits, by page'])
+  })
+
   it('one answer draws the sections that only needed that one', async () => {
     for (const name of EVERYTHING) if (name !== TRAFFIC) hold(name)
     const answerTraffic = hold(TRAFFIC)

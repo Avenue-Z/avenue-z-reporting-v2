@@ -162,6 +162,8 @@ placeholder. A slow or failed request affects only the sections that read it.
   `clientHidden: ['crawlers']` in `report_section_config['peec-ai:content-impact']` hides it, and no entry means shown. The frame
   decides once (`skipCrawlers`): a client's page and the PDF then have no section, placeholder or Analysis box, and the visits
   are not fetched. Staff still see it, marked "Hidden from client". The text of its Analysis box is kept for when it is shown again.
+  It cannot catch what staff write elsewhere: check Insights and Recommendations for words about crawlers. The database is
+  authoritative for `clientHidden`, as for `designFrom`: only the switch writes it, and every other config save keeps the stored value.
 - **Two looks, one set of sections.** From the client's start month on (`aeoNewView`, decided once in the frame) every part is
   given `look="kit"`; before it, or with none, the tab is as it was, which `content-impact.golden.test.tsx` pins.
   `look.golden.test.tsx` holds the two to the same words, numbers and data. Placeholder heights are in `heights.ts`. The kit

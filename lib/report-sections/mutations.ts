@@ -62,17 +62,6 @@ export function isClientVisible(
   return cfg?.[viewKey]?.clientVisible?.includes(blockId) ?? false
 }
 
-export function applyClientHidden(
-  cfg: ReportSectionConfig,
-  viewKey: string,
-  blockId: string,
-  hidden: boolean,
-): ReportSectionConfig {
-  const prev = cfg[viewKey] ?? {}
-  const others = (prev.clientHidden ?? []).filter((id) => id !== blockId)
-  return { ...cfg, [viewKey]: { ...prev, clientHidden: hidden ? [...others, blockId] : others } }
-}
-
 export function isClientHidden(
   cfg: ReportSectionConfig | null | undefined,
   viewKey: string,

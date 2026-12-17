@@ -35,7 +35,7 @@ export async function CrawlersSection({ requests, look = 'classic', staff }: {
       look={look}
       badge={staff?.hidden ? 'Hidden from client' : undefined}
       action={staff && (
-        <ClientVisibleSwitch clientSlug={staff.clientSlug} viewKey={CRAWLERS_VIEW_KEY} blockId={CRAWLERS_BLOCK_ID} checked={!staff.hidden} hideable {...lookProp(look)} />
+        <ClientVisibleSwitch clientSlug={staff.clientSlug} viewKey={CRAWLERS_VIEW_KEY} blockId={CRAWLERS_BLOCK_ID} section={CRAWLERS.title} checked={!staff.hidden} hideable {...lookProp(look)} />
       )}
     >
       <BotVsHumanScatter {...scatter} {...lookProp(look)} />
