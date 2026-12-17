@@ -11,8 +11,9 @@ const row = (role: string, slug: string) => ({ role, slug })
 const lookupOf = (answer: { role: string; slug: string } | null) => vi.fn<Lookup>(async () => answer)
 const read = (token: JWT, lookup: Lookup, testAdmin: TestAdminEnv = NO_TEST_ADMIN) =>
   jwtCallback({ token }, { lookup, testAdmin })
-const signIn = (user: Record<string, unknown>, lookup: Lookup, testAdmin: TestAdminEnv = NO_TEST_ADMIN) =>
-  jwtCallback({ token: {}, user }, { lookup, testAdmin })
+const signIn = (user: Record<string, unknown>, lookup: Lookup, testAdmin: TestAdminEnv = NO_TEST_ADMIN, provider = 'credentials') =>
+  jwtCallback({ token: {}, user, account: { provider } }, { lookup, testAdmin })
+const signInWithGoogle = (user: Record<string, unknown>, lookup: Lookup) => signIn(user, lookup, NO_TEST_ADMIN, 'google')
 
 let err: MockInstance
 beforeEach(() => { err = vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -42,7 +43,7 @@ describe('every later read re-checks the login against the database', () => {
   })
 
   test('J5 staff with no row keep the sign-in default', async () => {
-    const r = await read({ email: 'someone@avenuez.com', role: 'INTERNAL_ADMIN', clientSlug: 'avenue-z' }, lookupOf(null))
+    const r = await read({ email: 'someone@avenuez.com', role: 'INTERNAL_ADMIN', clientSlug: 'avenue-z', google: true }, lookupOf(null))
     expect([r?.role, r?.clientSlug]).toEqual(['INTERNAL_ANALYST', 'avenue-z'])
   })
 
@@ -103,7 +104,7 @@ describe('sign-in keeps today\'s rules (auth.ts:54-77 before this change), excep
     expect(admin).not.toHaveBeenCalled()
     const t2 = await signIn({ email: 'viewer@acme.test' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
     expect([t2?.role, t2?.clientSlug]).toEqual(['CLIENT_VIEWER', 'acme'])
-    const t3 = await signIn({ email: 'someone@avenuez.com' }, lookupOf(null))
+    const t3 = await signInWithGoogle({ email: 'someone@avenuez.com' }, lookupOf(null))
     expect([t3?.role, t3?.clientSlug]).toEqual(['INTERNAL_ANALYST', 'avenue-z'])
     // Anyone else with no row gets no session, the same answer the re-check gives (it was a CLIENT_VIEWER with
     // no client that the very next request turned away). Unreachable today: Credentials needs a row and Google
@@ -115,11 +116,58 @@ describe('sign-in keeps today\'s rules (auth.ts:54-77 before this change), excep
   })
 })
 
+describe('role lookup by sign-in provider', () => {
+  const STAFF = 'someone@avenuez.com'
+
+  test('G1 the token records the provider', async () => {
+    expect((await signInWithGoogle({ email: STAFF }, lookupOf(null)))?.google).toBe(true)
+    expect((await signInWithGoogle({ email: STAFF }, lookupOf(row('CLIENT_VIEWER', 'acme'))))?.google).toBe(true)
+    const byPassword = await signIn({ email: 'viewer@acme.test' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
+    expect(byPassword).toEqual({ role: 'CLIENT_VIEWER', clientSlug: 'acme' })
+  })
+
+  test('G2 a session follows its row', async () => {
+    const session = await signIn({ email: STAFF }, lookupOf(row('CLIENT_VIEWER', 'acme')))
+    expect(session?.role).toBe('CLIENT_VIEWER')
+    const token = { ...session, email: STAFF }
+    expect((await read(token, lookupOf(row('CLIENT_VIEWER', 'acme'))))?.role).toBe('CLIENT_VIEWER')
+    expect(await read(token, lookupOf(null))).toBeNull()
+  })
+
+  test.each(['INTERNAL_ADMIN', 'INTERNAL_ANALYST', 'SOMETHING_NEW'])('G3 a row of %s, by provider', async (role) => {
+    const token = { email: STAFF, role: 'CLIENT_VIEWER', clientSlug: 'acme' }
+    expect(await read(token, lookupOf(row(role, 'avenue-z')))).toBeNull()
+    expect((await read({ ...token, google: true }, lookupOf(row(role, 'avenue-z'))))?.role).toBe(role)
+  })
+
+  test('G4 sign-in without the mark', async () => {
+    expect(await signIn({ email: STAFF }, lookupOf(null))).toBeNull()
+    expect(await signIn({ email: STAFF }, lookupOf(row('INTERNAL_ADMIN', 'avenue-z')))).toBeNull()
+    expect(await jwtCallback({ token: {}, user: { email: STAFF } }, { lookup: lookupOf(null), testAdmin: NO_TEST_ADMIN })).toBeNull()
+  })
+
+  test('G5 sessions from before the mark', async () => {
+    const before = { email: STAFF, role: 'INTERNAL_ADMIN', clientSlug: 'avenue-z' }
+    expect(await read(before, lookupOf(row('INTERNAL_ADMIN', 'avenue-z')))).toBeNull()
+    expect(await read(before, lookupOf(null))).toBeNull()
+    const client = { email: 'viewer@acme.test', role: 'CLIENT_ADMIN', clientSlug: 'acme' }
+    expect(await read(client, lookupOf(row('CLIENT_ADMIN', 'acme')))).toEqual(client)
+  })
+
+  test('G6 other values of the mark', async () => {
+    for (const google of [false, 'true', 1, null]) {
+      expect(await read({ email: STAFF, google } as unknown as JWT, lookupOf(null))).toBeNull()
+    }
+  })
+})
+
 // auth.ts cannot be imported here (vitest.setup.ts stubs @/auth), so this reads it as text.
 test('W1 auth.ts hands its jwt callback to jwtCallback and no longer looks users up itself', () => {
   const src = readFileSync(join(process.cwd(), 'auth.ts'), 'utf8')
   expect(src).toContain('jwtCallback(')
   expect(src).not.toContain('getClientByEmail(user.email)')
+  // Without the account every sign-in would look like a password one, and no staff could get in.
+  expect(src).toMatch(/jwt: \(\{ token, user, account \}\) => jwtCallback\(\s*\{[^}]*\}[^}]*\baccount\b/)
 })
 
 describe('one rule for the preview test admin, at sign-in and on every re-check (lib/auth/test-admin.ts)', () => {

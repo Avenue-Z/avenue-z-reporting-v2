@@ -102,7 +102,8 @@ require `INTERNAL_ADMIN` or `INTERNAL_ANALYST` role, and client portal routes
 `clientSlug` are set at sign-in and re-read from the database on every request
 (`getClientByEmail`, once per render, in `lib/auth/jwt-callback.ts`), so a
 removed or moved client user loses the old access on their next request; staff
-with no row keep the default `INTERNAL_ANALYST` view.
+with no row keep the default `INTERNAL_ANALYST` view. Staff sign in
+with Google, client users with the password login.
 
 ---
 

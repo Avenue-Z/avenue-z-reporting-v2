@@ -2,6 +2,7 @@
 
 import { updateTag } from 'next/cache'
 import { auth } from '@/auth'
+import { WORKSPACE_DOMAIN } from '@/lib/auth/jwt-callback'
 import { normalizeEmail, isValidEmail, loginUrl } from '@/lib/admin/access'
 import { getClientAccessOverview, addClientUser, removeClientUser } from '@/lib/db/admin-queries'
 
@@ -21,6 +22,8 @@ export async function inviteTeammateAction(slug: string, rawEmail: string) {
   const { clientId } = await requireClientAdminOf(slug)
   const email = normalizeEmail(rawEmail)
   if (!isValidEmail(email)) return { ok: false, error: 'Enter a valid email.' }
+  // Avenue Z manages its own accounts.
+  if (email.endsWith(`@${WORKSPACE_DOMAIN}`)) return { ok: false, error: 'Avenue Z email addresses can’t be added here.' }
   const res = await addClientUser({ clientId, email, role: 'CLIENT_VIEWER' })
   if (!res.ok) {
     return { ok: false, error: res.reason === 'duplicate' ? 'That email already has access.' : 'You have reached your seat limit. Contact Avenue Z to add more.' }
