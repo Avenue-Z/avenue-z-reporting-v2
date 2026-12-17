@@ -14,7 +14,7 @@ const viewer = {
   // happy path
   assert.deepEqual(
     await evaluateCredentialLogin({ email: 'team@client.com', password: 'pw', record: viewer, verify: yes }),
-    { id: 'team@client.com', email: 'team@client.com', name: 'team' },
+    { id: 'team@client.com', email: 'team@client.com', name: 'team', clientSlug: 'client' },
   )
   // wrong password
   assert.equal(await evaluateCredentialLogin({ email: 'team@client.com', password: 'x', record: viewer, verify: no }), null)

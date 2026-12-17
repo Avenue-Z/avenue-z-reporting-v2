@@ -33,9 +33,19 @@ describe('every later read re-checks the login against the database', () => {
     expect(r?.role).toBe('CLIENT_VIEWER')
   })
 
-  test('J3 a user moved to another client carries the new slug', async () => {
-    const r = await read({ email: 'a@acme.test', role: 'CLIENT_VIEWER', clientSlug: 'a' }, lookupOf(row('CLIENT_VIEWER', 'b')))
-    expect(r?.clientSlug).toBe('b')
+  test('J3 a password session is for one client; a Google session follows its row', async () => {
+    const token = { email: 'a@acme.test', role: 'CLIENT_VIEWER', clientSlug: 'a' }
+    expect(await read(token, lookupOf(row('CLIENT_VIEWER', 'b')))).toBeNull()
+    expect(await read(token, lookupOf(row('CLIENT_ADMIN', 'b')))).toBeNull()
+    expect(await read({ email: 'a@acme.test', role: 'CLIENT_VIEWER' }, lookupOf(row('CLIENT_VIEWER', 'b')))).toBeNull()
+    expect((await read({ ...token, google: true }, lookupOf(row('CLIENT_VIEWER', 'b'))))?.clientSlug).toBe('b')
+  })
+
+  test('J3 at sign-in, the client is the one the password was checked for', async () => {
+    const user = { email: 'a@acme.test', clientSlug: 'a' }
+    expect(await signIn(user, lookupOf(row('CLIENT_VIEWER', 'a')))).toEqual({ role: 'CLIENT_VIEWER', clientSlug: 'a' })
+    expect(await signIn(user, lookupOf(row('CLIENT_VIEWER', 'b')))).toBeNull()
+    expect(await signIn({ email: 'a@acme.test' }, lookupOf(row('CLIENT_VIEWER', 'a')))).toBeNull()
   })
 
   test('J4 a removed client user has no session', async () => {
@@ -102,7 +112,7 @@ describe('sign-in keeps today\'s rules (auth.ts:54-77 before this change), excep
     const t1 = await signIn({ email: 'admin@example.test', role: 'INTERNAL_ADMIN', clientSlug: 'avenue-z' }, admin)
     expect([t1?.role, t1?.clientSlug]).toEqual(['INTERNAL_ADMIN', 'avenue-z'])
     expect(admin).not.toHaveBeenCalled()
-    const t2 = await signIn({ email: 'viewer@acme.test' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
+    const t2 = await signIn({ email: 'viewer@acme.test', clientSlug: 'acme' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
     expect([t2?.role, t2?.clientSlug]).toEqual(['CLIENT_VIEWER', 'acme'])
     const t3 = await signInWithGoogle({ email: 'someone@avenuez.com' }, lookupOf(null))
     expect([t3?.role, t3?.clientSlug]).toEqual(['INTERNAL_ANALYST', 'avenue-z'])
@@ -122,12 +132,12 @@ describe('role lookup by sign-in provider', () => {
   test('G1 the token records the provider', async () => {
     expect((await signInWithGoogle({ email: STAFF }, lookupOf(null)))?.google).toBe(true)
     expect((await signInWithGoogle({ email: STAFF }, lookupOf(row('CLIENT_VIEWER', 'acme'))))?.google).toBe(true)
-    const byPassword = await signIn({ email: 'viewer@acme.test' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
+    const byPassword = await signIn({ email: 'viewer@acme.test', clientSlug: 'acme' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
     expect(byPassword).toEqual({ role: 'CLIENT_VIEWER', clientSlug: 'acme' })
   })
 
   test('G2 a session follows its row', async () => {
-    const session = await signIn({ email: STAFF }, lookupOf(row('CLIENT_VIEWER', 'acme')))
+    const session = await signIn({ email: STAFF, clientSlug: 'acme' }, lookupOf(row('CLIENT_VIEWER', 'acme')))
     expect(session?.role).toBe('CLIENT_VIEWER')
     const token = { ...session, email: STAFF }
     expect((await read(token, lookupOf(row('CLIENT_VIEWER', 'acme'))))?.role).toBe('CLIENT_VIEWER')
@@ -135,15 +145,16 @@ describe('role lookup by sign-in provider', () => {
   })
 
   test.each(['INTERNAL_ADMIN', 'INTERNAL_ANALYST', 'SOMETHING_NEW'])('G3 a row of %s, by provider', async (role) => {
-    const token = { email: STAFF, role: 'CLIENT_VIEWER', clientSlug: 'acme' }
+    const token = { email: STAFF, role: 'CLIENT_VIEWER', clientSlug: 'avenue-z' }
     expect(await read(token, lookupOf(row(role, 'avenue-z')))).toBeNull()
     expect((await read({ ...token, google: true }, lookupOf(row(role, 'avenue-z'))))?.role).toBe(role)
   })
 
   test('G4 sign-in without the mark', async () => {
-    expect(await signIn({ email: STAFF }, lookupOf(null))).toBeNull()
-    expect(await signIn({ email: STAFF }, lookupOf(row('INTERNAL_ADMIN', 'avenue-z')))).toBeNull()
-    expect(await jwtCallback({ token: {}, user: { email: STAFF } }, { lookup: lookupOf(null), testAdmin: NO_TEST_ADMIN })).toBeNull()
+    const user = { email: STAFF, clientSlug: 'avenue-z' }
+    expect(await signIn(user, lookupOf(null))).toBeNull()
+    expect(await signIn(user, lookupOf(row('INTERNAL_ADMIN', 'avenue-z')))).toBeNull()
+    expect(await jwtCallback({ token: {}, user }, { lookup: lookupOf(null), testAdmin: NO_TEST_ADMIN })).toBeNull()
   })
 
   test('G5 sessions from before the mark', async () => {
@@ -156,7 +167,7 @@ describe('role lookup by sign-in provider', () => {
 
   test('G6 other values of the mark', async () => {
     for (const google of [false, 'true', 1, null]) {
-      expect(await read({ email: STAFF, google } as unknown as JWT, lookupOf(null))).toBeNull()
+      expect(await read({ email: STAFF, clientSlug: 'avenue-z', google } as unknown as JWT, lookupOf(null))).toBeNull()
     }
   })
 })

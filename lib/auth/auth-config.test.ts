@@ -2,12 +2,14 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({ config: null as unknown, row: null as null | { role: string; slug: string } }))
+const ID = { email: 'viewer@acme.test', clientId: 'c1', sharedPasswordHash: 'hash' }
 vi.unmock('@/auth')
 vi.mock('next-auth', () => ({ default: (config: unknown) => { h.config = config; return {} } }))
-vi.mock('@/lib/db/queries', () => ({ getClientByEmail: async () => h.row, getUserAuthRecord: async () => null }))
+vi.mock('@/lib/db/queries', () => ({ getClientByEmail: async () => h.row, getUserAuthRecord: async () => h.row && { ...ID, ...h.row } }))
+vi.mock('@/lib/auth/password', () => ({ verifyPassword: async (plain: string) => plain === 'made-up' }))
 
 type Config = {
-  providers: { id: string; options?: { id?: string } }[]
+  providers: { id: string; options?: { id?: string; authorize?: (c: object) => Promise<object | null> } }[]
   callbacks: { jwt: (args: object) => Promise<Record<string, unknown> | null> }
 }
 let config: Config
@@ -30,8 +32,14 @@ test('a team member signs in with Google and keeps the session on later requests
 
 test('a client user signs in with the password and keeps the session on later requests', async () => {
   h.row = { role: 'CLIENT_VIEWER', slug: 'acme' }
-  const user = { email: 'viewer@acme.test' }
-  const token = await config.callbacks.jwt({ token: { ...user }, user, account: { provider: 'credentials' } })
+  const authorize = config.providers.find((p) => p.id === 'credentials')!.options!.authorize!
+  expect(await authorize({ email: ID.email, password: 'wrong' })).toBeNull()
+  const user = await authorize({ email: ID.email, password: 'made-up' })
+  const token = await config.callbacks.jwt({ token: { email: ID.email }, user, account: { provider: 'credentials' } })
   expect(token).toMatchObject({ role: 'CLIENT_VIEWER', clientSlug: 'acme' })
   expect(await config.callbacks.jwt({ token })).toEqual(token)
+  h.row = { role: 'CLIENT_ADMIN', slug: 'acme' }
+  expect((await config.callbacks.jwt({ token }))?.role).toBe('CLIENT_ADMIN')
+  h.row = { role: 'CLIENT_VIEWER', slug: 'other' }
+  expect(await config.callbacks.jwt({ token })).toBeNull()
 })
