@@ -1,6 +1,6 @@
-// The YouTube tab's four graphs in the kit (spec docs/superpowers/specs/2026-12-14-youtube-tab-design.md 4.3 and 4.4): the
-// follower part draws net new, avg view duration and video views, each in its own kit card with its own notes, hides and
-// analysis box; the engagement part draws engagements. Every other channel's graphs are unchanged.
+// The YouTube tab's three graphs in the kit (spec docs/superpowers/specs/2026-12-14-youtube-tab-design.md 4.3 and 4.4): the
+// follower part draws net new and video views, each in its own kit card with its own notes, hides and analysis box (Jasmine
+// removed avg view duration, 2026-12-16); the engagement part draws engagements. Every other channel's graphs are unchanged.
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
@@ -48,7 +48,6 @@ const NOV = { ...FIXTURE_ORGANIC_SOCIAL_CTX, dateRange: 'custom:2026-11-01,2026-
   role: 'INTERNAL_ADMIN', email: 'thomas@avenuez.com', chartBoxes: { role: 'INTERNAL_ADMIN', email: 'thomas@avenuez.com', preview: false } }
 const series = (label: string, values: Record<string, number>): TrendSeries => ({ channels: [label], points: Object.entries(values).map(([date, v]) => ({ date, [label]: v })) })
 const NET_NEW = series('YouTube', { '2026-11-03': 4, '2026-11-09': 12, '2026-11-18': 7 })
-const DURATION = series('YouTube', { '2026-11-03': 42.5, '2026-11-09': 30, '2026-11-18': 125.4 })
 const VIEWS = series('YouTube', { '2026-11-03': 900, '2026-11-09': 1200, '2026-11-18': 300 })
 
 const r = { id: 'x', version: 0, label: 'x' } as never
@@ -65,40 +64,36 @@ beforeEach(() => {
   charts.length = 0
   vi.mocked(getFollowerGraph).mockResolvedValue(NET_NEW as never)
   vi.mocked(getEngagementTrend).mockResolvedValue(series('YouTube', { '2026-11-03': 16, '2026-11-09': 8 }) as never)
-  getChannelDailyGraph.mockImplementation(async (_s: string, _d: string, _c: string, metric: string) => (metric === 'AVG_VIEW_DURATION' ? DURATION : VIEWS))
+  getChannelDailyGraph.mockResolvedValue(VIEWS)
   graphPosts.mockResolvedValue([])
 })
 
 describe('the YouTube follower part', () => {
-  test('three kit cards with the outline titles, each followed by its own analysis box', async () => {
+  test('two kit cards with the outline titles, each followed by its own analysis box', async () => {
     const el = await kitDraw(followerGraphV3, NOV)
-    expect(titles(el)).toEqual(['YouTube Subscribers Net New Over Time', 'YouTube Avg. View Duration Over Time', 'YouTube Video Views Over Time'])
-    expect(boxes(el)).toEqual(['organic-social:chart:youtube:followers', 'organic-social:chart:youtube:avg-view-duration', 'organic-social:chart:youtube:video-views'])
+    expect(titles(el)).toEqual(['YouTube Subscribers Net New Over Time', 'YouTube Video Views Over Time'])
+    expect(boxes(el)).toEqual(['organic-social:chart:youtube:followers', 'organic-social:chart:youtube:video-views'])
     expect(getFollowerGraph).toHaveBeenCalledWith('fixture-client', NOV.dateRange, 'YOUTUBE', 'netNewFollowers', 'utc')
-    expect(getChannelDailyGraph.mock.calls.map((c) => c.slice(2))).toEqual([['YOUTUBE', 'AVG_VIEW_DURATION'], ['YOUTUBE', 'VIEWS']])
+    expect(getChannelDailyGraph.mock.calls.map((c) => c.slice(2))).toEqual([['YOUTUBE', 'VIEWS']])
   })
-  test('the duration graph formats its axis, hover and peak labels as durations; the others are unchanged', async () => {
+  test('both graphs read as plain numbers, each with its own peak labels', async () => {
     await kitDraw(followerGraphV3, NOV)
-    expect(charts).toHaveLength(3)
-    expect(charts[1].valueFormat).toBe('duration')
-    expect('valueFormat' in charts[0] && charts[0].valueFormat !== undefined).toBe(false)
-    expect('valueFormat' in charts[2] && charts[2].valueFormat !== undefined).toBe(false)
+    expect(charts).toHaveLength(2)
+    expect(charts.map((c) => c.valueFormat)).toEqual([undefined, undefined])
     expect(labelsOf(0)).toEqual(['11/9 | +12 Subscribers', '11/18 | +7 Subscribers'])
-    expect(labelsOf(1)).toEqual(['11/3 | 42.5s Avg. View Duration', '11/18 | 2m:5s Avg. View Duration'])
-    expect(labelsOf(2)).toEqual(['11/3 | 900 Views', '11/9 | 1,200 Views'])
+    expect(labelsOf(1)).toEqual(['11/3 | 900 Views', '11/9 | 1,200 Views'])
   })
-  test('each graph takes its own hides: a hide on the duration graph mutes that graph only', async () => {
-    getAnnotationHides.mockResolvedValue(new Set([hideKey('avg-view-duration', '2026-11-18')]))
+  test('each graph takes its own hides: a hide on the views graph mutes that graph only', async () => {
+    getAnnotationHides.mockResolvedValue(new Set([hideKey('video-views', '2026-11-09')]))
     await kitDraw(followerGraphV3, NOV)
     const muted = (i: number) => ((charts[i].callouts as { x: string; muted: boolean }[]) ?? []).filter((c) => c.muted).map((c) => c.x)
-    expect(muted(1)).toEqual(['2026-11-18'])
+    expect(muted(1)).toEqual(['2026-11-09'])
     expect(muted(0)).toEqual([])
-    expect(muted(2)).toEqual([])
   })
-  test('a failed extra graph shows its own fallback card; the others still draw', async () => {
-    getChannelDailyGraph.mockImplementation(async (_s: string, _d: string, _c: string, metric: string) => { if (metric === 'VIEWS') throw new Error('503'); return DURATION })
+  test('a failed extra graph shows its own fallback card; the net new graph still draws', async () => {
+    getChannelDailyGraph.mockRejectedValue(new Error('503'))
     const el = await kitDraw(followerGraphV3, NOV)
-    expect(titles(el)).toEqual(['YouTube Subscribers Net New Over Time', 'YouTube Avg. View Duration Over Time'])
+    expect(titles(el)).toEqual(['YouTube Subscribers Net New Over Time'])
     expect(el.textContent).toContain("Couldn't load this section.")
   })
 })

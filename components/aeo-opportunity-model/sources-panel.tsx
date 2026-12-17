@@ -2,14 +2,14 @@
 // each with its source. No 'use client', so the save action imports panelEntries and builds the same entries the page
 // shows, and the gate checks both (spec 10, PanelEntry in contract.ts).
 import { useId } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { cardCls } from '@/components/aeo-outbound/ui'
 import { PANEL_GROUPS, RATE_CELLS, RATE_SOURCES, type PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
 import { DEFAULT_HORIZON, horizonOf, SCENARIOS, type ModelRates } from '@/lib/aeo-opportunity-model/model'
 import { percent, showDollars, type Assumptions, type ReportSource } from '@/lib/aeo-opportunity-model/presentation'
-import { cn } from '@/lib/utils'
 import {
-  COST_PER_CLICK, ENTERED_BY_US, FORECAST_LENGTH, HOW_CALCULATED, LIFETIME_REVENUE, LIFT_UNIT, liftLabel, monthsLabel, NOT_ENTERED, OBSERVED_LABELS, PANEL_GROUP_TITLES, PANEL_TITLE,
+  COST_PER_CLICK, FORECAST_LENGTH, HOW_CALCULATED, LIFETIME_REVENUE, LIFT_UNIT, liftLabel, monthsLabel, NOT_ENTERED, OBSERVED_LABELS, PANEL_GROUP_TITLES, PANEL_TITLE,
 } from './messages'
 
 const RATE_ORDER = Object.keys(RATE_CELLS) as (keyof ModelRates)[]
@@ -48,53 +48,50 @@ export function panelEntries(source: Pick<ReportSource, 'sourcePeriods' | 'obser
 // The mockup's legend colours (.superpowers/mockups/opportunity-hub-v1.html:186).
 const DOT: Record<PanelEntry['group'], string> = { observed: 'bg-[#60FF80]', entered: 'bg-[#60FDFF]', fixed: 'bg-[#8A8A8A]' }
 
-// The marks app/export/export-theme.css acts on, in the PDF only (see topics-table.tsx).
-const PRINT = { table: { 'data-export-table': '' }, row: { 'data-export-row': '' }, title: { 'data-export-keep-with-next': '' }, block: { 'data-export-block': '' } }
-
 /**
- * `print`: inside the branded PDF. Its reader is the prospect, so "You entered" reads "Entered by Avenue Z" in the title and
- * in each line's source, and "How it's calculated" is printed open. The entries themselves never change: the gate checks them.
+ * The panel on Results and the saved page. It starts closed (new business call, 2026-12-16), so a screenshare reads without
+ * it. Native <details>, as the saved page's own sections, so it works by keyboard with no state here. "How it's calculated"
+ * inside it still opens on its own. The PDF leaves the panel out: its reader is the prospect.
  */
-export function SourcesPanel({ entries, methodology, print = false }: { entries: PanelEntry[]; methodology: string[]; print?: boolean }) {
+export function SourcesPanel({ entries, methodology }: { entries: PanelEntry[]; methodology: string[] }) {
   const ids = useId()
-  const shown = (text: string) => (print && text === PANEL_GROUP_TITLES.entered ? ENTERED_BY_US : text)
   return (
-    <section className={`${cardCls} min-w-0 space-y-4`} aria-labelledby={`${ids}-panel`}>
-      <h2 id={`${ids}-panel`} className="text-lg font-bold text-white" {...(print && PRINT.title)}>{PANEL_TITLE}</h2>
-      {PANEL_GROUPS.map((group) => (
-        <section key={group} aria-labelledby={`${ids}-${group}`} className="min-w-0">
-          <h3 id={`${ids}-${group}`} className="mb-1 flex items-center gap-2 text-sm font-semibold text-white" {...(print && PRINT.title)}>
-            <i aria-hidden="true" className={`inline-block size-2 rounded-full ${DOT[group]}`} />
-            {shown(PANEL_GROUP_TITLES[group])}
-          </h3>
-          <div className="overflow-x-auto" {...(print && PRINT.table)}>
-            <table className="w-full text-left text-sm">
-              <tbody>
-                {entries.filter((e) => e.group === group).map((entry) => (
-                  <tr key={entry.label} className="border-b border-white/[0.06] last:border-0" {...(print && PRINT.row)}>
-                    <th scope="row" className={cn('py-1.5 pr-3 font-normal text-white/80', print && 'w-2/5 text-xs! tracking-normal!')}>{entry.label}</th>
-                    <td className={cn('py-1.5 pr-3 font-semibold tabular-nums text-white', print && 'w-1/4')}>{entry.value}</td>
-                    <td className="py-1.5 text-xs text-text-muted">{shown(entry.source)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
-      {print ? (
-        <div className="space-y-2 rounded-md border border-white/[0.06] p-3 text-sm leading-relaxed text-white/75" {...PRINT.block}>
-          <h3 className="text-sm font-semibold text-white">{HOW_CALCULATED}</h3>
-          {methodology.map((note) => <p key={note}>{note}</p>)}
-        </div>
-      ) : (
-      <details className="rounded-md border border-white/[0.06]">
-        <summary className="cursor-pointer px-3 py-2 text-xs text-text-muted hover:text-white">{HOW_CALCULATED}</summary>
-        <div className="space-y-2 border-t border-white/[0.06] p-3 text-sm leading-relaxed text-white/75">
-          {methodology.map((note) => <p key={note}>{note}</p>)}
+    <section className={`${cardCls} min-w-0`} aria-labelledby={`${ids}-panel`}>
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cyan [&::-webkit-details-marker]:hidden">
+          <h2 id={`${ids}-panel`} className="text-lg font-bold text-white">{PANEL_TITLE}</h2>
+          <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-white/70 group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 pt-4">
+          {PANEL_GROUPS.map((group) => (
+            <section key={group} aria-labelledby={`${ids}-${group}`} className="min-w-0">
+              <h3 id={`${ids}-${group}`} className="mb-1 flex items-center gap-2 text-sm font-semibold text-white">
+                <i aria-hidden="true" className={`inline-block size-2 rounded-full ${DOT[group]}`} />
+                {PANEL_GROUP_TITLES[group]}
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <tbody>
+                    {entries.filter((e) => e.group === group).map((entry) => (
+                      <tr key={entry.label} className="border-b border-white/[0.06] last:border-0">
+                        <th scope="row" className="py-1.5 pr-3 font-normal text-white/80">{entry.label}</th>
+                        <td className="py-1.5 pr-3 font-semibold tabular-nums text-white">{entry.value}</td>
+                        <td className="py-1.5 text-xs text-text-muted">{entry.source}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ))}
+          <details className="rounded-md border border-white/[0.06]">
+            <summary className="cursor-pointer px-3 py-2 text-xs text-text-muted hover:text-white">{HOW_CALCULATED}</summary>
+            <div className="space-y-2 border-t border-white/[0.06] p-3 text-sm leading-relaxed text-white/75">
+              {methodology.map((note) => <p key={note}>{note}</p>)}
+            </div>
+          </details>
         </div>
       </details>
-      )}
     </section>
   )
 }

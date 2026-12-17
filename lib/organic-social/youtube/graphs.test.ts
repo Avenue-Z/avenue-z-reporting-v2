@@ -73,9 +73,8 @@ describe('getChannelDailyGraph', () => {
   })
 })
 
-test('the extra graphs and titles come from the contract, YouTube only', () => {
+test('the extra graphs drawn and the titles come from the contract, YouTube only', () => {
   expect(EXTRA_DAILY_GRAPHS.YOUTUBE).toEqual([
-    { chart: 'avg-view-duration', metric: 'AVG_VIEW_DURATION', title: 'Avg. View Duration Over Time', format: 'duration' },
     { chart: 'video-views', metric: 'VIEWS', title: 'Video Views Over Time', format: 'number' },
   ])
   expect(Object.keys(EXTRA_DAILY_GRAPHS)).toEqual(['YOUTUBE'])

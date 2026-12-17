@@ -19,7 +19,7 @@ import { RowMenu } from '@/components/aeo-outbound/row-menu'
 import { STATUS_UI } from '@/components/aeo-outbound/status'
 import { cleanSearch } from '@/components/aeo-outbound/search-text'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
-import { CONTINUE, monthsLabel, NEW_OPPORTUNITY, SETTINGS_PATH, STEP_LABELS } from './messages'
+import { CONTINUE, monthsLabel, NEW_OPPORTUNITY, SETTINGS_PATH, shownHeadline, STEP_LABELS } from './messages'
 
 // Spec 5.1, word for word.
 export const HUB_TITLE = 'AEO Opportunity Model'
@@ -37,10 +37,13 @@ export const versionCount = (n: number) => `${n} ${n === 1 ? 'version' : 'versio
  * "Base: $412K modeled value": the scenario, then the value and the headline's label in lower case, as the mockup shows.
  * A forecast that isn't 12 months says so ("Base, 24 months: "), since its figure covers a different stretch of time.
  */
-export const headlineParts = (h: NonNullable<HubRow['headline']>) => ({
-  // Clarity round 2: whole dollars, as Results and the saved view show the same figure.
-  scenario: `${h.scenario}${h.months === DEFAULT_HORIZON ? '' : `, ${monthsLabel(h.months)}`}: `, figure: `${roundShown(h.value)} ${h.label.charAt(0).toLowerCase()}${h.label.slice(1)}`,
-})
+export const headlineParts = (h: NonNullable<HubRow['headline']>) => {
+  const { label } = shownHeadline(h)
+  return {
+    // Clarity round 2: whole dollars, as Results and the saved view show the same figure.
+    scenario: `${h.scenario}${h.months === DEFAULT_HORIZON ? '' : `, ${monthsLabel(h.months)}`}: `, figure: `${roundShown(h.value)} ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+  }
+}
 // Not in the spec or the mockup (UNVERIFIED copy, listed for Thomas).
 export const KEEP_DRAFT = 'Keep draft'
 export const NO_MATCH = 'No opportunities match.'

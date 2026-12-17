@@ -34,7 +34,7 @@ import { OverviewBody } from './v2/overview-body'
 import { AeoPage } from './design/frames'
 import { resolveAeoOverviewLayout } from './v2/layout'
 import { aeoPageMonth, aeoStartMonth } from '@/lib/report-sections/aeo-design-from'
-import { AeoSectionBox, AeoTabBox } from './commentary/boxes'
+import { AeoSectionBox, AeoTabBox, type AeoBoxViewer } from './commentary/boxes'
 import { OverviewSectionNav } from './v2/section-nav'
 import { DeltasSwitch } from './v2/deltas-switch'
 import { kpiStripHidden, kpiStripWaitsOnRank } from './parts/kpi-cards.v2'
@@ -46,6 +46,10 @@ import { LoadFailed } from '@/components/report-sections/executive-overview/no-d
 type Overview = PeecOverview | ProfoundOverview
 
 const registry = mergeRegistries(PEEC_PARTS, BESPOKE_PARTS)
+
+/** Who the commentary boxes are for: the page's audience, as on Content Impact. Anything but `internal` is a client's page,
+ *  where no draft is sent whoever opens it. */
+const boxViewer = (audience: ReportAudience): AeoBoxViewer => (audience === 'internal' ? 'team' : 'client')
 
 export function ProviderSection({
   data,
@@ -104,7 +108,7 @@ export function ProviderSection({
   if (isV2Layout(resolvedAll, V2_PART_SECTIONS)) {
     const groups = groupParts(resolved, V2_PART_SECTIONS)
     const boxFor = clientSlug && boxMonth
-      ? (id: OverviewSectionId) => <AeoSectionBox clientSlug={clientSlug} tab="peec-ai" section={OVERVIEW_SECTION_BOX[id]} period={{ kind: 'month', month: boxMonth }} />
+      ? (id: OverviewSectionId) => <AeoSectionBox clientSlug={clientSlug} tab="peec-ai" section={OVERVIEW_SECTION_BOX[id]} period={{ kind: 'month', month: boxMonth }} viewer={boxViewer(audience)} />
       : undefined
     return (
       <div className="space-y-6">
@@ -358,10 +362,10 @@ export async function PeecAIReport({
   return (
     <Page>
       {clientSlug && (boxMonth
-        ? <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="insights" period={{ kind: 'month', month: boxMonth }} />
+        ? <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="insights" period={{ kind: 'month', month: boxMonth }} viewer={boxViewer(audience)} />
         : <SharedPartsHeader viewKey="peec-ai" clientSlug={clientSlug} {...(oldViewStart ? { beforeMonth: oldViewStart } : {})} />)}
       <ProviderTabs availableProviders={[...availableProviders, ...failedProviders]} clientSlug={clientSlug ?? 'default'} sections={sections} {...(isV2 ? { look: 'kit' } : {})} />
-      {clientSlug && boxMonth && <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="recommendations" period={{ kind: 'month', month: boxMonth }} />}
+      {clientSlug && boxMonth && <AeoTabBox clientSlug={clientSlug} tab="peec-ai" kind="recommendations" period={{ kind: 'month', month: boxMonth }} viewer={boxViewer(audience)} />}
     </Page>
   )
 }

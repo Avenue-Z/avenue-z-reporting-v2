@@ -69,7 +69,7 @@ describe('CommentarySection — RSC boundary', () => {
   })
 
   test('a CLIENT receives no history across the boundary', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com', role: 'CLIENT_VIEWER' } })
     const props = await renderSection()
 
     expect(props?.history).toEqual([])
@@ -85,7 +85,7 @@ describe('CommentarySection — RSC boundary', () => {
   })
 
   test('a NON-APPROVER EDITOR receives no history either', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const props = await renderSection()
 
     expect(props?.history).toEqual([])
@@ -95,7 +95,7 @@ describe('CommentarySection — RSC boundary', () => {
   })
 
   test('an APPROVER receives the full history', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const props = await renderSection()
 
     const history = props?.history as { versions: { entry: { id: string }; tag: string }[] }[]
@@ -108,7 +108,7 @@ describe('CommentarySection — RSC boundary', () => {
   })
 
   test('the deleted draft never reaches the visible entries, for anyone', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const props = await renderSection()
 
     const entries = props?.entries as CommentaryEntry[]
@@ -116,11 +116,64 @@ describe('CommentarySection — RSC boundary', () => {
   })
 })
 
+// Avenue Z is a client in the app too, so a client role can hold an @avenuez.com email. The role decides first.
+describe('CommentarySection: a client role gets what a client gets, whatever the email', () => {
+  const DRAFT: CommentaryEntry = {
+    ...ENTRIES[0], id: 'draft', bodyHtml: '<p>DRAFT SECRET</p>', periodStart: '2026-07-01', periodEnd: '2026-07-31',
+    status: 'draft', approvedBy: null, approvedAt: null,
+  }
+  beforeEach(() => {
+    captured = null
+    vi.stubEnv('COMMENTARY_APPROVERS', 'thomas@avenuez.com')
+    rows.byKey = { 'peec-ai': [DRAFT, ...ENTRIES] }
+  })
+  afterEach(() => { vi.unstubAllEnvs(); rows.byKey = null })
+
+  const open = async (session: unknown) => {
+    captured = null
+    mockAuth.mockResolvedValue(session)
+    const { CommentarySection } = await import('./index')
+    const element = await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai' })
+    if (element) render(element)
+    return captured as Record<string, unknown> | null
+  }
+  const NOT_STAFF = [
+    ['a client role with an editor\'s email', { user: { email: 'editor@avenuez.com', role: 'CLIENT_VIEWER' } }],
+    ['a client role with an approver\'s email', { user: { email: 'thomas@avenuez.com', role: 'CLIENT_ADMIN' } }],
+    ['an unknown role with an approver\'s email', { user: { email: 'thomas@avenuez.com', role: 'OWNER' } }],
+    ['no role with an approver\'s email', { user: { email: 'thomas@avenuez.com' } }],
+    ['nobody signed in', null],
+  ] as const
+
+  test.each(NOT_STAFF)('%s is sent exactly a client\'s props', async (_who, session) => {
+    const asClient = JSON.stringify(await open({ user: { email: 'someone@clientco.com', role: 'CLIENT_VIEWER' } }))
+    expect(asClient).toContain('APPROVED BODY')
+    for (const hidden of ['SECRET', 'avenuez.com', '2026-07-09T20:01:00.000Z']) expect(asClient).not.toContain(hidden)
+    expect(JSON.stringify(await open(session))).toBe(asClient)
+  })
+
+  test.each(NOT_STAFF)('%s is sent no box when nothing is approved', async (_who, session) => {
+    rows.byKey = { 'peec-ai': [DRAFT] }
+    expect(await open(session)).toBeNull()
+  })
+
+  test.each([
+    ['an editor', 'editor@avenuez.com', 'INTERNAL_ANALYST', false],
+    ['an editor who is an admin', 'editor@avenuez.com', 'INTERNAL_ADMIN', false],
+    ['an approver', 'thomas@avenuez.com', 'INTERNAL_ANALYST', true],
+  ])('staff are unchanged: %s still gets the draft', async (_who, email, role, canApprove) => {
+    const props = await open({ user: { email, role } })
+    expect(props?.capabilities).toEqual({ canEdit: true, canApprove })
+    expect((props?.entries as CommentaryEntry[]).map((e) => e.id)).toContain('draft')
+    expect(props?.history).toHaveLength(canApprove ? 2 : 0)
+  })
+})
+
 describe('CommentarySection: labels and the Recommendations key', () => {
   beforeEach(() => { captured = null })
 
   test('labels reach the panel and default to Insights', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const { CommentarySection } = await import('./index')
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai' }))
     expect((captured as Record<string, unknown> | null)?.labels).toEqual({ title: 'Insights', noun: 'insights', outline: INSIGHTS_OUTLINE })
@@ -130,7 +183,7 @@ describe('CommentarySection: labels and the Recommendations key', () => {
   })
 
   test('a client viewer of a Recommendations key gets the same redaction as Insights', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'viewer@client.example' } })
+    mockAuth.mockResolvedValue({ user: { email: 'viewer@client.example', role: 'CLIENT_VIEWER' } })
     const { CommentarySection } = await import('./index')
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'organic-social:recommendations', labels: { title: 'Recommendations', noun: 'recommendations', outline: null } }))
     const payload = JSON.stringify(captured)
@@ -146,7 +199,7 @@ describe('CommentarySection: labels and the Recommendations key', () => {
       'organic-social:instagram:recommendations': [row('recommendation-row', 'organic-social:instagram:recommendations')],
     }
     try {
-      mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com' } })
+      mockAuth.mockResolvedValue({ user: { email: 'editor@avenuez.com', role: 'INTERNAL_ANALYST' } })
       const { CommentarySection } = await import('./index')
       render(await CommentarySection({ clientSlug: 'acme', viewKey: 'organic-social:instagram' }))
       const insights = (captured as unknown as { entries: { id: string }[] }).entries.map((e) => e.id)
@@ -167,7 +220,7 @@ describe('CommentarySection in staff\'s preview', () => {
   afterEach(() => { vi.unstubAllEnvs(); rows.byKey = null })
   test('an approver previewing gets the client\'s props, byte for byte', async () => {
     const { CommentarySection } = await import('./index')
-    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com', role: 'CLIENT_VIEWER' } })
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai' }))
     const asClient = JSON.stringify(captured)
     captured = null
@@ -195,7 +248,7 @@ describe('CommentarySection on an old AEO view (beforeMonth)', () => {
   afterEach(() => { vi.unstubAllEnvs(); rows.byKey = null })
 
   test('an approver gets the older text only: not in entries, not in history', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const { CommentarySection } = await import('./index')
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' }))
     const payload = JSON.stringify(captured)
@@ -211,7 +264,7 @@ describe('CommentarySection on an old AEO view (beforeMonth)', () => {
   })
 
   test('a client gets the older approved entry only', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com', role: 'CLIENT_VIEWER' } })
     const { CommentarySection } = await import('./index')
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' }))
     const payload = JSON.stringify(captured)
@@ -222,13 +275,13 @@ describe('CommentarySection on an old AEO view (beforeMonth)', () => {
 
   test('a client with only newer text approved gets no box at all', async () => {
     rows.byKey = { 'peec-ai': [NEW] }
-    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'someone@clientco.com', role: 'CLIENT_VIEWER' } })
     const { CommentarySection } = await import('./index')
     expect(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai', beforeMonth: '2026-12' })).toBeNull()
   })
 
   test('without beforeMonth the panel gets exactly today\'s props', async () => {
-    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com' } })
+    mockAuth.mockResolvedValue({ user: { email: 'thomas@avenuez.com', role: 'INTERNAL_ANALYST' } })
     const { CommentarySection } = await import('./index')
     render(await CommentarySection({ clientSlug: 'acme', viewKey: 'peec-ai' }))
     expect(Object.keys(captured ?? {}).sort()).toEqual(['capabilities', 'clientEntryId', 'clientSlug', 'entries', 'history', 'initialId', 'labels', 'viewKey'])
