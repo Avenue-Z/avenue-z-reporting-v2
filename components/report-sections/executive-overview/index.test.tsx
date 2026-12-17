@@ -299,3 +299,60 @@ describe('a CRM deadline (the PDF export)', () => {
     expect(getSalesforceWeeklyContacts).toHaveBeenCalledWith('renaissance')
   })
 })
+
+// A section follows its journey stage: hiding a stage at the top (clients.hidden_journey_stages) also drops its section
+// below and skips its CRM request. Renaissance hides ['inbound', 'pipeline'], so its page needs no Salesforce call.
+describe('hidden journey stages', () => {
+  const withHidden = (hiddenJourneyStages: unknown) =>
+    (getClientBySlug as Mock).mockResolvedValue({ ...(client(undefined) as object), hiddenJourneyStages } as never)
+
+  it("hiding inbound and pipeline drops both CRM sections and issues no CRM request", async () => {
+    withHidden(['inbound', 'pipeline'])
+    await renderReport()
+    expect(getSalesforcePipeline).not.toHaveBeenCalled()
+    expect(getSalesforceWeeklyContacts).not.toHaveBeenCalled()
+    expect(getSalesforceWeeklyLeads).not.toHaveBeenCalled()
+    expect(screen.queryByText('Contact Creation')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pipeline Performance')).not.toBeInTheDocument()
+    expect(screen.queryByText('CRM not connected')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Web Analytics' })).toBeInTheDocument()
+  })
+
+  it('hiding only pipeline keeps Contact Creation and its request', async () => {
+    withHidden(['pipeline'])
+    await renderReport()
+    expect(getSalesforcePipeline).not.toHaveBeenCalled()
+    expect(getSalesforceWeeklyContacts).toHaveBeenCalledWith('renaissance')
+    expect(screen.getByText('Contact Creation')).toBeInTheDocument()
+    expect(screen.queryByText('Pipeline Performance')).not.toBeInTheDocument()
+  })
+
+  it('a client hiding nothing keeps both sections', async () => {
+    withHidden([])
+    await renderReport()
+    expect(getSalesforcePipeline).toHaveBeenCalledWith('renaissance')
+    expect(screen.getByText('Contact Creation')).toBeInTheDocument()
+    expect(screen.getByText('Pipeline Performance')).toBeInTheDocument()
+  })
+
+  it('an invalid value (not a trailing run) hides nothing, as the journey does', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    withHidden(['inbound'])
+    await renderReport()
+    expect(getSalesforcePipeline).toHaveBeenCalledWith('renaissance')
+    expect(screen.getByText('Contact Creation')).toBeInTheDocument()
+    expect(screen.getByText('Pipeline Performance')).toBeInTheDocument()
+    warn.mockRestore()
+  })
+
+  it('the PDF deadline never fires for a hidden section', async () => {
+    withHidden(['inbound', 'pipeline'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(await ExecutiveOverviewReport({ clientSlug: 'renaissance', crmDeadlineMs: 20 }))
+    await new Promise((r) => setTimeout(r, 40))
+    expect(warn.mock.calls.map((c) => String(c[0])).filter((l) => /past the export deadline/.test(l))).toHaveLength(0)
+    expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument()
+    warn.mockRestore()
+  })
+})

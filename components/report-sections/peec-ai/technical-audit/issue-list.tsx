@@ -3,6 +3,7 @@
 // already ranked, and a client's hidden rows already removed, by loadTechAuditView. Team view collapses hidden rows
 // and adds Hide / note controls; the PDF export shows neither. Notes are plain text.
 import { useState } from 'react'
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from 'lucide-react'
 import { useExportMode } from '@/components/export/export-mode'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import type { Severity, TaIssueSource } from '@/lib/technical-audit/types'
@@ -28,12 +29,51 @@ const SELECT = `${kit.field} px-3 py-2 text-sm`
 const TABLE = `${kit.table} ${f.table}`
 const TH = 'text-left text-text-muted'
 
-function HeadRow() {
+type SortKey = 'severity' | 'urls'
+type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null
+const SORT_COLUMNS: { col: SortKey; label: string }[] = [{ col: 'severity', label: 'Severity' }, { col: 'urls', label: 'URLs affected' }]
+const SEVERITY_RANK: Record<Severity, number> = { high: 3, medium: 2, low: 1 }
+
+/** A column's clicks: highest first, lowest first, then back to the ranked order. */
+function nextSort(sort: Sort, key: SortKey): Sort {
+  if (sort?.key !== key) return { key, dir: 'desc' }
+  return sort.dir === 'desc' ? { key, dir: 'asc' } : null
+}
+
+/** The rows in `sort`'s order; the ranked order they came in when null, and between rows that tie. Within a severity, the
+ *  most URLs come first whichever way it is sorted. */
+function sortIssues(rows: ViewIssue[], sort: Sort): ViewIssue[] {
+  if (!sort) return rows
+  const sign = sort.dir === 'desc' ? -1 : 1
+  return [...rows].sort((a, b) => sort.key === 'urls'
+    ? sign * (a.urls - b.urls)
+    : sign * (SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]) || b.urls - a.urls)
+}
+
+function SortHead({ label, col, sort, onSort }: { label: string; col: SortKey; sort: Sort; onSort: (key: SortKey) => void }) {
+  const dir = sort?.key === col ? sort.dir : null
+  const Icon = dir === 'asc' ? ArrowUpIcon : dir === 'desc' ? ArrowDownIcon : ArrowUpDownIcon
+  return (
+    <th className={TH} aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : 'none'}>
+      <button type="button" onClick={() => onSort(col)}
+        className={`group inline-flex cursor-pointer items-center whitespace-nowrap gap-1 transition-colors hover:text-white ${dir ? 'text-white' : ''}`}>
+        {label}
+        <Icon aria-hidden className={`h-3 w-3 shrink-0 ${dir ? '' : 'opacity-30 group-hover:opacity-100'}`} />
+      </button>
+    </th>
+  )
+}
+
+/** `onSort` makes the two sortable columns buttons. Absent (hidden rows, the PDF): plain headings. */
+function HeadRow({ sort = null, onSort }: { sort?: Sort; onSort?: (key: SortKey) => void }) {
   return (
     <thead>
       <tr>
-        <th className={TH}>#</th><th className={TH}>Issue</th><th className={TH}>Severity</th>
-        <th className={TH}>URLs affected</th><th className={TH}>Sources</th>
+        <th className={TH}>#</th><th className={TH}>Issue</th>
+        {SORT_COLUMNS.map((c) => onSort
+          ? <SortHead key={c.col} {...c} sort={sort} onSort={onSort} />
+          : <th key={c.col} className={TH}>{c.label}</th>)}
+        <th className={TH}>Sources</th>
       </tr>
     </thead>
   )
@@ -74,10 +114,11 @@ export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSl
   const exportMode = useExportMode()
   const [source, setSource] = useState<TaIssueSource | 'all'>('all')
   const [severity, setSeverity] = useState<Severity | 'all'>('all')
+  const [sort, setSort] = useState<Sort>(null)
   const team = viewer === 'team' && !exportMode
 
   const matches = (i: ViewIssue) => (source === 'all' || i.sources.includes(source)) && (severity === 'all' || i.severity === severity)
-  const visible = issues.filter((i) => !i.hidden && matches(i))
+  const visible = sortIssues(issues.filter((i) => !i.hidden && matches(i)), sort)
   const hidden = team ? issues.filter((i) => i.hidden) : []
 
   return (
@@ -104,7 +145,7 @@ export function IssueList({ clientSlug, snapshotId, issues, viewer }: { clientSl
       ) : (
         <div className={kit.tableScroll}>
           <table className={TABLE}>
-            <HeadRow />
+            <HeadRow {...(exportMode ? {} : { sort, onSort: (key) => setSort(nextSort(sort, key)) })} />
             <tbody>
               {visible.map((i, n) => <IssueRow key={i.key} issue={i} index={n + 1} clientSlug={clientSlug} snapshotId={snapshotId} team={team} />)}
             </tbody>
