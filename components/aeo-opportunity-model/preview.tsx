@@ -185,11 +185,12 @@ export function Summary({ stats }: { stats: StatValue[] }) {
 }
 
 /**
- * `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. `ltv`: the PDF's too,
+ * `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. `everyYTick`: the
+ * PDF's too, since a chart that short loses y labels otherwise. `ltv`: the PDF's too,
  * the version's own LTV, printed in the line under the value.
  */
-export function Projection({ selected, scenario, months, market, chartHeight = 224, ltv }: {
-  selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number; ltv?: number | null
+export function Projection({ selected, scenario, months, market, chartHeight = 224, everyYTick, ltv }: {
+  selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number; everyYTick?: boolean; ltv?: number | null
 }) {
   const headline = selected && shownHeadline(selected.headline)
   const detail = headline?.label === COMMERCIAL_VALUE && ltv != null ? pdfValueLine(showEntered(ltv)) : headline?.detail
@@ -212,7 +213,7 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
-            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={chartHeight} frameless />
+            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={chartHeight} everyYTick={everyYTick} frameless />
           </figure>
         </div>
       ) : (
