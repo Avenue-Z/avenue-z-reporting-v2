@@ -1,13 +1,9 @@
 // lib/organic-social/paid-sentiment/csv.ts
 // The staff labels CSV (spec 8.3): RFC 4180 quoting, and a cell that starts with = + - or @ gets a leading apostrophe so a
 // spreadsheet never runs a comment as a formula.
+import { csvCell as cell } from '@/lib/csv'
 import { isListComment } from './comments'
 import type { RunComment } from './store'
-
-function cell(v: string): string {
-  const safe = /^[=+\-@]/.test(v) ? `'${v}` : v
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
 
 export const CSV_HEADER = ['interaction_id', 'comment_at', 'comment', 'sentiment', 'ambiguous', 'theme']
 

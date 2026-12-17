@@ -76,7 +76,7 @@ describe('Paid Search on BigQuery (C3): stale → notice, failure → notice, ne
   })
 
   test("Renaissance's pull failed while the other accounts loaded: the mart is current, its rows are not, and the page says so (#459 finding 1)", async () => {
-    vi.mocked(bqRows).mockImplementation(async (sql: string, params: Record<string, string>) => {
+    vi.mocked(bqRows).mockImplementation(async (sql: string, params: Record<string, string | string[]>) => {
       if (!sql.includes(FRESHNESS)) return []
       // Table-wide, the newest day is yesterday; for Renaissance's account it is three days earlier.
       return [{ d: sql.includes('@account') && params.account === '4136001852' ? '2026-11-13' : '2026-11-16' }]

@@ -15,6 +15,8 @@ vi.mock('@/components/layout/portal-sidebar', () => ({ PortalSidebar }))
 import { auth } from '@/auth'
 import PortalLayout from '@/app/portal/[clientSlug]/layout'
 import type { Client } from '@/lib/db/schema'
+import { PAID_MEDIA_SUBSECTIONS as PM } from '@/lib/constants'
+const PM_TODAY = PM.map(({ id, label }) => ({ id, label }))
 
 // A full row with planted values that must never reach a browser. Made up.
 const FULL = {
@@ -46,7 +48,7 @@ test('the portal never loads every client, and the sidebar gets only the trimmed
     client: {
       slug: 'renaissance', name: 'Renaissance', logoUrl: null,
       enabledReports: ['organic-social'], hiddenReports: ['technical-audit'], dashSocialConfig: { channels: undefined },
-      lockedMonths: false, aeoInformedTab: false,
+      lockedMonths: false, aeoInformedTab: false, paidMediaTabs: PM_TODAY,
     },
     userRole: 'CLIENT_VIEWER',
   })

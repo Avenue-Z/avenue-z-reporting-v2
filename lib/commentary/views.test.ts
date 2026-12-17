@@ -151,8 +151,9 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     // Every key registered before #539: 3 AEO, 3 paid, Organic Social, 5 channels, 6 Recommendations, Influencer, AEO
     // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
     // snapshot page (#534). Then YouTube's channel view and its Recommendations view (spec 2026-12-14-youtube-tab-design.md
-    // 4.3), 58 in all. Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1): 74.
-    expect(keys.length - boxKeys.length).toBe(74)
+    // 4.3), 58 in all. Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1): 74. Plus the 3 ecommerce
+    // Paid Media tabs (paid-media:executive, :meta, :google-ads): 77.
+    expect(keys.length - boxKeys.length).toBe(77)
   })
 })
 

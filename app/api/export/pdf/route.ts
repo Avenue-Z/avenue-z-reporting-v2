@@ -7,6 +7,7 @@ import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
 import { canOpenPortal } from '@/lib/auth/route-access'
 import { exportPagePath, parseExportRequest, type ExportRequest } from '@/lib/export/request'
+import { usesPaidMediaV2 } from '@/lib/paid-media/v2/tabs'
 import { resolveExportView } from '@/lib/export/report-view'
 import { contentDisposition, exportFilename } from '@/lib/export/filename'
 import { ExportNotReadyError, ExportRenderError, renderPdf } from '@/lib/export/render-pdf'
@@ -60,6 +61,13 @@ export async function POST(req: NextRequest) {
   if (!client || !client.enabledReports.includes(parsed.section)) {
     log(parsed, 'not-found')
     return NextResponse.json({ error: 'not-found' }, { status: 404 })
+  }
+
+  // The new Paid Media tabs have no PDF export in phase 1 (pilot 7.4). This route authorises with the portal's rule, so
+  // it asks the portal's question: a portal still on the old tabs (internalOnly) keeps their export.
+  if (parsed.section === 'paid-media' && usesPaidMediaV2(client, 'portal')) {
+    log(parsed, 'not-exportable')
+    return NextResponse.json({ error: 'not-exportable' }, { status: 404 })
   }
 
   // The tab as the page resolves it: an unknown or hidden tab is the section's Overview.

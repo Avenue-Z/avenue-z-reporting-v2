@@ -36,7 +36,7 @@ import { LinkedInAdsReport } from './index'
  * snapshot pulled `pulled`, the reach lookup `reach`, one sums row (or `read` throws).
  */
 function marts(o: { through?: string | Error; read?: Error; pulled?: string | Error; reach?: Record<string, unknown>[]; reachFor?: string } = {}) {
-  vi.mocked(bqRows).mockImplementation(async (sql: string, p?: Record<string, string>) => {
+  vi.mocked(bqRows).mockImplementation(async (sql: string, p?: Record<string, string | string[]>) => {
     if (sql.includes('max(event_date)')) { if (o.through instanceof Error) throw o.through; return [{ d: o.through ?? '2026-11-23' }] }
     if (sql.includes('max(pulled_on)')) { if (o.pulled instanceof Error) throw o.pulled; return [{ d: o.pulled ?? '2026-11-24' }] }
     if (sql.includes('reach_by_range')) return o.reachFor && `${p?.start},${p?.end}` !== o.reachFor ? [] : o.reach ?? []

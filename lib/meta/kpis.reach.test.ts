@@ -27,7 +27,7 @@ const SNAPSHOT = [
 
 /** A fake of the marts: `through` is the creative and geo marts' newest day; `reach` fails the reach lookup. */
 function marts(o: { through?: string; reach?: Error } = {}) {
-  vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string>) => {
+  vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string | string[]>) => {
     if (sql.includes('max(event_date)')) return [{ d: o.through ?? '2026-11-23' }]
     if (sql.includes('max(pulled_on)')) return [{ d: '2026-11-24' }]
     if (sql.includes('reach_by_range')) {
@@ -131,7 +131,7 @@ describe('a rolling preset before the nightly lands (finding 10)', () => {
   let asked: { sums: string[]; reach: string[] }
   function dec7Marts(o: { through?: string; pulled?: string; rows?: typeof DEC_7_PULL } = {}) {
     asked = { sums: [], reach: [] }
-    vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string>) => {
+    vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string | string[]>) => {
       if (sql.includes('max(event_date)')) return [{ d: o.through ?? '2026-12-06' }]
       if (sql.includes('max(pulled_on)')) return [{ d: o.pulled ?? '2026-12-07' }]
       if (sql.includes('reach_by_range')) {

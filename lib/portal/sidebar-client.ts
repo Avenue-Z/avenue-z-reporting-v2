@@ -2,6 +2,7 @@ import type { Client } from '@/lib/db/schema'
 import { hasProfoundCategory, lacksPeecProject } from '@/lib/constants'
 import { parseInfluencerSection } from '@/lib/organic-social/influencer-section'
 import { hasReportingMonths } from '@/lib/organic-social/reporting-months'
+import { paidMediaTabs } from '@/lib/paid-media/v2/tabs'
 import { aeoSettingProblem, hasAeoInformedTab, logMalformedAeoSetting } from '@/lib/organic-social/aeo-tab/setting'
 import { hasSocialListeningTab, logMalformedSocialListeningSetting, socialListeningSettingProblem } from '@/lib/organic-social/social-listening/setting'
 import { hasYoutubeTab } from '@/lib/organic-social/youtube/availability'
@@ -25,6 +26,8 @@ export type PortalSidebarClient = Pick<Client, 'slug' | 'name' | 'logoUrl' | 'en
    *  setting. Sent only when true, so the record of every client without the tab (Renaissance included) is exactly as before; a record
    *  without it is no tab, because the trimmed dashSocialConfig never carries the setting. */
   socialListeningTab?: boolean
+  /** The Paid Media tabs the portal shows, computed here (paidMediaTabs, 'portal') so the config itself never reaches the browser. */
+  paidMediaTabs: { id: string | null; label: string }[]
   /** Whether the client has the YouTube tab (hasYoutubeTab on the full row). Sent only when true, so every other client's record is
    *  exactly as before; the trimmed dashSocialConfig carries no reportingMonths or designFrom, so without it there is no tab. */
   youtubeTab?: boolean
@@ -54,6 +57,7 @@ export function toPortalSidebarClient(client: Client): PortalSidebarClient {
     lockedMonths: hasReportingMonths(client),
     aeoInformedTab: hasAeoInformedTab(client),
     ...(hasSocialListeningTab(client) ? { socialListeningTab: true } : {}),
+    paidMediaTabs: paidMediaTabs(client, 'portal'),
     ...(hasYoutubeTab(client) ? { youtubeTab: true } : {}),
     ...(lacksPeecProject(client) ? { noPeecProject: true as const, ...(hasProfoundCategory(client) ? { hasProfound: true as const } : {}) } : {}),
   }

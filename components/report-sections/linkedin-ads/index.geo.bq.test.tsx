@@ -32,7 +32,7 @@ const REGIONS = [
 /** The marts hold `through`, the snapshots were pulled `pulled`, and the region mart holds one row, for `stored`. */
 function warehouse(o: { through: string; pulled: string; stored: string }) {
   const asked: string[] = []
-  vi.mocked(bqRows).mockImplementation(async (sql: string, p?: Record<string, string>) => {
+  vi.mocked(bqRows).mockImplementation(async (sql: string, p?: Record<string, string | string[]>) => {
     if (sql.includes('max(event_date)')) return [{ d: o.through }]
     if (sql.includes('max(pulled_on)')) return [{ d: o.pulled }]
     if (sql.includes('mart_linkedin_region_by_range')) {

@@ -52,7 +52,7 @@ const SNAPSHOT = [
   { start: '2026-01-01', end: '2026-11-23', reach: null, frequency: null }, // this_year (last_year starts before the C10 floor)
 ]
 function marts(o: { reach?: Error } = {}) {
-  vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string>) => {
+  vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string | string[]>) => {
     if (sql.includes('max(event_date)')) return [{ d: '2026-11-23' }]
     if (sql.includes('max(pulled_on)')) return [{ d: '2026-11-24' }]
     if (sql.includes('reach_by_range')) {
@@ -141,7 +141,7 @@ describe('a LinkedIn rolling preset before the 08:00 UTC build (C12)', () => {
   let asked: { sums: string[]; reach: string[] }
   function dec9Marts(o: { through?: string; pulled?: string; rows?: typeof DEC_9_PULL } = {}) {
     asked = { sums: [], reach: [] }
-    vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string>) => {
+    vi.mocked(bqRows).mockImplementation(async (sql: string, p: Record<string, string | string[]>) => {
       if (sql.includes('max(event_date)')) return [{ d: o.through ?? '2026-12-08' }]
       if (sql.includes('max(pulled_on)')) return [{ d: o.pulled ?? '2026-12-09' }]
       if (sql.includes('reach_by_range')) {

@@ -104,6 +104,18 @@ export interface MetaConfig {
   metaAdAccountId: string
 }
 
+export type PaidMediaChannel = 'meta' | 'google-ads' | 'snapchat' | 'axon' | 'linkedin' | 'tiktok' | 'tiktok-shop' | 'blitz'
+
+/** Opt-in config for the Paid Media tabs. Null on a client means the tabs do not exist for it. */
+export interface PaidMediaConfig {
+  channels: PaidMediaChannel[]
+  /** Where revenue, purchases and new-customer figures come from. Spend always comes from the platforms. */
+  attributionSource: 'triple_whale' | 'platform'
+  shopTotalsSource: 'triple_whale' | 'shopify'
+  /** While true, the portal, its sidebar and PDF export never show the Paid Media tabs. */
+  internalOnly: boolean
+}
+
 export interface LinkedInConfig {
   /** LinkedIn ad account id, digits only, e.g. '503368877'. */
   linkedinAdAccountId: string
@@ -241,6 +253,7 @@ export const clients = pgTable('clients', {
   salesforceConfig: jsonb('salesforce_config').$type<SalesforceConfig>(),
   dashSocialConfig: jsonb('dash_social_config').$type<DashSocialConfig>(),
   ga4Config: jsonb('ga4_config').$type<Ga4Config>(),
+  paidMediaConfig: jsonb('paid_media_config').$type<PaidMediaConfig>(),
   enabledReports: text('enabled_reports').array().notNull().$type<ReportSlug[]>(),
   hiddenReports: text('hidden_reports').array().notNull().default([]).$type<ReportSlug[]>(),
   // Executive Overview journey-stage cards to omit for this client — e.g. a
@@ -259,6 +272,26 @@ export const clients = pgTable('clients', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+export type PaidGoalMetric = 'spend_budget' | 'roas' | 'cpa' | 'nc_cpa' | 'mer'
+
+/** A monthly goal or benchmark for the Paid Media tabs. `channel` null means all channels. */
+export const paidMediaGoals = pgTable('paid_media_goals', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),                 // the month's 1st, yyyy-mm-dd
+  channel: text('channel').$type<PaidMediaChannel>(),
+  metric: text('metric').notNull().$type<PaidGoalMetric>(),
+  kind: text('kind').notNull().$type<'goal' | 'benchmark'>(),
+  target: doublePrecision('target').notNull(),
+  direction: text('direction').notNull().$type<'higher' | 'lower'>(),
+}, (table) => [
+  unique('paid_media_goals_client_month_channel_metric_kind_key')
+    .on(table.clientId, table.month, table.channel, table.metric, table.kind)
+    .nullsNotDistinct(),
+])
+
+export type PaidMediaGoal = typeof paidMediaGoals.$inferSelect
 
 // TODO(remove-demo-mode): the demo_mode column is intentionally left in the
 // database for now. Drop it via a Drizzle migration in a follow-up. See
