@@ -14,7 +14,7 @@ export function noteCapabilities(
 ): { canEdit: boolean; canApprove: boolean } {
   if (viewerForRole(role) !== 'team') return { canEdit: false, canApprove: false }
   // env ?? '' and never a bare env: canApproveCommentary's own default argument falls back to
-  // COMMENTARY_APPROVERS when it is passed undefined (lib/commentary/permissions.ts:25), which
+  // COMMENTARY_APPROVERS when it is passed undefined (lib/commentary/permissions.ts), which
   // would hand Commentary's approvers the notes whenever the notes' var is unset. Proven by
   // running it, 2026-09-24: the test "notes read their own list" fails on a bare env.
   return { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email, env ?? '') }

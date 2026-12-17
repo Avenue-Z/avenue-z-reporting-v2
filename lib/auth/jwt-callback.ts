@@ -1,4 +1,5 @@
 import type { JWT } from 'next-auth/jwt'
+import { isClientRole } from '@/lib/admin/access'
 import { testAdminAllows, type TestAdminEnv } from './test-admin'
 
 // The Auth.js `jwt` callback, kept out of auth.ts so it can be tested (vitest.setup.ts stubs @/auth).
@@ -26,11 +27,22 @@ async function lookupOrFail(lookup: Lookup, email: string) {
   }
 }
 
-/** Sign-in (`user` present) sets the role and slug as it always has. Every later session read re-reads
+/** The role and slug for this email, or null for no session: its row, else the staff default for the workspace domain.
+ *  Each sign-in method gives its own kind of role: Google any, the password login a client role (credential-login.ts). */
+function accessFor(found: Awaited<ReturnType<Lookup>>, email: string, google: boolean) {
+  const access = found
+    ? { role: found.role, clientSlug: found.slug }
+    : email.endsWith(`@${WORKSPACE_DOMAIN}`)
+      ? { role: WORKSPACE_DEFAULT_ROLE, clientSlug: WORKSPACE_DEFAULT_SLUG }
+      : null
+  return access && (google || isClientRole(access.role)) ? access : null
+}
+
+/** Sign-in (`user` present) sets the role and slug, and marks a Google sign-in (`google`). Every later session read re-reads
  *  them from the database, so a removed or moved client user loses the old access on the next request.
  *  The minted service cookie and the preview test admin have no user row and are left as they are. */
 export async function jwtCallback(
-  { token, user }: { token: JWT; user?: SignInUser | null },
+  { token, user, account }: { token: JWT; user?: SignInUser | null; account?: { provider: string } | null },
   deps: { lookup: Lookup; testAdmin: TestAdminEnv },
 ): Promise<JWT | null> {
   if (user) {
@@ -41,28 +53,17 @@ export async function jwtCallback(
       token.clientSlug = user.clientSlug ?? null
       return token
     }
-    const found = await lookupOrFail(deps.lookup, user.email)
-    if (found) {
-      token.role = found.role
-      token.clientSlug = found.slug
-    } else if (user.email.endsWith(`@${WORKSPACE_DOMAIN}`)) {
-      token.role = WORKSPACE_DEFAULT_ROLE
-      token.clientSlug = WORKSPACE_DEFAULT_SLUG
-    } else {
-      // No row and not staff: no session, the same answer the re-check below gives. Unreachable today
-      // (Credentials needs a row, Google needs the workspace domain); Auth.js clears the cookie on null.
-      return null
-    }
-    return token
+    const google = account?.provider === 'google'
+    // Null is no session, the same answer the re-check below gives; Auth.js clears the cookie.
+    const access = accessFor(await lookupOrFail(deps.lookup, user.email), user.email, google)
+    return access && { ...token, ...access, ...(google ? { google: true as const } : {}) }
   }
 
   if (token.service === true) return token
   const email = token.email
   if (typeof email !== 'string' || !email) return null
   if (testAdminAllows(email, deps.testAdmin)) return token
-  const found = await lookupOrFail(deps.lookup, email)
-  if (found) return { ...token, role: found.role, clientSlug: found.slug }
-  // Staff with no row get what sign-in gives them; a client user with no row has been removed.
-  if (email.endsWith(`@${WORKSPACE_DOMAIN}`)) return { ...token, role: WORKSPACE_DEFAULT_ROLE, clientSlug: WORKSPACE_DEFAULT_SLUG }
-  return null
+  // A client user with no row has been removed.
+  const access = accessFor(await lookupOrFail(deps.lookup, email), email, token.google === true)
+  return access && { ...token, ...access }
 }

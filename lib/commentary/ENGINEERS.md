@@ -144,16 +144,15 @@ Two capabilities, derived per-request from the session ([permissions.ts](./permi
 
 | Capability | Who | Rule |
 |---|---|---|
-| `canEdit` | Any `@avenuez.com` address | `canEditCommentary` — write, edit, delete drafts, see drafts |
-| `canApprove` | The `COMMENTARY_APPROVERS` allowlist | `canApproveCommentary` — approve, revoke, see the history log |
+| `canEdit` | An internal role and an `@avenuez.com` address | `commentaryCapabilities` — write, edit, delete drafts, see drafts |
+| `canApprove` | The same, and on the `COMMENTARY_APPROVERS` allowlist | `commentaryCapabilities` — approve, revoke, see the history log |
 
 `COMMENTARY_APPROVERS` is a comma-separated env var (see `.env.example`). An approver
 must also be `@avenuez.com` — the allowlist narrows staff, it doesn't bypass the domain
 check.
 
-Note these are **not** the platform `ClientRole` values. Commentary permissions are
-email-based and orthogonal to `INTERNAL_ADMIN` / `CLIENT_VIEWER` / etc. An
-`INTERNAL_ANALYST` can edit commentary; an approver is a specific named person.
+Among internal roles the role makes no difference: an `INTERNAL_ANALYST` can edit commentary as an `INTERNAL_ADMIN` can,
+and an approver is a specific named person. A client role gets approved text only.
 
 Any editor may delete any draft — a deliberate product decision (2026-07-14). Deleting
 is not a greater power than editing, since an editor can already gut a draft by editing it.
@@ -265,8 +264,9 @@ Covered: the pure logic — `select.test.ts`, `mutations.test.ts`, `permissions.
 payload** rather than the DOM, since the DOM can't show you what crossed the boundary)
 and panel rendering across client/editor/approver (`commentary-panel.test.tsx`).
 
-**Known gap:** the server actions themselves have no tests — their auth gates,
-client-scoping, and race guards are unexercised. Tracked in
+Who may call each action is in `app/actions/commentary.access.test.ts`.
+
+**Known gap:** the server actions' client-scoping and race guards are unexercised. Tracked in
 [`ENGINEERS.md`](../../ENGINEERS.md) under Open Issues / Tech Debt.
 
 ---
