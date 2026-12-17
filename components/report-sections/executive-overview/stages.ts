@@ -141,6 +141,30 @@ function dropPartialWeek<T extends { weekStart: string }>(weekly: T[], now: Date
   return last.weekStart === isoWeekStart(now) ? weekly.slice(0, -1) : weekly
 }
 
+/**
+ * The stages a client hides, once validated: its clients.hidden_journey_stages when that is a trailing run of
+ * STAGE_ORDER, otherwise none. Executive Overview also drops a hidden stage's own section below (and its CRM request),
+ * so the journey and the sections always agree on what is hidden.
+ */
+export function effectiveHiddenStages(hiddenStages: DemandJourneyStageKey[] = []): DemandJourneyStageKey[] {
+  const validHidden = isTrailingSuffix(hiddenStages)
+  // A typo or an unreachable key otherwise falls back to "show everything"
+  // with nothing telling whoever hand-edited the config why the hide didn't
+  // take — a rejected value should be greppable, not silent. Deduped per
+  // unique bad value, not per render: buildStages runs on every request, so
+  // an unguarded warn here would log once per page load for as long as the
+  // config stayed wrong, which is real volume/cost for a signal that only
+  // needs to fire once to be found.
+  if (hiddenStages.length > 0 && !validHidden) {
+    const key = JSON.stringify(hiddenStages)
+    if (!warnedInvalidHiddenStages.has(key)) {
+      warnedInvalidHiddenStages.add(key)
+      console.warn(`hiddenJourneyStages ${key} is not a valid trailing suffix of ${JSON.stringify(STAGE_ORDER)} — showing all stages`)
+    }
+  }
+  return validHidden ? hiddenStages : []
+}
+
 export function buildStages({ totals, cmpTotals, peec, trendRows, peecConnected, pipeline, contacts, crmConnected, crmScoped = false, now = new Date(), trueConversions, hiddenStages = [] }: StageInput): DemandStage[] {
   // deriveConversions, not a local copy of the three-way branch — see its
   // doc comment in lib/ga4/lead-events.ts. index.tsx's KPI tile calls the
@@ -319,22 +343,7 @@ export function buildStages({ totals, cmpTotals, peec, trendRows, peecConnected,
 
   // Filtered rather than never-constructed: cheap to build, and keeps every
   // stage's derivation above uniform regardless of which client is hiding what.
-  const validHidden = isTrailingSuffix(hiddenStages)
-  // A typo or an unreachable key otherwise falls back to "show everything"
-  // with nothing telling whoever hand-edited the config why the hide didn't
-  // take — a rejected value should be greppable, not silent. Deduped per
-  // unique bad value, not per render: buildStages runs on every request, so
-  // an unguarded warn here would log once per page load for as long as the
-  // config stayed wrong, which is real volume/cost for a signal that only
-  // needs to fire once to be found.
-  if (hiddenStages.length > 0 && !validHidden) {
-    const key = JSON.stringify(hiddenStages)
-    if (!warnedInvalidHiddenStages.has(key)) {
-      warnedInvalidHiddenStages.add(key)
-      console.warn(`hiddenJourneyStages ${key} is not a valid trailing suffix of ${JSON.stringify(STAGE_ORDER)} — showing all stages`)
-    }
-  }
-  const safeHidden = validHidden ? hiddenStages : []
+  const safeHidden = effectiveHiddenStages(hiddenStages)
   return safeHidden.length === 0
     ? stages
     : stages.filter((s) => !safeHidden.includes(s.key as DemandJourneyStageKey))
