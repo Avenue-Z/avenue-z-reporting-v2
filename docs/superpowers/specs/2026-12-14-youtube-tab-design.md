@@ -1,6 +1,6 @@
 # Organic Social: YouTube tab (design)
 
-Status: draft, 2026-12-14. Branch `feat/os-youtube-tab` off `dev`.
+Status: built, 2026-12-15. Changed 2026-12-16: five elements removed (section 2b).
 Client: A Place for Mom (`a-place-for-mom`) first. Joy of Life and UHG later, by config only.
 
 ## 1. Goal
@@ -107,6 +107,32 @@ the tab or carries a reason.
 | Section headings "All published posts" and "Video performance" | PDF pages 1 and 3 | The kit's own headings: "Data" over the six tiles, as on every tab, and the two list headings directly, with no extra heading above them |
 | The grid button on each Posts tile | PDF pages 2 and 3 | Not shown: it opens Dash's own drill-down, which clients cannot open. The per-video numbers it leads to are on the cards and in More stats |
 | The lists' sort control ("↓ Video views", "↑ Video views") | PDF pages 3 and 4 | Not shown as a control: the lists are always ranked by video views, as the outline's are (4.5) |
+
+### 2b. Removed after the outline (Jasmine, 2026-12-16)
+
+She looked at the tab on staging and asked for five elements to come off:
+
+| Her words | Element |
+|---|---|
+| "Avg. View Duration and Watch Time from the top data set" | A3, A5 |
+| "YouTube Avg. View Duration Over Time graph" | G2 |
+| "From the Posts Published During Reporting Period [...] avg percentage viewed and dislikes" | P3, P7 |
+
+This overrides every later section that counts them. The tab draws 45 of the 50 elements: four Data tiles, eight Posts
+tiles and three graphs. The elements that share a name stay, since she named only the rows above: P2 and P4 in the Posts
+row, C8 on each card, and Avg. Percentage Viewed, Dislikes and Watch Time in each card's More stats.
+
+- **How.** Each of the five is marked `removed` in `OUTLINE` and left out where the tab draws (`drawnTiles`,
+  `drawnGraphs`). Nothing else reads the mark. Removing the mark puts the element back.
+- **The tiles request keeps all 16 metrics.** That one request is part of every stored month's key (4.6), so a shorter one
+  would orphan stored months and pull their Posts numbers again, which keep growing (fact 5). The last day check of 4.6
+  stays too: it proves P2, P4, C8 and the cards' watch time.
+- **The removed graph's own request is no longer sent.** Its notes and its analysis box go with it. Their ids stay valid,
+  and nothing was stored under them in any environment (read 2026-12-16).
+- **No data is decided over the tiles shown:** four nulls in the Data row, eight in the Posts row.
+- **PDF.** With the Data block down to one row, the first chart fitted under it on page 1 and its annotations ran onto
+  page 2, as did every graph after it. A YouTube graph and its annotation list now print as one block, so they share a
+  page unless they are taller than one. `strayAnnotationPages` (`e2e/export/pdf-check.ts`) checks a real PDF for it.
 
 ## 3. Facts the design rests on (measured 2026-12-14)
 

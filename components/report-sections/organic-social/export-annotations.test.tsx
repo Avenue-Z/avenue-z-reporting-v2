@@ -70,6 +70,20 @@ test('title, legend and chart are one block; the list title is glued to its firs
   expect(container.querySelectorAll('[data-export-block]').length).toBe(1 + 3)
 })
 
+// Jasmine's removals (2026-12-16) left YouTube's Data block one row, so its first chart fitted under it on page 1 and the
+// chart's annotations ran onto page 2, as did every graph after it.
+test("a YouTube graph and its annotations are one block, so they print on one page; every other channel's pages as before", () => {
+  const yt: TrendSeries = { channels: ['YouTube'], points: SERIES.points.map((p) => ({ date: p.date, YouTube: p.Instagram })) }
+  const { container } = render(<ExportModeProvider><ChannelTrendChart title="YouTube Engagements Over Time" series={yt} annotations={ANNOTATIONS} /></ExportModeProvider>)
+  const section = container.querySelector('section')!
+  expect(section.hasAttribute('data-export-block')).toBe(true)
+  expect(within(section as HTMLElement).getByRole('heading', { name: 'YouTube Engagements Over Time' })).toBeTruthy()
+  expect(section.querySelectorAll('ul[aria-label="Annotations"] > li')).toHaveLength(3)
+  // The chart and each entry stay blocks of their own, for a list too long for one page.
+  expect(section.querySelectorAll('[data-export-block]')).toHaveLength(1 + 3)
+  expect(exportChart().container.querySelector('section')!.hasAttribute('data-export-block')).toBe(false)
+})
+
 test('outside the export the chart is unchanged: hover cards, unnumbered dots, no export blocks', () => {
   chartProps.length = 0
   const { container } = render(<ChannelTrendChart title="Engagement Over Time" series={SERIES} annotations={ANNOTATIONS} />)

@@ -3,7 +3,8 @@
 // is the single source of truth:
 //   - OUTLINE lists the 50 elements of Jasmine's Dash dashboard "A Place for Mom YouTube Performance Report" (her PDF and
 //     xlsx exports of 2026-12-14). Every YouTube tile spec, outline row, graph, card field and More stats row is derived
-//     from it, never typed a second time.
+//     from it, never typed a second time. An element marked `removed` stays in the list but is not drawn
+//     (drawnTiles, drawnGraphs).
 //   - RAW is what the tab reads from Dash (open: Dash may add keys), OUTPUTS what the parts draw (closed).
 //   - gate.ts enforces both on every answer, contract-yaml.ts renders the YAML copy in docs/contracts/youtube-tab/.
 // Public repo: names, Dash metric names and rules only, never a number or a brand id.
@@ -27,6 +28,10 @@ export type OutlineElement = {
   /** Tiles: the KpiSpec key. Graphs: the chart kind. */
   key?: string
   lowerIsBetter?: true
+  /** Who took it off the tab, and when. It is not drawn. A removed tile stays in the tiles request and its checks: that one
+   *  request is part of every stored month's key, so changing it would orphan those months. A removed graph is its own
+   *  request, which the tab no longer sends. */
+  removed?: string
 }
 
 /** The AEO contract's field kinds (aeo-informed/contract.ts), plus `object` for a nested closed record. */
@@ -52,8 +57,8 @@ export const CONTRACT_VERSION = '1.2.0'
 
 const tile = (id: string, outline: string, label: string, metric: string, format: Format, section: 'data' | 'posts', key: string, where: string, extra: Partial<OutlineElement> = {}): OutlineElement =>
   ({ id, kind: 'tile', outline, label, source: { report: 'TOTAL_GROUPED_METRIC', metric }, format, section, where, key, ...extra })
-const graph = (id: string, outline: string, label: string, metric: string, format: Format, key: string): OutlineElement =>
-  ({ id, kind: 'graph', outline, label, source: { report: 'GRAPH', metric }, format, section: 'graphs', where: 'pdf p1-2 graph, xlsx GRAPHS', key })
+const graph = (id: string, outline: string, label: string, metric: string, format: Format, key: string, extra: Partial<OutlineElement> = {}): OutlineElement =>
+  ({ id, kind: 'graph', outline, label, source: { report: 'GRAPH', metric }, format, section: 'graphs', where: 'pdf p1-2 graph, xlsx GRAPHS', key, ...extra })
 const card = (id: string, outline: string, label: string, field: string, format: Format, where: string): OutlineElement =>
   ({ id, kind: 'card', outline, label, source: { report: 'CONTENT', field }, format, section: 'videos', where })
 const more = (id: string, outline: string, label: string, field: string, format: Format): OutlineElement =>
@@ -62,25 +67,26 @@ const more = (id: string, outline: string, label: string, field: string, format:
 const DATA = 'pdf p1 tile, xlsx METRICS'
 const POSTS = 'pdf p2-3 tile, xlsx METRICS'
 const CARD = 'pdf p3-4 card'
+const REMOVED = { removed: 'Jasmine, 2026-12-16' }
 
 export const OUTLINE: readonly OutlineElement[] = [
   tile('A1', 'Subscribers', 'Subscribers', 'SUBSCRIBERS_TOTAL', 'number', 'data', 'followers', DATA),
   tile('A2', 'Subscribers - net new', 'Subscribers - Net New', 'SUBSCRIBERS_NET_NEW', 'number', 'data', 'netNewFollowers', DATA),
-  tile('A3', 'Avg. view duration', 'Avg. View Duration', 'AVG_VIEW_DURATION', 'duration', 'data', 'avgViewDuration', DATA),
+  tile('A3', 'Avg. view duration', 'Avg. View Duration', 'AVG_VIEW_DURATION', 'duration', 'data', 'avgViewDuration', DATA, REMOVED),
   tile('A4', 'Engagements', 'Engagements', 'ENGAGEMENTS', 'number', 'data', 'engagements', DATA),
-  tile('A5', 'Watch time', 'Watch Time', 'ESTIMATED_SECONDS_WATCHED', 'duration', 'data', 'watchTime', DATA),
+  tile('A5', 'Watch time', 'Watch Time', 'ESTIMATED_SECONDS_WATCHED', 'duration', 'data', 'watchTime', DATA, REMOVED),
   tile('A6', 'Video views', 'Video Views', 'VIEWS', 'number', 'data', 'exposure', DATA),
   graph('G1', 'Subscribers - net new over time', 'Subscribers Net New Over Time', 'SUBSCRIBERS_NET_NEW', 'number', 'followers'),
-  graph('G2', 'Avg. view duration over time', 'Avg. View Duration Over Time', 'AVG_VIEW_DURATION', 'duration', 'avg-view-duration'),
+  graph('G2', 'Avg. view duration over time', 'Avg. View Duration Over Time', 'AVG_VIEW_DURATION', 'duration', 'avg-view-duration', REMOVED),
   graph('G3', 'Video views over time', 'Video Views Over Time', 'VIEWS', 'number', 'video-views'),
   graph('G4', 'Engagements over time', 'Engagements Over Time', 'ENGAGEMENTS', 'number', 'engagements'),
   tile('P1', 'Video views', 'Video Views', 'TOTAL_VIDEO_VIEWS', 'number', 'posts', 'postVideoViews', POSTS),
   tile('P2', 'Avg. view duration', 'Avg. View Duration', 'TOTAL_AVG_VIEW_DURATION', 'duration', 'posts', 'postAvgViewDuration', POSTS),
-  tile('P3', 'Avg. percentage viewed', 'Avg. Percentage Viewed', 'TOTAL_AVG_VIEW_PERCENTAGE', 'percent', 'posts', 'postAvgPercentViewed', POSTS),
+  tile('P3', 'Avg. percentage viewed', 'Avg. Percentage Viewed', 'TOTAL_AVG_VIEW_PERCENTAGE', 'percent', 'posts', 'postAvgPercentViewed', POSTS, REMOVED),
   tile('P4', 'Watch time', 'Watch Time', 'TOTAL_ESTIMATED_SECONDS_WATCHED', 'duration', 'posts', 'postWatchTime', POSTS),
   tile('P5', 'Engagements', 'Engagements', 'TOTAL_ENGAGEMENTS', 'number', 'posts', 'postEngagements', POSTS),
   tile('P6', 'Likes', 'Likes', 'TOTAL_LIKES', 'number', 'posts', 'likes', POSTS),
-  tile('P7', 'Dislikes', 'Dislikes', 'TOTAL_DISLIKES', 'number', 'posts', 'dislikes', POSTS, { lowerIsBetter: true }),
+  tile('P7', 'Dislikes', 'Dislikes', 'TOTAL_DISLIKES', 'number', 'posts', 'dislikes', POSTS, { lowerIsBetter: true, ...REMOVED }),
   tile('P8', 'Comments', 'Comments', 'TOTAL_COMMENTS', 'number', 'posts', 'comments', POSTS),
   tile('P9', 'Shares', 'Shares', 'TOTAL_SHARES', 'number', 'posts', 'shares', POSTS),
   tile('P10', 'Added to playlist', 'Added to Playlist', 'TOTAL_VIDEOS_ADDED_TO_PLAYLIST', 'number', 'posts', 'playlistAdds', POSTS),
@@ -118,6 +124,9 @@ export const OUTLINE: readonly OutlineElement[] = [
 
 export const tiles = (section: 'data' | 'posts'): OutlineElement[] => OUTLINE.filter((e) => e.kind === 'tile' && e.section === section)
 export const graphs = (): OutlineElement[] => OUTLINE.filter((e) => e.kind === 'graph')
+/** What the tab draws: the outline without the elements marked `removed`. */
+export const drawnTiles = (section: 'data' | 'posts'): OutlineElement[] => tiles(section).filter((e) => !e.removed)
+export const drawnGraphs = (): OutlineElement[] => graphs().filter((e) => !e.removed)
 export const cardFields = (): OutlineElement[] => OUTLINE.filter((e) => e.kind === 'card')
 export const moreStats = (): OutlineElement[] => OUTLINE.filter((e) => e.kind === 'more')
 export const elementById = (id: string): OutlineElement => {

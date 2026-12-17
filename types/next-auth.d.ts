@@ -19,5 +19,7 @@ declare module 'next-auth/jwt' {
     clientSlug?: string | null
     /** Set only on the minted service cookie (lib/auth/service-cookie.ts). */
     service?: true
+    /** Set at sign-in with Google; the role lookup reads it (lib/auth/jwt-callback.ts). */
+    google?: true
   }
 }

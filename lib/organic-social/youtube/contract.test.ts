@@ -2,7 +2,7 @@
 // Strictness tests 1 and 4 of spec 2026-12-14-youtube-tab-design.md section 4.8: the outline is pinned element by element,
 // and every RAW and OUTPUTS rule rejects a sample that breaks it.
 import { describe, it, expect } from 'vitest'
-import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, elementById, validateRaw, youtubeNotConnected, validateOutput, sampleOutput } from './contract'
+import { OUTLINE, RAW, OUTPUTS, CONTRACT_VERSION, tiles, graphs, cardFields, moreStats, drawnTiles, drawnGraphs, elementById, validateRaw, youtubeNotConnected, validateOutput, sampleOutput } from './contract'
 
 // [id, the outline's words, the Dash source]. Spec sections 2, 2a and 4.5.
 const PINNED: [string, string, string][] = [
@@ -77,6 +77,18 @@ describe('the outline is pinned', () => {
     expect(graphs()).toHaveLength(4)
     expect(cardFields()).toHaveLength(11)
     expect(moreStats()).toHaveLength(17)
+  })
+  // Her words: "Avg. View Duration and Watch Time from the top data set", "YouTube Avg. View Duration Over Time graph", and
+  // "avg percentage viewed and dislikes" from the Posts row.
+  it('the five elements Jasmine removed on 2026-12-16 are marked, and only those are not drawn', () => {
+    expect(OUTLINE.filter((e) => e.removed).map((e) => [e.id, e.removed])).toEqual(['A3', 'A5', 'G2', 'P3', 'P7'].map((id) => [id, 'Jasmine, 2026-12-16']))
+    expect(drawnTiles('data').map((e) => e.id)).toEqual(['A1', 'A2', 'A4', 'A6'])
+    expect(drawnTiles('posts').map((e) => e.id)).toEqual(['P1', 'P2', 'P4', 'P5', 'P6', 'P8', 'P9', 'P10'])
+    expect(drawnGraphs().map((e) => e.id)).toEqual(['G1', 'G3', 'G4'])
+  })
+  it('a removed element keeps its place in the raw answers, so the tiles request and every stored month key stay', () => {
+    expect(RAW.tiles.fields.map((x) => x.element)).toEqual([...tiles('data'), ...tiles('posts')].map((e) => e.id))
+    expect(RAW.graph.series.map((x) => x.element)).toEqual(['G1', 'G2', 'G3', 'G4'])
   })
   it('only Dislikes is lower is better', () => {
     expect(OUTLINE.filter((e) => e.lowerIsBetter).map((e) => e.id)).toEqual(['P7'])

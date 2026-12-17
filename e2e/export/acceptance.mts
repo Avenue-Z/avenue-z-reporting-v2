@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { encode } from '@auth/core/jwt'
 import { ExportNotReadyError, renderPdf, CONTENT_WIDTH, EXPORT_PAGE_CSS } from '../../lib/export/render-pdf'
-import { countLinks, fontsOf, lightCorners, linksIn, outsideBox, pagesOf, printedDifference, readPdf, splitCardPages } from './pdf-check'
+import { countLinks, fontsOf, lightCorners, linksIn, outsideBox, pagesOf, printedDifference, readPdf, splitCardPages, strayAnnotationPages } from './pdf-check'
 import { exportPair } from './pair'
 
 const out = mkdtempSync(join(tmpdir(), 'export-acceptance-'))
@@ -214,6 +214,8 @@ if (!process.env.AUTH_SECRET) {
     const cards = youtube.pdf.words.filter((w, i) => w.text === 'More' && youtube.pdf.words[i + 1]?.text === 'stats').length
     const split = splitCardPages(youtube.pdf)
     check(cards > 0 && split.length === 0, `apfm-youtube: every post card whole on one page (${cards} cards, split on pages: ${split.join(', ') || 'none'})`)
+    const stray = strayAnnotationPages(youtube.pdf)
+    check(stray.length === 0, `apfm-youtube: every graph prints with its annotations (torn onto pages: ${stray.join(', ') || 'none'})`)
   }
 
   // AEO (PDF export PR 2): every tab of a client with all four (Peec and Profound) and Renaissance's two, each as a staff
@@ -302,7 +304,7 @@ if (!process.env.AUTH_SECRET) {
       await (await page.createCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
       const now = Math.floor(Date.now() / 1000)
       const value = await encode({ secret: process.env.AUTH_SECRET!, salt: 'authjs.session-token', maxAge: 600,
-        token: { sub: 'acceptance@avenuez.com', email: 'acceptance@avenuez.com', name: 'acceptance', role: 'INTERNAL_ADMIN', clientSlug: null, iat: now, exp: now + 600, jti: crypto.randomUUID() } })
+        token: { sub: 'acceptance@avenuez.com', email: 'acceptance@avenuez.com', name: 'acceptance', role: 'INTERNAL_ADMIN', clientSlug: null, service: true, iat: now, exp: now + 600, jti: crypto.randomUUID() } })
       await browser.setCookie({ name: 'authjs.session-token', value, domain: new URL(base).hostname, path: '/', httpOnly: true })
       await page.setViewport({ width: 1440, height: 1000 })
       await page.goto(`${base}/dashboard/renaissance/reports?section=organic-social&dateRange=last_30_days`, { waitUntil: 'domcontentloaded', timeout: 120_000 })

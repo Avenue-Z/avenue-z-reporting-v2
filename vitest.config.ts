@@ -76,6 +76,7 @@ export default defineConfig({
       'lib/supermetrics/client.{retry,reason}.test.ts',
       'lib/linkedin/kpis.dash.test.ts',
       'lib/linkedin/kpis.reach.test.ts',
+      'lib/auth/auth-config.test.ts',
       'lib/auth/jwt-callback.test.ts',
       'lib/auth/service-cookie-marker.test.ts',
       // Paid Search regression guards (converted from node:assert scripts): the
@@ -104,6 +105,7 @@ export default defineConfig({
       // Pinned file, not a glob: other components/charts/*.test.tsx are manual `npx tsx`
       // assertion scripts (console.log('ok')), not vitest suites — a glob would sweep them in.
       'components/charts/line-chart.test.tsx',
+      'components/charts/line-chart.y-ticks.test.tsx',
       'components/charts/export-charts.test.tsx',
       'components/charts/data-table.export.test.tsx',
       'components/charts/kpi-card.test.tsx',

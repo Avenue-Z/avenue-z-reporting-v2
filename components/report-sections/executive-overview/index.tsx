@@ -12,7 +12,7 @@ import {
   fmtNum, fmtPct, fmtDuration, pct,
   buildTrendRows, buildAudienceRows, buildChannelData, buildCompareLabel,
 } from './reshape'
-import { buildStages } from './stages'
+import { buildStages, effectiveHiddenStages } from './stages'
 import { getSalesforcePipeline } from '@/lib/salesforce/pipeline'
 import { getSalesforceWeeklyContacts } from '@/lib/salesforce/contacts'
 import { getSalesforceWeeklyLeads } from '@/lib/salesforce/leads'
@@ -110,6 +110,12 @@ export async function ExecutiveOverviewReport({ clientSlug, crmDeadlineMs }: Exe
   // the leads series over whole-org data. One predicate, one answer.
   const crmScoped = hasCampaignScope(client?.salesforceConfig?.campaignNames)
 
+  // A section follows its journey stage: a client that hides a stage at the top (clients.hidden_journey_stages) gets
+  // neither its section below nor its CRM request. Renaissance hides ['inbound', 'pipeline'].
+  const hidden       = effectiveHiddenStages(client?.hiddenJourneyStages ?? [])
+  const showContacts = !hidden.includes('inbound')
+  const showPipeline = !hidden.includes('pipeline')
+
   const [
     totalsRes, cmpTotalsRes, trendRes, cmpTrendRes,
     channelRes, cmpChannelRes, channelSMRes,
@@ -141,8 +147,8 @@ export async function ExecutiveOverviewReport({ clientSlug, crmDeadlineMs }: Exe
     ga4Query({ clientSlug, dateRange: mainIso, metrics: ['sessions', 'engagementRate', 'averageSessionDuration'], dimensions: ['newVsReturning'] }),
     cmpIso ? ga4Query({ clientSlug, dateRange: cmpIso, metrics: ['sessions', 'engagementRate', 'averageSessionDuration'], dimensions: ['newVsReturning'] }) : Promise.resolve(null),
     peecConfigured ? getPeecOverview(clientSlug, 'year_to_date') : Promise.resolve(null),
-    canFetch ? withDeadline(getSalesforcePipeline(clientSlug), crmDeadlineMs, 'pipeline', clientSlug) : Promise.resolve(null),
-    canFetch ? withDeadline(crmScoped ? getSalesforceWeeklyLeads(clientSlug) : getSalesforceWeeklyContacts(clientSlug), crmDeadlineMs, crmScoped ? 'leads' : 'contacts', clientSlug) : Promise.resolve(null),
+    canFetch && showPipeline ? withDeadline(getSalesforcePipeline(clientSlug), crmDeadlineMs, 'pipeline', clientSlug) : Promise.resolve(null),
+    canFetch && showContacts ? withDeadline(crmScoped ? getSalesforceWeeklyLeads(clientSlug) : getSalesforceWeeklyContacts(clientSlug), crmDeadlineMs, crmScoped ? 'leads' : 'contacts', clientSlug) : Promise.resolve(null),
     // dimensions: ['eventName'] + a leadEventFilter, not a bare conversions
     // metric — see lib/ga4/lead-events.ts. Only issued when ga4Config is set;
     // an unconfigured client's Conversions/Conversion Rate keep reading
@@ -240,6 +246,7 @@ export async function ExecutiveOverviewReport({ clientSlug, crmDeadlineMs }: Exe
         <ChannelTabsChart volumeData={channel.volumeData} convData={channel.convData} compareMap={channel.compareMap} sourceMediumMap={channel.sourceMediumMap} failed={channelFailed} />
       </section>
 
+      {showContacts && (
       <section className="space-y-6">
         {/* The heading names the object actually being counted. A scoped client
             is looking at leads on the configured campaigns; an unscoped one is
@@ -255,13 +262,16 @@ export async function ExecutiveOverviewReport({ clientSlug, crmDeadlineMs }: Exe
           : hasCrm ? <LoadFailed message={`Couldn't load ${crmScoped ? 'lead' : 'contact'} data.`} />
           : <NeedsConnection sourceName="CRM" />}
       </section>
+      )}
 
+      {showPipeline && (
       <section className="space-y-6">
         <h2 className="text-sm font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">Pipeline Performance</h2>
         {pipeline ? <PipelinePerformance data={pipeline} />
           : hasCrm ? <LoadFailed message="Couldn't load pipeline data." />
           : <NeedsConnection sourceName="CRM" />}
       </section>
+      )}
     </div>
   )
 }

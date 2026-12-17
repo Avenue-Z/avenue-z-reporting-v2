@@ -102,13 +102,13 @@ export function renderContractFiles(): Record<string, string> {
   }
   const q = (s: string) => JSON.stringify(s)
   files[`schemas/youtube/outline/${v}.yaml`] = [
-    '# The 50 elements of the outline dashboard, in its order. Every YouTube tile, graph, card field and More stats row is built from this list.',
+    '# The 50 elements of the outline dashboard, in its order. Every YouTube tile, graph, card field and More stats row is built from this list. An element with `removed` is not drawn.',
     GENERATED,
     'schema: youtube.outline',
     `version: ${v}`,
     'kind: reference',
     'elements:',
-    ...OUTLINE.map((e) => `  - {id: ${e.id}, outline: ${q(e.outline)}, label: ${q(e.label)}, report: ${e.source.report}, source: ${e.source.metric ?? e.source.field}, format: ${e.format}${e.lowerIsBetter ? ', lower_is_better: true' : ''}}`),
+    ...OUTLINE.map((e) => `  - {id: ${e.id}, outline: ${q(e.outline)}, label: ${q(e.label)}, report: ${e.source.report}, source: ${e.source.metric ?? e.source.field}, format: ${e.format}${e.lowerIsBetter ? ', lower_is_better: true' : ''}${e.removed ? `, removed: ${q(e.removed)}` : ''}}`),
     '',
   ].join('\n')
   files['contract.yaml'] = [

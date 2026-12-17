@@ -334,7 +334,7 @@ function ResultsBody({ draft, model, held, onBehind, heldLine }: { draft: Draft;
                   <dl aria-live="polite" className="grid gap-4 sm:grid-cols-3">
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{FINAL_VISIBILITY}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.finalVisibility, selected.values.visibility)}</dd></div>
                     <div className="min-w-0"><dt className="text-xs text-text-muted">{INCREMENTAL_EXPOSURE}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.exposure, selected.values.exposure)}</dd></div>
-                    <div className="min-w-0"><dt className="text-xs text-text-muted">{selected.headline.label}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.commercialValue ?? raw.equivalentSearchValue ?? raw.visits, roundShown(selected.headline.value))}</dd></div>
+                    <div className="min-w-0"><dt className="text-xs text-text-muted">{selected.headline.label}</dt><dd className="text-2xl font-bold tabular-nums text-white">{or(raw.commercialValue ?? raw.equivalentSearchValue ?? raw.visits, roundShown(selected.headline.value))}</dd>{selected.headline.detail && <dd className="mt-1 text-xs text-text-muted">{selected.headline.detail}</dd>}</div>
                   </dl>
                   <figure className="min-w-0" aria-label={`${scenario} visibility by month`}>
                     <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={224} frameless animate={false} />

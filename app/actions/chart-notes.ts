@@ -30,9 +30,9 @@ const NOT_ON: Result = { ok: false, error: 'Notes are not on for this client.' }
 // Approve or Revoke from a page opened before the note changed.
 const CHANGED: Result = { ok: false, error: 'This note changed since you opened the page. Reload to see it.' }
 
-/** Every action checks the role AND the email: the hide action checks only the role
- *  (app/actions/organic-social.ts:49), the Commentary actions only the email
- *  (app/actions/commentary.ts:58). A hidden control is not an authorization boundary. Not exported:
+/** Every action checks the role AND the email, as the Commentary actions do
+ *  (app/actions/commentary.ts); the hide action checks only the role
+ *  (app/actions/organic-social.ts:49). A hidden control is not an authorization boundary. Not exported:
  *  a 'use server' module may only export async actions. */
 async function viewer() {
   const session = await auth()
