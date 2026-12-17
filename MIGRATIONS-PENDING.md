@@ -549,3 +549,11 @@ Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (r
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 with `scripts/migrate-http.ts`, on my written go, together with `0039`. A read-only check first showed 45 ledger rows with only those two pending, both newer than its newest row. After the run: 47 ledger rows, nothing pending, both columns nullable and the check in place. The columns of every other table and the 4 saved versions were the same before and after, and this branch's code read all 4.
 
 Numbering note: if another migration reaches `dev` first, this one is already on dev, so renumber the file without changing its SQL or its `when`. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.
+
+## Creative Funnel pages (not applied anywhere)
+
+`drizzle/0041_creative_funnel_pages.sql` adds one table, `creative_funnel_pages`, with two checks, one unique constraint and one index. No existing table or row changes.
+
+Apply it to each database before the code arrives. Only `lib/creative-funnel/store.ts` uses this table. Until it is applied, only Creative Funnel shows "Can't load this right now." Rolling back the app leaves the table in place, unused.
+
+PRs #646 and #811 also need a migration number. Whichever merges later must generate its migration again.

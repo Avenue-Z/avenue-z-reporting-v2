@@ -1451,9 +1451,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -1507,7 +1516,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -2410,9 +2419,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -2466,7 +2484,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -3314,9 +3332,18 @@ SlopeChart.compareActive: false
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -3370,7 +3397,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -3979,9 +4006,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
 <p class="max-w-md text-center text-xs text-text-muted">AI crawler data couldn't be loaded right now. Try again later.</p>
@@ -4755,9 +4791,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -4811,7 +4856,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -5572,9 +5617,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -6373,9 +6427,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -6429,7 +6492,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>

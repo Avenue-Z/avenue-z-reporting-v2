@@ -27,6 +27,8 @@ export function SectionCard({
   whole = false,
   pending = false,
   look = 'classic',
+  badge,
+  action,
   children,
 }: Head & {
   /** One unbreakable block in the PDF export: a card holding a chart, or a short one. */
@@ -34,16 +36,29 @@ export function SectionCard({
   /** Still loading. */
   pending?: boolean
   look?: AeoLook
+  /** A word beside the title. */
+  badge?: string
+  /** A control at the right of the title. */
+  action?: React.ReactNode
   children: React.ReactNode
 }) {
   const c = CARD[look]
+  const heading = <h3 className={c.title || undefined}>{title}</h3>
+  // In the PDF export the title stays on the page of what follows it. Beside a control the description wraps.
+  const head = (
+    <div {...(action ? { className: 'min-w-0 flex-[1_1_240px]' } : {})} data-export-keep-with-next="">
+      {badge ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {heading}
+          <span className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-bold text-white/60">{badge}</span>
+        </div>
+      ) : heading}
+      {description && <p className={c.description}>{description}</p>}
+    </div>
+  )
   return (
     <div className={c.card} {...(whole ? { 'data-export-block': '' } : {})} {...(pending ? PENDING : {})}>
-      {/* In the PDF export the title stays on the page of what follows it. */}
-      <div data-export-keep-with-next="">
-        <h3 className={c.title || undefined}>{title}</h3>
-        {description && <p className={c.description}>{description}</p>}
-      </div>
+      {action ? <div className="flex flex-wrap items-start justify-between gap-3">{head}{action}</div> : head}
       {children}
     </div>
   )

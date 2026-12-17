@@ -52,7 +52,7 @@ test('internal + not visible shows table and Internal chip', () => {
 
 test('internal + canToggle shows the switch reflecting state', () => {
   renderBlock({ canToggle: true, clientVisible: true })
-  const sw = screen.getByRole('switch', { name: 'Visible to client' })
+  const sw = screen.getByRole('switch', { name: 'Visible to client: Prompt gaps' })
   expect(sw.getAttribute('aria-checked')).toBe('true')
   expect(screen.queryByText('Internal')).toBeNull()
 })
@@ -112,7 +112,7 @@ test('the kit look: the switch is a kit pill, saves once while a save is running
   vi.mocked(setClientVisible).mockClear()
   vi.mocked(setClientVisible).mockImplementation(() => new Promise((resolve) => { finish = resolve }))
   renderBlock({ canToggle: true, look: 'kit' })
-  const sw = screen.getByRole('switch', { name: 'Visible to client' })
+  const sw = screen.getByRole('switch', { name: 'Visible to client: Prompt gaps' })
   expect(sw.classList.contains(kit.pill)).toBe(true)
   expect(sw.getAttribute('aria-checked')).toBe('false')
   await act(async () => { fireEvent.click(sw) })

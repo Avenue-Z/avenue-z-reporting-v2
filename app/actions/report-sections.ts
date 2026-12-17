@@ -1,13 +1,13 @@
 'use server'
 
 import { updateTag } from 'next/cache'
-import { eq, sql } from 'drizzle-orm'
+import { eq, sql, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { clients, sectionTemplates } from '@/lib/db/schema'
 import { getClientBySlug, getSectionTemplate } from '@/lib/db/queries'
 import { auth } from '@/auth'
-import { canEditDashboard } from '@/lib/dashboard/permissions'
-import { applyClientVisible, INTERNAL_ONLY_BLOCKS, INTERNAL_ONLY_BLOCK_VIEW_KEYS, applyFreeze, applyPinVersion, applyUnfreeze, computeFreeze, computePromotion, freezeViolations, mergePreservingSharedParts, promotionViolations, validateSectionOverride } from '@/lib/report-sections/mutations'
+import { canEditDashboard, isInternalStaff } from '@/lib/dashboard/permissions'
+import { applyClientVisible, CLIENT_HIDEABLE_BLOCK_VIEW_KEYS, INTERNAL_ONLY_BLOCKS, INTERNAL_ONLY_BLOCK_VIEW_KEYS, applyFreeze, applyPinVersion, applyUnfreeze, computeFreeze, computePromotion, freezeViolations, mergePreservingSharedParts, promotionViolations, validateSectionOverride } from '@/lib/report-sections/mutations'
 import { REGISTRIES } from '@/lib/report-sections/registries'
 import { lookup } from '@/lib/report-sections/registry'
 import { resolveSection } from '@/lib/report-sections/resolve'
@@ -35,18 +35,27 @@ async function authorize(slug: string): Promise<Result & { cfg?: ReportSectionCo
   return { ok: true, cfg: client.reportSectionConfig ?? {} }
 }
 
+const CONTENT_IMPACT = 'peec-ai:content-impact'
+
+/** `next` (a jsonb config) with one setting taken from the stored row: kept when stored (re-creating its section if `next`
+ *  lacks it or it isn't an object), dropped when not. With none stored and a section that isn't an object, `next` as it is.
+ *  `section` and `key` go into the SQL as text, so they must be constants. */
+function withStored(next: SQL, section: 'peec-ai' | typeof CONTENT_IMPACT, key: 'designFrom' | 'clientHidden'): SQL {
+  const [at, s, k] = [`'{${section}}'`, `'${section}'`, `'${key}'`].map((text) => sql.raw(text))
+  const stored = sql`(${clients.reportSectionConfig} -> ${s} -> ${k})`
+  const mine = sql`(case when jsonb_typeof(n.c -> ${s}) = 'object' then n.c -> ${s} end)`
+  return sql`(select case
+    when ${stored} is null then coalesce(jsonb_set(n.c, ${at}, ${mine} - ${k}), n.c)
+    else jsonb_set(n.c, ${at}, coalesce(${mine}, '{}'::jsonb) || jsonb_build_object(${k}, ${stored}))
+  end from (select ${next} as c) n)`
+}
+
 async function persist(slug: string, cfg: ReportSectionConfig): Promise<Result> {
-  // `cfg` is built from getClientBySlug, cached ~5min, but scripts/set-aeo-design-from.ts writes ['peec-ai'].designFrom
-  // outside the app. So in this same UPDATE the stored designFrom wins over whatever `cfg` carries: kept when stored
-  // (re-creating 'peec-ai' if `cfg` lacks it or it isn't an object), dropped when not. With none stored and a `cfg`
-  // 'peec-ai' that isn't an object, `cfg` is written as sent.
+  // `cfg` is built from getClientBySlug, cached ~5min. Two settings must not be undone by a save that started from an older
+  // row: ['peec-ai'].designFrom, which scripts/set-aeo-design-from.ts writes outside the app, and Content Impact's
+  // clientHidden, which hides a section from a client. So in this same UPDATE the stored value of each wins.
   const next = sql`${JSON.stringify(cfg)}::jsonb`
-  const stored = sql`(${clients.reportSectionConfig} #> '{peec-ai,designFrom}')`
-  const nextPeec = sql`(case when jsonb_typeof(${next}->'peec-ai') = 'object' then ${next}->'peec-ai' end)`
-  const reportSectionConfig = sql`case
-    when ${stored} is null then coalesce(jsonb_set(${next}, '{peec-ai}', ${nextPeec} - 'designFrom'), ${next})
-    else jsonb_set(${next}, '{peec-ai}', coalesce(${nextPeec}, '{}'::jsonb) || jsonb_build_object('designFrom', ${stored}))
-  end`
+  const reportSectionConfig = withStored(withStored(next, 'peec-ai', 'designFrom'), CONTENT_IMPACT, 'clientHidden')
   await db.update(clients).set({ reportSectionConfig, updatedAt: new Date() }).where(eq(clients.slug, slug))
   // Same targeted bust as saveDashboardConfig: getClientBySlug is cached ~5min via
   // the 'db' tag, so without this the next render re-reads the stale config.
@@ -94,6 +103,9 @@ export async function saveReportSectionConfig(slug: string, section: string, raw
   if (raw && typeof raw === 'object' && 'clientVisible' in raw) {
     return { ok: false, error: 'clientVisible is set with setClientVisible' }
   }
+  if (raw && typeof raw === 'object' && 'clientHidden' in raw) {
+    return { ok: false, error: 'clientHidden is set with setClientHidden' }
+  }
   if (raw && typeof raw === 'object' && 'kpis' in raw) {
     return { ok: false, error: 'kpis is set with setAeoKpis' }
   }
@@ -133,6 +145,41 @@ export async function setClientVisible(
   const client = await getClientBySlug(slug)
   if (!client) return { ok: false, error: 'client not found' }
   return persist(slug, applyClientVisible(client.reportSectionConfig ?? {}, viewKey, blockId, visible))
+}
+
+/** Hides a block from one client's viewers, or shows it to them again. Internal staff only, analysts included. */
+export async function setClientHidden(
+  slug: string,
+  viewKey: string,
+  blockId: string,
+  hidden: boolean,
+): Promise<Result> {
+  const session = await auth()
+  if (!session?.user) return { ok: false, error: 'unauthenticated' }
+  if (!isInternalStaff(session.user.role)) return { ok: false, error: 'forbidden' }
+  // A server action takes whatever the wire sends: only a block that can be hidden, under its own viewKey.
+  if (!Object.hasOwn(CLIENT_HIDEABLE_BLOCK_VIEW_KEYS, blockId) || viewKey !== CLIENT_HIDEABLE_BLOCK_VIEW_KEYS[blockId]) {
+    return { ok: false, error: 'invalid' }
+  }
+  if (typeof hidden !== 'boolean') return { ok: false, error: 'invalid' }
+  // Writes only this list, from the row as it is in the database now (as setAeoKpis does), because persist keeps the stored one.
+  // A config, section or list that isn't of its type starts empty.
+  const stored = clients.reportSectionConfig
+  const cfg = sql`(case when jsonb_typeof(${stored}) = 'object' then ${stored} else '{}'::jsonb end)`
+  const section = sql`(case when jsonb_typeof(${stored} -> ${viewKey}::text) = 'object' then ${stored} -> ${viewKey}::text else '{}'::jsonb end)`
+  const list = sql`(case when jsonb_typeof(${stored} -> ${viewKey}::text -> 'clientHidden') = 'array' then ${stored} -> ${viewKey}::text -> 'clientHidden' else '[]'::jsonb end)`
+  const clientHidden = sql`((${list} - ${blockId}::text) || ${JSON.stringify(hidden ? [blockId] : [])}::jsonb)`
+  const updated = await db
+    .update(clients)
+    .set({
+      reportSectionConfig: sql`${cfg} || jsonb_build_object(${viewKey}::text, ${section} || jsonb_build_object('clientHidden', ${clientHidden}))`,
+      updatedAt: new Date(),
+    })
+    .where(eq(clients.slug, slug))
+    .returning({ slug: clients.slug })
+  if (updated.length === 0) return { ok: false, error: 'client not found' }
+  updateTag('db')
+  return { ok: true }
 }
 
 /**
