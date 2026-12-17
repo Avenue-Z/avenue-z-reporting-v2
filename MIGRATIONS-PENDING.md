@@ -549,3 +549,11 @@ Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (r
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 with `scripts/migrate-http.ts`, on my written go, together with `0039`. A read-only check first showed 45 ledger rows with only those two pending, both newer than its newest row. After the run: 47 ledger rows, nothing pending, both columns nullable and the check in place. The columns of every other table and the 4 saved versions were the same before and after, and this branch's code read all 4.
 
 Numbering note: if another migration reaches `dev` first, this one is already on dev, so renumber the file without changing its SQL or its `when`. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.
+
+## Shopify app install record (not applied on any database)
+
+`drizzle/0041_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0040`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+
+Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
+
+Numbering note: this was 0040 until #809 merged with its own `0040`; it was regenerated as 0041 with a later `when`, before it ran anywhere, and the SQL is unchanged. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after this one if it lands later.
