@@ -57,13 +57,16 @@ export function splitCardPages(pdf: PdfText): number[] {
   return pdf.pages.map((_, i) => i + 1).filter((p) => count(p, 'More', 'stats') !== count(p, 'View', 'post'))
 }
 
-/** Pages that open with the annotations of a graph printed on the page before: an annotation ("11/25 | ...") above the page's
- *  first graph legend. Only for YouTube's tab, whose legend word is "YouTube" (its titles and page heading print in
- *  capitals). A list longer than a page is the one honest way to be named here. */
+/** Pages that open with the annotations of a graph printed on the page before: an annotation above the page's first graph
+ *  legend. An annotation's first line is "11/25 | ...", or the day alone on a day shown only for its note (dayLabel), so a
+ *  day inside a sentence ("24/7 care") is not one. Only for YouTube's tab, whose legend word is "YouTube" (its titles and
+ *  page heading print in capitals). A list longer than a page is the one honest way to be named here. */
 export function strayAnnotationPages(pdf: PdfText): number[] {
   const top = (page: number, is: (i: number) => boolean) => Math.min(...pdf.words.flatMap((w, i) => (w.page === page && is(i) ? [w.yMin] : [])))
+  const alone = (d: Word) => !pdf.words.some((w) => w !== d && w.page === d.page && Math.abs(w.yMin - d.yMin) < LINE_TOLERANCE)
+  const opensEntry = (i: number) => /^\d{1,2}\/\d{1,2}$/.test(pdf.words[i].text) && (pdf.words[i + 1]?.text === '|' || alone(pdf.words[i]))
   return pdf.pages.map((_, i) => i + 1).filter((p) => {
-    const entry = top(p, (i) => pdf.words[i].text === '|' && /^\d{1,2}\/\d{1,2}$/.test(pdf.words[i - 1]?.text ?? ''))
+    const entry = top(p, opensEntry)
     return entry < Infinity && entry < top(p, (i) => pdf.words[i].text === 'YouTube')
   })
 }

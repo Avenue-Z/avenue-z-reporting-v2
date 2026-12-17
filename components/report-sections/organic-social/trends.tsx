@@ -52,8 +52,9 @@ function dropAgreed(overrides: Record<string, boolean>, annotations: ChartAnnota
 export function ChannelTrendChart({
   title, series, annotations, annotationControls, noteControls, shaded, frameless, valueFormat = 'number',
 }: { title: string; series: TrendSeries; annotations?: ChartAnnotation[]; annotationControls?: AnnotationControls; noteControls?: NoteControls
-  /** 'duration' prints the axis and hover in seconds as durations (YouTube's avg view duration). A string, not a
-   *  function, because this is a client component. Default 'number': the chart hands LineChart no format, as before. */
+  /** 'duration' prints the axis and hover in seconds as durations (a contract graph's format; YouTube's only such graph,
+   *  avg view duration, is off the tab). A string, not a function, because this is a client component. Default 'number': the
+   *  chart hands LineChart no format, as before. */
   valueFormat?: 'number' | 'duration' } & ChartLook) {
   // This chart's state is per view: each tab and each month gets its own instance, because both report
   // pages wrap the section in a Suspense keyed on the tab and the month (app/dashboard and app/portal

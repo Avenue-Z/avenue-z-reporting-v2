@@ -125,3 +125,13 @@ test("a page that opens with another page's annotations is named; a graph with i
   expect(strayAnnotationPages(pdf(...graph(1, 60), ...entry(1, 300), ...graph(2, 60), ...entry(2, 300)))).toEqual([])
   expect(strayAnnotationPages(pdf(...graph(1, 250), ...entry(2, 60), ...graph(2, 120), ...entry(2, 400)))).toEqual([2])
 })
+
+// Paul, #832: a day shown only for its note prints the day alone, with no "|" (dayLabel). Its number badge prints 3pt lower.
+test('a carried annotation that is only a day and its note is named too; a date or 24/7 inside a sentence is not', () => {
+  const graph = (page: number, y: number) => [w('YouTube', 40, y, page), w('11/2', 105, y + 190, page), w('11/4', 150, y + 190, page)]
+  const note = (page: number, y: number) => [w('3', 63, y + 3, page), w('11/26', 84, y, page), w('Holiday', 84, y + 15, page), w('push', 125, y + 15, page)]
+  expect(strayAnnotationPages(pdf(...graph(1, 250), ...note(2, 60), ...graph(2, 120)))).toEqual([2])
+  expect(strayAnnotationPages(pdf(...graph(1, 60), ...note(1, 300)))).toEqual([])
+  const caption = [w('Open', 40, 200, 2), w('24/7', 65, 200, 2), w('from', 90, 200, 2), w('11/25', 115, 200, 2)]
+  expect(strayAnnotationPages(pdf(...graph(1, 60), ...caption))).toEqual([])
+})
