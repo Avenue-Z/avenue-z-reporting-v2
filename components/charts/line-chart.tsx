@@ -150,14 +150,16 @@ export function niceYDomain(
 
 /** The y labels for a domain with `everyYTick`: the same five-label steps as Recharts 3.7 (getTickValuesFixedDomain with
  *  whole numbers only), less the label under the top one when it is within an eighth of the axis of it, where the two
- *  would print on top of each other. line-chart.y-ticks.test.tsx holds the steps to Recharts' own. */
+ *  would print on top of each other. Rounded before that check, because the rounded values are what print (#842).
+ *  line-chart.y-ticks.test.tsx holds the steps to Recharts' own. */
 export function yTicksFor([lo, hi]: [number, number]): number[] {
   const rough = (hi - lo) / 4
   const grain = Math.max(1, 10 ** Math.floor(Math.log10(rough)) / 2)
   const step = Math.ceil(rough / grain) * grain
   const below = Array.from({ length: Math.ceil((hi - lo) / step) }, (_, i) => lo + i * step)
-    .filter((tick, i) => i === 0 || hi - tick >= (hi - lo) / 8)
-  return [...new Set([...below, hi].map(Math.round))]
+  const ticks = [...new Set([...below, hi].map(Math.round))]
+  const top = ticks[ticks.length - 1]
+  return ticks.filter((tick, i) => i === 0 || tick === top || top - tick >= (top - ticks[0]) / 8)
 }
 
 /** The default hover box, plus the day's note under the value when there is one. Recharts passes a
