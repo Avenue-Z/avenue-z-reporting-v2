@@ -34,6 +34,19 @@ test('uses a dark color scheme so plain-text errors are readable in the frame', 
   expect(await frame()).toHaveClass('[color-scheme:dark]')
 })
 
+test('the loading message and the report share the space left below the controls', async () => {
+  render(view('1'))
+  const status = screen.getByRole('status')
+  const area = status.parentElement
+  const report = await frame()
+  expect(area).toContainElement(report)
+  expect(area).not.toContainElement(screen.getByLabelText('Client'))
+  expect(report).toHaveClass('h-full')
+  fireEvent.load(report)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(report.parentElement).toBe(area)
+})
+
 test('client comes first and navigation keeps a shared range or falls back to the first', () => {
   const { rerender } = render(view('1'))
   const [client, range] = screen.getAllByRole('combobox')

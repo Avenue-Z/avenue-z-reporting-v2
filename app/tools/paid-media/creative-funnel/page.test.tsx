@@ -50,6 +50,21 @@ test('flags an old pull in yellow', async () => {
   expect(screen.getByText('These numbers may be out of date.')).toHaveStyle({ color: '#FFFC60' })
 })
 
+test('keeps the selection note and age warning with the dates above the report', async () => {
+  vi.setSystemTime(new Date('2026-12-23T20:00:00Z'))
+  await page({ client: 'missing' })
+  const header = screen.getByRole('heading').closest('header')
+  for (const line of [
+    "That client isn't here. Showing the first one.",
+    'Dec 8 to Dec 14, 2026',
+    'Pulled Dec 15, 2026.',
+    'These numbers may be out of date.',
+  ]) {
+    expect(header).toContainElement(screen.getByText(line))
+  }
+  expect(header).not.toContainElement(screen.getByText('Viewer'))
+})
+
 test('shows the empty state under the heading', async () => {
   mocks.list.mockResolvedValue([])
   await page()

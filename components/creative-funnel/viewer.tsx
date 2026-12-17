@@ -53,7 +53,7 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
 
   return (
     <>
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:max-w-2xl sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-3 self-center @min-[32rem]:grid-cols-[2fr_3fr] @min-[32rem]:gap-4">
         <label className="min-w-0 text-xs font-semibold text-text-muted">
           Client
           <select className={selectStyle} value={report.clientSlug} onChange={(e) => navigate(e.target.value, report.rangeKey)}>
@@ -71,18 +71,22 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
           </select>
         </label>
       </div>
-      {(shown?.id !== current || !shown.loaded) && <p role="status" className="text-sm text-text-muted">Loading the report…</p>}
-      {shown?.id === current && (
-        <iframe
-          key={shown.id}
-          ref={frame}
-          title={`Creative Funnel for ${report.clientName}, ${report.label}`}
-          className="block h-[calc(100dvh-16rem)] min-h-96 w-full rounded-lg border border-white/10 [color-scheme:dark]"
-          src={shown.src}
-          sandbox={REPORT_SANDBOX}
-          onLoad={() => setShown({ ...shown, loaded: true })}
-        />
-      )}
+      <div className="relative col-span-full min-h-0 min-w-0">
+        {(shown?.id !== current || !shown.loaded) && (
+          <p role="status" className="absolute inset-0 z-10 bg-black py-2 text-sm text-text-muted">Loading the report…</p>
+        )}
+        {shown?.id === current && (
+          <iframe
+            key={shown.id}
+            ref={frame}
+            title={`Creative Funnel for ${report.clientName}, ${report.label}`}
+            className="block h-full w-full rounded-lg border border-white/10 [color-scheme:dark]"
+            src={shown.src}
+            sandbox={REPORT_SANDBOX}
+            onLoad={() => setShown({ ...shown, loaded: true })}
+          />
+        )}
+      </div>
     </>
   )
 }

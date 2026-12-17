@@ -34,15 +34,21 @@ export default async function CreativeFunnelPage({
   }))
 
   return (
-    <>
-      {heading}
-      {note && <p className="mt-2 text-sm text-white">{note}</p>}
-      <div className="mt-2 mb-6 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
-        <p className="font-medium text-white">{rangeLine(report.since, report.until)}</p>
-        <p className="text-text-muted">{pulled.text}</p>
-        {pulled.old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
+    <div className="@container">
+      {/* The shared Tools layout pads the page by 2rem on each side. Let the grid
+          reserve exactly the height of the header and menus, even when they wrap. */}
+      <div className="grid h-[calc(100dvh-4rem)] grid-cols-1 grid-rows-[auto_auto_minmax(8rem,1fr)] gap-4 @min-[54rem]:grid-cols-[1fr_56%] @min-[54rem]:grid-rows-[auto_minmax(8rem,1fr)]">
+        <header className="min-w-0 self-center text-sm [overflow-wrap:anywhere]">
+          {heading}
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <p className="font-medium text-white">{rangeLine(report.since, report.until)}</p>
+            <p className="text-text-muted">{pulled.text}</p>
+            {pulled.old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
+          </div>
+          {note && <p className="mt-1 text-white">{note}</p>}
+        </header>
+        <Viewer reports={options} current={report.id} />
       </div>
-      <Viewer reports={options} current={report.id} />
-    </>
+    </div>
   )
 }
