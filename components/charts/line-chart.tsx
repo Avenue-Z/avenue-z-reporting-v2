@@ -78,6 +78,10 @@ interface LineChartProps {
   /** false draws the lines complete with no draw-in animation, as the PDF export does, so a chart whose numbers change
    *  as someone types never redraws from nothing (AEO Opportunity Model Results, spec bug 3). Absent or true: unchanged. */
   animate?: boolean
+  /** Prints every y label and its gridline on a chart too short for Recharts to keep them all (the AEO Opportunity
+   *  PDF, 150px: Recharts moves the top label down into the plot, then hides the one below it, so 10 15 20 25 30
+   *  printed as 10 15 20 30). Absent: Recharts decides, and the chart renders exactly as before this prop existed. */
+  everyYTick?: boolean
 }
 
 const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -142,6 +146,18 @@ export function niceYDomain(
   const hi = Math.ceil((max + pad) / step) * step
   if (Math.min(...values) >= 0) lo = Math.max(0, lo) // counts never go below 0
   return [lo, hi]
+}
+
+/** The y labels for a domain with `everyYTick`: the same five-label steps as Recharts 3.7 (getTickValuesFixedDomain with
+ *  whole numbers only), less the label under the top one when it is within an eighth of the axis of it, where the two
+ *  would print on top of each other. line-chart.y-ticks.test.tsx holds the steps to Recharts' own. */
+export function yTicksFor([lo, hi]: [number, number]): number[] {
+  const rough = (hi - lo) / 4
+  const grain = Math.max(1, 10 ** Math.floor(Math.log10(rough)) / 2)
+  const step = Math.ceil(rough / grain) * grain
+  const below = Array.from({ length: Math.ceil((hi - lo) / step) }, (_, i) => lo + i * step)
+    .filter((tick, i) => i === 0 || hi - tick >= (hi - lo) / 8)
+  return [...new Set([...below, hi].map(Math.round))]
 }
 
 /** The default hover box, plus the day's note under the value when there is one. Recharts passes a
@@ -270,7 +286,7 @@ function areaTop(el: HTMLElement): number {
   return 0
 }
 
-export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 300, valueFormat, xFormat, shaded, frameless, animate = true }: LineChartProps) {
+export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 300, valueFormat, xFormat, shaded, frameless, animate = true, everyYTick }: LineChartProps) {
   const yDomain = niceYDomain(data, yKeys)
   const fmt =
     valueFormat === 'currency-cents' ? (v?: number | string) => (v !== undefined ? money(Number(v)) : '')
@@ -281,6 +297,8 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
   const xLabel = xFormat === 'month-day'
     ? { labelFormatter: (label: ReactNode) => (typeof label === 'string' || typeof label === 'number' ? formatMonthDay(label) : label) }
     : {}
+  // interval 0: print them all. The labels are already spaced, so Recharts' own check has nothing left to do.
+  const yTicks = everyYTick && yDomain ? { ticks: yTicksFor(yDomain), interval: 0 } : {}
   const hasCallouts = !!callouts && callouts.length > 0 && yKeys.length > 0
   // One gradient id per series, unique per chart, so two shaded charts on a page never share a fill. Only characters
   // that are safe inside url(#...) are kept.
@@ -422,6 +440,7 @@ export function LineChart({ data, xKey, yKeys, marks, notes, callouts, height = 
           axisLine={false}
           tickLine={false}
           tickFormatter={fmt}
+          {...yTicks}
         />
         <Tooltip
           formatter={fmt}

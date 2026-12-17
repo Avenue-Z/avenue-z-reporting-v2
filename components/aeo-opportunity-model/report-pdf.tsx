@@ -36,7 +36,7 @@ export function OpportunityReportPdf({ presentation, savedOn }: { presentation: 
         {presentation.version === 2 && <StaleNotes evidence={presentation.source} now={Date.parse(presentation.source.loadedAt)} />}
       </header>
       <div data-export-block=""><Summary stats={report.summary} /></div>
-      <div data-export-block=""><Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={months} market={prospect.market} chartHeight={150} ltv={inputs.lifetimeRevenue} /></div>
+      <div data-export-block=""><Projection selected={report.results[inputs.scenario]} scenario={inputs.scenario} months={months} market={prospect.market} chartHeight={150} everyYTick ltv={inputs.lifetimeRevenue} /></div>
       <div data-export-block=""><Comparison results={report.results} selected={inputs.scenario} months={months} market={prospect.market} /></div>
       {topics.length > 0 && !noTopicBreakdown(topics) && (
         <div>
