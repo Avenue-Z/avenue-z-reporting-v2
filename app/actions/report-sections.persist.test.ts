@@ -145,7 +145,9 @@ describe('persist: the database decides clientHidden', () => {
   test("an admin's Prompt gaps switch, on the same tab, keeps the section hidden", async () => {
     await seed({ acme: HIDDEN })
     h.cached = {}
+    h.updateTag.mockClear()
     expect(await show()).toEqual({ ok: true })
+    expect(h.updateTag.mock.calls).toEqual([['db']])
     expect(await cfgOf('acme')).toEqual({ [VK]: { clientHidden: ['crawlers'], clientVisible: ['prompt-gaps'] } })
   })
 
@@ -207,6 +209,18 @@ describe('setClientHidden writes its own setting only', () => {
     expect(await cfgOf('acme')).toEqual({ ...stored, [VK]: { ...stored[VK], clientHidden: ['another', 'crawlers'] } })
     expect(await hide(false)).toEqual({ ok: true })
     expect(await cfgOf('acme')).toEqual(stored)
+  })
+
+  // Only a hand edit in SQL stores these.
+  test.each([
+    ['the config is JSON null', null],
+    ['the section is an array', { [VK]: ['x'] }],
+    ['the list is a string', { [VK]: { clientHidden: 'x' } }],
+  ])('%s: hiding starts it again instead of failing', async (_what, stored) => {
+    await seed({ acme: {} })
+    await pg.query(`UPDATE "clients" SET "report_section_config" = $1::jsonb WHERE slug = 'acme'`, [JSON.stringify(stored)])
+    expect(await hide(true)).toEqual({ ok: true })
+    expect(await cfgOf('acme')).toEqual({ [VK]: { clientHidden: ['crawlers'] } })
   })
 
   test('a client that does not exist is refused', async () => {

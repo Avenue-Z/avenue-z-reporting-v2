@@ -52,7 +52,7 @@ describe.each(['classic', 'kit'] as const)('the %s look', (look) => {
   })
 
   test('a second click while the first save runs is dropped', async () => {
-    let finish = (_: { ok: boolean }) => {}
+    let finish!: (result: { ok: boolean }) => void
     h.setClientHidden.mockReturnValue(new Promise((resolve) => { finish = resolve }))
     render(<ClientVisibleSwitch clientSlug="acme" viewKey={VK} blockId="crawlers" checked hideable look={look} />)
     fireEvent.click(screen.getByRole('switch'))
