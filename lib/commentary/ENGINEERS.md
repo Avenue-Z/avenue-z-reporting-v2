@@ -117,9 +117,10 @@ Recommendations at the bottom. Earlier pages, and clients with no start month, k
   its month. Never a later one, never an earlier draft. Editing carried text starts a new draft for the page's month; the
   earlier entry keeps its text.
 - **Box ids never change.** They are part of the stored `view_key`: renaming one orphans its rows.
-- **Who a box is for.** A page can pass `viewer="client"`: its boxes then hold what a client gets, whatever the session's email.
-  Content Impact passes it from its `audience` (client in the portal and the PDF export) and Technical Audit from the session's
-  role and email and whether it is an export. The Overview passes nothing, so there the email alone decides.
+- **Who a box is for.** A page passes `viewer="client"` and its boxes hold what a client gets, whoever is signed in. The Overview
+  and Content Impact pass it from their `audience` (client in the portal and the PDF export), Technical Audit from the session's
+  role and email and whether it is an export. So staff write and approve on the dashboard, not in the portal. On a staff page
+  the session decides, by the one rule under [Permissions](#permissions).
 - **Reads.** All of a tab's section boxes share one query (`getCommentaryForViewPrefix`).
 - **Technical Audit** draws the same boxes on every snapshot, with no start month and no month rule: a box shows its own
   snapshot's text or nothing (`components/report-sections/peec-ai/MAINTAINING.md`).
@@ -171,22 +172,28 @@ forbids it. **This constraint is coupled to a race guard in the approve path** �
 
 ## Permissions
 
-Two capabilities, derived per-request from the session ([permissions.ts](./permissions.ts)):
+Two capabilities, derived per-request from the session by one rule, `commentaryCapabilities(session?.user)`
+([permissions.ts](./permissions.ts)). It needs the role **and** the email:
 
-| Capability | Who | Rule |
+| Capability | Who | What it allows |
 |---|---|---|
-| `canEdit` | Any `@avenuez.com` address | `canEditCommentary` — write, edit, delete drafts, see drafts |
-| `canApprove` | The `COMMENTARY_APPROVERS` allowlist | `canApproveCommentary` — approve, revoke, see the history log |
+| `canEdit` | An internal role (`INTERNAL_ADMIN`, `INTERNAL_ANALYST`) with an `@avenuez.com` address | write, edit, delete drafts, see drafts |
+| `canApprove` | The same, and on the `COMMENTARY_APPROVERS` allowlist | approve, revoke, see the history log |
+
+**A client role is a client, whatever its email.** Avenue Z is also a client in the app, so an `@avenuez.com` address can hold
+`CLIENT_ADMIN` or `CLIENT_VIEWER`: it gets approved text only, and every action refuses it. `canEditCommentary` and
+`canApproveCommentary` are only the email half of the rule, so never decide with them alone. The shared box, the AEO boxes and the
+four actions use `commentaryCapabilities`. Organic Social checks the role itself before calling them (`monthly.tsx`,
+`social-listening/section.tsx`, `slCapabilities`, `noteCapabilities`), with the same result.
 
 `COMMENTARY_APPROVERS` is a comma-separated env var (see `.env.example`). An approver
 must also be `@avenuez.com` — the allowlist narrows staff, it doesn't bypass the domain
 check.
 
-Note these are **not** the platform `ClientRole` values. Commentary permissions are
-email-based and orthogonal to `INTERNAL_ADMIN` / `CLIENT_VIEWER` / etc. An
-`INTERNAL_ANALYST` can edit commentary; an approver is a specific named person.
-Some pages narrow this on the server: on a client's page the Content Impact and Technical Audit boxes give
-neither capability, whatever the email ([The AEO boxes](#the-aeo-boxes)).
+Among internal roles the role makes no difference: an `INTERNAL_ANALYST` can edit commentary as an `INTERNAL_ADMIN` can,
+and an approver is a specific named person.
+Some pages narrow this on the server: on a client's page the AEO boxes give neither capability, even to staff
+([The AEO boxes](#the-aeo-boxes)).
 
 Any editor may delete any draft — a deliberate product decision (2026-07-14). Deleting
 is not a greater power than editing, since an editor can already gut a draft by editing it.
@@ -246,7 +253,7 @@ Selection is pure and lives in [select.ts](./select.ts):
   `live` / `superseded` / `deleted` / `draft`. Approvers only. Derived from the same
   `all` array, so it costs no extra query.
 
-A client with nothing approved sees nothing (`index.tsx` returns `null`). Staff always
+A client with nothing approved sees nothing (`index.tsx` returns `null`). Staff (internal role and email) always
 get the panel, so they can write the first entry. The AEO boxes of a page that passes
 `viewer="client"` are the exception: there staff get what a client gets
 ([The AEO boxes](#the-aeo-boxes)).
@@ -256,7 +263,8 @@ get the panel, so they can write the first entry. The AEO boxes of a page that p
 ## Write path
 
 Four server actions in `app/actions/commentary.ts`, all returning
-`{ ok: true } | { ok: false; error: string }`. All four are `(clientSlug, …)`-scoped:
+`{ ok: true } | { ok: false; error: string }`. Each checks `commentaryCapabilities` first and answers `'forbidden'` before any
+read or write: any signed-in browser can call an action, so a hidden button protects nothing. All four are `(clientSlug, …)`-scoped:
 a row must belong to the client named in the request (`authorizeRowForClient`), or the
 action refuses. Missing and foreign rows return the **same** `'not found'`, so a caller
 cannot probe which ids exist by diffing responses.
@@ -301,8 +309,10 @@ Covered: the pure logic — `select.test.ts`, `mutations.test.ts`, `permissions.
 payload** rather than the DOM, since the DOM can't show you what crossed the boundary)
 and panel rendering across client/editor/approver (`commentary-panel.test.tsx`).
 
-**Known gap:** the server actions themselves have no tests — their auth gates,
-client-scoping, and race guards are unexercised. Tracked in
+Who may call each action is in `app/actions/commentary.access.test.ts`, and the fork of an approved entry in
+`commentary.fork.test.ts`.
+
+**Known gap:** the server actions' client-scoping and race guards are unexercised. Tracked in
 [`ENGINEERS.md`](../../ENGINEERS.md) under Open Issues / Tech Debt.
 
 ---

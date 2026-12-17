@@ -25,13 +25,15 @@ vi.mock('react', async (importOriginal) => ({
 
 const h = vi.hoisted(() => ({
   email: null as string | null,
+  /** The session's role; left null, the one that usually goes with the email. */
+  role: null as string | null,
   client: null as unknown,
   rows: [] as unknown[],
   readPrefix: vi.fn(),
   readView: vi.fn(),
   save: vi.fn(async () => ({ ok: true })),
 }))
-vi.mock('@/auth', () => ({ auth: async () => (h.email ? { user: { email: h.email } } : null) }))
+vi.mock('@/auth', () => ({ auth: async () => (h.email ? { user: { email: h.email, role: h.role ?? (h.email.endsWith('@avenuez.com') ? 'INTERNAL_ANALYST' : 'CLIENT_VIEWER') } } : null) }))
 vi.mock('@/lib/db/queries', () => ({
   getClientBySlug: async () => h.client,
   getCommentaryForViewPrefix: h.readPrefix,
@@ -99,6 +101,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubEnv('COMMENTARY_APPROVERS', APPROVER)
   h.email = EDITOR
+  h.role = null
   h.client = { id: 'c1', slug: 'acme', reportSectionConfig: { 'peec-ai': ON } }
   h.rows = []
   h.readPrefix.mockImplementation(async (_id: string, prefix: string) => (h.rows as CommentaryEntry[]).filter((r) => r.viewKey.startsWith(prefix)))
@@ -278,13 +281,26 @@ describe('a page that has already decided who is looking', () => {
     expect(await draw('client')).toEqual([null, null, null])
   })
 
-  test.each([CLIENT_EMAIL, EDITOR, APPROVER])('team, or left out: the email alone decides, as before (%s)', async (email) => {
+  test.each([CLIENT_EMAIL, EDITOR, APPROVER])('team, or left out: the session decides (%s)', async (email) => {
     h.rows = KEYS.flatMap((viewKey) => [entry(`d-${viewKey}`, '<p>Draft text.</p>', { viewKey, status: 'draft' }), entry(`a-${viewKey}`, '<p>Approved text.</p>', { viewKey })])
     h.email = email
     const left = await draw()
     newRender()
     expect(JSON.stringify(await draw('team'))).toBe(JSON.stringify(left))
     for (const s of left) expect(panel(s).capabilities).toEqual({ canEdit: email !== CLIENT_EMAIL, canApprove: email === APPROVER })
+  })
+
+  test.each([undefined, 'team'] as const)('a client role is a client even when the page says %s, whatever the email', async (viewer) => {
+    h.rows = KEYS.flatMap((viewKey) => [entry(`d-${viewKey}`, '<p>Draft text.</p>', { viewKey, status: 'draft' }), entry(`a-${viewKey}`, '<p>Approved text.</p>', { viewKey })])
+    h.email = CLIENT_EMAIL
+    const asClient = JSON.stringify(await draw(viewer))
+    expect(asClient).not.toContain('Draft text.')
+    for (const [email, role] of [[EDITOR, 'CLIENT_VIEWER'], [APPROVER, 'CLIENT_ADMIN']] as const) {
+      h.email = email
+      h.role = role
+      newRender()
+      expect(JSON.stringify(await draw(viewer)), role).toBe(asClient)
+    }
   })
 })
 
