@@ -548,11 +548,11 @@ Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (r
 
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 with `scripts/migrate-http.ts`, on my written go, together with `0039`. A read-only check first showed 45 ledger rows with only those two pending, both newer than its newest row. After the run: 47 ledger rows, nothing pending, both columns nullable and the check in place. The columns of every other table and the 4 saved versions were the same before and after, and this branch's code read all 4.
 
-Staging (`ep-restless-union-aqkw7ig0`) has recorded it and both columns are there (read only check, 2026-12-18, 42 ledger rows, nothing pending). Production is not applied.
+Staging (`ep-restless-union-aqkw7ig0`) has recorded it and both columns are there (read only check, 2026-12-18, 42 ledger rows, nothing pending). Production wasn't read that day. Going live there is tracked in issue 852.
 
 Numbering note: if another migration reaches `dev` first, this one is already on dev, so renumber the file without changing its SQL or its `when`. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.
 
-## Creative Funnel pages (on dev and staging, production pending)
+## Creative Funnel pages (on dev and staging, production not checked)
 
 `drizzle/0041_creative_funnel_pages.sql` adds one table, `creative_funnel_pages`, with two checks, one unique constraint and one index. No existing table or row changes.
 

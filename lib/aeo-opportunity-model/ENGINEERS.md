@@ -62,11 +62,11 @@ Screens are in `components/aeo-opportunity-model/`, server actions in `app/actio
 
 ## Going live
 
-Tracked in the production launch issue. In order:
+Tracked in [issue 852](https://github.com/Avenue-Z/avenue-z-reporting-v2/issues/852). In order:
 
 1. Tina signs off on staging, and I give the go-ahead.
 2. Set `AHREFS_API_KEY` and `AEO_OPPORTUNITY_SUGGEST` in Vercel Production. They weren't there on 2026-12-18. The other settings above were.
-3. Apply migrations `0035` to `0040` to production in order, before the code arrives, from a checkout that has them. Use
+3. Check which migrations production has recorded, then apply `0035` to `0040` in order, before the code arrives, from a checkout that has them. Use
    `scripts/migrate-http.ts`, then read the tables back. If `0041` (Creative Funnel) went on first, the normal `db:migrate` skips the older ones
    without an error. Details: [`MIGRATIONS-PENDING.md`](../../MIGRATIONS-PENDING.md).
 4. Promote `staging` to `main`. That promotes everything on staging, not only this tool, so check what else is in it.
