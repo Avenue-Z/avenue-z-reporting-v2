@@ -1,19 +1,12 @@
-# AEO Opportunity Model: start here
+# AEO Opportunity Model: how to run it and how it works
 
 An internal sales tool. Staff pick a finished Peec pitch, and the tool estimates in dollars what better AI visibility could be worth to
 that prospect. It isn't client facing and isn't a lead magnet. The only thing a prospect gets is a PDF that a person has reviewed.
 
 Route: `/tools/new-business/aeo-opportunity-model`. Open to any signed-in staff member with an @avenuez.com email (`access.ts`).
 
-## Where it stands (2026-12-18)
-
-- **Dev and staging:** built, running, and the same code. Every migration is applied on both.
-- **Production:** not live. `main` has none of this code. The steps are in [Going live](#going-live).
-- **In flight:** nothing. No open code PR and no half-done branch. New work starts from `dev`.
-- **Waiting on:** Tina's sign-off on staging.
-- **Open work:** [issues with "AEO Opportunity Model" in the title](https://github.com/Avenue-Z/avenue-z-reporting-v2/issues?q=is%3Aissue+is%3Aopen+%22AEO+Opportunity+Model%22+in%3Atitle).
-  None blocks staging. Read #711 first (Base and High aren't reconciled to a corrected workbook yet), then #680 (a change to the report's
-  shape can stop older saved versions from opening).
+**Current status, open issues and the steps to go live are in [`README.md`](./README.md).** Read that first. This page is how to run it and how
+the code fits together.
 
 ## Run it
 
@@ -35,6 +28,10 @@ Vercel, and run `npm run dev`. Make sure `DATABASE_URL` is the dev database (`ep
 | `AHREFS_API_KEY` | Demand where Profound has none | Get evidence fails when a term needs it |
 | `AEO_OPPORTUNITY_SUGGEST=1` and `AEO_OPPORTUNITY_OPENAI_API_KEY` | AI suggests search terms | Staff type the terms themselves |
 | `AEO_MODEL_SHEET_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY` | Reads the rates from the model sheet | Keeps the last accepted rates, or the built-in ones |
+| `AUTH_SECRET` | Signs the evidence, and sign-in | Get evidence fails |
+| `AEO_MODEL_SLACK_CHANNEL_ID` and `SLACK_BOT_TOKEN` | Posts sheet problems and rate changes to Slack. Production only | Nothing posts |
+| `CRON_SECRET` | Lets the hourly sheet check run | The hourly check fails |
+| `AEO_MODEL_SHEET_SYNC=off` | Stops all sheet reads | Leave it unset |
 
 Get evidence uses the company's real Peec, Profound, Ahrefs and OpenAI accounts. Use the sample for anything that doesn't need live data.
 
@@ -59,20 +56,6 @@ Screens are in `components/aeo-opportunity-model/`, server actions in `app/actio
 - **Nothing reaches a prospect without a review.** `pdfBlock` is the one rule, and the page, the route and the export all use it.
 - **Migrations go on before the code that needs them.**
 - **This repo is public.** Never commit client names, client data or keys.
-
-## Going live
-
-Tracked in [issue 852](https://github.com/Avenue-Z/avenue-z-reporting-v2/issues/852). In order:
-
-1. Tina signs off on staging, and I give the go-ahead.
-2. Set `AHREFS_API_KEY` and `AEO_OPPORTUNITY_SUGGEST` in Vercel Production. They weren't there on 2026-12-18. The other settings above were.
-3. Check which migrations production has recorded, then apply `0035` to `0040` in order, before the code arrives, from a checkout that has them. Use
-   `scripts/migrate-http.ts`, then read the tables back. If `0041` (Creative Funnel) went on first, the normal `db:migrate` skips the older ones
-   without an error. Details: [`MIGRATIONS-PENDING.md`](../../MIGRATIONS-PENDING.md).
-4. Promote `staging` to `main`. That promotes everything on staging, not only this tool, so check what else is in it.
-5. Open the tool in production, run one pitch, save it, review it and download its PDF.
-
-To undo it, redeploy the previous build. The tables can stay, nothing else uses them.
 
 ## More detail
 
