@@ -937,8 +937,9 @@ The pill: `lib/organic-social/paid-sentiment/ENGINEERS.md`. Opt in per client; n
   `scripts/aeo-model-sheet-pin.mts`. When the team fixes the workbook's own Base and High formulas, or changes any
   other watched formula, label or header on purpose, I re-run the script and commit the new pin in its own PR. Until
   then the check reports the change as a structure problem and keeps the last accepted model.
-- [ ] **Apply migration 0037 on each database, on my go, before the check can store anything.** Until it is applied the
-  check logs `reason=state-read` and stops, and the tool shows the built-in values. Every save is also refused with "Couldn't read the model settings. Try again." until it is applied, because the save action reads the model first.
+- [ ] **Migration 0037 still has to go on production** before the tool does. Dev and staging have it (read only check, 2026-12-18).
+  Without it the check logs `reason=state-read` and stops, and every save is refused, because the save action reads the model first.
+  Status and the go-live steps: `lib/aeo-opportunity-model/README.md`.
 
 ## Roadmap / Future Considerations
 
