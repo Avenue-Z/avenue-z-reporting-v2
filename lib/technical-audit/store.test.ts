@@ -324,6 +324,22 @@ describe('getSnapshotBundle', () => {
   })
 })
 
+describe('getRunRaw', () => {
+  test('returns a complete run\'s raw bytes for its own client only', async () => {
+    const { id } = await store.ensureSnapshot(CLIENT, RUN)
+    await store.completeRun(CLIENT, id, 'ahrefs', new Uint8Array([9, 8, 7]), {})
+    expect(Array.from(await store.getRunRaw(CLIENT, id, 'ahrefs') ?? [])).toEqual([9, 8, 7])
+    expect(await store.getRunRaw(OTHER, id, 'ahrefs')).toBeNull()
+    expect(await store.getRunRaw(CLIENT, '33333333-3333-4333-8333-333333333333', 'ahrefs')).toBeNull()
+  })
+  test('null for a run that never completed (pending or failed)', async () => {
+    const { id } = await store.ensureSnapshot(CLIENT, RUN)
+    expect(await store.getRunRaw(CLIENT, id, 'ahrefs')).toBeNull()
+    await store.failRun(CLIENT, id, 'ahrefs', 'failed', 'Ahrefs 503')
+    expect(await store.getRunRaw(CLIENT, id, 'ahrefs')).toBeNull()
+  })
+})
+
 describe('overrides', () => {
   test('upserts a patch, keeping fields the patch leaves out', async () => {
     await store.setOverride(CLIENT, 'missing-h1', { hidden: true }, 'a@x.com')

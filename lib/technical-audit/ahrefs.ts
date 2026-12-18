@@ -170,3 +170,35 @@ export async function fetchAhrefs(
 }
 
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
+
+const PAGE_SIZE = 1000
+const MAX_PAGE_REQUESTS = 10
+
+/** The URLs Ahrefs lists for one issue id on the crawl the snapshot used (same `date` as fetchAhrefs). Pages of 1,000
+ *  sorted by url so offsets are stable; at most 10 requests (50 API units each). `truncated` is true when the 10th
+ *  page came back full, so there may be more. Errors are ahrefsGet's fixed strings. */
+export async function fetchAhrefsIssueUrls(
+  projectId: string,
+  snapshotDate: string,
+  issueId: string,
+): Promise<{ urls: string[]; truncated: boolean }> {
+  const key = process.env.AHREFS_API_KEY
+  if (!key) throw new Error('Missing AHREFS_API_KEY')
+  const urls: string[] = []
+  for (let i = 0; i < MAX_PAGE_REQUESTS; i++) {
+    const body = await ahrefsGet('site-audit/page-explorer', {
+      project_id: projectId,
+      date: `${snapshotDate}T23:59:59`,
+      issue_id: issueId,
+      select: 'url',
+      order_by: 'url:asc',
+      limit: String(PAGE_SIZE),
+      offset: String(i * PAGE_SIZE),
+    }, key)
+    const pages = isRecord(body) ? body.pages : undefined
+    if (!Array.isArray(pages)) throw new Error('Ahrefs page list unreadable')
+    for (const p of pages) if (isRecord(p) && typeof p.url === 'string') urls.push(p.url)
+    if (pages.length < PAGE_SIZE) return { urls, truncated: false }
+  }
+  return { urls, truncated: true }
+}
