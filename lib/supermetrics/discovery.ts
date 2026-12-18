@@ -4,7 +4,7 @@
  * Verified endpoints (Bearer key): GET /query/fields and GET /query/accounts.
  */
 import { SmQueryError } from './types'
-import { smQuery } from './client'
+import { failureError, smQuery } from './client'
 
 const BASE = 'https://api.supermetrics.com/enterprise/v2'
 const CLOSED_GROUP = 'CLOSED AND DISABLED ACCOUNTS'
@@ -41,7 +41,8 @@ export function parseAccounts(json: unknown): AccountOption[] {
 async function getJson(endpoint: string, dsId: string, apiKey: string, fetchImpl: typeof fetch): Promise<unknown> {
   const url = `${BASE}/${endpoint}?json=${encodeURIComponent(JSON.stringify({ ds_id: dsId }))}`
   const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${apiKey}` } })
-  if (!res.ok) throw new SmQueryError(`Supermetrics ${res.status}`, res.status)
+  // Same reason, cleaning and body release as call() (#549): an expired login on a lookup says so, never a bare 403.
+  if (!res.ok) throw await failureError(res, apiKey)
   return res.json()
 }
 
