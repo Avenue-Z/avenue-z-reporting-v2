@@ -307,15 +307,25 @@ describe('fetchAhrefsIssueUrls', () => {
     await expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow(/^Ahrefs page list unreadable$/)
   })
 
-  it('throws the status when a later page fails after its one retry', async () => {
+  it('a later page that fails after its one retry keeps the pages already read and says it failed', async () => {
     vi.useFakeTimers()
     let n = 0
     const fetchMock = vi.fn(async () => (n++ === 0 ? json(page(0, 1000)) : json({ error: 'secret-key-123' }, 503)))
     vi.stubGlobal('fetch', fetchMock)
+    const result = fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await result).toEqual({ urls: page(0, 1000).pages.map((p) => p.url), truncated: false, failed: true })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('throws the status when the first page fails after its one retry (nothing read)', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(async () => json({ error: 'secret-key-123' }, 503))
+    vi.stubGlobal('fetch', fetchMock)
     const assertion = expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow(/^Ahrefs 503$/)
     await vi.advanceTimersByTimeAsync(30_000)
     await assertion
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('throws when the key is missing, without calling Ahrefs', async () => {

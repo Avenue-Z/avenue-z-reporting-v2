@@ -87,6 +87,20 @@ describe('collectIssueUrls', () => {
     expect(lines).toEqual(['1', '2', '3'].map((n) => ({ source: 'Ahrefs', sourceIssue: META, url: `https://example.com/${n}`, note: '' })))
   })
 
+  it('an Ahrefs id that failed part way keeps the URLs it read, then adds the failed note', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const d = deps({
+      fetchAhrefsIssueUrls: vi.fn(async () => ({ urls: ['https://example.com/1', 'https://example.com/2'], truncated: false, failed: true })),
+    })
+    const lines = await collectIssueUrls(d, input([{ source: 'ahrefs', nativeName: META, urlCount: 2 }]))
+    expect(lines).toEqual([
+      { source: 'Ahrefs', sourceIssue: META, url: 'https://example.com/1', note: '' },
+      { source: 'Ahrefs', sourceIssue: META, url: 'https://example.com/2', note: '' },
+      { source: 'Ahrefs', sourceIssue: META, url: '', note: AHREFS_FAILED_NOTE },
+    ])
+    expect(err).toHaveBeenCalledWith('[tech-audit] acme snap-1 ahrefs urls failed')
+  })
+
   it('fetches only the half of an Ahrefs pair that is in this row (the issue map can put the not-indexable half in another row)', async () => {
     const indexable = deps()
     await collectIssueUrls(indexable, input([{ source: 'ahrefs', nativeName: META, urlCount: 2 }]))

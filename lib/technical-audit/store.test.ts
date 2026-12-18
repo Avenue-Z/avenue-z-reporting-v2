@@ -338,6 +338,13 @@ describe('getRunRaw', () => {
     await store.failRun(CLIENT, id, 'ahrefs', 'failed', 'Ahrefs 503')
     expect(await store.getRunRaw(CLIENT, id, 'ahrefs')).toBeNull()
   })
+  test('null for a run that holds bytes but is not complete', async () => {
+    const { id } = await store.ensureSnapshot(CLIENT, RUN)
+    await store.completeRun(CLIENT, id, 'ahrefs', new Uint8Array([9, 8, 7]), {})
+    // The store never writes this state; set it by hand so only the status filter can return null.
+    await pg.query(`UPDATE tech_audit_source_runs SET status = 'failed' WHERE snapshot_id = $1 AND source = 'ahrefs'`, [id])
+    expect(await store.getRunRaw(CLIENT, id, 'ahrefs')).toBeNull()
+  })
 })
 
 describe('overrides', () => {

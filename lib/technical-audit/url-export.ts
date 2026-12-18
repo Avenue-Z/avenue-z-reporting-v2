@@ -54,7 +54,7 @@ export interface CollectDeps {
   getRunRaw: (clientId: string, snapshotId: string, source: TaSource) => Promise<Uint8Array | null>
   fetchAhrefsIssueUrls: (
     projectId: string, snapshotDate: string, issueId: string, deadlineMs?: number,
-  ) => Promise<{ urls: string[]; truncated: boolean; stopped?: boolean }>
+  ) => Promise<{ urls: string[]; truncated: boolean; stopped?: boolean; failed?: boolean }>
   findSfIssueUrls: (runFolderId: string, issueName: string) => Promise<string[] | null>
 }
 
@@ -124,6 +124,7 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
           const r = await deps.fetchAhrefsIssueUrls(input.ahrefsProjectId, snapshot.snapshotDate, issueId, input.deadlineMs)
           for (const u of r.urls) urls.add(u)
           truncated ||= r.truncated
+          failed ||= r.failed === true
           if (r.stopped) { stopped = true; break }
         } catch {
           failed = true

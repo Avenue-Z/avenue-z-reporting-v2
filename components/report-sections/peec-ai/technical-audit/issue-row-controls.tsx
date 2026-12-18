@@ -40,7 +40,14 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
     setError(null)
     setExporting(true)
     start(async () => {
-      const r = await exportIssueUrls({ clientSlug, snapshotId, issueKey }).finally(() => setExporting(false))
+      let r: Awaited<ReturnType<typeof exportIssueUrls>>
+      try {
+        r = await exportIssueUrls({ clientSlug, snapshotId, issueKey }).finally(() => setExporting(false))
+      } catch {
+        // A dropped connection or a refused response: keep it inline rather than losing the row to the error boundary.
+        setError('Could not export. Try again.')
+        return
+      }
       if (!r.ok) { setError(r.error); return }
       // The BOM makes Excel read the file as UTF-8.
       const url = URL.createObjectURL(new Blob(['\uFEFF', r.csv], { type: 'text/csv;charset=utf-8' }))
