@@ -32,8 +32,7 @@ export async function linkedinQuery(
 ): Promise<Record<string, string>[]> {
   const client = await getClientBySlug(slug)
   const accountId = client?.linkedinConfig?.linkedinAdAccountId
-  const envVar = client?.smApiKeyEnvVar
-  if (!accountId || !envVar) throw new Error(`linkedin_config / sm_api_key_env_var missing for ${slug}`)
+  if (!accountId) throw new Error(`linkedin_config missing for ${slug}`)
   // On BigQuery there is no live fallback (C10): a miss throws and the part shows its error card. The page clips
   // its range to what the marts hold first (linkedinWindow). Reach and geography come from the by-range snapshots.
   if (bqEnabled('linkedin', slug)) {
@@ -46,6 +45,8 @@ export async function linkedinQuery(
       throw err
     }
   }
+  const envVar = client.smApiKeyEnvVar
+  if (!envVar) throw new Error(`sm_api_key_env_var missing for ${slug}`)
   return liveLinkedInQuery(accountId, envVar, fields, dateRange, opts)
 }
 
