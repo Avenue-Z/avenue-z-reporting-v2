@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import issuesFixture from './__fixtures__/ahrefs-issues.json'
 import {
-  AHREFS_FAILED_NOTE, AHREFS_NO_ISSUE_NOTE, AHREFS_NO_PROJECT_NOTE, AHREFS_NO_RAW_NOTE, AHREFS_TRUNCATED_NOTE,
+  AHREFS_FAILED_NOTE, AHREFS_NO_ISSUE_NOTE, AHREFS_NO_PROJECT_NOTE, AHREFS_NO_RAW_NOTE, AHREFS_STOPPED_NOTE, AHREFS_TRUNCATED_NOTE,
   GSC_NOTE, SF_FAILED_NOTE, SF_NOT_FOUND_NOTE, ahrefsIssueIds, buildUrlCsv, collectIssueUrls,
 } from './url-export'
 import type { CollectDeps, CollectInput } from './url-export'
@@ -201,5 +201,51 @@ describe('collectIssueUrls', () => {
       { source: 'Search Console', sourceIssue: 'LCP issue: longer than 4s (mobile)', url: '', note: GSC_NOTE },
     ])
     expect(GSC_NOTE).toBe('Search Console doesn\'t share its page list. Export it from the Search Console report.')
+  })
+
+  describe('time budget', () => {
+    it('a deadline already past fetches no Ahrefs page, adds one stopped line, and still exports Screaming Frog', async () => {
+      const d = deps()
+      const lines = await collectIssueUrls(d, input([
+        { source: 'ahrefs', nativeName: META, urlCount: 2 },
+        { source: 'ahrefs', nativeName: `${META} (not indexable)`, urlCount: 2 },
+        { source: 'ahrefs', nativeName: 'Redirect chain', urlCount: 1 },
+        { source: 'sf', nativeName: 'H1: Missing', urlCount: 1 },
+      ], { deadlineMs: Date.now() - 1 }))
+      expect(d.fetchAhrefsIssueUrls).not.toHaveBeenCalled()
+      expect(lines.filter((l) => l.source === 'Ahrefs')).toEqual([
+        { source: 'Ahrefs', sourceIssue: META, url: '', note: AHREFS_STOPPED_NOTE },
+      ])
+      expect(lines.filter((l) => l.source === 'Screaming Frog')).toEqual([
+        { source: 'Screaming Frog', sourceIssue: 'H1: Missing', url: 'https://example.com/sf-1', note: '' },
+      ])
+      expect(AHREFS_STOPPED_NOTE).toBe('Stopped early: Ahrefs was slow. Try again.')
+    })
+
+    it('stops between ids when the clock passes the deadline, keeping the URLs already collected', async () => {
+      let now = 1_000
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+      const d = deps({
+        fetchAhrefsIssueUrls: vi.fn(async (_p: string, _d: string, id: string) => {
+          now += 100 // each request takes 100 ms; the budget allows one
+          return { urls: [`https://example.com/${id}`], truncated: false }
+        }),
+      })
+      const lines = await collectIssueUrls(d, input([
+        { source: 'ahrefs', nativeName: META, urlCount: 2 },
+        { source: 'ahrefs', nativeName: `${META} (not indexable)`, urlCount: 2 },
+      ], { deadlineMs: 1_050 }))
+      expect(d.fetchAhrefsIssueUrls).toHaveBeenCalledTimes(1)
+      expect(lines).toEqual([
+        { source: 'Ahrefs', sourceIssue: META, url: 'https://example.com/a2', note: '' },
+        { source: 'Ahrefs', sourceIssue: META, url: '', note: AHREFS_STOPPED_NOTE },
+      ])
+    })
+
+    it('without a deadline nothing is cut short', async () => {
+      const d = deps()
+      await collectIssueUrls(d, input([{ source: 'ahrefs', nativeName: META, urlCount: 2 }]))
+      expect(d.fetchAhrefsIssueUrls).toHaveBeenCalled()
+    })
   })
 })

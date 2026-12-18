@@ -4,7 +4,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import kit from '@/components/report-sections/organic-social/design/kit.module.css'
-import { setIssueHidden, setIssueOverride } from '@/app/actions/tech-audit'
+import { exportIssueUrls, setIssueHidden, setIssueOverride } from '@/app/actions/tech-audit'
 
 const NOTE_MAX = 280
 const BAD = '#FF4444'
@@ -22,6 +22,7 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
   const [draft, setDraft] = useState(note ?? '')
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
+  const [exporting, setExporting] = useState(false)
 
   function save(patch: { hidden: boolean } | { note: string | null }, done?: () => void) {
     setError(null)
@@ -32,6 +33,23 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
       if (!r.ok) { setError(r.error); return }
       done?.()
       router.refresh()
+    })
+  }
+
+  function exportUrls() {
+    setError(null)
+    setExporting(true)
+    start(async () => {
+      const r = await exportIssueUrls({ clientSlug, snapshotId, issueKey }).finally(() => setExporting(false))
+      if (!r.ok) { setError(r.error); return }
+      const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = r.filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
     })
   }
 
@@ -46,6 +64,9 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
             {note ? 'Edit note' : 'Add note'}
           </button>
         )}
+        <button type="button" disabled={pending} onClick={exportUrls} className={kit.tbtn}>
+          {exporting ? 'Exporting…' : 'Export URLs'}
+        </button>
       </div>
       {editing && (
         <div className="flex flex-col gap-2">

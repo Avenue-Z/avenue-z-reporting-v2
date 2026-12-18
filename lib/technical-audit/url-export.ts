@@ -9,6 +9,7 @@ export type CsvSource = 'Ahrefs' | 'Screaming Frog' | 'Search Console'
 export type CsvLine = { source: CsvSource; sourceIssue: string; url: string; note: string }
 
 export const AHREFS_TRUNCATED_NOTE = 'Stopped at 10,000 URLs'
+export const AHREFS_STOPPED_NOTE = 'Stopped early: Ahrefs was slow. Try again.'
 export const AHREFS_FAILED_NOTE = 'Ahrefs request failed'
 export const AHREFS_NO_PROJECT_NOTE = 'No Ahrefs project is set for this client.'
 export const AHREFS_NO_RAW_NOTE = 'No Ahrefs crawl was saved for this snapshot.'
@@ -57,6 +58,8 @@ export interface CollectInput {
   snapshot: { id: string; snapshotDate: string; sfRunFolderId: string | null }
   ahrefsProjectId: string | null
   detail: ViewIssue['detail']
+  /** Absolute epoch ms. Once past, no further Ahrefs request starts; the URLs already collected stay. */
+  deadlineMs?: number
 }
 
 const LABEL: Record<TaIssueSource, CsvSource> = {
@@ -86,6 +89,9 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
     () => 'failed' as const,
   ))
 
+  const pastDeadline = () => input.deadlineMs !== undefined && Date.now() > input.deadlineMs
+  let stopped = false // Ahrefs ran out of time: one line says so, and no later Ahrefs contributor fetches
+
   const out: CsvLine[] = []
   const seen = new Set<string>()
   for (const d of input.detail) {
@@ -95,6 +101,7 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
     seen.add(id)
 
     if (d.source === 'ahrefs') {
+      if (stopped) continue
       if (!input.ahrefsProjectId) { out.push(note('ahrefs', name, AHREFS_NO_PROJECT_NOTE)); continue }
       const raw = await readAhrefsRaw()
       if (raw === 'failed') { fail('ahrefs'); out.push(note('ahrefs', name, AHREFS_FAILED_NOTE)); continue }
@@ -105,6 +112,7 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
       let truncated = false
       let failed = false
       for (const issueId of ids) {
+        if (pastDeadline()) { stopped = true; break }
         try {
           const r = await deps.fetchAhrefsIssueUrls(input.ahrefsProjectId, snapshot.snapshotDate, issueId)
           for (const u of r.urls) urls.add(u)
@@ -117,6 +125,7 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
       for (const url of urls) out.push({ source: 'Ahrefs', sourceIssue: name, url, note: '' })
       if (truncated) out.push(note('ahrefs', name, AHREFS_TRUNCATED_NOTE))
       if (failed) out.push(note('ahrefs', name, AHREFS_FAILED_NOTE))
+      if (stopped) out.push(note('ahrefs', name, AHREFS_STOPPED_NOTE))
     } else if (d.source === 'sf') {
       if (!snapshot.sfRunFolderId) { out.push(note('sf', name, SF_NOT_FOUND_NOTE)); continue }
       let urls: string[] | null
