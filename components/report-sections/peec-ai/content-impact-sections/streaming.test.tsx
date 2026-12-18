@@ -191,6 +191,51 @@ describe.each(VIEWS)('Content Impact, while its requests are pending: %s', (_vie
   })
 })
 
+describe('Organic Users and Organic Key Events', () => {
+  const hintOf = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll('p')].find((el) => el.textContent === label)!.parentElement!.textContent
+  const ORGANIC_QUERY = 'sessionDefaultChannelGroup'
+
+  it('a client with no allowlist: GA4 key events, and the plain hint', async () => {
+    const root = await page().settled()
+    expect(tile(root, 'Organic Users')).toBe('980')
+    expect(tile(root, 'Organic Key Events')).toBe('41')
+    expect(hintOf(root, 'Organic Users')).toContain('GA4 users from Organic Search sessions')
+    expect(hintOf(root, 'Organic Key Events')).toContain('GA4 key events from Organic Search sessions')
+  })
+
+  it('a client with an allowlist: the summed lead events, and their labels in the hint', async () => {
+    script.client = { ...harbor.clientRow, ga4Config: { leadEvents: [
+      { name: 'Contact form', sourceEvents: ['form_submit'] }, { name: 'Phone call', sourceEvents: ['call_click'] },
+    ] } }
+    script.answers.set('sessionDefaultChannelGroup x eventName', () => ({ rowCount: 2, rows: [
+      { sessionDefaultChannelGroup: 'Organic Search', eventName: 'form_submit', eventCount: 5 },
+      { sessionDefaultChannelGroup: 'Organic Search', eventName: 'call_click', eventCount: 2 },
+    ] }))
+    const root = await page().settled()
+    expect(tile(root, 'Organic Key Events')).toBe('7')
+    expect(hintOf(root, 'Organic Key Events')).toContain('Lead events (Contact form, Phone call) from Organic Search sessions')
+  })
+
+  it('a client with an allowlist whose lead query fails: key events are None, not the GA4 key events', async () => {
+    script.client = { ...harbor.clientRow, ga4Config: { leadEvents: [{ name: 'Contact form', sourceEvents: ['form_submit'] }] } }
+    fail('sessionDefaultChannelGroup x eventName')
+    const root = await page().settled()
+    expect(tile(root, 'Organic Key Events')).toBe('None')
+    expect(tile(root, 'Organic Users')).toBe('980')
+  })
+
+  it('a failed organic query shows None on both new tiles and leaves the other four alone', async () => {
+    fail(ORGANIC_QUERY)
+    const root = await page().settled()
+    expect(tile(root, 'Organic Users')).toBe('None')
+    expect(tile(root, 'Organic Key Events')).toBe('None')
+    expect(tile(root, 'AI Referral Traffic')).toBe('78')
+    expect(tile(root, 'Organic Traffic')).toBe('1,417')
+    expect(tile(root, 'Citation Share')).toBe('20.8%')
+  })
+})
+
 describe.each(VIEWS)('Content Impact, when something fails: %s', (_view, client) => {
   beforeEach(() => { script.client = client })
 
@@ -254,6 +299,12 @@ describe('each section waits for its own requests, and only those', () => {
     ['PromptCoverageTile', 'previous_year', (requests) => <sections.PromptCoverageTile requests={requests} />, ['coverage', 'coveragePrior', 'overview']],
     ['AiReferralTile', 'previous_year', (requests) => <sections.AiReferralTile requests={requests} />, ['traffic', 'trafficPrior']],
     ['OrganicTile', 'previous_year', (requests) => <sections.OrganicTile requests={requests} />, ['traffic', 'trafficPrior']],
+    ['OrganicUsersTile', 'previous_year', (requests) => <sections.OrganicUsersTile requests={requests} />, [
+      'organicEngagement', 'organicEngagementPrior', 'organicLeads', 'organicLeadsPrior', 'clientRow',
+    ]],
+    ['OrganicKeyEventsTile', 'previous_year', (requests) => <sections.OrganicKeyEventsTile requests={requests} />, [
+      'organicEngagement', 'organicEngagementPrior', 'organicLeads', 'organicLeadsPrior', 'clientRow',
+    ]],
     ['ContentTableSection', 'previous_year', (requests) => <sections.ContentTableSection requests={requests} />, [
       'calendar', 'calendarPages', 'ownedCitations', 'coverage', 'coveragePrior', 'overview',
       'perPath', 'perPathPrior', 'pathSource', 'pathSourcePrior', 'pathChannel', 'pathChannelPrior',

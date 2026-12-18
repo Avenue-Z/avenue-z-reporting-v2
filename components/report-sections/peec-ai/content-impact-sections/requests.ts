@@ -11,8 +11,10 @@ import type { ContentCalendarData } from '@/lib/content-calendar/types'
 import { toCalendarPages, type CalendarPage } from '@/lib/content-calendar/pages'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { GA4ReportResult, GA4Row } from '@/lib/ga4/types'
-import { getFirstVisitDates, timingAnchors, timingUniverse, type FirstVisits } from '@/lib/ga4/first-visit'
+import { getFirstVisitDates, timingAnchors, timingUniverse, ORGANIC_SEARCH_CHANNEL, type FirstVisits } from '@/lib/ga4/first-visit'
 import { getClientBySlug } from '@/lib/db/queries'
+import { hasLeadEvents, leadEventFilter } from '@/lib/ga4/lead-events'
+import type { Ga4Config } from '@/lib/db/schema'
 import { isClientVisible } from '@/lib/report-sections/mutations'
 import { loadBotVsHumanScatter } from '../bot-vs-human-scatter-data'
 import { PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from '../prompt-gaps'
@@ -49,6 +51,12 @@ export type ContentImpactRequests = {
   pathChannelPrior: Settled<GA4ReportResult | null>
   traffic: Settled<GA4ReportResult | null>
   trafficPrior: Settled<GA4ReportResult | null>
+  /** Organic Search users and key events. Prior is null when no comparison is picked. */
+  organicEngagement: Settled<GA4ReportResult>
+  organicEngagementPrior: Settled<GA4ReportResult | null>
+  /** Organic Search lead-event counts. Null when the client has no lead-event allowlist (key events count instead). */
+  organicLeads: Settled<GA4ReportResult | null>
+  organicLeadsPrior: Settled<GA4ReportResult | null>
   urlCitations: Settled<UrlCitation[]>
   urlCitationsPrior: Settled<UrlCitation[]>
   ownedCitations: Settled<Awaited<ReturnType<typeof planOwnedCitations>>>
@@ -73,6 +81,10 @@ function settle<T>(request: Promise<T>, failure?: string): Settled<T> {
     if (failure && result.status === 'rejected') console.error(failure, result.reason)
     return result
   })
+}
+
+const ORGANIC_FILTER = {
+  filter: { fieldName: 'sessionDefaultChannelGroup', stringFilter: { matchType: 'EXACT' as const, value: ORGANIC_SEARCH_CHANNEL, caseSensitive: true } },
 }
 
 export function ownDomainsOf(p: PeecOverview | null): TopDomain[] {
@@ -145,6 +157,28 @@ export function startContentImpact({ clientSlug, dateRange, fixedRange, compareR
           ? getCoverageProjection(clientSlug, previousPeriodDates)
           : null)
     : Promise.resolve(null)
+
+  // Organic Users / Key Events: the client's lead-event allowlist decides which key-event query runs, so it waits for the row.
+  // A client row that can't be read counts as no allowlist, and the tile falls back to GA4's keyEvents.
+  const ga4ConfigP: Promise<Ga4Config | null> = clientRowP.then((row) => (hasLeadEvents(row?.ga4Config) ? (row?.ga4Config ?? null) : null), () => null)
+  const organicEngagementQuery = (dateRange: string) => ga4Query({
+    clientSlug,
+    dateRange,
+    metrics: ['activeUsers', 'keyEvents'],
+    dimensions: ['sessionDefaultChannelGroup'],
+    limit: 10,
+    dimensionFilter: ORGANIC_FILTER,
+  })
+  const organicLeadsQuery = (dateRange: string) => ga4ConfigP.then((config) => config
+    ? ga4Query({
+        clientSlug,
+        dateRange,
+        metrics: ['eventCount'],
+        dimensions: ['sessionDefaultChannelGroup', 'eventName'],
+        limit: 1000,
+        dimensionFilter: { andGroup: { expressions: [ORGANIC_FILTER, leadEventFilter(config)!] } },
+      })
+    : null)
 
   return {
     mainDates,
@@ -233,6 +267,10 @@ export function startContentImpact({ clientSlug, dateRange, fixedRange, compareR
           limit: 1000,
         })
       : Promise.resolve(null), '[content-impact] GA4 §A traffic prior error:'),
+    organicEngagement: settle(organicEngagementQuery(mainIso), '[content-impact] GA4 organic engagement main error:'),
+    organicEngagementPrior: settle(compareIso ? organicEngagementQuery(compareIso) : Promise.resolve(null), '[content-impact] GA4 organic engagement prior error:'),
+    organicLeads: settle(organicLeadsQuery(mainIso), '[content-impact] GA4 organic leads main error:'),
+    organicLeadsPrior: settle(compareIso ? organicLeadsQuery(compareIso) : Promise.resolve(null), '[content-impact] GA4 organic leads prior error:'),
     urlCitations: settle(getUrlCitations(clientSlug), '[content-impact] URL citations error:'),
     // FB-035 §B prior-period url-citations (Citation Share delta + AI Citations prior)
     urlCitationsPrior: settle(compareDates

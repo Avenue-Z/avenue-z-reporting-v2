@@ -265,6 +265,10 @@ const SOURCE_CHANNELS: [string, string, Figures<number>][] = [
   ['newsletter', 'Email', [140, 133, 98]],
 ]
 
+/** Organic Search users and key events, per period. */
+const ORGANIC_USERS: Figures<number> = [980, 870, 1010]
+const ORGANIC_KEY_EVENTS: Figures<number> = [41, 33, 38]
+
 const HOST_SOURCES: [string, string, Figures<number>][] = [
   ['www.harbor.example', 'chatgpt.com', [58, 44, 21]],
   ['blog.harbor.example', 'google', [64, 80, 12]],
@@ -287,6 +291,8 @@ export function ga4({ dateRange, dimensions = [], metrics }: GA4QueryParams): GA
     'pagePath x sessionSource': () => table(PAGE_SOURCES, 'pagePath', 'sessionSource', period),
     'pagePath x sessionDefaultChannelGroup': () => table(PAGE_CHANNELS, 'pagePath', 'sessionDefaultChannelGroup', period),
     'sessionSource x sessionDefaultChannelGroup': () => table(SOURCE_CHANNELS, 'sessionSource', 'sessionDefaultChannelGroup', period),
+    sessionDefaultChannelGroup: () => [{ sessionDefaultChannelGroup: 'Organic Search', activeUsers: ORGANIC_USERS[period], keyEvents: ORGANIC_KEY_EVENTS[period] }],
+    'sessionDefaultChannelGroup x eventName': () => [{ sessionDefaultChannelGroup: 'Organic Search', eventName: 'form_submit', eventCount: ORGANIC_KEY_EVENTS[period] }],
     'hostName x sessionSource': () => table(HOST_SOURCES, 'hostName', 'sessionSource', period),
   }
   if (!answers[shape]) throw new Error(`harbor: no answer for ${shape}`)
