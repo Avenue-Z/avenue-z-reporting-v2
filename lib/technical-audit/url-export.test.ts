@@ -83,8 +83,18 @@ describe('collectIssueUrls', () => {
     ]))
     expect(d.getRunRaw).toHaveBeenCalledWith('client-1', 'snap-1', 'ahrefs')
     expect(d.getRunRaw).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(d.fetchAhrefsIssueUrls).mock.calls).toEqual([['1234', '2026-11-18', 'a2'], ['1234', '2026-11-18', 'a3']])
+    expect(vi.mocked(d.fetchAhrefsIssueUrls).mock.calls).toEqual([['1234', '2026-11-18', 'a2', undefined], ['1234', '2026-11-18', 'a3', undefined]])
     expect(lines).toEqual(['1', '2', '3'].map((n) => ({ source: 'Ahrefs', sourceIssue: META, url: `https://example.com/${n}`, note: '' })))
+  })
+
+  it('fetches only the half of an Ahrefs pair that is in this row (the issue map can put the not-indexable half in another row)', async () => {
+    const indexable = deps()
+    await collectIssueUrls(indexable, input([{ source: 'ahrefs', nativeName: META, urlCount: 2 }]))
+    expect(vi.mocked(indexable.fetchAhrefsIssueUrls).mock.calls.map((c) => c[2])).toEqual(['a2'])
+
+    const notIndexable = deps()
+    await collectIssueUrls(notIndexable, input([{ source: 'ahrefs', nativeName: `${META} (not indexable)`, urlCount: 2 }]))
+    expect(vi.mocked(notIndexable.fetchAhrefsIssueUrls).mock.calls.map((c) => c[2])).toEqual(['a3'])
   })
 
   it('adds one truncation line when an id stopped at the page cap', async () => {
@@ -236,6 +246,23 @@ describe('collectIssueUrls', () => {
         { source: 'ahrefs', nativeName: `${META} (not indexable)`, urlCount: 2 },
       ], { deadlineMs: 1_050 }))
       expect(d.fetchAhrefsIssueUrls).toHaveBeenCalledTimes(1)
+      expect(lines).toEqual([
+        { source: 'Ahrefs', sourceIssue: META, url: 'https://example.com/a2', note: '' },
+        { source: 'Ahrefs', sourceIssue: META, url: '', note: AHREFS_STOPPED_NOTE },
+      ])
+    })
+
+    it('passes the deadline into each Ahrefs fetch and stops when a fetch ran out of time mid-paging', async () => {
+      const d = deps({
+        fetchAhrefsIssueUrls: vi.fn(async (_p: string, _d: string, id: string) => ({ urls: [`https://example.com/${id}`], truncated: false, stopped: true })),
+      })
+      const deadlineMs = Date.now() + 60_000
+      const lines = await collectIssueUrls(d, input([
+        { source: 'ahrefs', nativeName: META, urlCount: 2 },
+        { source: 'ahrefs', nativeName: `${META} (not indexable)`, urlCount: 2 },
+        { source: 'ahrefs', nativeName: '404 page', urlCount: 1 },
+      ], { deadlineMs }))
+      expect(vi.mocked(d.fetchAhrefsIssueUrls).mock.calls).toEqual([['1234', '2026-11-18', 'a2', deadlineMs]])
       expect(lines).toEqual([
         { source: 'Ahrefs', sourceIssue: META, url: 'https://example.com/a2', note: '' },
         { source: 'Ahrefs', sourceIssue: META, url: '', note: AHREFS_STOPPED_NOTE },

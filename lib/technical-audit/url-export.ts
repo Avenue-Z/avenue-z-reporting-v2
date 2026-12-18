@@ -1,6 +1,7 @@
 // Affected-URL export of one Technical Performance issue row: one CSV line per URL per source, or a Note line when a
 // source can't give a list. Server only; the reads are injected so this file stays free of db and network code.
 // Safety: errors are never written to the CSV or the log; the log names the slug, snapshot id and source only.
+import { NOT_INDEXABLE_SUFFIX } from './ahrefs'
 import { baseNativeName } from './issues'
 import type { TaIssueSource, TaSource } from './types'
 import type { ViewIssue } from './view'
@@ -23,14 +24,16 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** Every `issue_id` in an Ahrefs `site-audit/issues` response whose `name` is `baseName`: the indexable and
  *  `(not indexable)` rows share a name. Rows Ahrefs counted zero URLs for are skipped (nothing to list, and each id
- *  costs a request). A bad shape gives []. */
-export function ahrefsIssueIds(raw: unknown, baseName: string): string[] {
+ *  costs a request). `natives`, when given, keeps only the halves whose native name (as parseAhrefsIssues names them)
+ *  is in it: the issue map can put the two halves in different rows. A bad shape gives []. */
+export function ahrefsIssueIds(raw: unknown, baseName: string, natives?: ReadonlySet<string>): string[] {
   const rows = isRecord(raw) ? raw.issues : undefined
   if (!Array.isArray(rows)) return []
   const ids = new Set<string>()
   for (const row of rows) {
     if (!isRecord(row) || row.name !== baseName || typeof row.issue_id !== 'string') continue
     if (typeof row.crawled === 'number' && row.crawled <= 0) continue
+    if (natives && !natives.has(row.is_indexable === false ? `${baseName}${NOT_INDEXABLE_SUFFIX}` : baseName)) continue
     ids.add(row.issue_id)
   }
   return [...ids]
@@ -48,7 +51,9 @@ export function buildUrlCsv(lines: CsvLine[]): string {
 
 export interface CollectDeps {
   getRunRaw: (clientId: string, snapshotId: string, source: TaSource) => Promise<Uint8Array | null>
-  fetchAhrefsIssueUrls: (projectId: string, snapshotDate: string, issueId: string) => Promise<{ urls: string[]; truncated: boolean }>
+  fetchAhrefsIssueUrls: (
+    projectId: string, snapshotDate: string, issueId: string, deadlineMs?: number,
+  ) => Promise<{ urls: string[]; truncated: boolean; stopped?: boolean }>
   findSfIssueUrls: (runFolderId: string, issueName: string) => Promise<string[] | null>
 }
 
@@ -106,7 +111,8 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
       const raw = await readAhrefsRaw()
       if (raw === 'failed') { fail('ahrefs'); out.push(note('ahrefs', name, AHREFS_FAILED_NOTE)); continue }
       if (raw === 'none') { out.push(note('ahrefs', name, AHREFS_NO_RAW_NOTE)); continue }
-      const ids = ahrefsIssueIds(raw.issues, name)
+      const natives = new Set(input.detail.filter((x) => x.source === 'ahrefs' && baseNativeName('ahrefs', x.nativeName) === name).map((x) => x.nativeName))
+      const ids = ahrefsIssueIds(raw.issues, name, natives)
       if (ids.length === 0) { out.push(note('ahrefs', name, AHREFS_NO_ISSUE_NOTE)); continue }
       const urls = new Set<string>()
       let truncated = false
@@ -114,9 +120,10 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
       for (const issueId of ids) {
         if (pastDeadline()) { stopped = true; break }
         try {
-          const r = await deps.fetchAhrefsIssueUrls(input.ahrefsProjectId, snapshot.snapshotDate, issueId)
+          const r = await deps.fetchAhrefsIssueUrls(input.ahrefsProjectId, snapshot.snapshotDate, issueId, input.deadlineMs)
           for (const u of r.urls) urls.add(u)
           truncated ||= r.truncated
+          if (r.stopped) { stopped = true; break }
         } catch {
           failed = true
         }

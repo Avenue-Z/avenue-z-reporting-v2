@@ -176,16 +176,19 @@ const MAX_PAGE_REQUESTS = 10
 
 /** The URLs Ahrefs lists for one issue id on the crawl the snapshot used (same `date` as fetchAhrefs). Pages of 1,000
  *  sorted by url so offsets are stable; at most 10 requests (50 API units each). `truncated` is true when the 10th
- *  page came back full, so there may be more. Errors are ahrefsGet's fixed strings. */
+ *  page came back full, so there may be more. `deadlineMs` (epoch ms): once past, no further page is requested and
+ *  `stopped` is true, with the pages already read kept. Errors are ahrefsGet's fixed strings. */
 export async function fetchAhrefsIssueUrls(
   projectId: string,
   snapshotDate: string,
   issueId: string,
-): Promise<{ urls: string[]; truncated: boolean }> {
+  deadlineMs?: number,
+): Promise<{ urls: string[]; truncated: boolean; stopped?: boolean }> {
   const key = process.env.AHREFS_API_KEY
   if (!key) throw new Error('Missing AHREFS_API_KEY')
   const urls: string[] = []
   for (let i = 0; i < MAX_PAGE_REQUESTS; i++) {
+    if (deadlineMs !== undefined && Date.now() > deadlineMs) return { urls, truncated: false, stopped: true }
     const body = await ahrefsGet('site-audit/page-explorer', {
       project_id: projectId,
       date: `${snapshotDate}T23:59:59`,

@@ -325,4 +325,26 @@ describe('fetchAhrefsIssueUrls', () => {
     await expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow('Missing AHREFS_API_KEY')
     expect(fetchMock).not.toHaveBeenCalled()
   })
+
+  it('stops paging once past the deadline, keeps the pages it has, and says it stopped early', async () => {
+    let now = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const paged = pagedFetch(25_000)
+    const fetchMock = vi.fn(async (url: string) => {
+      now += 100 // each page takes 100 ms; the deadline allows two
+      return paged(url)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2', 1_150)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(out).toEqual({ urls: Array.from({ length: 2000 }, (_, i) => `https://example.com/p${i}`), truncated: false, stopped: true })
+    vi.mocked(Date.now).mockRestore()
+  })
+
+  it('a deadline already past makes no request', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2', Date.now() - 1)).toEqual({ urls: [], truncated: false, stopped: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })

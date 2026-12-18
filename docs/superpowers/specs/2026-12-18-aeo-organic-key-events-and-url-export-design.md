@@ -9,7 +9,7 @@ Paul asked for both in one PR into `dev`.
   tile they "also add user sessions" and a form-fill event; Julian: "key events for sure."
 - **Melena:** "If I'm just using the dashboard, how would I export the affected URLs?" Good "for quick things",
   e.g. Danielle or content checking a list without opening Ahrefs or Screaming Frog. She also asked whether an
-  issue's count (e.g. 119 broken pages) is confirmed across the tools; a per-source page list answers that.
+  issue's count (e.g. its broken-pages total) is confirmed across the tools; a per-source page list answers that.
 
 ## Part A — two new Content Impact tiles
 
