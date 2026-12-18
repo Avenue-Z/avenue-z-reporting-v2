@@ -42,14 +42,16 @@ export function IssueRowControls({ clientSlug, snapshotId, issueKey, hidden, not
     start(async () => {
       const r = await exportIssueUrls({ clientSlug, snapshotId, issueKey }).finally(() => setExporting(false))
       if (!r.ok) { setError(r.error); return }
-      const url = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }))
+      // The BOM makes Excel read the file as UTF-8.
+      const url = URL.createObjectURL(new Blob(['\uFEFF', r.csv], { type: 'text/csv;charset=utf-8' }))
       const a = document.createElement('a')
       a.href = url
       a.download = r.filename
       document.body.appendChild(a)
       a.click()
       a.remove()
-      URL.revokeObjectURL(url)
+      // Released a moment later: some Safari versions cancel a download whose URL is revoked during the click.
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     })
   }
 

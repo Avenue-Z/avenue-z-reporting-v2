@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import issuesFixture from './__fixtures__/ahrefs-issues.json'
 import {
   AHREFS_FAILED_NOTE, AHREFS_NO_ISSUE_NOTE, AHREFS_NO_PROJECT_NOTE, AHREFS_NO_RAW_NOTE, AHREFS_STOPPED_NOTE, AHREFS_TRUNCATED_NOTE,
-  GSC_NOTE, SF_FAILED_NOTE, SF_NOT_FOUND_NOTE, ahrefsIssueIds, buildUrlCsv, collectIssueUrls,
+  GSC_NOTE, SF_EMPTY_NOTE, SF_FAILED_NOTE, SF_NOT_FOUND_NOTE, ahrefsIssueIds, buildUrlCsv, collectIssueUrls,
 } from './url-export'
 import type { CollectDeps, CollectInput } from './url-export'
 
@@ -196,9 +196,12 @@ describe('collectIssueUrls', () => {
     expect(err).toHaveBeenCalledWith('[tech-audit] acme snap-1 sf urls failed')
   })
 
-  it('Screaming Frog: a matching file with no addresses gives no URL lines', async () => {
+  it('Screaming Frog: a matching file with no addresses gives the empty-list note', async () => {
     const d = deps({ findSfIssueUrls: vi.fn(async () => []) })
-    expect(await collectIssueUrls(d, input([{ source: 'sf', nativeName: 'H1: Missing', urlCount: 1 }]))).toEqual([])
+    expect(await collectIssueUrls(d, input([{ source: 'sf', nativeName: 'H1: Missing', urlCount: 1 }]))).toEqual([
+      { source: 'Screaming Frog', sourceIssue: 'H1: Missing', url: '', note: SF_EMPTY_NOTE },
+    ])
+    expect(SF_EMPTY_NOTE).toBe("Screaming Frog's page list for this issue is empty")
   })
 
   it('Search Console indexing and Core Web Vitals each get the page-list note', async () => {

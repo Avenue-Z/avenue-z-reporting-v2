@@ -18,6 +18,7 @@ export const AHREFS_NO_ISSUE_NOTE = "This issue wasn't found in the snapshot's A
 export const SF_NOT_FOUND_NOTE =
   "No page list saved for this crawl. Turn on Bulk Export > Issues > All in the scheduled crawl's export settings."
 export const SF_FAILED_NOTE = 'Screaming Frog page list could not be read'
+export const SF_EMPTY_NOTE = "Screaming Frog's page list for this issue is empty"
 export const GSC_NOTE = "Search Console doesn't share its page list. Export it from the Search Console report."
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -144,6 +145,7 @@ export async function collectIssueUrls(deps: CollectDeps, input: CollectInput): 
         continue
       }
       if (urls === null) out.push(note('sf', name, SF_NOT_FOUND_NOTE))
+      else if (urls.length === 0) out.push(note('sf', name, SF_EMPTY_NOTE))
       else for (const url of urls) out.push({ source: 'Screaming Frog', sourceIssue: name, url, note: '' })
     } else {
       out.push(note(d.source, name, GSC_NOTE))
