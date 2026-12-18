@@ -540,7 +540,7 @@ Numbering note: `feat/paid-media-v2` (#646) also needs a migration number. If it
 
 Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (read only check, 2026-12-16, 40 ledger rows). Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 in the same run as `0040` (see below). Read back: the table has its five columns and its primary key. Production is not applied. Apply it in journal order after `0038`. Without the table, evidence still loads: the read and the write each log a line and every term is asked for again (`lib/aeo-opportunity-model/vendors/demand.ts`).
 
-## AEO Opportunity Model version review (applied on dev 2026-12-16, staging and production pending)
+## AEO Opportunity Model version review (applied on dev 2026-12-16, on staging, production pending)
 
 `drizzle/0040_aeo_opportunity_version_review.sql` adds `reviewed_by` and `reviewed_at` to `aeo_opportunity_versions`, both nullable, and the check `aeo_opportunity_versions_review_pair` (both empty or both set). No existing row changes, and code already running isn't affected.
 
@@ -548,11 +548,15 @@ Staging (`ep-restless-union-aqkw7ig0`) has recorded it and the table is there (r
 
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-16 with `scripts/migrate-http.ts`, on my written go, together with `0039`. A read-only check first showed 45 ledger rows with only those two pending, both newer than its newest row. After the run: 47 ledger rows, nothing pending, both columns nullable and the check in place. The columns of every other table and the 4 saved versions were the same before and after, and this branch's code read all 4.
 
+Staging (`ep-restless-union-aqkw7ig0`) has recorded it and both columns are there (read only check, 2026-12-18, 42 ledger rows, nothing pending). Production is not applied.
+
 Numbering note: if another migration reaches `dev` first, this one is already on dev, so renumber the file without changing its SQL or its `when`. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after it.
 
-## Creative Funnel pages (not applied anywhere)
+## Creative Funnel pages (on dev and staging, production pending)
 
 `drizzle/0041_creative_funnel_pages.sql` adds one table, `creative_funnel_pages`, with two checks, one unique constraint and one index. No existing table or row changes.
+
+Dev (48 ledger rows) and staging (42) have both recorded it, and the table is there (read only check, 2026-12-18). On production, apply `0035` to `0040` before it, or with `scripts/migrate-http.ts`: the normal migrator skips files older than the newest one recorded.
 
 Apply it to each database before the code arrives. Only `lib/creative-funnel/store.ts` uses this table. Until it is applied, only Creative Funnel shows "Can't load this right now." Rolling back the app leaves the table in place, unused.
 
