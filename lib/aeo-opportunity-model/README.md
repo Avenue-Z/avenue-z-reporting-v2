@@ -96,7 +96,7 @@ value is wrong, the tool keeps the last good rates. Where you'd see that:
 
 | Problem | Notice in the tool | New Business Settings (admins) | Slack |
 |---|---|---|---|
-| Layout changed, or the rows no longer fit | Yes | Yes | Yes |
+| Layout changed, or a tab or range is missing | Yes | Yes | Yes |
 | Sheet can't be read, 3 checks in a row | Yes | Yes | Yes |
 | **A value is wrong** | **No** (`sheet/current.ts:15`) | Yes | Yes |
 
