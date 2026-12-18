@@ -199,10 +199,12 @@ describe.each(CASES)('the kit look: %s', (_name, props, setUp) => {
     const { root } = await settled(KIT)
     const tiles = [...root.querySelectorAll('.grid')].filter((el) => el.querySelector(`.${kit.kpi}`))
     expect(tiles).toHaveLength(2)
-    for (const grid of tiles) {
-      expect([...grid.classList]).toEqual(expect.arrayContaining(['grid-cols-2', '@2xl:grid-cols-4']))
-      expect(grid.closest('.\\@container')).not.toBeNull()
-    }
+    // The six headline tiles go three to a row; the four timing cards below them stay four.
+    const [headline, timing] = tiles
+    expect(headline.querySelectorAll(`.${kit.kpi}`)).toHaveLength(6)
+    expect([...headline.classList]).toEqual(expect.arrayContaining(['grid-cols-2', '@2xl:grid-cols-3']))
+    expect([...timing.classList]).toEqual(expect.arrayContaining(['grid-cols-2', '@2xl:grid-cols-4']))
+    for (const grid of tiles) expect(grid.closest('.\\@container')).not.toBeNull()
     expect(Object.values(HEIGHTS.kit).join(' ')).not.toMatch(/(^| )(sm|md|lg|xl):/)
     // What is laid out another way in a wide section has a placeholder of another height there.
     for (const id of ['discovery', 'momentum', 'crawlers'] as const) expect(HEIGHTS.kit[id], id).toMatch(/(^| )@2xl:h-/)
@@ -230,7 +232,7 @@ describe('the kit look', () => {
   it('draws cards, tiles, pills and tables with the kit', async () => {
     const { root } = await settled(KIT, { compareRange: 'previous_year' })
     const at = (text: string) => [...root.querySelectorAll('p, span, h3, button')].find((el) => el.textContent === text)!
-    for (const label of ['Citation Share', 'Prompt Coverage', 'AI Referral Traffic', 'Organic Traffic', 'Fastest to first AI-referred visit']) {
+    for (const label of ['Citation Share', 'Prompt Coverage', 'AI Referral Traffic', 'Organic Traffic', 'Organic Users', 'Organic Key Events', 'Fastest to first AI-referred visit']) {
       expect(at(label).classList.contains(kit.t), label).toBe(true)
       expect(at(label).closest(`.${kit.kpi}`), label).not.toBeNull()
     }
@@ -257,7 +259,7 @@ describe('the kit look', () => {
     expect(change('AI Referral Traffic').querySelector('.whitespace-nowrap')!.textContent).toMatch(/^↑ [\d.]+%$/)
     for (const name of EVERYTHING) script.down.add(name)
     const values = [...(await settled(KIT)).root.querySelectorAll(`.${kit.v}`)]
-    expect(values).toHaveLength(8)
+    expect(values).toHaveLength(10)
     for (const value of values) {
       expect(value.textContent).toBe('None')
       expect(value.classList.contains('text-white/20')).toBe(true)
@@ -269,14 +271,14 @@ describe('the kit look', () => {
     const loading = async (client: unknown) => {
       script.client = client
       const stream = page({ compareRange: 'previous_year' })
-      await vi.waitFor(() => expect(stream.drawn().querySelectorAll('[data-export-pending][aria-busy="true"]')).toHaveLength(9))
+      await vi.waitFor(() => expect(stream.drawn().querySelectorAll('[data-export-pending][aria-busy="true"]')).toHaveLength(11))
       return stream.drawn()
     }
     const classic = await loading(CLASSIC)
     const kitted = await loading(KIT)
     expect([isKit(classic), isKit(kitted)]).toEqual([false, true])
     expect(kitted.textContent).toBe(classic.textContent)
-    expect(kitted.querySelectorAll(`.${kit.kpi}[data-export-pending]`)).toHaveLength(4)
+    expect(kitted.querySelectorAll(`.${kit.kpi}[data-export-pending]`)).toHaveLength(6)
     expect(kitted.querySelectorAll(`.${kit.card}[data-export-pending]`)).toHaveLength(5)
   })
 })

@@ -28,7 +28,7 @@ exports[`Content Impact, settled > a client viewer, with Prompt gaps switched of
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -48,6 +48,16 @@ exports[`Content Impact, settled > a client viewer, with Prompt gaps switched of
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -774,7 +784,7 @@ exports[`Content Impact, settled > a client with no GA4 property 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -796,6 +806,16 @@ exports[`Content Impact, settled > a client with no GA4 property 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -1695,7 +1715,7 @@ exports[`Content Impact, settled > compared with last year 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -1719,6 +1739,18 @@ exports[`Content Impact, settled > compared with last year 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -2663,7 +2695,7 @@ exports[`Content Impact, settled > comparison off 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -2683,6 +2715,16 @@ exports[`Content Impact, settled > comparison off 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -3576,7 +3618,7 @@ exports[`Content Impact, settled > every request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
@@ -3596,6 +3638,16 @@ exports[`Content Impact, settled > every request failing 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -4068,7 +4120,7 @@ exports[`Content Impact, settled > only the coverage request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -4091,6 +4143,18 @@ exports[`Content Impact, settled > only the coverage request failing 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -4896,7 +4960,7 @@ exports[`Content Impact, settled > only the overview request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
@@ -4918,6 +4982,18 @@ exports[`Content Impact, settled > only the overview request failing 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -5703,7 +5779,7 @@ exports[`Content Impact, settled > the default range, compared with the previous
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -5727,6 +5803,18 @@ exports[`Content Impact, settled > the default range, compared with the previous
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 15.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 12.6% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 24.2% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>

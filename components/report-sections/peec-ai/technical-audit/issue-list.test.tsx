@@ -11,8 +11,10 @@ const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 const setIssueOverride = vi.fn()
 const setIssueHidden = vi.fn()
+const exportIssueUrls = vi.fn()
 vi.mock('@/app/actions/tech-audit', () => ({
   setIssueOverride: (...a: unknown[]) => setIssueOverride(...a), setIssueHidden: (...a: unknown[]) => setIssueHidden(...a),
+  exportIssueUrls: (...a: unknown[]) => exportIssueUrls(...a),
 }))
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -198,6 +200,14 @@ describe('IssueList', () => {
     await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'A', note: 'hi' }))
     expect((await screen.findByRole('alert')).textContent).toBe('nope')
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('an export that never reaches the server (dropped connection) shows inline and keeps the row\'s controls', async () => {
+    exportIssueUrls.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('A')]} viewer="team" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export URLs' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not export. Try again.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export URLs' })).not.toBeDisabled())
   })
 
   it('renders the source detail line for a three-source row', () => {
