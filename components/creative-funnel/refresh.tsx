@@ -77,6 +77,13 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
     return () => window.clearTimeout(timer)
   }, [row, now])
 
+  // A failed initial POST returns a reason without a row. A failed restart still follows its open row.
+  useEffect(() => {
+    if (busy || notice !== restartFailed || isOpen(row)) return
+    const timer = window.setTimeout(() => setNotice(''), 24 * HOUR)
+    return () => window.clearTimeout(timer)
+  }, [busy, notice, row])
+
   async function pull() {
     setBusy(true)
     try {

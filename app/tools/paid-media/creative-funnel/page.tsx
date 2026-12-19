@@ -48,7 +48,12 @@ export default async function CreativeFunnelPage({
 
   const { report, note } = selected
   const enabled = !!refreshJob(process.env.CREATIVE_FUNNEL_REFRESH_JOB)
-  const pulled = pulledLine(report.pulledAt, new Date(), enabled)
+  const now = new Date()
+  const pulled = pulledLine(report.pulledAt, now)
+  // Keep the date of this range on screen. The daily warning is for the client's newest pull.
+  const old = enabled
+    ? reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
+    : pulled.old
   const control = enabled ? await refreshControl(report) : null
   const options = reports.map(({ id, clientSlug, clientName, rangeKey, label }) => ({
     id, clientSlug, clientName, rangeKey, label,
@@ -66,7 +71,7 @@ export default async function CreativeFunnelPage({
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <p className="font-medium text-white">{rangeLine(report.since, report.until)}</p>
               <p className="text-text-muted">{pulled.text}</p>
-              {pulled.old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
+              {old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
             </div>
             {control}
             {note && <p className="mt-1 text-white">{note}</p>}

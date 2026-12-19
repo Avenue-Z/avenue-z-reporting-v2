@@ -79,3 +79,12 @@ test.each([undefined, '', 'projects/p/locations/r/jobs/j:run'])('disabled (%s) d
   fireEvent.change(screen.getByLabelText('Date range'), { target: { value: 'week' } })
   expect(mocks.refresh).not.toHaveBeenCalled()
 })
+
+test('daily freshness follows the newest pull for this client across ranges', async () => {
+  mocks.reports.mockResolvedValue([
+    report, { ...report, id: '2', rangeKey: 'month', label: 'Month', pulledAt: new Date('2026-12-16T13:30:00Z') },
+  ])
+  await page()
+  expect(screen.getByText('Pulled Dec 15, 2026.')).toBeInTheDocument()
+  expect(screen.queryByText('These numbers may be out of date.')).toBeNull()
+})

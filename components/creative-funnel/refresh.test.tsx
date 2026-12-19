@@ -195,3 +195,13 @@ test('an unanswered poll for a previous client cannot change the new selection',
   expect(button()).toBeEnabled()
   expect(line()).toBe('')
 })
+
+test('a start failure returned directly by the press expires after a day too', async () => {
+  mocks.press.mockResolvedValue({ ok: false, reason: 'start_failed' })
+  render(view(null))
+  await press()
+  expect(line()).toBe("Couldn't start the pull. Try again in a few minutes.")
+  await tick(24 * 3_600_000)
+  expect(line()).toBe('')
+  expect(button()).toBeEnabled()
+})
