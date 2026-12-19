@@ -66,3 +66,16 @@ test('a return to a cached range requests the latest list', async () => {
   expect(mocks.push).toHaveBeenCalledWith('?client=a&range=month')
   expect(mocks.refresh).toHaveBeenCalledOnce()
 })
+
+test.each([undefined, '', 'projects/p/locations/r/jobs/j:run'])('disabled (%s) does no extra work and keeps the seven-day warning', async (setting) => {
+  vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', setting)
+  await page()
+  expect(mocks.reports).toHaveBeenCalledOnce()
+  expect(mocks.shown).not.toHaveBeenCalled()
+  expect(mocks.latest).not.toHaveBeenCalled()
+  expect(mocks.read).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByText('These numbers may be out of date.')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Date range'), { target: { value: 'week' } })
+  expect(mocks.refresh).not.toHaveBeenCalled()
+})
