@@ -35,6 +35,7 @@ const ROUTES = [
   'api/cache-warm',
   // Creative Funnel (Tools > Paid Media): the route checks for staff before serving a sandboxed report.
   'api/creative-funnel/pages/[id]',
+  'api/creative-funnel/refreshes',
   'api/discovery/sm-dimension-values',
   // The AEO Opportunity Model's branded PDF: staff only (opportunityAccess), checked by the route and again by its page.
   'api/export/aeo-opportunity-model/pdf',

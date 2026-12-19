@@ -19,9 +19,12 @@ function easternDay(instant: Date) {
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 
-export function pulledLine(pulledAt: Date, now: Date): { text: string; old: boolean } {
+const easternHour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' })
+
+export function pulledLine(pulledAt: Date, now: Date, refreshEnabled = false): { text: string; old: boolean } {
   const day = easternDay(pulledAt)
   // Compare the two calendar dates at UTC midnight so a clock change cannot add or subtract an hour.
   const days = (Date.parse(easternDay(now)) - Date.parse(day)) / 86_400_000
-  return { text: `Pulled ${plainDate(day, true)}.`, old: days > 7 }
+  const maxAge = refreshEnabled ? (Number(easternHour.format(now)) < 8 ? 1 : 0) : 7
+  return { text: `Pulled ${plainDate(day, true)}.`, old: days > maxAge }
 }

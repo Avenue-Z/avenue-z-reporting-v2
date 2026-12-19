@@ -1,0 +1,171 @@
+// @vitest-environment node
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { job, staff, testQueue } from '@/lib/creative-funnel/refresh-fixtures'
+
+const queue = testQueue()
+const { pg, add, rows, queries } = queue
+const auth = vi.fn(), headers = vi.fn(), token = vi.fn(), post = vi.fn()
+vi.mock('@/lib/db/client', () => ({ db: queue.db }))
+vi.mock('@/auth', () => ({ auth }))
+vi.mock('next/headers', () => ({ headers }))
+vi.mock('@/lib/technical-audit/google', () => ({ googleToken: token }))
+let pull: typeof import('./creative-funnel').pullNewNumbers
+
+beforeAll(async () => {
+  await queue.setup()
+  pull = (await import('./creative-funnel')).pullNewNumbers
+}, 20_000)
+beforeEach(async () => {
+  await queue.reset()
+  vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', job)
+  vi.stubGlobal('fetch', post)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  headers.mockResolvedValue(new Headers({ origin: 'https://example.com', host: 'example.com' }))
+  auth.mockResolvedValue(staff)
+  token.mockResolvedValue('example')
+  post.mockResolvedValue({ ok: true })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+})
+afterAll(async () => { await pg.close() })
+
+test.each(['off', 'malformed', 'wrong host', 'signed out', 'client', 'no email'])('refuses %s before a read', async (why) => {
+  if (why === 'off') vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', undefined)
+  if (why === 'malformed') vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', job + '?bad')
+  if (why === 'wrong host') headers.mockResolvedValue(new Headers({ origin: 'https://other.example.com', host: 'example.com' }))
+  if (why === 'signed out') auth.mockResolvedValue(null)
+  if (why === 'client') auth.mockResolvedValue({ user: { ...staff.user, role: 'CLIENT_ADMIN' } })
+  if (why === 'no email') auth.mockResolvedValue({ user: { role: staff.user.role } })
+  expect(await pull('a')).toEqual({ ok: false, reason: 'refused' })
+  expect(queries).toEqual([])
+  expect(token).not.toHaveBeenCalled()
+})
+
+test('a client without reports cannot close a dead runner or press', async () => {
+  await add('running', '10 minutes')
+  expect(await pull('b')).toEqual({ ok: false, reason: 'unknown_client' })
+  expect(await rows()).toMatchObject([{ status: 'running' }])
+  expect(queries.join(' ')).not.toContain('creative_funnel_refreshes')
+  expect(token).not.toHaveBeenCalled()
+})
+
+test('two simultaneous presses return the same row and the insert loser never starts another job', async () => {
+  const [one, two] = await Promise.all([pull('a'), pull('a')])
+  expect(one).toEqual(two)
+  expect(one).toMatchObject({ ok: true, row: { status: 'waiting', requestedBy: 'me@example.com', kind: 'numbers' } })
+  expect(await rows()).toMatchObject([{ status: 'waiting', requested_by: 'me@example.com', kind: 'numbers' }])
+  expect(token).toHaveBeenCalledExactlyOnceWith(['https://www.googleapis.com/auth/cloud-platform'])
+  expect(post).toHaveBeenCalledExactlyOnceWith(`https://run.googleapis.com/v2/${job}:run`, {
+    method: 'POST', headers: { Authorization: 'Bearer example' }, signal: expect.any(AbortSignal), redirect: 'error',
+  })
+})
+
+test.each(['running', 'waiting'])('joins %s before looking at limits, restarting only waiting', async (status) => {
+  await add('done', '10 minutes', 'schedule')
+  await add(status)
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status } })
+  expect(post).toHaveBeenCalledTimes(status === 'waiting' ? 1 : 0)
+  expect(await rows()).toHaveLength(2)
+})
+
+test.each(['schedule', 'me@example.com'])('last completion by %s limits for an hour from finish', async (who) => {
+  await add('done', '10 minutes', who)
+  await pg.exec("update creative_funnel_refreshes set requested_at = now() - interval '4 hours'")
+  const result = await pull('a')
+  expect(result).toMatchObject({ ok: false, reason: 'limit', until: expect.any(Number) })
+  if (!result.ok) expect(Math.abs(result.until! - Date.now() - 50 * 60_000)).toBeLessThan(5000)
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('three qualifying attempts in the hour set a retry time, even with a later failure', async () => {
+  for (const minutes of [47, 25, 12]) await add('failed', minutes + ' minutes')
+  await add('failed', '3 minutes', 'schedule')
+  await add('failed', '1 minute', 'me@example.com', 'start_failed')
+  const result = await pull('a')
+  expect(result).toMatchObject({ ok: false, reason: 'limit' })
+  if (!result.ok) expect(Math.abs(result.until! - Date.now() - 13 * 60_000)).toBeLessThan(5000)
+  expect(post).not.toHaveBeenCalled()
+})
+
+test.each(['start_failed', 'meta_unavailable', 'checks_failed', 'zero_results', 'setup', 'access', 'save_failed', 'stopped', 'other'])(
+  'can press immediately after %s', async (code) => {
+    await add('failed', '1 minute', 'me@example.com', code)
+    expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+test('closes a dead wait and any stalled runner but leaves other waits alone', async () => {
+  await add('waiting', '5 hours', 'schedule', null, 'b')
+  await add('waiting', '4 hours')
+  await add('running', '10 minutes', 'schedule', null, 'c')
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting', behind: false } })
+  expect(await rows()).toMatchObject([
+    { status: 'waiting' },
+    { status: 'failed', error: 'stopped', finished_at: expect.any(Date) },
+    { status: 'failed', error: 'stopped', finished_at: expect.any(Date) },
+    { status: 'waiting' },
+  ])
+})
+
+test('a fresh beat keeps a runner alive even with an old start', async () => {
+  await add('running', '30 minutes')
+  await pg.exec('update creative_funnel_refreshes set beat_at = now()')
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'running' } })
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('a failed restart leaves the existing row waiting', async () => {
+  await add('waiting', '10 minutes')
+  post.mockResolvedValue({ ok: false })
+  expect(await pull('a')).toEqual({ ok: false, reason: 'start_failed' })
+  expect(await rows()).toMatchObject([{ status: 'waiting', error: null }])
+})
+
+test('only the creator can fail its own waiting row, and those rows never count against the limit', async () => {
+  post.mockResolvedValue({ ok: false })
+  for (let i = 0; i < 4; i++) expect(await pull('a')).toEqual({ ok: false, reason: 'start_failed' })
+  expect(await rows()).toMatchObject(Array(4).fill({ status: 'failed', error: 'start_failed', finished_at: expect.any(Date) }))
+})
+
+test.each(['running', 'done'])('a lost reply after the worker reached %s cannot overwrite it', async (status) => {
+  post.mockImplementation(async () => {
+    await pg.query("update creative_funnel_refreshes set status = $1, started_at = now() where status = 'waiting'", [status])
+    throw new Error('private')
+  })
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status, error: null } })
+  expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('private')
+})
+
+test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let release!: (value: string) => void
+  token.mockImplementation(() => new Promise<string>((resolve) => { release = resolve }))
+  post.mockImplementation(() => new Promise(() => {}))
+  const pending = pull('a')
+  await vi.waitUntil(() => token.mock.calls.length > 0)
+  await vi.advanceTimersByTimeAsync(9000)
+  if (slow === 'post') release('example')
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(await pending).toEqual({ ok: false, reason: 'start_failed' })
+  release('late')
+  await Promise.resolve()
+  if (slow === 'token') expect(post).not.toHaveBeenCalled()
+  else expect(post.mock.calls[0][1].signal.aborted).toBe(true)
+  expect(await rows()).toMatchObject([{ status: 'failed', error: 'start_failed' }])
+})
+
+test('an unreadable queue returns unavailable and logs only the label', async () => {
+  await pg.exec('alter table creative_funnel_refreshes rename to offline')
+  try {
+    expect(await pull('a')).toEqual({ ok: false, reason: 'unavailable' })
+    expect(console.error).toHaveBeenCalledExactlyOnceWith('[creative-funnel] pull failed reason=42P01')
+    expect(post).not.toHaveBeenCalled()
+  } finally {
+    await pg.exec('alter table offline rename to creative_funnel_refreshes')
+  }
+})
