@@ -110,3 +110,7 @@ test.each([
   expect(pulledLine(new Date(now), new Date(instant), true).old).toBe(old)
   expect(pulledLine(new Date(now), new Date(instant)).old).toBe(false)
 })
+
+test('a failure without a finish time does not get an extra three hours of display time', () => {
+  expect(refreshLine({ ...failed, finishedAt: null }, 'shown', now + 24 * 60 * minute, 0).text).toBe('')
+})

@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
 import { creativeFunnelPages as pages, creativeFunnelRefreshes as jobs } from '@/lib/db/schema'
-import { FIVE_MINUTES, HOUR, hasWorkAhead, isDead, pressLimit, safeCode, type RefreshRow } from './refresh'
+import { FIVE_MINUTES, HOUR, hasWorkAhead, isDead, pressLimit, safeCode, stoppedAt, type RefreshRow } from './refresh'
 
 export async function latestReport(slug: string) {
   const [latest] = await db.select({ loadId: pages.loadId, savedAt: pages.savedAt }).from(pages)
@@ -52,6 +52,9 @@ export async function readRefresh(slug: string, report: Awaited<ReturnType<typeo
   const row = rows.find((r) => r.status === 'running' || r.status === 'waiting') ?? rows[0]
   const dead = isDead(row, now)
   const done = rows.filter((r) => r.status === 'done').sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))[0]
+  // A fast job can save and finish between the initial page lookup and the history snapshot.
+  // Confirm a mismatch before suppressing a ready notice for a superseded load.
+  if (done?.loadId && done.loadId !== report.loadId) report = await latestReport(slug)
   let behind = false
   if (row.status === 'waiting' && !dead) {
     const others = await db.select(timing).from(jobs).where(and(ne(jobs.clientSlug, slug), open))
@@ -60,7 +63,7 @@ export async function readRefresh(slug: string, report: Awaited<ReturnType<typeo
   return {
     ...row, behind, limit: pressLimit(rows, now), latestSavedAt: report.savedAt.getTime(),
     readyLoadId: done?.loadId === report.loadId ? done.loadId : null,
-    ...(dead && { status: 'failed', error: 'stopped' }),
+    ...(dead && { status: 'failed', error: 'stopped', stoppedAt: stoppedAt(row) }),
   }
 }
 

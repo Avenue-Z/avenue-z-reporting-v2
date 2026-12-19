@@ -26,6 +26,7 @@ export type RefreshRow = Timing & {
   loadId: string | null
   readyLoadId: string | null
   latestSavedAt: number
+  stoppedAt?: number
   behind: boolean
   limit: Limit | null
 }
@@ -36,6 +37,10 @@ export type PullResult =
 
 export function isOpen(row: RefreshRow | null) {
   return row?.status === 'waiting' || row?.status === 'running'
+}
+
+export function failureTime(row: RefreshRow) {
+  return row.finishedAt ?? row.stoppedAt ?? row.requestedAt
 }
 
 export function stoppedAt(row: Timing) {
@@ -113,7 +118,7 @@ export function refreshLine(row: RefreshRow | null, shownLoadId: string, now: nu
   }
   let failure = ''
   if (row?.status === 'failed') {
-    const end = row.finishedAt ?? stoppedAt(row)
+    const end = failureTime(row)
     if (row.latestSavedAt <= end && now < end + 24 * HOUR) failure = failureLine(row.error)
   }
   if (row?.limit && row.limit.until > now) {
