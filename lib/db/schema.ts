@@ -1139,3 +1139,27 @@ export const creativeFunnelPages = pgTable('creative_funnel_pages', {
   check('creative_funnel_pages_html_size', sql`octet_length(${t.html}) between 1 and 4000000`),
   check('creative_funnel_pages_dates', sql`${t.since} <= ${t.until}`),
 ])
+
+// A refresh is requested here. The worker owns progress and the two private JSON columns.
+export const creativeFunnelRefreshes = pgTable('creative_funnel_refreshes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientSlug: text('client_slug').notNull(),
+  kind: text('kind', { enum: ['numbers', 'full'] }).notNull(),
+  status: text('status', { enum: ['waiting', 'running', 'done', 'failed'] }).notNull(),
+  step: integer('step'),
+  steps: integer('steps'),
+  beatAt: timestamp('beat_at', { withTimezone: true }),
+  requestedBy: text('requested_by').notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  error: text('error'),
+  loadId: uuid('load_id'),
+  audits: jsonb('audits'),
+  results: jsonb('results'),
+}, (t) => [
+  check('creative_funnel_refreshes_kind', sql`${t.kind} in ('numbers', 'full')`),
+  check('creative_funnel_refreshes_status', sql`${t.status} in ('waiting', 'running', 'done', 'failed')`),
+  uniqueIndex('creative_funnel_refreshes_open_client').on(t.clientSlug).where(sql`${t.status} in ('waiting', 'running')`),
+  uniqueIndex('creative_funnel_refreshes_one_running').on(t.status).where(sql`${t.status} = 'running'`),
+])

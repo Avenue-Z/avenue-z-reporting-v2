@@ -561,3 +561,9 @@ Dev (48 ledger rows) and staging (42) have both recorded it, and the table is th
 Apply it to each database before the code arrives. Only `lib/creative-funnel/store.ts` uses this table. Until it is applied, only Creative Funnel shows "Can't load this right now." Rolling back the app leaves the table in place, unused.
 
 PRs #646 and #811 also need a migration number. Whichever merges later must generate its migration again.
+
+## Creative Funnel refreshes (pending)
+
+`drizzle/0042_creative_funnel_refreshes.sql` adds a standalone table with two checks and two partial unique indexes. Existing tables and saved pages stay unchanged.
+
+Apply it before enabling `CREATIVE_FUNNEL_REFRESH_JOB` in each environment. With the setting empty or invalid the dashboard never queries the table. Clearing the setting disables manual pulls and leaves the history intact.
