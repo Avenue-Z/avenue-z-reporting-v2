@@ -61,3 +61,29 @@ test.each(['GB', 'CA'] as const)('a %s table says its dollars are U.S. dollars, 
   render(<TopicsTable rows={[row(UNCATEGORIZED)]} months={12} market={market} />)
   expect(region().queryByText(/U\.S\. dollars/)).toBeNull()
 })
+
+// With Assumptions and sources out of the PDF, this table ends it. A line after it could take a last page to itself.
+test('in the PDF the caveat sits above the table and stays with it, and on screen it stays under it', () => {
+  const caveat = () => screen.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')
+  const order = () => caveat().compareDocumentPosition(screen.getByRole('table'))
+  const { unmount } = render(<TopicsTable rows={[row('Protein powder')]} months={12} market="US" print />)
+  expect(order()).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(caveat()).toHaveAttribute('data-export-keep-with-next')
+  expect(screen.getByRole('region').lastElementChild).toContainElement(screen.getByRole('table'))
+  unmount()
+  render(<TopicsTable rows={[row('Protein powder')]} months={12} market="US" />)
+  expect(order()).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+  expect(caveat()).not.toHaveAttribute('data-export-keep-with-next')
+})
+
+test('in the PDF the last three rows stay together, so the last page never holds one row, and on screen no row is marked', () => {
+  const kept = () => screen.getAllByRole('row').slice(1).map((tr) => tr.hasAttribute('data-export-table-more'))
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => row(`Topic ${i}`))
+  for (const [n, marks] of [[5, [false, false, false, true, true]], [2, [false, true]], [1, [false]]] as const) {
+    render(<TopicsTable rows={rows(n)} months={12} market="US" print />)
+    expect(kept()).toEqual(marks)
+    cleanup()
+  }
+  render(<TopicsTable rows={rows(5)} months={12} market="US" />)
+  expect(kept()).not.toContain(true)
+})

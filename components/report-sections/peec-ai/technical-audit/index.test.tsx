@@ -228,7 +228,8 @@ describe('TechnicalAuditPage on the kit', { timeout: 20_000 }, () => {
   test('no icon tile and no card of the old look is left', async () => {
     issues = [ISSUE]
     const { container } = await show(STAFF)
-    expect(container.querySelector('[class*="#60FF80"], [class*="lucide"]')).toBeNull()
+    // The issue list's sort arrows are the one use of the icon set.
+    expect(container.querySelector('[class*="#60FF80"], [class*="lucide"]:not(th button > *)')).toBeNull()
     expect(container.querySelector('.bg-bg-surface')).toBeNull()
   })
 

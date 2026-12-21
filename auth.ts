@@ -50,8 +50,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     // Sets the role and slug at sign-in, and re-reads them from the database on every later request, so a
     // removed or moved client user loses the old access on the next click (lib/auth/jwt-callback.ts).
-    jwt: ({ token, user }) => jwtCallback(
-      { token, user: user as { email?: string | null; role?: string; clientSlug?: string | null } | undefined },
+    jwt: ({ token, user, account }) => jwtCallback(
+      { token, user: user as { email?: string | null; role?: string; clientSlug?: string | null } | undefined, account },
       {
         lookup: getClientByEmail,
         testAdmin: { email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD, vercelEnv: process.env.VERCEL_ENV },

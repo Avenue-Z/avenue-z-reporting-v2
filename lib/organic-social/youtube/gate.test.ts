@@ -120,7 +120,8 @@ describe('the YouTube getters run every answer and every built value through the
       ['SUBSCRIBERS_NET_NEW', 'followers', (s) => getFollowerGraph(s, RANGE, 'YOUTUBE', 'netNewFollowers', 'utc')],
       ['ENGAGEMENTS', 'engagements', (s) => getEngagementTrend(s, RANGE, 'YOUTUBE', 'utc')],
       ['VIEWS', 'video-views', (s) => getChannelDailyGraph(s, RANGE, 'YOUTUBE', 'VIEWS')],
-      ['AVG_VIEW_DURATION', 'avg-view-duration', (s) => getChannelDailyGraph(s, RANGE, 'YOUTUBE', 'AVG_VIEW_DURATION')],
+      // Not drawn since 2026-12-16, so it has no chart name left to log. Its rule stays in the contract.
+      ['AVG_VIEW_DURATION', 'AVG_VIEW_DURATION', (s) => getChannelDailyGraph(s, RANGE, 'YOUTUBE', 'AVG_VIEW_DURATION')],
     ]
     for (const [metric, part, run] of graphs) {
       const answers = { out: {}, renamed: { [metric]: { YOUTUBE: { '2026-11-01': 1 } } }, outside: { [metric]: { ALL_CHANNELS: { '2026-12-01': 1 } } } }

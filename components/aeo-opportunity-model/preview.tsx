@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 import type { MarketCode } from '@/lib/aeo-opportunity-model/markets'
 import { SCENARIOS, type Scenario } from '@/lib/aeo-opportunity-model/model'
 import {
-  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
+  OPPORTUNITY_PATH, roundShown, savedOnSuggested, showDollars, showEntered, tableFigure, type DisplayEvidence, type DisplayProjection, type Presentation,
   type StatValue,
 } from '@/lib/aeo-opportunity-model/presentation'
 import { numberInput } from '@/lib/aeo-opportunity-model/inputs'
@@ -20,7 +20,7 @@ import type { PanelEntry } from '@/lib/aeo-opportunity-model/contract'
 import { ALL_OPPORTUNITIES } from './flow'
 import {
   cappedLine, COMMERCIAL_VALUE, COMPARE_TITLE, COST_PER_CLICK, FINAL_VISIBILITY, INCREMENTAL_EXPOSURE, KPI_LABELS, LIFETIME_REVENUE, liftLabel,
-  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE,
+  DEMAND_MAPPINGS, MODELED_CUSTOMERS, MODELED_VISITS, monthsLabel, NOT_ENTERED, PROJECTION_TITLE, pdfValueLine, resultsCaveat, EVIDENCE_NOTE, SEARCH_VALUE, shownHeadline,
 } from './messages'
 import { PdfOrReview, type Review } from './pdf-review'
 import { panelEntries, SourcesPanel } from './sources-panel'
@@ -184,8 +184,16 @@ export function Summary({ stats }: { stats: StatValue[] }) {
   return <dl className={cn(box, 'grid gap-4 p-5 sm:grid-cols-3')}>{stats.map((stat, index) => <Stat key={index} {...stat} label={KPI_LABELS[index] ?? stat.label} />)}</dl>
 }
 
-/** `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. */
-export function Projection({ selected, scenario, months, market, chartHeight = 224 }: { selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number }) {
+/**
+ * `chartHeight`: the PDF's chart is shorter, so it fits under the headline figures on the first page. `everyYTick`: the
+ * PDF's too, since a chart that short loses y labels otherwise. `ltv`: the PDF's too,
+ * the version's own LTV, printed in the line under the value.
+ */
+export function Projection({ selected, scenario, months, market, chartHeight = 224, everyYTick, ltv }: {
+  selected: DisplayProjection | undefined; scenario: Scenario; months: number; market: MarketCode; chartHeight?: number; everyYTick?: boolean; ltv?: number | null
+}) {
+  const headline = selected && shownHeadline(selected.headline)
+  const detail = headline?.label === COMMERCIAL_VALUE && ltv != null ? pdfValueLine(showEntered(ltv)) : headline?.detail
   return (
     <section className={cn(box, 'space-y-4 p-5')} aria-labelledby="results-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,18 +202,18 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
           <p className="mt-0.5 text-xs text-white/70">{months}-month ramp from observed visibility.</p>
         </div>
       </div>
-      {selected ? (
+      {selected && headline ? (
         <div>
           <dl aria-live="polite" className="grid gap-4 border-b border-white/10 pb-4 sm:grid-cols-3">
             <Stat label={FINAL_VISIBILITY} value={selected.values.visibility} detail={`${scenario} scenario`} />
             <Stat label={INCREMENTAL_EXPOSURE} value={selected.values.exposure} />
-            <Stat {...selected.headline} value={roundShown(selected.headline.value)} />
+            <Stat label={headline.label} value={roundShown(selected.headline.value)} detail={detail} />
           </dl>
           <p className="mt-3 text-xs text-white/70">{resultsCaveat(market)}</p>
           <p className="mt-1 text-xs text-white/70">{EVIDENCE_NOTE}</p>
           {selected.capped && <p className="mt-3 text-sm text-brand-yellow">{cappedLine(scenario)}</p>}
           <figure className="mt-3 min-w-0" aria-label={`${scenario} visibility by month`}>
-            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={chartHeight} frameless />
+            <LineChart data={selected.points} xKey="month" yKeys={[{ key: 'visibility', label: 'Visibility (%)', color: CHART_COLORS.primary }]} height={chartHeight} everyYTick={everyYTick} frameless />
           </figure>
         </div>
       ) : (
@@ -221,11 +229,11 @@ export function Projection({ selected, scenario, months, market, chartHeight = 2
  * was built on (modelRates), and panelEntries reads nothing else. A sample, or a version saved without its rates, has no
  * panel: nothing is filled in by guess.
  */
-export const savedPanel = (presentation: Presentation) => presentation.version === 2 && presentation.modelRates
+const savedPanel = (presentation: Presentation) => presentation.version === 2 && presentation.modelRates
   ? panelEntries({ sourcePeriods: presentation.report.evidence.sourcePeriods, observed: presentation.source.observed }, presentation.inputs, presentation.modelRates.rates)
   : null
 
-export function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] }) {
+function SavedAssumptions({ inputs }: { inputs: Presentation['inputs'] }) {
   return (
     <section className={cn(box, 'p-5')} aria-labelledby="saved-assumptions">
       <h2 id="saved-assumptions" className="pb-3 text-lg font-extrabold">Saved assumptions</h2>

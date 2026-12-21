@@ -405,6 +405,18 @@ export const TEAMS: TeamDef[] = [
     ],
   },
   {
+    slug: 'paid-media',
+    name: 'Paid Media',
+    tools: [
+      {
+        slug: 'creative-funnel',
+        name: 'Creative Funnel',
+        url: '/tools/paid-media/creative-funnel',
+        description: 'See where each ad loses shoppers, by client and date range.',
+      },
+    ],
+  },
+  {
     slug: 'new-business',
     name: 'New Business',
     tools: [

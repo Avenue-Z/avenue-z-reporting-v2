@@ -28,7 +28,7 @@ exports[`Content Impact, settled > a client viewer, with Prompt gaps switched of
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -48,6 +48,16 @@ exports[`Content Impact, settled > a client viewer, with Prompt gaps switched of
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -774,7 +784,7 @@ exports[`Content Impact, settled > a client with no GA4 property 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -796,6 +806,16 @@ exports[`Content Impact, settled > a client with no GA4 property 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -1451,9 +1471,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -1507,7 +1536,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -1686,7 +1715,7 @@ exports[`Content Impact, settled > compared with last year 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -1710,6 +1739,18 @@ exports[`Content Impact, settled > compared with last year 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -2410,9 +2451,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -2466,7 +2516,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -2645,7 +2695,7 @@ exports[`Content Impact, settled > comparison off 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -2665,6 +2715,16 @@ exports[`Content Impact, settled > comparison off 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -3314,9 +3374,18 @@ SlopeChart.compareActive: false
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -3370,7 +3439,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -3549,7 +3618,7 @@ exports[`Content Impact, settled > every request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
@@ -3569,6 +3638,16 @@ exports[`Content Impact, settled > every request failing 1`] = `
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Traffic</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -3979,9 +4058,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
 <p class="max-w-md text-center text-xs text-text-muted">AI crawler data couldn't be loaded right now. Try again later.</p>
@@ -4032,7 +4120,7 @@ exports[`Content Impact, settled > only the coverage request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -4055,6 +4143,18 @@ exports[`Content Impact, settled > only the coverage request failing 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -4755,9 +4855,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -4811,7 +4920,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>
@@ -4851,7 +4960,7 @@ exports[`Content Impact, settled > only the overview request failing 1`] = `
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white/20">None</p>
@@ -4873,6 +4982,18 @@ exports[`Content Impact, settled > only the overview request failing 1`] = `
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 8.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#FF4444]">↓ 3.0% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 7.9% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -5572,9 +5693,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -5649,7 +5779,7 @@ exports[`Content Impact, settled > the default range, compared with the previous
 </div>
 <div>
 <h3 class="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">How is content performing at a glance?</h3>
-<div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">
 <div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
 <p class="text-xs font-bold uppercase tracking-widest text-text-muted">Citation Share</p>
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">20.8%</p>
@@ -5673,6 +5803,18 @@ exports[`Content Impact, settled > the default range, compared with the previous
 <p class="mt-2 text-2xl font-bold tabular-nums text-white">1,417</p>
 <p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 15.0% vs previous period</p>
 <p class="mt-1 text-xs text-text-muted">GA4 Organic Search channel sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Users</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">980</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 12.6% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 users from Organic Search sessions</p>
+</div>
+<div class="rounded-xl border border-white/[0.08] bg-bg-surface p-4">
+<p class="text-xs font-bold uppercase tracking-widest text-text-muted">Organic Key Events</p>
+<p class="mt-2 text-2xl font-bold tabular-nums text-white">41</p>
+<p class="mt-1 text-sm font-bold text-[#60FF80]">↑ 24.2% vs previous period</p>
+<p class="mt-1 text-xs text-text-muted">GA4 key events from Organic Search sessions</p>
 </div>
 </div>
 </div>
@@ -6373,9 +6515,18 @@ SlopeChart.compareActive: true
 </pre>
 </div>
 <div class="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6" data-export-block="">
-<div data-export-keep-with-next="">
+<div class="flex flex-wrap items-start justify-between gap-3">
+<div class="min-w-0 flex-[1_1_240px]" data-export-keep-with-next="">
 <h3 class="text-sm font-bold text-white">AI crawler visits vs. human visits, by page</h3>
 <p class="mt-1 text-xs text-text-muted">See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-white/60">Visible to client</span>
+<button type="button" role="switch" aria-checked="true" aria-label="Visible to client: AI crawler visits vs. human visits, by page" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-[#60FF80]/60">
+<span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform translate-x-4">
+</span>
+</button>
+</div>
 </div>
 <div class="w-full">
 <div class="relative">
@@ -6429,7 +6580,7 @@ BotVsHumanScatter.clientDomain: "harbor.example"
 </div>
 <div class="flex items-center gap-2">
 <span class="text-[11px] text-white/60">Visible to client</span>
-<button type="button" role="switch" aria-checked="false" aria-label="Visible to client" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
+<button type="button" role="switch" aria-checked="false" aria-label="Visible to client: Prompt gaps" class="relative h-5 w-9 rounded-full transition-colors disabled:opacity-50 bg-white/20">
 <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform">
 </span>
 </button>

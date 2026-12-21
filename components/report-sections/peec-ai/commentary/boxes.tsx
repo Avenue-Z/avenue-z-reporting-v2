@@ -9,7 +9,7 @@ import type { Client } from '@/lib/db/schema'
 import { aeoMonthView, entryEndMonth, monthName } from '@/lib/commentary/aeo-month'
 import { aeoSectionPrefix, aeoSectionViewKey, type AeoSectionId, type AeoTabKey } from '@/lib/commentary/aeo-sections'
 import { ANALYSIS_LABELS, emptyMonthText, INSIGHTS_LABELS, RECOMMENDATIONS_LABELS } from '@/lib/commentary/labels'
-import { canApproveCommentary, canEditCommentary } from '@/lib/commentary/permissions'
+import { commentaryCapabilities } from '@/lib/commentary/permissions'
 import { historyEntries, pickDefaultEntry, toClientSafeEntry, visibleEntries } from '@/lib/commentary/select'
 import type { CommentaryCapabilities, CommentaryEntry } from '@/lib/commentary/types'
 import { recommendationsViewKeyFor, type CommentaryViewKey } from '@/lib/commentary/views'
@@ -23,8 +23,8 @@ import { SlAnalysis } from '@/components/report-sections/organic-social/social-l
 /** What a page's boxes are for: a report month (`YYYY-MM`), or one snapshot date (`YYYY-MM-DD`, Technical Audit). */
 export type AeoBoxPeriod = { kind: 'month'; month: string } | { kind: 'snapshot'; date: string }
 
-/** Who the page is drawn for, when the page decides it itself (Technical Audit). `client` gets what a client gets, whatever the
- *  session's email. `team`, or left out: the email alone decides. */
+/** Who the page is drawn for. `client` gets what a client gets, whoever is signed in. `team`, or left out: the session's role
+ *  and email decide (commentaryCapabilities), so a client role is still a client. */
 export type AeoBoxViewer = 'team' | 'client'
 
 /** True when the tab's `sharedParts` holds `commentary`. It is stored JSON: anything that is not an array of pins is off. */
@@ -68,8 +68,8 @@ function periodView(rows: CommentaryEntry[], period: AeoBoxPeriod, caps: Comment
 
 /** The props both panels share, for this viewer; null when a client has nothing to see. */
 async function boxFor(rows: CommentaryEntry[], period: AeoBoxPeriod, draftFirst: boolean, viewer?: AeoBoxViewer) {
-  const email = (await auth())?.user?.email ?? null
-  const capabilities = viewer === 'client' ? CLIENT : { canEdit: canEditCommentary(email), canApprove: canApproveCommentary(email) }
+  const user = (await auth())?.user
+  const capabilities = viewer === 'client' ? CLIENT : commentaryCapabilities(user)
   const { entries, initial, carriedMonth, history } = periodView(rows, period, capabilities, draftFirst)
   if (!capabilities.canEdit && !initial) return null
   // What a client is shown for this period: the PDF prints it, whoever exports.

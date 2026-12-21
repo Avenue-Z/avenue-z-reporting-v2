@@ -3,6 +3,7 @@ import { Suspense, type ComponentProps, type ReactElement } from 'react'
 import { act, render } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { GA4QueryParams } from '@/lib/ga4/types'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
 import { streamPage } from './__fixtures__/stream'
 import * as harbor from './__fixtures__/harbor'
 import type { ContentImpactRequests } from './requests'
@@ -11,7 +12,7 @@ import type { ContentImpactRequests } from './requests'
 // an invented client (harbor.ts) and held open by hand. What a settled section shows is pinned by content-impact.golden.
 
 /** How each request behaves in this test, by name; a GA4 request is named by its dimensions. Unlisted ones answer at once. */
-const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), answers: new Map<string, () => unknown>() }))
+const script = vi.hoisted(() => ({ held: new Map<string, Promise<void>>(), answers: new Map<string, () => unknown>(), client: null as unknown }))
 const answer = vi.hoisted(() => <A extends unknown[], R>(name: string | ((...args: A) => string), reply: (...args: A) => R) =>
   vi.fn(async (...args: A) => {
     const key = typeof name === 'string' ? name : name(...args)
@@ -21,7 +22,7 @@ const answer = vi.hoisted(() => <A extends unknown[], R>(name: string | ((...arg
 const fetchers = vi.hoisted(() => ({} as Record<string, ReturnType<typeof vi.fn>>))
 
 vi.mock('@/auth', () => ({ auth: (fetchers.session = answer('session', () => ({ user: { role: 'INTERNAL_ADMIN' } }))) }))
-vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => harbor.clientRow) }))
+vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn(async () => script.client) }))
 vi.mock('@/lib/peec/client', async (orig) => ({
   ...(await orig<object>()), getPeecOverview: (fetchers.overview = answer('overview', harbor.overview)),
 }))
@@ -90,6 +91,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {}) // Recharts: no size to draw in
   script.held.clear()
   script.answers.clear()
+  script.client = harbor.clientRow
   for (const fetcher of Object.values(fetchers)) fetcher.mockClear()
 })
 afterEach(() => {
@@ -114,12 +116,17 @@ const until = (stream: ReturnType<typeof page>, left: string[]) =>
 const tile = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll('p')].find((p) => p.textContent === label)?.nextElementSibling?.textContent
 
-describe('Content Impact, while its requests are pending', () => {
+const VIEWS: [string, unknown, number][] = [['the old view', harbor.clientRow, 0], ['the new view', harbor.clientFrom('2026-08'), 1]]
+
+describe.each(VIEWS)('Content Impact, while its requests are pending: %s', (_view, client, kitPages) => {
+  beforeEach(() => { script.client = client })
+
   it('draws every section\'s title at once, each with a placeholder the PDF export waits for', async () => {
     for (const name of EVERYTHING) hold(name)
     const stream = page({ compareRange: 'previous_year' })
     await until(stream, TITLES)
     expect(stream.drawn().querySelectorAll('[data-export-pending][aria-busy="true"]')).toHaveLength(9)
+    expect(stream.drawn().querySelectorAll(`.${kit.root}`)).toHaveLength(kitPages)
     expect(stream.drawn().textContent).toContain('How is content performing at a glance?')
     expect(stream.drawn().textContent).toContain('Tracked prompts citing owned domains')
   })
@@ -129,6 +136,40 @@ describe('Content Impact, while its requests are pending', () => {
     const stream = page({ audience: 'client' })
     await until(stream, TITLES.slice(0, -1))
     expect(stream.drawn().innerHTML).not.toMatch(/prompt gaps|tracked prompts where/i)
+  })
+
+  it('the crawler section hidden: a client gets no placeholder and no word of it, and its visits are not fetched', async () => {
+    script.client = harbor.withCrawlersHidden(client as typeof harbor.clientRow)
+    for (const name of EVERYTHING) hold(name)
+    const stream = page({ audience: 'client' })
+    await until(stream, TITLES.slice(0, -2))
+    expect(stream.drawn().innerHTML).not.toMatch(/AI crawler|crawled most|from Profound|visible to client|hidden from client/i)
+    expect(fetchers.scatter).not.toHaveBeenCalled()
+  })
+
+  it('the crawler section hidden: staff still get it, marked, with the switch off', async () => {
+    script.client = harbor.withCrawlersHidden(client as typeof harbor.clientRow)
+    const root = await page().settled()
+    const card = [...root.querySelectorAll('h3')].find((h) => h.textContent === 'AI crawler visits vs. human visits, by page')!.closest('[data-export-block]')!
+    expect(card.textContent).toContain('Hidden from client')
+    expect(card.textContent).toContain('How to read it: both axes use a log scale')
+    expect(card.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('the crawler section shown: staff get the switch on and no mark; a client gets neither', async () => {
+    const staff = await page().settled()
+    expect(staff.textContent).not.toContain('Hidden from client')
+    const card = [...staff.querySelectorAll('h3')].find((h) => h.textContent === 'AI crawler visits vs. human visits, by page')!.closest('[data-export-block]')!
+    expect(card.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
+    const theirs = await page({ audience: 'client' }).settled()
+    expect(theirs.textContent).toContain('AI crawler visits vs. human visits, by page')
+    expect(theirs.querySelector('[role="switch"]')).toBeNull()
+  })
+
+  it('an analyst gets the crawler switch too, though not the Prompt gaps one', async () => {
+    script.answers.set('session', () => ({ user: { role: 'INTERNAL_ANALYST' } }))
+    const root = await page().settled()
+    expect([...root.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'))).toEqual(['Visible to client: AI crawler visits vs. human visits, by page'])
   })
 
   it('one answer draws the sections that only needed that one', async () => {
@@ -150,7 +191,54 @@ describe('Content Impact, while its requests are pending', () => {
   })
 })
 
-describe('Content Impact, when something fails', () => {
+describe('Organic Users and Organic Key Events', () => {
+  const hintOf = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll('p')].find((el) => el.textContent === label)!.parentElement!.textContent
+  const ORGANIC_QUERY = 'sessionDefaultChannelGroup'
+
+  it('a client with no allowlist: GA4 key events, and the plain hint', async () => {
+    const root = await page().settled()
+    expect(tile(root, 'Organic Users')).toBe('980')
+    expect(tile(root, 'Organic Key Events')).toBe('41')
+    expect(hintOf(root, 'Organic Users')).toContain('GA4 users from Organic Search sessions')
+    expect(hintOf(root, 'Organic Key Events')).toContain('GA4 key events from Organic Search sessions')
+  })
+
+  it('a client with an allowlist: the summed lead events, and their labels in the hint', async () => {
+    script.client = { ...harbor.clientRow, ga4Config: { leadEvents: [
+      { name: 'Contact form', sourceEvents: ['form_submit'] }, { name: 'Phone call', sourceEvents: ['call_click'] },
+    ] } }
+    script.answers.set('sessionDefaultChannelGroup x eventName', () => ({ rowCount: 2, rows: [
+      { sessionDefaultChannelGroup: 'Organic Search', eventName: 'form_submit', eventCount: 5 },
+      { sessionDefaultChannelGroup: 'Organic Search', eventName: 'call_click', eventCount: 2 },
+    ] }))
+    const root = await page().settled()
+    expect(tile(root, 'Organic Key Events')).toBe('7')
+    expect(hintOf(root, 'Organic Key Events')).toContain('Lead events (Contact form, Phone call) from Organic Search sessions')
+  })
+
+  it('a client with an allowlist whose lead query fails: key events are None, not the GA4 key events', async () => {
+    script.client = { ...harbor.clientRow, ga4Config: { leadEvents: [{ name: 'Contact form', sourceEvents: ['form_submit'] }] } }
+    fail('sessionDefaultChannelGroup x eventName')
+    const root = await page().settled()
+    expect(tile(root, 'Organic Key Events')).toBe('None')
+    expect(tile(root, 'Organic Users')).toBe('980')
+  })
+
+  it('a failed organic query shows None on both new tiles and leaves the other four alone', async () => {
+    fail(ORGANIC_QUERY)
+    const root = await page().settled()
+    expect(tile(root, 'Organic Users')).toBe('None')
+    expect(tile(root, 'Organic Key Events')).toBe('None')
+    expect(tile(root, 'AI Referral Traffic')).toBe('78')
+    expect(tile(root, 'Organic Traffic')).toBe('1,417')
+    expect(tile(root, 'Citation Share')).toBe('20.8%')
+  })
+})
+
+describe.each(VIEWS)('Content Impact, when something fails: %s', (_view, client) => {
+  beforeEach(() => { script.client = client })
+
   it('a failed request is shown only by the sections that read it, and logged once for all of them', async () => {
     fail('overview')
     const settled = await page().settled()
@@ -184,7 +272,9 @@ describe('Content Impact, when something fails', () => {
   })
 })
 
-describe('Content Impact, settled', () => {
+describe.each(VIEWS)('Content Impact, settled: %s', (_view, client) => {
+  beforeEach(() => { script.client = client })
+
   it('leaves no placeholder, and asked for nothing twice', async () => {
     const settled = await page({ compareRange: 'previous_year' }).settled()
     expect(waiting(settled)).toEqual([])
@@ -209,6 +299,12 @@ describe('each section waits for its own requests, and only those', () => {
     ['PromptCoverageTile', 'previous_year', (requests) => <sections.PromptCoverageTile requests={requests} />, ['coverage', 'coveragePrior', 'overview']],
     ['AiReferralTile', 'previous_year', (requests) => <sections.AiReferralTile requests={requests} />, ['traffic', 'trafficPrior']],
     ['OrganicTile', 'previous_year', (requests) => <sections.OrganicTile requests={requests} />, ['traffic', 'trafficPrior']],
+    ['OrganicUsersTile', 'previous_year', (requests) => <sections.OrganicUsersTile requests={requests} />, [
+      'organicEngagement', 'organicEngagementPrior', 'organicLeads', 'organicLeadsPrior', 'clientRow',
+    ]],
+    ['OrganicKeyEventsTile', 'previous_year', (requests) => <sections.OrganicKeyEventsTile requests={requests} />, [
+      'organicEngagement', 'organicEngagementPrior', 'organicLeads', 'organicLeadsPrior', 'clientRow',
+    ]],
     ['ContentTableSection', 'previous_year', (requests) => <sections.ContentTableSection requests={requests} />, [
       'calendar', 'calendarPages', 'ownedCitations', 'coverage', 'coveragePrior', 'overview',
       'perPath', 'perPathPrior', 'pathSource', 'pathSourcePrior', 'pathChannel', 'pathChannelPrior',

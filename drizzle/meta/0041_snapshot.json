@@ -1,5 +1,5 @@
 {
-  "id": "1a716eeb-ce58-4f41-bb34-a3013f650c48",
+  "id": "f452263e-85df-4ac0-a7b6-c40bbfdd6654",
   "prevId": "779a07cc-c11d-409a-bb27-573375eef873",
   "version": "7",
   "dialect": "postgresql",
@@ -1599,6 +1599,145 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.creative_funnel_pages": {
+      "name": "creative_funnel_pages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "client_slug": {
+          "name": "client_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "client_name": {
+          "name": "client_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "load_id": {
+          "name": "load_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "range_key": {
+          "name": "range_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "since": {
+          "name": "since",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "until": {
+          "name": "until",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pulled_at": {
+          "name": "pulled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "html": {
+          "name": "html",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_by": {
+          "name": "saved_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "saved_at": {
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "creative_funnel_pages_client_saved_idx": {
+          "name": "creative_funnel_pages_client_saved_idx",
+          "columns": [
+            {
+              "expression": "client_slug",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "saved_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "creative_funnel_pages_load_range_key": {
+          "name": "creative_funnel_pages_load_range_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "load_id",
+            "range_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "creative_funnel_pages_html_size": {
+          "name": "creative_funnel_pages_html_size",
+          "value": "octet_length(\"creative_funnel_pages\".\"html\") between 1 and 4000000"
+        },
+        "creative_funnel_pages_dates": {
+          "name": "creative_funnel_pages_dates",
+          "value": "\"creative_funnel_pages\".\"since\" <= \"creative_funnel_pages\".\"until\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.dash_response_locks": {
       "name": "dash_response_locks",
       "schema": "",
@@ -2084,77 +2223,6 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.shopify_installs": {
-      "name": "shopify_installs",
-      "schema": "",
-      "columns": {
-        "shop_domain": {
-          "name": "shop_domain",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "installed_at": {
-          "name": "installed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_opened_at": {
-          "name": "last_opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "uninstalled_at": {
-          "name": "uninstalled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "redact_requested_at": {
-          "name": "redact_requested_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "shopify_installs_client_id_clients_id_fk": {
-          "name": "shopify_installs_client_id_clients_id_fk",
-          "tableFrom": "shopify_installs",
-          "tableTo": "clients",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shopify_installs_client_id_unique": {
-          "name": "shopify_installs_client_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "client_id"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

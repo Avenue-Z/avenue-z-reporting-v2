@@ -54,7 +54,7 @@ A client gets the new look on the Overview and Content Impact tabs from a per-cl
   client with no `designFrom`, keep the old view. So does a range that is not two real dates in order. A missing or
   malformed value (`2026-13`, `null`) means the old view; one line is logged with the slug and the bad value, nothing crashes. The rule is in `lib/report-sections/aeo-design-from.ts`.
 - Commentary follows the same split: the old view hides entries whose `periodEnd` is in the start month or later, and a
-  save that would be hidden is refused with a reason. The new Overview draws its own boxes (below).
+  save that would be hidden is refused with a reason. The new view of both tabs draws its own boxes (below).
 - The new Overview's layout overrides live under `report_section_config['peec-ai:v2']`; the KPI choice stays under
   `['peec-ai'].kpis`. The old view's `versions`, `order`, `hidden` and `extraParts` under `['peec-ai']` are untouched
   by the start month.
@@ -98,6 +98,9 @@ Insights box. The boxes are in `commentary/boxes.tsx`; how commentary itself wor
   through cannot show one month's figures beside another month's text (`overview-rollover.test.tsx`). An old view keeps the
   preset's name, which is part of the cache key it shares with Content Impact.
 - Never rename a box id. It is part of the stored view key, so its text would no longer be found.
+- The page's `audience` decides who the boxes are for (`boxViewer` in `index.tsx`). The portal and the PDF export are a client's
+  page: approved text only and no buttons, even for staff. So staff write and approve on the dashboard, not in the portal. On
+  the dashboard the session's role and email decide (`commentaryCapabilities`, `lib/commentary/permissions.ts`).
 
 ### How `order` works
 
@@ -144,7 +147,7 @@ placeholder. A slow or failed request affects only the sections that read it.
 | `ContentTableSection` | `calendar`, `calendarPages`, `ownedCitations`, `overview`, and `coverage`, `perPath`, `pathSource`, `pathChannel` with their priors |
 | `DiscoverySection` | `calendar`, `calendarPages`, `firstVisits`, `clientRow` |
 | `MomentumSection` | `pathSource`, `pathChannel`, `urlCitations`, with their priors |
-| `CrawlersSection` | `scatter` |
+| `CrawlersSection` | `scatter` (not fetched for a client it is hidden from) |
 | `GapsSection` | `coverage`, `overview`, `clientRow`, `session`, and `coveragePrior` (compared with the previous period) or `coverageGapsPrior` (otherwise) |
 | `NarrativeSection` (drawn only when `SHOW_AI_NARRATIVE` is on) | `overview`, `coverage`, `coveragePrior`, `traffic`, `trafficPrior`, `urlCitations` |
 
@@ -154,10 +157,33 @@ placeholder. A slow or failed request affects only the sections that read it.
   up the table and the timing cards too.
 - **Every placeholder carries `data-export-pending`** (use `SectionSkeleton` or `KpiSkeleton`), or the PDF prints it.
 - A client viewer with Prompt gaps switched off gets no placeholder for it: the frame decides, and `GapsSection` checks again.
-- The overview is asked for by the range's preset name (`last_30_days`), never its dates: it is cached under that name and
-  shared with the Overview tab.
-- A title and description live once, in `heads.ts`; those of Prompt gaps in `gaps-head.ts`, which no `'use client'` file may
-  import, even through another, or they reach a client viewer's browser with the block off (`gaps-head.test.ts`).
+- **Staff can hide the AI crawler section from one client** with its "Visible to client" switch, on the dashboard, in either look.
+  Any internal staff may, analysts included (`setClientHidden` checks the role). It is the opposite default to Prompt gaps:
+  `clientHidden: ['crawlers']` in `report_section_config['peec-ai:content-impact']` hides it, and no entry means shown. The frame
+  decides once (`skipCrawlers`): a client's page and the PDF then have no section, placeholder or Analysis box, and the visits
+  are not fetched. Staff still see it, marked "Hidden from client". The text of its Analysis box is kept for when it is shown again.
+  It cannot catch what staff write elsewhere: check Insights and Recommendations for words about crawlers. The database is
+  authoritative for `clientHidden`, as for `designFrom`: only the switch writes it, and every other config save keeps the stored value.
+- **Two looks, one set of sections.** From the client's start month on (`aeoNewView`, decided once in the frame) every part is
+  given `look="kit"`; before it, or with none, the tab is as it was, which `content-impact.golden.test.tsx` pins.
+  `look.golden.test.tsx` holds the two to the same words, numbers and data. Placeholder heights are in `heights.ts`. The kit
+  look's columns and heights go by the section's width (`@container`, `@2xl:`), not the window's: the sidebar takes about 230px.
+- **The new view has seven commentary boxes** (`commentary/boxes.tsx`), all for the month of its fixed dates: Insights on top
+  (`peec-ai:content-impact`), an Analysis box under each section (`peec-ai:content-impact:section:` then `kpis`, `content`,
+  `discovery`, `momentum` or `crawlers`) and Recommendations last (`peec-ai:content-impact:recommendations`). Prompt gaps has
+  none. This tab's own pin turns them on: `commentary` in `report_section_config['peec-ai:content-impact'].sharedParts`. An old
+  view keeps the one shared Insights box. A box goes beside its `Section`, in a block of its own, never inside:
+  inside, the section's crash would take the box with it and the health check would miss that section.
+- **The page's `audience` decides who those boxes are for** (`viewer`, in the props all seven share). The portal and the PDF export
+  are a client's page: approved text only and no buttons, even for an email that may edit or approve. So staff write and approve
+  on the dashboard, not in the portal. The old view's one shared box goes by the session: an internal role and the email.
+- An old view asks for the overview by the range's preset name (`last_30_days`), never its dates: it is cached under that name
+  and shared with the Overview tab. The new view fixes the dates before its first wait and gives every request those, as the new
+  Overview does; only the owned-citations change still goes by the range's name (`planOwnedCitations`).
+- A title and description live once, in `heads.ts`; those of the two blocks a client may not see in `gaps-head.ts` and
+  `crawlers-head.ts`, which no `'use client'` file may import, even through another, or they reach that client's browser
+  (`gaps-head.test.ts`). A chart's own labels ("AI crawler visits (log scale)") are in its client component, so they are in the
+  portal's JavaScript files even when the section is hidden. They are fixed wording, never a client's data.
 - A headline number is worked out once, in `derive.ts`.
 - **The staff health check (`?health=1`) is the one case where the frame waits.** The probe reads what was fetched the moment
   the component returns, so while `isCollecting()` is true (`lib/health/collector.ts`) the frame waits for every request, then
@@ -187,7 +213,7 @@ no start month.
 - **Approving an old draft replaces the newer approved text** for clients. Unless that is wanted, remove the draft: Edit, then
   "Remove analysis" on a section box, "Delete draft" on Insights and Recommendations. Any editor can.
 - The page decides who is looking and tells every box (`viewer`): a client role, an email outside Avenue Z or the PDF export is
-  a client, even when the email alone could edit. The other AEO tabs leave `viewer` out, so there the email alone decides.
+  a client. The Overview and Content Impact pass `viewer` too, from their page's audience.
 - The checklist has its own read (`loadTechAuditView`, staff only), awaited because the checklist is built from it. The staff
   health check sees `cached()` reads and a page that throws, and this is neither, so the failure is recorded by hand:
   `?health=1` says `down` and names the read. The check runs the page but never draws its boxes, so the boxes' own reads don't

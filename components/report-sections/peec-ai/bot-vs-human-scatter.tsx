@@ -28,6 +28,8 @@ import {
   toLogAxis,
 } from '@/lib/peec/bot-vs-human-scatter'
 import { useExportMode } from '@/components/export/export-mode'
+import { cn } from '@/lib/utils'
+import { EMPTY_FRAME, type AeoLook } from './content-impact-sections/look'
 
 function formatDay(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -89,13 +91,13 @@ export function resolvePointUrl(path: string | undefined, clientDomain: string):
   return `https://${clientDomain}/${path.replace(/^[/\\]+/, '')}`
 }
 
-export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, crawlerTo, humansError, clientDomain }: BotVsHumanScatterView) {
+export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, crawlerTo, humansError, clientDomain, look = 'classic' }: BotVsHumanScatterView & { look?: AeoLook }) {
   // In the PDF export the points are drawn complete on first paint (no animation to catch half way).
   const exportMode = useExportMode()
   const state = botVsHumanState(data)
   if (crawlerState !== 'ok' || humansError || state !== 'ok') {
     return (
-      <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
+      <div className={cn('flex h-64 items-center justify-center', EMPTY_FRAME[look])}>
         <p className="max-w-md text-center text-xs text-text-muted">
           {crawlerState !== 'ok' ? crawlerMessage(crawlerState, crawlerFrom, crawlerTo)
             : humansError ? "Human visit data (GA4) couldn't be loaded right now. Try again later."
@@ -143,6 +145,7 @@ export default function BotVsHumanScatter({ data, crawlerState, crawlerFrom, cra
       </div>
       <ResponsiveContainer width="100%" height={420}>
         <ScatterChart margin={{ top: 24, right: 24, bottom: 40, left: 24 }}>
+          {/* Solid in the kit look too, unlike its other grids: the caption below calls the medians "the dashed lines". */}
           <CartesianGrid stroke="#FFFFFF14" />
           <XAxis
             type="number"

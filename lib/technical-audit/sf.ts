@@ -126,6 +126,68 @@ export async function fetchIssuesOverview(runFolderId: string): Promise<{ bytes:
   return { bytes }
 }
 
+/** Lower-case, every run of non-alphanumerics collapsed to `_`, trimmed of `_`. Applied to both an issue name and a
+ *  file name (minus `.csv`) so `Response Codes: Internal Client Error (4xx)` matches
+ *  `response_codes_internal_client_error_(4xx).csv`. */
+export function sfIssueFileStem(issueName: string): string {
+  return issueName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
+
+const CSV_FILE = /\.csv$/i
+const MAX_SUBFOLDERS = 20
+const HEADER_SCAN_ROWS = 5
+
+/**
+ * The page list Screaming Frog's Bulk Export > Issues > All wrote for one issue, read from the run folder or one of
+ * its direct subfolders; null when no file matches (the scheduled crawl saves only the Issues Overview by default).
+ * UNVERIFIED: Screaming Frog's docs on the per-issue file names could not be fetched, so the match is tolerant (see
+ * sfIssueFileStem) and must be checked on the first crawl that saves those files. Top-level files win over
+ * subfolders; within a folder, the first name in sort order wins. Only the `Address` column is read.
+ */
+export async function findSfIssueUrls(runFolderId: string, issueName: string): Promise<string[] | null> {
+  const stem = sfIssueFileStem(issueName)
+  if (!stem) return null
+  const pick = (files: DriveFile[]) => files
+    .filter((f) => CSV_FILE.test(f.name) && !ISSUES_FILE.test(f.name) && sfIssueFileStem(f.name.replace(CSV_FILE, '')) === stem)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))[0]
+  let match = pick(await listChildren(runFolderId, ` and mimeType!='${FOLDER_MIME}'`))
+  if (!match) {
+    const folders = (await listChildren(runFolderId, ` and mimeType='${FOLDER_MIME}'`))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .slice(0, MAX_SUBFOLDERS)
+    for (const folder of folders) {
+      match = pick(await listChildren(folder.id, ` and mimeType!='${FOLDER_MIME}'`))
+      if (match) break
+    }
+  }
+  if (!match) return null
+  const bytes = (await driveFetch(`${DRIVE}/${encodeURIComponent(match.id)}?alt=media&supportsAllDrives=true`, 'bytes')) as Uint8Array
+  return parseSfAddresses(new TextDecoder().decode(bytes))
+}
+
+/** The non-empty, de-duplicated values of the `Address` column. The header is looked for in the first few rows, in
+ *  case the export puts a title line above it. */
+function parseSfAddresses(csv: string): string[] {
+  let rows: unknown[][]
+  try {
+    // raw: no number/date coercion of cell text.
+    const wb = XLSX.read(csv.replace(/^﻿/, ''), { type: 'string', raw: true })
+    const sheet = wb.Sheets[wb.SheetNames[0]]
+    rows = sheet ? XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: false, defval: '' }) : []
+  } catch {
+    throw new Error('Unreadable file')
+  }
+  const headerAt = rows.slice(0, HEADER_SCAN_ROWS).findIndex((r) => r.some((c) => String(c).trim() === 'Address'))
+  if (headerAt < 0) throw new Error("Missing column 'Address'")
+  const col = rows[headerAt].findIndex((c) => String(c).trim() === 'Address')
+  const out = new Set<string>()
+  for (const row of rows.slice(headerAt + 1)) {
+    const v = String(row[col] ?? '').trim()
+    if (v) out.add(v)
+  }
+  return [...out]
+}
+
 const REQUIRED = ['Issue Name', 'Issue Type', 'Issue Priority', 'URLs'] as const
 type Bucket = 'issue' | 'warning' | 'opportunity'
 const BUCKETS: Record<string, Bucket> = { issue: 'issue', warning: 'warning', opportunity: 'opportunity' }

@@ -191,11 +191,13 @@ export async function saveOpportunityVersionAction(request: unknown) {
         refused('save', `draft-read code=${isDraftParse(error) ? 'draft-parse' : errorLabel(error)}`)
         return { ok: false, error: DRAFT_WRITE_MESSAGE } as const
       }
-      if (!draft) {
+      // A save clears its draft, so a retry after a lost answer finds none. When this request id is already a version, it
+      // goes on to saveVersion, which answers it only as the same save by the same person (store.ts).
+      if (!draft && !(await getSavedVersion(requestId))) {
         refused('save', 'draft-deleted')
         return deleted
       }
-      if (draft.source.kind === 'pitch') {
+      if (draft?.source.kind === 'pitch') {
         refused('save', 'draft-no-evidence')
         return { ok: false, error: GET_EVIDENCE_FIRST } as const
       }

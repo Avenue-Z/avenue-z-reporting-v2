@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import projectsFixture from './__fixtures__/ahrefs-projects.json'
 import issuesFixture from './__fixtures__/ahrefs-issues.json'
-import { pickAhrefsCrawl, parseAhrefsProjects, parseAhrefsIssues, fetchAhrefs } from './ahrefs'
+import { pickAhrefsCrawl, parseAhrefsProjects, parseAhrefsIssues, fetchAhrefs, fetchAhrefsIssueUrls } from './ahrefs'
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers })
@@ -238,5 +238,123 @@ describe('fetchAhrefs', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     await p
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('fetchAhrefsIssueUrls', () => {
+  beforeEach(() => vi.stubEnv('AHREFS_API_KEY', 'secret-key-123'))
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  const page = (from: number, n: number) => ({ pages: Array.from({ length: n }, (_, i) => ({ url: `https://example.com/p${from + i}` })) })
+  /** Answers each request with the page its offset asks for, out of `total` URLs. */
+  const pagedFetch = (total: number) => vi.fn(async (url: string) => {
+    const offset = Number(new URL(url).searchParams.get('offset'))
+    return json(page(offset, Math.max(0, Math.min(1000, total - offset))))
+  })
+
+  it('calls page-explorer for the issue on the snapshot date, sorted by url, and stops on a short page', async () => {
+    const fetchMock = pagedFetch(1500)
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const u = new URL(fetchMock.mock.calls[0][0])
+    expect(u.origin + u.pathname).toBe('https://api.ahrefs.com/v3/site-audit/page-explorer')
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      project_id: '1234', date: '2026-11-18T23:59:59', issue_id: 'a2', select: 'url', order_by: 'url:asc',
+      limit: '1000', offset: '0',
+    })
+    expect(new URL(fetchMock.mock.calls[1][0]).searchParams.get('offset')).toBe('1000')
+    expect(out.urls).toHaveLength(1500)
+    expect(out.urls[0]).toBe('https://example.com/p0')
+    expect(out.truncated).toBe(false)
+  })
+
+  it('stops after 10 requests and reports truncation when the 10th page is full', async () => {
+    const fetchMock = pagedFetch(25_000)
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')
+    expect(fetchMock).toHaveBeenCalledTimes(10)
+    expect(out.urls).toHaveLength(10_000)
+    expect(out.truncated).toBe(true)
+  })
+
+  it('exactly 10,000 URLs fills the 10th page, so it is reported as truncated (no 11th request to check)', async () => {
+    const fetchMock = pagedFetch(10_000)
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')
+    expect(fetchMock).toHaveBeenCalledTimes(10)
+    expect(out.truncated).toBe(true)
+  })
+
+  it('an empty first page is no URLs and one request', async () => {
+    const fetchMock = pagedFetch(0)
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).toEqual({ urls: [], truncated: false })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps only string urls', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ pages: [{ url: 'https://example.com/a' }, { url: 3 }, null, {}, 'x'] })))
+    expect(await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).toEqual({ urls: ['https://example.com/a'], truncated: false })
+  })
+
+  it('throws a body-free error when the body has no pages array', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'secret-key-123' })))
+    await expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow(/^Ahrefs page list unreadable$/)
+  })
+
+  it('a later page that fails after its one retry keeps the pages already read and says it failed', async () => {
+    vi.useFakeTimers()
+    let n = 0
+    const fetchMock = vi.fn(async () => (n++ === 0 ? json(page(0, 1000)) : json({ error: 'secret-key-123' }, 503)))
+    vi.stubGlobal('fetch', fetchMock)
+    const result = fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await result).toEqual({ urls: page(0, 1000).pages.map((p) => p.url), truncated: false, failed: true })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('throws the status when the first page fails after its one retry (nothing read)', async () => {
+    vi.useFakeTimers()
+    const fetchMock = vi.fn(async () => json({ error: 'secret-key-123' }, 503))
+    vi.stubGlobal('fetch', fetchMock)
+    const assertion = expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow(/^Ahrefs 503$/)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await assertion
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('throws when the key is missing, without calling Ahrefs', async () => {
+    vi.stubEnv('AHREFS_API_KEY', '')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2')).rejects.toThrow('Missing AHREFS_API_KEY')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('stops paging once past the deadline, keeps the pages it has, and says it stopped early', async () => {
+    let now = 1_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const paged = pagedFetch(25_000)
+    const fetchMock = vi.fn(async (url: string) => {
+      now += 100 // each page takes 100 ms; the deadline allows two
+      return paged(url)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const out = await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2', 1_150)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(out).toEqual({ urls: Array.from({ length: 2000 }, (_, i) => `https://example.com/p${i}`), truncated: false, stopped: true })
+    vi.mocked(Date.now).mockRestore()
+  })
+
+  it('a deadline already past makes no request', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await fetchAhrefsIssueUrls('1234', '2026-11-18', 'a2', Date.now() - 1)).toEqual({ urls: [], truncated: false, stopped: true })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

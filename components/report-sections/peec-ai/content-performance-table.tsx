@@ -8,7 +8,10 @@ import { SortableTable, type SortableColumn } from './sortable-table'
 import { renderDelta } from './content-impact-tables'
 import { GA4 } from '@/lib/peec/metric-definitions'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
+import { SectionCard } from './content-impact-sections/cards'
 import { CONTENT } from './content-impact-sections/heads'
+import { lookProp, type AeoLook } from './content-impact-sections/look'
 
 type Scope = 'az' | 'all'
 
@@ -51,6 +54,7 @@ function metricCols(
   tooltip: string,
   fmt: (n: number) => string,
   mode: 'pp' | 'pct',
+  deltaClassName?: string,
 ): SortableColumn<ContentPerformanceRow>[] {
   return [
     {
@@ -62,11 +66,12 @@ function metricCols(
       key: deltaKey, label: 'Δ', align: 'right',
       accessor: (r) => r[deltaKey] as number | null,
       render: (r) => renderDelta(r[deltaKey] as number | null, mode) ?? dash,
+      ...(deltaClassName ? { cellClassName: deltaClassName } : {}),
     },
   ]
 }
 
-const COLUMNS: SortableColumn<ContentPerformanceRow>[] = [
+const columns = (deltaClassName?: string): SortableColumn<ContentPerformanceRow>[] => [
   {
     key: 'title', label: 'Page', tooltip: TT.page,
     accessor: (r) => r.title.toLowerCase(),
@@ -99,21 +104,25 @@ const COLUMNS: SortableColumn<ContentPerformanceRow>[] = [
   },
   { key: 'publishDate', label: 'Published', tooltip: TT.published, accessor: (r) => r.publishDate, render: (r) => date(r.publishDate) },
   { key: 'lastOptimizedDate', label: 'Last optimized', tooltip: TT.lastOptimized, accessor: (r) => r.lastOptimizedDate, render: (r) => date(r.lastOptimizedDate) },
-  ...metricCols('promptCoverage', 'promptCoverageDelta', 'Prompt coverage', TT.promptCoverage, (n) => `${n.toFixed(1)}%`, 'pp'),
-  ...metricCols('citationShare', 'citationShareDelta', 'Citation share', TT.citationShare, (n) => `${n.toFixed(1)}%`, 'pp'),
-  ...metricCols('aiReferred', 'aiReferredDelta', 'AI-referred sessions', TT.aiReferred, (n) => n.toLocaleString(), 'pct'),
-  ...metricCols('organic', 'organicDelta', 'Organic sessions', TT.organic, (n) => n.toLocaleString(), 'pct'),
-  ...metricCols('engagementRate', 'engagementRateDelta', 'Engagement rate', TT.engagementRate, (n) => `${(n * 100).toFixed(1)}%`, 'pp'),
+  ...metricCols('promptCoverage', 'promptCoverageDelta', 'Prompt coverage', TT.promptCoverage, (n) => `${n.toFixed(1)}%`, 'pp', deltaClassName),
+  ...metricCols('citationShare', 'citationShareDelta', 'Citation share', TT.citationShare, (n) => `${n.toFixed(1)}%`, 'pp', deltaClassName),
+  ...metricCols('aiReferred', 'aiReferredDelta', 'AI-referred sessions', TT.aiReferred, (n) => n.toLocaleString(), 'pct', deltaClassName),
+  ...metricCols('organic', 'organicDelta', 'Organic sessions', TT.organic, (n) => n.toLocaleString(), 'pct', deltaClassName),
+  ...metricCols('engagementRate', 'engagementRateDelta', 'Engagement rate', TT.engagementRate, (n) => `${(n * 100).toFixed(1)}%`, 'pp', deltaClassName),
 ]
+// In the kit look a change and its unit stay on one line, as in the Overview's tables.
+const COLUMNS: Record<AeoLook, SortableColumn<ContentPerformanceRow>[]> = { classic: columns(), kit: columns('whitespace-nowrap') }
 
 export function ContentPerformanceTable({
   rows,
   ga4Connected,
   calendarConnected,
+  look = 'classic',
 }: {
   rows: ContentPerformanceRow[]
   ga4Connected: boolean
   calendarConnected: boolean
+  look?: AeoLook
 }) {
   const [scope, setScope] = useState<Scope>('az')
   // The PDF export prints the active scope as a label rather than two buttons (as slope-chart does).
@@ -127,22 +136,18 @@ export function ContentPerformanceTable({
     : 'No cited owned-domain pages available from Peec AI'
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-white/[0.06] bg-bg-surface p-6">
-      <div data-export-keep-with-next="">
-        <h3 className="text-sm font-bold text-white">{CONTENT.title}</h3>
-        <p className="mt-1 text-xs text-text-muted">{CONTENT.description}</p>
-      </div>
+    <SectionCard {...CONTENT} look={look}>
       {exportMode ? (
-        <p data-export-toggle-label="" className="text-xs font-semibold text-white">{SCOPES.find(([v]) => v === scope)![1]}</p>
+        <p data-export-toggle-label="" {...(look === 'kit' ? { 'data-export-keep-with-next': '' } : {})} className="text-xs font-semibold text-white">{SCOPES.find(([v]) => v === scope)![1]}</p>
       ) : (
-      <div role="group" aria-label="Content scope" className="inline-flex w-fit gap-1 rounded-lg border border-white/[0.06] p-0.5">
+      <div role="group" aria-label="Content scope" className={look === 'kit' ? kit.topics : 'inline-flex w-fit gap-1 rounded-lg border border-white/[0.06] p-0.5'}>
         {SCOPES.map(([value, label]) => (
           <button
             key={value}
             type="button"
             aria-pressed={scope === value}
             onClick={() => setScope(value)}
-            className={cn(
+            className={look === 'kit' ? kit.pill : cn(
               'rounded-md px-3 py-1 text-xs font-semibold transition-colors',
               scope === value ? 'bg-white/10 text-white' : 'text-text-muted hover:text-white',
             )}
@@ -153,17 +158,20 @@ export function ContentPerformanceTable({
       </div>
       )}
       <SortableTable
-        columns={COLUMNS}
+        {...lookProp(look)}
+        columns={COLUMNS[look]}
         rows={visible}
         rowKey={(r) => r.key}
         initialPageSize={10}
         defaultSortKey="citationShare"
         defaultSortDir="desc"
         emptyMessage={emptyMessage}
+        // Under a commentary box, a table kept whole would leave its title alone on an almost empty page of the PDF.
+        exportBreakable={look === 'kit'}
       />
       {!ga4Connected && (
         <p className="text-[10px] text-text-muted">Connect GA4 page-level data to populate session and engagement columns.</p>
       )}
-    </div>
+    </SectionCard>
   )
 }

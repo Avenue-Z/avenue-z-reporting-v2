@@ -76,6 +76,7 @@ export default defineConfig({
       'lib/supermetrics/client.{retry,reason}.test.ts',
       'lib/linkedin/kpis.dash.test.ts',
       'lib/linkedin/kpis.reach.test.ts',
+      'lib/auth/auth-config.test.ts',
       'lib/auth/jwt-callback.test.ts',
       'lib/auth/service-cookie-marker.test.ts',
       // Paid Search regression guards (converted from node:assert scripts): the
@@ -104,6 +105,7 @@ export default defineConfig({
       // Pinned file, not a glob: other components/charts/*.test.tsx are manual `npx tsx`
       // assertion scripts (console.log('ok')), not vitest suites — a glob would sweep them in.
       'components/charts/line-chart.test.tsx',
+      'components/charts/line-chart.y-ticks.test.tsx',
       'components/charts/export-charts.test.tsx',
       'components/charts/data-table.export.test.tsx',
       'components/charts/kpi-card.test.tsx',
@@ -121,10 +123,12 @@ export default defineConfig({
       'components/report-sections/**/*.test.{ts,tsx}',
       'lib/aeo/cited-urls.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
+      'lib/creative-funnel/**/*.test.{ts,tsx}',
       'lib/aeo-opportunity-model/**/*.test.ts',
       // The Paid Ads Sentiment OpenAI client (spec 2026-12-02-paid-ads-sentiment-design.md, 7.6).
       'lib/openai/**/*.test.ts',
       'app/api/aeo-outbound/**/*.test.{ts,tsx}',
+      'app/api/creative-funnel/**/*.test.{ts,tsx}',
       'app/api/social-listening/**/*.test.{ts,tsx}',
       'lib/technical-audit/**/*.test.{ts,tsx}',
       'app/api/tech-audit/**/*.test.{ts,tsx}',
@@ -135,6 +139,7 @@ export default defineConfig({
       'app/tools/**/*.test.{ts,tsx}',
       'app/snapshot/**/*.test.{ts,tsx}',
       'components/aeo-outbound/**/*.test.{ts,tsx}',
+      'components/creative-funnel/**/*.test.{ts,tsx}',
       'components/aeo-opportunity-model/**/*.test.{ts,tsx}',
     ],
     exclude: ['node_modules', '.next', 'scripts/**', '.claude/**'],

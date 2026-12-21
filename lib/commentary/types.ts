@@ -21,8 +21,8 @@ export interface CommentaryEntry {
 
 /** What the current viewer may do. */
 export interface CommentaryCapabilities {
-  canEdit: boolean    // @avenuez.com
-  canApprove: boolean // in COMMENTARY_APPROVERS
+  canEdit: boolean    // an internal role and @avenuez.com
+  canApprove: boolean // and in COMMENTARY_APPROVERS
 }
 
 /** Editor → saveCommentary payload. */

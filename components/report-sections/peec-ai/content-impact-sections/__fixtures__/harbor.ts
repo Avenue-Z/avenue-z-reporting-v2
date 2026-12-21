@@ -40,6 +40,31 @@ export const clientRow = {
   reportSectionConfig: { 'peec-ai:content-impact': { thresholds: { 'prompt-gaps.decline': 1.5 } } },
 }
 
+/** The same client with a start month (`YYYY-MM`): a range whose last day is in it, or later, draws the new view. */
+export const clientFrom = (designFrom: string) =>
+  ({ ...clientRow, reportSectionConfig: { ...clientRow.reportSectionConfig, 'peec-ai': { designFrom } } })
+
+/** The same client with commentary on for this tab. */
+export const withCommentary = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, id: 'harbor-id', reportSectionConfig: { ...config, [tab]: { ...config[tab], sharedParts: [{ id: 'commentary', version: 1 }] } } }
+}
+
+/** The same client with Prompt gaps open to its own people. */
+export const withGapsOpen = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, reportSectionConfig: { ...config, [tab]: { ...config[tab], clientVisible: ['prompt-gaps'] } } }
+}
+
+/** The same client with the AI crawler section hidden from its own people. */
+export const withCrawlersHidden = (client: typeof clientRow) => {
+  const tab = 'peec-ai:content-impact' as const
+  const config = client.reportSectionConfig
+  return { ...client, reportSectionConfig: { ...config, [tab]: { ...config[tab], clientHidden: ['crawlers'] } } }
+}
+
 // ── Peec ─────────────────────────────────────────────────────────────────────
 
 const domain = (name: string, type: string, citationCount: number, priorCitationCount: number) => ({
@@ -240,6 +265,10 @@ const SOURCE_CHANNELS: [string, string, Figures<number>][] = [
   ['newsletter', 'Email', [140, 133, 98]],
 ]
 
+/** Organic Search users and key events, per period. */
+const ORGANIC_USERS: Figures<number> = [980, 870, 1010]
+const ORGANIC_KEY_EVENTS: Figures<number> = [41, 33, 38]
+
 const HOST_SOURCES: [string, string, Figures<number>][] = [
   ['www.harbor.example', 'chatgpt.com', [58, 44, 21]],
   ['blog.harbor.example', 'google', [64, 80, 12]],
@@ -262,6 +291,8 @@ export function ga4({ dateRange, dimensions = [], metrics }: GA4QueryParams): GA
     'pagePath x sessionSource': () => table(PAGE_SOURCES, 'pagePath', 'sessionSource', period),
     'pagePath x sessionDefaultChannelGroup': () => table(PAGE_CHANNELS, 'pagePath', 'sessionDefaultChannelGroup', period),
     'sessionSource x sessionDefaultChannelGroup': () => table(SOURCE_CHANNELS, 'sessionSource', 'sessionDefaultChannelGroup', period),
+    sessionDefaultChannelGroup: () => [{ sessionDefaultChannelGroup: 'Organic Search', activeUsers: ORGANIC_USERS[period], keyEvents: ORGANIC_KEY_EVENTS[period] }],
+    'sessionDefaultChannelGroup x eventName': () => [{ sessionDefaultChannelGroup: 'Organic Search', eventName: 'form_submit', eventCount: ORGANIC_KEY_EVENTS[period] }],
     'hostName x sessionSource': () => table(HOST_SOURCES, 'hostName', 'sessionSource', period),
   }
   if (!answers[shape]) throw new Error(`harbor: no answer for ${shape}`)

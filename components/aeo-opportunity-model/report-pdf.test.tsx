@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { evidenceSchema, liveReportSource } from '@/lib/aeo-opportunity-model/evidence'
 import { MODEL_RATES } from '@/lib/aeo-opportunity-model/model'
+import { oldWords } from '@/lib/aeo-opportunity-model/old-words.test-support'
 import { buildReport, makePresentation, savedSource, type Presentation } from '@/lib/aeo-opportunity-model/presentation'
 import { SAMPLE_SOURCE } from '@/lib/aeo-opportunity-model/preview-example'
 import { OpportunityReportPdf } from './report-pdf'
@@ -67,15 +68,58 @@ it('shows the same figures as the saved version: headline, projection on its sce
   expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
   expect(projection.getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
   expect(chart.mock.calls[0][0].data).toEqual(p.report.results.High.points)
+  // The PDF's chart is short, so it asks for every y label (Recharts dropped 25 from 10 15 20 30).
+  expect(chart.mock.calls[0][0]).toMatchObject({ height: 150, everyYTick: true })
   const comparison = within(region('Scenario comparison'))
   expect(comparison.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['12 months', 'Low', 'Base', 'High'])
   expect(comparison.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
 })
 
+// New business call, 2026-12-16, and Paul's review of its spec: the PDF is what a prospect keeps, so its line has the amount.
+// Paul's review of #822: staff enter the client's own LTV when they know it, so the line never calls it an industry average.
+const LTV_LINE = "Added value on top of today's visibility, using an LTV of "
+it.each([[0, '$0.'], [220, '$220.'], [220.5, '$220.50.'], [1250, '$1,250.']])('an LTV of %s prints in the line under the value, unrounded, in a new version and one saved under the old name', (lifetimeRevenue, amount) => {
+  const built = live(two, { inputs: { lifetimeRevenue } })
+  for (const version of [built, oldWords(built)]) {
+    show(version)
+    const projection = within(region('Where visibility could go'))
+    expect(projection.getByText('Incremental modeled value')).toBeVisible()
+    expect(projection.getByText(LTV_LINE + amount)).toBeVisible()
+    expect(projection.queryByText(/the entered LTV|industry average/)).toBeNull()
+    cleanup()
+  }
+})
+
+it('a sample has the amount too, and the old names are nowhere in a new version', () => {
+  for (const version of [sample(), live()]) {
+    show(version)
+    expect(within(region('Where visibility could go')).getByText(`${LTV_LINE}$250.`)).toBeVisible()
+    expect(within(region('Scenario comparison')).getByText('Incremental modeled value')).toBeVisible()
+    expect(within(region('Topics with the most opportunity')).getByText('Base incremental modeled value (monthly, directional)')).toBeVisible()
+    for (const old of [/modeled commercial value/i, /base commercial value/i]) expect(screen.queryByText(old)).toBeNull()
+    cleanup()
+  }
+})
+
+it('with demand missing the headline is Modeled visits, and the LTV line stays off it', () => {
+  show(live([{ ...row(1, 'Protein'), profoundTerm: null, profoundVolume: null, matchStatus: null } as never]))
+  const projection = within(region('Where visibility could go'))
+  expect(projection.getByText('Modeled visits')).toBeVisible()
+  expect(projection.queryByText(/LTV/)).toBeNull()
+})
+
+it('an old version with no LTV leads with its search value and its own line, as stored', () => {
+  show(live(two, { inputs: { lifetimeRevenue: null } }))
+  const projection = within(region('Where visibility could go'))
+  expect(projection.getByText('Equivalent search value')).toBeVisible()
+  expect(projection.getByText('Scenario estimate using the entered industry average CPC.')).toBeVisible()
+  expect(projection.queryByText(/LTV/)).toBeNull()
+})
+
 it('a 24 month version says 24 everywhere and 12 nowhere', () => {
   show(live(two, { inputs: { horizonMonths: 24 } }))
   expect(screen.getByText(/24-month model$/)).toBeVisible()
-  expect(screen.getByText('24 months', { selector: 'td' })).toBeVisible()
+  expect(within(region('Scenario comparison')).getAllByRole('columnheader')[0]).toHaveTextContent('24 months')
   expect(document.body.textContent).not.toMatch(/12[- ]month|month 12|months 1–12/)
 })
 
@@ -130,25 +174,17 @@ it('leaves the topics out when Uncategorized is the only one, and keeps a mix th
   expect(within(region(TOPICS)).getAllByRole('rowheader')).toHaveLength(2)
 })
 
-it('the panel speaks to the prospect: Entered by Avenue Z, never You entered, with how it is calculated printed open', () => {
-  const p = live()
-  show(p)
-  const panel = within(region('Assumptions and sources'))
-  expect(panel.getByRole('heading', { name: 'Entered by Avenue Z' })).toBeVisible()
-  expect(within(panel.getByRole('row', { name: /Industry average LTV/ })).getAllByRole('cell').map((c) => c.textContent)).toEqual(['$250.00', 'Entered by Avenue Z'])
-  expect(document.body.textContent).not.toContain('You entered')
-  expect(panel.getByRole('heading', { name: "How it's calculated" })).toBeVisible()
-  for (const note of p.report.evidence.methodology) expect(screen.getAllByText(note)).toHaveLength(1)
-})
-
-it('a version with no panel data, and a sample, show Saved assumptions and the methodology in its place', () => {
-  for (const p of [live(two, { rates: false }), sample()]) {
+// New business call, 2026-12-16 (spec 2026-12-16-aeo-opportunity-call-feedback-design.md, 5): the sources are for staff.
+it('leaves out the assumptions and sources of every kind of version, and keeps everything else', () => {
+  for (const p of [live(), live(two, { rates: false }), sample()]) {
     show(p)
-    expect(screen.queryByText('Assumptions and sources')).toBeNull()
-    expect(within(region('Saved assumptions')).getByText('$250.00')).toBeVisible()
-    const methodology = region('Methodology')
-    for (const note of p.report.evidence.methodology) expect(within(methodology).getByText(note)).toBeVisible()
-    expect([marked(region('Saved assumptions'), 'data-export-block'), marked(methodology, 'data-export-block')]).toEqual([true, true])
+    for (const gone of ['Assumptions and sources', 'Saved assumptions', 'Methodology', "How it's calculated", 'You entered', 'Entered by Avenue Z']) expect(screen.queryByText(gone)).toBeNull()
+    for (const note of p.report.evidence.methodology) expect(screen.queryByText(note)).toBeNull()
+    expect(screen.getAllByRole('region').map((r) => within(r).getByRole('heading', { level: 2 }).textContent)).toEqual(['Where visibility could go', 'Scenario comparison', TOPICS])
+    for (const stat of p.report.summary) expect(screen.getAllByText(stat.value).length).toBeGreaterThan(0)
+    const projection = within(region('Where visibility could go'))
+    expect(projection.getByText('Modeled value at stake, not guaranteed traffic, customers, or revenue.')).toBeVisible()
+    expect(projection.getByText(/one-time Peec snapshot, not a trend/)).toBeVisible()
     cleanup()
   }
 })
@@ -159,24 +195,21 @@ it('an older version with no topics has no topics block and no priorities list',
   show(p)
   expect(screen.queryByText(TOPICS)).toBeNull()
   expect(screen.queryByText('Base topic priorities')).toBeNull()
-  expect(region('Assumptions and sources')).toBeVisible()
+  expect(region('Scenario comparison')).toBeVisible()
 })
 
 it('marks what may not split across pages, and where a long table may', () => {
   show(live())
   for (const el of [screen.getByRole('banner'), screen.getAllByText('Current AI visibility')[0], region('Where visibility could go'), region('Scenario comparison')]) expect(marked(el, 'data-export-block')).toBe(true)
-  for (const name of [TOPICS, 'Assumptions and sources']) {
-    const card = region(name)
-    expect(marked(card, 'data-export-block')).toBe(false)
-    const tables = [...card.querySelectorAll('table')]
-    expect(tables.length).toBeGreaterThan(0)
-    for (const table of tables) {
-      expect(table.parentElement).toHaveAttribute('data-export-table')
-      for (const tr of table.querySelectorAll('tbody tr')) expect(tr).toHaveAttribute('data-export-row')
-    }
-    expect(within(card).getByRole('heading', { level: 2 })).toHaveAttribute('data-export-keep-with-next')
-    for (const h of within(card).queryAllByRole('heading', { level: 3 })) expect(marked(h, 'data-export-keep-with-next') || marked(h, 'data-export-block')).toBe(true)
+  const card = region(TOPICS)
+  expect(marked(card, 'data-export-block')).toBe(false)
+  const tables = [...card.querySelectorAll('table')]
+  expect(tables.length).toBeGreaterThan(0)
+  for (const table of tables) {
+    expect(table.parentElement).toHaveAttribute('data-export-table')
+    for (const tr of table.querySelectorAll('tbody tr')) expect(tr).toHaveAttribute('data-export-row')
   }
+  expect(within(card).getByRole('heading', { level: 2 })).toHaveAttribute('data-export-keep-with-next')
   expect(within(region(TOPICS)).getByText(/^Directional, to rank topics/)).toHaveAttribute('data-export-keep-with-next')
 })
 

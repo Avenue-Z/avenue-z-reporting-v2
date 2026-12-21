@@ -11,8 +11,10 @@ const refresh = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 const setIssueOverride = vi.fn()
 const setIssueHidden = vi.fn()
+const exportIssueUrls = vi.fn()
 vi.mock('@/app/actions/tech-audit', () => ({
   setIssueOverride: (...a: unknown[]) => setIssueOverride(...a), setIssueHidden: (...a: unknown[]) => setIssueHidden(...a),
+  exportIssueUrls: (...a: unknown[]) => exportIssueUrls(...a),
 }))
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
@@ -80,7 +82,7 @@ describe('IssueList', () => {
 
   it('client view has no controls, hidden section or Needs mapping tag', () => {
     render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={issues.filter((i) => !i.hidden)} viewer="client" />)
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Severity', 'URLs affected'])
     expect(screen.queryByText(/Hidden by strategist/)).toBeNull()
     expect(screen.queryByText('Needs mapping')).toBeNull()
   })
@@ -121,6 +123,74 @@ describe('IssueList', () => {
     expect(screen.queryByText('Thin content')).toBeNull()
   })
 
+  describe('sorting', () => {
+    // In the page's ranked order, which no sort gives back by itself.
+    const ranked = [
+      issue('M900', { severity: 'medium', urls: 900, sources: ['ahrefs'] }), issue('H5', { urls: 5 }), issue('H40', { urls: 40 }),
+      issue('L40', { severity: 'low', urls: 40 }), issue('M7', { severity: 'medium', urls: 7 }),
+    ]
+    const draw = () => render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={ranked} viewer="client" />)
+    const names = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[1].querySelector('p')!.textContent)
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+    const sortOf = (name: string) => screen.getByRole('columnheader', { name }).getAttribute('aria-sort')
+    const RANKED = ['M900', 'H5', 'H40', 'L40', 'M7']
+
+    it('opens in the ranked order, with no column marked as sorted', () => {
+      draw()
+      expect(names()).toEqual(RANKED)
+      expect([sortOf('Severity'), sortOf('URLs affected')]).toEqual(['none', 'none'])
+    })
+
+    it('Severity: most severe first, then least, then the ranked order; most URLs first within a level either way', () => {
+      draw()
+      click('Severity')
+      expect(names()).toEqual(['H40', 'H5', 'M900', 'M7', 'L40'])
+      expect(sortOf('Severity')).toBe('descending')
+      click('Severity')
+      expect(names()).toEqual(['L40', 'M900', 'M7', 'H40', 'H5'])
+      expect(sortOf('Severity')).toBe('ascending')
+      click('Severity')
+      expect(names()).toEqual(RANKED)
+      expect(sortOf('Severity')).toBe('none')
+    })
+
+    it('URLs affected: most first, then fewest; rows with the same count stay in the ranked order', () => {
+      draw()
+      click('URLs affected')
+      expect(names()).toEqual(['M900', 'H40', 'L40', 'M7', 'H5'])
+      click('URLs affected')
+      expect(names()).toEqual(['H5', 'M7', 'H40', 'L40', 'M900'])
+    })
+
+    it('picking the other column starts it from its first order and unmarks this one', () => {
+      draw()
+      click('Severity')
+      click('URLs affected')
+      expect(names()[0]).toBe('M900')
+      expect([sortOf('Severity'), sortOf('URLs affected')]).toEqual(['none', 'descending'])
+    })
+
+    it('keeps the filters, numbers the rows as shown, and leaves the caller\'s list alone', () => {
+      draw()
+      click('Severity')
+      fireEvent.change(screen.getByLabelText('Source'), { target: { value: 'sf' } })
+      expect(names()).toEqual(['H40', 'H5', 'M7', 'L40'])
+      expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['1', '2', '3', '4'])
+      expect(ranked.map((i) => i.name)).toEqual(RANKED)
+    })
+
+    it('only the two columns sort, and neither the hidden rows\' table nor the PDF has sort buttons', () => {
+      const { container, unmount } = render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[...ranked, issue('H', { hidden: true })]} viewer="team" />)
+      const [main, hidden] = [...container.querySelectorAll('table')]
+      expect([...main.querySelectorAll('th button')].map((b) => b.textContent)).toEqual(['Severity', 'URLs affected'])
+      expect(hidden.querySelector('th button, [aria-sort]')).toBeNull()
+      unmount()
+      render(<ExportModeProvider><IssueList clientSlug="acme" snapshotId={SNAP} issues={ranked} viewer="team" /></ExportModeProvider>)
+      expect(screen.queryByRole('button')).toBeNull()
+      expect(names()).toEqual(RANKED)
+    })
+  })
+
   it('saves a note and shows a server error inline', async () => {
     setIssueOverride.mockResolvedValue({ ok: false, error: 'nope' })
     render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('A')]} viewer="team" />)
@@ -130,6 +200,14 @@ describe('IssueList', () => {
     await waitFor(() => expect(setIssueOverride).toHaveBeenCalledWith({ clientSlug: 'acme', snapshotId: SNAP, issueKey: 'A', note: 'hi' }))
     expect((await screen.findByRole('alert')).textContent).toBe('nope')
     expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('an export that never reaches the server (dropped connection) shows inline and keeps the row\'s controls', async () => {
+    exportIssueUrls.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<IssueList clientSlug="acme" snapshotId={SNAP} issues={[issue('A')]} viewer="team" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export URLs' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not export. Try again.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export URLs' })).not.toBeDisabled())
   })
 
   it('renders the source detail line for a three-source row', () => {

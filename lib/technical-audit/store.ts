@@ -238,6 +238,23 @@ export async function getSnapshotBundle(clientId: string, snapshotId: string): P
   return { snapshot, runs, metrics: metrics[0] ?? null, issues }
 }
 
+/** The stored file of a complete run (for Ahrefs, the JSON of `{ projects, issues }`); null when the run is not
+ *  complete, or the snapshot is unknown or another client's. */
+export async function getRunRaw(clientId: string, snapshotId: string, source: TaSource): Promise<Uint8Array | null> {
+  const [run] = await db
+    .select({ raw: techAuditSourceRuns.raw })
+    .from(techAuditSourceRuns)
+    .innerJoin(techAuditSnapshots, eq(techAuditSnapshots.id, techAuditSourceRuns.snapshotId))
+    .where(and(
+      eq(techAuditSourceRuns.snapshotId, snapshotId),
+      eq(techAuditSourceRuns.source, source),
+      eq(techAuditSourceRuns.status, 'complete'),
+      eq(techAuditSnapshots.clientId, clientId),
+    ))
+    .limit(1)
+  return run?.raw ?? null
+}
+
 export async function getOverrides(clientId: string): Promise<OverrideRow[]> {
   return db.select().from(techAuditIssueOverrides).where(eq(techAuditIssueOverrides.clientId, clientId))
 }

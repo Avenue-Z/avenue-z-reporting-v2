@@ -11,8 +11,10 @@ import type { ContentCalendarData } from '@/lib/content-calendar/types'
 import { toCalendarPages, type CalendarPage } from '@/lib/content-calendar/pages'
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { GA4ReportResult, GA4Row } from '@/lib/ga4/types'
-import { getFirstVisitDates, timingAnchors, timingUniverse, type FirstVisits } from '@/lib/ga4/first-visit'
+import { getFirstVisitDates, timingAnchors, timingUniverse, ORGANIC_SEARCH_CHANNEL, type FirstVisits } from '@/lib/ga4/first-visit'
 import { getClientBySlug } from '@/lib/db/queries'
+import { hasLeadEvents, leadEventFilter } from '@/lib/ga4/lead-events'
+import type { Ga4Config } from '@/lib/db/schema'
 import { isClientVisible } from '@/lib/report-sections/mutations'
 import { loadBotVsHumanScatter } from '../bot-vs-human-scatter-data'
 import { PROMPT_GAPS_VIEW_KEY, PROMPT_GAPS_BLOCK_ID } from '../prompt-gaps'
@@ -49,6 +51,12 @@ export type ContentImpactRequests = {
   pathChannelPrior: Settled<GA4ReportResult | null>
   traffic: Settled<GA4ReportResult | null>
   trafficPrior: Settled<GA4ReportResult | null>
+  /** Organic Search users and key events. Prior is null when no comparison is picked. */
+  organicEngagement: Settled<GA4ReportResult>
+  organicEngagementPrior: Settled<GA4ReportResult | null>
+  /** Organic Search lead-event counts. Null when the client has no lead-event allowlist (key events count instead). */
+  organicLeads: Settled<GA4ReportResult | null>
+  organicLeadsPrior: Settled<GA4ReportResult | null>
   urlCitations: Settled<UrlCitation[]>
   urlCitationsPrior: Settled<UrlCitation[]>
   ownedCitations: Settled<Awaited<ReturnType<typeof planOwnedCitations>>>
@@ -58,7 +66,8 @@ export type ContentImpactRequests = {
   coverageGapsPrior: Settled<CoverageProjection | null>
   /** Null when no new published page has a date to measure from. */
   firstVisits: Settled<FirstVisits | null>
-  scatter: Settled<BotVsHumanScatterView>
+  /** Null when the crawler section is hidden from the client the page is for. */
+  scatter: Settled<BotVsHumanScatterView | null>
   clientRow: Settled<Awaited<ReturnType<typeof getClientBySlug>>>
   session: Settled<Awaited<ReturnType<typeof readSession>>>
 }
@@ -74,6 +83,10 @@ function settle<T>(request: Promise<T>, failure?: string): Settled<T> {
   })
 }
 
+const ORGANIC_FILTER = {
+  filter: { fieldName: 'sessionDefaultChannelGroup', stringFilter: { matchType: 'EXACT' as const, value: ORGANIC_SEARCH_CHANNEL, caseSensitive: true } },
+}
+
 export function ownDomainsOf(p: PeecOverview | null): TopDomain[] {
   return (p?.topDomains ?? []).filter(d => d.type === 'Own')
 }
@@ -84,16 +97,22 @@ function primaryOwnedDomainOf(p: PeecOverview | null): string | null {
     .trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '') || null
 }
 
-export function startContentImpact({ clientSlug, dateRange, compareRange, audience }: {
+export function startContentImpact({ clientSlug, dateRange, fixedRange, compareRange, audience, skipCrawlers = false }: {
   clientSlug: string
+  /** The range as the page was given it: a preset by its name, or none for Last 30 Days. */
   dateRange?: string
+  /** New view only: the dates `dateRange` stood for when the page started, which every request then uses. */
+  fixedRange?: string
   compareRange?: string
   audience: ReportAudience
+  /** The page leaves the crawler section out, so its visits are not fetched. */
+  skipCrawlers?: boolean
 }): ContentImpactRequests {
-  // Some requests take this range as given, a preset by its name, and others its ISO dates. Keep each as it is: the
-  // overview is cached under the preset's name and shared with the Overview tab, and planOwnedCitations compares owned
-  // citations only for a range named last_30_days.
-  const range = dateRange ?? 'last_30_days'
+  // On an old view some requests take the range as given, a preset by its name, and others its ISO dates. Keep each as it
+  // is: the overview is cached under the preset's name and shared with the Overview tab. The new view gives them all its
+  // fixed dates, which the new Overview shares the same way.
+  const named = dateRange ?? 'last_30_days'
+  const range = fixedRange ?? named
   const mainDates = parseDateRange(range)
   const mainIso = `${mainDates.startDate},${mainDates.endDate}`
 
@@ -108,7 +127,7 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
   // C1(d): requests that depend on the Peec overview or the calendar start as soon as those answer.
   const overviewP = getPeecOverview(clientSlug, range)  // multi-client: uses peecCustomerProjectId from config; honors the page date range
   // §D: AI crawler visits (Profound) vs. human GA4 sessions per page, same days on both axes.
-  const scatterP = loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
+  const scatterP = skipCrawlers ? Promise.resolve(null) : loadBotVsHumanScatter(clientSlug, mainDates.startDate, mainDates.endDate)
   const calendarP = getContentCalendarData(clientSlug)        // null when contentCalendarSheetId not configured
   const clientRowP = getClientBySlug(clientSlug)              // React.cache-memoized; prompt-gaps visibility + decline threshold + GA4 connected
   const overviewOrNullP = overviewP.catch(() => null)
@@ -116,7 +135,7 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
   const ownedCitationsP = overviewOrNullP.then((p) => planOwnedCitations({
     clientSlug,
     ownedHosts: ownDomainsOf(p).map(d => d.domain),
-    dateRange: range,
+    dateRange: named,  // compared only for a range named last_30_days, whatever dates the same days have
     compareDates,
     fetcher: getOwnedUrlCitations,
     onError: (which, reason) => console.error(`[content-impact] Owned URL citations ${which} error:`, reason),
@@ -138,6 +157,28 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
           ? getCoverageProjection(clientSlug, previousPeriodDates)
           : null)
     : Promise.resolve(null)
+
+  // Organic Users / Key Events: the client's lead-event allowlist decides which key-event query runs, so it waits for the row.
+  // A client row that can't be read counts as no allowlist, and the tile falls back to GA4's keyEvents.
+  const ga4ConfigP: Promise<Ga4Config | null> = clientRowP.then((row) => (hasLeadEvents(row?.ga4Config) ? (row?.ga4Config ?? null) : null), () => null)
+  const organicEngagementQuery = (dateRange: string) => ga4Query({
+    clientSlug,
+    dateRange,
+    metrics: ['activeUsers', 'keyEvents'],
+    dimensions: ['sessionDefaultChannelGroup'],
+    limit: 10,
+    dimensionFilter: ORGANIC_FILTER,
+  })
+  const organicLeadsQuery = (dateRange: string) => ga4ConfigP.then((config) => config
+    ? ga4Query({
+        clientSlug,
+        dateRange,
+        metrics: ['eventCount'],
+        dimensions: ['sessionDefaultChannelGroup', 'eventName'],
+        limit: 1000,
+        dimensionFilter: { andGroup: { expressions: [ORGANIC_FILTER, leadEventFilter(config)!] } },
+      })
+    : null)
 
   return {
     mainDates,
@@ -226,6 +267,10 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
           limit: 1000,
         })
       : Promise.resolve(null), '[content-impact] GA4 §A traffic prior error:'),
+    organicEngagement: settle(organicEngagementQuery(mainIso), '[content-impact] GA4 organic engagement main error:'),
+    organicEngagementPrior: settle(compareIso ? organicEngagementQuery(compareIso) : Promise.resolve(null), '[content-impact] GA4 organic engagement prior error:'),
+    organicLeads: settle(organicLeadsQuery(mainIso), '[content-impact] GA4 organic leads main error:'),
+    organicLeadsPrior: settle(compareIso ? organicLeadsQuery(compareIso) : Promise.resolve(null), '[content-impact] GA4 organic leads prior error:'),
     urlCitations: settle(getUrlCitations(clientSlug), '[content-impact] URL citations error:'),
     // FB-035 §B prior-period url-citations (Citation Share delta + AI Citations prior)
     urlCitationsPrior: settle(compareDates
@@ -245,6 +290,6 @@ export function startContentImpact({ clientSlug, dateRange, compareRange, audien
     firstVisits: settle(firstVisitsP, '[content-impact] GA4 §C timing error:'),
     scatter: settle(scatterP),  // never rejects: it logs its own failures
     clientRow: settle(clientRowP),
-    session: settle(readSession()),  // INTERNAL_ADMIN gets the visibility switch
+    session: settle(readSession()),  // INTERNAL_ADMIN gets the Prompt gaps switch
   }
 }

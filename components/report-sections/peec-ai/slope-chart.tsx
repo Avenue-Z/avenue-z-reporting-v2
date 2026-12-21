@@ -25,10 +25,13 @@ import { computeSlopeChart } from '@/lib/peec/slope-chart'
 import type { SlopeChartInput, SlopeMetric } from '@/lib/peec/slope-chart'
 import { cn } from '@/lib/utils'
 import { useExportMode } from '@/components/export/export-mode'
+import kit from '@/components/report-sections/organic-social/design/kit.module.css'
+import { EMPTY_FRAME, type AeoLook } from './content-impact-sections/look'
 
 interface Props {
   input: SlopeChartInput
   compareActive: boolean
+  look?: AeoLook
 }
 
 const TOGGLES: { value: SlopeMetric; label: string }[] = [
@@ -58,7 +61,7 @@ const DIRECTION_COLOR: Record<string, string> = {
   flat:   '#888888',
 }
 
-export default function SlopeChart({ input, compareActive }: Props) {
+export default function SlopeChart({ input, compareActive, look = 'classic' }: Props) {
   const [metric, setMetric] = useState<SlopeMetric>('ai-referral')
   const [hoveredUrl, setHoveredUrl] = useState<string | null>(null)
   // The PDF export prints the default metric, named as a label rather than buttons, with lines drawn complete.
@@ -68,7 +71,7 @@ export default function SlopeChart({ input, compareActive }: Props) {
     <>
       {exportMode
         ? <p data-export-toggle-label="" className="text-xs font-semibold text-white">{TOGGLES.find((t) => t.value === metric)!.label}</p>
-        : <ToggleRow active={metric} onChange={setMetric} />}
+        : <ToggleRow active={metric} onChange={setMetric} look={look} />}
       <div className="space-y-1">
         <span className="inline-block rounded-full border border-white/20 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-white">{scope.chip}</span>
         <p className="text-xs text-text-muted">{scope.description}</p>
@@ -78,7 +81,7 @@ export default function SlopeChart({ input, compareActive }: Props) {
 
   if (!compareActive) {
     return (
-      <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
+      <div className={cn('flex h-64 items-center justify-center', EMPTY_FRAME[look])}>
         <p className="text-xs text-text-muted">
           Turn on a comparison period from the date picker to see which pages are gaining momentum across periods.
         </p>
@@ -92,7 +95,7 @@ export default function SlopeChart({ input, compareActive }: Props) {
     return (
       <div className="space-y-3">
         {toggles}
-        <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-white/[0.08]">
+        <div className={cn('flex h-64 items-center justify-center', EMPTY_FRAME[look])}>
           <p className="text-xs text-text-muted">No movers in this metric for the selected periods.</p>
         </div>
       </div>
@@ -121,11 +124,12 @@ export default function SlopeChart({ input, compareActive }: Props) {
   return (
     <div className="space-y-3">
       {toggles}
-      <div className="flex gap-4">
-        <div className="flex-1">
+      {/* Beside a legend of 224px a narrow section leaves the chart little or no width, so the kit look puts the legend under it there. */}
+      <div className={cn('flex gap-4', look === 'kit' && 'flex-col @2xl:flex-row')}>
+        <div className={look === 'kit' ? '@2xl:flex-1' : 'flex-1'}>
           <ResponsiveContainer width="100%" height={420}>
             <LineChart data={chartData} margin={{ top: 16, right: 16, bottom: 8, left: 0 }}>
-              <CartesianGrid stroke="#FFFFFF14" />
+              <CartesianGrid stroke="#FFFFFF14" {...(look === 'kit' ? { strokeDasharray: '4 4' } : {})} />
               <XAxis dataKey="period" tick={{ fill: '#9CA3AF', fontSize: 12 }} />
               <YAxis tickFormatter={yTickFormatter} tick={{ fill: '#9CA3AF', fontSize: 11 }} />
               {hoveredUrl && (
@@ -158,7 +162,7 @@ export default function SlopeChart({ input, compareActive }: Props) {
           </ResponsiveContainer>
         </div>
         {/* data-export-wrap: the legend is the only key to the lines, so its names print in full, not cut at "…". */}
-        <ul className={cn('flex w-56 shrink-0 flex-col gap-1 pr-1', exportMode ? 'overflow-visible' : 'overflow-y-auto')} data-export-wrap="">
+        <ul className={cn('flex', look === 'kit' ? 'w-full @2xl:w-56' : 'w-56', 'shrink-0 flex-col gap-1 pr-1', exportMode ? 'overflow-visible' : 'overflow-y-auto')} data-export-wrap="">
           {legendItems.map((p) => (
             <li
               key={p.url}
@@ -184,7 +188,18 @@ export default function SlopeChart({ input, compareActive }: Props) {
   )
 }
 
-function ToggleRow({ active, onChange }: { active: SlopeMetric; onChange: (m: SlopeMetric) => void }) {
+function ToggleRow({ active, onChange, look }: { active: SlopeMetric; onChange: (m: SlopeMetric) => void; look: AeoLook }) {
+  if (look === 'kit') {
+    return (
+      <div className={kit.topics}>
+        {TOGGLES.map((t) => (
+          <button key={t.value} type="button" aria-pressed={active === t.value} onClick={() => onChange(t.value)} className={kit.pill}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-wrap gap-2">
       {TOGGLES.map((t) => (

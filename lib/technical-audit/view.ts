@@ -163,6 +163,20 @@ export async function rowOverrideKeys(clientId: string, snapshotId: string, rowK
   return { hideKeys, overrideKey }
 }
 
+/** What the URL export needs of one row: its contributors (`detail`) and the snapshot's date and Screaming Frog run
+ *  folder. Null when the snapshot is not this client's or has no such row, same as rowOverrideKeys. */
+export async function rowExportContext(clientId: string, snapshotId: string, rowKey: string): Promise<{
+  detail: ViewIssue['detail']
+  snapshot: { id: string; snapshotDate: string; sfRunFolderId: string | null }
+} | null> {
+  const bundle = await getSnapshotBundle(clientId, snapshotId)
+  if (!bundle) return null
+  const row = mergeIssues(toSourceIssues(bundle.issues), await loadIssueMap()).find((m) => m.key === rowKey)
+  if (!row) return null
+  const { id, snapshotDate, sfRunFolderId } = bundle.snapshot
+  return { detail: row.detail, snapshot: { id, snapshotDate, sfRunFolderId } }
+}
+
 const COMMENTARY_TAB = 'peec-ai:technical-audit'
 
 /** Commentary is bound to a snapshot by its single-day period (start = end = snapshot date); deleted entries don't count.

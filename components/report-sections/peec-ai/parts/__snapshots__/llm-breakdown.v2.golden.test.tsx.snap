@@ -59,6 +59,11 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           stroke-linecap="butt"
           stroke-width="10"
         />
+        <path
+          d="M 5 60 A 5 5 0 0 0 15 60 Z"
+          data-fill-start="true"
+          fill="#10A37F"
+        />
         <line
           data-tick="true"
           stroke="#FFFFFF"
@@ -118,6 +123,11 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           stroke-linecap="butt"
           stroke-width="10"
         />
+        <path
+          d="M 5 60 A 5 5 0 0 0 15 60 Z"
+          data-fill-start="true"
+          fill="#4285F4"
+        />
         <line
           data-tick="true"
           stroke="#FFFFFF"
@@ -174,8 +184,13 @@ exports[`llm-breakdown@2 golden (resolved gauges) 1`] = `
           d="M 10 60 A 50 50 0 0 1 110 60"
           fill="none"
           stroke="#34A853"
-          stroke-linecap="butt"
+          stroke-linecap="round"
           stroke-width="10"
+        />
+        <path
+          d="M 5 60 A 5 5 0 0 0 15 60 Z"
+          data-fill-start="true"
+          fill="#34A853"
         />
         <line
           data-tick="true"

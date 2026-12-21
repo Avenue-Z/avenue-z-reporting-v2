@@ -1116,6 +1116,30 @@ export const aeoOpportunityProfoundVolumes = pgTable('aeo_opportunity_profound_v
   primaryKey({ columns: [t.keywordKey, t.month, t.settingsKey] }),
 ])
 
+// Creative Funnel (Tools > Paid Media). Finished report pages, one row per client and date range in a load. Append-only: a
+// client's newest load is what people see. List reads never select `html`. Standalone: references no other table.
+export const creativeFunnelPages = pgTable('creative_funnel_pages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientSlug: text('client_slug').notNull(),
+  clientName: text('client_name').notNull(),
+  loadId: uuid('load_id').notNull(),
+  position: integer('position').notNull(),
+  rangeKey: text('range_key').notNull(),
+  label: text('label').notNull(),
+  since: date('since').notNull(),
+  until: date('until').notNull(),
+  pulledAt: timestamp('pulled_at', { withTimezone: true }).notNull(),
+  html: text('html').notNull(),
+  sha256: text('sha256').notNull(),
+  savedBy: text('saved_by').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique('creative_funnel_pages_load_range_key').on(t.loadId, t.rangeKey),
+  index('creative_funnel_pages_client_saved_idx').on(t.clientSlug, t.savedAt.desc()),
+  check('creative_funnel_pages_html_size', sql`octet_length(${t.html}) between 1 and 4000000`),
+  check('creative_funnel_pages_dates', sql`${t.since} <= ${t.until}`),
+])
+
 // Which Shopify stores have the shared app installed. One row per store, keyed by its myshopify.com domain. Holds no
 // token and no store data: the app's connection to a store is Shopify's own, and this table only says who opened it and
 // when. `client_id` is set by hand (one store per client, hence unique) and goes null if the client is deleted.

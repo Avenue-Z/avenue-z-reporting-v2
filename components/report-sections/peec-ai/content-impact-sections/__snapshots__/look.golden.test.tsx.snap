@@ -1,0 +1,379 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the words and numbers of the classic look > compared with last year 1`] = `
+"
+How is content performing across AI and human channels?
+Which content assets earn LLM citations, where content investments translate into AI visibility, and what the content team should build next.
+How is content performing at a glance?
+Citation Share
+20.8%
+↑ 2.8pp vs previous period
+Owned share of total AI citations
+Prompt Coverage
+50%
+↑ 33.0pp vs previous period
+Tracked prompts citing owned domains
+AI Referral Traffic
+78
+↑ 212.0% vs previous period
+GA4 sessions from AI sources
+Organic Traffic
+1,417
+↓ 8.0% vs previous period
+GA4 Organic Search channel sessions
+Organic Users
+980
+↓ 3.0% vs previous period
+GA4 users from Organic Search sessions
+Organic Key Events
+41
+↑ 7.9% vs previous period
+GA4 key events from Organic Search sessions
+Content performance
+See where each page is represented in AI citations, how often it is being retrieved, and whether that exposure is translating into referral traffic and meaningful on-site behavior.
+Avenue Z content
+All cited pages
+Page
+?
+Avenue Z
+?
+Published
+?
+Last optimized
+?
+Prompt coverage
+?
+Δ
+Citation share
+?
+Δ
+AI-referred sessions
+?
+Δ
+Organic sessions
+?
+Δ
+Engagement rate
+?
+Δ
+Tide tables explained
+/guides/tide-tables
+New
+2026-06-10
+--
+33.3%
+↑ 33.3 pp
+8.0%
+--
+45
+↑ 542.9%
+231
+↑ 203.9%
+57.0%
+↑ 22.0 pp
+Ten knots, refreshed
+/guides/knots
+New · Optimized
+2026-02-02
+2026-05-04
+16.7%
+↑ 0.0 pp
+4.4%
+--
+12
+↑ 50.0%
+101
+↑ 14.8%
+55.0%
+↑ 20.0 pp
+Anchor care
+/anchor-care
+Avenue Z
+2026-03-03
+--
+16.7%
+↑ 16.7 pp
+1.8%
+--
+0
+↓ 100.0%
+0
+--
+48.0%
+↑ 23.0 pp
+Boat repair
+/services/repair
+Optimized
+--
+2026-07-01
+0.0%
+↑ 0.0 pp
+0.0%
+--
+0
+--
+290
+↓ 23.1%
+33.0%
+↓ 12.0 pp
+Mooring in wind
+/guides/mooring
+New
+2026-07-20
+--
+0.0%
+↑ 0.0 pp
+0.0%
+--
+7
+--
+38
+--
+71.0%
+--
+How quickly does new content get found?
+For new content: days from publish date to the first visit by a person arriving from search, and from an AI answer (ChatGPT, Perplexity, Gemini…). Crawler visits don't count. Measured from publish date to today, whatever range is selected.
+Median days to first search visit
+5 days
+Median days to first AI-referred visit
+27 days
+Fastest to first AI-referred visit
+9 days
+https://www.harbor.example/guides/tide-tables/
+Slowest to first AI-referred visit
+57 days
+https://harbor.example/guides/mooring
+Which pages are gaining or losing momentum?
+AI Referral Traffic
+Organic Search Traffic
+Citation Share
+All site pages
+Every page on the site, not only content Avenue Z created or optimized. Use it to spot pages worth revisiting and untouched pages that are picking up momentum.
+Tide Tables
+45
+Knots
+12
+Mooring
+7
+About
+3
+Anchor Care
+0
+AI crawler visits vs. human visits, by page
+See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.
+Visible to client
+Low Bot, High Human
+High Bot, High Human
+Low Bot, Low Human
+High Bot, Low Human
+AI crawler tracking for this site starts on Aug 1, 2026, so both axes cover Aug 1, 2026 onward.
+How to read it: both axes use a log scale (0, 1, 10, 100, …) so quiet and very busy pages fit on one chart. Top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.
+Prompt gaps
+Internal
+Tracked prompts where no owned page is cited, was cited last period but isn't now, or where our average position fell, compared with the previous period.
+Visible to client
+Prompt
+Topic
+Status
+Other sites cited
+best boat repair near me
+Services
+Not cited
+rival-marine.example
+competitor
+boating-news.example
+boat repair prices compared
+Services
+Not cited
+second-rival.example
+competitor
++4
+which knot holds best
+Learning
+Lost
+--
+how to moor in wind
+Learning
+Declining
+--
+"
+`;
+
+exports[`the words and numbers of the classic look > comparison off 1`] = `
+"
+How is content performing across AI and human channels?
+Which content assets earn LLM citations, where content investments translate into AI visibility, and what the content team should build next.
+How is content performing at a glance?
+Citation Share
+20.8%
+Owned share of total AI citations
+Prompt Coverage
+50%
+Tracked prompts citing owned domains
+AI Referral Traffic
+78
+GA4 sessions from AI sources
+Organic Traffic
+1,417
+GA4 Organic Search channel sessions
+Organic Users
+980
+GA4 users from Organic Search sessions
+Organic Key Events
+41
+GA4 key events from Organic Search sessions
+Content performance
+See where each page is represented in AI citations, how often it is being retrieved, and whether that exposure is translating into referral traffic and meaningful on-site behavior.
+Avenue Z content
+All cited pages
+Page
+?
+Avenue Z
+?
+Published
+?
+Last optimized
+?
+Prompt coverage
+?
+Δ
+Citation share
+?
+Δ
+AI-referred sessions
+?
+Δ
+Organic sessions
+?
+Δ
+Engagement rate
+?
+Δ
+Tide tables explained
+/guides/tide-tables
+New
+2026-06-10
+--
+33.3%
+--
+8.0%
+--
+45
+--
+231
+--
+57.0%
+--
+Ten knots, refreshed
+/guides/knots
+New · Optimized
+2026-02-02
+2026-05-04
+16.7%
+--
+4.4%
+--
+12
+--
+101
+--
+55.0%
+--
+Anchor care
+/anchor-care
+Avenue Z
+2026-03-03
+--
+16.7%
+--
+1.8%
+--
+0
+--
+0
+--
+48.0%
+--
+Boat repair
+/services/repair
+Optimized
+--
+2026-07-01
+0.0%
+--
+0.0%
+--
+0
+--
+290
+--
+33.0%
+--
+Mooring in wind
+/guides/mooring
+New
+2026-07-20
+--
+0.0%
+--
+0.0%
+--
+7
+--
+38
+--
+71.0%
+--
+How quickly does new content get found?
+For new content: days from publish date to the first visit by a person arriving from search, and from an AI answer (ChatGPT, Perplexity, Gemini…). Crawler visits don't count. Measured from publish date to today, whatever range is selected.
+Median days to first search visit
+5 days
+Median days to first AI-referred visit
+27 days
+Fastest to first AI-referred visit
+9 days
+https://www.harbor.example/guides/tide-tables/
+Slowest to first AI-referred visit
+57 days
+https://harbor.example/guides/mooring
+Which pages are gaining or losing momentum?
+Turn on a comparison period from the date picker to see which pages are gaining momentum across periods.
+AI crawler visits vs. human visits, by page
+See which pages are being crawled most by AI systems and how that compares with the human traffic those pages generate. Crawler visits come from Profound and count AI assistant, training and agent bots, not search-engine indexing. Human visits are GA4 sessions, excluding visits referred by AI tools. Follows the selected date range.
+Visible to client
+Low Bot, High Human
+High Bot, High Human
+Low Bot, Low Human
+High Bot, Low Human
+AI crawler tracking for this site starts on Aug 1, 2026, so both axes cover Aug 1, 2026 onward.
+How to read it: both axes use a log scale (0, 1, 10, 100, …) so quiet and very busy pages fit on one chart. Top right is crawled a lot and visited a lot; top left is visited by people but rarely crawled; bottom right is crawled a lot but few people arrive (AI is reading it, not sending traffic); bottom left gets little of either.
+Prompt gaps
+Internal
+Tracked prompts where no owned page is cited, was cited last period but isn't now, or where our average position fell, compared with the previous period.
+Visible to client
+Prompt
+Topic
+Status
+Other sites cited
+best boat repair near me
+Services
+Not cited
+rival-marine.example
+competitor
+boating-news.example
+boat repair prices compared
+Services
+Not cited
+second-rival.example
+competitor
++4
+which knot holds best
+Learning
+Lost
+--
+how to moor in wind
+Learning
+Declining
+--
+"
+`;

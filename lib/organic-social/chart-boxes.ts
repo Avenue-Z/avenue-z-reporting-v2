@@ -14,7 +14,8 @@ export type ChartBoxTab = 'overview' | Ch
 
 /** What a box sits under. The KPI kinds are Overview's KPI Check-In cards, one per platform. */
 export type ChartKind = PlatformKind | `kpi-${Ch}`
-/** The two YouTube-only daily graphs (spec 2026-12-14-youtube-tab-design.md 4.3). */
+/** The last two are YouTube's only (spec 2026-12-14-youtube-tab-design.md 4.3). avg-view-duration's graph is off the tab
+ *  (Jasmine, 2026-12-16), so its box is never drawn; its id stays, as every id does. */
 type PlatformKind = 'followers' | 'engagements' | 'ytd-followers' | 'ytd-views' | 'avg-view-duration' | 'video-views'
 
 type PlatformId = `${Ch}:${PlatformKind}`
@@ -28,8 +29,8 @@ export const CHART_BOX_PREFIX = 'organic-social:chart:' as const
 
 const lower = (c: DashChannel) => c.toLowerCase() as Ch
 
-/** The kinds a platform tab has boxes for. Every platform has the four, except YouTube, whose tab draws its outline's four
- *  daily graphs and no YTD (spec 2026-12-14-youtube-tab-design.md 4.3). */
+/** The kinds a platform tab has boxes for. Every platform has the four, except YouTube: one for each of its outline's four
+ *  daily graphs, three of them drawn, and no YTD (spec 2026-12-14-youtube-tab-design.md 4.3 and 2b). */
 const STANDARD_KINDS: readonly PlatformKind[] = ['followers', 'engagements', 'ytd-followers', 'ytd-views']
 const KINDS_BY_CHANNEL: Partial<Record<DashChannel, readonly PlatformKind[]>> = {
   YOUTUBE: ['followers', 'avg-view-duration', 'video-views', 'engagements'],

@@ -54,7 +54,7 @@ function KpiTile({ def, cur, prev, points, active, onSelect }: {
       type="button"
       aria-pressed={active}
       onClick={onSelect}
-      className={`${kit.kpi} flex flex-col text-left`}
+      className={`${kit.kpi} flex cursor-pointer flex-col text-left`}
       style={active ? { borderColor: 'var(--cyan)' } : undefined}
     >
       <span className={kit.t}>{def.label}</span>

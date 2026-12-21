@@ -1,0 +1,27 @@
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function plainDate(date: string, includeYear: boolean) {
+  const [year, month, day] = date.split('-')
+  return `${months[Number(month) - 1]} ${Number(day)}${includeYear ? `, ${year}` : ''}`
+}
+
+export function rangeLine(since: string, until: string): string {
+  const acrossYears = since.slice(0, 4) !== until.slice(0, 4)
+  return `${plainDate(since, acrossYears)} to ${plainDate(until, true)}`
+}
+
+const eastern = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+function easternDay(instant: Date) {
+  const parts = Object.fromEntries(eastern.formatToParts(instant).map(({ type, value }) => [type, value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
+
+export function pulledLine(pulledAt: Date, now: Date): { text: string; old: boolean } {
+  const day = easternDay(pulledAt)
+  // Compare the two calendar dates at UTC midnight so a clock change cannot add or subtract an hour.
+  const days = (Date.parse(easternDay(now)) - Date.parse(day)) / 86_400_000
+  return { text: `Pulled ${plainDate(day, true)}.`, old: days > 7 }
+}

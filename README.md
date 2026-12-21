@@ -12,6 +12,9 @@ channels (Paid Search, Meta, LinkedIn).
 > **New here? Read in this order:** [`ENGINEERS.md`](./ENGINEERS.md)
 > (Reports-product onboarding) then [`CLAUDE.md`](./CLAUDE.md) (platform
 > architecture). This README is the quick start; the full map is below.
+>
+> **Picking up the AEO Opportunity Model?** Start with its
+> [current status and handoff](./lib/aeo-opportunity-model/README.md).
 
 ## Documentation Map
 
@@ -25,6 +28,7 @@ This repo hosts **two products** over one shared spine. The docs below are
 | `CLAUDE.md` | Platform architecture / shared spine + Supermetrics reference | ✅ current |
 | `lib/dashboard/ENGINEERS.md` | **Configurable dashboard** product: blocks → bindings → resolvers → adapters, caching, sharing | ✅ current |
 | `lib/commentary/ENGINEERS.md` | **Report commentary**: the per-client opt-in render path, draft→approved flow, soft delete, and the client-safety boundary | ✅ current |
+| [`lib/aeo-opportunity-model/README.md`](./lib/aeo-opportunity-model/README.md) | **AEO Opportunity Model** (Tools, New Business), **current status and handoff**: what's live where, what's proven, open issues and the steps to go live. How to run it: `ENGINEERS.md` in the same folder | ✅ current |
 | `lib/organic-social/aeo-informed/ENGINEERS.md` | **AEO Informed Social adapter**: rebuilds the Organic Social x AEO tables and graphs from Peec's reports API (read only, not wired to a page yet), with the rules, the data gate and contract that every result passes, failure behavior and what is not exact yet. Generated contract: `docs/contracts/aeo-informed-social/`. Findings: `docs/findings/2026-11-09-os-x-aeo-peec-rebuild.md` | ✅ current |
 | `lib/dashboard/CLAUDE.md` · `components/dashboard/CLAUDE.md` | Terse working rules for the dashboard engine + its UI | ✅ current |
 | `TODO.md` | Standing task list | ✅ current |
