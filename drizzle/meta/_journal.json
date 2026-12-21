@@ -295,6 +295,13 @@
       "when": 1797452200625,
       "tag": "0041_creative_funnel_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797872552003,
+      "tag": "0042_shopify_installs",
+      "breakpoints": true
     }
   ]
 }

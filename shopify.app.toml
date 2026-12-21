@@ -1,0 +1,22 @@
+name = "Avenue Z Reporting"
+client_id = "<from the Dev Dashboard; public, but Paul confirms it>"
+application_url = "https://reporting.avenuez.com/shopify-app"
+embedded = true
+
+[auth]
+redirect_urls = [ "https://reporting.avenuez.com/shopify-app" ]
+
+[access_scopes]
+scopes = "read_reports"
+
+[access.admin]
+embedded_app_direct_api_access = true
+direct_api_mode = "online"
+
+[webhooks]
+api_version = "2026-10"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://reporting.avenuez.com/api/shopify-app/webhooks"
