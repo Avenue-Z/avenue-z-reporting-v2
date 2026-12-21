@@ -3,13 +3,14 @@ import { isValidShop } from '@/lib/shopify/oauth'
 
 // A Shopify ID token is a short JWT (well under 2 KB); anything larger is not one, so it is refused before parsing.
 const MAX_TOKEN_LENGTH = 8192
-const CLOCK_TOLERANCE_S = 5
+// Shopify's own library allows 10 seconds (JWT_PERMITTED_CLOCK_TOLERANCE in @shopify/shopify-api).
+const CLOCK_TOLERANCE_S = 10
 
 /**
  * Checks the ID token Shopify gives an embedded app and returns the shop it names and when Shopify issued it (iat), or
  * null for any token that fails.
  * The shop comes only from the verified claims: HS256 signature with the app's secret, audience is this app, not
- * expired or early (5 seconds of clock drift allowed), and iss and dest name the same myshopify.com shop.
+ * expired or early (10 seconds of clock drift allowed), and iss and dest name the same myshopify.com shop.
  * iat orders an open against an uninstall (installs.ts), so it is required and may not be ahead of our clock.
  */
 export async function shopFromIdToken(

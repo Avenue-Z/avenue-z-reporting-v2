@@ -21,6 +21,14 @@ function headers(over: Record<string, string | null> = {}, body = BODY) {
 }
 
 describe('readWebhook', () => {
+  test('raw bytes are signed as they are, not decoded first', () => {
+    // An invalid UTF-8 byte: decoding turns it into U+FFFD, three different bytes.
+    const raw = Buffer.from([0x7b, 0xff, 0x7d])
+    const sig = createHmac('sha256', SECRET).update(raw).digest('base64')
+    expect(readWebhook(headers({ 'x-shopify-hmac-sha256': sig }), raw, SECRET)).not.toBeNull()
+    expect(readWebhook(headers({ 'x-shopify-hmac-sha256': sig }), raw.toString('utf8'), SECRET)).toBeNull()
+  })
+
   test('a correct X-Shopify-Hmac-Sha256 over the raw body is accepted', () => {
     const r = readWebhook(headers(), BODY, SECRET)
     expect(r).toMatchObject({ topic: 'app/uninstalled', shop: 'test-store.myshopify.com' })

@@ -49,7 +49,11 @@ export async function recordOpen(shop: string, issuedAt: Date): Promise<{ linked
   return { linked: rows[0]?.clientId != null }
 }
 
-/** Marks an uninstall, unless the store opened the app after it (a late or replayed webhook) or one is already recorded. */
+/**
+ * Marks an uninstall, unless the store opened the app after it (a late delivery) or one is already recorded. The time is
+ * X-Shopify-Triggered-At, which the signature does not cover: a replayed signed body with a later time is NOT stopped here.
+ * The route's body check only stops one store's body being used against another store.
+ */
 export async function markUninstalled(shop: string, triggeredAt: Date): Promise<void> {
   const domain = cleanShop(shop)
   cleanDate(triggeredAt)

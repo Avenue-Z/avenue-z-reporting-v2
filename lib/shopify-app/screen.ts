@@ -18,7 +18,7 @@ const COPY = {
   notLinked: 'Installed. Your Avenue Z team will finish connecting this store.',
   failed: "We couldn't confirm the connection. Reload this page to try again.",
   shared:
-    "Daily totals only: total sales, orders, new customers and returning customers. This app doesn't request or store names, emails, phone numbers, addresses or individual orders, and it can't change anything in your store.",
+    "Daily totals only: total sales, orders, new customers and returning customers, and your store's currency. This app doesn't request or store names, emails, phone numbers, addresses or individual orders, and it can't change anything in your store.",
 }
 
 const CARDS: Array<[heading: string, metric: string]> = [

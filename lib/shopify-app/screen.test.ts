@@ -73,7 +73,7 @@ describe('a valid shop', () => {
     const d = dom(ok().html)
     const text = d.body.textContent ?? ''
     expect(text).toContain(
-      "Daily totals only: total sales, orders, new customers and returning customers. This app doesn't request or store names, emails, phone numbers, addresses or individual orders, and it can't change anything in your store.",
+      "Daily totals only: total sales, orders, new customers and returning customers, and your store's currency. This app doesn't request or store names, emails, phone numbers, addresses or individual orders, and it can't change anything in your store.",
     )
     expect(text).not.toMatch(/can't see/i)
     const a = d.querySelector('a[href="/shopify-app/privacy"]')

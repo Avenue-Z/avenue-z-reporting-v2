@@ -1,6 +1,7 @@
 /**
  * Verifies a Shopify webhook delivery. The signature is HMAC-SHA256 over the raw body with the app's client secret,
- * base64, in X-Shopify-Hmac-Sha256. The shop, topic and time come from headers, which the signature does NOT cover, so
+ * base64, in X-Shopify-Hmac-Sha256. Pass the bytes as received: decoding them first (Request.text()) drops a byte order
+ * mark and replaces invalid UTF-8, so the signature would no longer match. The shop, topic and time come from headers, which the signature does NOT cover, so
  * they are checked strictly here (the shop against isValidShop, the time as a UTC ISO date that is not in the future).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
@@ -10,12 +11,13 @@ import { isValidShop } from '@/lib/shopify/oauth'
 const MAX_FUTURE_MS = 5 * 60_000
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
 
-export function readWebhook(headers: Headers, rawBody: string, secret: string):
+export function readWebhook(headers: Headers, rawBody: Uint8Array | string, secret: string):
   { topic: string; shop: string; triggeredAt: Date } | null {
   if (!secret) return null
   const given = headers.get('x-shopify-hmac-sha256')
   if (!given) return null
-  const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest()
+  const hmac = createHmac('sha256', secret)
+  const expected = (typeof rawBody === 'string' ? hmac.update(rawBody, 'utf8') : hmac.update(rawBody)).digest()
   const sent = Buffer.from(given, 'base64')
   // A length check first: timingSafeEqual throws on buffers of different lengths.
   if (sent.length !== expected.length || !timingSafeEqual(sent, expected)) return null

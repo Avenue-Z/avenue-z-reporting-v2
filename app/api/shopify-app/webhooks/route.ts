@@ -21,7 +21,7 @@ function logSafe(value: string): string {
  * The header shop is unsigned, so it is checked against the signed body. Both topics that change a row fail closed:
  * shop/redact needs a JSON object whose shop_domain is present and equal to the header shop, with no `customer` key;
  * app/uninstalled needs a JSON object whose myshopify_domain is a string equal to the header shop (absent, null or
- * different is refused). Every other topic acts on nothing and passes without parsing.
+ * different changes nothing). Every other topic acts on nothing and passes without parsing.
  */
 function signedShopMatches(topic: string, shop: string, rawBody: string): boolean {
   if (topic !== 'shop/redact' && topic !== 'app/uninstalled') return true
@@ -43,15 +43,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Not configured' }, { status: 500 })
   }
 
-  const rawBody = await req.text()
+  // The signature covers the bytes as sent, so they are checked before any decoding.
+  const rawBody = Buffer.from(await req.arrayBuffer())
   const hook = readWebhook(req.headers, rawBody, secret)
   if (!hook) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { shop, triggeredAt } = hook
   const topic = logSafe(hook.topic)
 
-  if (!signedShopMatches(topic, shop, rawBody)) {
-    console.error(`[shopify-app] webhook ${topic} for ${shop} does not match its signed body`)
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!signedShopMatches(topic, shop, rawBody.toString('utf8'))) {
+    // The body is Shopify's own (the signature passed) and a retry would send it unchanged, so it is acknowledged and
+    // nothing is changed. A 401 would only make Shopify retry it for 4 hours.
+    console.error(`[shopify-app] webhook ${topic} for ${shop} does not match its signed body; nothing changed`)
+    return NextResponse.json({ ok: true, ignored: true })
   }
 
   try {

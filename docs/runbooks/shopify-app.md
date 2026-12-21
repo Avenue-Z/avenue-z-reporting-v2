@@ -67,7 +67,7 @@ The connector's private key is separate: rotate it per the connector runbook in 
 3. Check: the four cards draw, the status line settles, and the response carries
    `Content-Security-Policy: frame-ancestors https://<that store> https://admin.shopify.com;`.
 4. Uninstall, and confirm `uninstalled_at` is set on the row.
-   Use a real uninstall for this: Shopify's sample payload (for example from a CLI-triggered test) has `myshopify_domain` null and is answered 401.
+   Use a real uninstall for this: Shopify's sample payload (for example from a CLI-triggered test) has `myshopify_domain` null, so it changes nothing (answered 200 and logged as not matching its signed body).
 
 ## Submitting
 

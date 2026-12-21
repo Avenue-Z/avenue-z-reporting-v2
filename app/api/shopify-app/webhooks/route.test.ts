@@ -54,6 +54,24 @@ describe('signature', () => {
   })
 })
 
+describe('raw bytes', () => {
+  // The signature covers the bytes Shopify sent, so the body must not be decoded before it is checked: text() drops a
+  // leading byte order mark and replaces invalid UTF-8.
+  test.each([['a byte order mark', [0xef, 0xbb, 0xbf, 0x7b, 0x7d]], ['an invalid UTF-8 byte', [0x7b, 0xff, 0x7d]]])(
+    'a body with %s, signed over its bytes: accepted', async (_n, bytes) => {
+      const raw = Buffer.from(bytes)
+      const res = await POST(new Request('http://localhost/api/shopify-app/webhooks', {
+        method: 'POST',
+        headers: {
+          'x-shopify-hmac-sha256': createHmac('sha256', SECRET).update(raw).digest('base64'), 'x-shopify-topic': 'customers/redact',
+          'x-shopify-shop-domain': SHOP, 'x-shopify-triggered-at': AT,
+        },
+        body: raw,
+      }))
+      expect(res.status).toBe(200)
+    })
+})
+
 describe('topics', () => {
   test('app/uninstalled calls markUninstalled(shop, X-Shopify-Triggered-At)', async () => {
     const res = await POST(req('app/uninstalled'))
@@ -97,31 +115,40 @@ describe('topics', () => {
 })
 
 describe('shop cross-check (headers are not signed, the body is)', () => {
-  test('shop/redact whose signed body names another shop: 401, no database call', async () => {
+  // A signed body that does not match is Shopify's own and will not change on a retry, so it is acknowledged and nothing
+  // is changed (a 401 would only make Shopify retry the same body for 4 hours).
+  test('a mismatched signed body is logged with the topic and shop only', async () => {
+    await POST(req('app/uninstalled', { myshopify_domain: 'other-store.myshopify.com', email: 'owner@example.com' }))
+    expect(logged()).toContain(`app/uninstalled for ${SHOP} does not match its signed body`)
+    expect(logged()).not.toContain('owner@example.com')
+    expect(logged()).not.toContain('other-store')
+  })
+
+  test('shop/redact whose signed body names another shop: 200, no database call', async () => {
     const res = await POST(req('shop/redact', { shop_domain: 'other-store.myshopify.com' }))
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(200)
     expect(requestRedact).not.toHaveBeenCalled()
   })
-  test('app/uninstalled whose signed body names another shop: 401, no database call', async () => {
+  test('app/uninstalled whose signed body names another shop: 200, no database call', async () => {
     const res = await POST(req('app/uninstalled', { myshopify_domain: 'other-store.myshopify.com' }))
-    expect(res.status).toBe(401)
+    expect(res.status).toBe(200)
     expect(markUninstalled).not.toHaveBeenCalled()
   })
-  test.each([['not json', 'not json'], ['a JSON array', '[]'], ['JSON null', 'null']])('app/uninstalled with %s: 401, no database call', async (_n, body) => {
-    expect((await POST(req('app/uninstalled', body))).status).toBe(401)
+  test.each([['not json', 'not json'], ['a JSON array', '[]'], ['JSON null', 'null']])('app/uninstalled with %s: 200, no database call', async (_n, body) => {
+    expect((await POST(req('app/uninstalled', body))).status).toBe(200)
     expect(markUninstalled).not.toHaveBeenCalled()
   })
   test.each([['absent', { id: 1 }], ['null', { myshopify_domain: null }], ['mismatched', { myshopify_domain: 'other-store.myshopify.com' }]])(
-    'app/uninstalled with myshopify_domain %s: 401, no database call', async (_n, body) => {
-      expect((await POST(req('app/uninstalled', body))).status).toBe(401)
+    'app/uninstalled with myshopify_domain %s: 200, no database call', async (_n, body) => {
+      expect((await POST(req('app/uninstalled', body))).status).toBe(200)
       expect(markUninstalled).not.toHaveBeenCalled()
     })
   test.each(['customers/redact', 'customers/data_request', 'orders/create'])('%s with a signed body that is not a JSON object: still 200', async (topic) => {
     for (const body of ['not json', '[]', 'null']) expect((await POST(req(topic, body))).status).toBe(200)
   })
   test.each([['customers/redact payload', { shop_domain: SHOP, shop_id: 1, customer: { id: 7 } }], ['customers/data_request payload', { shop_domain: SHOP, customer: {}, orders_requested: [] }]])(
-    'shop/redact carrying a %s: 401, no database call', async (_n, body) => {
-      expect((await POST(req('shop/redact', body))).status).toBe(401)
+    'shop/redact carrying a %s: 200, no database call', async (_n, body) => {
+      expect((await POST(req('shop/redact', body))).status).toBe(200)
       expect(requestRedact).not.toHaveBeenCalled()
     })
   test('shop/redact with exactly shop_id and shop_domain: processed', async () => {
@@ -138,8 +165,8 @@ describe('shop cross-check (headers are not signed, the body is)', () => {
     ['a missing shop_domain', { shop_id: 1 }],
     ['an app/uninstalled-shaped body', { myshopify_domain: SHOP }],
     ['a shop_domain that is not a string', { shop_domain: 5 }],
-  ])('shop/redact with %s: 401, no database call', async (_n, body) => {
-    expect((await POST(req('shop/redact', body))).status).toBe(401)
+  ])('shop/redact with %s: 200, no database call', async (_n, body) => {
+    expect((await POST(req('shop/redact', body))).status).toBe(200)
     expect(requestRedact).not.toHaveBeenCalled()
   })
 })

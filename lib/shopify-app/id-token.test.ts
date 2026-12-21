@@ -56,6 +56,11 @@ describe('a token that must not be trusted', () => {
   })
 })
 
-test('5 seconds of clock drift is tolerated', async () => {
-  expect(await shopFromIdToken(await sign({ nbf: sec(NOW) + 4, iat: sec(NOW) + 4 }), ENV, NOW)).toMatchObject({ shop: SHOP })
+// Shopify's own library allows 10 seconds (JWT_PERMITTED_CLOCK_TOLERANCE in @shopify/shopify-api).
+test('10 seconds of clock drift is tolerated', async () => {
+  expect(await shopFromIdToken(await sign({ nbf: sec(NOW) + 9, iat: sec(NOW) + 9 }), ENV, NOW)).toMatchObject({ shop: SHOP })
+})
+
+test('more than 10 seconds ahead is refused', async () => {
+  expect(await shopFromIdToken(await sign({ nbf: sec(NOW) + 12, iat: sec(NOW) + 12 }), ENV, NOW)).toBeNull()
 })
