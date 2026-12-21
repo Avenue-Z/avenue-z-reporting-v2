@@ -562,9 +562,11 @@ Apply it to each database before the code arrives. Only `lib/creative-funnel/sto
 
 PRs #646 and #811 also need a migration number. Whichever merges later must generate its migration again.
 
-## Shopify app install record (not applied on any database)
+## Shopify app install record (on dev only)
 
-`drizzle/0042_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Not applied on dev, staging or production; each needs Paul's written go. Apply in journal order after `0041`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+`drizzle/0042_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Staging and production each need Paul's written go. Apply in journal order after `0041`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-21 with `scripts/migrate-http.ts`, on Paul's written go. A read-only check first showed 48 ledger rows with only `0042` pending. After the run: 49 ledger rows, nothing pending, the table empty with its primary key, unique `client_id` and foreign key (`on delete set null`), and no other table's columns changed. The grant below was not run on dev.
 
 Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
 
