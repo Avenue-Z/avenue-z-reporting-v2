@@ -9,15 +9,19 @@ import { revalidatePath } from 'next/cache'
 import { getClientBySlug } from '@/lib/db/queries'
 import { isTechAuditStaff } from '@/lib/technical-audit/staff'
 import { MAX_GSC_BYTES, parseGscCwv, parseGscPageIndexing } from '@/lib/technical-audit/gsc-export'
-import { completeRun, getSnapshotBundle, setHidden, setOverride, setSnapshotStatus } from '@/lib/technical-audit/store'
-import { rowOverrideKeys } from '@/lib/technical-audit/view'
+import { fetchAhrefsIssueUrls } from '@/lib/technical-audit/ahrefs'
+import { findSfIssueUrls } from '@/lib/technical-audit/sf'
+import { buildUrlCsv, collectIssueUrls } from '@/lib/technical-audit/url-export'
+import { completeRun, getRunRaw, getSnapshotBundle, setHidden, setOverride, setSnapshotStatus } from '@/lib/technical-audit/store'
+import { rowExportContext, rowOverrideKeys } from '@/lib/technical-audit/view'
 import type { RowOverrideKeys } from '@/lib/technical-audit/view'
 import type { TechAuditMetricsInsert } from '@/lib/technical-audit/store'
 import type { Parsed, SourceIssue, TaSource } from '@/lib/technical-audit/types'
 
-type Result = { ok: true } | { ok: false; error: string }
+type Failure = { ok: false; error: string }
+type Result = { ok: true } | Failure
 
-const fail = (error: string): Result => ({ ok: false, error })
+const fail = (error: string): Failure => ({ ok: false, error })
 const FORBIDDEN = fail('forbidden')
 const SAVE_FAILED = fail('Could not save. Try again.')
 /** The row the page named is not in that snapshot now: usually the issue map changed (an hourly refresh after a Sheet
@@ -161,7 +165,7 @@ export async function unpublishSnapshot(input: { clientSlug: string; snapshotId:
 
 /** The client and the server-built override keys of one issue row (the row whose canonical key is `issueKey` in
  *  that client's snapshot), or the refusal. The browser names the row; it never sends the keys to write. */
-async function findRow(slug: string, snapshotId: string, issueKey: string): Promise<{ slug: string; clientId: string; keys: RowOverrideKeys } | Result> {
+async function findRow(slug: string, snapshotId: string, issueKey: string): Promise<{ slug: string; clientId: string; keys: RowOverrideKeys } | Failure> {
   const client = await getClientBySlug(slug)
   if (!client) return fail('client not found')
   let keys: RowOverrideKeys | null
@@ -241,4 +245,50 @@ export async function setIssueHidden(
   }
   revalidateReports()
   return { ok: true }
+}
+
+/** The whole export may take this long before Ahrefs requests stop (collectIssueUrls adds a line saying so). */
+const EXPORT_BUDGET_MS = 45_000
+
+/** A file-name part: lower-case letters and digits joined by single dashes, at most 60 characters. */
+const fileSlug = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'issue'
+
+/** The affected URLs of one issue row as CSV text (staff only). Same guards and row lookup as setIssueHidden, so a
+ *  non-staff caller or a key that is not in that client's snapshot is refused before anything is fetched. Reads only;
+ *  Ahrefs and Drive are asked for this one row's lists. */
+export async function exportIssueUrls(
+  input: { clientSlug: string; snapshotId: string; issueKey: string },
+): Promise<{ ok: true; csv: string; filename: string } | { ok: false; error: string }> {
+  const email = await staffEmail()
+  if (!email) return FORBIDDEN
+  if (typeof input !== 'object' || input === null) return fail('invalid request')
+  const slug = asSlug(input.clientSlug)
+  const snapshotId = asSnapshotId(input.snapshotId)
+  const issueKey = asIssueKey(input.issueKey)
+  if (!slug) return fail('invalid client')
+  if (!snapshotId) return fail('invalid snapshot')
+  if (!issueKey) return fail('invalid issue')
+
+  const row = await findRow(slug, snapshotId, issueKey)
+  if ('ok' in row) return row
+  const failed = fail('Could not export. Try again.')
+  try {
+    const [client, ctx] = await Promise.all([getClientBySlug(row.slug), rowExportContext(row.clientId, snapshotId, issueKey)])
+    if (!client || !ctx) return ROW_CHANGED
+    const lines = await collectIssueUrls(
+      { getRunRaw, fetchAhrefsIssueUrls, findSfIssueUrls },
+      {
+        slug: row.slug, clientId: row.clientId, snapshot: ctx.snapshot, ahrefsProjectId: client.ahrefsProjectId ?? null,
+        detail: ctx.detail, deadlineMs: Date.now() + EXPORT_BUDGET_MS,
+      },
+    )
+    return {
+      ok: true,
+      csv: buildUrlCsv(lines),
+      filename: `affected-urls-${row.slug}-${ctx.snapshot.snapshotDate}-${fileSlug(issueKey)}.csv`,
+    }
+  } catch {
+    console.error(`[tech-audit] ${row.slug} ${snapshotId} export failed`)
+    return failed
+  }
 }

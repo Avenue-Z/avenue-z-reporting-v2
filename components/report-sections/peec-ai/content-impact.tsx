@@ -25,7 +25,7 @@ import { CRAWLERS } from './content-impact-sections/crawlers-head'
 import { GAPS } from './content-impact-sections/gaps-head'
 import { HEIGHTS } from './content-impact-sections/heights'
 import type { AeoLook } from './content-impact-sections/look'
-import { AiReferralTile, CitationShareTile, OrganicTile, PromptCoverageTile, kpiWords } from './content-impact-sections/kpis'
+import { AiReferralTile, CitationShareTile, OrganicKeyEventsTile, OrganicTile, OrganicUsersTile, PromptCoverageTile, kpiWords } from './content-impact-sections/kpis'
 import { ContentTableSection } from './content-impact-sections/content'
 import { DiscoverySection } from './content-impact-sections/discovery'
 import { MomentumSection } from './content-impact-sections/momentum'
@@ -119,7 +119,7 @@ export async function ContentImpactReport({
 
   const requests = startContentImpact({ clientSlug, dateRange, compareRange, audience, skipCrawlers, ...(newView ? { fixedRange } : {}) })
   const compareActive = requests.compareIso !== null
-  const words = kpiWords(models)
+  const words = kpiWords(models, clientRow?.ga4Config)
   // Decided here, not only in GapsSection: a client viewer with the block off must not see even its placeholder.
   const showGaps = shouldComputePromptGaps({
     audience,
@@ -159,6 +159,12 @@ export async function ContentImpactReport({
       <Section name={words.organic.label} placeholder={<KpiSkeleton {...words.organic} {...tile} />}>
         <OrganicTile requests={requests} models={models} look={look} />
       </Section>
+      <Section name={words.organicUsers.label} placeholder={<KpiSkeleton {...words.organicUsers} {...tile} />}>
+        <OrganicUsersTile requests={requests} models={models} look={look} />
+      </Section>
+      <Section name={words.organicKeyEvents.label} placeholder={<KpiSkeleton {...words.organicKeyEvents} {...tile} />}>
+        <OrganicKeyEventsTile requests={requests} models={models} look={look} />
+      </Section>
     </>
   )
 
@@ -167,12 +173,12 @@ export async function ContentImpactReport({
     kpis: newView ? (
       <>
         <h3 className={f.kicker} data-export-keep-with-next="">{KPI_TITLE}</h3>
-        <div className="mt-3 grid grid-cols-2 gap-3 @2xl:grid-cols-4" data-export-block="">{kpis}</div>
+        <div className="mt-3 grid grid-cols-2 gap-3 @2xl:grid-cols-3" data-export-block="">{kpis}</div>
       </>
     ) : (
       <div>
         <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-text-muted" data-export-keep-with-next="">{KPI_TITLE}</h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-export-block="">{kpis}</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-export-block="">{kpis}</div>
       </div>
     ),
     content: (

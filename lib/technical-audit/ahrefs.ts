@@ -170,3 +170,46 @@ export async function fetchAhrefs(
 }
 
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
+
+const PAGE_SIZE = 1000
+const MAX_PAGE_REQUESTS = 10
+
+/** The URLs Ahrefs lists for one issue id on the crawl the snapshot used (same `date` as fetchAhrefs). Pages of 1,000
+ *  sorted by url so offsets are stable; at most 10 requests (50 API units each). `truncated` is true when the 10th
+ *  page came back full, so there may be more. `deadlineMs` (epoch ms): once past, no further page is requested and
+ *  `stopped` is true, with the pages already read kept. A failed first page throws ahrefsGet's fixed strings; a later
+ *  failed page returns the pages already read with `failed` true (they were read and paid for). */
+export async function fetchAhrefsIssueUrls(
+  projectId: string,
+  snapshotDate: string,
+  issueId: string,
+  deadlineMs?: number,
+): Promise<{ urls: string[]; truncated: boolean; stopped?: boolean; failed?: boolean }> {
+  const key = process.env.AHREFS_API_KEY
+  if (!key) throw new Error('Missing AHREFS_API_KEY')
+  const urls: string[] = []
+  for (let i = 0; i < MAX_PAGE_REQUESTS; i++) {
+    if (deadlineMs !== undefined && Date.now() > deadlineMs) return { urls, truncated: false, stopped: true }
+    let pages: unknown[]
+    try {
+      const body = await ahrefsGet('site-audit/page-explorer', {
+        project_id: projectId,
+        date: `${snapshotDate}T23:59:59`,
+        issue_id: issueId,
+        select: 'url',
+        order_by: 'url:asc',
+        limit: String(PAGE_SIZE),
+        offset: String(i * PAGE_SIZE),
+      }, key)
+      const list = isRecord(body) ? body.pages : undefined
+      if (!Array.isArray(list)) throw new Error('Ahrefs page list unreadable')
+      pages = list
+    } catch (e) {
+      if (i === 0) throw e
+      return { urls, truncated: false, failed: true }
+    }
+    for (const p of pages) if (isRecord(p) && typeof p.url === 'string') urls.push(p.url)
+    if (pages.length < PAGE_SIZE) return { urls, truncated: false }
+  }
+  return { urls, truncated: true }
+}

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./google', () => ({ googleToken: vi.fn(async () => 'tok-secret') }))
 
-import { fetchIssuesOverview, listSfRuns, parseRunFolderName, parseSfIssuesOverview } from './sf'
+import { fetchIssuesOverview, findSfIssueUrls, listSfRuns, parseRunFolderName, parseSfIssuesOverview, sfIssueFileStem } from './sf'
 import { googleToken } from './google'
 
 const fixture = readFileSync(join(__dirname, '__fixtures__', 'sf-issues-overview.csv'), 'utf-8')
@@ -163,5 +163,100 @@ describe('Drive calls', () => {
     const u = new URL(fetchMock.mock.calls[1][0] as string)
     expect(u.pathname).toContain('/files/y')
     expect(u.searchParams.get('alt')).toBe('media')
+  })
+})
+
+describe('sfIssueFileStem', () => {
+  it.each([
+    ['Response Codes: Internal Client Error (4xx)', 'response_codes_internal_client_error_4xx'],
+    ['H1: Missing', 'h1_missing'],
+    ['  --Page Titles: Over 60 Characters--  ', 'page_titles_over_60_characters'],
+    ['response_codes_internal_client_error_(4xx)', 'response_codes_internal_client_error_4xx'],
+    ['', ''],
+  ])('%j -> %j', (name, stem) => {
+    expect(sfIssueFileStem(name)).toBe(stem)
+  })
+})
+
+describe('findSfIssueUrls', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  const FOLDER = 'application/vnd.google-apps.folder'
+  type Tree = Record<string, { files?: { id: string; name: string }[]; folders?: { id: string; name: string }[] }>
+  /** A fake Drive: answers listings from `tree` (by parent id and folder/non-folder query) and downloads from `bodies`. */
+  const drive = (tree: Tree, bodies: Record<string, string>) => vi.fn(async (url: string) => {
+    const u = new URL(url)
+    if (u.searchParams.get('alt') === 'media') {
+      const id = decodeURIComponent(u.pathname.split('/').pop() ?? '')
+      return new Response(bodies[id] ?? '', { status: bodies[id] === undefined ? 404 : 200 })
+    }
+    const q = u.searchParams.get('q') ?? ''
+    const parent = /^'([^']+)' in parents/.exec(q)?.[1] ?? ''
+    const node = tree[parent] ?? {}
+    const wantFolders = q.includes(`mimeType='${FOLDER}'`)
+    return jsonRes({ files: wantFolders ? node.folders ?? [] : node.files ?? [] })
+  })
+  const CSV = 'Address,Status Code\nhttps://example.com/a,404\n"https://example.com/b?x=1,2",404\n\nhttps://example.com/a,404\n'
+
+  it('reads the Address column of the top-level file whose name matches the issue', async () => {
+    const fetchMock = drive(
+      { run1: { files: [
+        { id: 'ov', name: 'issues_overview_report.csv' },
+        { id: 'other', name: 'h1_missing.csv' },
+        { id: 'hit', name: 'response_codes_internal_client_error_(4xx).csv' },
+      ] } },
+      { hit: CSV },
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await findSfIssueUrls('run1', 'Response Codes: Internal Client Error (4xx)'))
+      .toEqual(['https://example.com/a', 'https://example.com/b?x=1,2'])
+  })
+
+  it('looks one level down in subfolders, matching the extension case-insensitively', async () => {
+    vi.stubGlobal('fetch', drive(
+      {
+        run1: { files: [{ id: 'ov', name: 'issues_overview_report.csv' }], folders: [{ id: 'sub1', name: 'issues_reports' }] },
+        sub1: { files: [{ id: 'hit', name: 'H1_Missing.CSV' }] },
+      },
+      { hit: 'Address\nhttps://example.com/h\n' },
+    ))
+    expect(await findSfIssueUrls('run1', 'H1: Missing')).toEqual(['https://example.com/h'])
+  })
+
+  it('finds the header row below a title line', async () => {
+    vi.stubGlobal('fetch', drive(
+      { run1: { files: [{ id: 'hit', name: 'h1_missing.csv' }] } },
+      { hit: '\uFEFF"H1: Missing"\nAddress,Indexability\nhttps://example.com/t,Indexable\n' },
+    ))
+    expect(await findSfIssueUrls('run1', 'H1: Missing')).toEqual(['https://example.com/t'])
+  })
+
+  it('returns null when no file matches, never matching the issues overview', async () => {
+    vi.stubGlobal('fetch', drive(
+      {
+        run1: { files: [{ id: 'ov', name: 'issues_overview_report.csv' }, { id: 'x', name: 'h1_missing.xlsx' }], folders: [{ id: 'sub1', name: 'a' }] },
+        sub1: { files: [{ id: 'y', name: 'h1_missing_extra.csv' }] },
+      },
+      {},
+    ))
+    expect(await findSfIssueUrls('run1', 'H1: Missing')).toBeNull()
+    expect(await findSfIssueUrls('run1', 'Issues Overview Report')).toBeNull()
+  })
+
+  it('returns null for an issue name with no letters or digits', async () => {
+    const fetchMock = drive({ run1: { files: [{ id: 'x', name: '_.csv' }] } }, {})
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await findSfIssueUrls('run1', '---')).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('throws a fixed message when the file has no Address column', async () => {
+    vi.stubGlobal('fetch', drive({ run1: { files: [{ id: 'hit', name: 'h1_missing.csv' }] } }, { hit: 'URL\nhttps://example.com/a\n' }))
+    await expect(findSfIssueUrls('run1', 'H1: Missing')).rejects.toThrow(/^Missing column 'Address'$/)
+  })
+
+  it('rejects a folder id that could break out of the query', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    await expect(findSfIssueUrls("x' or '1'='1", 'H1: Missing')).rejects.toThrow('Invalid folder id')
   })
 })

@@ -59,7 +59,7 @@ vi.mock('@/lib/profound/crawler-visits', async () => ({
   getProfoundCrawlerVisits: await source('profound', 'getProfoundCrawlerVisits', (_slug: string, from: string, to: string) =>
     ({ status: 'ok', domain: 'harbor.example', byPath: { '/guides/knots': 4 }, from, to }), { healthCritical: false }),
 }))
-vi.mock('./kpis', (orig) => sections(orig, 'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile'))
+vi.mock('./kpis', (orig) => sections(orig, 'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile', 'OrganicUsersTile', 'OrganicKeyEventsTile'))
 vi.mock('./content', (orig) => sections(orig, 'ContentTableSection'))
 vi.mock('./discovery', (orig) => sections(orig, 'DiscoverySection'))
 vi.mock('./momentum', (orig) => sections(orig, 'MomentumSection'))
@@ -136,9 +136,9 @@ describe.each([
   // The same list the tab gave before it loaded section by section (a6c92323), less the two requests it no longer makes:
   // peec.getAgentAnalytics and the GA4 landing host × source report.
   it.each([
-    ['no comparison', undefined, { ga4: 5, urls: 1, coverage: 2 }],
-    ['the previous period', 'previous_period', { ga4: 9, urls: 2, coverage: 2 }],
-    ['the previous year', 'previous_year', { ga4: 9, urls: 2, coverage: 3 }],
+    ['no comparison', undefined, { ga4: 6, urls: 1, coverage: 2 }],
+    ['the previous period', 'previous_period', { ga4: 11, urls: 2, coverage: 2 }],
+    ['the previous year', 'previous_year', { ga4: 11, urls: 2, coverage: 3 }],
   ] as const)('lists every source of a healthy page: %s', async (_name, compareRange, n) => {
     const { beacon, status } = await probe(report(compareRange))
     expect(status).toBe('ok')
@@ -172,7 +172,7 @@ describe.each([
   })
 
   it.each([
-    'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile', 'ContentTableSection', 'DiscoverySection',
+    'CitationShareTile', 'PromptCoverageTile', 'AiReferralTile', 'OrganicTile', 'OrganicUsersTile', 'OrganicKeyEventsTile', 'ContentTableSection', 'DiscoverySection',
     'MomentumSection', 'CrawlersSection', 'GapsSection',
   ])('says down when %s crashes', async (name) => {
     script.crash = name
@@ -193,7 +193,7 @@ describe.each([
     const waiting = ['getOverview', 'runReport', 'getCoverageProjection', 'getUrlCitations', 'getData', 'getProfoundCrawlerVisits']
     const open = waiting.map(hold)
     const stream = streamPage(<TooltipProvider>{report('previous_period')}</TooltipProvider>)
-    await vi.waitFor(() => expect(stream.drawn().querySelectorAll('[data-export-pending]')).toHaveLength(9))
+    await vi.waitFor(() => expect(stream.drawn().querySelectorAll('[data-export-pending]')).toHaveLength(11))
     expect(stream.drawn().querySelectorAll(`.${kit.root}`)).toHaveLength(kitPages)
     open.forEach((release) => release())
     expect((await stream.settled()).querySelector('[data-export-pending]')).toBeNull()

@@ -116,7 +116,7 @@ it.each([
   const fixed = `custom:${NOVEMBER}`
   expect(asked('overview')).toEqual([fixed])
   expect(asked('synopsis')).toEqual([fixed])
-  expect(asked('ga4')).toEqual([...Array(4).fill(prior), ...Array(2).fill(NOVEMBER), fixed, fixed])
+  expect(asked('ga4')).toEqual([...Array(5).fill(prior), ...Array(3).fill(NOVEMBER), fixed, fixed])
   expect(asked('coverage')).toEqual(compareRange === 'previous_period' ? [OCTOBER, NOVEMBER] : [LAST_YEAR, OCTOBER, NOVEMBER])
   expect(asked('scatter')).toEqual([NOVEMBER])
   // Given no dates, these two cover Peec's own last 30 days whatever the page shows; the comparison is the page's.

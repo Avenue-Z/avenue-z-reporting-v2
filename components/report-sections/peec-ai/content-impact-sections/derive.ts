@@ -6,6 +6,7 @@ import { coverageAvailable as isCoverageUsable, type CoverageProjection } from '
 import type { AEOModel } from '@/lib/peec/models'
 import type { GA4Row } from '@/lib/ga4/types'
 import { isAiSource } from '@/lib/constants'
+import { sumLeadEventConversions } from '@/lib/ga4/lead-events'
 import { ownDomainsOf } from './requests'
 
 /** KPI 1: Citation Share. Mirror Overview's definition (peec-ai/index.tsx).
@@ -101,4 +102,47 @@ export function organic(ga4TrafficMainRows: GA4Row[] | null, ga4TrafficPriorRows
       ? ((organicTraffic - organicTrafficPrior) / organicTrafficPrior) * 100
       : null
   return { organicTraffic, organicTrafficDelta }
+}
+
+/** A GA4 cell as a number. Null when it is missing, blank or not a number: a bad cell must not read as 0. */
+const cellNumber = (v: unknown): number | null => {
+  if (v === null || v === undefined || String(v).trim() === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+/** Sums one metric over the Organic Search rows. Null when rows is null or any such cell is malformed; no such row is 0. */
+function sumOrganic(rows: GA4Row[] | null, metric: 'activeUsers' | 'keyEvents'): number | null {
+  if (rows === null) return null
+  let sum = 0
+  for (const r of rows.filter(isOrganicRow)) {
+    const n = cellNumber(r[metric])
+    if (n === null) return null
+    sum += n
+  }
+  return sum
+}
+
+const percentChange = (current: number | null, prior: number | null) =>
+  current !== null && prior !== null && prior > 0 ? ((current - prior) / prior) * 100 : null
+
+/** KPIs 5 and 6: Organic Users and Organic Key Events, both for Organic Search sessions only.
+ *  `main` / `prior` come from the activeUsers + keyEvents query. `leads` is null when the client has no lead-event
+ *  allowlist (key events are then GA4's keyEvents); with an allowlist its summed eventCount counts instead, the same
+ *  rule as the Overview's AI search leads, and a failed lead query (null rows) leaves key events unknown. */
+export function organicEngagement(
+  main: GA4Row[] | null,
+  prior: GA4Row[] | null,
+  leads: { main: GA4Row[] | null; prior: GA4Row[] | null } | null,
+) {
+  const users = sumOrganic(main, 'activeUsers')
+  const usersPrior = sumOrganic(prior, 'activeUsers')
+  const keyEvents = leads ? sumLeadEventConversions(leads.main) : sumOrganic(main, 'keyEvents')
+  const keyEventsPrior = leads ? sumLeadEventConversions(leads.prior) : sumOrganic(prior, 'keyEvents')
+  return {
+    users,
+    usersDelta: percentChange(users, usersPrior),
+    keyEvents,
+    keyEventsDelta: percentChange(keyEvents, keyEventsPrior),
+  }
 }

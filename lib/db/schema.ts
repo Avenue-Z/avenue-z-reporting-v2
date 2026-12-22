@@ -1139,3 +1139,17 @@ export const creativeFunnelPages = pgTable('creative_funnel_pages', {
   check('creative_funnel_pages_html_size', sql`octet_length(${t.html}) between 1 and 4000000`),
   check('creative_funnel_pages_dates', sql`${t.since} <= ${t.until}`),
 ])
+
+// Which Shopify stores have the shared app installed. One row per store, keyed by its myshopify.com domain. Holds no
+// token and no store data: the app's connection to a store is Shopify's own, and this table only says who opened it and
+// when. `client_id` is set by hand (one store per client, hence unique) and goes null if the client is deleted.
+// `redact_requested_at` is Shopify's shop/redact request, or the daily purge's own 3 days after an uninstall if that never
+// came (queueMissedRedacts); the row is deleted 14 days after it (purgeRedacted).
+export const shopifyInstalls = pgTable('shopify_installs', {
+  shopDomain: text('shop_domain').primaryKey(),
+  clientId: uuid('client_id').unique().references(() => clients.id, { onDelete: 'set null' }),
+  installedAt: timestamp('installed_at', { withTimezone: true }).notNull(),
+  lastOpenedAt: timestamp('last_opened_at', { withTimezone: true }).notNull(),
+  uninstalledAt: timestamp('uninstalled_at', { withTimezone: true }),
+  redactRequestedAt: timestamp('redact_requested_at', { withTimezone: true }),
+})

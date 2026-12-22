@@ -7,9 +7,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 vi.mock('@/lib/technical-audit/store', () => ({
-  getSnapshotBundle: vi.fn(), completeRun: vi.fn(), setSnapshotStatus: vi.fn(), setOverride: vi.fn(), setHidden: vi.fn(),
+  getSnapshotBundle: vi.fn(), getRunRaw: vi.fn(), completeRun: vi.fn(), setSnapshotStatus: vi.fn(), setOverride: vi.fn(), setHidden: vi.fn(),
 }))
-vi.mock('@/lib/technical-audit/view', () => ({ rowOverrideKeys: vi.fn() }))
+vi.mock('@/lib/technical-audit/view', () => ({ rowOverrideKeys: vi.fn(), rowExportContext: vi.fn() }))
+vi.mock('@/lib/technical-audit/url-export', () => ({ collectIssueUrls: vi.fn(), buildUrlCsv: vi.fn() }))
+vi.mock('@/lib/technical-audit/ahrefs', () => ({ fetchAhrefsIssueUrls: vi.fn() }))
+vi.mock('@/lib/technical-audit/sf', () => ({ findSfIssueUrls: vi.fn() }))
 vi.mock('@/lib/technical-audit/gsc-export', () => ({
   MAX_GSC_BYTES: 2_097_152, parseGscPageIndexing: vi.fn(), parseGscCwv: vi.fn(),
 }))
@@ -19,8 +22,9 @@ import { revalidatePath } from 'next/cache'
 import { getClientBySlug } from '@/lib/db/queries'
 import { completeRun, getSnapshotBundle, setHidden, setOverride, setSnapshotStatus } from '@/lib/technical-audit/store'
 import { parseGscCwv, parseGscPageIndexing } from '@/lib/technical-audit/gsc-export'
-import { rowOverrideKeys } from '@/lib/technical-audit/view'
-import { publishSnapshot, setIssueHidden, setIssueOverride, unpublishSnapshot, uploadGscExport } from './tech-audit'
+import { rowExportContext, rowOverrideKeys } from '@/lib/technical-audit/view'
+import { buildUrlCsv, collectIssueUrls } from '@/lib/technical-audit/url-export'
+import { exportIssueUrls, publishSnapshot, setIssueHidden, setIssueOverride, unpublishSnapshot, uploadGscExport } from './tech-audit'
 
 const SNAP = '3f0c2a52-7a53-4a55-9c1e-1b1f2f3a4b5c'
 const ROW_CHANGED = 'This row has changed. Reload the page and try again.'
@@ -308,5 +312,73 @@ describe('setIssueHidden', () => {
     vi.mocked(setHidden).mockRejectedValue(new Error('secret-row'))
     expect(await setIssueHidden(ok)).toEqual({ ok: false, error: 'Could not save. Try again.' })
     expect(logged()).not.toContain('secret-row')
+  })
+})
+
+describe('exportIssueUrls', () => {
+  const ok = { clientSlug: 'a-client', snapshotId: SNAP, issueKey: 'foo' }
+  const detail = [{ source: 'sf', nativeName: 'H1: Missing', urlCount: 1 }]
+  beforeEach(() => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ id: 'client-1', slug: 'a-client', ahrefsProjectId: '1234' } as never)
+    vi.mocked(rowExportContext).mockResolvedValue({
+      detail, snapshot: { id: SNAP, snapshotDate: '2026-11-01', sfRunFolderId: 'run-1' },
+    } as never)
+    vi.mocked(collectIssueUrls).mockResolvedValue([])
+    vi.mocked(buildUrlCsv).mockReturnValue('csv-text')
+  })
+
+  test('a non-staff caller is forbidden and nothing is looked up or fetched', async () => {
+    as('reader@client.com', 'CLIENT_VIEWER')
+    expect(await exportIssueUrls(ok)).toEqual({ ok: false, error: 'forbidden' })
+    as(null)
+    expect(await exportIssueUrls(ok)).toEqual({ ok: false, error: 'forbidden' })
+    expect(getClientBySlug).not.toHaveBeenCalled()
+    expect(collectIssueUrls).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['an empty issue key', { issueKey: '' }],
+    ['a snapshot id that is not a uuid', { snapshotId: 'nope' }],
+    ['an empty client slug', { clientSlug: ' ' }],
+  ])('%s is refused before any lookup', async (_n, over) => {
+    expect((await exportIssueUrls({ ...ok, ...over } as never)).ok).toBe(false)
+    expect(rowOverrideKeys).not.toHaveBeenCalled()
+    expect(collectIssueUrls).not.toHaveBeenCalled()
+  })
+
+  test('an issue key not in that snapshot is an error and nothing is fetched', async () => {
+    vi.mocked(rowOverrideKeys).mockResolvedValue(null)
+    expect(await exportIssueUrls(ok)).toEqual({ ok: false, error: ROW_CHANGED })
+    expect(rowExportContext).not.toHaveBeenCalled()
+    expect(collectIssueUrls).not.toHaveBeenCalled()
+  })
+
+  test('an unknown client is a plain result', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue(null as never)
+    expect(await exportIssueUrls(ok)).toEqual({ ok: false, error: 'client not found' })
+    expect(collectIssueUrls).not.toHaveBeenCalled()
+  })
+
+  test('happy path: collects for the row with a 45 s deadline and returns the csv and a file name', async () => {
+    const r = await exportIssueUrls({ ...ok, issueKey: 'Meta Description: Missing / Empty' })
+    expect(r).toEqual({ ok: true, csv: 'csv-text', filename: 'affected-urls-a-client-2026-11-01-meta-description-missing-empty.csv' })
+    expect(rowExportContext).toHaveBeenCalledWith('client-1', SNAP, 'Meta Description: Missing / Empty')
+    const [deps, input] = vi.mocked(collectIssueUrls).mock.calls[0]
+    expect(Object.keys(deps).sort()).toEqual(['fetchAhrefsIssueUrls', 'findSfIssueUrls', 'getRunRaw'])
+    expect(input).toEqual({
+      slug: 'a-client', clientId: 'client-1', snapshot: { id: SNAP, snapshotDate: '2026-11-01', sfRunFolderId: 'run-1' },
+      ahrefsProjectId: '1234', detail, deadlineMs: Date.parse('2026-11-25T15:00:00Z') + 45_000,
+    })
+  })
+
+  test('an issue key with no letters or digits still gets a usable file name', async () => {
+    const r = await exportIssueUrls({ ...ok, issueKey: '***' })
+    expect(r.ok && r.filename).toBe('affected-urls-a-client-2026-11-01-issue.csv')
+  })
+
+  test('an unexpected failure is a plain result with no message leaked', async () => {
+    vi.mocked(collectIssueUrls).mockRejectedValue(new Error('secret-host'))
+    expect(await exportIssueUrls(ok)).toEqual({ ok: false, error: 'Could not export. Try again.' })
+    expect(logged()).not.toContain('secret-host')
   })
 })
