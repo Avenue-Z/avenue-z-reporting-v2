@@ -71,7 +71,7 @@ row 7 below (today the original error propagates). The recheck rows below apply 
 | 1 | `service === true` | the token unchanged | no |
 | 2 | the test admin: `testAdmin.vercelEnv !== 'production'`, `testAdmin.email` and `testAdmin.password` set, and the token's email equals `testAdmin.email` (both normalised with `normalizeEmail`, as `lib/auth/test-admin.ts:36-38` does) | the token unchanged | no |
 | 3 | no string `email` | `null` (no session) | no |
-| 4 | a row for the email | the token with `role` and `clientSlug` from the row | yes |
+| 4 | a row for the email | the token with `role` and `clientSlug` from the row; a password session whose row is for another client: `null` (2026-12-17) | yes |
 | 5 | no row, `@avenuez.com` | the token with `INTERNAL_ANALYST` / `avenue-z` (what sign-in gives) | yes |
 | 6 | no row, any other email | `null` (no session) | yes |
 | 7 | the lookup throws | logs one line, then throws a new `Error('session recheck failed')` with no `cause` (no session for that request) | yes |
@@ -109,11 +109,12 @@ request; staff with no row keep the default `INTERNAL_ANALYST` view.
 
 ## 4. Effect
 - A removed client user: the next request has no session; the proxy sends them to `/login` (`proxy.ts:9-11`).
-- A moved user: the next request carries the new slug, so the old portal is refused by the existing checks.
+- A moved user: a password session has no session on the next request, and the user signs in again (changed 2026-12-17; it
+  carried the new slug before). A Google session carries the new slug.
 - A role change (for example `CLIENT_ADMIN` to `CLIENT_VIEWER`, or a new `INTERNAL_ADMIN` row): effective on the next
   request, with no sign-out and sign-in.
 - A staff member whose row is deleted keeps the default `INTERNAL_ANALYST` view (row 5, known limit).
-- Nobody signs in more often; the 30 days from sign-in is unchanged.
+- Nobody signs in more often, except a user moved to another client (2026-12-17); the 30 days from sign-in is unchanged.
 - Cost: one indexed read (`users.email` with its client) per render that calls `auth()`: the proxy, then the page's
   render (its calls share the React cache), plus server actions. About two per page load. UNVERIFIED count; the
   `timed` PERF logs show it once deployed, with `PERF_LOG=1` (`lib/perf.ts:15`).
@@ -136,7 +137,7 @@ request; staff with no row keep the default `INTERNAL_ANALYST` view.
 |---|---|---|---|
 | 1 | unchanged client user | same role and slug | J1 |
 | 2 | role changed in the database | new role on the next read | J2 |
-| 3 | moved to another client | new slug on the next read | J3 |
+| 3 | moved to another client | password session: `null`; Google session: new slug on the next read | J3 |
 | 4 | removed client user | `null` | J4 |
 | 5 | staff with no row, or row deleted | `INTERNAL_ANALYST` / `avenue-z` | J5 |
 | 6 | service cookie | unchanged, no lookup | J6, S1 |
@@ -152,7 +153,7 @@ request; staff with no row keep the default `INTERNAL_ANALYST` view.
 - J1 a row returns its role and slug; `sub`, `name`, `email` and an extra claim are kept; `lookup` called once with the
   email.
 - J2 a token with `CLIENT_ADMIN` and a row with `CLIENT_VIEWER` returns `CLIENT_VIEWER`.
-- J3 a token with slug `a` and a row with slug `b` returns `b`.
+- J3 a token with slug `a` and a row with slug `b` returns `null` for a password session, `b` for a Google one.
 - J4 no row for `someone@client.test` returns `null`.
 - J5 no row for `someone@avenuez.com` returns `INTERNAL_ANALYST` / `avenue-z`.
 - J6 `service: true` returns the same token; `lookup` not called.
