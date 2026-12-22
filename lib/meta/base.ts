@@ -13,8 +13,7 @@ export async function metaQuery(
 ): Promise<Record<string, string>[]> {
   const client = await getClientBySlug(slug)
   const accountId = client?.metaConfig?.metaAdAccountId
-  const envVar = client?.smApiKeyEnvVar
-  if (!accountId || !envVar) throw new Error(`meta_config / sm_api_key_env_var missing for ${slug}`)
+  if (!accountId) throw new Error(`meta_config missing for ${slug}`)
   const { startDate, endDate } = parseDateRange(dateRange)
   // On BigQuery there is no live fallback (C2, as Google Ads in C3): a miss throws and the part shows its
   // error card. The page clips its range to what the marts hold first (metaWindow).
@@ -27,6 +26,8 @@ export async function metaQuery(
       throw err
     }
   }
+  const envVar = client.smApiKeyEnvVar
+  if (!envVar) throw new Error(`sm_api_key_env_var missing for ${slug}`)
   const apiKey = process.env[envVar]
   if (!apiKey) throw new Error(`Missing env var ${envVar}`)
   const result = await smQuery({

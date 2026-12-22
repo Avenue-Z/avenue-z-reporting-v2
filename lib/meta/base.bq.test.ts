@@ -44,6 +44,19 @@ describe('metaQuery backend', () => {
     expect(readMetaMarts).toHaveBeenCalledWith('act_1480350426850960', ['cost'], '2026-09-01', '2026-09-30', 200)
     expect(smQuery).not.toHaveBeenCalled()
   })
+  test('BigQuery needs no Supermetrics key: a client without one is served from the marts', async () => {
+    vi.stubEnv('DATA_BACKEND_META', 'bq')
+    vi.stubEnv('BQ_CLIENTS', 'bq-only')
+    vi.mocked(getClientBySlug).mockResolvedValue({ metaConfig: { metaAdAccountId: 'act_1' }, smApiKeyEnvVar: null } as never)
+    vi.mocked(readMetaMarts).mockResolvedValue([{ cost: '1.5' }])
+    expect(await metaQuery('bq-only', ['cost'], RANGE)).toEqual([{ cost: '1.5' }])
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+  test('off BigQuery, a client without a Supermetrics key still fails, naming the missing setting', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ metaConfig: { metaAdAccountId: 'act_1' }, smApiKeyEnvVar: null } as never)
+    await expect(metaQuery('bq-only', ['cost'], RANGE)).rejects.toThrow('sm_api_key_env_var missing for bq-only')
+    expect(smQuery).not.toHaveBeenCalled()
+  })
   test('a client off the allowlist stays live', async () => {
     vi.stubEnv('DATA_BACKEND_META', 'bq')
     vi.stubEnv('BQ_CLIENTS', 'renaissance')
