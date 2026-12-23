@@ -1,0 +1,24 @@
+# Staging, for the development store test (plan Task C1). Deploy with: shopify app deploy --config staging
+# There is one app, so deploying this points the app at staging until shopify.app.toml is deployed again.
+name = "Avenue Z Reporting"
+client_id = "33f8e7aad4af9c585a74c25134eea210"
+application_url = "https://staging.reporting.avenuez.com/shopify-app"
+embedded = true
+
+[auth]
+redirect_urls = [ "https://staging.reporting.avenuez.com/shopify-app" ]
+
+[access_scopes]
+scopes = "read_reports"
+
+[access.admin]
+embedded_app_direct_api_access = true
+direct_api_mode = "online"
+
+[webhooks]
+api_version = "2026-10"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "https://staging.reporting.avenuez.com/api/shopify-app/webhooks"
