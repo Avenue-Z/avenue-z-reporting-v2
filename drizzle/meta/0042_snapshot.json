@@ -1,5 +1,5 @@
 {
-  "id": "75b162e1-0744-489f-a20b-e813b040e3ac",
+  "id": "27e29348-954b-485a-9117-942b57108b80",
   "prevId": "f452263e-85df-4ac0-a7b6-c40bbfdd6654",
   "version": "7",
   "dialect": "postgresql",
@@ -1738,153 +1738,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.creative_funnel_refreshes": {
-      "name": "creative_funnel_refreshes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "client_slug": {
-          "name": "client_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "step": {
-          "name": "step",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "steps": {
-          "name": "steps",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "beat_at": {
-          "name": "beat_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_at": {
-          "name": "requested_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "load_id": {
-          "name": "load_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "audits": {
-          "name": "audits",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "results": {
-          "name": "results",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "creative_funnel_refreshes_open_client": {
-          "name": "creative_funnel_refreshes_open_client",
-          "columns": [
-            {
-              "expression": "client_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"creative_funnel_refreshes\".\"status\" in ('waiting', 'running')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "creative_funnel_refreshes_one_running": {
-          "name": "creative_funnel_refreshes_one_running",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"creative_funnel_refreshes\".\"status\" = 'running'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "creative_funnel_refreshes_kind": {
-          "name": "creative_funnel_refreshes_kind",
-          "value": "\"creative_funnel_refreshes\".\"kind\" in ('numbers', 'full')"
-        },
-        "creative_funnel_refreshes_status": {
-          "name": "creative_funnel_refreshes_status",
-          "value": "\"creative_funnel_refreshes\".\"status\" in ('waiting', 'running', 'done', 'failed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.dash_response_locks": {
       "name": "dash_response_locks",
       "schema": "",
@@ -2370,6 +2223,77 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.shopify_installs": {
+      "name": "shopify_installs",
+      "schema": "",
+      "columns": {
+        "shop_domain": {
+          "name": "shop_domain",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "client_id": {
+          "name": "client_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "installed_at": {
+          "name": "installed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_opened_at": {
+          "name": "last_opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uninstalled_at": {
+          "name": "uninstalled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "redact_requested_at": {
+          "name": "redact_requested_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shopify_installs_client_id_clients_id_fk": {
+          "name": "shopify_installs_client_id_clients_id_fk",
+          "tableFrom": "shopify_installs",
+          "tableTo": "clients",
+          "columnsFrom": [
+            "client_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "shopify_installs_client_id_unique": {
+          "name": "shopify_installs_client_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "client_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

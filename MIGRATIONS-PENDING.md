@@ -562,8 +562,18 @@ Apply it to each database before the code arrives. Only `lib/creative-funnel/sto
 
 PRs #646 and #811 also need a migration number. Whichever merges later must generate its migration again.
 
+## Shopify app install record (on dev only)
+
+`drizzle/0042_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Staging and production each need Paul's written go. Apply in journal order after `0041`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.
+
+Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-21 with `scripts/migrate-http.ts`, on Paul's written go. A read-only check first showed 48 ledger rows with only `0042` pending. After the run: 49 ledger rows, nothing pending, the table empty with its primary key, unique `client_id` and foreign key (`on delete set null`), and no other table's columns changed. The grant below was not run on dev.
+
+Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
+
+Numbering note: this was 0040 until #809 merged with its own `0040`; it was regenerated as 0041 with a later `when`, then as 0042 after #824 merged its own `0041`, each time before it ran anywhere, with the SQL unchanged. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after this one if it lands later.
+
 ## Creative Funnel refreshes (pending)
 
-`drizzle/0042_creative_funnel_refreshes.sql` adds a standalone table with two checks and two partial unique indexes. Existing tables and saved pages stay unchanged.
+`drizzle/0043_creative_funnel_refreshes.sql` adds a standalone table with two checks and two partial unique indexes. Existing tables and saved pages stay unchanged.
 
 Apply it before enabling `CREATIVE_FUNNEL_REFRESH_JOB` in each environment. With the setting empty or invalid the dashboard never queries the table. Clearing the setting disables manual pulls and leaves the history intact.

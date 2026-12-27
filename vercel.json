@@ -24,6 +24,10 @@
     {
       "path": "/api/tech-audit/sweep",
       "schedule": "20 6 * * *"
+    },
+    {
+      "path": "/api/shopify-app/purge",
+      "schedule": "40 6 * * *"
     }
   ]
 }
