@@ -562,6 +562,14 @@ Apply it to each database before the code arrives. Only `lib/creative-funnel/sto
 
 PRs #646 and #811 also need a migration number. Whichever merges later must generate its migration again.
 
+## Creative Funnel client setup (not applied anywhere)
+
+`drizzle/0043_creative_funnel_setup.sql` adds five tables: `creative_funnel_clients`, `creative_funnel_setup`, `creative_funnel_previews`, `creative_funnel_people` and `creative_funnel_people_log`. No existing table or row changes, and none of them points at another table.
+
+Nothing reads them until `CREATIVE_FUNNEL_SETUP_JOB` is set. Apply it to a database, and have our job write the records for the clients already there, before setting that. With the setting on, a client with no record isn't in the Creative Funnel menu.
+
+Numbering note: #855 also holds a `0043`. Whichever merges second must generate its migration again.
+
 ## Shopify app install record (on dev only)
 
 `drizzle/0042_shopify_installs.sql` adds one table, `shopify_installs`, keyed by the store's myshopify.com domain, with a unique nullable `client_id` (foreign key to `clients`, `on delete set null`). It holds no token and no store data. No existing table or row changes. Staging and production each need Paul's written go. Apply in journal order after `0041`, before the build that includes it reaches that environment. Rolling back the app leaves the table in place and unused.

@@ -1140,6 +1140,90 @@ export const creativeFunnelPages = pgTable('creative_funnel_pages', {
   check('creative_funnel_pages_dates', sql`${t.since} <= ${t.until}`),
 ])
 
+// Creative Funnel's client setup (off until CREATIVE_FUNNEL_SETUP_JOB is set). Our own job writes the first and the third table:
+// each client's record is signed there, and one that isn't is refused. The dashboard adds requests and reads the answers.
+export const creativeFunnelClients = pgTable('creative_funnel_clients', {
+  accountId: text('account_id').primaryKey(),
+  clientSlug: text('client_slug').notNull().unique(),
+  displayName: text('display_name').notNull().unique(),
+  state: text('state').$type<'checking' | 'blocked' | 'ready' | 'live' | 'paused' | 'removed'>().notNull(),
+  revision: integer('revision').notNull(),
+  record: text('record').notNull(),
+  signature: text('signature').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check('creative_funnel_clients_account', sql`${t.accountId} ~ '^[0-9]{1,30}$'`),
+  check('creative_funnel_clients_slug', sql`${t.clientSlug} ~ '^[a-z0-9][a-z0-9-]{0,39}$'`),
+  check('creative_funnel_clients_name', sql`char_length(${t.displayName}) between 1 and 60`),
+  check('creative_funnel_clients_state', sql`${t.state} in ('checking', 'blocked', 'ready', 'live', 'paused', 'removed')`),
+])
+
+/** One row per thing a person asked for. Never deleted: it's the history. One open request per account. */
+export const creativeFunnelSetup = pgTable('creative_funnel_setup', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: text('kind').$type<'add' | 'check' | 'view' | 'compare' | 'publish' | 'discard' | 'name' | 'pause' | 'start' | 'zero' | 'remove' | 'reopen'>().notNull(),
+  accountId: text('account_id').notNull(),
+  revision: integer('revision'),
+  payload: jsonb('payload').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+  status: text('status').$type<'waiting' | 'running' | 'done' | 'failed'>().notNull().default('waiting'),
+  code: text('code'),
+  result: jsonb('result'),
+  beatAt: timestamp('beat_at', { withTimezone: true }),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+}, (t) => [
+  check('creative_funnel_setup_kind', sql`${t.kind} in ('add', 'check', 'view', 'compare', 'publish', 'discard', 'name', 'pause', 'start', 'zero', 'remove', 'reopen')`),
+  check('creative_funnel_setup_status', sql`${t.status} in ('waiting', 'running', 'done', 'failed')`),
+  check('creative_funnel_setup_account', sql`${t.accountId} ~ '^[0-9]{1,30}$'`),
+  check('creative_funnel_setup_revision', sql`(${t.kind} = 'add') = (${t.revision} is null)`),
+  uniqueIndex('creative_funnel_setup_one_open').on(t.accountId).where(sql`${t.status} in ('waiting', 'running')`),
+  index('creative_funnel_setup_account_idx').on(t.accountId, t.requestedAt.desc()),
+])
+
+/** Pages waiting for Publish. `totals` is for our job only: nothing here may read it (lib/creative-funnel/setup-store.ts). */
+export const creativeFunnelPreviews = pgTable('creative_funnel_previews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientSlug: text('client_slug').notNull(),
+  clientName: text('client_name').notNull(),
+  loadId: uuid('load_id').notNull(),
+  position: integer('position').notNull(),
+  rangeKey: text('range_key').notNull(),
+  label: text('label').notNull(),
+  since: date('since').notNull(),
+  until: date('until').notNull(),
+  pulledAt: timestamp('pulled_at', { withTimezone: true }).notNull(),
+  html: text('html').notNull(),
+  sha256: text('sha256').notNull(),
+  savedBy: text('saved_by').notNull(),
+  savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
+  viewRevision: integer('view_revision').notNull(),
+  totals: jsonb('totals'),
+}, (t) => [
+  unique('creative_funnel_previews_load_range_key').on(t.loadId, t.rangeKey),
+  index('creative_funnel_previews_client_idx').on(t.clientSlug),
+  check('creative_funnel_previews_html_size', sql`octet_length(${t.html}) between 1 and 4000000`),
+  check('creative_funnel_previews_dates', sql`${t.since} <= ${t.until}`),
+])
+
+/** Who can add and set up clients, one row at most, and every change made to it. Owners come from CREATIVE_FUNNEL_OWNERS. */
+export const creativeFunnelPeople = pgTable('creative_funnel_people', {
+  id: boolean('id').primaryKey().default(true),
+  adders: jsonb('adders').$type<string[]>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  updatedBy: text('updated_by').notNull(),
+}, (t) => [check('creative_funnel_people_single_row', sql`${t.id}`)])
+
+export const creativeFunnelPeopleLog = pgTable('creative_funnel_people_log', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+  changedBy: text('changed_by').notNull(),
+  field: text('field').notNull(),
+  oldValue: jsonb('old_value'),
+  newValue: jsonb('new_value'),
+}, (t) => [index('creative_funnel_people_log_changed_idx').on(t.changedAt)])
+
 // Which Shopify stores have the shared app installed. One row per store, keyed by its myshopify.com domain. Holds no
 // token and no store data: the app's connection to a store is Shopify's own, and this table only says who opened it and
 // when. `client_id` is set by hand (one store per client, hence unique) and goes null if the client is deleted.
