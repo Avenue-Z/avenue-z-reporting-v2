@@ -66,7 +66,7 @@ export function readPayload(kind: SetupKind, payload: unknown): Record<string, u
 
 // Only the fields we show. Every other one is ignored, so the job can add to its record without breaking this page.
 const savedView = view.extend({ steps: z.array(z.object({ key: z.string(), name: z.string(), shown: z.boolean() })).min(1) })
-  .extend({ revision: z.int() }).loose()
+  .extend({ targets: z.object({ cost_per_result: z.number().nullable(), roas: z.number().nullable() }), revision: z.int() }).loose()
 const record = z.object({
   blocked_by: z.string().nullish(),
   view: savedView.nullish(),
@@ -136,12 +136,14 @@ export function allowed(kind: Exclude<SetupKind, 'add'>, c: Client): boolean {
   }
 }
 
+// The job stamps a match with its own clock, which can run a little ahead of the database's.
+const CLOCK_ROOM = 5 * 60_000
 /** A match on the goal being set up, from the last 7 days. */
 export function matchCounts(c: Client, now: number) {
   const goal = (c.draft ?? c.view)?.goal
   if (!c.compare?.matched || c.compare.goal !== goal) return false
   const age = now - Date.parse(c.compare.at)
-  return age >= 0 && age <= MATCH_DAYS * DAY
+  return age >= -CLOCK_ROOM && age <= MATCH_DAYS * DAY
 }
 
 /** Our numbers stay hidden until a person has typed Ads Manager's, except on a live client that keeps its goal. */

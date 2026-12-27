@@ -15,6 +15,7 @@ const missing = () => reply(404, "This preview isn't here. Go back and open it a
 /** One page of a preview, for people who can set up clients, in the same locked frame as a report. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    if (!setupJob()) return missing()
     const user = (await auth())?.user
     const access = await setupAccess(user)
     if (!access.ok) {
@@ -23,7 +24,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       return reply(403, "You don't have access to this.")
     }
     const { id } = await params
-    if (!setupJob() || !isReportId(id)) return missing()
+    if (!isReportId(id)) return missing()
     const page = await getPreviewPage(id)
     if (!page) return missing()
     return page.opens ? reply(200, page.html) : reply(403, "Type in Ads Manager's numbers first.")

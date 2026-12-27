@@ -90,7 +90,8 @@ test('a match counts for 7 days and for its own goal', () => {
   const ready = (compare: Client['compare']) => make('ready', { draft: view, compare })
   expect(matchCounts(ready(match(7 * DAY)), NOW)).toBe(true)
   expect(matchCounts(ready(match(7 * DAY + 1)), NOW)).toBe(false)
-  expect(matchCounts(ready(match(-MIN)), NOW)).toBe(false)
+  expect(matchCounts(ready(match(-MIN)), NOW)).toBe(true)  // the job's clock can be a little ahead
+  expect(matchCounts(ready(match(-6 * MIN)), NOW)).toBe(false)
   expect(matchCounts(ready(match(HOUR, false)), NOW)).toBe(false)
   expect(matchCounts(ready(match(HOUR, true, 'leads')), NOW)).toBe(false)
   expect(matchCounts(ready(null), NOW)).toBe(false)

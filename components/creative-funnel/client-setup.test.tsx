@@ -140,9 +140,25 @@ test('the compare sends what the person typed and never shows ours', async () =>
   await press('Compare')
   expect(screen.getByRole('alert')).toHaveTextContent('Type the spend as a number')
   fireEvent.change(screen.getByLabelText('Amount spent'), { target: { value: '$12,345.67' } })
-  fireEvent.change(screen.getByLabelText('Purchases'), { target: { value: '1,234' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Purchases' }), { target: { value: '1,234' } })
   await press('Compare')
   expect(mocks.ask).toHaveBeenCalledExactlyOnceWith('compare', '1', 4, { load_id: loadId, spend: 12345.67, results: 1234 })
+})
+test('the compare takes a sum, since the total row can be blank', async () => {
+  show(base(make('ready', { draft: view, checks: [compareCheck] }), { preview: preview(false) }))
+  const type = (spend: string, results: string) => {
+    fireEvent.change(screen.getByLabelText('Amount spent'), { target: { value: spend } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Purchases' }), { target: { value: results } })
+  }
+  for (const [spend, results] of [['1200 +', '5'], ['+', '5'], ['1200 + x', '5'], ['1.005 + 2', '5'], ['12', '1.5 + 1'], ['-5', '1']]) {
+    type(spend, results)
+    await press('Compare')
+    expect(screen.getByRole('alert'), `${spend} ${results}`).toBeInTheDocument()
+  }
+  expect(mocks.ask).not.toHaveBeenCalled()
+  type('$1,200.10 + 340.20 + 0.3', '10 + 5')
+  await press('Compare')
+  expect(mocks.ask).toHaveBeenCalledExactlyOnceWith('compare', '1', 4, { load_id: loadId, spend: 1540.6, results: 15 })
 })
 test('going live asks first, and the preview is locked in its frame', async () => {
   show(base(make('ready', { draft: view, compare: { matched: true, goal: 'purchases', at, by: 'x' } }), { preview: preview(true) }))
@@ -259,4 +275,136 @@ test('the people list saves and says what went wrong', async () => {
   expect(mocks.people).toHaveBeenLastCalledWith('a@avenuez.com', 't1')
   expect(screen.getByRole('status')).toHaveTextContent('Saved.')
   expect(screen.getByRole('textbox')).toHaveValue('b@avenuez.com')
+})
+
+// ---- nobody is left without a button, and nobody's typing is dropped ----
+
+const matched = { matched: true, goal: 'purchases', at, by: 'x' }
+const missed = { ...matched, matched: false }
+
+test('a compare that was too old offers a new preview, and a ready client can still change its setup', async () => {
+  show(base(make('ready', { draft: view, checks: [compareCheck] }), { preview: preview(false), request: req({ kind: 'compare', status: 'failed', code: 'stale' }) }))
+  expect(status()).toBe('The numbers have moved on. Make a new preview.')
+  await press('Make a new preview')
+  expect(mocks.ask).toHaveBeenLastCalledWith('view', '1', 4, { view: plain, options_version: OPTIONS_VERSION })
+  for (const opens of [false, true]) {
+    cleanup()
+    show(base(make('ready', { draft: view, checks: [compareCheck], compare: opens ? matched : null }), { preview: preview(opens) }))
+    expect(screen.getByText('Change the setup')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save and pull the numbers', hidden: true })).toBeEnabled()
+  }
+})
+test.each([
+  ['a check that never started', req({ kind: 'check', status: 'failed', code: 'start_failed' })],
+  ['a check that has waited 10 minutes', req({ kind: 'check', status: 'waiting', requestedAt: NOW - 10 * MIN })],
+  ['a client an owner opened again', req({ kind: 'reopen' })],
+])('the Pull step has a button after %s', async (_, request) => {
+  show(base(make('checking', { draft: view }), { request, preview: request.kind === 'reopen' ? preview(false) : null }))
+  expect(step()).toBe('3. Pull')
+  expect(screen.queryByText(/^Pulling ads/)).toBeNull()
+  await press('Check again')
+  expect(mocks.ask).toHaveBeenLastCalledWith('check', '1', 4, {})
+})
+test('a pull that is really running has no button until it is late', () => {
+  for (const [ago, late] of [[59 * MIN, 0], [61 * MIN, 1]] as const) {
+    show(base(make('checking', { draft: view }), { request: req({ kind: 'view', requestedAt: NOW - ago }) }))
+    expect(screen.queryAllByRole('button', { name: 'Check again' }), String(ago)).toHaveLength(late)
+    cleanup()
+  }
+})
+test("a live client's preview that never came can be made again", async () => {
+  for (const request of [req({ kind: 'view', requestedAt: NOW - 61 * MIN }), req({ kind: 'view', status: 'failed', code: 'start_failed' })]) {
+    show(base(make('live', { view, draft: { ...view, revision: 2 } }), { request }))
+    expect(screen.queryByText(/^Making the preview/)).toBeNull()
+    await press('Make a new preview')
+    expect(mocks.ask).toHaveBeenLastCalledWith('view', '1', 4, { view: plain, options_version: OPTIONS_VERSION })
+    cleanup()
+  }
+})
+test("someone else's open request of the same kind never passes for yours", async () => {
+  const live = base(make('live', { view }))
+  const waiting = { ...live, request: req({ kind: 'view', status: 'waiting' }) }
+  mocks.ask.mockResolvedValue({ ok: true, joined: true, state: waiting })
+  show(live)
+  fireEvent.change(screen.getByLabelText('Minimum purchases to judge an ad'), { target: { value: '77' } })
+  await press('Save and preview')
+  expect(status()).toBe("An earlier one is still running, so yours wasn't saved. Try again after it.")
+  expect(screen.getByLabelText('Minimum purchases to judge an ad')).toHaveValue('77')
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(true)
+  cleanup()
+  // Asking twice for something with nothing typed in it is the same request.
+  mocks.ask.mockResolvedValue({ ok: true, joined: true, state: { ...live, request: req({ kind: 'check', status: 'waiting' }) } })
+  show(base(make('checking', { draft: view }), { request: req({ kind: 'check', status: 'failed', code: 'stopped' }) }))
+  await press('Check again')
+  expect(status()).toBe('Checking the account. About a minute.')
+})
+test('a failed compare on another goal does not stop this setup', () => {
+  show(base(make('live', { view, draft: { ...view, revision: 2 }, compare: { ...missed, goal: 'leads' } }), { preview: preview(true) }))
+  expect(button('Publish')).toBeEnabled()
+  cleanup()
+  show(base(make('live', { view, draft: { ...view, revision: 2 }, compare: missed }), { preview: preview(true) }))
+  expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull()
+})
+test('a preview that may not open is not shown, and can not be published', () => {
+  const other = { ...view, goal: 'leads', revision: 2 }
+  show(base(make('live', { view, draft: other, checks: [compareCheck] }), { preview: preview(false) }))
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull()
+  cleanup()
+  show(base(make('ready', { draft: view, compare: matched }), { preview: preview(false) }))
+  expect(document.querySelector('iframe')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull()
+})
+test('leaving a form that is gone warns nobody', async () => {
+  const live = base(make('live', { view }))
+  mocks.ask.mockResolvedValue({ ok: true, joined: false, state: base(make('paused', { view })) })
+  show(live)
+  fireEvent.change(screen.getByLabelText('Minimum purchases to judge an ad'), { target: { value: '77' } })
+  await press('Pause')
+  await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pause' })) })
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(false)
+})
+test('the name box follows the client, and keeps what is being typed', async () => {
+  vi.useFakeTimers()
+  const running = (name: string, now = NOW) => base(make('live', { view, name }), { request: req({ kind: 'name', status: 'running' }), now })
+  const poll = async (state: SetupState) => {
+    fetched.mockResolvedValue({ ok: true, json: async () => state })
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+  }
+  show(running('Client A'))
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Client Z' } })
+  await poll(running('Client A', NOW + 1))
+  expect(screen.getByLabelText('Name')).toHaveValue('Client Z')
+  await poll(running('Client B', NOW + 2))
+  expect(screen.getByLabelText('Name')).toHaveValue('Client B')
+})
+test('an answer older than what is on screen is ignored', async () => {
+  vi.useFakeTimers()
+  const open = req({ status: 'running' })
+  show(base(make('live', { view, name: 'New name' }), { request: open }))
+  fetched.mockResolvedValue({ ok: true, json: async () => base(make('live', { view, name: 'Old name' }), { request: open, now: NOW - 1 }) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+  expect(fetched).toHaveBeenCalledOnce()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New name')
+})
+test('an add whose name was taken goes back to the form', () => {
+  show(base(null, { request: req({ kind: 'add', status: 'failed', code: 'name_taken', name: 'Client A' }) }))
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Use another name' })).toHaveAttribute('href', '/tools/paid-media/creative-funnel/clients/new')
+})
+test('a new step is read out', () => {
+  show(base(make('checking', { draft: view }), { request: req({ kind: 'view' }) }))
+  expect(screen.getAllByRole('status').map((s) => s.textContent)).toContain('Step 3 of 5: Pull.')
+})
+test('hiding a card keeps the keyboard in the list', () => {
+  show(base(make('live', { view })))
+  button('Hide ROAS').focus()
+  fireEvent.click(button('Hide ROAS'))
+  expect(button('Show ROAS')).toHaveFocus()
+  fireEvent.click(button('Show ROAS'))
+  expect(button('Hide ROAS')).toHaveFocus()
 })

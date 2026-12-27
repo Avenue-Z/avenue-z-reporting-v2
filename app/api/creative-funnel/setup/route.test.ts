@@ -93,3 +93,13 @@ test('no preview for anyone else, or for a setup that has moved on', async () =>
   expect((await open(id)).status).toBe(404)
   expect(t.queries.join('\n')).not.toMatch(/signature|totals/i)
 })
+test('with the setting off, no new table is read', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', '')
+  t.queries.length = 0
+  for (const who of [adder, viewer, null]) {
+    auth.mockResolvedValue(who)
+    expect((await get()).status).toBe(404)
+    expect((await open('00000000-0000-4000-8000-000000000001')).status).toBe(404)
+  }
+  expect(t.queries).toEqual([])
+})

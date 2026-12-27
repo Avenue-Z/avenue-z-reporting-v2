@@ -125,10 +125,10 @@ export async function failStart(id: string) {
 
 /** One preview page and whose it is. The caller decides whether it may open. */
 export async function getPreviewPage(id: string): Promise<{ html: string; client: Client; opens: boolean } | null> {
-  const [row] = await db.select({ html: previews.html, viewRevision: previews.viewRevision, ...clientColumns }).from(previews)
+  const [row] = await db.select({ html: previews.html, viewRevision: previews.viewRevision, now: sql`now()`.mapWith(setup.requestedAt), ...clientColumns }).from(previews)
     .innerJoin(clients, eq(previews.clientSlug, clients.clientSlug)).where(eq(previews.id, id)).limit(1)
   const client = row ? readClient(row) : null
   // A preview belongs to one draft. An older one is gone, even if the job hasn't deleted it yet.
   if (!row || !client?.draft || client.state === 'removed' || client.draft.revision !== row.viewRevision) return null
-  return { html: row.html, client, opens: previewOpens(client, Date.now()) }
+  return { html: row.html, client, opens: previewOpens(client, row.now.getTime()) }
 }

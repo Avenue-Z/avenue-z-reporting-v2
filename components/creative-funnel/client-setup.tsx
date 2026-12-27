@@ -2,13 +2,14 @@
 // One client, from its first check to its settings. What shows comes from the client's record and its newest request, never from
 // this browser, so leaving and coming back lands on the right step.
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { requestSetup, type SetupResult } from '@/app/actions/creative-funnel-setup'
 import { ConfirmDialog } from '@/components/aeo-outbound/confirm-dialog'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import { useLeaveGuard } from '@/components/aeo-outbound/use-leave-guard'
 import {
-  allowed, blockedText, codeSentence, compareRange, isOpen, KIND_NAMES, NAME_MAX, previewOpens, REFUSED, requestLine, STATE_NAMES, stepOf,
+  allowed, blockedText, CLIENTS_PATH, codeSentence, compareRange, isOpen, KIND_NAMES, NAME_MAX, previewOpens, REFUSED, requestLine, STATE_NAMES, stepOf,
   UNAVAILABLE, zeroDates, type SetupKind, type SetupRequest, type SetupState, type Step,
 } from '@/lib/creative-funnel/setup'
 import { GOALS, goalFor, isPlainName, OPTIONS_VERSION, startView, type View, type ViewErrors } from '@/lib/creative-funnel/view'
@@ -21,6 +22,8 @@ const STEPS: { key: Step; name: string }[] = [
   { key: 'compare', name: 'Compare' }, { key: 'live', name: 'Go live' },
 ]
 const HOUR = 60 * 60_000
+// What a person types into. When an earlier request of the same kind is still open, theirs was not the one that got saved.
+const TYPED: SetupKind[] = ['view', 'compare', 'name']
 
 function Steps({ at }: { at: Step }) {
   const now = STEPS.findIndex((s) => s.key === at)
@@ -47,6 +50,19 @@ function refusal(r: Extract<SetupResult, { ok: false }>): string {
   return codeSentence(r.reason) ?? UNAVAILABLE
 }
 
+/** Starts again when the client's saved name changes, so an old one is never put back. */
+function NameForm({ saved, busy, onSave }: { saved: string; busy: boolean; onSave: (name: string) => void }) {
+  const [name, setName] = useState(saved)
+  return (
+    <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); onSave(name.trim()) }}>
+      <label className="text-xs text-text-muted">Name
+        <input className={`${inputCls} mt-1 block w-64 max-w-full`} value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <button type="submit" className={btnCls} disabled={busy || name.trim() === saved || !isPlainName(name.trim(), NAME_MAX)}>Save name</button>
+    </form>
+  )
+}
+
 export type ClientSetupProps = { accountId: string; initial: SetupState; owner: boolean; history: SetupRequest[] }
 
 export function ClientSetup({ accountId, initial, owner, history }: ClientSetupProps) {
@@ -58,7 +74,6 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
   const [confirm, setConfirm] = useState<{ title: string; label: string; kind: SetupKind; payload: unknown } | null>(null)
   const [leave, setLeave] = useState<(() => void) | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [name, setName] = useState(initial.client?.name ?? '')
   useLeaveGuard(dirty, (go) => setLeave(() => go))
 
   const { client, request, preview, now } = state
@@ -77,7 +92,11 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
       try {
         const response = await fetch(`/api/creative-funnel/setup?${new URLSearchParams({ account: accountId })}`, { cache: 'no-store', signal: controller.signal })
         if (controller.signal.aborted || busyRef.current) return
-        if (response.ok) { setState(await response.json()); setNotice('') }
+        if (response.ok) {
+          const next: SetupState = await response.json()
+          // It can be answered after a press already brought something newer.
+          setState((shown) => (next.now >= shown.now ? next : shown)); setNotice('')
+        }
         else setNotice(response.status === 403 || response.status === 404 ? REFUSED : UNAVAILABLE)
       } catch {
         if (!controller.signal.aborted) setNotice(UNAVAILABLE)
@@ -104,6 +123,7 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
       if (result.state) setState(result.state)
       if (result.ok) {
         if (result.joined && result.state.request?.kind !== kind) setNotice('Something else is already running for this client. Try yours again after it.')
+        else if (result.joined && TYPED.includes(kind)) setNotice("An earlier one is still running, so yours wasn't saved. Try again after it.")
         else if (kind === 'view') setDirty(false)
       } else {
         // A failed start is already the newest request, so its own line says it.
@@ -127,6 +147,9 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
   function body() {
     if (state.broken) return <p className="text-sm text-white">Can&apos;t load this client right now.</p>
     if (!client) {
+      if (request?.kind === 'add' && request.status === 'failed' && request.code === 'name_taken') {
+        return <Link className="text-sm text-white underline underline-offset-4" href={`${CLIENTS_PATH}/new`}>Use another name</Link>
+      }
       return request?.kind === 'add' && !line.busy && request.name !== null
         ? <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void ask('add', { display_name: request.name, confirmed: true })}>Try again</button>
         : null
@@ -153,6 +176,11 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
     const reopen = owner && allowed('reopen', client) && (
       <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void ask('reopen')}>{client.state === 'removed' ? 'Bring it back' : 'Let them compare again'}</button>
     )
+    // Everyone past the pull can still change what they set up. It makes a new preview.
+    const change = <details className="mt-8"><summary className="cursor-pointer text-sm text-white">Change the setup</summary><div className="mt-4">{form('Save and pull the numbers')}</div></details>
+    // The newest request was about this pull and it isn't coming: it failed, never started, or only opened the client again.
+    const stuck = !!request && !line.busy && ['add', 'check', 'view', 'reopen'].includes(request.kind) && (request.status !== 'done' || request.kind === 'reopen')
+    const late = !!request && now - request.requestedAt > HOUR
     const off = "These don't match, so this client stays off the list. An owner will look."
 
     if (step === 'account') return <><p className="mb-3 text-sm text-white">{client.name} isn&apos;t ready. {blockedText(client)}</p>{check}</>
@@ -164,7 +192,8 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
     if (step === 'pull') {
       if (client.state === 'blocked') return <><p className="mb-3 text-sm text-white">{client.name} isn&apos;t ready. {blockedText(client)}</p><div className="mb-6">{check}</div>{form('Save and pull the numbers')}</>
       if (request?.kind === 'view' && request.status !== 'done') return line.busy ? null : form('Save and pull the numbers')
-      const late = !!request && now - request.requestedAt > HOUR
+      if (line.busy && request?.kind === 'check') return null
+      if (stuck) return <><p className="mb-3 text-sm text-white">No numbers are on their way. Check again to pull them.</p>{check}</>
       return (
         <>
           <p className="text-sm text-white">Pulling ads. About 20 minutes. You can close this page.</p>
@@ -174,18 +203,18 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
     }
     if (step === 'compare') {
       if (client.state === 'blocked') return <><p className="mb-3 text-sm text-white">{off}</p>{reopen}</>
-      return compare
+      return <>{compare}{preview && range && <div className="mt-4">{again}</div>}{change}</>
     }
     if (step === 'live') {
       return preview?.opens
-        ? <><PreviewFrame key={preview.loadId} preview={preview} name={client.name} /><div className="mt-4 flex flex-wrap gap-3">{publish('Go live')}{again}</div></>
-        : again || null
+        ? <><PreviewFrame key={preview.loadId} preview={preview} name={client.name} /><div className="mt-4 flex flex-wrap gap-3">{publish('Go live')}{again}</div>{change}</>
+        : <>{again}{change}</>
     }
 
     // In use, paused or removed: its settings.
     if (client.state === 'removed') return <><p className="mb-3 text-sm text-white">{codeSentence('removed')}</p>{reopen}</>
     const zero = zeroDates(client)
-    const failed = client.state === 'live' && !!client.compare && !client.compare.matched
+    const failed = client.state === 'live' && !!client.compare && !client.compare.matched && client.compare.goal === (client.draft ?? client.view)?.goal
     const discard = client.draft && allowed('discard', client) && (
       <button type="button" className={btnCls} disabled={busy}
         onClick={() => setConfirm({ title: 'Discard this new setup? The live report stays as it is.', label: 'Discard', kind: 'discard', payload: {} })}>Discard</button>
@@ -203,6 +232,7 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
           <section className={cardCls} aria-label="New setup">
             <h2 className="mb-3 text-base font-semibold text-white">New setup, not live yet</h2>
             {failed ? <><p className="mb-3 text-sm text-white">These don&apos;t match, so the new setup stays off. An owner will look.</p>{reopen}</>
+              : !preview && (late || stuck) ? <><p className="mb-3 text-sm text-white">The preview hasn&apos;t come through.</p>{again}</>
               : !preview ? <p className="text-sm text-white">Making the preview. About 6 minutes, or about 20 when the goal or the minimum changed. You can close this page.</p>
                 : previewOpens(client, now) ? <PreviewFrame key={preview.loadId} preview={preview} name={client.name} /> : compare}
             <div className="mt-4 flex flex-wrap gap-3">{!failed && preview && previewOpens(client, now) && publish('Publish')}{preview && again}{discard}</div>
@@ -210,12 +240,7 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
         )}
         {client.state === 'live' && form('Save and preview')}
         <section className={cardCls} aria-label="Name and pause">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void ask('name', { display_name: name.trim() }) }}>
-            <label className="text-xs text-text-muted">Name
-              <input className={`${inputCls} mt-1 block w-64 max-w-full`} value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <button type="submit" className={btnCls} disabled={busy || name.trim() === client.name || !isPlainName(name.trim(), NAME_MAX)}>Save name</button>
-          </form>
+          <NameForm key={client.name} saved={client.name} busy={busy} onSave={(name) => void ask('name', { display_name: name })} />
           <div className="mt-4 flex flex-wrap gap-3">
             {client.state === 'live' && (
               <button type="button" className={btnCls} disabled={busy}
@@ -234,8 +259,10 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
     <div>
       <h1 className="text-2xl font-bold text-white [overflow-wrap:anywhere]">{client?.name ?? request?.name ?? 'Client'}</h1>
       <p className="mt-1 text-sm text-text-muted">Account {accountId}{client && ` · ${STATE_NAMES[client.state]}`}</p>
-      {step && !state.broken && <Steps at={step} />}
       <div className="my-4">{status}</div>
+      {step && !state.broken && <Steps at={step} />}
+      {/* Read out when it changes. The steps above say it to everyone who can see them. */}
+      {step && !state.broken && <p role="status" className="sr-only">Step {STEPS.findIndex((s) => s.key === step) + 1} of {STEPS.length}: {STEPS.find((s) => s.key === step)!.name}.</p>}
       {body()}
       {notes.length > 0 && (
         <section className={`${cardCls} mt-6`} aria-label="Good to know">

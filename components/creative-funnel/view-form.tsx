@@ -33,7 +33,7 @@ export function ViewForm({ initial, suggested = null, noCounts, saveLabel, busy,
   const [form, setForm] = useState(() => toForm(initial))
   const [errors, setErrors] = useState<ViewErrors>({})
   const [said, setSaid] = useState('')
-  // Moving a row can drop the focus from its button, so put it back, on the other button when that one is at its end.
+  // Moving, hiding or showing can take the focused button away, so put the focus back on the one that took its place.
   const focus = useRef<string | null>(null)
   const root = useRef<HTMLFormElement>(null)
   useEffect(() => {
@@ -46,7 +46,8 @@ export function ViewForm({ initial, suggested = null, noCounts, saveLabel, busy,
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(initial))
   const dirtyRef = useRef(onDirty)
   useEffect(() => { dirtyRef.current = onDirty })
-  useEffect(() => { dirtyRef.current?.(dirty) }, [dirty])
+  // A form that's gone has nothing left to lose.
+  useEffect(() => { dirtyRef.current?.(dirty); return () => dirtyRef.current?.(false) }, [dirty])
 
   const goal = goalFor(form.goal) ?? GOALS[0]
   const set = (patch: Partial<Form>) => { setForm((f) => ({ ...f, ...patch })); setErrors({}) }
@@ -143,14 +144,14 @@ export function ViewForm({ initial, suggested = null, noCounts, saveLabel, busy,
             {form.cards.map((key, i) => (
               <li key={key} className="flex flex-wrap items-center gap-2 text-sm text-white">
                 <span className="w-52">{cardLabel(key)}</span>
-                <button type="button" className={btnCls} aria-label={`Hide ${cardLabel(key)}`} onClick={() => set({ cards: form.cards.filter((k) => k !== key) })}>Hide</button>
+                <button type="button" className={btnCls} aria-label={`Hide ${cardLabel(key)}`} data-move={`card-${key}|toggle`} onClick={() => { set({ cards: form.cards.filter((k) => k !== key) }); focus.current = `card-${key}|toggle` }}>Hide</button>
                 {moveButtons('card', key, cardLabel(key), i, 0, form.cards.length - 1, (to) => set({ cards: move(form.cards, i, to) }))}
               </li>
             ))}
           </ol>
           <ul className="mt-4 flex flex-wrap gap-2">
             {goal.cards.filter((c) => !form.cards.includes(c.key)).map((c) => (
-              <li key={c.key}><button type="button" className={btnCls} aria-label={`Show ${c.label}`} onClick={() => set({ cards: [...form.cards, c.key] })}>Show {c.label}</button></li>
+              <li key={c.key}><button type="button" className={btnCls} aria-label={`Show ${c.label}`} data-move={`card-${c.key}|toggle`} onClick={() => { set({ cards: [...form.cards, c.key] }); focus.current = `card-${c.key}|toggle` }}>Show {c.label}</button></li>
             ))}
           </ul>
           {error('cards')}
