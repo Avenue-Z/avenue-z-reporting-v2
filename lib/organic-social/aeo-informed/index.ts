@@ -1,6 +1,6 @@
 // lib/organic-social/aeo-informed/index.ts
-// AEO Informed Social: rebuilds the client's Peec dashboard views (three tables, four graph series) from Peec's reports API.
-// Read only. Not wired to any page or route yet. Every rule here was reproduced against the client's own PDF from live data; what was
+// AEO Informed Social: what the tab shows (post lists, the chart, totals), and the tables and graphs it is checked against, from Peec's
+// reports API. Read only. Every rule here was reproduced against the client's own PDF from live data; what was
 // not is listed in `UNVERIFIED` and returned in `meta.unverified`.
 import { buildLists, withTitles, type Lists } from './lists'
 import { buildTrend, type Trend } from './trend'
