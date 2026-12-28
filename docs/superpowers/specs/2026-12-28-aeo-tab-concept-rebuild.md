@@ -2,7 +2,7 @@
 
 Date: 2026-12-28. Source: Jasmine's dashboard concept (an HTML file, private). I approved the element map and its four decisions
 in chat the same day. Code read at dev `4b42e845`. The element IDs below (F1, K1, G8...) are the rows of my private data contract,
-version 2: 84 elements, kept out of this public repo because it holds client data. No client figure or link appears here.
+version 2: 84 elements, kept out of this public repo because it holds client data. No client result, link or competitor name appears here.
 
 Paths are shortened: `adapter/` is `lib/organic-social/aeo-informed/`, `tab/` is `lib/organic-social/aeo-tab/`, `ui/` is
 `components/report-sections/organic-social/aeo-informed/`, `os/` is `components/report-sections/organic-social/`.
@@ -34,18 +34,19 @@ Out of scope: other tabs, Peec setup for other clients, any production change.
 | Question | Result |
 |---|---|
 | Size of what the tab stores, per view | 20 to 31 KB a month and 44 KB YTD for the lists, against 82 to 175 KB and 734 KB for today's rows |
-| Titles that are only hashtags, among rows on show | 0 to 10 per view over six periods |
-| Fixing those titles from Peec's stored page | 11 of 12 fixed. The 12th also needs a trailing "N comments" removed (R8) |
+| Titles that are only hashtags, among rows on show | None to a handful per view, over six periods |
+| Fixing those titles from Peec's stored page | 11 of 12 fixed. The 12th needs "N comments" removed first (R8), not tested yet |
 | Cost of 12 lookups, started 450 ms apart | 5.2 s in total, 0.2 to 0.7 s each. An unknown link is a 404 |
 | Extra Peec calls for the competitor chart | None. It uses the rows already pulled |
-| Repeated links in URL gaps | 13 extra rows in September, 0 since October |
+| Repeated links in URL gaps | They happen in some months, so R5 is needed |
+| Does one untagged call tell if Peec has anything for a day? | Yes. One row on a normal day, none on an empty one, 0.3 to 0.6 s |
 
 ## 3. Old to new
 
 | Today | Where | After |
 |---|---|---|
 | MoM / YTD / All time control, period line | `ui/controls.tsx`, `ui/section.tsx:92-97` | Kept, with jump links and the Sources panel beside it |
-| Insights box above the tab | `os/index.tsx:98`, `shared/parts/registry.tsx` | Kept. Titled "Analysis" on this tab only (A1 to A3) |
+| Insights box above the tab | `os/index.tsx:98`, `components/report-sections/shared/parts/registry.tsx:28-30` | Kept. Titled "Analysis" on this tab only (A1, A3) |
 | Four tiles | `ui/tiles.tsx:20-29` | Three: URLs cited, Total citations, Total retrievals |
 | Used-as-source graph, own line only | `adapter/graphs.ts:72-88`, `ui/graphs.tsx` | Client line plus up to 5 competitors |
 | Citation graphs | `adapter/graphs.ts:58-69`, `ui/graphs.tsx` | Not shown and not stored. Still built and checked (M2) |
@@ -96,7 +97,7 @@ type Trend = {
 ```
 
 `AeoTabResult` becomes `{ lists, trend, totals, meta }`. `meta` gains `quietDays: string[]` (4.5) and
-`titles: { asked: number; resolved: number; failed: number }`.
+`titles: { asked: number; resolved: number; unresolved: number; failed: number }`.
 
 ### 4.3 Rules
 
@@ -104,25 +105,48 @@ type Trend = {
   `buildBrandChannels` (`ownership.ts:18`) carries the list on each brand, so tables, graphs and the gate's own recount all follow it
   with no change at their call sites. Compared with `normalizeName`, whole name only.
 - **R2 Order.** Citations, then retrievals, highest first, then link in plain character order.
-- **R3 Posts.** Own and competitor lists leave out profile pages, decided by the link's path: LinkedIn `/company/`, `/in/`, `/school/`,
-  `/showcase/`, `/pub/`; YouTube `/@name`, `/channel/`, `/c/`, `/user/`; an Instagram, Facebook or Reddit link with no post in it.
-  URL gaps keep profiles. The tiles keep them too, so "URLs cited" can be higher than the number of posts.
+- **R3 Posts.** Own and competitor lists leave out profile pages, by the table below. URL gaps keep profiles. The tiles keep them too, so
+  "URLs cited" can be higher than the number of posts.
 - **R4 Thin months.** The top four are the first four of `own`. The top five are the first five of `competitor` with at least one
   citation. Fewer are shown when fewer exist. With none, one sentence replaces the cards.
 - **R5 One line per link.** For a repeated link in `urlGaps`, keep the first row under R2. Never add rows up.
-- **R6 Format.** LinkedIn article (`/pulse/`), LinkedIn post (`/posts/`, `/feed/`), YouTube Short (`/shorts/`), YouTube video
-  (`/watch`, `youtu.be`), Reddit thread (`/comments/`), Instagram post or reel, Facebook post or video, else "<Platform> page". A link
-  on none of Peec's eight platforms is "Web page".
+- **R6 Format.** From the table below, first match left to right. A profile, or a path no column matches, is "<Platform> page". A link on none of
+  Peec's eight platforms (`adapter/platform.ts:5-8`) is "Web page". "First" is the first part of the path; "has" is any part.
+
+| Platform | Profile | Formats |
+|---|---|---|
+| LinkedIn | first is `company`, `in`, `school`, `showcase` or `pub` | first `pulse`: LinkedIn article. First `posts` or `feed`: LinkedIn post |
+| YouTube | first starts with `@`, or is `channel`, `c` or `user` | first `shorts`: YouTube Short. First `watch` or `live`, or host `youtu.be`: YouTube video |
+| Reddit | two parts or fewer, and no `comments` | has `comments`: Reddit thread |
+| Instagram | no format matches | has `p`: Instagram post. Has `reel`, `reels` or `tv`: Instagram reel |
+| Facebook | one part or none, and no format matches | has `posts`, `groups` or `permalink.php`: Facebook post. First `watch` or `reel`, or has `videos`: Facebook video |
+| TikTok | first starts with `@`, and no `video` or `photo` | has `video` or `photo`: TikTok post |
+| Medium | one part or none | two parts or more: Medium article |
+| Quora | first is `profile` or `topic` | anything else with a path: Quora question |
+
+  TikTok, Medium and Quora shapes are **unverified**: no measured period had one. The six measured periods had only the other five.
+
 - **R7 Gap list.** Opens with 3 and expands to 20. "Showing 3 of 20", with "top 20 of N" when there are more. Picking a platform goes
   back to 3 and counts that platform. No button at 3 or fewer. The options are the platforms in `gapsByPlatform`.
-- **R8 Title.** First that works: (1) Peec's title with a trailing channel name, "LinkedIn", "posted on the topic" and "N comments"
-  removed; (2) if only hashtags are left, the stored page's title, cleaned the same way; (3) the post's first line of 25 or more
-  characters between its channel name and its hashtags; (4) Peec's title as it came. No Peec title at all: the link without `https://`.
-  Control characters are removed and the text is cut at 200 characters.
+- **R8 Title.** First that works:
+  1. Peec's title, cleaned. From the end, over and over: remove "posted on the topic", and remove a last part after `|` when that part is
+     "LinkedIn", "N comments" or the channel name (`normalizeName` equal). A part is removed only when text remains before it, so a title
+     that is only the channel's name keeps the name.
+  2. Only when step 1 leaves nothing but hashtags: the stored page's title, cleaned the same way.
+  3. When that is only hashtags too: the post's opening line from the stored page. Markdown marks and link targets are removed. Look at
+     the lines above the first line holding the title's first hashtag, from the channel name nearest above it (or from the top when there
+     is no channel name), plus the text before the hashtag on its own line. Take the first line of 25 or more characters that isn't a bare link,
+     an age ("3d"), or a line with "followers", "report this", "sign in" or "join now".
+  4. Peec's title as it came.
+
+  No Peec title at all: the link without `https://`, and no lookup. Control characters are removed and the text is cut at 200 characters.
 - **R9 Trend.** Per week and brand: chats with at least one source owned by the brand, over all chats, as `buildUsedAsSource`
   does today. Competitors: those used at least once in the window, most chats first, then by name, at most 5. A week with chats and no use
-  is 0; a week with no chats is empty. The client's line is always there, all empty when never used ("No source data").
-- **R11 Numbers.** Whole percents, thousands separators, "1 citation" and "2 citations". `EMPTY_MARK` for a rate with no retrievals.
+  is 0; a week with no chats is empty. The client's line is always there, all empty when never used ("No source data"). It counts the
+  same five platforms as today (`adapter/graphs.ts:26`), so the chart names them instead of the concept's "All platforms". The tiles and
+  lists count all eight.
+- **R11 Numbers.** Every percent uses `aeoPct` (`ui/copy.ts:78`): whole from 1%, one decimal below, so a small competitor line never
+  reads 0%. Thousands separators, "1 citation" and "2 citations". `EMPTY_MARK` for a rate with no retrievals.
   No change when the previous value is 0 (`outlineDelta`, as `ui/tiles.tsx:12`).
 - **R12 Periods.** `aeoWindow` (`tab/params.ts`) is unchanged: Month compares with the same number of days before; YTD and All time
   show no change.
@@ -135,15 +159,26 @@ type Trend = {
 - Only for rows that will be shown and fail R8 step 1. At most 24 per view: own, then competitor, then gaps, in rank order.
 - Started through the reader's 450 ms gate and awaited together, with 20 s for the whole step. On a miss, a bad answer or the time
   limit, the row keeps step 4's title. A lookup never fails the view.
-- `meta.titles.failed` counts lookups with no answer (network, timeout, 429, 5xx). A 4xx is an answer. A locked month with
-  `failed > 0` is shown but not stored, so hashtags are never saved because of a bad minute.
+- Only a good answer or a 404 (Peec has no such page) counts as answered. Everything else is `meta.titles.failed`: any other status, a
+  network error, a body that isn't JSON or has the wrong shape, and any lookup the 20 s limit cut off. A locked month with `failed > 0` is
+  shown but not stored, so hashtags are never saved because of a bad minute.
 
 ### 4.5 A day missing from Peec
 
-Today the gate refuses the whole view when one day has no chat count (`gate.ts:352-356`). New: a day with no chat count **and** no
-source row is quiet. It adds nothing to either side of a percentage, so the view stands, `meta.quietDays` lists it, and the page says
-"Peec has no data for N days in this period." A day with source rows and no chat count is still refused. Days before the client's
-first data day are not counted, as today.
+Today the gate refuses the whole view when one day has no chat count (`gate.ts:352-356`). New: a day with no chat count is
+quiet only when Peec has no source at all for it, tagged or not.
+
+- **Check:** the pulls are filtered to the client's tag, so they can't tell. For each missing day the adapter makes one untagged
+  `/reports/urls` call for that day with `limit: 1`. No row: quiet. A row, or a failed call: refused, as today.
+- **Limit:** at most 10 missing days are checked. More than that is refused without checking.
+- **Which windows:** every window the gate checks today, the previous ones included. The gate reads the check's raw answers, not the
+  adapter's verdict.
+- **On the page:** `meta.quietDays` lists quiet days in the shown window only: "Peec has no data for N days in this period." Changes
+  still show when a quiet day is in the previous window.
+- **Locked months:** stored as usual, with `quietDays` in the row and one log line, so such a month can be found. If Peec fills the
+  day in later, the saved month doesn't change, like every locked month.
+
+Days before the client's first data day are not counted, as today.
 
 ### 4.6 Gate and contract
 
@@ -160,10 +195,21 @@ first data day are not counted, as today.
 | `trend.recount` | A point differs from a recount of the raw chat rows |
 | `trend.own` | The client's line differs from the `used_as_source_all` graph |
 | `trend.series` | The client isn't first, or there are over 5 competitors, or one was never used |
-| `view.quiet-days` (warning) | A quiet day is in the window |
+| `meta.titles` | The lookup counts don't add up, or are over 24 |
+| `view.quiet-days` (warning) | A quiet day is in a window |
 
-- `contract.ts`: outputs `post_list` and `trend_series`, raw `url_content_response`, `CONTRACT_VERSION` `1.1.0` → `2.0.0`. The YAML copy
-  is regenerated with `scripts/gen-aeo-contract.ts`; `contract-yaml.test.ts` fails on drift.
+- `contract.ts` gains three specs, all with today's field kinds, so the shared `FieldSpec` and validator don't change:
+
+| Spec | Checked against | Fields |
+|---|---|---|
+| `post_list` | each row of the three lists | `rank` int ≥ 1; `url` string ≥ 1 character; `title` string ≥ 1; `titleSource` one of 4; `platform` nullable, one of 8; `format` string ≥ 1; `owner` nullable string; `citations`, `retrievals` int ≥ 0; `citationRate` nullable float ≥ 0 |
+| `trend_points` | the trend laid flat, one row per brand and week | `brandId`, `series` string ≥ 1; `isOwn` bool; `weekStart`, `weekEnd` date; `value` nullable float 0 to 1; `partial` bool |
+| `url_content_response` (raw) | the answer's `data`, read as a list of one | `title`, `content`, `channel_title` nullable, optional strings |
+
+- Totals, `gapsByPlatform`, `quietDays` and `titles` are plain counts and days: `lists.complete`, `view.chat-days` and a new `meta.titles`
+  rule (asked = resolved + answered without a title + failed, at most 24) check them. `meta.titles` gains `unresolved` for that middle count.
+- `CONTRACT_VERSION` goes `1.1.0` to `2.0.0`. The YAML copy is regenerated with `scripts/gen-aeo-contract.ts`; `contract-yaml.test.ts`
+  fails on drift.
 
 ### 4.7 Settings, cache and locks
 
@@ -199,7 +245,8 @@ first data day are not counted, as today.
 | F1, F6, F7, F8 | Logo, month, period, Export PDF | Already on the report page | none |
 | F2, F3 | Jump links; "Sources & methodology" | Anchors; a `<details>` panel with our own text | `ui/controls.tsx`, new `ui/sources-panel.tsx` |
 | F4, F5 | Title | Tab title, `lib/constants.ts:266` | none |
-| A1 to A3 | Analysis box on top | The Insights box, key `organic-social:aeo-informed`, title and tooltip changed for this key only | `shared/parts/registry.tsx`, `lib/commentary/labels.ts` |
+| A1, A3 | Analysis box on top | The Insights box. For the key `organic-social:aeo-informed` only, the part passes new labels: `{ title: 'Analysis', noun: 'analysis', outline: INSIGHTS_OUTLINE }` | `components/report-sections/shared/parts/registry.tsx`, `lib/commentary/labels.ts` |
+| A2 | Tooltip naming the sources | Dropped. The panel is shared by every department and has no tooltip (`commentary-panel.tsx:150`). The Sources panel says it instead | none |
 | K0 to K8 | "01 / Visibility", three tiles | `totals`, `KpiTile`, `outlineDelta` | `ui/tiles.tsx`, `ui/copy.ts` |
 | C1 to C7 | Line chart, legend, axis, spoken summary | `trend`. Our palette plus dashes; Peec's brand colors aren't used | `ui/graphs.tsx` becomes `ui/trend-chart.tsx` |
 | C8, Z1 | "Extends into December" note; footer | Dropped: the chart follows the month | none |
@@ -211,7 +258,22 @@ first data day are not counted, as today.
 | T1 to T9 | Top five competitor posts | `lists.competitor`, R4 | `ui/aeo-post-card.tsx` |
 | E1 to E9 | Explore competitor posts | `lists.competitor`, "Top 20 of N" | `ui/post-list.tsx` |
 
-- **O1 and T2** were conclusions about one month. They become fixed titles; the conclusion goes in the analysis box.
+- **O1 and T2** were conclusions about one month. They become fixed words; the conclusion goes in the analysis box.
+- **Fixed words**, all in `ui/copy.ts`. `<Brand>` is the own brand's name in Peec, `N` a real count:
+
+| Where | Words |
+|---|---|
+| Sections | "01 / Visibility", "02 / Opportunities" |
+| Tiles (K8) | "URLs cited", "Total citations", "Total retrievals", "vs. prior N days". Tooltips: today's three (`ui/copy.ts:22-24`) |
+| Chart (C1, C2) | "AI source visibility vs. competitors". Line: "How often each brand's social channels were used as a source in AI answers." Note: "Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly" |
+| Top four (O1 to O3, O10) | "Top cited <Brand> posts". Line: "Top 4 posts · Bars show citations". Tooltip: "The <Brand> posts AI answers cited most in this period. Profile pages are left out." Note: "Illustrative covers · Links open the original post" |
+| Cited posts (P1 to P3) | "Additional Cited Posts", "Top 20 max". Line: "Top 20 of N cited posts, ranked by citations.", or "N cited posts, ranked by citations." at 20 or fewer |
+| Gaps (G1, G4) | "URL gaps to act on". Line: "Sources that mention competitors but not <Brand>", plus ", with a recommended organic social action" (section 5), then a period. Tooltip: "Sources where AI answers name at least N competitors and not <Brand>." Label: "Ranked by total citations" |
+| Top five (T1, T2) | "Top cited competitor posts". Line: "The competitor posts AI answers cited most in this period." |
+| Competitor posts (E1, E2) | "Explore competitor posts", "Top 20 max". Line as P2, with "competitor posts" |
+| Empty | "No <Brand> posts were cited in this period.", "No competitor posts were cited in this period.", "No URL gaps in this period." |
+| Sources & methodology | "All numbers come from Peec for the period shown. A citation is a recorded reference in an AI answer. A retrieval is a recorded instance of a source being pulled for an answer. Citation rate is citations divided by retrievals, and can pass 100% when a source is cited more than once per retrieval. Posts are ranked by citations, then retrievals. Posts may have been published before this period. Recommended actions are suggestions from our team, not tracked results." |
+
 - **Notes and the chart's analysis box** keep their stored keys (`aeo-used-as-source`, `<range>:used-as-source`). `tab/boxes.ts` and
   `tab/notes.ts` keep every key, so no saved row is orphaned. Note weeks come from `trend.weeks`.
 - **Look:** `kit.root` on every month and never `.tight` (`os/design/kit-round3-rules.test.ts`). Phone, tablet and desktop widths.
@@ -255,20 +317,22 @@ first data day are not counted, as today.
 | 15 | `aeomin=` in an old link or export request | fix | Ignored |
 | 16 | Client with no `designFrom` | file | Tab works, but no notes, boxes or actions. Set it at onboarding |
 | 17 | Client can't edit under Preview as client | fix | Same `viewer` path as today (`ui/section.tsx:135`) |
+| 18 | `leaveOutChannels`, `minCompetitors` or `selector` changed later | decline | Every saved month of that client is pulled again and can show new numbers, as `selector` does today. So both are settled at onboarding, before a client sees a month. A later change needs my go |
 
 ## 9. Tests, written first
 
 - **Rules, one table each:** R1 with the leave-out list, R2 ties, R3 and R6 for every link shape, R5, R7 counts, R8 each step, R9 cap,
   ties, zero week, empty week and partial week, T6.
-- **Adapter** (`test-world.ts`, made-up data): lists and trend end to end, lookup order, cap and time limit, 404 against 5xx, quiet day.
+- **Adapter** (`test-world.ts`, made-up data): lists and trend end to end, lookup order, cap and time limit, 404 against every other failure, the untagged day
+  check (quiet, not quiet, failed, over 10 days).
 - **Gate:** each new rule fires on a corrupted result, which `gate.test.ts` already demands of every rule. `view.chat-days` both ways.
 - **Settings, lock key, cache:** new keys, bad values, old keys still accepted, re-pinned key, no store when a lookup failed.
 - **Commentary:** `isCommentaryViewKey` accepts the exact shape and refuses a short, long, uppercase or suffixed hash and another prefix.
   Client, preview and PDF see approved text only.
 - **UI:** each section with data, thin and empty; filter and show more; PDF open with controls hidden; keyboard; unsafe link; `aeomin`.
 - **Thin months:** one made-up case for each shape measured, including no cited competitor posts.
-- **Private golden run, before every release:** November must rebuild all 3 tiles and changes, the concept's 35 rows and its 5 orders
-  exactly. Its data stays off GitHub. The repo has the same shape with made-up data.
+- **Private golden run, before every release:** November must match the concept exactly: 3 tiles and changes, the numbers on
+  its 35 rows, and its 5 orders when the rules get only the 14 rows per table our PDF printed (what the concept was built from). Its data stays off GitHub. The repo has the same shape with made-up data.
 - **Renaissance's other tabs:** the snapshot check before and after shows no change.
 - **All of it:** full suite, `tsc`, `npm run check:rsc`.
 
