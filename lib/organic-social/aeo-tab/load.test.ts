@@ -34,7 +34,7 @@ beforeAll(async () => {
 
 const base = {
   slug: 'a-client', projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] },
-  window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', min: 2, range: 'month' as const, deadlineMs: 120_000, today: '2026-11-12',
+  window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', range: 'month' as const, deadlineMs: 120_000, today: '2026-11-12',
 }
 beforeEach(() => {
   invoked.length = 0
@@ -66,11 +66,11 @@ describe('what is cached', () => {
   it('the cached call\'s arguments never contain the API key, and hold every input that changes the answer', async () => {
     await loadAeoTab(base)
     expect(JSON.stringify(invoked[0].args)).not.toContain(KEY)
-    expect(invoked[0].args).toEqual([{ slug: 'a-client', range: 'month', projectId: PROJECT, selector: 'Organic Social', window: base.window, asOf: '2026-10-31', min: 2, fourthGraph: 'instagram' }])
+    expect(invoked[0].args).toEqual([{ slug: 'a-client', range: 'month', projectId: PROJECT, selector: 'Organic Social', window: base.window, asOf: '2026-10-31', min: 2, leaveOut: [], fourthGraph: 'instagram' }])
   })
   it('a different min or fourth graph is a different cache argument list', async () => {
     await loadAeoTab(base)
-    await loadAeoTab({ ...base, min: 3 })
+    await loadAeoTab({ ...base, setting: { ...base.setting, minCompetitors: 3 } })
     await loadAeoTab({ ...base, setting: { ...base.setting, fourthGraph: 'tiktok' } })
     const keys = invoked.map((i) => JSON.stringify(i.args))
     expect(new Set(keys).size).toBe(3)
@@ -89,15 +89,26 @@ describe('what is cached', () => {
     await loadAeoTab(base)
     expect((pull.mock.calls[0][0] as AeoInformedInput).selector).toEqual({ name: 'Organic Social', via: AEO_TAB_SELECTOR_VIA })
   })
-  it('both live caches are version v2, so an answer cached before the tag change is never served', () => {
-    for (const fn of ['aeoInformedSocial:6h', 'aeoInformedSocial:1h']) expect(cachedCalls.find((c) => c.fn === fn)?.opts.version).toBe('v2')
-  })
   it('only MoM asks the adapter to compare: YTD and All time show no change, so nothing before their window is pulled (issue 451)', async () => {
     for (const [range, compare] of [['month', true], ['ytd', false], ['all', false]] as const) {
       pull.mockClear()
       await loadAeoTab({ ...base, range })
       expect((pull.mock.calls[0][0] as AeoInformedInput).compare).toBe(compare)
     }
+  })
+  it('both caches are version v3: an answer cached before the post lists is never served after them', () => {
+    expect(cachedCalls.map((c) => c.opts.version)).toEqual(['v3', 'v3'])
+  })
+  it('the leave-out list reaches the cache key and the adapter', async () => {
+    await loadAeoTab({ ...base, setting: { ...base.setting, leaveOutChannels: ['acme cyber'] } })
+    expect(invoked.at(-1)!.args[0]).toMatchObject({ leaveOut: ['acme cyber'] })
+    expect(pull.mock.calls.at(-1)![0]).toMatchObject({ leaveOutChannels: ['acme cyber'] })
+  })
+  it('a pull with failed title lookups logs their number once, never a link', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    pull.mockResolvedValue({ ...RESULT, meta: { ...RESULT.meta, titles: { asked: 3, resolved: 1, unresolved: 0, failed: 2 } } })
+    await loadAeoTab(base)
+    expect(warn.mock.calls.map((c) => c[0])).toEqual(['[aeo-informed] title lookups failed slug=a-client range=month failed=2'])
   })
   it('a stored value over 1.5 MB logs a warning naming the slug, range, min and its size in KB, never the project or the key', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -187,7 +198,7 @@ describe('what the section gets on a failure', () => {
     const boom = new Error(`Peec said no for ${PROJECT} with ${KEY}`)
     boom.name = 'PeecHttpError'
     pull.mockRejectedValue(boom)
-    expect(await loadAeoTab({ ...base, range: 'all', min: 4 })).toEqual({ kind: 'error', reason: 'error' })
+    expect(await loadAeoTab({ ...base, range: 'all', setting: { ...base.setting, minCompetitors: 4 } })).toEqual({ kind: 'error', reason: 'error' })
     expect(err).toHaveBeenCalledTimes(1)
     const line = String(err.mock.calls[0][0])
     expect(line).toBe('[aeo-informed] load failed slug=a-client range=all min=4 error=PeecHttpError')

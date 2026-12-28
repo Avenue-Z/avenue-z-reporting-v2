@@ -19,6 +19,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 // 2026-12-28 (spec 2026-12-28-aeo-tab-concept-rebuild.md, M1 and 4.7): contract 2.0.0, because the stored result gains the post lists and the
 // trend. Re-pinned deliberately after a read-only check that day: production has no AEO lock row, and staging's saved months (Renaissance, in
 // review) are pulled again on their next view, each with a `late lock` line. No client has seen the tab.
+// The same release adds the client's leave-out list (leaveOut) to the key, and takes min from the client's setting.
 
 const { readLock } = vi.hoisted(() => ({ readLock: vi.fn(async (): Promise<{ response: unknown } | null> => ({ response: { stored: true } })) }))
 vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock: vi.fn() }))
@@ -28,7 +29,7 @@ import { getAeoTabData } from './data'
 const CLIENT = { id: 'c1', slug: 'client-a', dashSocialConfig: { brandId: 7, reportingMonths: { firstMonth: '2026-08' } } }
 const SETTING = { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] }
 const request = (range: 'month' | 'ytd' | 'all', start: string, min = 2) => ({
-  client: CLIENT, projectId: 'or_fixed_project', setting: SETTING, window: { start, end: '2026-09-30' }, asOf: '2026-09-30', min, range, deadlineMs: 1000, today: '2026-10-12',
+  client: CLIENT, projectId: 'or_fixed_project', setting: { ...SETTING, minCompetitors: min }, window: { start, end: '2026-09-30' }, asOf: '2026-09-30', range, deadlineMs: 1000, today: '2026-10-12',
 })
 
 beforeEach(() => readLock.mockClear())
@@ -41,9 +42,9 @@ test('the lock keys a September view hands the store, per range and min, are pin
     keys.push(String((readLock.mock.calls[0] as unknown[])[1]))
   }
   expect(keys).toEqual([
-    '04181bc997ecf4af3e2993d4309d22a1e57ee98da6e8b050246022e1a184bbdc', // Month, min 2
-    '25366cceb6616bf8453038b64edfcadc48a636a357cd5afa06396bbfb5237b5c', // YTD, min 2
-    '743f31dabca0d5243cdf1efafccd32ad4876103beb9b586d7001ead3553df9f3', // All time, min 2
-    'f3200ee9d14f0ccbc11d1b20f8e6ba322c1077234211da16ca05cc34a32cb5ce', // Month, min 1
+    '6cad481472c794884a69494243fe8c4eceb72c07cda558859a7f9020b9261f89', // Month, min 2
+    'c774acada70015f392f8c9f9a05fd46bafb02af1b5d59d8b3e5b111ab26e9147', // YTD, min 2
+    'b282443be790b8a4a2eb7f0d77950d5ea1994d554d71dcb3c2a0ec7d042d16ba', // All time, min 2
+    'fd33da9cb4296982f325d1c5b628caec31bdcf89453a61b4c0afd5d5d83df81d', // Month, min 1
   ])
 })

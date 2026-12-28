@@ -31,7 +31,7 @@ const LOCKED = { id: 'client-uuid', slug: 'a-client', dashSocialConfig: { brandI
 const SEP = { start: '2026-09-01', end: '2026-09-30' }
 const base = {
   client: LOCKED, projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] },
-  window: SEP, asOf: '2026-09-30', min: 2, range: 'month' as const, deadlineMs: 120_000, today: '2026-10-12',
+  window: SEP, asOf: '2026-09-30', range: 'month' as const, deadlineMs: 120_000, today: '2026-10-12',
 }
 const LIVE_OK = { kind: 'ok' as const, result: { live: true } }
 
@@ -190,16 +190,16 @@ describe('a locked window', () => {
 
 describe('aeoLockKey', () => {
   it('changes with every input that changes the answer', () => {
-    const k = { projectId: 'p', selector: 'Organic Social', window: SEP, asOf: '2026-09-30', min: 2, fourthGraph: 'instagram' as const, range: 'month' as const }
-    const keys = [k, { ...k, projectId: 'q' }, { ...k, selector: 'Social' }, { ...k, window: { start: '2026-01-01', end: '2026-09-30' } }, { ...k, asOf: '2026-09-29' }, { ...k, min: 3 }, { ...k, fourthGraph: 'tiktok' as const }, { ...k, range: 'ytd' as const }].map(aeoLockKey)
+    const k = { projectId: 'p', selector: 'Organic Social', window: SEP, asOf: '2026-09-30', min: 2, leaveOut: [] as string[], fourthGraph: 'instagram' as const, range: 'month' as const }
+    const keys = [k, { ...k, projectId: 'q' }, { ...k, selector: 'Social' }, { ...k, window: { start: '2026-01-01', end: '2026-09-30' } }, { ...k, asOf: '2026-09-29' }, { ...k, min: 3 }, { ...k, leaveOut: ['acme cyber'] }, { ...k, fourthGraph: 'tiktok' as const }, { ...k, range: 'ytd' as const }].map(aeoLockKey)
     expect(new Set(keys).size).toBe(keys.length)
     for (const key of keys) expect(key).toMatch(/^[0-9a-f]{64}$/)
   })
   // Spec 2026-11-13 (C4): every stored month is one pulled through the tag, so the key names the selector's kind, from the same constant.
   it('the key hashes the selector kind from AEO_TAB_SELECTOR_VIA, alongside every other input', () => {
-    const k = { projectId: 'p', selector: 'Organic Social', window: SEP, asOf: '2026-09-30', min: 2, fourthGraph: 'instagram' as const, range: 'month' as const }
+    const k = { projectId: 'p', selector: 'Organic Social', window: SEP, asOf: '2026-09-30', min: 2, leaveOut: [] as string[], fourthGraph: 'instagram' as const, range: 'month' as const }
     expect(aeoLockKey(k)).toBe(requestKey('aeoInformedSocial', {
-      projectId: 'p', selector: 'Organic Social', via: AEO_TAB_SELECTOR_VIA, window: { start: SEP.start, end: SEP.end }, asOf: '2026-09-30', min: 2, fourthGraph: 'instagram', compare: true, contract: CONTRACT_VERSION,
+      projectId: 'p', selector: 'Organic Social', via: AEO_TAB_SELECTOR_VIA, window: { start: SEP.start, end: SEP.end }, asOf: '2026-09-30', min: 2, leaveOut: [], fourthGraph: 'instagram', compare: true, contract: CONTRACT_VERSION,
     }))
   })
   it('a lock capture asks the adapter for the same selector kind the key names', async () => {
@@ -221,12 +221,49 @@ describe('aeoLockKey', () => {
     expect(line).not.toMatch(/Organic Social/)
   })
   it('in January MoM and YTD are the same window, and still two keys, because only MoM compares (issue 451)', () => {
-    const jan = { projectId: 'p', selector: 'Organic Social', window: { start: '2027-01-01', end: '2027-01-31' }, asOf: '2027-01-31', min: 2, fourthGraph: 'instagram' as const }
+    const jan = { projectId: 'p', selector: 'Organic Social', window: { start: '2027-01-01', end: '2027-01-31' }, asOf: '2027-01-31', min: 2, leaveOut: [] as string[], fourthGraph: 'instagram' as const }
     expect(aeoLockKey({ ...jan, range: 'month' })).not.toBe(aeoLockKey({ ...jan, range: 'ytd' }))
     expect(aeoLockKey({ ...jan, range: 'ytd' })).toBe(aeoLockKey({ ...jan, range: 'all' }))
   })
   it('a lock capture for YTD asks the adapter not to compare, exactly as the live read does', async () => {
     await getAeoTabData({ ...base, range: 'ytd', window: { start: '2026-01-01', end: '2026-09-30' } })
     expect((capture.mock.calls[0][0] as { compare?: boolean }).compare).toBe(false)
+  })
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, 4.4, 4.5 and 4.7.
+describe('the client\'s own settings, titles and quiet days', () => {
+  const setting = { ...base.setting, minCompetitors: 3, leaveOutChannels: ['acme cyber'] }
+  const lines = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map((c) => String(c[0]))
+  it('a capture asks with the setting\'s min and leave-out list, under a key of its own for each', async () => {
+    await getAeoTabData(base)
+    await getAeoTabData({ ...base, setting: { ...base.setting, minCompetitors: 3 } })
+    await getAeoTabData({ ...base, setting })
+    expect(capture.mock.calls[2][0]).toMatchObject({ minCompetitors: 3, leaveOutChannels: ['acme cyber'] })
+    expect(new Set(readLock.mock.calls.map((c) => c[1])).size).toBe(3)
+  })
+  it('a live window hands the setting on', async () => {
+    await getAeoTabData({ ...base, setting, window: { start: '2026-10-01', end: '2026-10-11' }, asOf: '2026-10-11' })
+    expect(live.mock.calls[0][0]).toMatchObject({ setting })
+  })
+  it('a locked month with a failed title lookup is served, not stored, and logs the count and no link', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    capture.mockResolvedValue({ ...FULL, meta: { ...FULL.meta, titles: { asked: 3, resolved: 1, unresolved: 0, failed: 2 } } })
+    expect(await getAeoTabData(base)).toMatchObject({ kind: 'ok', locked: false })
+    expect(writeLock).not.toHaveBeenCalled()
+    expect(lines(warn)).toEqual([expect.stringMatching(/^\[aeo-informed\] lock skipped \(title lookups failed\) slug=a-client period_end=2026-09-30 key=[0-9a-f]{12} failed=2$/)])
+  })
+  it('a locked month with an unresolved title is stored: asking again would not help', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    capture.mockResolvedValue({ ...FULL, meta: { ...FULL.meta, titles: { asked: 1, resolved: 0, unresolved: 1, failed: 0 } } })
+    expect(await getAeoTabData(base)).toMatchObject({ kind: 'ok', locked: true })
+    expect(writeLock).toHaveBeenCalledTimes(1)
+  })
+  it('a locked month with a quiet day is stored, with one line naming the number of days', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    capture.mockResolvedValue({ ...FULL, meta: { ...FULL.meta, quietDays: ['2026-09-08'] } })
+    await getAeoTabData({ ...base, today: '2026-10-05' })
+    expect(writeLock).toHaveBeenCalledTimes(1)
+    expect(lines(warn)).toEqual([expect.stringMatching(/^\[aeo-informed\] quiet days stored slug=a-client period_end=2026-09-30 key=[0-9a-f]{12} days=1$/)])
   })
 })

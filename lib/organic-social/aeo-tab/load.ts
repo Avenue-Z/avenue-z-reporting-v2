@@ -25,7 +25,7 @@ const WARN_BYTES = 1.5 * 1024 * 1024
 
 /** Every input that changes the answer, plus the slug and range for the log line (the slug is one-to-one with the project and the range with
  *  the window, so neither splits an entry in practice). Never the key. */
-export type PullArgs = { slug: string; range: AeoRange; projectId: string; selector: string; window: { start: string; end: string }; asOf: string; min: number; fourthGraph: FourthGraph }
+export type PullArgs = { slug: string; range: AeoRange; projectId: string; selector: string; window: { start: string; end: string }; asOf: string; min: number; leaveOut: string[]; fourthGraph: FourthGraph }
 
 /** How the tab selects its sources in Peec: Jasmine's "Organic Social" SOURCE TAG, the one she applies (outline P010; spec
  *  2026-11-13). One constant, used by the adapter call below and by the lock key (data.ts aeoLockKey), so the two cannot drift.
@@ -49,6 +49,7 @@ export function adapterInput(a: PullArgs): AeoInformedInput {
     views: { socials: a.window, gaps: a.window, graphs },
     selector: { name: a.selector, via: AEO_TAB_SELECTOR_VIA },
     minCompetitors: a.min,
+    leaveOutChannels: a.leaveOut,
     fourthGraph: a.fourthGraph,
     deadlineMs: PULL_BUDGET_MS,
     compare: comparesPrevious(a.range),
@@ -64,13 +65,16 @@ export function warnIfLarge(result: AeoTabResult, a: { slug: string; range: AeoR
 async function pull(a: PullArgs): Promise<AeoTabResult> {
   const result = toTabResult(await getAeoInformedSocial(adapterInput(a)))
   warnIfLarge(result, a)
+  const { failed } = result.meta.titles
+  if (failed > 0) console.warn(`[aeo-informed] title lookups failed slug=${a.slug} range=${a.range} failed=${failed}`)
   return result
 }
 
 // A finished month does not change much (Peec adds a few late citations); the month in progress gains a day every day.
-// v2 (spec 2026-11-13): answers cached before the tab filtered on the source tag are never served after it.
-const pull6h = cached('peec', 'aeoInformedSocial:6h', pull, { ttlSeconds: 21_600, healthCritical: true, version: 'v2' })
-const pull1h = cached('peec', 'aeoInformedSocial:1h', pull, { ttlSeconds: 3_600, healthCritical: true, version: 'v2' })
+// v2 (spec 2026-11-13): answers cached before the tab filtered on the source tag are never served after it. v3 (spec 2026-12-28): nor are
+// answers from before the post lists and the trend.
+const pull6h = cached('peec', 'aeoInformedSocial:6h', pull, { ttlSeconds: 21_600, healthCritical: true, version: 'v3' })
+const pull1h = cached('peec', 'aeoInformedSocial:1h', pull, { ttlSeconds: 3_600, healthCritical: true, version: 'v3' })
 
 /** 6h for a window that ended before the current UTC month, 1h otherwise. `today` is the UTC date. */
 export function cacheTtlFor(windowEnd: string, today: string): '6h' | '1h' {
@@ -112,14 +116,15 @@ export async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> 
  * its message, the project id or the key.
  */
 export async function loadAeoTab(a: {
-  slug: string; projectId: string; setting: AeoInformedSetting; window: { start: string; end: string }; asOf: string; min: number; range: AeoRange; deadlineMs: number; today: string
+  slug: string; projectId: string; setting: AeoInformedSetting; window: { start: string; end: string }; asOf: string; range: AeoRange; deadlineMs: number; today: string
 }): Promise<AeoTabLoad> {
+  const min = a.setting.minCompetitors
   const fail = (name: string, reason: 'timeout' | 'error'): AeoTabLoad => {
-    console.error(`[aeo-informed] load failed slug=${a.slug} range=${a.range} min=${a.min} error=${name}`)
+    console.error(`[aeo-informed] load failed slug=${a.slug} range=${a.range} min=${min} error=${name}`)
     return { kind: 'error', reason }
   }
   if (!process.env.PEEC_AI_CUSTOMER_TOKEN) return fail('PeecKeyMissing', 'error')
-  const args: PullArgs = { slug: a.slug, range: a.range, projectId: a.projectId, selector: a.setting.selector, window: a.window, asOf: a.asOf, min: a.min, fourthGraph: a.setting.fourthGraph }
+  const args: PullArgs = { slug: a.slug, range: a.range, projectId: a.projectId, selector: a.setting.selector, window: a.window, asOf: a.asOf, min, leaveOut: a.setting.leaveOutChannels, fourthGraph: a.setting.fourthGraph }
   try {
     const run = cacheTtlFor(a.window.end, a.today) === '6h' ? pull6h : pull1h
     return { kind: 'ok', result: await withDeadline(run(args), a.deadlineMs) }

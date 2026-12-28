@@ -47,13 +47,13 @@ describe('the read', () => {
     expect(getAeoTabData).toHaveBeenCalledWith({
       client: { id: 'client-uuid', slug: 'a-client', dashSocialConfig: CLIENT.dashSocialConfig }, projectId: 'or_TEST_PROJECT',
       setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', minCompetitors: 2, leaveOutChannels: [] },
-      window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', min: 2, range: 'month', deadlineMs: 120_000, today: '2026-11-12',
+      window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', range: 'month', deadlineMs: 120_000, today: '2026-11-12',
     })
   })
   it('YTD and All time ask for their own windows', async () => {
     await show({ aeo: 'ytd' })
     await show({ aeo: 'all', aeoMin: 4 })
-    expect(getAeoTabData.mock.calls.map((c) => [c[0].window, c[0].range, c[0].min])).toEqual([
+    expect(getAeoTabData.mock.calls.map((c) => [c[0].window, c[0].range, c[0].setting.minCompetitors])).toEqual([
       [{ start: '2026-01-01', end: '2026-10-31' }, 'ytd', 2], [{ start: '2026-01-22', end: '2026-10-31' }, 'all', 4],
     ])
   })
@@ -140,7 +140,7 @@ describe('hideFourthGraph (feedback 2026-12-01)', () => {
     const after = getAeoTabData.mock.calls[0][0]
     // Every input of the adapter call and the lock key (data.ts aeoLockKey, load.ts adapterInput) is the same; only the setting's own
     // new field differs (and the raw config carrying it, of which the read uses reportingMonths alone).
-    const key = (a: typeof before) => ({ projectId: a.projectId, window: a.window, asOf: a.asOf, min: a.min, range: a.range, today: a.today, deadlineMs: a.deadlineMs, selector: a.setting.selector, fourthGraph: a.setting.fourthGraph, allTimeFrom: a.setting.allTimeFrom })
+    const key = (a: typeof before) => ({ projectId: a.projectId, window: a.window, asOf: a.asOf, min: a.setting.minCompetitors, range: a.range, today: a.today, deadlineMs: a.deadlineMs, selector: a.setting.selector, fourthGraph: a.setting.fourthGraph, allTimeFrom: a.setting.allTimeFrom })
     expect(key(after)).toEqual(key(before))
   })
   // Issue #576 (Paul, #572 review): three stacked graphs are taller than a PDF page (739 px), so one unbreakable section would be split

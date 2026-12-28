@@ -119,12 +119,12 @@ describe('with design: "kit", the tab reads and plots exactly as before, on the 
     }
   })
   it('asks for exactly the same data either way, under the same lock key, so no locked month is orphaned', async () => {
-    type Call = { setting: { design?: string; selector: string; fourthGraph: 'instagram' | 'tiktok' }; client: { dashSocialConfig: { aeoInformedSocial: Record<string, unknown> } }; projectId: string; window: { start: string; end: string }; asOf: string; min: number; range: 'month' | 'ytd' | 'all' }
+    type Call = { setting: { design?: string; selector: string; minCompetitors: number; leaveOutChannels: string[]; fourthGraph: 'instagram' | 'tiktok' }; client: { dashSocialConfig: { aeoInformedSocial: Record<string, unknown> } }; projectId: string; window: { start: string; end: string }; asOf: string; range: 'month' | 'ytd' | 'all' }
     // The setting itself carries `design`; nothing else may differ. The lock key hashes named fields only (aeo-tab/data.ts
     // aeoLockKey), never the design or the client config, so it must come out identical.
     const strip = (c: Call) => JSON.stringify({ ...c, setting: { ...c.setting, design: undefined }, client: { ...c.client, dashSocialConfig: { ...c.client.dashSocialConfig, aeoInformedSocial: { ...c.client.dashSocialConfig.aeoInformedSocial, design: undefined } } } })
     const { aeoLockKey } = await vi.importActual<typeof import('@/lib/organic-social/aeo-tab/data')>('@/lib/organic-social/aeo-tab/data')
-    const key = (c: Call) => aeoLockKey({ projectId: c.projectId, selector: c.setting.selector, window: c.window, asOf: c.asOf, min: c.min, fourthGraph: c.setting.fourthGraph, range: c.range })
+    const key = (c: Call) => aeoLockKey({ projectId: c.projectId, selector: c.setting.selector, window: c.window, asOf: c.asOf, min: c.setting.minCompetitors, leaveOut: c.setting.leaveOutChannels, fourthGraph: c.setting.fourthGraph, range: c.range })
     getClientBySlug.mockResolvedValue(clientWith(SETTING))
     await draw(false)
     const was = getAeoTabData.mock.calls.at(-1)![0] as Call

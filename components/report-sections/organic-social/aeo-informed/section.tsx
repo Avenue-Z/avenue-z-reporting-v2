@@ -99,8 +99,8 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
   if (w.kind === 'before-data') return <div className="space-y-6">{glow}{controls}<NoData message={NO_DATA_FOR_WINDOW} /></div>
 
   const data = await getAeoTabData({
-    client: { id: client.id, slug: client.slug, dashSocialConfig: client.dashSocialConfig }, projectId: client.peecCustomerProjectId, setting,
-    window: w.window, asOf: w.asOf, min: aeoMin, range: aeo, deadlineMs, today: clock.today,
+    client: { id: client.id, slug: client.slug, dashSocialConfig: client.dashSocialConfig }, projectId: client.peecCustomerProjectId, setting: { ...setting, minCompetitors: aeoMin },
+    window: w.window, asOf: w.asOf, range: aeo, deadlineMs, today: clock.today,
   })
   if (data.kind === 'no-chats') return <div className="space-y-6">{glow}{controls}<NoData message={NO_DATA_FOR_WINDOW} /></div>
   if (data.kind === 'error') return <div className="space-y-6">{glow}{controls}<Fallback kind={data.reason} timeoutText={TIMEOUT_TEXT} /></div>
