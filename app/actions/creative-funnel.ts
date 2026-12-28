@@ -54,8 +54,10 @@ export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
     if (current?.status === 'running') return { ok: true, row: current }
 
     const restarting = current?.status === 'waiting'
-    // Its own start may still be coming up, and a live run takes the next in line when it ends. An extra job would only wait.
-    if (restarting && (current.behind || Date.now() - current.requestedAt <= FIVE_MINUTES)) return { ok: true, row: current }
+    // Its own start may still be coming up, and with work ahead an extra job would only wait too.
+    if (restarting && (current.behind || Date.now() - current.requestedAt <= FIVE_MINUTES)) {
+      return { ok: true, row: current, joined: true }
+    }
     if (!restarting && current?.limit) return { ok: false, reason: 'limit', until: current.limit.until }
     const created = restarting ? undefined : await enqueue(clientSlug, session.user.email)
     // A conflict joins the winner without another POST. A restart never owns the waiting row.

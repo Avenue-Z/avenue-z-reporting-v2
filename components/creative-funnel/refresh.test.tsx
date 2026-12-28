@@ -122,6 +122,20 @@ test('starts a fresh five minutes when the queue clears and after each retry', a
   expect(line()).toMatch(/^Pulling/)
 })
 
+test('a press that only joined a wait leaves Try again there, so a fast browser clock costs nothing', async () => {
+  // This browser runs a minute ahead: 4 minutes 15 seconds have passed and it reads 5:15.
+  const asked = { ...waiting, requestedAt: now - 315_000 }
+  reply(asked)
+  render(view(asked))
+  mocks.press.mockResolvedValueOnce({ ok: true, row: asked, joined: true })
+  await press('Try again')
+  expect(line()).toBe("This hasn't started yet.")
+  await tick(45_000)
+  mocks.press.mockResolvedValueOnce({ ok: true, row: asked })
+  await press('Try again')
+  expect(line()).toBe('Starting. You can close this page.')
+})
+
 test.each([
   ['refused', "You can't do this here. Sign in again, or ask Thomas."],
   ['unknown_client', "You can't do this here. Sign in again, or ask Thomas."],

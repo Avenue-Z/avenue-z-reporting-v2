@@ -32,7 +32,8 @@ export type RefreshRow = Timing & {
 }
 
 export type PullResult =
-  | { ok: true; row: RefreshRow }
+  /** `joined` when this press only joined a wait and started nothing. */
+  | { ok: true; row: RefreshRow; joined?: true }
   | { ok: false; reason: 'refused' | 'unknown_client' | 'limit' | 'start_failed' | 'unavailable'; until?: number }
 
 export function isOpen(row: RefreshRow | null) {

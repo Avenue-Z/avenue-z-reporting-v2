@@ -76,7 +76,8 @@ test.each([
 })
 
 test('pressing again and again on a fresh wait never starts another job', async () => {
-  for (let i = 0; i < 5; i++) expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(await pull('a')).not.toHaveProperty('joined')
+  for (let i = 0; i < 4; i++) expect(await pull('a')).toMatchObject({ ok: true, joined: true, row: { status: 'waiting' } })
   expect(post).toHaveBeenCalledOnce()
   expect(await rows()).toHaveLength(1)
 })
@@ -88,7 +89,9 @@ test('a wait behind another client is joined without a start, however old, until
   expect(token).not.toHaveBeenCalled()
   expect(post).not.toHaveBeenCalled()
   await pg.exec("update creative_funnel_refreshes set status = 'done', finished_at = now() where client_slug = 'b'")
-  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting', behind: false } })
+  const restarted = await pull('a')
+  expect(restarted).toMatchObject({ ok: true, row: { status: 'waiting', behind: false } })
+  expect(restarted).not.toHaveProperty('joined')
   expect(post).toHaveBeenCalledOnce()
 })
 

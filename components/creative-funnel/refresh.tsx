@@ -93,7 +93,8 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
       if (result.ok) {
         setRow(result.row)
         setNotice('')
-        setLastStart(time)
+        // A browser clock that runs fast shows Try again early. That press started nothing, so the button stays.
+        if (!result.joined) setLastStart(time)
       } else if (result.reason === 'limit') {
         // Someone else may have pulled since the page opened. Read which limit applies.
         const latest = await check(client)
