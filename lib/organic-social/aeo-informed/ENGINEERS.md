@@ -1,19 +1,21 @@
 # AEO Informed Social adapter
 
-Rebuilds the Organic Social x AEO views (three tables and four graph series) from Peec's reports API, so the numbers do not depend on anyone's
+Rebuilds the Organic Social x AEO views from Peec's reports API: what the tab shows (post lists, a chart against competitors, totals) and the
+three tables and four graph series those are checked against, so the numbers do not depend on anyone's
 custom Peec dashboard. Peec has no endpoint to export or read a dashboard, widget or saved view, so this works from the data and applies the same rules the
 Peec screens use.
 
 **Status: wired to the AEO Informed Social tab** (spec `docs/superpowers/specs/2026-11-12-aeo-informed-social-tab-design.md`), opt in per client
 (`dash_social_config.aeoInformedSocial` and `peec_customer_project_id`; no client has it until it is switched on). The tab's code is
 `lib/organic-social/aeo-tab/` (the setting and tab rule, the URL params and windows, the cached loader, the lock, the export stamp and the warmer)
-and `components/report-sections/organic-social/aeo-informed/` (what it shows). It never stores or shows `socialsAll`, which is 4.4 MB for a year
-(`docs/findings/2026-11-12-aeo-tab-result-size.md`). Brand logos are not available from Peec (the brands endpoint returns a color and no image), so the
-tab shows names and one colored dot per brand.
+and `components/report-sections/organic-social/aeo-informed/` (what it shows). Since the 2026-12-28 rebuild
+(`docs/superpowers/specs/2026-12-28-aeo-tab-concept-rebuild.md`) the tab stores and shows only `lists`, `trend`, `totals` and `meta`, tens of KB; the
+tables and graphs stay in the adapter, where the gate uses them to prove those (`toTabResult`, `aeo-tab/load.ts`). Peec has no post images or brand
+logos, so a card's cover is our own drawing.
 
 **Gated and contract-checked.** Every result passes a data gate before it is returned (see "The data contract and the gate" below); a result that breaks a stopping rule throws instead of reaching a page.
 
-**Read only.** The reader can call four Peec listing endpoints and two report endpoints and nothing else. It has no method that can create, update or delete
+**Read only.** The reader can call four Peec listing endpoints, two report endpoints and the stored page of one source (for a title), and nothing else. It has no method that can create, update or delete
 anything in Peec.
 
 ## Use
@@ -39,6 +41,7 @@ const result = await getAeoInformedSocial({
   // minCompetitors: 2,                                            // URL gaps: rows with at least this many competitors (gap gte n), 1 to 5, default 1
   // fourthGraph: 'tiktok',                                         // the fourth graph, 'instagram' (default) or 'tiktok'; views.graphs then
   //                                                                // holds citations_tiktok instead of citations_instagram (exactly the four drawn)
+  // leaveOutChannels: ['guardian cyber'],                         // channel titles that belong to no brand although their name starts with one
   // selector: { name: 'Organic Social', via: 'classification' },   // the default; via: 'tag' uses a source tag instead
   // compare: false,                                                // default true; false pulls no previous window and returns every change,
   //                                                                // previous window, previous chat count and totals.prior as null (YTD and All time)
@@ -58,7 +61,9 @@ const result = await getAeoInformedSocial({
 | `socialsCompetitor` | Rows owned by another brand that registered a channel, ranked from 1. |
 | `urlGaps` | Sources where our brand is not mentioned and at least one competitor is, for the gaps window, as Peec's own rows (a URL can be several). Ordered by competitor brands times retrievals. |
 | `graphs` | `GraphPoint[]`: `graphId`, `series`, `weekStart`, `weekEnd`, `value` (`null` = "No source data"), `unit` (`citations` or `percent`), `partial`. Ordered by graph, then week. |
-| `totals` | `AeoTotals` over `socialsOwn`: `urlsCited`, `retrievals`, `citations`, `citationRate`, and `prior`, the same over the previous window's own URLs (`null` when that window has no chats). The tab's four tiles. |
+| `lists` | What the page lists (`lists.ts`): `own` (cited posts), `competitor` and `gaps`, each link once, ordered by citations, then retrievals, then URL. At most 20 rows each, and for gaps 20 more per platform for the filter. Profile pages are left out of `own` and `competitor`. `ownTotal`, `competitorTotal`, `gapsTotal` and `gapsByPlatform` count every link. |
+| `trend` | The chart (`trend.ts`): `weeks` and up to six `series`, ours first, then the five competitors used most in the window; each value is the share of the week's chats that used one of the brand's channels. |
+| `totals` | `AeoTotals` over `socialsOwn`: `urlsCited`, `retrievals`, `citations`, `citationRate`, and `prior`, the same over the previous window's own URLs (`null` when that window has no chats). The tab shows the first three as tiles. |
 | `meta` | `asOf`, the start and weeks of each graph, windows used, own brand, `brands` (every brand with Peec's color, `null` when none), `minCompetitors`, `fourthGraph`, `compare`, selector, chats per window (a previous window's `null` when `compare` is false), request and row counts, `warnings`, `unverified`, and `gate` (the gate's verdict: rules checked and warnings; a returned result never has errors). |
 
 Row types are `SocialsRow` and `GapRow` in `tables.ts`. Every delta is `number | null` (null when the URL has no row in the previous window). Percentages are fractions 0 to 1, except `citationRate`, which can exceed 1. Both rows carry `citationRate`, `citationRateDelta` and `mentionedBrandIds` (the ids behind `mentionedBrandNames`, joined with "|" in the same order).
@@ -81,6 +86,8 @@ Row types are `SocialsRow` and `GapRow` in `tables.ts`. Every delta is `number |
 | Partial buckets | A bucket after `asOf` is dropped; one that crosses it has `partial: true` and its percentage uses only the days up to `asOf`. |
 | Citation rate | A row's citations over its retrievals, `null` at 0 retrievals, not capped (a source can be cited more than once per retrieval). The same ratio as Peec's per-row `citation_rate`. Its change is this rate minus the previous window's, `null` when either is missing. |
 | Totals | Over the own table: URLs with at least one citation, the sums of retrievals and citations, and total citations over total retrievals (weighted, so a URL retrieved once cannot swing it). `prior`: the same over the previous window's own URLs, by the same ownership rule, including URLs with no row this window. |
+| Post title (`titles.ts`) | Peec's title without its site suffix. When that is only hashtags, the title of Peec's stored page, then the post's opening sentence from it, then the hashtags. At most 24 lookups and 20 s a pull, after the numbers; a failed one keeps Peec's title and is counted in `meta.titles`. |
+| Format, owner line | From the link's shape (`post-link.ts`) and Peec's channel title; no request. |
 | Min competitors | `gap gte minCompetitors` in both URL gaps pulls. Measured 2026-11-11: `gap gte n` returns exactly the rows mentioned by n or more brands. |
 
 ### Which source is "ours" (`ownership.ts`)
@@ -89,7 +96,8 @@ Peec attributes a source to a channel through the row's `channel_title`. A row i
 provided the brand registered a channel on that URL's platform (the eight platforms Peec supports, `platform.ts`). The longer name wins, a tie is no owner, and
 a row with no title has no owner. A handle in the URL path is deliberately not used: it adds rows Peec does not count and moves the "used as a source" graph away from what Peec draws.
 
-Known limits: proven for the own brand on LinkedIn only; a channel titled "<Brand> Something" that is not the brand's is still credited to it (own or competitor).
+Known limits: proven for the own brand on LinkedIn only; a channel titled "<Brand> Something" that is not the brand's is credited to it unless the client's
+`leaveOutChannels` names it.
 Tables decide ownership from a URL's most-retrieved title and graphs decide per row, so a URL whose rows carry different titles can differ between the two.
 
 ## How it pulls (`chunks.ts`, `peec-read.ts`)
@@ -178,6 +186,21 @@ each graph point.
 **Required before switching the tab on for Renaissance in production, and on request:** run that check through the source tag (`via: 'tag'`)
 and see every figure match. It holds Renaissance's own figures, so it stays outside this public repo; the rule is recorded here, the numbers
 are not. A new client has no reference export, so it needs its own (ask the team for screenshots of the client's Peec views first).
+
+## The client's setting
+
+`dash_social_config.aeoInformedSocial` (`aeo-tab/setting.ts`). An unknown key makes the setting malformed and hides the tab, so:
+**add `minCompetitors` or `leaveOutChannels` to a client only once this code is live there, and remove them before rolling the code back.**
+
+| Key | What it does |
+|---|---|
+| `enabled`, `allTimeFrom` | Required: on, and the first day of All time |
+| `selector` | The Peec source tag, default "Organic Social" |
+| `minCompetitors` | URL gaps: name at least this many competitors, 1 to 5, default 2. Replaces the control the tab used to have; an old link's `aeomin` is ignored |
+| `leaveOutChannels` | Channel titles that belong to no brand, up to 50, default none |
+| `design`, `hideFourthGraph`, `fourthGraph` | Still accepted. The tab no longer draws the citation graphs, so the first two change nothing |
+
+`selector`, `fourthGraph`, `minCompetitors` and `leaveOutChannels` are in the lock key: changing one pulls every saved month of the client again.
 
 ## Tests
 
