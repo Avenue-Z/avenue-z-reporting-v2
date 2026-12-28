@@ -30,6 +30,7 @@ describe('the gap list', () => {
     const r = within(rows()[0])
     for (const t of ['1.', 'Gap 1', 'Globex · LinkedIn', '199 citations', '100 retrievals', '199% citation rate']) expect(r.getByText(t)).toBeTruthy()
     expect(r.getByRole('link').getAttribute('rel')).toBe('noopener noreferrer')
+    expect(r.getByText('View source').getAttribute('href')).toBe(r.getByRole('link').getAttribute('href'))
   })
   it('show more opens the first 20, show fewer closes them', () => {
     show()

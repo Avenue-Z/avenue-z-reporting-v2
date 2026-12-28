@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 // Recharts draws nothing inside ResponsiveContainer in jsdom (it measures 0 by 0): give it a size, as graphs.test.tsx does.
 vi.mock('recharts', async () => {
@@ -9,8 +9,9 @@ vi.mock('recharts', async () => {
 })
 import type { Trend } from '@/lib/organic-social/aeo-informed/trend'
 import { CHART_COLORS } from '@/lib/constants'
-import { AeoTrendChart, LINE_STYLE, trendRows, trendSummary, weekLabel } from './trend-chart'
-import { NO_SOURCE_DATA, TREND } from './copy'
+import { ExportModeProvider } from '@/components/export/export-mode'
+import { AeoTrendChart, axisPct, axisTicks, LINE_COLORS, trendRows, trendScale, trendSummary, weekLabel } from './trend-chart'
+import { NO_SOURCE_DATA, TREND, zoomText } from './copy'
 
 const week = (start: string, end: string, partial = false) => ({ start, end, partial })
 const TREND_DATA: Trend = {
@@ -30,9 +31,11 @@ describe('what the chart says', () => {
     expect(screen.getByRole('heading', { name: new RegExp(`^${TREND.title.replace('.', '\\.')}`) })).toBeTruthy()
     for (const t of [TREND.line, TREND.note, TREND.tooltip]) expect(screen.getAllByText(t).length).toBeGreaterThan(0)
   })
-  it('one legend entry per brand, the client first', () => {
+  it('a pill per brand, the client first, each with its latest week that has a value', () => {
     render(<AeoTrendChart trend={TREND_DATA} />)
-    expect(within(screen.getByRole('list', { name: 'Brands in the chart' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Example', 'Acme', 'Globex'])
+    const pills = within(screen.getByRole('group', { name: 'Brands in the chart' })).getAllByRole('button')
+    expect(pills.map((l) => l.textContent)).toEqual(['Example 5.1%', 'Acme 0%', 'Globex <0.1%'])
+    expect(pills.every((l) => l.getAttribute('aria-pressed') === 'true')).toBe(true)
   })
   it('a spoken summary: each brand\'s first and last week with a value', () => {
     expect(trendSummary(TREND_DATA)).toBe(
@@ -54,11 +57,71 @@ describe('the lines', () => {
       { week: '2026-11-01', s0: 0.0754, s1: 0.02, s2: null }, { week: '2026-11-08', s0: 0.0601, s1: null, s2: null }, { week: '2026-11-29', s0: 0.051, s1: 0, s2: 0.0004 },
     ])
   })
-  it('six looks, no two with the same color or the same dashes: the client solid, thicker and brand green, competitors from the shared palette', () => {
-    expect(LINE_STYLE).toHaveLength(6)
-    expect(LINE_STYLE[0]).toEqual({ color: 'var(--color-brand-green)', width: 3, dash: undefined })
-    expect(LINE_STYLE.slice(1).map((l) => l.color)).toEqual([CHART_COLORS.ga4, CHART_COLORS.organicSocial, CHART_COLORS.blended, CHART_COLORS.metaAds, CHART_COLORS.neutral])
-    expect(new Set(LINE_STYLE.map((l) => l.dash)).size).toBe(6)
+  it('six colors from the shared palette, no two the same, the client in the cyan every Organic Social graph leads with', () => {
+    expect(LINE_COLORS).toEqual([CHART_COLORS.primary, CHART_COLORS.email, CHART_COLORS.organicSocial, CHART_COLORS.ga4, CHART_COLORS.neutral, CHART_COLORS.metaAds])
+    expect(new Set(LINE_COLORS).size).toBe(6)
+  })
+  it('every line is solid, as on the other Organic Social graphs, and only the client has the fill', () => {
+    const { container } = render(<AeoTrendChart trend={TREND_DATA} />)
+    expect(container.querySelectorAll('.recharts-line-curve[stroke-dasharray="8 4"], .recharts-line-curve[stroke-dasharray="2 3"]')).toHaveLength(0)
+    expect(container.querySelectorAll('.recharts-area')).toHaveLength(1)
+  })
+  it('a pill takes its line off the graph and puts it back, so the small lines can be read on their own scale', () => {
+    const { container } = render(<AeoTrendChart trend={TREND_DATA} />)
+    const top = () => [...container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')].at(-1)!.textContent
+    const before = top()
+    const own = screen.getByRole('button', { name: /^Example/ })
+    fireEvent.click(own)
+    expect(own.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelectorAll('.recharts-line')).toHaveLength(2)
+    expect(container.querySelectorAll('.recharts-area')).toHaveLength(0)
+    expect(parseFloat(top()!)).toBeLessThan(parseFloat(before!))
+    fireEvent.click(own)
+    expect(container.querySelectorAll('.recharts-line')).toHaveLength(3)
+    expect(top()).toBe(before)
+  })
+  it('the axis names small shares apart, so a zoomed scale never repeats a label', () => {
+    expect([0, 0.0001, 0.0005, 0.001, 0.02, 0.1].map(axisPct)).toEqual(['0%', '0.01%', '0.05%', '0.1%', '2%', '10%'])
+  })
+  const LOW: Trend = { ...TREND_DATA, series: [TREND_DATA.series[0], { ...TREND_DATA.series[1], values: [0, 0.0005, 0.0034] }, TREND_DATA.series[2]] }
+  const ticksOf = (c: HTMLElement) => [...c.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')].map((t) => t.textContent)
+  it('competitors too low to read beside the client: one graph, its lower part zoomed in on them, the split marked', () => {
+    const { container } = render(<AeoTrendChart trend={LOW} />)
+    expect(container.querySelectorAll('.recharts-surface')).toHaveLength(1)
+    expect(container.querySelectorAll('.recharts-line')).toHaveLength(3)
+    expect(ticksOf(container)).toEqual(['0%', '0.1%', '0.2%', '0.3%', '0.4%', '2%', '4%', '6%', '8%'])
+    expect(container.textContent).toContain(zoomText('0.4%'))
+  })
+  it('one plain scale when the competitors read well, when they are all at zero, or when the client is off', () => {
+    const plain = (t: Trend) => { const { container, unmount } = render(<AeoTrendChart trend={t} />); const x = [ticksOf(container), /Zoomed in/.test(container.textContent!)]; unmount(); return x }
+    expect(plain(TREND_DATA)).toEqual([['0%', '2%', '4%', '6%', '8%'], false])
+    expect(plain({ ...LOW, series: LOW.series.map((x) => (x.isOwn ? x : { ...x, values: [0, 0, null] })) })).toEqual([['0%', '2%', '4%', '6%', '8%'], false])
+    const { container } = render(<AeoTrendChart trend={LOW} />)
+    fireEvent.click(within(container).getByRole('button', { name: /^Example/ }))
+    expect([ticksOf(container), /Zoomed in/.test(container.textContent!)]).toEqual([['0%', '0.1%', '0.2%', '0.3%', '0.4%'], false])
+  })
+  it('a split scale keeps every value in order, joins at the split, and gives back the real value', () => {
+    const x = trendScale(0.0754, 0.0034)
+    expect(x.split).toBe(0.004)
+    const at = [0, 0.0005, 0.0034, 0.004, 0.0601, 0.0754, 0.08].map(x.place)
+    expect([...at].sort((p, q) => p - q)).toEqual(at)
+    expect([at[0], at[3], at.at(-1)]).toEqual([0, 0.5, 1])
+    for (const v of [0, 0.0005, 0.0034, 0.004, 0.0601, 0.08]) expect(x.value(x.place(v))).toBeCloseTo(v, 10)
+    // A mark too close to the split would sit on its label.
+    expect(trendScale(0.0754, 0.015).ticks.map(axisPct)).toEqual(['0%', '0.5%', '1%', '1.5%', '4%', '6%', '8%'])
+  })
+  it('the scale has round steps at any size, from 0 to the first step at or over the highest line', () => {
+    expect(axisTicks(0.0754).map(axisPct)).toEqual(['0%', '2%', '4%', '6%', '8%'])
+    expect(axisTicks(0.0034).map(axisPct)).toEqual(['0%', '0.1%', '0.2%', '0.3%', '0.4%'])
+    expect(axisTicks(0.0005).map(axisPct)).toEqual(['0%', '0.02%', '0.04%', '0.06%'])
+    expect(axisTicks(0.93).map(axisPct)).toEqual(['0%', '25%', '50%', '75%', '100%'])
+    expect(axisTicks(0).map(axisPct)).toEqual(['0%', '1%'])
+  })
+  it('the PDF has a key in place of the pills, with every brand drawn', () => {
+    const { container } = render(<ExportModeProvider><AeoTrendChart trend={TREND_DATA} /></ExportModeProvider>)
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+    for (const t of ['Example 5.1%', 'Acme 0%', 'Globex <0.1%']) expect(container.textContent).toContain(t)
+    expect(container.querySelectorAll('.recharts-line')).toHaveLength(3)
   })
   it('draws a line per brand', () => {
     const { container } = render(<AeoTrendChart trend={TREND_DATA} />)
@@ -72,7 +135,7 @@ describe('the lines', () => {
   it('no source data when no brand has a value, and no legend', () => {
     render(<AeoTrendChart trend={nothing} />)
     expect(screen.getByText(NO_SOURCE_DATA)).toBeTruthy()
-    expect(screen.queryByRole('list', { name: 'Brands in the chart' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Brands in the chart' })).toBeNull()
   })
 })
 

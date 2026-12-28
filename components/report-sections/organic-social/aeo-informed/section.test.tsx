@@ -74,19 +74,16 @@ describe('what it shows', () => {
     const { container } = await show()
     expect([...container.querySelectorAll('[data-aeo-block]')].map((e) => e.getAttribute('data-aeo-block'))).toEqual(
       ['controls', 'tiles', 'trend', 'owned', 'cited-posts', 'gaps', 'top-competitor', 'competitor-posts'])
-    const inside = (id: string) => [...container.querySelectorAll(`#${id} [data-aeo-block]`)].map((e) => e.getAttribute('data-aeo-block'))
-    expect(inside('aeo-visibility')).toEqual(['tiles', 'trend', 'owned', 'cited-posts'])
-    expect(inside('aeo-opportunities')).toEqual(['gaps', 'top-competitor', 'competitor-posts'])
+    const inside = (title: string) => [...screen.getByRole('heading', { name: title }).closest('section')!.querySelectorAll('[data-aeo-block]')].map((e) => e.getAttribute('data-aeo-block'))
+    expect(inside('01 / Visibility')).toEqual(['tiles', 'trend', 'owned', 'cited-posts'])
+    expect(inside('02 / Opportunities')).toEqual(['gaps', 'top-competitor', 'competitor-posts'])
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['01 / Visibility', '02 / Opportunities'])
     expect(screen.getByRole('heading', { name: /^Top cited Example posts/ })).toBeTruthy()
     expect(screen.getByText('Oct 1 to Oct 31, 2026, compared with the 31 days before')).toBeTruthy()
   })
-  it('the Visibility and Opportunities links reach their sections', async () => {
-    const { container } = await show()
-    for (const [name, id] of [['Visibility', 'aeo-visibility'], ['Opportunities', 'aeo-opportunities']]) {
-      expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(`#${id}`)
-      expect(container.querySelectorAll(`#${id}`)).toHaveLength(1)
-    }
+  it('no jump links: the only links are to posts', async () => {
+    await show()
+    for (const a of screen.getAllByRole('link')) expect(a.getAttribute('href')).toMatch(/^https:/)
   })
   it('Sources & methodology is a closed panel, kept out of the PDF', async () => {
     await show()
@@ -106,7 +103,7 @@ describe('what it shows', () => {
     const posts = [5, 4, 3, 2, 1, 1, 0, 0].map((citations, i) => ({ ...p, rank: i + 1, url: `https://www.youtube.com/watch?v=${i}`, title: `Post ${i}`, citations }))
     serve((r) => ({ lists: { ...r.lists, competitor: posts, competitorTotal: 8 } }))
     const five = await show()
-    expect([...block(five.container, 'top-competitor').querySelectorAll('[data-aeo-card] a')].map((x) => x.textContent)).toEqual(['Post 0', 'Post 1', 'Post 2', 'Post 3', 'Post 4'])
+    expect([...block(five.container, 'top-competitor').querySelectorAll('[data-aeo-card] a:not([aria-hidden])')].map((x) => x.textContent)).toEqual(['Post 0', 'Post 1', 'Post 2', 'Post 3', 'Post 4'])
     five.unmount()
     serve((r) => ({ lists: { ...r.lists, competitor: posts.slice(6), competitorTotal: 2 } }))
     const { container } = await show()
@@ -153,7 +150,6 @@ describe('in the PDF', () => {
     expect([...container.querySelectorAll<HTMLDetailsElement>('[data-aeo-block$="-posts"] details')].map((d) => d.open)).toEqual([true, true])
     expect(container.querySelectorAll('section[data-export-block], [data-aeo-block="gaps"][data-export-block]')).toHaveLength(0)
     for (const h of screen.getAllByRole('heading', { level: 2 })) expect(h.hasAttribute('data-export-keep-with-next')).toBe(true)
-    expect(screen.getByRole('link', { name: 'Visibility' }).closest('[data-export-hide]')).not.toBeNull()
     expect(block(container, 'gaps').querySelectorAll('[data-export-row]')).toHaveLength(RESULT.lists.gaps.filter((g) => g.rank <= 20).length)
   })
   it('on the page the lists start closed', async () => {
@@ -208,7 +204,8 @@ describe('what the team writes', () => {
       getChartNotes.mockResolvedValue([note('approved')])
       const a = await show({ viewer })
       expect(notes(a.container)?.querySelector('li')?.textContent).toMatch(/^1Week of \d+\/\d+: Post went viral$/)
-      expect(within(block(a.container, 'trend')).queryAllByRole('button')).toEqual([])
+      // The only buttons are the brands' pills, which save nothing (the PDF draws a key instead: trend-chart.test.tsx).
+      expect(within(block(a.container, 'trend')).queryAllByRole('button').filter((b) => !b.closest('[aria-label="Brands in the chart"]'))).toEqual([])
       expect(a.container.textContent).not.toMatch(/Add (annotation|analysis|recommended action)/)
       expect(a.container.textContent).not.toMatch(NAMES_ACTION)
       a.unmount()

@@ -45,7 +45,7 @@ Out of scope: other tabs, Peec setup for other clients, any production change.
 
 | Today | Where | After |
 |---|---|---|
-| MoM / YTD / All time control, period line | `ui/controls.tsx`, `ui/section.tsx:92-97` | Kept, with jump links and the Sources panel beside it |
+| MoM / YTD / All time control, period line | `ui/controls.tsx`, `ui/section.tsx:92-97` | Kept, as the kit's pills, with the Sources panel under it |
 | Insights box above the tab | `os/index.tsx:98`, `components/report-sections/shared/parts/registry.tsx:28-30` | Kept. Titled "Analysis" on this tab only (A1, A3) |
 | Four tiles | `ui/tiles.tsx:20-29` | Three: URLs cited, Total citations, Total retrievals |
 | Used-as-source graph, own line only | `adapter/graphs.ts:72-88`, `ui/graphs.tsx` | Client line plus up to 5 competitors |
@@ -244,15 +244,15 @@ Days before the client's first data day are not counted, as today.
 | Elements | On the page | Mechanism | File |
 |---|---|---|---|
 | F1, F6, F7, F8 | Logo, month, period, Export PDF | Already on the report page | none |
-| F2, F3 | Jump links; "Sources & methodology" | Anchors; a `<details>` panel with our own text | `ui/controls.tsx`, new `ui/sources-panel.tsx` |
+| F2, F3 | Jump links; "Sources & methodology" | No jump links (my call on seeing it, 2026-12-28); a `<details>` panel with our own text | `ui/controls.tsx`, new `ui/sources-panel.tsx` |
 | F4, F5 | Title | Tab title, `lib/constants.ts:266` | none |
 | A1, A3 | Analysis box on top | The Insights box. For the key `organic-social:aeo-informed` only, the part passes new labels: `{ title: 'Analysis', noun: 'analysis', outline: INSIGHTS_OUTLINE }` | `components/report-sections/shared/parts/registry.tsx`, `lib/commentary/labels.ts` |
 | A2 | Tooltip naming the sources | Dropped. The panel is shared by every department and has no tooltip (`commentary-panel.tsx:150`). The Sources panel says it instead | none |
 | K0 to K8 | "01 / Visibility", three tiles | `totals`, `KpiTile`, `outlineDelta` | `ui/tiles.tsx`, `ui/copy.ts` |
-| C1 to C7 | Line chart, legend, axis, spoken summary | `trend`. Our palette plus dashes; Peec's brand colors aren't used | `ui/graphs.tsx` becomes `ui/trend-chart.tsx` |
+| C1 to C7 | Line chart, legend, axis, spoken summary | `trend`. The look of the other Organic Social graphs: solid lines in our palette, the client cyan with the fill, a pill per brand that takes its line off. One graph (my call, 2026-12-28): when the competitors' highest is under a fifth of the scale, the lower half zooms in on them and says so. Peec's brand colors aren't used | `ui/graphs.tsx` becomes `ui/trend-chart.tsx` |
 | C8, Z1 | "Extends into December" note; footer | Dropped: the chart follows the month | none |
 | O1 to O3, O5 to O10 | Top four bars | First four of `lists.own`; bar is citations over the first row's | new `ui/owned-posts.tsx` |
-| O4, O11 to O15 | Top four cards | `format`, icon by format, `title`, link | new `ui/aeo-post-card.tsx` |
+| O4, O11 to O15 | Top four cards | `format`, icon by format, `title`, link, and the "View post" link the other tabs' cards have ("View source" on a gap) | new `ui/aeo-post-card.tsx` |
 | P1 to P10 | Additional cited posts | `lists.own`, "Top 20 of N", `<details>` | new `ui/post-list.tsx` |
 | G0 to G7, G9 to G11 | URL gaps, filter, count, show more | `lists.gaps`, `gapsByPlatform`, R7 | new `ui/gap-list.tsx` (browser) |
 | G8 | Recommended action | Section 5 | new `ui/gap-actions.tsx` |
@@ -266,7 +266,7 @@ Days before the client's first data day are not counted, as today.
 |---|---|
 | Sections | "01 / Visibility", "02 / Opportunities" |
 | Tiles (K8) | "URLs cited", "Total citations", "Total retrievals", "vs. prior N days". Tooltips: today's three (`ui/copy.ts:22-24`) |
-| Chart (C1, C2) | "AI source visibility vs. competitors". Line: "How often each brand's social channels were used as a source in AI answers." Note: "Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly". Tooltip: "The share of AI answers each week that used at least one of the brand's social posts or pages as a source." |
+| Chart (C1, C2) | "AI source visibility vs. competitors". Line: "How often each brand's social channels were used as a source in AI answers." Note: "Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly · Each name shows its latest week". Tooltip: "The share of AI answers each week that used at least one of the brand's social posts or pages as a source." |
 | Top four (O1 to O3, O10) | "Top cited <Brand> posts". Line: "Top 4 posts · Bars show citations". Tooltip: "The <Brand> posts AI answers cited most in this period. Profile pages are left out." Note: "Illustrative covers · Links open the original post" |
 | Cited posts (P1, P2) | "Additional Cited Posts", "Top 20 max". Line: "Top 20 of N cited posts, ranked by citations.", or "N cited posts, ranked by citations." at 20 or fewer |
 | Gaps (G1, G4) | "URL gaps to act on". Line: "Sources that mention competitors but not <Brand>", plus ", with a recommended organic social action" (section 5), then a period. Tooltip: "Sources where AI answers name at least N competitors and not <Brand>." Label: "Ranked by total citations" |
@@ -282,7 +282,7 @@ Days before the client's first data day are not counted, as today.
   (T1), because the period shows at the top of the tab.
 - **Links** open in a new tab with `rel="noopener noreferrer"`, and only for `http` and `https`; any other link is plain text.
 - **Tooltips** use `HoverHint` (`components/charts/hover-hint.tsx`), which opens by keyboard and is read aloud.
-- **PDF:** lists print open, up to 20 rows, gaps over all platforms. Filter, buttons, jump links, Sources and tooltips carry
+- **PDF:** lists print open, up to 20 rows, gaps over all platforms. Filter, buttons, Sources and tooltips carry
   `data-export-hide`. Each card and the chart with what's under it is a `data-export-block`, each gap a `data-export-row`, each heading
   `data-export-keep-with-next`. No section is a block, because an open list is taller than a page.
 - **`aeomin=` goes** from the dashboard, portal and export pages, `components/export-pdf-button.tsx`,

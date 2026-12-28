@@ -8,8 +8,8 @@ import type { Lists } from '@/lib/organic-social/aeo-informed/lists'
 import { platformLabel } from '@/lib/organic-social/aeo-informed/post-link'
 import { filterOf, gapView, type GapFilter } from '@/lib/organic-social/aeo-tab/gap-view'
 import { NoData } from '../no-data'
-import { EMPTY_GAPS, GAPS_FILTER, GAPS_RANKED, GAPS_TITLE, GAPS_TOGGLE, gapsLine, gapsTooltip } from './copy'
-import { ownerLine, PostNumbers, PostTitle } from './aeo-post-card'
+import { EMPTY_GAPS, GAPS_FILTER, GAPS_RANKED, GAPS_TITLE, GAPS_TOGGLE, gapsLine, gapsTooltip, VIEW } from './copy'
+import { ownerLine, PostNumbers, PostTitle, ViewLink } from './aeo-post-card'
 import kit from '../design/kit.module.css'
 import f from '../design/frames.module.css'
 import a from './aeo.module.css'
@@ -47,7 +47,7 @@ export function GapList({ lists, brand, minCompetitors, actions, hasAction, expo
           {rows.map((r) => (
             <li key={r.url} className={a.row} data-export-row="">
               <span className={a.rank}>{`${r.rank}.`}</span>
-              <div className="min-w-0"><PostTitle post={r} /><div className={a.owner}>{ownerLine(r)}</div></div>
+              <div className="min-w-0"><PostTitle post={r} /><div className={a.owner}>{ownerLine(r)}</div><ViewLink url={r.url} text={VIEW.source} /></div>
               {actions[r.url] && <div className={a.action}>{actions[r.url]}</div>}
               <div className={a.nums}><PostNumbers post={r} /></div>
             </li>

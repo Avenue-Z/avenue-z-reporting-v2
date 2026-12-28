@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 import { CirclePlay, FileText, Globe, MessageSquareText, MessagesSquare, type LucideIcon } from 'lucide-react'
 import type { PostRow } from '@/lib/organic-social/aeo-informed/lists'
 import { httpHref, platformLabel } from '@/lib/organic-social/aeo-informed/post-link'
-import { countText, rateText } from './copy'
+import { countText, rateText, VIEW } from './copy'
 import { platformColor } from './platform-color'
 import a from './aeo.module.css'
 
@@ -24,6 +24,13 @@ export function PostTitle({ post, clamp }: { post: Pick<PostRow, 'url' | 'title'
       {href ? <a href={href} target="_blank" rel="noopener noreferrer">{post.title}</a> : post.title}
     </span>
   )
+}
+
+/** The cyan link the other tabs' cards end with. The title beside it is the same link, so this one is for the eye and the mouse only: a
+ *  keyboard or a screen reader meets each post once. */
+export function ViewLink({ url, text }: { url: string; text: string }) {
+  const href = httpHref(url)
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1} className={a.view}>{text}</a> : null
 }
 
 export function PostNumbers({ post }: { post: Pick<PostRow, 'citations' | 'retrievals' | 'citationRate'> }) {
@@ -47,6 +54,7 @@ export function AeoPostCard({ post }: { post: PostRow }) {
         <span className={a.owner}>{ownerLine(post)}</span>
         <PostTitle post={post} clamp />
         <PostNumbers post={post} />
+        <ViewLink url={post.url} text={VIEW.post} />
       </div>
     </div>
   )

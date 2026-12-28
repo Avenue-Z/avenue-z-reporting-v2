@@ -1,9 +1,10 @@
 'use client'
 // The chart against competitors (spec 2026-12-28-aeo-tab-concept-rebuild.md, C1 to C7): per week and brand, the share of AI answers that used one
-// of its social posts or pages as a source. Styled as the shared line chart is (components/charts/line-chart.tsx: grid, axes, tooltip, no
-// animation in the export), which has no percent format and is every report's, so it is not changed for this.
-import type { ReactNode } from 'react'
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+// of its social posts or pages as a source. Styled as the shared line chart's kit look is (components/charts/line-chart.tsx, `shaded`: grid,
+// axes, tooltip, fill, no animation in the export), with the kit's pills over it, as on every Organic Social graph. That chart has no percent
+// format and is every report's, so it is not changed for this.
+import { useId, useState, type ReactNode } from 'react'
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CHART_COLORS } from '@/lib/constants'
 import { HoverHint } from '@/components/charts/hover-hint'
 import { formatMonthDay } from '@/components/charts/line-chart'
@@ -12,21 +13,15 @@ import { useExportMode } from '@/components/export/export-mode'
 import type { Trend } from '@/lib/organic-social/aeo-informed/trend'
 import type { AeoMark } from '@/lib/organic-social/aeo-tab/notes'
 import { NoData } from '../no-data'
-import { NO_SOURCE_DATA, PARTIAL_WEEK, TREND, sharePct, shortDay } from './copy'
+import { NO_SOURCE_DATA, PARTIAL_WEEK, TREND, sharePct, shortDay, zoomText } from './copy'
 import kit from '../design/kit.module.css'
 import f from '../design/frames.module.css'
 
-/** One look per line, in the trend's order: the client (brand green, solid, thicker), then up to five competitors. Each also has its own
- *  dashes, so color is never the only cue. The five are the set of our own chart colors whose closest pair, the client's green included, is
- *  furthest apart on the kit's black card (measured 2026-12-28: 17.8 in full color vision, 13.0 with a color vision deficiency; 15 and 8 are
- *  the floors). Changing one means measuring again. */
-export const LINE_STYLE: readonly { color: string; width: number; dash: string | undefined }[] = [
-  { color: 'var(--color-brand-green)', width: 3, dash: undefined },
-  { color: CHART_COLORS.ga4, width: 2, dash: '8 4' },
-  { color: CHART_COLORS.organicSocial, width: 2, dash: '2 3' },
-  { color: CHART_COLORS.blended, width: 2, dash: '12 4 2 4' },
-  { color: CHART_COLORS.metaAds, width: 2, dash: '5 5' },
-  { color: CHART_COLORS.neutral, width: 2, dash: '16 6' },
+/** One color per line, in the trend's order: the client in the cyan every Organic Social graph leads with, then up to five competitors. Of our
+ *  own chart colors, the five whose closest pair, cyan included, is furthest apart on the kit's card (measured 2026-12-28: 17.8 in full color
+ *  vision, 13.0 with a color vision deficiency; 15 and 8 are the floors). Changing one means measuring again. */
+export const LINE_COLORS: readonly string[] = [
+  CHART_COLORS.primary, CHART_COLORS.email, CHART_COLORS.organicSocial, CHART_COLORS.ga4, CHART_COLORS.neutral, CHART_COLORS.metaAds,
 ]
 
 type Row = { week: string } & Record<`s${number}`, number | null>
@@ -68,31 +63,119 @@ export function MarkLabel({ viewBox, mark }: { viewBox?: { x?: number; y?: numbe
   )
 }
 
-function Legend({ trend }: { trend: Trend }) {
+/** A brand's latest week with a value, or null when it has none. */
+const latest = (values: readonly (number | null)[]): number | null => values.findLast((v) => v !== null) ?? null
+
+/** The kit's pills, as over every Organic Social graph (trends.tsx): each names a brand and its latest week, and takes its line off or puts it
+ *  back. The scale follows the lines left, so with the client off, competitors near 0% can be read. In the PDF, the kit's color key. */
+function Brands({ trend, hidden, onToggle }: { trend: Trend; hidden: ReadonlySet<string>; onToggle: (brandId: string) => void }) {
+  const exportMode = useExportMode()
+  const text = (s: Trend['series'][number]) => { const v = latest(s.values); return v === null ? s.name : `${s.name} ${sharePct(v)}` }
+  if (exportMode) {
+    return <div className={`${kit.key} mb-3`}>{trend.series.map((s, i) => <span key={s.brandId}><i style={{ background: LINE_COLORS[i] }} />{text(s)}</span>)}</div>
+  }
   return (
-    <ul aria-label="Brands in the chart" className="mb-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-      {trend.series.map((s, i) => (
-        <li key={s.brandId} className={`flex items-center gap-2 ${s.isOwn ? 'font-bold text-white' : 'text-text-muted'}`}>
-          <svg width="28" height="8" aria-hidden="true" style={{ width: 28, height: 8, flex: 'none' }}>
-            <line x1="0" x2="28" y1="4" y2="4" stroke={LINE_STYLE[i].color} strokeWidth={LINE_STYLE[i].width} strokeDasharray={LINE_STYLE[i].dash} />
-          </svg>
-          {s.name}
-        </li>
-      ))}
-    </ul>
+    <div role="group" aria-label="Brands in the chart" className="mb-4 flex flex-wrap gap-2">
+      {trend.series.map((s, i) => {
+        const on = !hidden.has(s.brandId)
+        return (
+          <button key={s.brandId} type="button" aria-pressed={on} className={kit.pill} onClick={() => onToggle(s.brandId)}>
+            <span className={kit.dot} style={{ background: on ? LINE_COLORS[i] : 'transparent', border: `1px solid ${LINE_COLORS[i]}` }} />
+            {text(s)}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
-const axisPct = (v: number) => sharePct(v).replace('.0%', '%')
+/** The scale's percents, with the decimals a small scale needs: 2%, 0.1%, 0.05%. */
+export const axisPct = (v: number) => `${Number((v * 100).toFixed(3))}%`
+
+/** The scale's marks for a highest value: round steps (1, 2, 2.5 or 5 times a power of ten), three or four of them; 0% and 1% with nothing over 0. */
+export function axisTicks(max: number): number[] {
+  if (!(max > 0)) return [0, 0.01]
+  const raw = max / 4, power = 10 ** Math.floor(Math.log10(raw))
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw * (1 - 1e-9))!
+  return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, i) => Number((i * step).toPrecision(6)))
+}
+
+/** Under this share of the scale, a line can't be told from the ones beside it. */
+const TOO_LOW = 0.2
+
+/** Where a value sits on the graph, 0 to 1 from the bottom. Plain, unless the competitors' highest (`low`) is too low to read beside the
+ *  client's: then the lower half runs from 0 to just over them and the upper half from there up, each half even within itself. `split` is the
+ *  value the halves meet at. `low` 0: nothing to zoom in on. */
+export function trendScale(max: number, low: number): { ticks: number[]; split: number | null; place: (v: number) => number; value: (at: number) => number } {
+  const upper = axisTicks(max), top = upper[upper.length - 1]
+  if (!(low > 0) || low >= TOO_LOW * top) return { ticks: upper, split: null, place: (v) => v / top, value: (at) => at * top }
+  const lower = axisTicks(low), split = lower[lower.length - 1]
+  const place = (v: number) => (v <= split ? v / split / 2 : 0.5 + (v - split) / (top - split) / 2)
+  return {
+    ticks: [...lower, ...upper.filter((t) => place(t) > 0.56)], split, place,
+    value: (at) => (at <= 0.5 ? at * 2 * split : split + (at - 0.5) * 2 * (top - split)),
+  }
+}
+
+type Shown = { at: number; series: Trend['series'][number] }
+/** The highest value among some lines, 0 with none. */
+const highest = (lines: readonly Shown[]) => Math.max(0, ...lines.flatMap((l) => l.series.values.map((v) => v ?? 0)))
+
+/** The graph of the lines switched on, scaled to them. A line keeps its color: `at` is its place in the trend. */
+function Plot({ trend, lines, marks }: { trend: Trend; lines: readonly Shown[]; marks: readonly AeoMark[] }) {
+  const exportMode = useExportMode()
+  const fillId = useId()
+  const own = lines.find((l) => l.series.isOwn)
+  const { ticks, split, place, value } = trendScale(highest(lines), own ? highest(lines.filter((l) => l !== own)) : 0)
+  const y = (at: number) => (row: Row) => { const v = row[`s${at}`]; return v === null ? null : place(v) }
+  const still = exportMode ? { isAnimationActive: false } : {}
+  // A line needs two weeks side by side; a week alone (the first of a new month, or one between empty weeks) is drawn as a dot.
+  const alone = (values: (number | null)[], i: number) => values[i] !== null && (values[i - 1] ?? null) === null && (values[i + 1] ?? null) === null
+  return (
+    <ResponsiveContainer width="100%" height={split === null ? 260 : 340}>
+      <ComposedChart data={trendRows(trend)} margin={{ top: marks.length ? 24 : 8, right: 12, bottom: 0, left: 0 }}>
+        <defs>
+          <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor={LINE_COLORS[0]} stopOpacity={0.35} /><stop offset="1" stopColor={LINE_COLORS[0]} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="4 4" stroke="rgba(255,255,255,0.08)" />
+        <XAxis dataKey="week" tick={{ fill: '#8A8A8A', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.06)' }} tickLine={false} tickFormatter={(v) => formatMonthDay(v)} />
+        {/* Room under 0%, so a line at zero is not drawn on the axis itself. */}
+        <YAxis domain={[0, 1]} ticks={ticks.map(place)} interval={0} padding={{ bottom: 10 }} tick={{ fill: '#8A8A8A', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={(at) => axisPct(value(at))} />
+        {split !== null && (
+          <ReferenceArea y1={0} y2={place(split)} fill="#FFFFFF" fillOpacity={0.035} stroke="none"
+            label={{ value: zoomText(axisPct(split)), position: 'insideTopLeft', fill: '#FFFFFF', fillOpacity: 0.75, fontSize: 11 }} />
+        )}
+        {split !== null && <ReferenceLine y={place(split)} stroke="rgba(255,255,255,0.35)" />}
+        <Tooltip
+          formatter={(v, name) => [typeof v === 'number' ? sharePct(value(v)) : '', name]}
+          labelFormatter={(label) => weekLabel(trend, String(label))}
+          itemStyle={{ color: '#FFFFFF' }}
+          contentStyle={{ background: '#272727', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: '#FFFFFF', fontSize: '13px' }}
+        />
+        {own && <Area type="monotone" dataKey={y(own.at)} fill={`url(#${fillId})`} stroke="none" activeDot={false} tooltipType="none" legendType="none" connectNulls={false} {...still} />}
+        {lines.map(({ at, series: s }) => (
+          <Line key={s.brandId} name={s.name} type="monotone" dataKey={y(at)} stroke={LINE_COLORS[at]} strokeWidth={2} connectNulls={false} {...still}
+            dot={(p: { cx?: number; cy?: number; index?: number }) => (alone(s.values, p.index ?? -1)
+              ? <circle key={`${s.brandId}-${p.index}`} data-lone-week="" cx={p.cx} cy={p.cy} r={4} fill={LINE_COLORS[at]} />
+              : <g key={`${s.brandId}-${p.index}`} />)} />
+        ))}
+        {marks.map((m) => (
+          <ReferenceLine key={`note-${m.week}`} x={m.week} stroke="rgba(255,255,255,0.55)" strokeWidth={1.5} strokeDasharray="3 3" ifOverflow="extendDomain"
+            label={(p: { viewBox?: { x?: number; y?: number } }) => <MarkLabel viewBox={p.viewBox} mark={m} />} />
+        ))}
+      </ComposedChart>
+    </ResponsiveContainer>
+  )
+}
 
 /** `marks`: approved notes. `below`: what sits under the chart (its notes and analysis box), one PDF block with it. */
 export function AeoTrendChart({ trend, marks, below }: { trend: Trend; marks?: readonly AeoMark[]; below?: ReactNode }) {
-  const exportMode = useExportMode()
-  const rows = trendRows(trend)
-  const shown = drawnMarks(marks, rows)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (id: string) => setHidden((prev) => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next })
   const empty = trend.series.every((s) => s.values.every((v) => v === null))
-  // A line needs two weeks side by side; a week alone (the first of a new month, or one between empty weeks) is drawn as a dot.
-  const alone = (values: (number | null)[], i: number) => values[i] !== null && (values[i - 1] ?? null) === null && (values[i + 1] ?? null) === null
+  const lines = trend.series.map((series, at) => ({ series, at })).filter((l) => !hidden.has(l.series.brandId))
   return (
     <div className={f.item} data-export-block="">
       <div className={kit.card}>
@@ -101,31 +184,8 @@ export function AeoTrendChart({ trend, marks, below }: { trend: Trend; marks?: r
         {empty ? <NoData message={NO_SOURCE_DATA} /> : (
           <>
             <p className="sr-only">{trendSummary(trend)}</p>
-            <Legend trend={trend} />
-            <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={rows} margin={{ top: shown.length ? 24 : 8, right: 12, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                <XAxis dataKey="week" tick={{ fill: '#8A8A8A', fontSize: 12 }} axisLine={{ stroke: 'rgba(255,255,255,0.06)' }} tickLine={false} tickFormatter={(v) => formatMonthDay(v)} />
-                <YAxis domain={[0, 'auto']} tick={{ fill: '#8A8A8A', fontSize: 12 }} axisLine={false} tickLine={false} tickFormatter={axisPct} />
-                <Tooltip
-                  formatter={(v, name) => [typeof v === 'number' ? sharePct(v) : '', name]}
-                  labelFormatter={(label) => weekLabel(trend, String(label))}
-                  itemStyle={{ color: '#FFFFFF' }}
-                  contentStyle={{ background: '#272727', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: '#FFFFFF', fontSize: '13px' }}
-                />
-                {trend.series.map((s, i) => (
-                  <Line key={s.brandId} name={s.name} type="monotone" dataKey={`s${i}`} stroke={LINE_STYLE[i].color} strokeWidth={LINE_STYLE[i].width} strokeDasharray={LINE_STYLE[i].dash}
-                    connectNulls={false} {...(exportMode ? { isAnimationActive: false } : {})}
-                    dot={(p: { cx?: number; cy?: number; index?: number }) => (alone(s.values, p.index ?? -1)
-                      ? <circle key={`${s.brandId}-${p.index}`} data-lone-week="" cx={p.cx} cy={p.cy} r={4} fill={LINE_STYLE[i].color} />
-                      : <g key={`${s.brandId}-${p.index}`} />)} />
-                ))}
-                {shown.map((m) => (
-                  <ReferenceLine key={`note-${m.week}`} x={m.week} stroke="rgba(255,255,255,0.55)" strokeWidth={1.5} strokeDasharray="3 3" ifOverflow="extendDomain"
-                    label={(p: { viewBox?: { x?: number; y?: number } }) => <MarkLabel viewBox={p.viewBox} mark={m} />} />
-                ))}
-              </LineChart>
-            </ResponsiveContainer>
+            <Brands trend={trend} hidden={hidden} onToggle={toggle} />
+            <Plot trend={trend} lines={lines} marks={drawnMarks(marks, trendRows(trend))} />
           </>
         )}
         <p className={kit.note}>{TREND.note}</p>

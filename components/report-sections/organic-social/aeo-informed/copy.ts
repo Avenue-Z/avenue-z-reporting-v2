@@ -49,19 +49,22 @@ export const sharePct = (fraction: number): string => share(fraction, (p) => `${
 const count = (n: number) => n.toLocaleString('en-US')
 /** "1 citation", "1,204 citations". */
 export const countText = (n: number, one: string): string => `${count(n)} ${one}${n === 1 ? '' : 's'}`
+/** The link under a post card, and under a gap (which may be a page or a thread, not a post). */
+export const VIEW = { post: 'View post', source: 'View source' } as const
 export const rateText = (rate: number | null): string => `${rate === null ? EMPTY_MARK : aeoPct(rate)} citation rate`
 export const quietDaysLine = (n: number): string => `Peec has no data for ${countText(n, 'day')} in this period.`
 
 export const VISIBILITY = '01 / Visibility'
 export const OPPORTUNITIES = '02 / Opportunities'
-export const SECTION_ID = { visibility: 'aeo-visibility', opportunities: 'aeo-opportunities' } as const
-export const JUMP_LINKS = [{ id: SECTION_ID.visibility, label: 'Visibility' }, { id: SECTION_ID.opportunities, label: 'Opportunities' }] as const
 export const TREND = {
   title: 'AI source visibility vs. competitors',
   line: "How often each brand's social channels were used as a source in AI answers.",
-  note: 'Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly',
+  note: 'Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly · Each name shows its latest week',
   tooltip: "The share of AI answers each week that used at least one of the brand's social posts or pages as a source.",
 } as const
+
+/** On the chart, where its lower part is drawn larger. */
+export const zoomText = (pct: string) => `Zoomed in below ${pct}`
 
 export const ownedTitle = (brand: string) => `Top cited ${brand} posts`
 /** The number of posts really shown: a thin month has fewer than four. */

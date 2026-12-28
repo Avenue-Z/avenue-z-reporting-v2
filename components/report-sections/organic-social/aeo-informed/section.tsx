@@ -25,7 +25,7 @@ import { SlNotesPanel } from '../social-listening/notes-panel'
 import { ChartBoxCell } from '../design/chart-box'
 import { GlowMark } from '../design/frames'
 import kit from '../design/kit.module.css'
-import { AeoJumpLinks, AeoRangeControl } from './controls'
+import { AeoRangeControl } from './controls'
 import { AeoTiles } from './tiles'
 import { AeoTrendChart } from './trend-chart'
 import { OwnedPosts } from './owned-posts'
@@ -36,7 +36,7 @@ import { SourcesPanel } from './sources-panel'
 import { aeoGraphBoxes } from './graph-boxes'
 import { aeoGapActions } from './gap-actions'
 import {
-  CITED_POSTS_TITLE, COMPETITOR_POSTS_TITLE, NO_DATA_FOR_WINDOW, OPPORTUNITIES, SECTION_ID, TIMEOUT_TEXT, TREND, VISIBILITY, listLine, notStartedText,
+  CITED_POSTS_TITLE, COMPETITOR_POSTS_TITLE, NO_DATA_FOR_WINDOW, OPPORTUNITIES, TIMEOUT_TEXT, TREND, VISIBILITY, listLine, notStartedText,
   periodLine, quietDaysLine,
 } from './copy'
 
@@ -47,8 +47,8 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
 /** The chart's id in stored notes and analysis boxes: the graph it grew out of, so every saved one still belongs to it. */
 const CHART = 'used_as_source_all' as const
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <section id={id} className={`${kit.section} scroll-mt-24`}><h2 data-export-keep-with-next="">{title}</h2>{children}</section>
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className={kit.section}><h2 data-export-keep-with-next="">{title}</h2>{children}</section>
 }
 
 /**
@@ -86,7 +86,7 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, deadlin
       {w.kind === 'ok' && <p className="text-xs text-text-muted">{periodLine(w.window, w.previousDays)}</p>}
     </div>
   )
-  const instead = (card: ReactNode) => <div className="space-y-6"><GlowMark /><div data-aeo-block="controls">{controls}</div>{card}</div>
+  const instead = (card: ReactNode) => <div className={`${kit.root} space-y-6`}><GlowMark /><div data-aeo-block="controls">{controls}</div>{card}</div>
   if (w.kind === 'not-started') return instead(<NoData message={notStartedText(w.monthLabel)} />)
   if (w.kind === 'before-data') return instead(<NoData message={NO_DATA_FOR_WINDOW} />)
 
@@ -136,10 +136,9 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, deadlin
       <div data-aeo-block="controls" className="space-y-4">
         {controls}
         {meta.quietDays.length > 0 && <p className="text-xs text-text-muted">{quietDaysLine(meta.quietDays.length)}</p>}
-        <AeoJumpLinks />
         <SourcesPanel />
       </div>
-      <Section id={SECTION_ID.visibility} title={VISIBILITY}>
+      <Section title={VISIBILITY}>
         <div data-aeo-block="tiles" data-export-block=""><AeoTiles totals={totals} previousDays={w.previousDays} /></div>
         <div data-aeo-block="trend"><AeoTrendChart trend={trend} marks={marks} below={below} /></div>
         <div data-aeo-block="owned"><OwnedPosts lists={lists} brand={brand} /></div>
@@ -147,7 +146,7 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, deadlin
           <div data-aeo-block="cited-posts"><PostList title={CITED_POSTS_TITLE} line={listLine(lists.ownTotal, 'cited posts')} posts={lists.own} open={exporting} /></div>
         )}
       </Section>
-      <Section id={SECTION_ID.opportunities} title={OPPORTUNITIES}>
+      <Section title={OPPORTUNITIES}>
         <div data-aeo-block="gaps">
           <GapList lists={{ gaps: lists.gaps, gapsTotal: lists.gapsTotal, gapsByPlatform: lists.gapsByPlatform }} brand={brand} minCompetitors={setting.minCompetitors}
             actions={actions.nodes} hasAction={actions.hasAction} exporting={exporting} />

@@ -41,6 +41,13 @@ describe('a post card', () => {
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.getByText('A guide to plans')).toBeTruthy()
   })
+  it('ends with the "View post" link the other tabs\' cards have, for the mouse only: a screen reader and the keyboard meet the title\'s link', () => {
+    const { container } = render(<AeoPostCard post={post({ url: 'https://www.linkedin.com/pulse/a-guide' })} />)
+    const v = screen.getByText('View post')
+    expect([v.getAttribute('href'), v.getAttribute('target'), v.getAttribute('rel'), v.getAttribute('aria-hidden'), v.tabIndex]).toEqual(['https://www.linkedin.com/pulse/a-guide', '_blank', 'noopener noreferrer', 'true', -1])
+    expect(container.querySelector('[data-aeo-card]')!.lastElementChild!.lastElementChild).toBe(v)
+    expect(render(<AeoPostCard post={post({ url: 'javascript:alert(1)' })} />).container.textContent).not.toContain('View post')
+  })
   it('markup in a title is text', () => {
     const { container } = render(<AeoPostCard post={post({ title: '<img src=x onerror=alert(1)>' })} />)
     expect(container.querySelector('img')).toBeNull()

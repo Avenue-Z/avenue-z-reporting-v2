@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { AeoJumpLinks, AeoRangeControl } from './controls'
+import { AeoRangeControl } from './controls'
 
 beforeEach(() => push.mockReset())
 
@@ -30,13 +30,5 @@ describe('the range control (aeo=)', () => {
     render(<ExportModeProvider><AeoRangeControl value="ytd" /></ExportModeProvider>)
     expect(screen.queryAllByRole('button')).toEqual([])
     expect(screen.getByText('YTD')).toBeTruthy()
-  })
-})
-
-describe('the jump links', () => {
-  it('go to the two sections on the page, and stay out of the PDF', () => {
-    const { container } = render(<AeoJumpLinks />)
-    expect(screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Visibility', '#aeo-visibility'], ['Opportunities', '#aeo-opportunities']])
-    expect(container.firstElementChild!.hasAttribute('data-export-hide')).toBe(true)
   })
 })

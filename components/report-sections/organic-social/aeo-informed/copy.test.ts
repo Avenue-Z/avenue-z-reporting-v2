@@ -28,7 +28,7 @@ describe('the sections\' words', () => {
     expect(copy.TREND).toEqual({
       title: 'AI source visibility vs. competitors',
       line: "How often each brand's social channels were used as a source in AI answers.",
-      note: 'Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly',
+      note: 'Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly · Each name shows its latest week',
       tooltip: "The share of AI answers each week that used at least one of the brand's social posts or pages as a source.",
     })
     expect(ownedTitle('Example')).toBe('Top cited Example posts')
