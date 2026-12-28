@@ -1,9 +1,12 @@
+import Link from 'next/link'
 import { Refresh } from '@/components/creative-funnel/refresh'
 import { Viewer } from '@/components/creative-funnel/viewer'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { requireStaff } from '@/lib/auth/page-access'
+import { setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { pick } from '@/lib/creative-funnel/pick'
+import { CLIENTS_PATH, setupJob } from '@/lib/creative-funnel/setup'
 import { refreshJob } from '@/lib/creative-funnel/refresh'
 import { latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
@@ -30,9 +33,16 @@ export default async function CreativeFunnelPage({
   searchParams: Promise<{ client?: string | string[]; range?: string | string[] }>
 }) {
   const { client, range } = await searchParams
-  await requireStaff()
+  const session = await requireStaff()
+  const canSetUp = setupJob() ? (await setupAccess(session.user)).ok : false
 
-  const heading = <h1 className="text-2xl font-bold text-white">Creative Funnel</h1>
+  const title = <h1 className="text-2xl font-bold text-white">Creative Funnel</h1>
+  const heading = canSetUp ? (
+    <div className="flex flex-wrap items-baseline gap-x-4">
+      {title}
+      <Link href={CLIENTS_PATH} className="text-sm text-white underline underline-offset-4">Clients</Link>
+    </div>
+  ) : title
   let reports: Report[]
   try {
     reports = await listReports()
@@ -73,6 +83,7 @@ export default async function CreativeFunnelPage({
               <p className="text-text-muted">{pulled.text}</p>
               {old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
             </div>
+            {report.paused && <p className="mt-1 text-white">This client is paused. These are its last numbers.</p>}
             {control}
             {note && <p className="mt-1 text-white">{note}</p>}
           </div>
