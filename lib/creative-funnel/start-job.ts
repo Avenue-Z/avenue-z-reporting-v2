@@ -3,7 +3,7 @@ import { errorLabel } from '@/lib/aeo-outbound/log'
 import { googleToken } from '@/lib/technical-audit/google'
 
 /** `job` is a setting already checked by setupJob. True only when Google accepted it, within 10 seconds. Anything else is one
- *  line in the log. `request` says which request in that line, so it holds checked ids only, nothing a person typed. */
+ *  line in the log. `request` says which request in that line, so it holds only ids and names we already checked. */
 export async function startJob(job: string, request: string): Promise<boolean> {
   const failed = (why: string) => {
     console.error(`[creative-funnel] start failed ${request} ${why}`)

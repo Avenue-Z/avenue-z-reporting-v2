@@ -54,8 +54,8 @@ export async function requestSetup(kind: SetupKind, accountId: string, revision:
     const open = await openRequest(accountId)
     const created = open ? undefined : await addRequest(kind, accountId, kind === 'add' ? null : revision, data, access.email)
     // A row that has waited over 5 minutes may be one whose job never came up, so starting again is worth it. Before that its
-    // own start may still be coming, and the page says it's working on it. Two people at once: only the one whose row went in
-    // starts it.
+    // own start may still be coming, and the page says it's working on it. Two people at once on a new one: only the one whose
+    // row went in starts it. On an old one both do, and the spare job finds nothing left and stops.
     const start = !!created || (open?.status === 'waiting' && Date.now() - open.requestedAt > DEAD_RUNNING)
     const started = !start || await startJob(job, `account=${accountId} request=${created ?? open?.id} kind=${created ? kind : open?.kind}`)
     if (!started && created) await failStart(created)
