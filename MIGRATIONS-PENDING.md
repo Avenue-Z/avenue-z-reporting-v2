@@ -571,3 +571,9 @@ Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-21 with `scripts/migrate-ht
 Also needed, for task B2: the warehouse reads this table through the connectors' read-only role, so after the migration run `grant select on shopify_installs to <the connectors' read-only role>;` on each database.
 
 Numbering note: this was 0040 until #809 merged with its own `0040`; it was regenerated as 0041 with a later `when`, then as 0042 after #824 merged its own `0041`, each time before it ran anywhere, with the SQL unchanged. `feat/paid-media-v2` (#646) still holds a `0035` and has to renumber after this one if it lands later.
+
+## Creative Funnel refreshes (pending)
+
+`drizzle/0043_creative_funnel_refreshes.sql` adds a standalone table with two checks and two partial unique indexes. Existing tables and saved pages stay unchanged.
+
+Apply it before enabling `CREATIVE_FUNNEL_REFRESH_JOB` in each environment. With the setting empty or invalid the dashboard never queries the table. Clearing the setting disables manual pulls and leaves the history intact.
