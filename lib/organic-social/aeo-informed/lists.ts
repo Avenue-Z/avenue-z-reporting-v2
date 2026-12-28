@@ -6,6 +6,7 @@ import type { PeecPlatform } from './platform'
 import type { GapRow, SocialsRow } from './tables'
 import { competitorName, type BrandChannels } from './ownership'
 import { platformLabel, postLinkOf } from './post-link'
+import { baseTitle } from './titles'
 
 export type PostRow = {
   /** The position in the full ordered list, from 1. A platform filter never renumbers it. */
@@ -49,9 +50,9 @@ const isPost = (r: Row) => !postLinkOf(r.url).isProfile
 
 function toPost(r: Row, rank: number, owner: string | null): PostRow {
   const { platform, format } = postLinkOf(r.url)
-  const title = r.title?.trim()
+  const { title, titleSource } = baseTitle(r)
   return {
-    rank, url: r.url, title: title || r.url.replace(/^https?:\/\//, ''), titleSource: title ? 'peec' : 'link', platform, format, owner,
+    rank, url: r.url, title, titleSource, platform, format, owner,
     citations: r.totalCitations, retrievals: r.retrievals, citationRate: r.citationRate,
   }
 }

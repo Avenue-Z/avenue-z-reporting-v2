@@ -37,7 +37,9 @@ export const CHAT_ROWS = [
 ]
 
 /** `channels` replaces the registered social channels; `chatsFrom` is the project's first day of chat data (no brands-report row before it). */
-export function world(over: { brands?: Record<string, unknown>[]; channels?: { brand_id: string; platform: string; channel_handle: string }[]; classes?: { name: string }[]; tags?: { id: string; name: string }[]; failOn?: (path: string, body?: Body) => boolean; chatsPerDay?: number; byDay?: Row[]; chatDaysMissing?: string[]; chatsFrom?: string; gapRows?: Row[]; failStatus?: number } = {}) {
+export function world(over: { brands?: Record<string, unknown>[]; channels?: { brand_id: string; platform: string; channel_handle: string }[]; classes?: { name: string }[]; tags?: { id: string; name: string }[]; failOn?: (path: string, body?: Body) => boolean; chatsPerDay?: number; byDay?: Row[]; chatDaysMissing?: string[]; chatsFrom?: string; gapRows?: Row[]; failStatus?: number;
+  /** Stored pages by link, the answer's `data`; a number is a status. A link not here is a 404, as Peec answers one it has no page for. */
+  content?: Record<string, { title?: string | null; content?: string | null; channel_title?: string | null } | number> } = {}) {
   const calls: { method: string; path: string; body?: Body; label?: string }[] = []
   let inFlight = 0, maxInFlight = 0
   const brands = over.brands ?? [{ id: OWN, name: 'Example', is_own: true }, { id: GLOBEX, name: 'Globex', is_own: false }]
@@ -59,6 +61,11 @@ export function world(over: { brands?: Record<string, unknown>[]; channels?: { b
       calls.push({ method: 'POST', path, body, label })
       await Promise.resolve(); inFlight--
       if (over.failOn?.(path, body)) throw new PeecHttpError(over.failStatus ?? 500, path, 'boom', label)
+      if (path === '/sources/urls/content') {
+        const page = over.content?.[String(body.url)] ?? 404
+        if (typeof page === 'number') throw new PeecHttpError(page, path, 'boom', label)
+        return { data: page }
+      }
       const within = (d: string) => d >= body.start_date && d <= body.end_date
       if (path === '/reports/brands') {
         const out: Record<string, unknown>[] = []
