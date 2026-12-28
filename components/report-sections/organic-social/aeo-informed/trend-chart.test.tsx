@@ -44,6 +44,11 @@ describe('what the chart says', () => {
     render(<AeoTrendChart trend={TREND_DATA} />)
     expect(screen.getByText(trendSummary(TREND_DATA)).className).toContain('sr-only')
   })
+  it('the spoken summary stays inside its card, or the browser window gets a second scrollbar', () => {
+    render(<AeoTrendChart trend={TREND_DATA} />)
+    // sr-only is position: absolute, so without a positioned card around it the summary escapes the page's own scroll area (seen 2026-12-28).
+    expect(screen.getByText(trendSummary(TREND_DATA)).parentElement!.classList.contains('relative')).toBe(true)
+  })
   it('a brand with no value at all is said to have none', () => expect(trendSummary(nothing)).toBe('Example: No source data.'))
   it('the tooltip names a week, and says when it has not finished', () => {
     expect(weekLabel(TREND_DATA, '2026-11-08')).toBe('Week of Nov 8')
