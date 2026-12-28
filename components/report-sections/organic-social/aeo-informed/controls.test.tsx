@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { AeoRangeControl, AeoMinControl } from './controls'
+import { AeoJumpLinks, AeoRangeControl } from './controls'
 
 beforeEach(() => push.mockReset())
 
@@ -33,22 +33,10 @@ describe('the range control (aeo=)', () => {
   })
 })
 
-describe('the min competitors control (aeomin=)', () => {
-  it('offers 1 to 5, shows the current value, and choosing one sets aeomin; 2, the default, removes it', () => {
-    params.value = 'section=organic-social'
-    render(<AeoMinControl value={2} />)
-    const select = screen.getByRole('combobox', { name: 'Min competitors' }) as HTMLSelectElement
-    expect([...select.options].map((o) => o.value)).toEqual(['1', '2', '3', '4', '5'])
-    expect(select.value).toBe('2')
-    fireEvent.change(select, { target: { value: '3' } })
-    expect(push).toHaveBeenLastCalledWith('/dashboard/a-client/reports?section=organic-social&aeomin=3')
-    params.value = 'section=organic-social&aeomin=3'
-    fireEvent.change(select, { target: { value: '2' } })
-    expect(push).toHaveBeenLastCalledWith('/dashboard/a-client/reports?section=organic-social')
-  })
-  it('in the PDF export it is text', () => {
-    render(<ExportModeProvider><AeoMinControl value={3} /></ExportModeProvider>)
-    expect(screen.queryByRole('combobox')).toBeNull()
-    expect(screen.getByText('Min competitors: 3')).toBeTruthy()
+describe('the jump links', () => {
+  it('go to the two sections on the page, and stay out of the PDF', () => {
+    const { container } = render(<AeoJumpLinks />)
+    expect(screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Visibility', '#aeo-visibility'], ['Opportunities', '#aeo-opportunities']])
+    expect(container.firstElementChild!.hasAttribute('data-export-hide')).toBe(true)
   })
 })

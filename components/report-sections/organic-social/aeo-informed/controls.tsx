@@ -1,15 +1,14 @@
 'use client'
-// The AEO Informed Social tab's two controls. Each sets its URL param and keeps every other one, as month-picker.tsx sets dateRange; the
-// default value removes the param, so the default URL stays the one the sidebar links to. The server reads both (parseAeoRange,
-// parseAeoMin in lib/organic-social/aeo-tab/params.ts) and re-renders. In the PDF export each is plain text.
+// The AEO Informed Social tab's range control and jump links. The control sets its URL param and keeps every other one, as month-picker.tsx
+// sets dateRange; the default value removes the param, so the default URL stays the one the sidebar links to. The server reads it
+// (parseAeoRange in lib/organic-social/aeo-tab/params.ts) and re-renders. In the PDF export it is plain text.
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useExportMode } from '@/components/export/export-mode'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
-import { MIN_COMPETITORS_LABEL, RANGE_LABEL } from './copy'
+import { JUMP_LINKS, RANGE_LABEL } from './copy'
 
 const RANGES: AeoRange[] = ['month', 'ytd', 'all']
-const MINS = [1, 2, 3, 4, 5]
 
 function useSetParam() {
   const router = useRouter()
@@ -45,21 +44,11 @@ export function AeoRangeControl({ value }: { value: AeoRange }) {
   )
 }
 
-export function AeoMinControl({ value }: { value: number }) {
-  const exportMode = useExportMode()
-  const setParam = useSetParam()
-  if (exportMode) return <span className="text-xs text-text-muted">{MIN_COMPETITORS_LABEL}: {value}</span>
+/** To the tab's two sections, on the same page. */
+export function AeoJumpLinks() {
   return (
-    <label className="flex items-center gap-2 text-xs text-text-muted">
-      {MIN_COMPETITORS_LABEL}
-      <select
-        aria-label={MIN_COMPETITORS_LABEL}
-        value={String(value)}
-        onChange={(e) => setParam('aeomin', e.target.value === '2' ? null : e.target.value)}
-        className="rounded-md border border-white/10 bg-bg-surface px-2 py-1 text-sm font-medium text-white"
-      >
-        {MINS.map((n) => <option key={n} value={String(n)}>{n}</option>)}
-      </select>
-    </label>
+    <nav aria-label="On this page" className="flex gap-4 text-sm font-semibold" data-export-hide="">
+      {JUMP_LINKS.map((l) => <a key={l.id} href={`#${l.id}`} className="text-text-muted underline underline-offset-4 hover:text-white">{l.label}</a>)}
+    </nav>
   )
 }

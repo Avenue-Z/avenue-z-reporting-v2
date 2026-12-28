@@ -3,8 +3,8 @@
 // viewer can read: every number, label, change line and tooltip. Markup and class names are free to differ; text is not.
 // Imported only by tests.
 
-/** The card a part draws when it has nothing to show: the error card (`parts/shared.tsx:14`, `Fallback`), the empty card
- *  (`no-data.tsx:8`, `NoData`, with any message) and AEO's empty table (`aeo-informed/aeo-table.tsx:110`) all carry exactly
+/** The card a part draws when it has nothing to show: the error card (`parts/shared.tsx:14`, `Fallback`) and the empty card
+ *  (`no-data.tsx:8`, `NoData`, with any message) both carry exactly
  *  these classes. Recognised by the card, never by its wording, so a message nobody has written yet is caught too (Paul,
  *  #494, issue #495). `version-parity.test.tsx` renders each real card, so a restyle that stopped one matching fails there. */
 const FALLBACK_CARD = 'rounded-lg border border-white/[0.06] bg-bg-surface p-6 text-sm text-text-muted'.split(' ').sort().join(' ')

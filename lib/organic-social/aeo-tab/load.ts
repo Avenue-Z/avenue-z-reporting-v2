@@ -8,13 +8,13 @@ import { AeoGateError, PeecSelectorError, getAeoInformedSocial, graphOrder, type
 import { graphViews, type AeoRange } from './params'
 import type { AeoInformedSetting } from './setting'
 
-/** What the tab shows and stores: the adapter's result without socialsAll, every tagged URL, which the tab does not show and which alone is
- *  4.4 MB for a year (docs/findings/2026-11-12-aeo-tab-result-size.md). */
-export type AeoTabResult = Omit<AeoInformedResult, 'socialsAll'>
+/** What the tab shows and stores: the post lists, the chart, the totals and the facts about the pull. The adapter's whole tables, which it
+ *  checks these against, stay out: they alone are 4.4 MB for a year (docs/findings/2026-11-12-aeo-tab-result-size.md). */
+export type AeoTabResult = Pick<AeoInformedResult, 'lists' | 'trend' | 'totals' | 'meta'>
 export type AeoTabLoad = { kind: 'ok'; result: AeoTabResult } | { kind: 'no-chats' } | { kind: 'error'; reason: 'timeout' | 'error' }
 
 export function toTabResult(r: AeoInformedResult): AeoTabResult {
-  return { socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, lists: r.lists, trend: r.trend, meta: r.meta }
+  return { lists: r.lists, trend: r.trend, totals: r.totals, meta: r.meta }
 }
 
 /** The adapter's own whole-call budget. Longer than any caller waits (page 120 s, export 30 s), so a caller that stops waiting does not cut

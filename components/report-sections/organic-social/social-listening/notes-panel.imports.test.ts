@@ -42,18 +42,12 @@ test('the walk does find the database client where it is reached, so the check a
   expect(browserModules('lib/organic-social/social-listening/notes.ts').has('lib/db/client.ts')).toBe(true)
 })
 
-// Feedback 2026-12-01: the AEO graphs (a browser module) draw the AEO note marks; their type comes from lib/organic-social/aeo-tab/notes.ts,
-// which reaches the database, so it must stay a type-only import.
-test('the AEO graphs never load the database client in the browser', () => {
-  const mods = browserModules('components/report-sections/organic-social/aeo-informed/graphs.tsx')
-  expect([...mods].filter((m) => m.startsWith('lib/db/'))).toEqual([])
-  expect(browserModules('lib/organic-social/aeo-tab/notes.ts').has('lib/db/client.ts')).toBe(true)
-})
-
 // The rebuilt AEO tab (spec 2026-12-28): the gap list and the chart run in the browser. A gap's action is found by a hash made on the server.
 test.each(['gap-list', 'trend-chart'])('the AEO %s never loads the database client or node:crypto in the browser', (name) => {
   const mods = [...browserModules(`components/report-sections/organic-social/aeo-informed/${name}.tsx`)]
   expect(mods).toContain('components/report-sections/organic-social/aeo-informed/copy.ts')
   expect(mods.filter((m) => m.startsWith('lib/db/') || m === 'lib/organic-social/aeo-tab/action-key.ts' || m === 'lib/organic-social/aeo-informed/peec-read.ts')).toEqual([])
+  // The note marks' type comes from a module that does reach the database, so it must stay a type-only import.
+  expect(browserModules('lib/organic-social/aeo-tab/notes.ts').has('lib/db/client.ts')).toBe(true)
   expect(mods.filter((m) => /from '(node:)?crypto'/.test(readFileSync(m, 'utf8')))).toEqual([])
 })

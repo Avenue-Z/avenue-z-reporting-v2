@@ -1,19 +1,12 @@
 // components/report-sections/organic-social/aeo-informed/copy.ts
-// Every word the AEO Informed Social tab shows, in one place. Titles are the outline's, verbatim (spec 2026-11-12, R6 and section 3; the outline
-// doc's "Graphs to Add", "BEFORE THE TABLES" and table headings). No dash characters in any of it.
+// Every word the AEO Informed Social tab shows, in one place (spec 2026-12-28-aeo-tab-concept-rebuild.md, section 6). No dash characters in
+// any of it but EMPTY_MARK.
 import { AEO_RANGE_LABEL, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
-import type { FourthGraph } from '@/lib/organic-social/aeo-informed'
-import { GRAPH_TITLE } from '@/lib/organic-social/aeo-tab/graph-titles'
 import { LIST_CAP } from '@/lib/organic-social/aeo-informed/list-cap'
 import { pctCompact } from '@/lib/organic-social/format'
 
 export const RANGE_LABEL: Record<AeoRange, string> = AEO_RANGE_LABEL
-export const MIN_COMPETITORS_LABEL = 'Min competitors'
 
-/** The graph titles, as the outline writes them; defined in lib (lib/organic-social/aeo-tab/graph-titles.ts) so the analysis box labels
- *  can use them too. */
-export { GRAPH_TITLE }
-export const fourthGraphTitle = (g: FourthGraph) => GRAPH_TITLE[g === 'tiktok' ? 'citations_tiktok' : 'citations_instagram']
 export const NO_SOURCE_DATA = 'No source data'
 export const PARTIAL_WEEK = '(partial week)'
 
@@ -25,32 +18,6 @@ export const TILE = {
 } as const
 /** The change basis (Peec's default indicator: the same number of days just before), said on every tile (review-log minor 10). */
 export const deltaLabel = (days: number) => `vs. prior ${days} days`
-
-export const ownTableTitle = (ownBrandName: string) => `${ownBrandName} Only Socials`
-export const COMPETITOR_TABLE_TITLE = 'Competitor Socials'
-export const COMPETITOR_LINE = 'Channels Peec has registered to a competitor brand.'
-export const URL_GAPS_TITLE = 'URL Gaps'
-export const URL_GAPS_LINE = 'Sources that mention competitors and not you.'
-export const TABLE_EMPTY = 'No URLs in this window.'
-export const SEARCH_PLACEHOLDER = 'Search URLs'
-/** A search with no match in a table the server cut to its top 50s (issue #577): the URL may exist past them, so never TABLE_EMPTY. */
-export const SEARCH_CUT_EMPTY = 'No match in the top 50 by any column.'
-/** "Showing 1 to 14 of 50", and "(top 50 of 932)" after it when the table had more rows than it shows (feedback 2026-12-01). While
- *  searching such a table, "(search covers the top 50 by any column, not all 932)", since search only sees the rows sent (issue #577). */
-export const pagerLabel = (a: number, b: number, n: number, top?: { cap: number; total: number; search?: boolean }) => {
-  const total = top?.total.toLocaleString('en-US')
-  const tail = !top ? '' : top.search ? ` (search covers the top ${top.cap} by any column, not all ${total})` : ` (top ${top.cap} of ${total})`
-  return `Showing ${a} to ${b} of ${n}${tail}`
-}
-
-export const COLUMN = {
-  rank: '#', url: 'URL', urlType: 'URL type', domainType: 'Domain type', mentions: 'Mentions', citationShare: 'Citation share', citationPosition: 'Citation position',
-  retrievals: 'Retrievals', totalCitations: 'Total citations', citationRate: 'Citation rate',
-} as const
-/** The socials tables' "<brand> mentioned" column, as the outline's screenshots name it ("Renaissance mentioned"), from the client's own brand
- *  in Peec. The adapter always has exactly one own brand; "Your brand" only covers a list without one. */
-export const mentionedColumn = (ownBrandName: string | null) => `${ownBrandName ?? 'Your brand'} mentioned`
-export const MENTIONED = { yes: 'Yes', no: 'No' } as const
 
 export const notStartedText = (monthLabel: string) => `No data for ${monthLabel} yet.`
 export const NO_DATA_FOR_WINDOW = 'No data for this window.'
@@ -87,6 +54,8 @@ export const quietDaysLine = (n: number): string => `Peec has no data for ${coun
 
 export const VISIBILITY = '01 / Visibility'
 export const OPPORTUNITIES = '02 / Opportunities'
+export const SECTION_ID = { visibility: 'aeo-visibility', opportunities: 'aeo-opportunities' } as const
+export const JUMP_LINKS = [{ id: SECTION_ID.visibility, label: 'Visibility' }, { id: SECTION_ID.opportunities, label: 'Opportunities' }] as const
 export const TREND = {
   title: 'AI source visibility vs. competitors',
   line: "How often each brand's social channels were used as a source in AI answers.",
