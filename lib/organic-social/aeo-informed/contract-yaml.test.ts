@@ -42,11 +42,14 @@ describe('the generator refuses what it cannot render faithfully', () => {
 
 describe('what is generated', () => {
   const files = renderContractFiles()
-  it('declares 6 raw boundaries, 1 input and 7 outputs, all in observe mode', () => {
+  it('declares 7 raw boundaries, 1 input and 11 outputs, all in observe mode, on the contract\'s major version', () => {
     const c = files['contract.yaml']
-    expect((c.match(/mode: observe/g) ?? []).length).toBe(14)
-    expect(c).toContain('  - {name: totals, schema: aeo.totals@1, sink: {kind: file, format: json}, mode: observe}')
-    expect(c).toContain('  - {name: totals_prior, schema: aeo.totals@1, sink: {kind: file, format: json}, mode: observe}')
+    expect((c.match(/mode: observe/g) ?? []).length).toBe(19)
+    expect((c.match(/@2,/g) ?? []).length).toBe(19)
+    for (const name of ['lists_own', 'lists_competitor', 'lists_gaps']) expect(c).toContain(`  - {name: ${name}, schema: aeo.post_list@2, sink: {kind: file, format: json}, mode: observe}`)
+    expect(c).toContain('  - {name: trend_points, schema: aeo.trend_points@2, sink: {kind: file, format: json}, mode: observe}')
+    expect(c).toContain('  - {name: totals, schema: aeo.totals@2, sink: {kind: file, format: json}, mode: observe}')
+    expect(c).toContain('  - {name: totals_prior, schema: aeo.totals@2, sink: {kind: file, format: json}, mode: observe}')
     expect(c).not.toMatch(/mode: (warn|enforce)/)
     expect(c).toContain('system: aeo-informed-social')
   })
@@ -62,6 +65,12 @@ describe('what is generated', () => {
     expect(s).toContain('"citation_position_sum"')
     expect(s).toContain('kind: payload')
     expect(s).not.toMatch(/"required": \[[^\]]*"channel_title"/) // optional: not in the required list
+  })
+  it('a stored page\'s data is rendered as one object, not a list', () => {
+    const s = files[`schemas/peec/url_content_response/${CONTRACT_VERSION}.yaml`]
+    const schema = JSON.parse(s.slice(s.indexOf('json_schema:') + 'json_schema:'.length)) as { properties: { data: { type: string; required: string[]; properties: Record<string, unknown> } } }
+    expect(schema.properties.data).toMatchObject({ type: 'object', required: [] })
+    expect(Object.keys(schema.properties.data.properties)).toEqual(['title', 'content', 'channel_title'])
   })
   it('the generated files say they are generated', () => {
     for (const [p, t] of Object.entries(files)) expect(t, p).toContain('contract.ts')

@@ -1,5 +1,5 @@
 // lib/organic-social/aeo-tab/params.ts
-// The AEO Informed Social tab's two URL params and the window each view covers (spec
+// The AEO Informed Social tab's URL param and the window each view covers (spec
 // docs/superpowers/specs/2026-11-12-aeo-informed-social-tab-design.md, section 2 and section 3 item 6). Pure.
 import { resolveDateRange } from '@/lib/date-range'
 
@@ -11,11 +11,6 @@ export const AEO_RANGE_LABEL: Record<AeoRange, string> = { month: 'MoM', ytd: 'Y
 /** `aeo=month|ytd|all`; anything else (missing, another case, a repeated param) is month. */
 export function parseAeoRange(raw: unknown): AeoRange {
   return raw === 'ytd' || raw === 'all' || raw === 'month' ? raw : 'month'
-}
-
-/** `aeomin=1..5`, the URL Gaps min competitors; anything else is 2, the outline's "Min 2 competitors" (P035). */
-export function parseAeoMin(raw: unknown): number {
-  return typeof raw === 'string' && /^[1-5]$/.test(raw) ? Number(raw) : 2
 }
 
 const DAY_MS = 86_400_000

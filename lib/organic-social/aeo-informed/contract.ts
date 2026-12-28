@@ -22,7 +22,8 @@ export type FieldSpec = {
   prefix?: string
 }
 
-export const CONTRACT_VERSION = '1.1.0'
+// 2.0.0 (2026-12-28, spec 2026-12-28-aeo-tab-concept-rebuild.md): the post lists, the trend and the stored page.
+export const CONTRACT_VERSION = '2.0.0'
 
 const f = (name: string, kind: FieldKind, rest: Omit<FieldSpec, 'name' | 'kind'> = {}): FieldSpec => ({ name, kind, ...rest })
 
@@ -89,6 +90,29 @@ export const OUTPUTS = {
     f('unit', 'string', { oneOf: ['citations', 'percent'] }),
     f('partial', 'bool'),
   ],
+  // One row of any of the three post lists (lists.ts). No maximum on the rate, as in the tables.
+  post_list: [
+    f('rank', 'int', { min: 1 }),
+    f('url', 'string', { minLength: 1 }),
+    f('title', 'string', { minLength: 1 }),
+    f('titleSource', 'string', { oneOf: ['peec', 'page', 'opening', 'link'] }),
+    f('platform', 'string', { nullable: true, oneOf: ['reddit', 'youtube', 'instagram', 'tiktok', 'linkedin', 'medium', 'facebook', 'quora'] }),
+    f('format', 'string', { minLength: 1 }),
+    f('owner', 'string', { nullable: true }),
+    f('citations', 'int', { min: 0 }),
+    f('retrievals', 'int', { min: 0 }),
+    f('citationRate', 'float', { nullable: true, min: 0 }),
+  ],
+  // The trend laid flat, one row per brand and week (trend.ts flattenTrend).
+  trend_points: [
+    f('brandId', 'string', { minLength: 1 }),
+    f('series', 'string', { minLength: 1 }),
+    f('isOwn', 'bool'),
+    f('weekStart', 'date'),
+    f('weekEnd', 'date'),
+    f('value', 'float', { nullable: true, min: 0, max: 1 }),
+    f('partial', 'bool'),
+  ],
 } as const satisfies Record<string, readonly FieldSpec[]>
 
 // ---- the internal per-URL sum (UrlAgg), validated in tests only ----
@@ -106,7 +130,8 @@ export const INPUTS = {
   ],
 } as const satisfies Record<string, readonly FieldSpec[]>
 
-// ---- raw Peec responses (open: extra fields are ignored). `path` is the endpoint, `rows` the fields of one element of `data`. ----
+// ---- raw Peec responses (open: extra fields are ignored). `path` is the endpoint, `rows` the fields of one element of `data`,
+// or of `data` itself where `single` says the endpoint answers with one object. ----
 export const RAW = {
   reports_urls_response: {
     path: 'POST /reports/urls',
@@ -151,7 +176,13 @@ export const RAW = {
     note: 'A custom classification is referenced by name in the domain_classification and url_classification filters.',
     rows: [f('name', 'string', { minLength: 1 })],
   },
-} as const satisfies Record<string, { path: string; note: string; rows: readonly FieldSpec[] }>
+  url_content_response: {
+    path: 'POST /sources/urls/content',
+    note: 'One stored page, so data is one object. Read only for a listed post that Peec titles with nothing but hashtags (titles.ts). A page Peec does not have is a 404.',
+    single: true,
+    rows: [f('title', 'string', { nullable: true, optional: true }), f('content', 'string', { nullable: true, optional: true }), f('channel_title', 'string', { nullable: true, optional: true })],
+  },
+} as const satisfies Record<string, { path: string; note: string; single?: true; rows: readonly FieldSpec[] }>
 
 /** A valid row for a field list. Used by tests and by the contract drift checks. */
 export function sampleRow(fields: readonly FieldSpec[]): Record<string, unknown> {

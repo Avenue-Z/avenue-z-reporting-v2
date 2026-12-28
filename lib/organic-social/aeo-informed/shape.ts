@@ -117,3 +117,18 @@ export function parseBrandDayRows(body: unknown): PeecBrandDayRow[] {
   const p = '/reports/brands'
   return dataArray(body, p).map((o, i) => ({ date: day(o, 'date', p, i), visibility_total: count(o, 'visibility_total', p, i) }))
 }
+
+/** One stored page (POST /sources/urls/content): `data` is one object, not a list. Every field may be missing or null. */
+export function parseUrlContent(body: unknown): { title: string | null; content: string | null; channelTitle: string | null } {
+  const p = '/sources/urls/content'
+  if (!isObj(body)) throw new PeecShapeError(p, 'body', 'object', kind(body))
+  const d = body.data
+  if (!isObj(d)) throw new PeecShapeError(p, 'data', 'object', kind(d))
+  const field = (k: string): string | null => {
+    const v = d[k]
+    if (v === undefined || v === null) return null
+    if (typeof v !== 'string') throw new PeecShapeError(p, `data.${k}`, 'string or null', kind(v))
+    return v
+  }
+  return { title: field('title'), content: field('content'), channelTitle: field('channel_title') }
+}

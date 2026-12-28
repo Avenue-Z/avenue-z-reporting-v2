@@ -6,8 +6,7 @@ import type { ReactNode } from 'react'
 import { expectSameValues, visibleValues } from './version-parity'
 import { Fallback, YTD_TIMEOUT_TEXT } from './shared'
 import { NoData } from '../no-data'
-import { AeoTable } from '../aeo-informed/aeo-table'
-import { NO_DATA_FOR_WINDOW, NO_SOURCE_DATA, TABLE_EMPTY, TIMEOUT_TEXT, notStartedText } from '../aeo-informed/copy'
+import { NO_DATA_FOR_WINDOW, NO_SOURCE_DATA, TIMEOUT_TEXT, notStartedText } from '../aeo-informed/copy'
 
 const el = (node: ReactNode) => render(<>{node}</>).container
 
@@ -56,17 +55,12 @@ describe('expectSameValues', () => {
     ['AEO: not started (copy.ts:56)', <NoData key="a1" message={notStartedText('November 2026')} />],
     ['AEO: no data for this window (copy.ts:57)', <NoData key="a2" message={NO_DATA_FOR_WINDOW} />],
     ['AEO: the Peec timeout (copy.ts:58)', <Fallback key="a3" kind="timeout" timeoutText={TIMEOUT_TEXT} />],
-    ['AEO: no source data (copy.ts:21, graphs.tsx:52)', <NoData key="a4" message={NO_SOURCE_DATA} />],
+    ['AEO: no source data (copy.ts:21, trend-chart.tsx)', <NoData key="a4" message={NO_SOURCE_DATA} />],
   ]
   test.each(cards)('fails when either side is only %s, which would otherwise compare equal', (_name, card) => {
     expect(() => expectSameValues(el(card), el(card))).toThrow(/only a fallback card/)
     expect(() => expectSameValues(el(card), el(card), { allowFallback: true })).toThrow(/only a fallback card/)
     expect(() => expectSameValues(el(<p>42</p>), el(card))).toThrow(/fallback/)
-  })
-  test("fails on AEO's empty table card (aeo-table.tsx:110), drawn by the real table with no rows", () => {
-    const table = () => el(<AeoTable kind="socials" rows={[]} brands={[]} showChange={false} />)
-    expect(visibleValues(table())).toContain(TABLE_EMPTY)
-    expect(() => expectSameValues(table(), table())).toThrow(/fallback card/)
   })
   test('fails on a fallback card beside other text unless the test opts in: the AEO error shape, controls then the card (section.tsx:74)', () => {
     const controls = <div><button type="button">This month</button><p>Oct 1 to Oct 31, vs the prior 31 days</p></div>

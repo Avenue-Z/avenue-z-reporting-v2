@@ -883,17 +883,17 @@ deliberately left out of its scope so it stayed reviewable.
 
 ## Known Follow-ups: AEO Informed Social adapter (from PR #444)
 
-The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) is built and tested but nothing uses it. None of these blocks that PR.
+The adapter (`lib/organic-social/aeo-informed/`, guide in its `ENGINEERS.md`) feeds the AEO Informed Social tab (its own section below). None of these blocked that PR.
 
-- [ ] **A page that shows it.** No route, tab or sidebar entry exists. Brand logos are not available from Peec (the brands endpoint returns a color and no image), so Mentions shows names and colors.
+- [x] **RESOLVED: a page that shows it.** The AEO Informed Social tab, rebuilt to the team's concept on 2026-12-28.
 - [ ] **URL gaps count and order are close, not exact.** The outline's table lists Peec's own rows, and Peec returns a URL as several rows when different competitors cite it, so the adapter now pulls each window whole and keeps those rows (merging by URL had given fewer items). That lands within 1% of the outline's count, and ordering by competitor brands times retrievals is the only sort tried that reproduces the outline's five visible rows. Both are listed in `meta.unverified` (`url_gaps_item_count`, `url_gaps_sort_order`) until settled against a view Peec itself shows.
 - [ ] **The competitor table has no reference.** The outline's screenshot for it is a copy of its first table and the filter sentence is cut off, so `socialsCompetitor` (a brand with a registered channel, matched by channel title) is our rule. Settle it from a real competitor view before it is shown to a client.
 - [ ] **Competitor Socials is thin by construction.** It only holds tagged channels Peec has registered to a competitor brand, so competitor pages that are in the tagged list but not registered in Peec (some Facebook, YouTube and LinkedIn pages) never appear. If the team wants those, widen the rule to a channel title that matches a tracked competitor name, with tests, and update the own and competitor subset rules in `gate.ts`.
-- [ ] **The outline allows "other relevant social channels" for the fourth graph** (page 2). It is Instagram only, which is empty for Renaissance. Facebook has data. Adding a channel graph means a new graph id in `graphs.ts` and `contract.ts`, the graph rules in `gate.ts`, tests, and regenerating the contract YAML.
-- [ ] **The page build reuses what exists.** The real tab should use the existing Insights component (Add insights, History) and the Organic Social month and range controls; the mock-up only shows a placeholder. URL gaps defaults to Min 2 (the outline's text) and Renaissance Only to your channels only; both are page defaults, not adapter behavior.
-- [ ] **Ownership is proven for the own brand on LinkedIn only** (`ownership.ts`). Matching is by channel title on a platform the brand registered; a channel titled "<Brand> Something" is credited to the brand. Check YouTube and Instagram and each competitor against Peec's own channel view.
+- [ ] **The outline allows "other relevant social channels" for the fourth graph** (page 2). It is Instagram only, which is empty for Renaissance. Facebook has data. Moot since the 2026-12-28 rebuild: the tab draws no citation graph.
+- [x] **RESOLVED: the page build reuses what exists.** The real tab should use the existing Insights component (Add insights, History) and the Organic Social month and range controls; the mock-up only shows a placeholder. URL gaps defaults to Min 2 (the outline's text) and Renaissance Only to your channels only; both are page defaults, not adapter behavior.
+- [ ] **Ownership is proven for the own brand on LinkedIn only** (`ownership.ts`). Matching is by channel title on a platform the brand registered; a channel titled "<Brand> Something" is credited to the brand unless the client's `leaveOutChannels` names it. Check YouTube and Instagram and each competitor against Peec's own channel view.
 - [ ] **The outline crops its tables on the right**, so any column after "Total" is unmapped (`column-map.ts`).
-- [x] **The data contract is enforced, not a design copy.** `contract.ts` is the source of truth; the YAML in `docs/contracts/aeo-informed-social/` is generated from it and a test fails on drift; `gate.ts` (50 rules as of 2026-11-13, recounted from the raw Peec rows) enforces it on every result and `contract.test.ts` proves the Peec parsers match it. Remaining: contract-core (Python) cannot run in the app, so its own `reconcile` check is not used.
+- [x] **The data contract is enforced, not a design copy.** `contract.ts` is the source of truth; the YAML in `docs/contracts/aeo-informed-social/` is generated from it and a test fails on drift; `gate.ts` (60 rules as of 2026-12-28, recounted from the raw Peec rows) enforces it on every result and `contract.test.ts` proves the Peec parsers match it. Remaining: contract-core (Python) cannot run in the app, so its own `reconcile` check is not used.
 - [ ] **No URL carries the Organic Social source tag**, so a `url_tag_id` filter returns nothing; only the domain level works. Revisit if URLs get tagged.
 
 ## Known Follow-ups: Paid Ads Sentiment pill (from PR #575)
@@ -1150,7 +1150,14 @@ findings that were not fixed in the PR are filed as issues and linked from it.
 
 The tab: spec `docs/superpowers/specs/2026-11-12-aeo-informed-social-tab-design.md`, plan
 `docs/superpowers/plans/2026-11-12-aeo-informed-social-tab.md`, code `lib/organic-social/aeo-tab/` and
-`components/report-sections/organic-social/aeo-informed/`. Opt in per client; no client has it when this ships.
+`components/report-sections/organic-social/aeo-informed/`. Opt in per client. Its layout since 2026-12-28 is the team's
+concept: spec `docs/superpowers/specs/2026-12-28-aeo-tab-concept-rebuild.md`.
+
+- [ ] **Remove what the 2026-12-28 rebuild left unused:** the three citation graphs, `fourthGraph`, `hideFourthGraph` and `design`
+  in the adapter, gate and setting. The one chart is checked against the used-as-source graph, so that one stays. Changing the
+  request changes the lock key, so decide the recapture with it.
+- [ ] **The recommended actions read has no bound** (`components/report-sections/organic-social/aeo-informed/gap-actions.tsx`): one query returns every action a client ever had, by
+  prefix. Small today (at most 180 links a month). Bound it by month when a client has a year of them.
 
 - [ ] **Before switching the tab on for Renaissance in production, run the golden check through the tag** (spec
   `docs/superpowers/specs/2026-11-13-aeo-tag-selector-design.md`, C5). The private read-only run of the real adapter against the 27
@@ -1171,18 +1178,15 @@ The tab: spec `docs/superpowers/specs/2026-11-12-aeo-informed-social-tab-design.
   (a `CONTRACT_VERSION` bump) orphans every stored AEO lock and those months recapture from live Peec. Decide that
   deliberately, as for the Dash keys.
 - [ ] **Months already settled when a client's tab is switched on lock on their first view,** logged as late locks,
-  with Peec's numbers as of that day. The lock sweep only captures on a month's lock day, and only the default min;
-  any other min locks on its first view.
+  with Peec's numbers as of that day. The lock sweep only captures on a month's lock day.
 - [ ] **The staff sidebar receives whole client rows, now including `peecCustomerProjectId`.** The portal's trimmed
   record carries only the `aeoInformedTab` boolean (`lib/portal/sidebar-client.ts`). The staff side is the open
   "staff sidebar receives whole client rows" item above (PR #250); fixing that fixes this.
-- [ ] **All time grows every month.** A stored result is everything the tab shows without the list of every tagged
-  URL: 676 KB for YTD at min 2 and 1,386 KB at min 1 (measured 2026-11-12), against Next's 2 MB cache item. Over
-  1.5 MB logs `[aeo-informed] result near the 2 MB cache limit`; that line is the signal to trim the URL gap rows or
-  cap min 1.
+- [x] **RESOLVED by the 2026-12-28 rebuild: All time grows every month.** A stored result no longer holds the tables: YTD is 49 KB
+  (was 676 KB). The 1.5 MB warning stays (`result near the 2 MB cache limit`, `lib/organic-social/aeo-tab/load.ts`).
 - [ ] **A cold export can time out.** The PDF export gives Peec 30 s (inside its 40 s ready budget); the warmer covers
   only the three views of the newest month a client is served, so a staff export of the month in progress, an older
-  month's YTD or another min may print the timeout card until the cache is warm. A pull that misses the deadline keeps
+  month's YTD may print the timeout card until the cache is warm. A pull that misses the deadline keeps
   running under `after()` (issue 450, `withDeadline` in `lib/organic-social/aeo-tab/load.ts`) and fills the cache or
   the lock for the next try.
 - [ ] **A locked-month miss is never cached, and an empty month is re-pulled** (Paul, issue 452). A miss captures

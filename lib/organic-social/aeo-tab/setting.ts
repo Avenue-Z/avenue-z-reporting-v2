@@ -3,6 +3,8 @@
 // docs/superpowers/specs/2026-11-12-aeo-informed-social-tab-design.md, section 1). Pure: lib/constants.ts imports it, and so do the
 // sidebars in the browser, so it must not reach the adapter, the database or anything server-only.
 import { FOURTH_GRAPHS, type FourthGraph } from '../aeo-informed/fourth-graph'
+// Pure too: it reaches platform.ts and types only.
+import { normalizeName } from '../aeo-informed/ownership'
 
 export const AEO_TAB_ID = 'organic-aeo-informed'
 
@@ -15,6 +17,11 @@ export type AeoInformedSetting = {
   selector: string
   /** The fourth graph. Default instagram. */
   fourthGraph: FourthGraph
+  /** URL gaps keeps sources that name at least this many competitors. 1 to 5, default 2. */
+  minCompetitors: number
+  /** Channels that belong to no brand although their name starts with one (aeo-informed/ownership.ts), normalized, deduped and sorted.
+   *  Default none. Like minCompetitors and selector, changing it later pulls every saved month of the client again (data.ts aeoLockKey). */
+  leaveOutChannels: string[]
   /** "kit": the tab takes the Organic Social design kit's look (design overhaul, spec
    *  docs/superpowers/specs/2026-11-23-organic-social-design-overhaul.md, section 6). Absent: today's look, and the field is left
    *  out of the parsed setting so every existing result is unchanged. Accepted here before any client's config gets it, because
@@ -28,7 +35,16 @@ export type AeoInformedSetting = {
 
 export type AeoSettingParse = { kind: 'off' } | { kind: 'ok'; setting: AeoInformedSetting } | { kind: 'malformed'; reason: string }
 
-const KEYS = new Set(['enabled', 'allTimeFrom', 'selector', 'fourthGraph', 'design', 'hideFourthGraph'])
+const KEYS = new Set(['enabled', 'allTimeFrom', 'selector', 'fourthGraph', 'design', 'hideFourthGraph', 'minCompetitors', 'leaveOutChannels'])
+const MAX_LEFT_OUT = 50
+
+/** The leave-out list as the setting keeps it, or null when it is not a list of up to 50 names. A name that normalizes to nothing could never match. */
+function leftOut(v: unknown): string[] | null {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || v.length > MAX_LEFT_OUT) return null
+  const names = v.map((c) => (typeof c === 'string' ? normalizeName(c) : ''))
+  return names.includes('') ? null : [...new Set(names)].sort()
+}
 const isDay = (v: unknown): v is string => {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
   const t = new Date(`${v}T00:00:00Z`)
@@ -36,7 +52,8 @@ const isDay = (v: unknown): v is string => {
 }
 
 /**
- * `{ enabled: true, allTimeFrom: "YYYY-MM-DD", selector?: string, fourthGraph?: "instagram" | "tiktok", design?: "kit", hideFourthGraph?: boolean }`. Absent, or `enabled` anything but
+ * `{ enabled: true, allTimeFrom: "YYYY-MM-DD", selector?: string, fourthGraph?: "instagram" | "tiktok", design?: "kit", hideFourthGraph?: boolean,
+ * minCompetitors?: 1 to 5, leaveOutChannels?: string[] }`. Absent, or `enabled` anything but
  * exactly true, is off: today's behaviour. Anything else wrong, including an unknown key (a typo would otherwise fall back to a default
  * silently), is malformed. A reason names the key, never the value.
  */
@@ -52,10 +69,15 @@ export function parseAeoInformedSetting(raw: unknown): AeoSettingParse {
   if (o.fourthGraph !== undefined && !FOURTH_GRAPHS.includes(o.fourthGraph as FourthGraph)) return { kind: 'malformed', reason: `fourthGraph must be ${FOURTH_GRAPHS.join(' or ')}` }
   if (o.design !== undefined && o.design !== 'kit') return { kind: 'malformed', reason: 'design must be kit' }
   if (o.hideFourthGraph !== undefined && typeof o.hideFourthGraph !== 'boolean') return { kind: 'malformed', reason: 'hideFourthGraph must be true or false' }
+  const min = o.minCompetitors === undefined ? 2 : o.minCompetitors
+  if (typeof min !== 'number' || !Number.isInteger(min) || min < 1 || min > 5) return { kind: 'malformed', reason: 'minCompetitors must be a whole number from 1 to 5' }
+  const leaveOutChannels = leftOut(o.leaveOutChannels)
+  if (leaveOutChannels === null) return { kind: 'malformed', reason: `leaveOutChannels must be a list of up to ${MAX_LEFT_OUT} channel names` }
   return {
     kind: 'ok',
     setting: {
       allTimeFrom: o.allTimeFrom, selector: (o.selector as string | undefined) ?? 'Organic Social', fourthGraph: (o.fourthGraph as FourthGraph | undefined) ?? 'instagram',
+      minCompetitors: min, leaveOutChannels,
       ...(o.design === 'kit' ? { design: 'kit' as const } : {}),
       ...(o.hideFourthGraph === true ? { hideFourthGraph: true as const } : {}),
     },

@@ -5,6 +5,8 @@ export type CommentaryLabels = {
   noun: string
   /** The outline a NEW entry opens with (HTML), or null for an empty editor. Each box owns its own. */
   outline: string | null
+  /** The words of the button that removes a draft. Absent: "Remove analysis". */
+  remove?: string
 }
 
 // Suggested Insights structure (PRD "Commentary Guidance"). Pre-filled as an editable scaffold when adding a NEW
@@ -27,6 +29,10 @@ export const RECOMMENDATIONS_LABELS: CommentaryLabels = { title: 'Recommendation
 // The Social Listening tab's analysis boxes (spec 2026-11-19, section 9): one shared wording for every chart and section
 // box, no outline. The two keyword appendix boxes are titled for what they hold.
 export const ANALYSIS_LABELS: CommentaryLabels = { title: 'Analysis', noun: 'analysis', outline: null }
+// The AEO Informed Social tab (spec 2026-12-28-aeo-tab-concept-rebuild.md): its top box, which is the Insights box under the name the
+// team's design gives it, and the recommended action on each URL gap.
+export const AEO_ANALYSIS_LABELS: CommentaryLabels = { title: 'Analysis', noun: 'analysis', outline: INSIGHTS_OUTLINE }
+export const GAP_ACTION_LABELS: CommentaryLabels = { title: 'Recommended action', noun: 'recommended action', outline: null, remove: 'Remove action' }
 export const KEYWORD_LABELS: CommentaryLabels = { title: 'Keywords in this topic', noun: 'keywords', outline: null }
 
 const strip = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
