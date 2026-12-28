@@ -35,6 +35,7 @@ const ROUTES = [
   'api/cache-warm',
   // Creative Funnel (Tools > Paid Media): the route checks for staff before serving a sandboxed report.
   'api/creative-funnel/pages/[id]',
+  'api/creative-funnel/refreshes',
   // Its client setup: only owners and the people they list, checked by each route (lib/creative-funnel/access.ts).
   'api/creative-funnel/previews/[id]',
   'api/creative-funnel/setup',

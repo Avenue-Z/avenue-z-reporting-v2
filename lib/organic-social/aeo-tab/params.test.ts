@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { aeoWindow, graphViews, parseAeoMin, parseAeoRange } from './params'
+import { aeoWindow, graphViews, parseAeoRange } from './params'
 
 describe('parseAeoRange (the aeo= URL param)', () => {
   it('month, ytd and all pass', () => {
@@ -9,15 +9,6 @@ describe('parseAeoRange (the aeo= URL param)', () => {
   })
   it('anything else is month', () => {
     for (const raw of [undefined, null, '', 'YTD', 'All', ' ytd', ['ytd'], 3, 'year']) expect(parseAeoRange(raw), String(raw)).toBe('month')
-  })
-})
-
-describe('parseAeoMin (the aeomin= URL param)', () => {
-  it('1 to 5 pass as numbers', () => {
-    for (const n of [1, 2, 3, 4, 5]) expect(parseAeoMin(String(n))).toBe(n)
-  })
-  it('anything else is 2, the outline\'s "Min 2 competitors"', () => {
-    for (const raw of [undefined, null, '', '0', '6', '2.5', '02', ' 3', 'abc', ['3'], 3]) expect(parseAeoMin(raw), String(raw)).toBe(2)
   })
 })
 

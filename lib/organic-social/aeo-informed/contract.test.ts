@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { OUTPUTS, INPUTS, RAW, sampleRow, type FieldSpec } from './contract'
 import { validateRow, validateRows } from './contract-validate'
-import { parseUrlRows, parseBrands, parseSocialChannels, parseSourceTags, parseClassifications, parseBrandDayRows, PeecShapeError } from './shape'
+import { parseUrlRows, parseBrands, parseSocialChannels, parseSourceTags, parseClassifications, parseBrandDayRows, parseUrlContent, PeecShapeError } from './shape'
 
 const F = (over: Partial<FieldSpec> & Pick<FieldSpec, 'name' | 'kind'>): FieldSpec => over as FieldSpec
 
@@ -62,6 +62,8 @@ describe('the output contracts', () => {
     expect(OUTPUTS.url_gaps_table.map((f) => f.name)).toEqual(['rank', 'url', 'title', 'channelTitle', 'urlType', 'domainType', 'mentionedBrandCount', 'mentionedBrandNames', 'mentionedBrandIds', 'citationShare', 'citationPosition', 'retrievals', 'retrievalsDelta', 'totalCitations', 'totalCitationsDelta', 'citationRate', 'citationRateDelta'])
     expect(OUTPUTS.graph_points.map((f) => f.name)).toEqual(['graphId', 'series', 'weekStart', 'weekEnd', 'value', 'unit', 'partial'])
     expect(OUTPUTS.totals.map((f) => f.name)).toEqual(['urlsCited', 'retrievals', 'citations', 'citationRate'])
+    expect(OUTPUTS.post_list.map((f) => f.name)).toEqual(['rank', 'url', 'title', 'titleSource', 'platform', 'format', 'owner', 'citations', 'retrievals', 'citationRate'])
+    expect(OUTPUTS.trend_points.map((f) => f.name)).toEqual(['brandId', 'series', 'isOwn', 'weekStart', 'weekEnd', 'value', 'partial'])
   })
   it('citation rate is a nullable float with a minimum of 0 and no maximum (a source can be cited more than once per retrieval)', () => {
     for (const t of [OUTPUTS.socials_table, OUTPUTS.url_gaps_table]) {
@@ -89,38 +91,42 @@ describe('shape.ts and the raw contracts agree (the parsers reject what the cont
     brand_social_channels_response: (b) => parseSocialChannels(b),
     source_tags_response: (b) => parseSourceTags(b),
     classifications_response: (b) => parseClassifications(b, '/classifications/domains'),
+    url_content_response: (b) => parseUrlContent(b),
   }
   const wrongValue = (f: FieldSpec): unknown => ({ string: 5, int: 'x', float: 'x', number: 'x', bool: 'x', date: 'nope', datePrefix: 'nope', idList: 'x', idObject: 'x', stringList: 'x' })[f.kind]
   for (const [name, c] of Object.entries(RAW) as [keyof typeof RAW, (typeof RAW)[keyof typeof RAW]][]) {
     describe(name, () => {
       const parse = parsers[name]
+      // `data` is a list of rows, except where the contract says it is one object.
+      const body = (row: Record<string, unknown>) => ({ data: 'single' in c ? row : [row] })
       it('accepts a sample row built from the contract', () => {
-        expect(() => parse({ data: [sampleRow(c.rows)] })).not.toThrow()
+        expect(() => parse(body(sampleRow(c.rows)))).not.toThrow()
       })
       for (const f of c.rows) {
         if (!f.optional) it(`rejects a row with ${f.name} missing`, () => {
           const row = sampleRow(c.rows); delete row[f.name]
-          expect(() => parse({ data: [row] })).toThrow(PeecShapeError)
+          expect(() => parse(body(row))).toThrow(PeecShapeError)
         })
         it(`rejects ${f.name} with the wrong type`, () => {
           const row = { ...sampleRow(c.rows), [f.name]: wrongValue(f) }
-          expect(() => parse({ data: [row] })).toThrow(PeecShapeError)
+          expect(() => parse(body(row))).toThrow(PeecShapeError)
         })
         if (!f.nullable && !f.optional) it(`rejects ${f.name} set to null`, () => {
           const row = { ...sampleRow(c.rows), [f.name]: null }
-          expect(() => parse({ data: [row] })).toThrow(PeecShapeError)
+          expect(() => parse(body(row))).toThrow(PeecShapeError)
         })
         if (f.min !== undefined) it(`rejects ${f.name} below its minimum`, () => {
           const row = { ...sampleRow(c.rows), [f.name]: f.min! - 1 }
-          expect(() => parse({ data: [row] })).toThrow(PeecShapeError)
+          expect(() => parse(body(row))).toThrow(PeecShapeError)
         })
         if (f.prefix) it(`rejects ${f.name} without the ${f.prefix} prefix`, () => {
           const row = { ...sampleRow(c.rows), [f.name]: 'zz_1' }
-          expect(() => parse({ data: [row] })).toThrow(PeecShapeError)
+          expect(() => parse(body(row))).toThrow(PeecShapeError)
         })
       }
-      it('rejects a body with no data array', () => {
+      it('rejects a body with no data, or data of the other kind', () => {
         expect(() => parse({ rows: [] })).toThrow(PeecShapeError)
+        expect(() => parse({ data: 'single' in c ? [sampleRow(c.rows)] : sampleRow(c.rows) })).toThrow(PeecShapeError)
       })
     })
   }

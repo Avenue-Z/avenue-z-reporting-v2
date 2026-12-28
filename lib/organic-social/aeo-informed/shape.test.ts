@@ -1,6 +1,6 @@
 // lib/organic-social/aeo-informed/shape.test.ts
 import { describe, it, expect } from 'vitest'
-import { parseUrlRows, parseBrands, parseSocialChannels, parseSourceTags, parseClassifications, parseBrandDayRows, PeecShapeError } from './shape'
+import { parseUrlRows, parseBrands, parseSocialChannels, parseSourceTags, parseClassifications, parseBrandDayRows, parseUrlContent, PeecShapeError } from './shape'
 
 const urlRow = (o: Record<string, unknown> = {}) => ({
   url: 'https://x.com/a', classification: 'ARTICLE', title: 'T', channel_title: 'C',
@@ -128,5 +128,18 @@ describe('parseBrandDayRows', () => {
   })
   it('rejects a missing visibility_total', () => {
     expect(() => parseBrandDayRows({ data: [{ date: '2026-10-07' }] })).toThrow(PeecShapeError)
+  })
+})
+
+describe('parseUrlContent (POST /sources/urls/content, whose data is one object)', () => {
+  it('keeps the three fields the titles need, each null when absent or null', () => {
+    expect(parseUrlContent({ data: { title: 'A', content: 'B', channel_title: 'C', extra: 1 } })).toEqual({ title: 'A', content: 'B', channelTitle: 'C' })
+    expect(parseUrlContent({ data: { title: null } })).toEqual({ title: null, content: null, channelTitle: null })
+  })
+  it('refuses any other shape, naming the field and never the value', () => {
+    for (const body of [null, {}, { data: null }, { data: [] }, { data: 'secret-text' }]) expect(shapeErr(() => parseUrlContent(body)).path).toBe('/sources/urls/content')
+    const e = shapeErr(() => parseUrlContent({ data: { title: 'ok', content: { secret: 'secret-text' } } }))
+    expect(e.message).toContain('content')
+    expect(e.message).not.toContain('secret-text')
   })
 })

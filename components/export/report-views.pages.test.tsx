@@ -181,14 +181,15 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     // The export's own limit, and the client's view of the graph notes (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md 4.5).
     expect(exportReportElement(view, params).props).toEqual({ ...report.props, aeoDeadlineMs: 30_000, exporting: true })
   })
-  test(`${routeName}: on the AEO tab the button sends the tab's range and min, for the single export and the bulk one`, async () => {
+  test(`${routeName}: on the AEO tab the button sends the tab's range, never an old link's aeomin, for the single export and the bulk one`, async () => {
     getClientBySlug.mockResolvedValue(AEO_CLIENT)
     const r = await runRoute(Route({ params: Promise.resolve({ clientSlug: 'c' }),
       searchParams: Promise.resolve({ section: 'organic-social', subsection: 'organic-aeo-informed', ...Q, aeo: 'all', aeomin: '4' }) } as never))
     if ('redirect' in r) throw new Error('unexpected redirect')
     const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
-    expect(button.props.serverExport).toMatchObject({ subsection: 'organic-aeo-informed', aeo: 'all', aeoMin: 4 })
-    expect(button.props.bulk).toMatchObject({ aeo: 'all', aeoMin: 4 })
+    expect(button.props.serverExport).toMatchObject({ subsection: 'organic-aeo-informed', aeo: 'all' })
+    expect(button.props.bulk).toMatchObject({ aeo: 'all' })
+    for (const o of [button.props.serverExport, button.props.bulk] as Record<string, unknown>[]) expect('aeoMin' in o).toBe(false)
   })
   test(`${routeName}: on every other tab the button sends no aeo keys`, async () => {
     getClientBySlug.mockResolvedValue(AEO_CLIENT)
@@ -196,7 +197,7 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
       searchParams: Promise.resolve({ section: 'organic-social', subsection: 'organic-instagram', ...Q, aeo: 'all', aeomin: '4' }) } as never))
     if ('redirect' in r) throw new Error('unexpected redirect')
     const [button] = findElements(r.element, (e) => nameOf(e.type) === 'ExportPdfButton')
-    for (const o of [button.props.serverExport, button.props.bulk] as Record<string, unknown>[]) expect('aeo' in o || 'aeoMin' in o).toBe(false)
+    for (const o of [button.props.serverExport, button.props.bulk] as Record<string, unknown>[]) expect('aeo' in o).toBe(false)
   })
 }
 

@@ -64,7 +64,7 @@ test('nothing to sweep: no reportingMonths, Organic Social not enabled, or a mal
 })
 
 // The AEO Informed Social tab (spec 2026-11-12 section 4): its numbers lock with the month, so the sweep renders its three ranges on the
-// lock day, Month, YTD and All time, each a window that ends on the month's last day. Default min only; other mins lock on first view.
+// lock day, Month, YTD and All time, each a window that ends on the month's last day, at the client's own settings.
 test('a client with the AEO tab gets its three ranges swept; every other URL is unchanged', () => {
   const withTab = client({
     peecCustomerProjectId: 'or_p',

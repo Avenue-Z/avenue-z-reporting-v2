@@ -8,6 +8,7 @@ import { expect, test } from 'vitest'
 const SHEETS: Record<string, string> = {
   'design/kit.module.css': 'components/report-sections/organic-social/design/kit.module.css',
   'commentary-kit.module.css': 'components/report-sections/commentary/commentary-kit.module.css',
+  './aeo.module.css': 'components/report-sections/organic-social/aeo-informed/aeo.module.css',
 }
 
 function classesIn(path: string): Set<string> {

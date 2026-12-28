@@ -14,7 +14,7 @@ export type ViewerReport = {
 
 const selectStyle = 'mt-1.5 w-full min-w-0 rounded-md border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white focus:border-white/30 focus:bg-white/[0.06]'
 
-export function Viewer({ reports, current }: { reports: ViewerReport[]; current: string }) {
+export function Viewer({ reports, current, refreshEnabled }: { reports: ViewerReport[]; current: string; refreshEnabled?: boolean }) {
   const router = useRouter()
   const [selection, select] = useOptimistic(current)
   const tab = useRef('')
@@ -55,6 +55,8 @@ export function Viewer({ reports, current }: { reports: ViewerReport[]; current:
     startTransition(() => {
       select(next.id)
       router.push(`?${new URLSearchParams({ client, range: next.rangeKey })}`)
+      // Visited dynamic pages can be cached for three minutes, including a previous load.
+      if (refreshEnabled) router.refresh()
     })
   }
 

@@ -1,5 +1,5 @@
 {
-  "id": "a99381f4-59eb-4684-be8b-2b1ed501d45f",
+  "id": "6141d150-ddec-41fe-92c2-bc99582130fa",
   "prevId": "27e29348-954b-485a-9117-942b57108b80",
   "version": "7",
   "dialect": "postgresql",
@@ -1599,100 +1599,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.creative_funnel_clients": {
-      "name": "creative_funnel_clients",
-      "schema": "",
-      "columns": {
-        "account_id": {
-          "name": "account_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "client_slug": {
-          "name": "client_slug",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "display_name": {
-          "name": "display_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "record": {
-          "name": "record",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signature": {
-          "name": "signature",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "creative_funnel_clients_client_slug_unique": {
-          "name": "creative_funnel_clients_client_slug_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "client_slug"
-          ]
-        },
-        "creative_funnel_clients_display_name_unique": {
-          "name": "creative_funnel_clients_display_name_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "display_name"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "creative_funnel_clients_account": {
-          "name": "creative_funnel_clients_account",
-          "value": "\"creative_funnel_clients\".\"account_id\" ~ '^[0-9]{1,30}$'"
-        },
-        "creative_funnel_clients_slug": {
-          "name": "creative_funnel_clients_slug",
-          "value": "\"creative_funnel_clients\".\"client_slug\" ~ '^[a-z0-9][a-z0-9-]{0,39}$'"
-        },
-        "creative_funnel_clients_name": {
-          "name": "creative_funnel_clients_name",
-          "value": "char_length(\"creative_funnel_clients\".\"display_name\") between 1 and 60"
-        },
-        "creative_funnel_clients_state": {
-          "name": "creative_funnel_clients_state",
-          "value": "\"creative_funnel_clients\".\"state\" in ('checking', 'blocked', 'ready', 'live', 'paused', 'removed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.creative_funnel_pages": {
       "name": "creative_funnel_pages",
       "schema": "",
@@ -1832,117 +1738,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.creative_funnel_people": {
-      "name": "creative_funnel_people",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "boolean",
-          "primaryKey": true,
-          "notNull": true,
-          "default": true
-        },
-        "adders": {
-          "name": "adders",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "creative_funnel_people_single_row": {
-          "name": "creative_funnel_people_single_row",
-          "value": "\"creative_funnel_people\".\"id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.creative_funnel_people_log": {
-      "name": "creative_funnel_people_log",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changed_by": {
-          "name": "changed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "field": {
-          "name": "field",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "old_value": {
-          "name": "old_value",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "new_value": {
-          "name": "new_value",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "creative_funnel_people_log_changed_idx": {
-          "name": "creative_funnel_people_log_changed_idx",
-          "columns": [
-            {
-              "expression": "changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.creative_funnel_previews": {
-      "name": "creative_funnel_previews",
+    "public.creative_funnel_refreshes": {
+      "name": "creative_funnel_refreshes",
       "schema": "",
       "columns": {
         "id": {
@@ -1958,168 +1755,35 @@
           "primaryKey": false,
           "notNull": true
         },
-        "client_name": {
-          "name": "client_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "load_id": {
-          "name": "load_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "range_key": {
-          "name": "range_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "since": {
-          "name": "since",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "until": {
-          "name": "until",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pulled_at": {
-          "name": "pulled_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "html": {
-          "name": "html",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sha256": {
-          "name": "sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "saved_by": {
-          "name": "saved_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "saved_at": {
-          "name": "saved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "view_revision": {
-          "name": "view_revision",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "totals": {
-          "name": "totals",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "creative_funnel_previews_client_idx": {
-          "name": "creative_funnel_previews_client_idx",
-          "columns": [
-            {
-              "expression": "client_slug",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "creative_funnel_previews_load_range_key": {
-          "name": "creative_funnel_previews_load_range_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "load_id",
-            "range_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "creative_funnel_previews_html_size": {
-          "name": "creative_funnel_previews_html_size",
-          "value": "octet_length(\"creative_funnel_previews\".\"html\") between 1 and 4000000"
-        },
-        "creative_funnel_previews_dates": {
-          "name": "creative_funnel_previews_dates",
-          "value": "\"creative_funnel_previews\".\"since\" <= \"creative_funnel_previews\".\"until\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.creative_funnel_setup": {
-      "name": "creative_funnel_setup",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
         "kind": {
           "name": "kind",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "account_id": {
-          "name": "account_id",
+        "status": {
+          "name": "status",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "revision": {
-          "name": "revision",
+        "step": {
+          "name": "step",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
         },
-        "payload": {
-          "name": "payload",
-          "type": "jsonb",
+        "steps": {
+          "name": "steps",
+          "type": "integer",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "beat_at": {
+          "name": "beat_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "requested_by": {
           "name": "requested_by",
@@ -2134,31 +1798,6 @@
           "notNull": true,
           "default": "now()"
         },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "beat_at": {
-          "name": "beat_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "started_at": {
           "name": "started_at",
           "type": "timestamp with time zone",
@@ -2170,42 +1809,61 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "load_id": {
+          "name": "load_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "audits": {
+          "name": "audits",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "results": {
+          "name": "results",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
-        "creative_funnel_setup_one_open": {
-          "name": "creative_funnel_setup_one_open",
+        "creative_funnel_refreshes_open_client": {
+          "name": "creative_funnel_refreshes_open_client",
           "columns": [
             {
-              "expression": "account_id",
+              "expression": "client_slug",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"creative_funnel_setup\".\"status\" in ('waiting', 'running')",
+          "where": "\"creative_funnel_refreshes\".\"status\" in ('waiting', 'running')",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "creative_funnel_setup_account_idx": {
-          "name": "creative_funnel_setup_account_idx",
+        "creative_funnel_refreshes_one_running": {
+          "name": "creative_funnel_refreshes_one_running",
           "columns": [
             {
-              "expression": "account_id",
+              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "requested_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
             }
           ],
-          "isUnique": false,
+          "isUnique": true,
+          "where": "\"creative_funnel_refreshes\".\"status\" = 'running'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2216,21 +1874,13 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "creative_funnel_setup_kind": {
-          "name": "creative_funnel_setup_kind",
-          "value": "\"creative_funnel_setup\".\"kind\" in ('add', 'check', 'view', 'compare', 'publish', 'discard', 'name', 'pause', 'start', 'zero', 'remove', 'reopen')"
+        "creative_funnel_refreshes_kind": {
+          "name": "creative_funnel_refreshes_kind",
+          "value": "\"creative_funnel_refreshes\".\"kind\" in ('numbers', 'full')"
         },
-        "creative_funnel_setup_status": {
-          "name": "creative_funnel_setup_status",
-          "value": "\"creative_funnel_setup\".\"status\" in ('waiting', 'running', 'done', 'failed')"
-        },
-        "creative_funnel_setup_account": {
-          "name": "creative_funnel_setup_account",
-          "value": "\"creative_funnel_setup\".\"account_id\" ~ '^[0-9]{1,30}$'"
-        },
-        "creative_funnel_setup_revision": {
-          "name": "creative_funnel_setup_revision",
-          "value": "(\"creative_funnel_setup\".\"kind\" = 'add') = (\"creative_funnel_setup\".\"revision\" is null)"
+        "creative_funnel_refreshes_status": {
+          "name": "creative_funnel_refreshes_status",
+          "value": "\"creative_funnel_refreshes\".\"status\" in ('waiting', 'running', 'done', 'failed')"
         }
       },
       "isRLSEnabled": false

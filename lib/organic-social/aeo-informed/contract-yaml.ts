@@ -3,6 +3,8 @@
 // contract-core is Python and cannot run in this app, so the runtime enforcement is gate.ts and shape.ts; this copy lets a Python run lint the same shapes.
 import { CONTRACT_VERSION, INPUTS, OUTPUTS, RAW, type FieldSpec } from './contract'
 
+/** contract.yaml refers to a schema by its major version. */
+const MAJOR = CONTRACT_VERSION.split('.')[0]
 export const CONTRACT_DIR = 'docs/contracts/aeo-informed-social'
 const GENERATED = '# Generated from lib/organic-social/aeo-informed/contract.ts by scripts/gen-aeo-contract.ts. Do not edit by hand; contract-yaml.test.ts fails if this file drifts.'
 
@@ -14,6 +16,7 @@ const BOUNDARY_NAMES: Record<keyof typeof RAW, string> = {
   brand_social_channels_response: 'peec_social_channels_raw',
   source_tags_response: 'peec_source_tags_raw',
   classifications_response: 'peec_classifications_raw',
+  url_content_response: 'peec_url_content_raw',
 }
 
 function unsupported(s: FieldSpec, what: string): never {
@@ -74,8 +77,10 @@ function tabularYaml(schema: string, header: string, fields: readonly FieldSpec[
 const OUTPUT_HEADERS: Record<keyof typeof OUTPUTS, [string, string]> = {
   socials_table: ['aeo.socials_table', '# SocialsRow (tables.ts): socialsAll, socialsOwn and socialsCompetitor. Percentages are fractions 0..1. A delta is null when the URL has no row in the previous window.'],
   url_gaps_table: ['aeo.url_gaps_table', '# GapRow (tables.ts). citationShare is a row\'s citations over the sum across every row of the same pull. citationPosition is null when no chat cited the URL inline.'],
-  totals: ['aeo.totals', '# AeoTotals (tables.ts buildTotals): one object for the window (totals) and one for the previous window (totals_prior, absent when it has no chats). Over the own table only. citationRate is total citations over total retrievals, null at 0 retrievals, with no maximum.'],
+  totals: ['aeo.totals', '# AeoTotals (tables.ts buildTotals): one object for the window (totals) and one for the previous window (totals_prior, absent when it has no chats or the data starts after its first day). Over the own table only. citationRate is total citations over total retrievals, null at 0 retrievals, with no maximum.'],
   graph_points: ['aeo.graph_points', '# GraphPoint (graphs.ts). value is null in every bucket of a graph that has no own source in its window ("No source data").'],
+  post_list: ['aeo.post_list', '# PostRow (lists.ts): one row of the own, competitor or URL gap list the tab shows. rank is the position in the full ordered list. titleSource says where the title came from.'],
+  trend_points: ['aeo.trend_points', '# TrendPoint (trend.ts flattenTrend): one row per brand and week, the client first. value is a share of chats 0..1, null in a week with no chats or for a client never used.'],
 }
 
 export function renderContractFiles(): Record<string, string> {
@@ -85,7 +90,7 @@ export function renderContractFiles(): Record<string, string> {
     files[`schemas/peec/${name}/${CONTRACT_VERSION}.yaml`] = payloadYaml(
       `peec.${name}`,
       `# Raw response of ${c.path}, from the live Peec OpenAPI (read 2026-11-09). Open on extra keys (raw boundary). ${c.note}`,
-      { type: 'object', required: ['data'], properties: { data: { type: 'array', items: objectSchema(c.rows) } } },
+      { type: 'object', required: ['data'], properties: { data: 'single' in c ? objectSchema(c.rows) : { type: 'array', items: objectSchema(c.rows) } } },
     )
   }
   files[`schemas/aeo/url_agg/${CONTRACT_VERSION}.yaml`] = payloadYaml('aeo.url_agg', '# One URL after summing every row Peec returned for it (urls.ts aggregateByUrl). The key is the exact Peec URL string: never lib/url.ts urlJoinKey, which drops the query string.', objectSchema(INPUTS.url_agg))
@@ -93,7 +98,7 @@ export function renderContractFiles(): Record<string, string> {
     const [schema, header] = OUTPUT_HEADERS[name]
     files[`schemas/aeo/${name}/${CONTRACT_VERSION}.yaml`] = tabularYaml(schema, header, OUTPUTS[name])
   }
-  const rawLines = raw.map((n) => `  - {name: ${BOUNDARY_NAMES[n]}, schema: peec.${n}@1, source: {kind: api, format: json}, mode: observe}`)
+  const rawLines = raw.map((n) => `  - {name: ${BOUNDARY_NAMES[n]}, schema: peec.${n}@${MAJOR}, source: {kind: api, format: json}, mode: observe}`)
   files['contract.yaml'] = [
     '# AEO Informed Social: the Peec boundaries behind lib/organic-social/aeo-informed. Every boundary is in observe mode.',
     GENERATED,
@@ -103,15 +108,17 @@ export function renderContractFiles(): Record<string, string> {
     'raw:',
     ...rawLines,
     'inputs:',
-    '  - {name: url_agg, schema: aeo.url_agg@1, source: {kind: api, format: json}, mode: observe}',
+    `  - {name: url_agg, schema: aeo.url_agg@${MAJOR}, source: {kind: api, format: json}, mode: observe}`,
     'outputs:',
-    '  - {name: socials_all, schema: aeo.socials_table@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: socials_own, schema: aeo.socials_table@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: socials_competitor, schema: aeo.socials_table@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: url_gaps, schema: aeo.url_gaps_table@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: graph_points, schema: aeo.graph_points@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: totals, schema: aeo.totals@1, sink: {kind: file, format: json}, mode: observe}',
-    '  - {name: totals_prior, schema: aeo.totals@1, sink: {kind: file, format: json}, mode: observe}',
+    `  - {name: socials_all, schema: aeo.socials_table@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: socials_own, schema: aeo.socials_table@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: socials_competitor, schema: aeo.socials_table@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: url_gaps, schema: aeo.url_gaps_table@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: graph_points, schema: aeo.graph_points@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: totals, schema: aeo.totals@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    `  - {name: totals_prior, schema: aeo.totals@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
+    ...['lists_own', 'lists_competitor', 'lists_gaps'].map((n) => `  - {name: ${n}, schema: aeo.post_list@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`),
+    `  - {name: trend_points, schema: aeo.trend_points@${MAJOR}, sink: {kind: file, format: json}, mode: observe}`,
     '',
   ].join('\n')
   return files
