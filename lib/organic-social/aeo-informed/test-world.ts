@@ -38,6 +38,8 @@ export const CHAT_ROWS = [
 
 /** `channels` replaces the registered social channels; `chatsFrom` is the project's first day of chat data (no brands-report row before it). */
 export function world(over: { brands?: Record<string, unknown>[]; channels?: { brand_id: string; platform: string; channel_handle: string }[]; classes?: { name: string }[]; tags?: { id: string; name: string }[]; failOn?: (path: string, body?: Body) => boolean; chatsPerDay?: number; byDay?: Row[]; chatDaysMissing?: string[]; chatsFrom?: string; gapRows?: Row[]; failStatus?: number;
+  /** The one-day check with no filter (quiet-days.ts): how many rows Peec has that day. Default 1. */
+  untagged?: Record<string, number | 'fail'>;
   /** Stored pages by link, the answer's `data`; a number is a status. A link not here is a 404, as Peec answers one it has no page for. */
   content?: Record<string, { title?: string | null; content?: string | null; channel_title?: string | null } | number> } = {}) {
   const calls: { method: string; path: string; body?: Body; label?: string }[] = []
@@ -71,6 +73,11 @@ export function world(over: { brands?: Record<string, unknown>[]; channels?: { b
         const out: Record<string, unknown>[] = []
         for (let t = Date.parse(body.start_date + 'T00:00:00Z'); t <= Date.parse(body.end_date + 'T00:00:00Z'); t += 86_400_000) { const dd = new Date(t).toISOString().slice(0, 10); if (!over.chatDaysMissing?.includes(dd) && !(over.chatsFrom && dd < over.chatsFrom)) out.push({ date: dd, visibility_total: over.chatsPerDay ?? 100 }) }
         return { data: out }
+      }
+      if (body.filters === undefined) {
+        const n = over.untagged?.[body.start_date] ?? 1
+        if (n === 'fail') throw new PeecHttpError(500, path, 'boom', label)
+        return { data: Array.from({ length: Math.min(n, 1) }, () => urlRow('https://example.com/any', body.start_date)) }
       }
       const hasGap = (body.filters ?? []).some((f) => f.field === 'gap')
       const isChat = (body.dimensions ?? []).includes('chat_id')
