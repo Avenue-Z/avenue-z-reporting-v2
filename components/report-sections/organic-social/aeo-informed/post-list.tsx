@@ -12,7 +12,7 @@ export function PostList({ title, line, posts, open }: { title: string; line: st
     <details className={`${kit.card} ${a.details}`} open={open}>
       <summary data-export-keep-with-next="">{title}<span>{LIST_MAX}</span></summary>
       <div className={a.inside}>
-        <p className={`${a.line} mb-3`} data-export-keep-with-next="">{line}</p>
+        <div className={a.above} data-export-keep-with-next=""><p className={a.line}>{line}</p></div>
         <PostCards posts={posts} />
       </div>
     </details>

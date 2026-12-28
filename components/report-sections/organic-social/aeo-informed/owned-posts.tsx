@@ -36,7 +36,7 @@ export function OwnedPosts({ lists, brand }: { lists: Lists; brand: string }) {
       </div>
       {top.length > 0 && (
         <>
-          <p className={`${kit.note} mb-3`} data-export-keep-with-next="">{OWNED_NOTE}</p>
+          <div className={a.above} data-export-keep-with-next=""><p className={kit.note}>{OWNED_NOTE}</p></div>
           <PostCards posts={top} />
         </>
       )}

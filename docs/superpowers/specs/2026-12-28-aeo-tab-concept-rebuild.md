@@ -140,7 +140,7 @@ type Trend = {
      an age ("3d"), or a line with "followers", "report this", "sign in" or "join now".
   4. Peec's title as it came.
 
-  No Peec title at all: the link without `https://`, and no lookup. Control characters are removed and the text is cut at 200 characters.
+  No Peec title at all: the link without `https://`, and no lookup. Control characters are removed and a text over 200 characters is cut at the last whole word, with an ellipsis.
 - **R9 Trend.** Per week and brand: chats with at least one source owned by the brand, over all chats, as `buildUsedAsSource`
   does today. Competitors: those used at least once in the window, most chats first, then by name, at most 5. A week with chats and no use
   is 0; a week with no chats is empty. The client's line is always there, all empty when never used ("No source data"). It counts the

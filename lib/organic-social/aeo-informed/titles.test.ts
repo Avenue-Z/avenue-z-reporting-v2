@@ -35,9 +35,16 @@ describe('baseTitle', () => {
   it('a hashtag title asks for a lookup and stays as it came until one answers', () => {
     expect(base('#a #b | Acme')).toEqual({ title: '#a #b | Acme', titleSource: 'peec', needsLookup: true })
   })
+  it('a title over the limit ends on a whole word with an ellipsis, never inside one', () => {
+    const t = base('benefits that help brokers '.repeat(12)).title
+    expect(t.length).toBeLessThanOrEqual(200)
+    expect(t).toMatch(/ (benefits|that|help|brokers)…$/)
+    expect(t.length).toBeGreaterThan(180)
+  })
   it('control and text-direction characters go, and 200 characters is the limit, never half an emoji', () => {
     expect(base(`a\u0000b\u202e${'x'.repeat(300)}`).title).toBe(`ab${'x'.repeat(198)}`)
-    expect(base('🎉'.repeat(300) + 'word').title).toBe('🎉'.repeat(200))
+    expect(base('🎉'.repeat(300) + 'word').title).toBe('🎉'.repeat(199) + '…')
+    expect(base('🎉'.repeat(200)).title).toBe('🎉'.repeat(200))
   })
 })
 

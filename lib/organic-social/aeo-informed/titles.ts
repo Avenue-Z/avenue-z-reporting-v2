@@ -19,10 +19,16 @@ const HEADING_LINES = 4
 const TAG = /#\s?[\p{L}\p{N}_&]+/gu
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 
-/** Plain text at most 200 characters long: no control character, and none that flips the reading direction. */
+/** Plain text at most 200 characters long, a longer one ending on a whole word and an ellipsis: no control character, and none that flips
+ *  the reading direction. */
 function tidy(s: string): string {
   const text = oneLine(s.slice(0, MAX_RAW_TITLE)).replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
-  return Array.from(text).slice(0, MAX_TITLE).join('').trim()
+  const chars = Array.from(text.trim())
+  if (chars.length <= MAX_TITLE) return chars.join('')
+  const cut = chars.slice(0, MAX_TITLE - 1).join('')
+  // One very long word has no space near the end: it is cut where the limit falls.
+  const word = cut.replace(/\s+\S{0,40}$/u, '')
+  return `${(chars[MAX_TITLE - 1].trim() === '' ? cut : word).trim()}…`
 }
 
 /** Step 1: drops what a site adds to the end of a title ("| Acme | LinkedIn", "| 12 comments", "posted on the topic"), over and over. A part

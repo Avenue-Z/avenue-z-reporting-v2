@@ -1,12 +1,14 @@
 /* The AEO tab's post cards, bars and gap rows, on the design kit's variables (design/kit.module.css .root, which the tab's wrapper carries).
-   The PDF prints on a page about 979px wide, so it takes the widest layout. */
+   The PDF takes the widest layout too, through its own copy of those rules at the end: Chromium lays the page out narrower than 960px
+   when it prints, so the media query alone gave it two cards across (seen in a real PDF, 2026-12-28). */
 
 .cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .card { display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--subtle); overflow: hidden; }
 /* Our own drawing, never the post's picture (Peec has none): the platform's color, darkened so white text always reads on it. */
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 14px 16px; border-bottom: 2px solid var(--platform); background: color-mix(in srgb, var(--platform) 22%, #1a1a1a); }
 .cover span { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-.cover svg { flex: none; }
+/* Sized here, not by the icon's attributes: the kit stretches every svg in a card (kit.module.css, .root svg). */
+.card .cover svg { flex: none; width: 24px; height: 24px; }
 .body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px 16px 16px; font-size: 13px; }
 .owner { font-size: 12px; font-weight: 700; color: var(--muted); }
 .title { font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
@@ -25,7 +27,8 @@
 .track { margin: 6px 0; height: 6px; border-radius: 999px; background: var(--active); }
 .fill { height: 6px; min-width: 6px; border-radius: 999px; background: var(--green); }
 
-.details { padding: 0; }
+/* Twice, so it wins over the kit card's padding whichever file loads last. */
+.details.details { padding: 0; }
 .details > summary { display: flex; align-items: center; gap: 10px; padding: 16px 24px; cursor: pointer; font-size: 15px; font-weight: 700; list-style: none; border-radius: var(--r-lg); }
 .details > summary::-webkit-details-marker { display: none; }
 .details > summary::before { content: ''; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
@@ -33,6 +36,7 @@
 .details > summary:focus-visible, .select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .details > summary span { font-size: 12px; font-weight: 400; color: var(--muted); }
 .inside { padding: 0 24px 20px; }
+.above { margin-bottom: 12px; }
 
 .line { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
 .gapHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
@@ -57,3 +61,11 @@
   .nums .sub { flex-direction: column; }
   .action { grid-column: 3; }
 }
+
+:global(.export-theme) .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:global(.export-theme) .five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+:global(.export-theme) .row { grid-template-columns: 32px minmax(0, 1fr) 150px; column-gap: 20px; }
+:global(.export-theme) .withActions .row { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 150px; }
+:global(.export-theme) .nums { grid-column: -2; text-align: right; }
+:global(.export-theme) .nums .sub { flex-direction: column; }
+:global(.export-theme) .action { grid-column: 3; }
