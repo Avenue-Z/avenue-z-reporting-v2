@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { getAeoInformedSocial, AeoPullError, PeecSelectorError, PeecBrandError, UNVERIFIED } from './index'
 import { PeecHttpError } from './peec-read'
-import { OWN, GLOBEX, urlRow, OWN_URL, THIRD, GLOBEX_URL, GAP_B, GAP_C, BY_DAY, world, views, input } from './test-world'
+import { OWN, GLOBEX, urlRow, OWN_URL, THIRD, GLOBEX_URL, GAP_B, GAP_C, BY_DAY, RICH, world, views, input } from './test-world'
 import { inspectAeoInformedSocial } from './inspect'
 import { AeoGateError } from './gate'
 import type { Body } from './test-world'
@@ -393,6 +393,25 @@ describe('Review Focus 3: a window whose previous window lies before the project
   })
 })
 
+// Paul, PR 861: a project whose data starts inside the previous window. Its few days are not a period to compare with: the change would be
+// too big, and a locked month would keep it.
+describe('a previous window the project has data for only in part', () => {
+  const run = async (o: Parameters<typeof world>[0]) => getAeoInformedSocial(input(world(o).reader))
+  it('gives no previous totals when the data starts after its first day, and they stay when it starts on it', async () => {
+    const prior = (await run({})).meta.windows.socialsPrior!
+    const next = new Date(Date.parse(`${prior.start}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const part = await run({ chatsFrom: next })
+    expect(part.meta.chats.socialsPrior).toBeGreaterThan(0)
+    expect(part.totals).toMatchObject({ urlsCited: 1, retrievals: 20, citations: 8, prior: null })
+    expect((await run({ chatsFrom: prior.start })).totals.prior).not.toBeNull()
+  })
+  it('a quiet day inside it is not a late start: the change still shows', async () => {
+    const r = await run({ chatDaysMissing: ['2026-10-03'], untagged: { '2026-10-03': 0 } })
+    expect(r.meta.windows.socialsPrior!.start < '2026-10-03' && '2026-10-03' <= r.meta.windows.socialsPrior!.end).toBe(true)
+    expect(r.totals.prior).not.toBeNull()
+  })
+})
+
 // Issue 451 (Paul, PR 444): YTD and All time never show a change (aeo-tab/params.ts, previousDays null), so the tab asks for no previous
 // window. The views here are the tab's shape: both tables over one window and every graph from its start (aeo-tab/load.ts adapterInput).
 describe('compare false: no previous window is pulled or returned', () => {
@@ -493,5 +512,87 @@ describe('meta.pulledAt: when the result was pulled, from the one clock the gate
     expect(i.result.meta.pulledAt).toBe('2026-11-09T12:34:56.789Z')
     expect(i.raw.today).toBe('2026-11-09')
     expect(i.violations.filter((v) => v.severity === 'error')).toEqual([])
+  })
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, R1: tables, graphs and the gate's own recount all read the list off the brands.
+describe('leaveOutChannels', () => {
+  it('a left-out channel leaves the competitor table, and the result still passes the gate', async () => {
+    const before = await getAeoInformedSocial(input(world().reader))
+    expect(before.socialsCompetitor.map((r) => r.url)).toEqual([GLOBEX_URL])
+    const after = await getAeoInformedSocial(input(world().reader, { leaveOutChannels: ['GLOBEX'] }))
+    expect(after.socialsCompetitor).toEqual([])
+    expect(after.socialsAll.map((r) => r.url)).toContain(GLOBEX_URL)
+  })
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, 4.1 to 4.5: the lists, the trend, the titles and quiet days, through the whole flow and the gate.
+describe('the post lists and the trend', () => {
+  const li = (id: string) => `https://www.linkedin.com/posts/${id}`
+  const run = (over: Parameters<typeof world>[0], o: Record<string, unknown> = {}) => { const w = world(over); return getAeoInformedSocial(input(w.reader, o)).then((r) => ({ r, w })) }
+  const day = (url: string, over: Record<string, unknown>) => urlRow(url, '2026-10-12', { channel_title: 'Globex', ...over })
+
+  it('a good project returns them, most cited first, with no lookup when every title is real', async () => {
+    const { r, w } = await run(RICH)
+    expect(r.lists.own.map((x) => [x.rank, x.url, x.citations, x.owner])).toEqual([[1, OWN_URL, 8, 'Example'], [2, li('own-2'), 3, 'Example']])
+    expect(r.lists.competitor.map((x) => [x.url, x.citations, x.owner])).toEqual([[li('globex-1'), 4, 'Globex'], [li('acme-1'), 2, 'Acme'], [li('globex-2'), 0, 'Globex Gulf']])
+    expect(r.lists.gaps.map((x) => [x.rank, x.url, x.citations, x.owner])).toEqual([[1, THIRD, 3, 'Some Author'], [2, GAP_B, 2, 'Some Author'], [3, 'https://www.reddit.com/r/benefits/comments/a1/a_title', 1, 'r/benefits'], [4, GAP_C, 0, 'Some Author']])
+    expect(r.trend.series.map((s) => [s.name, s.isOwn])).toEqual([['Example', true], ['Globex', false], ['Acme', false]])
+    expect(r.trend.weeks).toHaveLength(4)
+    expect(r.trend.series[0].values).toEqual(r.graphs.filter((p) => p.graphId === 'used_as_source_all').map((p) => p.value))
+    expect(r.meta.titles).toEqual({ asked: 0, resolved: 0, unresolved: 0, failed: 0 })
+    expect(r.meta.quietDays).toEqual([])
+    expect(w.calls.some((c) => c.path === '/sources/urls/content')).toBe(false)
+  })
+  it('a left-out channel leaves the lists and the trend', async () => {
+    const { r } = await run(RICH, { leaveOutChannels: ['Acme'] })
+    expect(r.lists.competitor.map((x) => x.url)).toEqual([li('globex-1'), li('globex-2')])
+    expect(r.trend.series.map((s) => s.name)).toEqual(['Example', 'Globex'])
+  })
+  it('a hashtag title is looked up after every pull, replaced and counted; the calls are in meta.counts.requests', async () => {
+    const tagged = { ...RICH, byDay: [...RICH.byDay, day(li('tagged'), { title: '#benefits #hr', citation_count: 9, retrieval_count: 9 })] }
+    const { r, w } = await run({ ...tagged, content: { [li('tagged')]: { title: 'A real title | Globex | LinkedIn', content: null, channel_title: 'Globex' } } })
+    expect(r.lists.competitor[0]).toMatchObject({ url: li('tagged'), title: 'A real title', titleSource: 'page' })
+    expect(r.meta.titles).toEqual({ asked: 1, resolved: 1, unresolved: 0, failed: 0 })
+    expect(w.calls.at(-1)!.path).toBe('/sources/urls/content')
+    expect(r.meta.counts.requests).toBe(w.calls.length)
+    // the table keeps what Peec sent
+    expect(r.socialsCompetitor.find((x) => x.url === li('tagged'))!.title).toBe('#benefits #hr')
+  })
+  it('a failed lookup still returns the view, with the hashtags and the failure counted', async () => {
+    const { r } = await run({ ...RICH, byDay: [...RICH.byDay, day(li('tagged'), { title: '#benefits #hr', citation_count: 9, retrieval_count: 9 })], content: { [li('tagged')]: 500 } })
+    expect(r.lists.competitor[0]).toMatchObject({ title: '#benefits #hr', titleSource: 'peec' })
+    expect(r.meta.titles).toEqual({ asked: 1, resolved: 0, unresolved: 0, failed: 1 })
+  })
+
+  it('a quiet day in the shown window is named, one in the window before is not, and both views stand', async () => {
+    const shown = await run({ chatDaysMissing: ['2026-10-20'], untagged: { '2026-10-20': 0 } })
+    expect(shown.r.meta.quietDays).toEqual(['2026-10-20'])
+    expect(shown.r.meta.gate.warnings.map((v) => v.code)).toContain('view.quiet-days')
+    expect(shown.r.meta.counts.requests).toBe(shown.w.calls.length)
+    const before = await run({ chatDaysMissing: ['2026-10-03'], untagged: { '2026-10-03': 0 } })
+    expect(before.r.meta.quietDays).toEqual([])
+    expect(before.r.socialsAll[0].retrievalsDelta).toBe(17)
+  })
+  it('a missing day that has sources, or whose check failed, is refused as before', async () => {
+    for (const rows of [1, 'fail'] as const) {
+      const e = await run({ chatDaysMissing: ['2026-10-20'], untagged: { '2026-10-20': rows } }).catch((x) => x)
+      expect(e).toBeInstanceOf(AeoGateError)
+      expect((e as AeoGateError).report.errors.map((v) => v.code)).toEqual(['view.chat-days'])
+    }
+  })
+
+  it('thin months pass with what there is: no cited competitor posts, none at all, no gaps, one own post', async () => {
+    const uncited = await run({ ...RICH, byDay: [...BY_DAY, day(li('globex-2'), { citation_count: 0 })] })
+    expect(uncited.r.lists.competitor.map((x) => [x.url, x.citations])).toEqual([[li('globex-2'), 0]])
+    const thin = await run({ gapRows: [] })
+    expect(thin.r.lists).toMatchObject({ competitor: [], competitorTotal: 0, gaps: [], gapsTotal: 0, gapsByPlatform: [], ownTotal: 1 })
+    expect(thin.r.lists.own.map((x) => x.url)).toEqual([OWN_URL])
+    expect(thin.r.trend.series).toHaveLength(1)
+  })
+  it('a client nobody cites at all still returns, with an empty line', async () => {
+    const { r } = await run({ byDay: [], gapRows: [], chatRows: [] })
+    expect(r.lists).toMatchObject({ own: [], competitor: [], gaps: [] })
+    expect(r.trend.series).toEqual([{ brandId: OWN, name: 'Example', isOwn: true, values: [null, null, null, null] }])
   })
 })

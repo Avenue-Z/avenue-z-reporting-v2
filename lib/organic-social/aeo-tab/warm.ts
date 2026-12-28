@@ -1,6 +1,6 @@
 // lib/organic-social/aeo-tab/warm.ts
 // The hourly cache warmer's URLs for the AEO Informed Social tab (spec 2026-11-12 section 4): the three views a client viewer opens first,
-// Month, YTD and All time at the default min, on the portal, so client views and exports normally hit a warm cache. Staff views of the same
+// Month, YTD and All time at the client's own settings, on the portal, so client views and exports normally hit a warm cache. Staff views of the same
 // window share those entries (the cache is keyed by the window, not the route). Pure.
 import type { Client } from '@/lib/db/schema'
 import { hasReportingMonths, type Clock } from '@/lib/organic-social/reporting-months'

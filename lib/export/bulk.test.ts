@@ -110,16 +110,16 @@ test('an error that is not a cancel still rejects the run', async () => {
   await expect(run).rejects.toThrow('a bug')
 })
 
-// The AEO Informed Social tab (plan Task 10): only its own page takes the range and min the export was started with.
-test('only the AEO Informed Social page takes aeo and aeoMin; every other body is unchanged', () => {
-  const withAeo = { ...RANGES, fromSection: 'organic-social', aeo: 'all' as const, aeoMin: 4 }
-  expect(bulkRequest(page('organic-social', 'organic-aeo-informed'), withAeo)).toMatchObject({ subsection: 'organic-aeo-informed', aeo: 'all', aeoMin: 4 })
+// The AEO Informed Social tab (plan Task 10): only its own page takes the range the export was started with.
+test('only the AEO Informed Social page takes aeo; every other body is unchanged', () => {
+  const withAeo = { ...RANGES, fromSection: 'organic-social', aeo: 'all' as const }
+  expect(bulkRequest(page('organic-social', 'organic-aeo-informed'), withAeo)).toMatchObject({ subsection: 'organic-aeo-informed', aeo: 'all' })
   for (const p of [page('organic-social'), page('organic-social', 'organic-instagram'), page('peec-ai'), page('paid-media', 'meta'), page('executive-overview')]) {
     const body = bulkRequest(p, withAeo)
-    expect('aeo' in body || 'aeoMin' in body, p.key).toBe(false)
+    expect('aeo' in body, p.key).toBe(false)
   }
   const fromElsewhere = bulkRequest(page('organic-social', 'organic-aeo-informed'), { ...RANGES, fromSection: 'organic-social' })
-  expect('aeo' in fromElsewhere || 'aeoMin' in fromElsewhere).toBe(false)
+  expect('aeo' in fromElsewhere).toBe(false)
 })
 
 // AEO Overview v2 (final review C1): the Overview exports through the bulk picker, so its Show deltas switch and trend selection

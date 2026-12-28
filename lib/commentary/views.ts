@@ -3,6 +3,7 @@ import { SL_BOX_IDS, SL_BOX_SECTION, slBoxViewKey, type SlBoxId } from '@/lib/or
 import { CHART_BOX_IDS, CHART_BOX_LABEL, chartBoxViewKey, type ChartBoxId } from '@/lib/organic-social/chart-boxes'
 import { AEO_SECTION_BOXES, aeoSectionViewKey, type AeoTabKey, type AeoSectionViewKey, type AeoRecommendationsViewKey } from './aeo-sections'
 import { AEO_BOX_IDS, AEO_BOX_LABEL, aeoBoxViewKey, type AeoBoxId } from '@/lib/organic-social/aeo-tab/boxes'
+import { isAeoGapActionViewKey, type AeoGapActionViewKey } from '@/lib/organic-social/aeo-tab/actions'
 
 /** Per-channel Organic Social commentary key, e.g. 'organic-social:instagram'. The Overview
  *  (all channels) keeps the bare 'organic-social' key; each platform subpage gets its own. */
@@ -45,6 +46,7 @@ export type CommentaryViewKey =
   | SocialListeningViewKey
   | ChartBoxViewKey
   | AeoBoxViewKey
+  | AeoGapActionViewKey
   | AeoSectionViewKey
   | AeoRecommendationsViewKey
 
@@ -161,8 +163,9 @@ const AEO_SECTION_VIEWS = Object.fromEntries(
   }),
 ) as Record<AeoSectionViewKey | AeoRecommendationsViewKey, { label: string; owner: string }>
 
-/** Display label + service owner per view (owners per the PRD). */
-export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner: string }> = {
+/** Display label + service owner per view (owners per the PRD). A recommended action on an AEO gap has no row here: its key is a pattern
+ *  (aeo-tab/actions.ts), one per link. */
+export const COMMENTARY_VIEWS: Record<Exclude<CommentaryViewKey, AeoGapActionViewKey>, { label: string; owner: string }> = {
   'peec-ai': AEO_TAB_VIEWS['peec-ai'],
   'peec-ai:pr-influence': { label: 'AEO PR Influence', owner: 'Alyssa' },
   'peec-ai:content-impact': AEO_TAB_VIEWS['peec-ai:content-impact'],
@@ -191,5 +194,5 @@ export const COMMENTARY_VIEWS: Record<CommentaryViewKey, { label: string; owner:
 /** Runtime guard: is this string one of the canonical view keys? Used to reject
  *  an unvalidated viewKey on the commentary write path (types are erased at runtime). */
 export function isCommentaryViewKey(v: string): v is CommentaryViewKey {
-  return Object.prototype.hasOwnProperty.call(COMMENTARY_VIEWS, v)
+  return Object.prototype.hasOwnProperty.call(COMMENTARY_VIEWS, v) || isAeoGapActionViewKey(v)
 }

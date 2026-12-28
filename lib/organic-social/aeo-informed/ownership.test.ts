@@ -1,6 +1,6 @@
 // lib/organic-social/aeo-informed/ownership.test.ts
 import { describe, it, expect } from 'vitest'
-import { ownerOf, normalizeName, buildBrandChannels } from './ownership'
+import { ownerOf, normalizeName, buildBrandChannels, competitorName } from './ownership'
 import type { BrandChannels } from './ownership'
 
 const ren: BrandChannels = { id: 'b_own', name: 'Example', isOwn: true, platforms: ['linkedin', 'instagram', 'youtube'] }
@@ -85,5 +85,32 @@ describe('buildBrandChannels', () => {
     expect(out.find((b) => b.id === 'b1')).toEqual({ id: 'b1', name: 'Example', isOwn: true, platforms: ['instagram', 'linkedin'] })
     expect(out.find((b) => b.id === 'b3')?.platforms).toEqual([])
     expect(out).toHaveLength(3)
+  })
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, R1: a channel whose name only looks like a brand's.
+describe('the leave-out list', () => {
+  const channels = [{ brand_id: 'b', platform: 'LINKEDIN', channel_handle: 'acme' }]
+  const brand = [{ id: 'b', name: 'Acme', is_own: false, color: null }]
+  const row = (channelTitle: string) => ({ url: 'https://www.linkedin.com/posts/x', channelTitle })
+  it('a channel on it has no owner, compared normalized', () => {
+    expect(ownerOf(row('ACME, Cyber'), buildBrandChannels(brand, channels, ['Acme Cyber']))).toBeNull()
+  })
+  it('matches the whole name only, so the brand and its other channels keep theirs', () => {
+    const b = buildBrandChannels(brand, channels, ['Acme Cyber'])
+    expect(ownerOf(row('Acme Cyber Labs'), b)).toBe('b')
+    expect(ownerOf(row('Acme'), b)).toBe('b')
+  })
+  it('without one, the brands are exactly as before', () => {
+    expect(buildBrandChannels(brand, channels)[0]).toEqual({ id: 'b', name: 'Acme', isOwn: false, platforms: ['linkedin'] })
+    expect(buildBrandChannels(brand, channels, [])[0]).not.toHaveProperty('leaveOut')
+  })
+})
+
+describe('competitorName (T6)', () => {
+  it('is the brand when the channel is the brand, else the channel', () => {
+    expect(competitorName('ACME', 'Acme')).toBe('Acme')
+    expect(competitorName('Acme Gulf', 'Acme')).toBe('Acme Gulf')
+    expect(competitorName(null, 'Acme')).toBe('Acme')
   })
 })

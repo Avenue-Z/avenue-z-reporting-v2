@@ -1,0 +1,73 @@
+/* The AEO tab's post cards, bars and gap rows, on the design kit's variables (design/kit.module.css .root, which the tab's wrapper carries).
+   The PDF takes the widest layout too, through its own copy of those rules at the end: Chromium lays the page out narrower than 960px
+   when it prints, so the media query alone gave it two cards across (seen in a real PDF, 2026-12-28). */
+
+.cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.card { display: flex; flex-direction: column; min-width: 0; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--subtle); overflow: hidden; }
+/* Our own drawing, never the post's picture (Peec has none): the platform's color, darkened so white text always reads on it. */
+.cover { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 14px 16px; border-bottom: 2px solid var(--platform); background: color-mix(in srgb, var(--platform) 22%, #1a1a1a); }
+.cover span { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+/* Sized here, not by the icon's attributes: the kit stretches every svg in a card (kit.module.css, .root svg). */
+.card .cover svg { flex: none; width: 24px; height: 24px; }
+.body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 14px 16px 16px; font-size: 13px; }
+.owner { font-size: 12px; font-weight: 700; color: var(--muted); }
+.title { font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The "View post" link every Organic Social post card carries (post-card.tsx). */
+.view { width: fit-content; font-size: 12px; color: var(--cyan); }
+.view:hover { text-decoration: underline; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* Hover can't show the rest of a title on paper, so the PDF prints it whole. */
+:global(.export-theme) .clamp { display: block; overflow: visible; }
+.cites { font-weight: 700; font-variant-numeric: tabular-nums; }
+.body .cites { margin-top: auto; padding-top: 4px; }
+.sub { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.bars { display: grid; gap: 16px 32px; grid-template-columns: minmax(0, 1fr); }
+.barHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 14px; }
+.barHead span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { margin: 6px 0; height: 6px; border-radius: 999px; background: var(--active); }
+.fill { height: 6px; min-width: 6px; border-radius: 999px; background: var(--cyan); }
+
+/* Twice, so it wins over the kit card's padding whichever file loads last. */
+.details.details { padding: 0; }
+.details > summary { display: flex; align-items: center; gap: 10px; padding: 16px 24px; cursor: pointer; font-size: 15px; font-weight: 700; list-style: none; border-radius: var(--r-lg); }
+.details > summary::-webkit-details-marker { display: none; }
+.details > summary::before { content: ''; border: 5px solid transparent; border-left: 7px solid var(--muted); border-right: 0; }
+.details[open] > summary::before { transform: rotate(90deg); }
+.details > summary:focus-visible, .select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.details > summary span { font-size: 12px; font-weight: 400; color: var(--muted); }
+.inside { padding: 0 24px 20px; }
+.above { margin-bottom: 12px; }
+
+.line { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+.gapHead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.filter { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.select { border-radius: var(--r-md); border: 1px solid rgba(255,255,255,0.1); background: var(--subtle); padding: 8px 12px; font-size: 14px; color: var(--fg); }
+.gapMeta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 16px 0 8px; font-size: 13px; color: var(--muted); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.rank { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.action, .nums { grid-column: 2; min-width: 0; }
+
+@media (min-width: 640px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 960px) {
+  .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .row { grid-template-columns: 32px minmax(0, 1fr) 150px; column-gap: 20px; }
+  .withActions .row { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 150px; }
+  .nums { grid-column: -2; text-align: right; }
+  .nums .sub { flex-direction: column; }
+  .action { grid-column: 3; }
+}
+
+:global(.export-theme) .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+:global(.export-theme) .five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+:global(.export-theme) .row { grid-template-columns: 32px minmax(0, 1fr) 150px; column-gap: 20px; }
+:global(.export-theme) .withActions .row { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 150px; }
+:global(.export-theme) .nums { grid-column: -2; text-align: right; }
+:global(.export-theme) .nums .sub { flex-direction: column; }
+:global(.export-theme) .action { grid-column: 3; }

@@ -1,0 +1,13 @@
+# TrendPoint (trend.ts flattenTrend): one row per brand and week, the client first. value is a share of chats 0..1, null in a week with no chats or for a client never used.
+# Generated from lib/organic-social/aeo-informed/contract.ts by scripts/gen-aeo-contract.ts. Do not edit by hand; contract-yaml.test.ts fails if this file drifts.
+schema: aeo.trend_points
+version: 2.0.0
+kind: tabular
+fields:
+  - {name: brandId, type: string, min_length: 1}
+  - {name: series, type: string, min_length: 1}
+  - {name: isOwn, type: bool}
+  - {name: weekStart, type: date}
+  - {name: weekEnd, type: date}
+  - {name: value, type: float, nullable: true, minimum: 0, maximum: 1}
+  - {name: partial, type: bool}

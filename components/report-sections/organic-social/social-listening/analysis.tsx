@@ -208,7 +208,7 @@ export function SlAnalysis({ clientSlug, viewKey, entries, initialId, clientEntr
           {entry?.status === 'draft' && (
             <button type="button" className={`${s.tbtn} ${s.ghost}`} disabled={pending}
               onClick={() => { if (window.confirm('Remove this draft? It stays recoverable in the approver history log.')) run(() => deleteCommentaryDraft(clientSlug, entry.id)) }}>
-              Remove analysis
+              {labels.remove ?? 'Remove analysis'}
             </button>
           )}
           <span className={s.hint}>{isKeywordAppendix(viewKey)

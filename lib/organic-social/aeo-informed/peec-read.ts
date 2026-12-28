@@ -1,11 +1,12 @@
 // lib/organic-social/aeo-informed/peec-read.ts
-// A read-only Peec client for the AEO Informed Social adapter. It can only GET four listing paths and POST two report paths;
+// A read-only Peec client for the AEO Informed Social adapter. It can only GET four listing paths and POST two report paths and
+// one that returns a stored page's text (titles.ts);
 // anything else is refused before a request is made, and it has no method that sends PUT, PATCH or DELETE.
 // It never logs and never puts the key, headers or a response body longer than 160 characters into an error.
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 const GET_PATHS = new Set(['/brands', '/brands/social-channels', '/source-tags', '/classifications/domains'])
-const POST_PATHS = new Set(['/reports/urls', '/reports/brands'])
+const POST_PATHS = new Set(['/reports/urls', '/reports/brands', '/sources/urls/content'])
 const RETRY_429 = 4
 const RETRY_5XX = 2
 const RETRY_NET = 2
