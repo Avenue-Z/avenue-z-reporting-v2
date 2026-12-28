@@ -18,6 +18,7 @@ import { formatMonthDay } from '@/components/charts/line-chart'
 import { CHANNEL_COLOR } from '../trends'
 import { NoData } from '../no-data'
 import { GRAPH_TITLE, NO_SOURCE_DATA, PARTIAL_WEEK, aeoPct } from './copy'
+import { MarkLabel, drawnMarks } from './trend-chart'
 import kit from '../design/kit.module.css'
 import f from '../design/frames.module.css'
 
@@ -40,25 +41,7 @@ export function graphSpecs(fourth: FourthGraph, hideFourth = false): GraphSpec[]
  *  import only: that module reaches the database, and this one runs in the browser. */
 export type { AeoMark }
 
-/** The marks on a week the graph draws; any other is dropped. */
-export function drawnMarks(marks: readonly AeoMark[] | undefined, rows: readonly { week: string }[]): AeoMark[] {
-  const weeks = new Set(rows.map((r) => r.week))
-  return (marks ?? []).filter((m) => weeks.has(m.week))
-}
-
-/** A mark's number on a dot at the top of its dashed line, the note as its hover text, in the frames note classes the Social Listening
- *  marks use (design/charts.tsx NoteMarks). Recharts hands the label the line's viewBox. */
-function MarkLabel({ viewBox, mark }: { viewBox?: { x?: number; y?: number }; mark: AeoMark }) {
-  const x = viewBox?.x ?? 0, y = (viewBox?.y ?? 0) + 9
-  const r = mark.label.length > 2 ? 14 : 9
-  return (
-    <g data-note-mark="">
-      <title>{`${mark.label}. ${mark.text}`}</title>
-      <circle className={f.noteDot} cx={x} cy={y} r={r} />
-      <text className={f.noteNum} x={x} y={y + 4} fontSize={11} textAnchor="middle">{mark.label}</text>
-    </g>
-  )
-}
+export { drawnMarks }
 
 /** A percent graph's value is a fraction (0.12 is 12%), shown as every percent on the tab is (aeoPct); citations as whole numbers. */
 export function formatGraphValue(unit: 'percent' | 'citations', v: number): string {

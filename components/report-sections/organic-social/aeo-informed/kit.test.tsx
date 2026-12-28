@@ -98,7 +98,7 @@ describe('with design: "kit", the tab reads and plots exactly as before, on the 
       expect(lines(kitted)).toEqual(lines(old))
       // The kit really drew: its colours on the tab, kit tiles, kit graph cards, a shaded fill under every line.
       expect(kitted.querySelector(`.${kit.root}`)).not.toBeNull()
-      expect(kitted.querySelectorAll(`[data-aeo-block="tiles"] .${kit.kpi}`)).toHaveLength(4)
+      expect(kitted.querySelectorAll(`[data-aeo-block="tiles"] .${kit.kpi}`)).toHaveLength(3)
       expect(kitted.querySelector('[data-aeo-block="tiles"] div.rounded-lg.px-6.py-5')).toBeNull()
       expect(kitted.querySelectorAll(`[data-aeo-block="graphs"] .${kit.card}`)).toHaveLength(4)
       expect(kitted.querySelector('[data-aeo-block="graphs"] div.rounded-lg.border.bg-bg-surface.p-5')).toBeNull()

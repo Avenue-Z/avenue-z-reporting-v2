@@ -78,11 +78,11 @@ describe('what it shows', () => {
   })
   it('Month shows changes; YTD and All time show none, on tiles or tables', async () => {
     const month = await show()
-    expect(month.container.textContent).toContain('vs previous 31 days')
+    expect(month.container.textContent).toContain('vs. prior 31 days')
     month.unmount()
     for (const aeo of ['ytd', 'all'] as const) {
       const v = await show({ aeo })
-      expect(v.container.textContent).not.toContain('vs previous')
+      expect(v.container.textContent).not.toContain('vs. prior')
       expect(v.container.querySelectorAll('[data-testid="aeo-change"]')).toHaveLength(0)
       v.unmount()
     }

@@ -161,7 +161,7 @@ export async function AeoInformedSection({ clientSlug, servedRange, aeo, aeoMin,
           {...(Object.keys(below).length ? { below } : {})} {...(Object.keys(marks).length ? { marks } : {})} {...(perGraphBlocks ? { blocks: true } : {})} />
       </section>
       <section data-aeo-block="tiles" data-export-block="">
-        <AeoTiles totals={r.totals} previousDays={w.previousDays} {...(kitLook ? { kit: true } : {})} />
+        <AeoTiles totals={r.totals} previousDays={w.previousDays} />
       </section>
       <section data-aeo-block="own" data-export-block="">
         <Heading title={ownTableTitle(r.meta.ownBrandName)} />
