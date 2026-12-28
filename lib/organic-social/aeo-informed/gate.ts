@@ -89,7 +89,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'graphs.source-present', severity: 'error', plain: 'A graph is never "No source data" when our own channels were retrieved on its platforms in its window.' },
   { code: 'lists.complete', severity: 'error', plain: 'Each post list holds exactly the posts its rule gives from the checked tables (our cited posts, competitors\' posts, and the gaps with each link once, first 20 overall and per platform), and says how many there are in all.' },
   { code: 'lists.order', severity: 'error', plain: 'Each post list is sorted by citations, then retrievals, then link, and a post\'s number is its place in the full list.' },
-  { code: 'lists.no-profile', severity: 'error', plain: 'A profile or channel page is never listed as one of our posts or a competitor\'s post.' },
+  { code: 'lists.no-profile', severity: 'error', plain: 'A profile, channel or other page that is not a post is never listed as one of our posts or a competitor\'s post.' },
   { code: 'lists.one-per-link', severity: 'error', plain: 'A link appears once in a list.' },
   { code: 'lists.row', severity: 'error', plain: 'Every listed post has a title and a format, the right platform and name, and the same numbers as its row in the checked table.' },
   { code: 'trend.recount', severity: 'error', plain: 'Every point of the competitor chart equals a fresh recount of the chats that used that brand\'s channels, over all chats that week.' },
@@ -444,7 +444,7 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
     const key = (x: T) => ({ cit: x.totalCitations, ret: x.retrievals, url: x.url })
     const sorted = (rows: readonly T[]) => [...rows].sort((a, b) => (before(key(a), key(b)) ? -1 : before(key(b), key(a)) ? 1 : 0))
     const once = (rows: readonly T[]) => rows.filter((x, i) => rows.findIndex((y) => y.url === x.url) === i)
-    const posts = (rows: readonly T[]) => rows.filter((x) => !postLinkOf(x.url).isProfile)
+    const posts = (rows: readonly T[]) => rows.filter((x) => postLinkOf(x.url).isPost)
     const brandName = (id: string | null | undefined) => raw.brands.find((b) => b.id === id)?.name ?? ''
 
     const ownFull = sorted(posts(r.socialsOwn).filter((x) => x.totalCitations > 0))
@@ -472,7 +472,7 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
         const prev = l.rows[i - 1]
         if (prev && !before({ cit: prev.citations, ret: prev.retrievals, url: prev.url }, { cit: x.citations, ret: x.retrievals, url: x.url })) err('lists.order', here, 'the list is not sorted by citations, then retrievals, then link')
         const link = postLinkOf(x.url)
-        if (l.label !== 'gaps' && link.isProfile) err('lists.no-profile', here, 'a profile page is listed as a post')
+        if (l.label !== 'gaps' && !link.isPost) err('lists.no-profile', here, 'a page that is not a post is listed as one')
         if (!x.title.trim() || !x.format.trim()) err('lists.row', here, 'the row has no title or no format')
         if (x.platform !== link.platform || x.format !== link.format) err('lists.row', here, 'the platform or format is not the link\'s')
         const t = place.get(x.url)

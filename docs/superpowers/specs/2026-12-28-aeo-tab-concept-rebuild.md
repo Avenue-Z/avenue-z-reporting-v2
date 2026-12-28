@@ -105,26 +105,28 @@ type Trend = {
   `buildBrandChannels` (`ownership.ts:18`) carries the list on each brand, so tables, graphs and the gate's own recount all follow it
   with no change at their call sites. Compared with `normalizeName`, whole name only.
 - **R2 Order.** Citations, then retrievals, highest first, then link in plain character order.
-- **R3 Posts.** Own and competitor lists leave out profile pages, by the table below. URL gaps keep profiles. The tiles keep them too, so
+- **R3 Posts.** On a known platform, own and competitor lists hold only links with a post format in the table below, so a profile, a tab
+  such as `/acme/videos`, a playlist or an About page is left out. URL gaps keep every link. The tiles keep them too, so
   "URLs cited" can be higher than the number of posts.
 - **R4 Thin months.** The top four are the first four of `own`. The top five are the first five of `competitor` with at least one
   citation. Fewer are shown when fewer exist. With none, one sentence replaces the cards.
 - **R5 One line per link.** For a repeated link in `urlGaps`, keep the first row under R2. Never add rows up.
-- **R6 Format.** From the table below, first match left to right. A profile, or a path no column matches, is "<Platform> page". A link on none of
-  Peec's eight platforms (`adapter/platform.ts:5-8`) is "Web page". "First" is the first part of the path; "has" is any part.
+- **R6 Format.** From the table below, first match left to right. A path no format matches is "<Platform> page". A link on none of
+  Peec's eight platforms (`adapter/platform.ts:5-8`) is "Web page" and stands as a post. "First" is the first part of the path; "has" is any
+  part with something after it.
 
-| Platform | Profile | Formats |
-|---|---|---|
-| LinkedIn | first is `company`, `in`, `school`, `showcase` or `pub` | first `pulse`: LinkedIn article. First `posts` or `feed`: LinkedIn post |
-| YouTube | first starts with `@`, or is `channel`, `c` or `user` | first `shorts`: YouTube Short. First `watch` or `live`, or host `youtu.be`: YouTube video |
-| Reddit | two parts or fewer, and no `comments` | has `comments`: Reddit thread |
-| Instagram | no format matches | has `p`: Instagram post. Has `reel`, `reels` or `tv`: Instagram reel |
-| Facebook | one part or none, and no format matches | has `posts`, `groups` or `permalink.php`: Facebook post. First `watch` or `reel`, or has `videos`: Facebook video |
-| TikTok | first starts with `@`, and no `video` or `photo` | has `video` or `photo`: TikTok post |
-| Medium | one part or none | two parts or more: Medium article |
-| Quora | first is `profile` or `topic` | anything else with a path: Quora question |
+| Platform | Formats |
+|---|---|
+| LinkedIn | first `pulse`: LinkedIn article. First `posts` or `feed`: LinkedIn post |
+| YouTube | first `shorts`: YouTube Short. First `watch`, `live` or `embed`, or host `youtu.be`: YouTube video |
+| Reddit | has `comments`, or `/r/<sub>/s/<id>`: Reddit thread |
+| Instagram | has `p`: Instagram post. Has `reel`, `reels` or `tv`: Instagram reel |
+| Facebook | first `watch`, has `videos` or `reel`, or first `share/v` or `share/r`: Facebook video. Has `posts`, `permalink` or `photos`, first `share`, or `permalink.php`, `photo.php`, `photo` or `story.php`: Facebook post |
+| TikTok | has `video` or `photo`, first `t`, or host `vm` or `vt.tiktok.com`: TikTok post |
+| Medium | two parts or more (one on a publication's own subdomain): Medium article |
+| Quora | any path not under `profile` or `topic`: Quora question |
 
-  TikTok, Medium and Quora shapes are **unverified**: no measured period had one. The six measured periods had only the other five.
+  TikTok, Medium, Quora and share link shapes are **unverified**: no measured period had one. The six measured periods had only the other five.
 
 - **R7 Gap list.** Opens with 3 and expands to 20. "Showing 3 of 20", with "top 20 of N" when there are more. Picking a platform goes
   back to 3 and counts that platform. No button at 3 or fewer. The options are the platforms in `gapsByPlatform`.
@@ -160,9 +162,10 @@ type Trend = {
 - Only for rows that will be shown and fail R8 step 1. At most 24 links per view: own, then competitor, then gaps, in rank order. A link in two lists is looked up once.
 - Started through the reader's 450 ms gate and awaited together, with 20 s for the whole step. On a miss, a bad answer or the time
   limit, the row keeps step 4's title. A lookup never fails the view.
-- Only a good answer or a 404 (Peec has no such page) counts as answered. Everything else is `meta.titles.failed`: any other status, a
-  network error, a body that isn't JSON or has the wrong shape, and any lookup the 20 s limit cut off. A locked month with `failed > 0` is
-  shown but not stored, so hashtags are never saved because of a bad minute.
+- A good answer counts as answered, and so does one that would only repeat: a 4xx other than 408, 425 and 429, or a wrong shape. Those are
+  `meta.titles.unresolved`, and all but a 404 are logged by kind. A failure that can pass is `meta.titles.failed`: 408, 425, 429, a 5xx, a
+  network error, a body that isn't JSON, and any lookup the 20 s limit cut off. A locked month with `failed > 0` is shown but not stored,
+  so hashtags are never saved because of a bad minute, and a link Peec always refuses can't keep a month from locking (Paul, PR 861).
 
 ### 4.5 A day missing from Peec
 
@@ -190,7 +193,7 @@ Days before the client's first data day are not counted, as today.
 |---|---|
 | `lists.complete` | A list or total isn't exactly what R1 to R5 give from the checked tables |
 | `lists.order` | A list isn't in R2 order, or a rank isn't its position |
-| `lists.no-profile` | A profile page is in `own` or `competitor` |
+| `lists.no-profile` | A profile, or another page that is not a post, is in `own` or `competitor` |
 | `lists.one-per-link` | A link appears twice in a list |
 | `lists.row` | A row has no title or format, or its numbers differ from its table row |
 | `trend.recount` | A point differs from a recount of the raw chat rows |

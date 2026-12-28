@@ -1,7 +1,7 @@
 // lib/organic-social/aeo-informed/post-link.ts
-// What a social link is, read from the link alone: its platform, whether it is a profile (not a post), and a format to show ("LinkedIn
-// article"). Peec has no such field. The table is spec 2026-12-28-aeo-tab-concept-rebuild.md, R3 and R6; the TikTok, Medium and Quora
-// shapes are unverified, no measured period had one. Pure: the browser loads it too.
+// What a social link is, read from the link alone: its platform, whether it is a post, and a format to show ("LinkedIn article"). Peec has
+// no such field. The table is spec 2026-12-28-aeo-tab-concept-rebuild.md, R3 and R6; the TikTok, Medium, Quora and share link shapes are
+// unverified, no measured period had one. Pure: the browser loads it too.
 import { peecPlatformOf, type PeecPlatform } from './platform'
 
 export const PLATFORM_LABEL: Record<PeecPlatform, string> = {
@@ -11,50 +11,41 @@ export const PLATFORM_LABEL: Record<PeecPlatform, string> = {
 /** A platform's display name. A link on none of Peec's eight platforms is "Web". */
 export const platformLabel = (p: PeecPlatform | null): string => (p === null ? 'Web' : PLATFORM_LABEL[p])
 
-export type PostLink = { platform: PeecPlatform | null; isProfile: boolean; format: string }
+/** `isPost` is false for a profile, a tab, a playlist and any other page of a known platform that no post format matches. */
+export type PostLink = { platform: PeecPlatform | null; isPost: boolean; format: string }
 
-type Shape = { format: (parts: string[], host: string) => string | null; isProfile: (parts: string[]) => boolean }
+type Format = (parts: string[], host: string) => string | null
 const first = (parts: string[], ...names: string[]) => parts.length > 0 && names.includes(parts[0])
-const has = (parts: string[], ...names: string[]) => parts.some((p) => names.includes(p))
+/** One of the words with something after it: "/acme/videos/1" is a video, "/acme/videos" is the tab that lists them. */
+const within = (parts: string[], ...names: string[]) => parts.some((p, i) => names.includes(p) && i < parts.length - 1)
+const opens = (parts: string[], ...names: string[]) => first(parts, ...names) && parts.length > 1
 
-/** Every platform but Medium, whose rule depends on the host (below). */
-const SHAPES: Record<Exclude<PeecPlatform, 'medium'>, Shape> = {
-  linkedin: {
-    format: (p) => (first(p, 'pulse') ? 'LinkedIn article' : first(p, 'posts', 'feed') ? 'LinkedIn post' : null),
-    isProfile: (p) => first(p, 'company', 'in', 'school', 'showcase', 'pub'),
-  },
-  youtube: {
-    format: (p, host) => (first(p, 'shorts') ? 'YouTube Short' : host === 'youtu.be' || first(p, 'watch', 'live') ? 'YouTube video' : null),
-    isProfile: (p) => (p[0] ?? '').startsWith('@') || first(p, 'channel', 'c', 'user'),
-  },
-  reddit: { format: (p) => (has(p, 'comments') ? 'Reddit thread' : null), isProfile: (p) => p.length <= 2 },
-  instagram: { format: (p) => (has(p, 'p') ? 'Instagram post' : has(p, 'reel', 'reels', 'tv') ? 'Instagram reel' : null), isProfile: () => true },
-  facebook: {
-    format: (p) => (has(p, 'posts', 'groups', 'permalink.php', 'photo.php', 'photo', 'story.php') ? 'Facebook post'
-      : first(p, 'watch', 'reel') || has(p, 'videos') ? 'Facebook video' : null),
-    isProfile: (p) => p.length <= 1,
-  },
-  tiktok: { format: (p) => (has(p, 'video', 'photo') ? 'TikTok post' : null), isProfile: (p) => (p[0] ?? '').startsWith('@') },
-  quora: { format: (p) => (p.length > 0 && !first(p, 'profile', 'topic') ? 'Quora question' : null), isProfile: (p) => first(p, 'profile', 'topic') },
+/** Every platform but Medium, whose rule depends on the host (below). Null: not a post. */
+const FORMATS: Record<Exclude<PeecPlatform, 'medium'>, Format> = {
+  linkedin: (p) => (opens(p, 'pulse') ? 'LinkedIn article' : opens(p, 'posts', 'feed') ? 'LinkedIn post' : null),
+  youtube: (p, host) => (opens(p, 'shorts') ? 'YouTube Short'
+    : (host === 'youtu.be' && p.length > 0) || first(p, 'watch') || opens(p, 'live', 'embed') ? 'YouTube video' : null),
+  // /r/<sub>/s/<id> is Reddit's own share link to a thread.
+  reddit: (p) => (within(p, 'comments') || (p[2] === 's' && p.length > 3) ? 'Reddit thread' : null),
+  instagram: (p) => (within(p, 'p') ? 'Instagram post' : within(p, 'reel', 'reels', 'tv') ? 'Instagram reel' : null),
+  facebook: (p) => (first(p, 'watch') || within(p, 'videos', 'reel') || (opens(p, 'share') && ['v', 'r'].includes(p[1])) ? 'Facebook video'
+    : within(p, 'posts', 'permalink', 'photos') || opens(p, 'share') || first(p, 'permalink.php', 'photo.php', 'photo', 'story.php') ? 'Facebook post' : null),
+  tiktok: (p, host) => (within(p, 'video', 'photo') || opens(p, 't') || (['vm.tiktok.com', 'vt.tiktok.com'].includes(host) && p.length > 0) ? 'TikTok post' : null),
+  quora: (p) => (p.length > 0 && !first(p, 'profile', 'topic') ? 'Quora question' : null),
 }
 
-/** Reads one link. A format is tried before the profile rule, so a link that has one is never a profile. A path no shape matches is
- *  "<Platform> page" and not a profile; a link on no known platform, or one that does not parse, is a "Web page". */
+/** Reads one link. A path no format matches is "<Platform> page" and not a post. A link on no known platform, or one that does not parse, is
+ *  a "Web page", and stands as a post: nothing in the link says otherwise. */
 export function postLinkOf(url: string): PostLink {
   const platform = peecPlatformOf(url)
-  if (platform === null) return { platform, isProfile: false, format: 'Web page' }
+  if (platform === null) return { platform, isPost: true, format: 'Web page' }
   const u = new URL(url) // peecPlatformOf parsed it
   const host = u.hostname.toLowerCase()
   const parts = u.pathname.toLowerCase().split('/').filter(Boolean)
-  const page = `${PLATFORM_LABEL[platform]} page`
-  if (platform === 'medium') {
-    // A publication on its own subdomain (acme.medium.com) has the article one part deep; on medium.com the first part is the writer.
-    const article = parts.length >= (host === 'medium.com' || host === 'www.medium.com' ? 2 : 1)
-    return { platform, isProfile: !article, format: article ? 'Medium article' : page }
-  }
-  const shape = SHAPES[platform]
-  const format = shape.format(parts, host)
-  return format !== null ? { platform, isProfile: false, format } : { platform, isProfile: shape.isProfile(parts), format: page }
+  // A publication on its own subdomain (acme.medium.com) has the article one part deep; on medium.com the first part is the writer.
+  const format = platform !== 'medium' ? FORMATS[platform](parts, host)
+    : parts.length >= (host === 'medium.com' || host === 'www.medium.com' ? 2 : 1) ? 'Medium article' : null
+  return { platform, isPost: format !== null, format: format ?? `${PLATFORM_LABEL[platform]} page` }
 }
 
 /** The link when a browser may open it (http or https), else null: a link from outside is never trusted to be one. */

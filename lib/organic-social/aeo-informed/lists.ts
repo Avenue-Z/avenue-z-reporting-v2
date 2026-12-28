@@ -47,7 +47,7 @@ type Row = { url: string; title: string | null; channelTitle: string | null; ret
 const inOrder = <T extends Row>(rows: readonly T[]): T[] =>
   [...rows].sort((a, b) => b.totalCitations - a.totalCitations || b.retrievals - a.retrievals || (a.url < b.url ? -1 : a.url > b.url ? 1 : 0))
 
-const isPost = (r: Row) => !postLinkOf(r.url).isProfile
+const isPost = (r: Row) => postLinkOf(r.url).isPost
 
 function toPost(r: Row, rank: number, owner: string | null): PostRow {
   const { platform, format } = postLinkOf(r.url)

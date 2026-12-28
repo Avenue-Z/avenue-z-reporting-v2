@@ -130,7 +130,7 @@ Tables decide ownership from a URL's most-retrieved title and graphs decide per 
 | Zero rows after the selector | Valid empty tables; every graph bucket is `null` |
 | Days in a window with no chats row | `meta.warnings` entry, for example `days with no chats data in window: socialsPrior (2)` |
 | A day inside a window with no chats row, after the first day with data | One untagged call for that day (at most 10 days). No row: quiet, named in `meta.quietDays` when it is in the shown window. A row, a failed call or more than 10 days: `AeoGateError` |
-| A title lookup fails | The post keeps Peec's title; `meta.titles.failed` counts it. The view still returns |
+| A title lookup fails | The post keeps Peec's title and the view still returns. `meta.titles.failed` counts a failure that can pass (a timeout, a 429, a 5xx), which keeps a locked month from being stored; `meta.titles.unresolved` counts one that would repeat (another 4xx, a wrong shape), which does not |
 
 ## The data contract and the gate
 
@@ -155,7 +155,7 @@ Each field has a kind, nullability, a range, allowed values or a prefix. From it
 | Totals | the four totals equal a recount of the own table; the previous window's equal an independent recount of the raw rows (each URL's channel picked as `urls.ts` does), and are empty exactly when that window has no chats |
 | URL gaps | ranks and order (ties by URL); citation share is a row's citations over the table total; citation rate as in the first table; every row has a brand mentioned; every raw row mentions at least `minCompetitors` brands (1 to 5); no source behind the table mentions our own brand; new-URL changes agree |
 | Graphs | exactly the four asked for (the first three, then Instagram or TikTok), in order, with the right number of weeks; 7-day buckets from the graph's own start date; the partial flag matches the as-of date; own brand and the right unit; percentages within 0 to 1; whole citations; all "No source data" or data in every week (a week with no chats at all is the one exception); no point above what the raw rows allow; never "No source data" when our own channels were retrieved |
-| Post lists | each list holds exactly the posts its rule gives from the checked tables, in order, each link once, no profile among our or competitors' posts, with the table's numbers; the totals equal a recount (`lists.*`) |
+| Post lists | each list holds exactly the posts its rule gives from the checked tables, in order, each link once, no profile or other page that is not a post among our or competitors' posts, with the table's numbers; the totals equal a recount (`lists.*`) |
 | Trend | every point equals a recount of the raw chat rows; our line is the used-as-source graph; us first, then at most five competitors, none left out that was used more (`trend.*`) |
 | Titles | the lookups add up and are at most 24 (`meta.titles`) |
 | Fit to use | a window with no chats is refused; so is any day inside a window that has no chat count once the project has chat data (it would shrink the denominator and inflate every percentage), unless Peec was asked about that day and has no source for it at all (a quiet day, a warning). An empty table, a previous window with no chats, and adapter warnings (such as days before the project's first chat data) are passed on as warnings |

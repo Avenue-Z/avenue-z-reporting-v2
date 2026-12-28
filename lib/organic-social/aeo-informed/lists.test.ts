@@ -63,6 +63,20 @@ describe('competitor posts', () => {
   })
 })
 
+// Paul, PR 861: a page that is neither a profile nor a post.
+describe('pages that are not posts', () => {
+  const PAGES = ['https://www.facebook.com/example/about', 'https://www.facebook.com/example/videos', 'https://www.youtube.com/playlist?list=PL1']
+  it('are in neither post list nor their totals, and stay in the gaps', () => {
+    const { lists } = build({ own: [...PAGES.map((u) => soc(u, 9, 9)), soc(post('a'), 1, 1)], competitor: [...PAGES.map((u) => acme(u, 9, 9)), acme(post('b'), 1, 1)], gaps: PAGES.map((u) => gap(u, 1, 1)) })
+    expect([urls(lists.own), lists.ownTotal]).toEqual([[post('a')], 1])
+    expect([urls(lists.competitor), lists.competitorTotal]).toEqual([[post('b')], 1])
+    expect(lists.gapsTotal).toBe(3)
+  })
+  it('a link on none of the known platforms stays, since nothing in it says it is not a post', () => {
+    expect(urls(build({ own: [soc('https://example.com/a', 1, 1)] }).lists.own)).toEqual(['https://example.com/a'])
+  })
+})
+
 describe('URL gaps', () => {
   it('a repeated link keeps its first row in order and is never added up (R5)', () => {
     const { lists } = build({ gaps: [gap(post('a'), 2, 3), gap(post('a'), 5, 4), gap(post('b'), 3, 3)] })
