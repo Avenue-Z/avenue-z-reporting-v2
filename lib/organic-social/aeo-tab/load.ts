@@ -14,7 +14,7 @@ export type AeoTabResult = Omit<AeoInformedResult, 'socialsAll'>
 export type AeoTabLoad = { kind: 'ok'; result: AeoTabResult } | { kind: 'no-chats' } | { kind: 'error'; reason: 'timeout' | 'error' }
 
 export function toTabResult(r: AeoInformedResult): AeoTabResult {
-  return { socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, meta: r.meta }
+  return { socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, lists: r.lists, trend: r.trend, meta: r.meta }
 }
 
 /** The adapter's own whole-call budget. Longer than any caller waits (page 120 s, export 30 s), so a caller that stops waiting does not cut

@@ -121,12 +121,14 @@ Tables decide ownership from a URL's most-retrieved title and graphs decide per 
 | The finished result breaks a stopping rule of the data gate | `AeoGateError` listing the rule codes and places; nothing is returned. `getAeoInformedSocial` has no ungated option; tests and probes use `inspect.ts`, which a view must not import. |
 | Zero rows after the selector | Valid empty tables; every graph bucket is `null` |
 | Days in a window with no chats row | `meta.warnings` entry, for example `days with no chats data in window: socialsPrior (2)` |
+| A day inside a window with no chats row, after the first day with data | One untagged call for that day (at most 10 days). No row: quiet, named in `meta.quietDays` when it is in the shown window. A row, a failed call or more than 10 days: `AeoGateError` |
+| A title lookup fails | The post keeps Peec's title; `meta.titles.failed` counts it. The view still returns |
 
 ## The data contract and the gate
 
 Two things stand between Peec and a page.
 
-**The contract (`contract.ts`)** is the single source of truth, as typed field specs: the six raw Peec responses (open: extra fields ignored), the internal per-URL sum, and the three output shapes (closed: an extra field is a violation).
+**The contract (`contract.ts`)** is the single source of truth, as typed field specs: the seven raw Peec responses (open: extra fields ignored), the internal per-URL sum, and the six output shapes (closed: an extra field is a violation).
 Each field has a kind, nullability, a range, allowed values or a prefix. From it:
 
 - `gate.ts` validates every output row at runtime (`contract-validate.ts`; messages name a row and a field, never a value).
@@ -134,7 +136,7 @@ Each field has a kind, nullability, a range, allowed values or a prefix. From it
 - `contract-yaml.ts` renders the contract-core YAML in `docs/contracts/aeo-informed-social/`; `npx tsx scripts/gen-aeo-contract.ts` writes it and `contract-yaml.test.ts` fails if a committed file differs from the generated one or a stray file appears. The YAML is a design copy that is checked for drift: contract-core is Python and does not run in the app, and its boundaries are in `observe` mode. The runtime enforcement is `gate.ts` and `shape.ts`.
 
 **The gate (`gate.ts`)** runs on the finished result, and the only function a view should call, `getAeoInformedSocial`, returns nothing if the gate finds an error. It runs against the raw Peec rows the result was built from, so a total, a change or a bound is checked against a simple independent recount, not against a number the same code just produced.
-`GATE_RULES` is the catalog: each rule has a code, a severity and a plain-English sentence. There are 50 (46 stop the result, 4 warn):
+`GATE_RULES` is the catalog: each rule has a code, a severity and a plain-English sentence. There are 60 (55 stop the result, 5 warn):
 
 | Group | What it checks |
 |---|---|
@@ -145,7 +147,10 @@ Each field has a kind, nullability, a range, allowed values or a prefix. From it
 | Totals | the four totals equal a recount of the own table; the previous window's equal an independent recount of the raw rows (each URL's channel picked as `urls.ts` does), and are empty exactly when that window has no chats |
 | URL gaps | ranks and order (ties by URL); citation share is a row's citations over the table total; citation rate as in the first table; every row has a brand mentioned; every raw row mentions at least `minCompetitors` brands (1 to 5); no source behind the table mentions our own brand; new-URL changes agree |
 | Graphs | exactly the four asked for (the first three, then Instagram or TikTok), in order, with the right number of weeks; 7-day buckets from the graph's own start date; the partial flag matches the as-of date; own brand and the right unit; percentages within 0 to 1; whole citations; all "No source data" or data in every week (a week with no chats at all is the one exception); no point above what the raw rows allow; never "No source data" when our own channels were retrieved |
-| Fit to use | a window with no chats is refused; so is any day inside a window that has no chat count once the project has chat data (it would shrink the denominator and inflate every percentage). An empty table, a previous window with no chats, and adapter warnings (such as days before the project's first chat data) are passed on as warnings |
+| Post lists | each list holds exactly the posts its rule gives from the checked tables, in order, each link once, no profile among our or competitors' posts, with the table's numbers; the totals equal a recount (`lists.*`) |
+| Trend | every point equals a recount of the raw chat rows; our line is the used-as-source graph; us first, then at most five competitors, none left out that was used more (`trend.*`) |
+| Titles | the lookups add up and are at most 24 (`meta.titles`) |
+| Fit to use | a window with no chats is refused; so is any day inside a window that has no chat count once the project has chat data (it would shrink the denominator and inflate every percentage), unless Peec was asked about that day and has no source for it at all (a quiet day, a warning). An empty table, a previous window with no chats, and adapter warnings (such as days before the project's first chat data) are passed on as warnings |
 
 **What is proven, and how.** `gate.test.ts` corrupts a known-good result (or its raw rows) at least once per rule and asserts that rule appears, with more than one corruption where a single one would leave a branch untested; a test fails if the catalog has a rule with no test, or a test names a rule that is not in the catalog. The tests assert that the rule appears, not that nothing else does.
 Run live against a real project with the gate enforced on 2026-11-09 (see the findings note): the window the outline uses and four others, with no false alarm.

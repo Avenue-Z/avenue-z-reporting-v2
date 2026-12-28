@@ -2,6 +2,10 @@
 // AEO Informed Social: rebuilds the client's Peec dashboard views (three tables, four graph series) from Peec's reports API.
 // Read only. Not wired to any page or route yet. Every rule here was reproduced against the client's own PDF from live data; what was
 // not is listed in `UNVERIFIED` and returned in `meta.unverified`.
+import { buildLists, withTitles, type Lists } from './lists'
+import { buildTrend, type Trend } from './trend'
+import { resolveTitles, type TitleCounts } from './titles'
+import { checkDays, missingDays } from './quiet-days'
 import { createPeecReader, type PeecReader } from './peec-read'
 import { pullChunks, pullWindow } from './chunks'
 import { parseBrandDayRows, parseBrands, parseClassifications, parseSocialChannels, parseSourceTags, parseUrlRows } from './shape'
@@ -90,6 +94,10 @@ export type Meta = {
   /** The previous windows' chats are null exactly when compare is false. */
   chats: { socials: number; socialsPrior: number | null; gaps: number; gapsPrior: number | null }
   counts: { socialsAll: number; socialsOwn: number; socialsCompetitor: number; urlGaps: number; selectorRowsByDay: number; gapRows: number; usedChatRows: number; chatDayRows: number; requests: number }
+  /** Days of the shown window Peec has no source for at all (quiet-days.ts). The page names how many. */
+  quietDays: string[]
+  /** The title lookups (titles.ts). */
+  titles: TitleCounts
   warnings: string[]
   unverified: UnverifiedId[]
   /** The data gate's verdict on this result. A returned result has no errors; warnings are passed on. */
@@ -104,6 +112,10 @@ export type AeoInformedResult = {
   graphs: GraphPoint[]
   /** The tiles before the tables: totals over socialsOwn, with the previous window's (team feedback 2026-11-12). */
   totals: AeoTotals
+  /** The post lists the tab shows (lists.ts), from the tables above, with titles looked up. */
+  lists: Lists
+  /** The chart against competitors (trend.ts). */
+  trend: Trend
   meta: Meta
 }
 
@@ -235,14 +247,17 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
   for (const r of dayRows) chatsByDay.set(r.date, (chatsByDay.get(r.date) ?? 0) + r.visibility_total)
   const chatsIn = (w: Window) => eachDay(w).reduce((s, d) => s + (chatsByDay.get(d) ?? 0), 0)
 
-  // 5) build. One clock for when the pull finished: meta.pulledAt and the gate's raw.today (spec 2026-11-13).
-  const pulledAt = new Date((input.now ?? Date.now)()).toISOString()
+  // 5) build
   const warnings: string[] = []
   const chats = { socials: chatsIn(socials), socialsPrior: socialsPrior ? chatsIn(socialsPrior) : null, gaps: chatsIn(gaps), gapsPrior: gapsPrior ? chatsIn(gapsPrior) : null }
   for (const [k, v] of Object.entries(chats)) if (v === 0) warnings.push(`no chats in window: ${k}`)
   const windowsByName = ([['socials', socials], ['socialsPrior', socialsPrior], ['gaps', gaps], ['gapsPrior', gapsPrior]] as [string, Window | null][])
     .filter((e): e is [string, Window] => e[1] !== null)
   if (usedWin.start <= usedWin.end) windowsByName.push(['usedAsSource', usedWin])
+  // A day with no chat count is asked about on its own: quiet (Peec has nothing for it) or lost (the gate refuses the view).
+  const dayChecks = await checkDays(missingDays(windowsByName.map(([, w]) => w), dayRows), reader)
+  const shownDays = new Set([...eachDay(socials), ...eachDay(gaps)])
+  const quietDays = dayChecks.filter((d) => d.rows === 0 && shownDays.has(d.day)).map((d) => d.day)
   for (const [k, w] of windowsByName) {
     const missing = eachDay(w).filter((d) => !chatsByDay.has(d)).length
     if (missing > 0) warnings.push(`days with no chats data in window: ${k} (${missing})`)
@@ -267,6 +282,13 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
     ...citationIds.flatMap((id) => buildCitationGraph({ ...common(id), graphId: id, platforms: CITATION_PLATFORMS[id], rows: selRows })),
   ]
 
+  const trend = buildTrend({ brands, rows: chatRows, chatsByDay, from: graphs.used_as_source_all.from, weeks: graphs.used_as_source_all.weeks, asOf: input.asOf })
+  const built = buildLists({ own: split.own, competitor: split.competitor, gaps: urlGaps, brands })
+  const looked = await resolveTitles(built.asks, reader)
+  const lists = withTitles(built.lists, looked.titles)
+
+  // One clock for when the last call finished: meta.pulledAt and the gate's raw.today (spec 2026-11-13).
+  const pulledAt = new Date((input.now ?? Date.now)()).toISOString()
   const draft = {
     socialsAll,
     socialsOwn: split.own,
@@ -274,6 +296,8 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
     urlGaps,
     graphs: graphPoints,
     totals,
+    lists,
+    trend,
     meta: {
       asOf: input.asOf,
       graphs: input.views.graphs,
@@ -288,12 +312,14 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
       selector: { name: selector.name, via: selector.via, id: selId },
       chats,
       counts: { socialsAll: socialsAll.length, socialsOwn: split.own.length, socialsCompetitor: split.competitor.length, urlGaps: urlGaps.length, selectorRowsByDay: selRows.length, gapRows: gapCurrentRows.length + gapPriorRows.length, usedChatRows: chatRows.length, chatDayRows: dayRows.length, requests },
+      quietDays,
+      titles: looked.counts,
       warnings,
       unverified: [...UNVERIFIED],
     },
   }
 
-  const raw: GateRaw = { selRows, gapCurrentRows, gapPriorRows, chatRows, dayRows, brands, today: pulledAt.slice(0, 10) }
+  const raw: GateRaw = { selRows, gapCurrentRows, gapPriorRows, chatRows, dayRows, dayChecks, brands, today: pulledAt.slice(0, 10) }
   return { draft, raw }
 }
 

@@ -46,13 +46,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers() })
 
 describe('what is cached', () => {
-  it('the cached value has no socialsAll and keeps socialsOwn, socialsCompetitor, urlGaps, graphs, totals and meta exactly as the adapter returned them', async () => {
+  it('the cached value has no socialsAll and keeps socialsOwn, socialsCompetitor, urlGaps, graphs, totals, lists, trend and meta exactly as the adapter returned them', async () => {
     const r = await loadAeoTab(base)
     expect(r.kind).toBe('ok')
     const result = (r as { result: Record<string, unknown> }).result
-    expect(Object.keys(result).sort()).toEqual(['graphs', 'meta', 'socialsCompetitor', 'socialsOwn', 'totals', 'urlGaps'])
+    expect(Object.keys(result).sort()).toEqual(['graphs', 'lists', 'meta', 'socialsCompetitor', 'socialsOwn', 'totals', 'trend', 'urlGaps'])
     expect(result).toEqual(toTabResult(RESULT))
-    expect(toTabResult(RESULT)).toEqual({ socialsOwn: RESULT.socialsOwn, socialsCompetitor: RESULT.socialsCompetitor, urlGaps: RESULT.urlGaps, graphs: RESULT.graphs, totals: RESULT.totals, meta: RESULT.meta })
+    expect(toTabResult(RESULT)).toEqual({ socialsOwn: RESULT.socialsOwn, socialsCompetitor: RESULT.socialsCompetitor, urlGaps: RESULT.urlGaps, graphs: RESULT.graphs, totals: RESULT.totals, lists: RESULT.lists, trend: RESULT.trend, meta: RESULT.meta })
   })
   it('two caches: 6 hours for a window that ended before this UTC month, 1 hour for one in this month', async () => {
     expect(cachedCalls.map((c) => [c.fn, c.opts.ttlSeconds, c.opts.healthCritical])).toEqual([['aeoInformedSocial:6h', 21_600, true], ['aeoInformedSocial:1h', 3_600, true]])

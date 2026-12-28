@@ -36,8 +36,27 @@ export const CHAT_ROWS = [
   urlRow(OWN_URL, '2026-09-05', { channel_title: 'Example Life', chat: { id: 'c2' } }),
 ]
 
+/** A fuller project for the post lists and the trend: two competitors with posts, three own posts (one uncited) and gaps on two platforms. */
+export const ACME = 'b_acme'
+const li = (id: string) => `https://www.linkedin.com/posts/${id}`
+const owned = (url: string, date: string, channel: string, citations: number, retrievals: number) => urlRow(url, date, { channel_title: channel, citation_count: citations, retrieval_count: retrievals })
+const usedIn = (url: string, date: string, channel: string, chat: string) => urlRow(url, date, { channel_title: channel, chat: { id: chat } })
+export const RICH = {
+  brands: [{ id: OWN, name: 'Example', is_own: true }, { id: GLOBEX, name: 'Globex', is_own: false }, { id: ACME, name: 'Acme', is_own: false }],
+  channels: [OWN, GLOBEX, ACME].map((brand_id) => ({ brand_id, platform: 'linkedin', channel_handle: `company/${brand_id}` })),
+  byDay: [
+    ...BY_DAY,
+    owned(li('own-2'), '2026-10-11', 'Example Life', 3, 9), owned(li('own-3'), '2026-10-11', 'Example Life', 0, 1),
+    owned(li('globex-1'), '2026-10-12', 'Globex', 4, 6), owned(li('globex-2'), '2026-10-12', 'Globex Gulf', 0, 2), owned(li('acme-1'), '2026-10-13', 'Acme', 2, 5),
+  ],
+  gapRows: [...GAP_ROWS, urlRow('https://www.reddit.com/r/benefits/comments/a1/a_title', '2026-09-14', { channel_title: 'r/benefits', retrieval_count: 4, citation_count: 1, citation_position_sum: 2, citation_position_count: 1, mentioned_brands: [{ id: GLOBEX }] })],
+  chatRows: [
+    ...CHAT_ROWS, usedIn(li('globex-1'), '2026-09-04', 'Globex', 'c1'), usedIn(li('globex-1'), '2026-09-12', 'Globex', 'c3'), usedIn(li('globex-1'), '2026-09-13', 'Globex', 'c4'), usedIn(li('acme-1'), '2026-09-12', 'Acme', 'c3'),
+  ],
+} satisfies Parameters<typeof world>[0]
+
 /** `channels` replaces the registered social channels; `chatsFrom` is the project's first day of chat data (no brands-report row before it). */
-export function world(over: { brands?: Record<string, unknown>[]; channels?: { brand_id: string; platform: string; channel_handle: string }[]; classes?: { name: string }[]; tags?: { id: string; name: string }[]; failOn?: (path: string, body?: Body) => boolean; chatsPerDay?: number; byDay?: Row[]; chatDaysMissing?: string[]; chatsFrom?: string; gapRows?: Row[]; failStatus?: number;
+export function world(over: { brands?: Record<string, unknown>[]; channels?: { brand_id: string; platform: string; channel_handle: string }[]; classes?: { name: string }[]; tags?: { id: string; name: string }[]; failOn?: (path: string, body?: Body) => boolean; chatsPerDay?: number; byDay?: Row[]; chatDaysMissing?: string[]; chatsFrom?: string; gapRows?: Row[]; chatRows?: Row[]; failStatus?: number;
   /** The one-day check with no filter (quiet-days.ts): how many rows Peec has that day. Default 1. */
   untagged?: Record<string, number | 'fail'>;
   /** Stored pages by link, the answer's `data`; a number is a status. A link not here is a 404, as Peec answers one it has no page for. */
@@ -81,7 +100,7 @@ export function world(over: { brands?: Record<string, unknown>[]; channels?: { b
       }
       const hasGap = (body.filters ?? []).some((f) => f.field === 'gap')
       const isChat = (body.dimensions ?? []).includes('chat_id')
-      const src = isChat ? CHAT_ROWS : hasGap ? (over.gapRows ?? GAP_ROWS) : (over.byDay ?? BY_DAY)
+      const src = isChat ? (over.chatRows ?? CHAT_ROWS) : hasGap ? (over.gapRows ?? GAP_ROWS) : (over.byDay ?? BY_DAY)
       const inWindow = src.filter((r) => within(r.date))
       // Like Peec: without a date dimension the answer is one row per URL for the whole window, and the gap filter is judged on that whole window.
       if (hasGap && !(body.dimensions ?? []).includes('date')) {

@@ -15,6 +15,10 @@ import { beforeEach, expect, test, vi } from 'vitest'
 // AEO lock row; staging had 5 (Renaissance, from that day's review: September MoM; October MoM, YTD, All time and MoM at min 3). Those
 // become unreachable and recapture through the tag on their next view. The tag and the old classification gave identical results in every
 // pull and view that day, so only Peec's late citations can move a recaptured number, and each recapture logs a `late lock` line.
+//
+// 2026-12-28 (spec 2026-12-28-aeo-tab-concept-rebuild.md, M1 and 4.7): contract 2.0.0, because the stored result gains the post lists and the
+// trend. Re-pinned deliberately after a read-only check that day: production has no AEO lock row, and staging's saved months (Renaissance, in
+// review) are pulled again on their next view, each with a `late lock` line. No client has seen the tab.
 
 const { readLock } = vi.hoisted(() => ({ readLock: vi.fn(async (): Promise<{ response: unknown } | null> => ({ response: { stored: true } })) }))
 vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock: vi.fn() }))
@@ -37,9 +41,9 @@ test('the lock keys a September view hands the store, per range and min, are pin
     keys.push(String((readLock.mock.calls[0] as unknown[])[1]))
   }
   expect(keys).toEqual([
-    'd1ee275c168267377198a698632a7d3aa4cf1963c23b4d42c7356e70729afadb', // Month, min 2
-    '4403bb37349bf97364875df8a358d9051fc0b3573d4b4a48303009711d301203', // YTD, min 2
-    'e8a2ea8ef4b44692fa29275f7e0e33befabddf1f613b3eedc5be7ac4b2b74ce6', // All time, min 2
-    '45fd830215f0ee45e8c56eb0ce0aadf7e2814bb357605bdbe9aebbeb20b9b2e4', // Month, min 1
+    '04181bc997ecf4af3e2993d4309d22a1e57ee98da6e8b050246022e1a184bbdc', // Month, min 2
+    '25366cceb6616bf8453038b64edfcadc48a636a357cd5afa06396bbfb5237b5c', // YTD, min 2
+    '743f31dabca0d5243cdf1efafccd32ad4876103beb9b586d7001ead3553df9f3', // All time, min 2
+    'f3200ee9d14f0ccbc11d1b20f8e6ba322c1077234211da16ca05cc34a32cb5ce', // Month, min 1
   ])
 })
