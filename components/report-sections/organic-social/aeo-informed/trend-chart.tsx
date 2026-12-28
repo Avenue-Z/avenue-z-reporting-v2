@@ -178,7 +178,8 @@ export function AeoTrendChart({ trend, marks, below }: { trend: Trend; marks?: r
   const lines = trend.series.map((series, at) => ({ series, at })).filter((l) => !hidden.has(l.series.brandId))
   return (
     <div className={f.item} data-export-block="">
-      <div className={kit.card}>
+      {/* `relative` holds the spoken summary (sr-only is absolute) inside the page's scroll area. */}
+      <div className={`${kit.card} relative`}>
         <div className={kit.cardHead}><h3 className={f.titleTip}>{TREND.title}<HoverHint text={TREND.tooltip} /></h3></div>
         <p className="mb-4 mt-1 text-sm text-text-muted">{TREND.line}</p>
         {empty ? <NoData message={NO_SOURCE_DATA} /> : (
