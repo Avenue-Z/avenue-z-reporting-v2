@@ -77,7 +77,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'url-gaps.own-absent', severity: 'error', plain: 'No source behind the URL gaps table mentions our own brand: a gap is where a competitor is mentioned and we are not.' },
   { code: 'url-gaps.new-url-deltas', severity: 'error', plain: 'A new URL has an empty change in both retrievals and citations, never one without the other.' },
   { code: 'totals.recount', severity: 'error', plain: 'The four totals before the tables equal a recount of the own table: URLs with at least one citation, the sums of retrievals and citations, and total citations divided by total retrievals.' },
-  { code: 'totals.prior-recount', severity: 'error', plain: 'The previous window\'s totals equal a recount of the rows Peec returned for that window, narrowed to our own channels, and are empty exactly when that window has no chats or nothing is compared.' },
+  { code: 'totals.prior-recount', severity: 'error', plain: 'The previous window\'s totals equal a recount of the rows Peec returned for that window, narrowed to our own channels, and are empty exactly when nothing is compared, that window has no chats, or the project\'s data starts after its first day.' },
   { code: 'graphs.complete', severity: 'error', plain: 'Exactly the four graphs asked for are present (the first three, then Instagram or TikTok), in order, each with the right number of weekly points up to the as-of date.' },
   { code: 'graphs.buckets', severity: 'error', plain: 'Each graph\'s points are 7-day buckets, one right after the other, starting on the graph\'s own start date.' },
   { code: 'graphs.partial', severity: 'error', plain: 'A weekly point is flagged "partial" exactly when its week has not finished by the as-of date.' },
@@ -349,6 +349,8 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'nothing is compared, so there are no previous totals')
     } else if (m.chats.socialsPrior === 0) {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'the previous window has no chats, so it has no totals to compare with')
+    } else if (!raw.dayRows.some((d) => d.date <= w.socialsPrior!.start)) {
+      if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'the project has data for only part of the previous window, so it has no totals to compare with')
     } else {
       const prior = w.socialsPrior
       const byUrl = new Map<string, { ret: number; cit: number; title: { weight: number; value: string } | null }>()

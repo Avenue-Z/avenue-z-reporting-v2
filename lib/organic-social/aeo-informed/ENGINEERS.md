@@ -63,7 +63,7 @@ const result = await getAeoInformedSocial({
 | `graphs` | `GraphPoint[]`: `graphId`, `series`, `weekStart`, `weekEnd`, `value` (`null` = "No source data"), `unit` (`citations` or `percent`), `partial`. Ordered by graph, then week. |
 | `lists` | What the page lists (`lists.ts`): `own` (cited posts), `competitor` and `gaps`, each link once, ordered by citations, then retrievals, then URL. At most 20 rows each, and for gaps 20 more per platform for the filter. Profile pages are left out of `own` and `competitor`. `ownTotal`, `competitorTotal`, `gapsTotal` and `gapsByPlatform` count every link. |
 | `trend` | The chart (`trend.ts`): `weeks` and up to six `series`, ours first, then the five competitors used most in the window; each value is the share of the week's chats that used one of the brand's channels. |
-| `totals` | `AeoTotals` over `socialsOwn`: `urlsCited`, `retrievals`, `citations`, `citationRate`, and `prior`, the same over the previous window's own URLs (`null` when that window has no chats). The tab shows the first three as tiles. |
+| `totals` | `AeoTotals` over `socialsOwn`: `urlsCited`, `retrievals`, `citations`, `citationRate`, and `prior`, the same over the previous window's own URLs (`null` when that window has no chats, or the project's data starts after its first day). The tab shows the first three as tiles. |
 | `meta` | `asOf`, the start and weeks of each graph, windows used, own brand, `brands` (every brand with Peec's color, `null` when none), `minCompetitors`, `fourthGraph`, `compare`, selector, chats per window (a previous window's `null` when `compare` is false), request and row counts, `warnings`, `unverified`, and `gate` (the gate's verdict: rules checked and warnings; a returned result never has errors). |
 
 Row types are `SocialsRow` and `GapRow` in `tables.ts`. Every delta is `number | null` (null when the URL has no row in the previous window). Percentages are fractions 0 to 1, except `citationRate`, which can exceed 1. Both rows carry `citationRate`, `citationRateDelta` and `mentionedBrandIds` (the ids behind `mentionedBrandNames`, joined with "|" in the same order).
@@ -152,7 +152,7 @@ Each field has a kind, nullability, a range, allowed values or a prefix. From it
 | Summary | each "change" window is the same length and ends the day before; no table window runs past the as-of date, and the as-of date is before today (so no unfinished day is counted); counts equal the rows; chat totals are whole numbers; the unverified list is complete; the own brand and the tag (and its id, for a tag) are named; the result says when it was pulled, as a standard time on the day the gate checks it |
 | Independent recount | each window's chat total equals a recount of the daily chat counts; the tables hold exactly the sources Peec returned; the retrievals and citations add up; every row's numbers and its change against the previous window equal a recount, row by row |
 | First table and its splits | ranks 1..n and the sort order; the star equals "owned by our brand"; Retrieved % equals retrievals over chats; its change agrees with the retrievals change and the chats; citation rate and its change equal a recount from the row's own counts; a new URL has an empty change in both columns; the own and competitor tables are exact, ordered, ranked subsets with no overlap |
-| Totals | the four totals equal a recount of the own table; the previous window's equal an independent recount of the raw rows (each URL's channel picked as `urls.ts` does), and are empty exactly when that window has no chats |
+| Totals | the four totals equal a recount of the own table; the previous window's equal an independent recount of the raw rows (each URL's channel picked as `urls.ts` does), and are empty exactly when that window has no chats or the project's data starts after its first day |
 | URL gaps | ranks and order (ties by URL); citation share is a row's citations over the table total; citation rate as in the first table; every row has a brand mentioned; every raw row mentions at least `minCompetitors` brands (1 to 5); no source behind the table mentions our own brand; new-URL changes agree |
 | Graphs | exactly the four asked for (the first three, then Instagram or TikTok), in order, with the right number of weeks; 7-day buckets from the graph's own start date; the partial flag matches the as-of date; own brand and the right unit; percentages within 0 to 1; whole citations; all "No source data" or data in every week (a week with no chats at all is the one exception); no point above what the raw rows allow; never "No source data" when our own channels were retrieved |
 | Post lists | each list holds exactly the posts its rule gives from the checked tables, in order, each link once, no profile or other page that is not a post among our or competitors' posts, with the table's numbers; the totals equal a recount (`lists.*`) |
@@ -200,7 +200,24 @@ are not. A new client has no reference export, so it needs its own (ask the team
 | `leaveOutChannels` | Channel titles that belong to no brand, up to 50, default none |
 | `design`, `hideFourthGraph`, `fourthGraph` | Still accepted. The tab no longer draws the citation graphs, so the first two change nothing |
 
-`selector`, `fourthGraph`, `minCompetitors` and `leaveOutChannels` are in the lock key: changing one pulls every saved month of the client again.
+`selector`, `fourthGraph`, `minCompetitors` and `leaveOutChannels` are in the lock key: changing one pulls every saved month of the client again,
+from what Peec says that day. Set them before the client's first month locks.
+
+## How its months lock, next to the Dash tabs
+
+`aeo-tab/data.ts` against `locking-client.ts`. **Same:** the lock day and first locked month (`settledThrough`, `lockedFrom`), the New York date,
+the table and its first-save-wins write (`response-lock-store.ts`), a fresh pull for every save, an error and never live numbers when the store
+fails, and the hourly sweep. **Different, on purpose unless it says otherwise:**
+
+| | Dash tabs | This tab |
+|---|---|---|
+| What is saved | Dash's raw answer; the numbers are built on every read | The finished `lists`, `trend`, `totals` and `meta` (the raw tables are MBs). A later fix to the maths reaches a saved month only if `CONTRACT_VERSION` goes up, which pulls it again |
+| What a change compares with | Last month's own saved number, or the same month a year earlier (`withLockedBaseline`) | The same number of days just before, as Peec had them when the month was saved. So it need not match last month's own tile. Empty when the project's data starts after the first of those days |
+| YTD | Built from each month's own lock | One pull for the whole window, as is All time: a post cited in two months counts once, so the months need not add up to it |
+| When an answer is saved | Its shape is complete and account metrics are not blank | It passes the gate, has at least one tagged source, and no title lookup failed in a way that can pass |
+| A month with nothing in it | Saved | Never saved: it is pulled again on every view, so a bad tag or a brief outage is not kept for good |
+| A missing last day | YouTube must show the last day arrived | Saved as a quiet day when Peec, asked about that day, has no rows; the page says so |
+| The code | `locked()` | Its own copy of the same steps, not on purpose: a fix to one has to be made in both |
 
 ## Tests
 

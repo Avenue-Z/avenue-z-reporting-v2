@@ -71,7 +71,7 @@ export async function GET(req: Request) {
     }
   }
 
-  // The AEO Informed Social tab (spec 2026-11-12 section 4): each opted-in client's three views (Month, YTD, All time, default min) on
+  // The AEO Informed Social tab (spec 2026-11-12 section 4): each opted-in client's three views (Month, YTD, All time) on
   // the newest month a client viewer is served, after every URL above, so nothing warmed before moves. One clock for the run, as the lock
   // sweep route uses.
   // Then each client's next month a client can pick (spec 2026-11-13, at most two months), after EVERY client's served month, so no URL

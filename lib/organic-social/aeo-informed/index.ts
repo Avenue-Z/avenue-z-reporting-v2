@@ -271,7 +271,11 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
   const split = splitSocials(socialsAll, ownBrand.id)
   // The previous window's own URLs, by the rule splitSocials uses (the URL's chosen channel title), including URLs with no row this window.
   const priorOwn = socialsPriorAgg.filter((u) => ownerOf({ url: u.url, channelTitle: u.channelTitle }, brands) === ownBrand.id)
-  const totals = buildTotals(split.own, chats.socialsPrior !== null && chats.socialsPrior > 0 ? priorOwn : null)
+  // Compared only when the project's data reaches back to the previous window's first day. A few days of data are not a period to compare
+  // with: the change would be too big, and a locked month would keep it (Paul, PR 861).
+  const firstDataDay = [...chatsByDay.keys()].sort()[0]
+  const comparable = socialsPrior !== null && firstDataDay !== undefined && firstDataDay <= socialsPrior.start && (chats.socialsPrior ?? 0) > 0
+  const totals = buildTotals(split.own, comparable ? priorOwn : null)
   const gapCurrent = gapCurrentRows.flatMap((r) => aggregateByUrl([r]))
   if (gapCurrent.length === 0) warnings.push('gap view is empty for the gaps window')
   const urlGaps = buildGapRows({ current: gapCurrent, prior: gapPriorRows.flatMap((r) => aggregateByUrl([r])), brands, domainType: selector.name })

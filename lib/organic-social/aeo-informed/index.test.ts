@@ -393,6 +393,25 @@ describe('Review Focus 3: a window whose previous window lies before the project
   })
 })
 
+// Paul, PR 861: a project whose data starts inside the previous window. Its few days are not a period to compare with: the change would be
+// too big, and a locked month would keep it.
+describe('a previous window the project has data for only in part', () => {
+  const run = async (o: Parameters<typeof world>[0]) => getAeoInformedSocial(input(world(o).reader))
+  it('gives no previous totals when the data starts after its first day, and they stay when it starts on it', async () => {
+    const prior = (await run({})).meta.windows.socialsPrior!
+    const next = new Date(Date.parse(`${prior.start}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+    const part = await run({ chatsFrom: next })
+    expect(part.meta.chats.socialsPrior).toBeGreaterThan(0)
+    expect(part.totals).toMatchObject({ urlsCited: 1, retrievals: 20, citations: 8, prior: null })
+    expect((await run({ chatsFrom: prior.start })).totals.prior).not.toBeNull()
+  })
+  it('a quiet day inside it is not a late start: the change still shows', async () => {
+    const r = await run({ chatDaysMissing: ['2026-10-03'], untagged: { '2026-10-03': 0 } })
+    expect(r.meta.windows.socialsPrior!.start < '2026-10-03' && '2026-10-03' <= r.meta.windows.socialsPrior!.end).toBe(true)
+    expect(r.totals.prior).not.toBeNull()
+  })
+})
+
 // Issue 451 (Paul, PR 444): YTD and All time never show a change (aeo-tab/params.ts, previousDays null), so the tab asks for no previous
 // window. The views here are the tab's shape: both tables over one window and every graph from its start (aeo-tab/load.ts adapterInput).
 describe('compare false: no previous window is pulled or returned', () => {

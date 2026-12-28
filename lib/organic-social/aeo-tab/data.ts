@@ -30,7 +30,7 @@ export function aeoLockKey(a: { projectId: string; selector: string; window: { s
 /**
  * One view of the tab. `today` is the New York date (requestClock().today), the clock Dash's lock uses (base.ts).
  * - Live (no lock): the client has no reportingMonths, its config locks nothing, the window ends after the last locked day
- *   (settledThrough), or before the first locked month (lockedFrom). The same rule as locking-client.ts:79, on the window end.
+ *   (settledThrough), or before the first locked month (lockedFrom). The same rule as `locked` in locking-client.ts, on the window end.
  * - Locked: a stored answer is served as is (locked: true). A miss captures straight from Peec (Peec reads are no-store, so the answer is
  *   what Peec says now, never a cached one), stores the tab result (no socialsAll) with period_end = the window end, and serves the stored
  *   row (writeLock returns the first one when two captures race). A capture with no socialsAll rows is shown but not stored, and

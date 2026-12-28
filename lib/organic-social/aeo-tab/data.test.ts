@@ -46,7 +46,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers() })
 
-describe('which windows lock (the Dash rule, locking-client.ts:79, on the window end)', () => {
+describe('which windows lock (the Dash rule, `locked` in locking-client.ts, on the window end)', () => {
   it('a client without reportingMonths never touches the lock store', async () => {
     const r = await getAeoTabData({ ...base, client: { id: 'x', slug: 'b', dashSocialConfig: { brandId: 1 } } })
     expect(r).toEqual({ ...LIVE_OK, locked: false })

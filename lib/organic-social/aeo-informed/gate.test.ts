@@ -209,6 +209,15 @@ describe('a good result', () => {
     const c = await good()
     expect(runGate(c.r, c.raw)).toEqual([])
   })
+  it('passes with no previous totals when the data starts inside the previous window, and refuses them if they are there (Paul, PR 861)', async () => {
+    const whole = await good()
+    const start = whole.r.meta.windows.socialsPrior!.start
+    const c = await good({ chatsFrom: new Date(Date.parse(`${start}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) })
+    expect(c.r.totals.prior).toBeNull()
+    expect(runGate(c.r, c.raw).filter((v) => v.severity === 'error')).toEqual([])
+    c.r.totals.prior = structuredClone(whole.r.totals.prior)
+    expect(codes(c)).toContain('totals.prior-recount')
+  })
   it('the fuller world passes too, and fills every list and the trend (so the list mutations below mean something)', async () => {
     const c = await good(RICH)
     expect(runGate(c.r, c.raw)).toEqual([])
