@@ -157,7 +157,7 @@ type Trend = {
 ### 4.4 Title lookups
 
 - `/sources/urls/content` joins `POST_PATHS` (`adapter/peec-read.ts:8`). It's a read. Body: `{ url, max_length: 60000 }`.
-- Only for rows that will be shown and fail R8 step 1. At most 24 per view: own, then competitor, then gaps, in rank order.
+- Only for rows that will be shown and fail R8 step 1. At most 24 links per view: own, then competitor, then gaps, in rank order. A link in two lists is looked up once.
 - Started through the reader's 450 ms gate and awaited together, with 20 s for the whole step. On a miss, a bad answer or the time
   limit, the row keeps step 4's title. A lookup never fails the view.
 - Only a good answer or a 404 (Peec has no such page) counts as answered. Everything else is `meta.titles.failed`: any other status, a
@@ -266,11 +266,11 @@ Days before the client's first data day are not counted, as today.
 |---|---|
 | Sections | "01 / Visibility", "02 / Opportunities" |
 | Tiles (K8) | "URLs cited", "Total citations", "Total retrievals", "vs. prior N days". Tooltips: today's three (`ui/copy.ts:22-24`) |
-| Chart (C1, C2) | "AI source visibility vs. competitors". Line: "How often each brand's social channels were used as a source in AI answers." Note: "Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly" |
+| Chart (C1, C2) | "AI source visibility vs. competitors". Line: "How often each brand's social channels were used as a source in AI answers." Note: "Reddit, YouTube, Instagram, TikTok and LinkedIn · Weekly". Tooltip: "The share of AI answers each week that used at least one of the brand's social posts or pages as a source." |
 | Top four (O1 to O3, O10) | "Top cited <Brand> posts". Line: "Top 4 posts · Bars show citations". Tooltip: "The <Brand> posts AI answers cited most in this period. Profile pages are left out." Note: "Illustrative covers · Links open the original post" |
-| Cited posts (P1 to P3) | "Additional Cited Posts", "Top 20 max". Line: "Top 20 of N cited posts, ranked by citations.", or "N cited posts, ranked by citations." at 20 or fewer |
+| Cited posts (P1, P2) | "Additional Cited Posts", "Top 20 max". Line: "Top 20 of N cited posts, ranked by citations.", or "N cited posts, ranked by citations." at 20 or fewer |
 | Gaps (G1, G4) | "URL gaps to act on". Line: "Sources that mention competitors but not <Brand>", plus ", with a recommended organic social action" (section 5), then a period. Tooltip: "Sources where AI answers name at least N competitors and not <Brand>." Label: "Ranked by total citations" |
-| Top five (T1, T2) | "Top cited competitor posts". Line: "The competitor posts AI answers cited most in this period." |
+| Top five (T1, T2) | "Top cited competitor posts". Line: "The competitor posts AI answers cited most in this period." Tooltip: "The competitor posts AI answers cited most in this period. Profile pages are left out." |
 | Competitor posts (E1, E2) | "Explore competitor posts", "Top 20 max". Line as P2, with "competitor posts" |
 | Empty | "No <Brand> posts were cited in this period.", "No competitor posts were cited in this period.", "No URL gaps in this period." |
 | Sources & methodology | "All numbers come from Peec for the period shown. A citation is a recorded reference in an AI answer. A retrieval is a recorded instance of a source being pulled for an answer. Citation rate is citations divided by retrievals, and can pass 100% when a source is cited more than once per retrieval. Posts are ranked by citations, then retrievals. Posts may have been published before this period. Recommended actions are suggestions from our team, not tracked results." |
@@ -278,8 +278,8 @@ Days before the client's first data day are not counted, as today.
 - **Notes and the chart's analysis box** keep their stored keys (`aeo-used-as-source`, `<range>:used-as-source`). `tab/boxes.ts` and
   `tab/notes.ts` keep every key, so no saved row is orphaned. Note weeks come from `trend.weeks`.
 - **Look:** `kit.root` on every month and never `.tight` (`os/design/kit-round3-rules.test.ts`). Phone, tablet and desktop widths.
-- **Open, my call:** the chart (C1) and top five (T1) tooltips have no words yet, and the concept's preview note (P3) and the top five's
-  period note (T1) are neither written nor dropped.
+- **Dropped, my call:** the concept's preview note (P3), because "Illustrative covers" already says it, and the top five's period note
+  (T1), because the period shows at the top of the tab.
 - **Links** open in a new tab with `rel="noopener noreferrer"`, and only for `http` and `https`; any other link is plain text.
 - **Tooltips** use `HoverHint` (`components/charts/hover-hint.tsx`), which opens by keyboard and is read aloud.
 - **PDF:** lists print open, up to 20 rows, gaps over all platforms. Filter, buttons, jump links, Sources and tooltips carry
@@ -320,7 +320,7 @@ Days before the client's first data day are not counted, as today.
 | 15 | `aeomin=` in an old link or export request | fix | Ignored |
 | 16 | Client with no `designFrom` | file | Tab works, but no notes, boxes or actions. Set it at onboarding |
 | 17 | Client can't edit under Preview as client | fix | Same `viewer` path as today (`ui/section.tsx:135`) |
-| 18 | `leaveOutChannels`, `minCompetitors` or `selector` changed later | decline | Every saved month of that client is pulled again and can show new numbers, as `selector` does today. So both are settled at onboarding, before a client sees a month. A later change needs my go |
+| 18 | `leaveOutChannels`, `minCompetitors` or `selector` changed later | decline | Every saved month of that client is pulled again and can show new numbers, as `selector` does today. So all three are settled at onboarding, before a client sees a month. A later change needs my go |
 
 ## 9. Tests, written first
 
