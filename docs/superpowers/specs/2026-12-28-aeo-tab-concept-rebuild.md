@@ -35,7 +35,7 @@ Out of scope: other tabs, Peec setup for other clients, any production change.
 |---|---|
 | Size of what the tab stores, per view | 20 to 31 KB a month and 44 KB YTD for the lists, against 82 to 175 KB and 734 KB for today's rows |
 | Titles that are only hashtags, among rows on show | None to a handful per view, over six periods |
-| Fixing those titles from Peec's stored page | 11 of 12 fixed. The 12th needs "N comments" removed first (R8), not tested yet |
+| Fixing those titles from Peec's stored page | 11 of 12 fixed with R8 as written. The 12th keeps its hashtags, because its page has no line with just the channel's name |
 | Cost of 12 lookups, started 450 ms apart | 5.2 s in total, 0.2 to 0.7 s each. An unknown link is a 404 |
 | Extra Peec calls for the competitor chart | None. It uses the rows already pulled |
 | Repeated links in URL gaps | They happen in some months, so R5 is needed |
@@ -134,8 +134,9 @@ type Trend = {
      that is only the channel's name keeps the name.
   2. Only when step 1 leaves nothing but hashtags: the stored page's title, cleaned the same way.
   3. When that is only hashtags too: the post's opening line from the stored page. Markdown marks and link targets are removed. Look at
-     the lines above the first line holding the title's first hashtag, from the channel name nearest above it (or from the top when there
-     is no channel name), plus the text before the hashtag on its own line. Take the first line of 25 or more characters that isn't a bare link,
+     the lines above the first line holding the title's first hashtag, skipping a line in the first four that is only hashtags once cleaned.
+     Start after the channel name nearest above it, and add the text before the hashtag on its own line. No line with just the channel's
+     name, or no channel at all: go to step 4, because the top of a page is cookie and sign-in text. Take the first line of 25 or more characters that isn't a bare link,
      an age ("3d"), or a line with "followers", "report this", "sign in" or "join now".
   4. Peec's title as it came.
 
@@ -277,6 +278,8 @@ Days before the client's first data day are not counted, as today.
 - **Notes and the chart's analysis box** keep their stored keys (`aeo-used-as-source`, `<range>:used-as-source`). `tab/boxes.ts` and
   `tab/notes.ts` keep every key, so no saved row is orphaned. Note weeks come from `trend.weeks`.
 - **Look:** `kit.root` on every month and never `.tight` (`os/design/kit-round3-rules.test.ts`). Phone, tablet and desktop widths.
+- **Open, my call:** the chart (C1) and top five (T1) tooltips have no words yet, and the concept's preview note (P3) and the top five's
+  period note (T1) are neither written nor dropped.
 - **Links** open in a new tab with `rel="noopener noreferrer"`, and only for `http` and `https`; any other link is plain text.
 - **Tooltips** use `HoverHint` (`components/charts/hover-hint.tsx`), which opens by keyboard and is read aloud.
 - **PDF:** lists print open, up to 20 rows, gaps over all platforms. Filter, buttons, jump links, Sources and tooltips carry
@@ -330,6 +333,7 @@ Days before the client's first data day are not counted, as today.
 - **Commentary:** `isCommentaryViewKey` accepts the exact shape and refuses a short, long, uppercase or suffixed hash and another prefix.
   Client, preview and PDF see approved text only.
 - **UI:** each section with data, thin and empty; filter and show more; PDF open with controls hidden; keyboard; unsafe link; `aeomin`.
+- **Titles:** a hashtag heading on top, no name line and no channel never show cookie or sign-in text.
 - **Thin months:** one made-up case for each shape measured, including no cited competitor posts.
 - **Private golden run, before every release:** November must match the concept exactly: 3 tiles and changes, the numbers on
   its 35 rows, and its 5 orders when the rules get only the 14 rows per table our PDF printed (what the concept was built from). Its data stays off GitHub. The repo has the same shape with made-up data.
