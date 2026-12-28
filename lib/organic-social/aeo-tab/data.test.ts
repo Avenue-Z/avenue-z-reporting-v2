@@ -30,7 +30,7 @@ beforeAll(async () => {
 const LOCKED = { id: 'client-uuid', slug: 'a-client', dashSocialConfig: { brandId: 1, reportingMonths: { firstMonth: '2026-08' } } }
 const SEP = { start: '2026-09-01', end: '2026-09-30' }
 const base = {
-  client: LOCKED, projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const },
+  client: LOCKED, projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] },
   window: SEP, asOf: '2026-09-30', min: 2, range: 'month' as const, deadlineMs: 120_000, today: '2026-10-12',
 }
 const LIVE_OK = { kind: 'ok' as const, result: { live: true } }

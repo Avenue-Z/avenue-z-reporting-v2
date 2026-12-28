@@ -50,6 +50,8 @@ export type AeoInformedInput = {
   }
   /** URL Gaps keeps rows mentioned by at least this many competitor brands (Peec's gap filter, gte). A whole number 1 to 5. Default 1. */
   minCompetitors?: number
+  /** Channels no brand owns although their name starts with a brand's (ownership.ts). Default none. */
+  leaveOutChannels?: readonly string[]
   /** The fourth graph. Default 'instagram'. */
   fourthGraph?: FourthGraph
   selector?: { name: string; via: 'classification' | 'tag' }
@@ -120,6 +122,7 @@ function validate(i: AeoInformedInput): void {
   // Only an absent value takes the default: null is a mistake, not a choice.
   const min = i.minCompetitors === undefined ? 1 : i.minCompetitors
   if (typeof min !== 'number' || !Number.isInteger(min) || min < 1 || min > 5) throw new RangeError(`minCompetitors must be a whole number from 1 to 5, got ${String(min)}`)
+  if (i.leaveOutChannels !== undefined && (!Array.isArray(i.leaveOutChannels) || i.leaveOutChannels.some((c) => typeof c !== 'string'))) throw new RangeError('leaveOutChannels must be a list of channel names')
   if (i.compare !== undefined && typeof i.compare !== 'boolean') throw new RangeError(`compare must be true or false, got ${String(i.compare)}`)
   const fourth = i.fourthGraph === undefined ? 'instagram' : i.fourthGraph
   if (!FOURTH_GRAPHS.includes(fourth)) throw new RangeError(`fourthGraph must be one of ${FOURTH_GRAPHS.join(', ')}, got ${String(fourth)}`)
@@ -166,7 +169,7 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
   const own = brandsRaw.filter((b) => b.is_own)
   if (own.length !== 1) throw new PeecBrandError(`expected exactly one own brand in the project, found ${own.length}`)
   const channels = await step('social-channels', null, async () => parseSocialChannels(await reader.get('/brands/social-channels', {}, 'social-channels')))
-  const brands = buildBrandChannels(brandsRaw, channels)
+  const brands = buildBrandChannels(brandsRaw, channels, input.leaveOutChannels)
   const ownBrand = own[0]
 
   // 2) the Organic Social selector

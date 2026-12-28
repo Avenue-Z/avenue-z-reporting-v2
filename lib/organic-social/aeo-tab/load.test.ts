@@ -33,7 +33,7 @@ beforeAll(async () => {
 })
 
 const base = {
-  slug: 'a-client', projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const },
+  slug: 'a-client', projectId: PROJECT, setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] },
   window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', min: 2, range: 'month' as const, deadlineMs: 120_000, today: '2026-11-12',
 }
 beforeEach(() => {

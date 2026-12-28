@@ -46,7 +46,7 @@ describe('the read', () => {
     await show()
     expect(getAeoTabData).toHaveBeenCalledWith({
       client: { id: 'client-uuid', slug: 'a-client', dashSocialConfig: CLIENT.dashSocialConfig }, projectId: 'or_TEST_PROJECT',
-      setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' },
+      setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', minCompetitors: 2, leaveOutChannels: [] },
       window: { start: '2026-10-01', end: '2026-10-31' }, asOf: '2026-10-31', min: 2, range: 'month', deadlineMs: 120_000, today: '2026-11-12',
     })
   })

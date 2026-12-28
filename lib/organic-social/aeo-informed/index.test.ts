@@ -495,3 +495,14 @@ describe('meta.pulledAt: when the result was pulled, from the one clock the gate
     expect(i.violations.filter((v) => v.severity === 'error')).toEqual([])
   })
 })
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, R1: tables, graphs and the gate's own recount all read the list off the brands.
+describe('leaveOutChannels', () => {
+  it('a left-out channel leaves the competitor table, and the result still passes the gate', async () => {
+    const before = await getAeoInformedSocial(input(world().reader))
+    expect(before.socialsCompetitor.map((r) => r.url)).toEqual([GLOBEX_URL])
+    const after = await getAeoInformedSocial(input(world().reader, { leaveOutChannels: ['GLOBEX'] }))
+    expect(after.socialsCompetitor).toEqual([])
+    expect(after.socialsAll.map((r) => r.url)).toContain(GLOBEX_URL)
+  })
+})

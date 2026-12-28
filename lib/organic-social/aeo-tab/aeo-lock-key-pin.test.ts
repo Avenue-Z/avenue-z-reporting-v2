@@ -22,7 +22,7 @@ vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock
 import { getAeoTabData } from './data'
 
 const CLIENT = { id: 'c1', slug: 'client-a', dashSocialConfig: { brandId: 7, reportingMonths: { firstMonth: '2026-08' } } }
-const SETTING = { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const }
+const SETTING = { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] }
 const request = (range: 'month' | 'ytd' | 'all', start: string, min = 2) => ({
   client: CLIENT, projectId: 'or_fixed_project', setting: SETTING, window: { start, end: '2026-09-30' }, asOf: '2026-09-30', min, range, deadlineMs: 1000, today: '2026-10-12',
 })
