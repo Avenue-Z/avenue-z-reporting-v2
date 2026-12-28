@@ -9,7 +9,7 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { isAvenueZEmail } from '@/lib/commentary/permissions'
 import { mayAsk, setupAccess } from '@/lib/creative-funnel/access'
 import { readPeople, savePeople } from '@/lib/creative-funnel/people-store'
-import { allowed, isAccountId, KINDS, readPayload, setupJob, type SetupKind, type SetupState } from '@/lib/creative-funnel/setup'
+import { allowed, DEAD_RUNNING, isAccountId, KINDS, readPayload, setupJob, type SetupKind, type SetupState } from '@/lib/creative-funnel/setup'
 import { addRequest, closeDead, failStart, getClient, openRequest, readSetup } from '@/lib/creative-funnel/setup-store'
 import { startJob } from '@/lib/creative-funnel/start-job'
 import { OPTIONS_VERSION, validateView, type View, type ViewErrors } from '@/lib/creative-funnel/view'
@@ -53,17 +53,20 @@ export async function requestSetup(kind: SetupKind, accountId: string, revision:
     await closeDead(accountId)
     const open = await openRequest(accountId)
     const created = open ? undefined : await addRequest(kind, accountId, kind === 'add' ? null : revision, data, access.email)
-    // A row that was already waiting may be one whose job never came up, so starting again is worth it. The job takes one row
-    // at a time, so an extra start does no harm. Two people at once: only the one whose row went in starts it.
-    const start = !!created || open?.status === 'waiting'
-    const started = !start || await startJob(job)
+    // A row that has waited over 5 minutes may be one whose job never came up, so starting again is worth it. Before that its
+    // own start may still be coming, and the page says it's working on it. Two people at once: only the one whose row went in
+    // starts it.
+    const start = !!created || (open?.status === 'waiting' && Date.now() - open.requestedAt > DEAD_RUNNING)
+    const started = !start || await startJob(job, `account=${accountId} request=${created ?? open?.id} kind=${created ? kind : open?.kind}`)
     if (!started && created) await failStart(created)
     const state = await readSetup(accountId)
     // The job may have started even though Google's answer never came back. Then its row says so, not us.
     if (!started && state.request?.status !== 'running' && state.request?.status !== 'done') return { ok: false, reason: 'start_failed', state }
     return { ok: true, state, joined: !created }
   } catch (e) {
-    console.error(`[creative-funnel] setup request failed reason=${errorLabel(e)}`)
+    // `kind` was checked before anything could throw. The account may not have been yet.
+    const account = isAccountId(accountId) ? accountId : 'unchecked'
+    console.error(`[creative-funnel] setup request failed account=${account} kind=${kind} reason=${errorLabel(e)}`)
     return { ok: false, reason: 'unavailable' }
   }
 }

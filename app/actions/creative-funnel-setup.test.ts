@@ -108,12 +108,15 @@ test('two people at once make one row', async () => {
   expect([one, two].map((r) => r.ok && r.joined).sort()).toEqual([false, true])
   expect(await t.rows()).toHaveLength(1)
 })
-test('joins what is open, starting it again only while it waits', async () => {
+test('joins what is open, starting it again only after it has waited over 5 minutes', async () => {
   await t.client('live')
   await t.request('name', 'running', '1 minute', { beat: '1 minute' })
   expect(await ask('pause')).toMatchObject({ ok: true, joined: true, state: { request: { kind: 'name', status: 'running' } } })
   expect(post).not.toHaveBeenCalled()
-  await t.pg.exec(`update creative_funnel_setup set status = 'waiting', beat_at = null`)
+  await t.pg.exec(`update creative_funnel_setup set status = 'waiting', beat_at = null, requested_at = now() - interval '4 minutes 50 seconds'`)
+  for (let i = 0; i < 5; i++) expect(await ask('name')).toMatchObject({ ok: true, joined: true, state: { request: { status: 'waiting' } } })
+  expect(post).not.toHaveBeenCalled()
+  await t.pg.exec(`update creative_funnel_setup set requested_at = now() - interval '5 minutes 1 second'`)
   expect(await ask('name')).toMatchObject({ ok: true, joined: true })
   expect(post).toHaveBeenCalledTimes(1)
   expect(await t.rows()).toHaveLength(1)
@@ -139,6 +142,36 @@ test('a start that hangs gives up after 10 seconds', async () => {
   token.mockReturnValue(new Promise(() => {}))
   expect(await ask('add')).toMatchObject({ ok: false, reason: 'start_failed' })
   expect(timeout).toHaveBeenCalledWith(10_000)
+  expect(errors.mock.calls).toEqual([[expect.stringMatching(/^\[creative-funnel\] start failed account=1000000000000001 request=[0-9a-f-]{36} kind=add reason=timeout$/)]])
+})
+test.each([
+  ['a new request', undefined], ['one started again', '10 minutes'],
+])('%s that Google turns down logs which one and why, once', async (_, age) => {
+  await t.client('live')
+  const said = async () => {
+    await t.pg.exec('truncate creative_funnel_setup')
+    errors.mockClear()
+    // Asked as a pause, while an older name change may be the one waiting. The line names the row that was started.
+    const waiting = age && await t.request('name', 'waiting', age)
+    expect(await reason(ask('pause'))).toBe('start_failed')
+    const { rows } = await t.pg.query<{ id: string }>('select id from creative_funnel_setup')
+    expect(rows).toHaveLength(1)
+    if (waiting) expect(rows[0].id).toBe(waiting)
+    expect(errors.mock.calls).toHaveLength(1)
+    return errors.mock.calls[0][0].replace(`account=${account} request=${rows[0].id} kind=${waiting ? 'name' : 'pause'}`, 'WHICH')
+  }
+  for (const status of [401, 403, 404, 429, 500]) {
+    post.mockResolvedValue({ ok: false, status })
+    expect(await said()).toBe(`[creative-funnel] start failed WHICH status=${status}`)
+  }
+  post.mockRejectedValue(new TypeError('SECRET'))
+  expect(await said()).toBe('[creative-funnel] start failed WHICH reason=TypeError')
+  token.mockRejectedValue(Object.assign(new Error('SECRET'), { code: 'invalid_grant' }))
+  expect(await said()).toBe('[creative-funnel] start failed WHICH reason=invalid_grant')
+})
+test('a start that works logs nothing', async () => {
+  expect(await reason(ask('add'))).toBe('ok')
+  expect(errors).not.toHaveBeenCalled()
 })
 test('a job that came up anyway keeps its row', async () => {
   post.mockImplementation(async () => { await t.pg.exec(`update creative_funnel_setup set status = 'running', beat_at = now()`); throw new Error('lost') })
@@ -148,8 +181,14 @@ test('a database error is a label in the log and a try again on screen', async (
   await t.pg.exec('alter table creative_funnel_clients rename to gone')
   try {
     expect(await ask('add')).toEqual({ ok: false, reason: 'unavailable' })
-    expect(errors.mock.calls.flat()).toEqual([expect.stringMatching(/^\[creative-funnel\] setup request failed reason=\w+$/)])
+    expect(errors.mock.calls.flat()).toEqual([expect.stringMatching(/^\[creative-funnel\] setup request failed account=1000000000000001 kind=add reason=\w+$/)])
   } finally { await t.pg.exec('alter table gone rename to creative_funnel_clients') }
+})
+
+test('an error before the request is checked logs nothing that was typed', async () => {
+  headers.mockRejectedValue(new Error('SECRET'))
+  expect(await act.requestSetup('add', 'typed\nby hand', null, payloads.add)).toEqual({ ok: false, reason: 'unavailable' })
+  expect(errors.mock.calls).toEqual([['[creative-funnel] setup request failed account=unchecked kind=add reason=Error']])
 })
 
 test('no signature or total is ever asked for or answered', async () => {
@@ -169,5 +208,15 @@ test('only an owner saves the people list, with real avenuez.com emails', async 
   for (const bad of ['x', 'x@example.com', '@avenuez.com', 'a@b@avenuez.com']) expect(await act.savePeopleAction(bad, now)).toMatchObject({ ok: false, error: expect.stringContaining('@avenuez.com') })
   expect(await act.savePeopleAction('x@avenuez.com', null)).toMatchObject({ ok: false, error: expect.stringContaining('Reload') })
   expect(await act.savePeopleAction(' B@avenuez.com\na@avenuez.com, a@avenuez.com', now)).toEqual({ ok: true, adders: ['a@avenuez.com', 'b@avenuez.com'], updatedAt: expect.any(String) })
-  expect(await act.savePeopleAction('', now)).toMatchObject({ ok: false })
+})
+test('an owner can empty the people list, and only owners get in after that', async () => {
+  const saved = async () => (await t.pg.query<{ adders: string[]; updated_at: Date }>('select adders, updated_at from creative_funnel_people')).rows[0]
+  auth.mockResolvedValue(owner)
+  expect(await act.savePeopleAction('', (await saved()).updated_at.toISOString())).toEqual({ ok: true, adders: [], updatedAt: expect.any(String) })
+  expect((await saved()).adders).toEqual([])
+  expect(await reason(ask('add'))).toBe('ok')
+  auth.mockResolvedValue(adder)
+  expect(await reason(ask('add'))).toBe('refused')
+  auth.mockResolvedValue(owner)
+  expect(await act.savePeopleAction('adder@avenuez.com', (await saved()).updated_at.toISOString())).toMatchObject({ ok: true, adders: ['adder@avenuez.com'] })
 })
