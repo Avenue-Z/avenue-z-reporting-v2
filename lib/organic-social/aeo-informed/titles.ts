@@ -3,7 +3,7 @@
 // only with their hashtags. For those, and only those that will be shown, Peec's stored copy of the page is read: its own title, else the
 // post's opening line. A lookup never fails the view, and a page's text is untrusted: it comes out as short plain text, and is never logged.
 import { PeecHttpError, type PeecReader } from './peec-read'
-import { parseUrlContent } from './shape'
+import { PeecShapeError, parseUrlContent } from './shape'
 import { normalizeName } from './ownership'
 import type { PostRow, TitleAsk } from './lists'
 
@@ -93,14 +93,21 @@ export type TitleCounts = {
   /** Links looked up. asked = resolved + unresolved + failed. */
   asked: number
   resolved: number
-  /** Peec answered, but the page has no usable title (or Peec has no such page). */
+  /** Peec answered, but with no usable title: none on the page, no such page (404), or an answer that will repeat (refusalOf). */
   unresolved: number
-  /** No answer to trust: an error, a wrong shape or the time limit. A locked month with one of these is not stored (aeo-tab/data.ts). */
+  /** A failure that can pass: a timeout, a 408, 425 or 429, a 5xx, a body that is not JSON or the time limit. A locked month with one of
+   *  these is not stored (aeo-tab/data.ts), so nothing that repeats may count here: that month would never lock. */
   failed: number
 }
 type Found = { title: string; titleSource: Extract<PostRow['titleSource'], 'page' | 'opening'> }
 
-async function lookUp(a: TitleAsk, reader: PeecReader): Promise<Found | 'unresolved' | 'failed'> {
+/** What to call an answer that asking again would only repeat: a 4xx other than "try later", or a page of the wrong shape. Else null. */
+function refusalOf(e: unknown): string | null {
+  if (e instanceof PeecShapeError) return 'wrong shape'
+  return e instanceof PeecHttpError && e.status >= 400 && e.status < 500 && ![408, 425, 429].includes(e.status) ? `HTTP ${e.status}` : null
+}
+
+async function lookUp(a: TitleAsk, reader: PeecReader): Promise<Found | 'unresolved' | 'failed' | { refused: string }> {
   try {
     const page = parseUrlContent(await reader.post('/sources/urls/content', { url: a.url, max_length: MAX_CONTENT }, 'title-lookup'))
     const channel = a.channelTitle ?? page.channelTitle
@@ -109,7 +116,8 @@ async function lookUp(a: TitleAsk, reader: PeecReader): Promise<Found | 'unresol
     const opening = tidy(openingLine(page.content ?? '', a.title ?? '', channel) ?? '')
     return opening ? { title: opening, titleSource: 'opening' } : 'unresolved'
   } catch (e) {
-    return e instanceof PeecHttpError && e.status === 404 ? 'unresolved' : 'failed'
+    const refused = refusalOf(e)
+    return refused === null ? 'failed' : refused === 'HTTP 404' ? 'unresolved' : { refused }
   }
 }
 
@@ -123,9 +131,16 @@ export async function resolveTitles(asks: readonly TitleAsk[], reader: PeecReade
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<'failed'>((resolve) => { timer = setTimeout(() => resolve('failed'), budgetMs) })
   const answers = await Promise.all(todo.map((a) => Promise.race([lookUp(a, reader), late]))).finally(() => clearTimeout(timer))
+  const refused = new Map<string, number>()
   answers.forEach((r, i) => {
     if (typeof r === 'string') counts[r]++
+    else if ('refused' in r) { counts.unresolved++; refused.set(r.refused, (refused.get(r.refused) ?? 0) + 1) }
     else { counts.resolved++; titles.set(todo[i].url, r) }
   })
+  // These no longer hold a month's lock, so this line is how to see them. Kinds and counts only: never a link or what Peec sent.
+  if (refused.size > 0) {
+    const kinds = [...refused].sort(([x], [y]) => (x < y ? -1 : 1))
+    console.warn(`[aeo-informed] title lookups refused count=${kinds.reduce((n, [, c]) => n + c, 0)} kinds=${kinds.map(([k, c]) => `${k} x${c}`).join(', ')}`)
+  }
   return { titles, counts }
 }

@@ -113,11 +113,20 @@ describe('resolveTitles', () => {
     expect([...titles]).toEqual([[url(1), { title: 'A guide', titleSource: 'page' }], [url(2), { title: 'Our new plan helps small teams save time', titleSource: 'opening' }]])
     expect(counts).toEqual({ asked: 3, resolved: 2, unresolved: 1, failed: 0 })
   })
-  it('a page Peec does not have (404) is answered; any other failure is failed, and the rest still resolve', async () => {
-    const { r } = reader((u) => ({ [url(1)]: 404, [url(2)]: 500, [url(3)]: 403, [url(4)]: 0, [url(5)]: 200, [url(6)]: { title: 'Found' }, [url(7)]: ['not an object'], [url(8)]: { title: 7 } })[u])
-    const { titles, counts } = await resolveTitles([1, 2, 3, 4, 5, 6, 7, 8].map((n) => ask(n)), r)
-    expect([...titles.keys()]).toEqual([url(6)])
-    expect(counts).toEqual({ asked: 8, resolved: 1, unresolved: 1, failed: 6 })
+  it('a refusal or a wrong shape will repeat, so it is answered; a failure that can pass is failed, and the rest still resolve', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const answers: Record<string, unknown> = {
+      [url(1)]: 404, [url(2)]: 400, [url(3)]: 403, [url(4)]: ['not an object'], [url(5)]: { title: 7 }, // answered: asking again gives the same
+      [url(6)]: 500, [url(7)]: 0, [url(8)]: 429, [url(9)]: 408, [url(10)]: 425, [url(11)]: 200, // may pass: 200 is a body that was not JSON
+      [url(12)]: { title: 'Found' },
+    }
+    const { r } = reader((u) => (answers as never)[u])
+    const { titles, counts } = await resolveTitles([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ask(n)), r)
+    expect([...titles.keys()]).toEqual([url(12)])
+    expect(counts).toEqual({ asked: 12, resolved: 1, unresolved: 5, failed: 6 })
+    // A 404 is ordinary. The rest are counted by kind in one line, with no link and nothing Peec sent.
+    expect(warn.mock.calls.map((c) => c[0])).toEqual(['[aeo-informed] title lookups refused count=4 kinds=HTTP 400 x1, HTTP 403 x1, wrong shape x2'])
+    warn.mockRestore()
   })
   it('stops at its budget: what has not answered is failed, what has keeps its title', async () => {
     vi.useFakeTimers()

@@ -73,6 +73,9 @@ async function pull(a: PullArgs): Promise<AeoTabResult> {
 // A finished month does not change much (Peec adds a few late citations); the month in progress gains a day every day.
 // v2 (spec 2026-11-13): answers cached before the tab filtered on the source tag are never served after it. v3 (spec 2026-12-28): nor are
 // answers from before the post lists and the trend.
+// Accepted: a pull with a failed title lookup is cached like any other, so a post can show its hashtags for one TTL. Only the title is
+// affected, never a number, and not caching it would send every view back to Peec for the whole pull just when Peec is struggling. A
+// locked month is different, it would keep them for good, so data.ts does not store one.
 const pull6h = cached('peec', 'aeoInformedSocial:6h', pull, { ttlSeconds: 21_600, healthCritical: true, version: 'v3' })
 const pull1h = cached('peec', 'aeoInformedSocial:1h', pull, { ttlSeconds: 3_600, healthCritical: true, version: 'v3' })
 

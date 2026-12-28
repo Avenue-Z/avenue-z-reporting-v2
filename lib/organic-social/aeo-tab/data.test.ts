@@ -13,6 +13,7 @@ vi.mock('./load', async (orig) => ({ ...(await orig<object>()), loadAeoTab: live
 
 import { AeoGateError } from '@/lib/organic-social/aeo-informed'
 import { world, input } from '@/lib/organic-social/aeo-informed/test-world'
+import { PeecHttpError } from '@/lib/organic-social/aeo-informed/peec-read'
 import { toTabResult, AEO_TAB_SELECTOR_VIA } from './load'
 import { requestKey } from '@/lib/organic-social/lock-day'
 import { CONTRACT_VERSION } from '@/lib/organic-social/aeo-informed/contract'
@@ -245,6 +246,25 @@ describe('the client\'s own settings, titles and quiet days', () => {
   it('a live window hands the setting on', async () => {
     await getAeoTabData({ ...base, setting, window: { start: '2026-10-01', end: '2026-10-11' }, asOf: '2026-10-11' })
     expect(live.mock.calls[0][0]).toMatchObject({ setting })
+  })
+  // The real adapter with every title only hashtags, so each listed post is looked up, and Peec refusing every lookup (Paul, PR 861).
+  it.each([[400, true], [403, true], [429, false], [500, false]] as const)('a month whose title lookups all answer %i is stored: %s', async (status, stored) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const actual = await vi.importActual<typeof import('@/lib/organic-social/aeo-informed')>('@/lib/organic-social/aeo-informed')
+    const inner = world().reader
+    capture.mockImplementation(() => actual.getAeoInformedSocial(input({
+      get: inner.get,
+      post: async (path: string, body: Record<string, unknown>, label?: string) => {
+        if (path === '/sources/urls/content') throw new PeecHttpError(status, path, 'x')
+        const answer = structuredClone(await inner.post(path, body, label)) as { data?: Record<string, unknown>[] }
+        for (const row of Array.isArray(answer.data) ? answer.data : []) if ('title' in row) row.title = '#Tag #Other'
+        return answer
+      },
+    })))
+    const r = await getAeoTabData(base)
+    expect(r).toMatchObject({ kind: 'ok', locked: stored })
+    if (r.kind === 'ok') expect(r.result.meta.titles.asked).toBeGreaterThan(0)
+    expect(writeLock).toHaveBeenCalledTimes(stored ? 1 : 0)
   })
   it('a locked month with a failed title lookup is served, not stored, and logs the count and no link', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
