@@ -42,7 +42,7 @@ describe('baseTitle', () => {
     expect(t.length).toBeGreaterThan(180)
   })
   it('control and text-direction characters go, and 200 characters is the limit, never half an emoji', () => {
-    expect(base(`a\u0000b\u202e${'x'.repeat(300)}`).title).toBe(`ab${'x'.repeat(198)}`)
+    expect(base(`a\u0000b\u202e${'x'.repeat(300)}`).title).toBe(`ab${'x'.repeat(197) + '…'}`)
     expect(base('🎉'.repeat(300) + 'word').title).toBe('🎉'.repeat(199) + '…')
     expect(base('🎉'.repeat(200)).title).toBe('🎉'.repeat(200))
   })
