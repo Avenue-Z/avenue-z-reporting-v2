@@ -49,3 +49,11 @@ test('the AEO graphs never load the database client in the browser', () => {
   expect([...mods].filter((m) => m.startsWith('lib/db/'))).toEqual([])
   expect(browserModules('lib/organic-social/aeo-tab/notes.ts').has('lib/db/client.ts')).toBe(true)
 })
+
+// The rebuilt AEO tab (spec 2026-12-28): the gap list and the chart run in the browser. A gap's action is found by a hash made on the server.
+test.each(['gap-list', 'trend-chart'])('the AEO %s never loads the database client or node:crypto in the browser', (name) => {
+  const mods = [...browserModules(`components/report-sections/organic-social/aeo-informed/${name}.tsx`)]
+  expect(mods).toContain('components/report-sections/organic-social/aeo-informed/copy.ts')
+  expect(mods.filter((m) => m.startsWith('lib/db/') || m === 'lib/organic-social/aeo-tab/action-key.ts' || m === 'lib/organic-social/aeo-informed/peec-read.ts')).toEqual([])
+  expect(mods.filter((m) => /from '(node:)?crypto'/.test(readFileSync(m, 'utf8')))).toEqual([])
+})

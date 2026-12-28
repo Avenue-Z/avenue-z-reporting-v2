@@ -4,6 +4,7 @@
 import { AEO_RANGE_LABEL, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import type { FourthGraph } from '@/lib/organic-social/aeo-informed'
 import { GRAPH_TITLE } from '@/lib/organic-social/aeo-tab/graph-titles'
+import { LIST_CAP } from '@/lib/organic-social/aeo-informed/list-cap'
 import { pctCompact } from '@/lib/organic-social/format'
 
 export const RANGE_LABEL: Record<AeoRange, string> = AEO_RANGE_LABEL
@@ -106,14 +107,15 @@ export const TOP_COMPETITOR = {
 
 export const CITED_POSTS_TITLE = 'Additional Cited Posts'
 export const COMPETITOR_POSTS_TITLE = 'Explore competitor posts'
-export const LIST_MAX = 'Top 20 max'
-const MAX = 20
+export const LIST_MAX = `Top ${LIST_CAP} max`
 /** "Top 20 of 57 cited posts, ranked by citations." and, when all of them are listed, "12 cited posts, ranked by citations." */
 export const listLine = (total: number, kind: 'cited posts' | 'competitor posts'): string =>
-  `${total > MAX ? `Top ${MAX} of ` : ''}${countText(total, kind.slice(0, -1))}, ranked by citations.`
+  `${total > LIST_CAP ? `Top ${LIST_CAP} of ` : ''}${countText(total, kind.slice(0, -1))}, ranked by citations.`
 
 export const GAPS_TITLE = 'URL gaps to act on'
 export const GAPS_RANKED = 'Ranked by total citations'
+export const GAPS_FILTER = { label: 'Platform', all: 'All' } as const
+export const GAPS_TOGGLE = { more: 'Show more gaps', fewer: 'Show fewer gaps' } as const
 /** `withAction`: at least one recommended action is on show to this reader. */
 export const gapsLine = (brand: string, withAction: boolean) =>
   `Sources that mention competitors but not ${brand}${withAction ? ', with a recommended organic social action' : ''}.`

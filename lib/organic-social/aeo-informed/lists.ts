@@ -7,6 +7,7 @@ import type { GapRow, SocialsRow } from './tables'
 import { competitorName, type BrandChannels } from './ownership'
 import { platformLabel, postLinkOf } from './post-link'
 import { baseTitle } from './titles'
+import { LIST_CAP } from './list-cap'
 
 export type PostRow = {
   /** The position in the full ordered list, from 1. A platform filter never renumbers it. */
@@ -35,7 +36,7 @@ export type Lists = {
   gapsByPlatform: { platform: PeecPlatform | null; total: number }[]
 }
 
-export const LIST_CAP = 20
+export { LIST_CAP }
 
 /** What a title is worked out from (titles.ts). */
 export type TitleAsk = { url: string; title: string | null; channelTitle: string | null }
