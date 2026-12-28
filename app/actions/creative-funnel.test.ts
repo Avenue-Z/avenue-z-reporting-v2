@@ -65,12 +65,39 @@ test('two simultaneous presses return the same row and the insert loser never st
   })
 })
 
-test.each(['running', 'waiting'])('joins %s before looking at limits, restarting only waiting', async (status) => {
+test.each([
+  ['running', '0 minutes', 0], ['waiting', '0 minutes', 0], ['waiting', '4 minutes 50 seconds', 0], ['waiting', '5 minutes 1 second', 1],
+])('joins %s asked for %s ago before looking at limits, with %i starts', async (status, age, starts) => {
   await add('done', '10 minutes', 'schedule')
-  await add(status)
+  await add(status, age)
   expect(await pull('a')).toMatchObject({ ok: true, row: { status } })
-  expect(post).toHaveBeenCalledTimes(status === 'waiting' ? 1 : 0)
+  expect(post).toHaveBeenCalledTimes(starts)
   expect(await rows()).toHaveLength(2)
+})
+
+test('pressing again and again on a fresh wait never starts another job', async () => {
+  for (let i = 0; i < 5; i++) expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(post).toHaveBeenCalledOnce()
+  expect(await rows()).toHaveLength(1)
+})
+
+test('a wait behind another client is joined without a start, however old, until nothing is ahead', async () => {
+  await add('running', '1 minute', 'schedule', null, 'b')
+  await add('waiting', '20 minutes')
+  for (let i = 0; i < 5; i++) expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting', behind: true } })
+  expect(token).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalled()
+  await pg.exec("update creative_funnel_refreshes set status = 'done', finished_at = now() where client_slug = 'b'")
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting', behind: false } })
+  expect(post).toHaveBeenCalledOnce()
+})
+
+test('a second person joins a start that worked, even when Google would now refuse', async () => {
+  expect(await pull('a')).toMatchObject({ ok: true })
+  post.mockResolvedValue({ ok: false, status: 503 })
+  auth.mockResolvedValue({ user: { ...staff.user, email: 'other@example.com' } })
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting', requestedBy: 'me@example.com' } })
+  expect(post).toHaveBeenCalledOnce()
 })
 
 test.each(['schedule', 'me@example.com'])('last completion by %s limits for an hour from finish', async (who) => {
@@ -141,6 +168,32 @@ test.each(['running', 'done'])('a lost reply after the worker reached %s cannot 
   expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('private')
 })
 
+test.each([
+  ['a new press', undefined], ['a restart', '10 minutes'],
+])('%s that fails logs the client and why, once', async (_, age) => {
+  const said = vi.mocked(console.error)
+  const failing = async () => {
+    await queue.reset()
+    said.mockClear()
+    if (age) await add('waiting', age)
+    expect(await pull('a')).toEqual({ ok: false, reason: 'start_failed' })
+    return said.mock.calls
+  }
+  for (const status of [401, 403, 404, 429, 500]) {
+    post.mockResolvedValue({ ok: false, status })
+    expect(await failing()).toEqual([[`[creative-funnel] start failed client=a status=${status}`]])
+  }
+  post.mockRejectedValue(new TypeError('private'))
+  expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=TypeError']])
+  token.mockRejectedValue(Object.assign(new Error('private'), { code: 'invalid_grant' }))
+  expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=invalid_grant']])
+})
+
+test('a start that works logs nothing', async () => {
+  expect(await pull('a')).toMatchObject({ ok: true })
+  expect(console.error).not.toHaveBeenCalled()
+})
+
 test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   let release!: (value: string) => void
@@ -157,6 +210,19 @@ test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (
   if (slow === 'token') expect(post).not.toHaveBeenCalled()
   else expect(post.mock.calls[0][1].signal.aborted).toBe(true)
   expect(await rows()).toMatchObject([{ status: 'failed', error: 'start_failed' }])
+  expect(console.error).toHaveBeenCalledExactlyOnceWith('[creative-funnel] start failed client=a reason=timeout')
+})
+
+test('an aborted request that rejects first is still a timeout in the log', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  post.mockImplementation((_, { signal }) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('private', 'AbortError')))
+  }))
+  const pending = pull('a')
+  await vi.waitUntil(() => post.mock.calls.length > 0)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(await pending).toEqual({ ok: false, reason: 'start_failed' })
+  expect(console.error).toHaveBeenCalledExactlyOnceWith('[creative-funnel] start failed client=a reason=timeout')
 })
 
 test('an unreadable queue returns unavailable and logs only the label', async () => {

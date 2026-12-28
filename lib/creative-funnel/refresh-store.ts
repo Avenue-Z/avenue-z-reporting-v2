@@ -67,6 +67,8 @@ export async function readRefresh(slug: string, report: Awaited<ReturnType<typeo
   }
 }
 
+// Not the only way out for a stalled run: the job closes dead rows itself when it starts and before each request it takes,
+// so mornings don't wait for a press. It beats every 30 seconds on its own thread, and a run closed here can't save.
 export async function closeDead(slug: string) {
   // Recheck liveness in the write itself, including a beat that arrived while waiting for the row lock.
   await db.update(jobs).set({ status: 'failed', error: 'stopped', finishedAt: sql`now()` }).where(or(

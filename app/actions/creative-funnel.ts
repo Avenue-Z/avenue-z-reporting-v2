@@ -5,11 +5,15 @@ import { auth } from '@/auth'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { isStaff } from '@/lib/auth/route-access'
-import { refreshJob, type PullResult } from '@/lib/creative-funnel/refresh'
+import { FIVE_MINUTES, refreshJob, type PullResult } from '@/lib/creative-funnel/refresh'
 import { closeDead, enqueue, failStart, latestReport, readRefresh } from '@/lib/creative-funnel/refresh-store'
 import { googleToken } from '@/lib/technical-audit/google'
 
-async function startJob(job: string): Promise<boolean> {
+async function startJob(job: string, client: string): Promise<boolean> {
+  const failed = (why: string) => {
+    console.error(`[creative-funnel] start failed client=${client} ${why}`)
+    return false
+  }
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 10_000)
   const expired = new Promise<false>((resolve) => {
@@ -17,14 +21,14 @@ async function startJob(job: string): Promise<boolean> {
   })
   try {
     const token = await Promise.race([googleToken(['https://www.googleapis.com/auth/cloud-platform']), expired])
-    if (!token || controller.signal.aborted) return false
+    if (!token || controller.signal.aborted) return failed('reason=timeout')
     const response = await Promise.race([fetch(`https://run.googleapis.com/v2/${job}:run`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, redirect: 'error',
     }), expired])
-    return response && response.ok
+    if (!response) return failed('reason=timeout')
+    return response.ok || failed(`status=${response.status}`)
   } catch (e) {
-    console.error(`[creative-funnel] start failed reason=${errorLabel(e)}`)
-    return false
+    return failed(`reason=${controller.signal.aborted ? 'timeout' : errorLabel(e)}`)
   } finally {
     clearTimeout(timeout)
   }
@@ -50,10 +54,12 @@ export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
     if (current?.status === 'running') return { ok: true, row: current }
 
     const restarting = current?.status === 'waiting'
+    // Its own start may still be coming up, and a live run takes the next in line when it ends. An extra job would only wait.
+    if (restarting && (current.behind || Date.now() - current.requestedAt <= FIVE_MINUTES)) return { ok: true, row: current }
     if (!restarting && current?.limit) return { ok: false, reason: 'limit', until: current.limit.until }
     const created = restarting ? undefined : await enqueue(clientSlug, session.user.email)
     // A conflict joins the winner without another POST. A restart never owns the waiting row.
-    const started = !(created || restarting) || await startJob(job)
+    const started = !(created || restarting) || await startJob(job, clientSlug)
     if (!started && created && await failStart(created)) return { ok: false, reason: 'start_failed' }
 
     const row = await readRefresh(clientSlug, await latestReport(clientSlug))
