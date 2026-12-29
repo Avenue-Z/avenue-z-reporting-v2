@@ -1,6 +1,6 @@
 # Social Listening: the "Without brand-owned" view
 
-Status: draft for my review. No code yet. Branch `feat/savannah-round-2-social-listening`, PR #871 into `dev`.
+Status: approved 2026-12-29 and built. Branch `feat/savannah-round-2-social-listening`, PR #871 into `dev`.
 Every claim about the code was read at 65d72805 (same tree as `dev`). Client figures and file names are kept out of this public repo;
 "the seven exports" are the real May to November 2026 files, measured on 2026-12-29 in a private note.
 
