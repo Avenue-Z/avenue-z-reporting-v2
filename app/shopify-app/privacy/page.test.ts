@@ -32,9 +32,17 @@ describe('the privacy policy', () => {
       expect(t).toContain(s)
   })
 
-  test('marks retention, who can see it and the contact as To be confirmed before launch, and invents no address', () => {
+  test('states how long it is kept, who can see it, and the contact decided on 2026-12-29', () => {
     const t = text()
-    expect(t.match(/To be confirmed before launch/g)?.length).toBe(3)
-    expect(t).not.toMatch(/@[a-z0-9-]+\.[a-z]/i)
+    expect(t).toContain('while the app is installed and your store is an Avenue Z client')
+    expect(t).toContain('Avenue Z team working on your account')
+    expect(t).toContain('engineers who run')
+    expect(t).not.toContain('To be confirmed')
+  })
+
+  test('gives privacy@avenuez.com as the only address, as a mail link', () => {
+    const html = renderToStaticMarkup(createElement(Page))
+    expect(html).toContain('href="mailto:privacy@avenuez.com"')
+    expect(text().match(/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]+/gi)).toEqual(['privacy@avenuez.com'])
   })
 })

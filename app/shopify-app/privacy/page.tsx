@@ -1,11 +1,9 @@
 import type { Metadata } from 'next'
 
-// Public, no login (proxy.ts does not match /shopify-app). The wording is a draft until open item O23 is settled.
+// Public, no login (proxy.ts does not match /shopify-app). Retention, who can see it and the contact were decided on
+// 2026-12-29 (open item O23); the page stays marked Draft until Thomas confirms them and the names question
+// (whether Shopify requires Level 2 name access for the report query) is settled.
 export const metadata: Metadata = { title: 'Avenue Z Reporting: Privacy policy' }
-
-function Pending() {
-  return <span className="text-text-muted italic">To be confirmed before launch</span>
-}
 
 export default function PrivacyPage() {
   return (
@@ -34,15 +32,18 @@ export default function PrivacyPage() {
           </p>
         </section>
         <section>
-          <h2 className="mb-2 text-xl font-bold">How long it is kept while the app is installed</h2>
+          <h2 className="mb-2 text-xl font-bold">How long it is kept</h2>
           <p>
-            <Pending />
+            We keep it while the app is installed and your store is an Avenue Z client. If either ends, it is deleted:
+            uninstalling starts the deletion described below, and when your work with Avenue Z ends we delete it within 30
+            days, even if the app is still installed.
           </p>
         </section>
         <section>
           <h2 className="mb-2 text-xl font-bold">Who can see it</h2>
           <p>
-            <Pending />
+            The Avenue Z team working on your account, the people at your company who use your Avenue Z reports, and the
+            engineers who run the reporting platform. Other Avenue Z clients never see it.
           </p>
         </section>
         <section>
@@ -55,7 +56,11 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">Contact</h2>
           <p>
-            <Pending />
+            Questions about your data, or a request to delete it:{' '}
+            <a className="underline" href="mailto:privacy@avenuez.com">
+              privacy@avenuez.com
+            </a>
+            .
           </p>
         </section>
       </div>
