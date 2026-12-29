@@ -119,9 +119,10 @@ The parser (`L/export-parse.ts`) gets a mode for this export. Input: file bytes,
   Upload it on Without brand-owned." Clients without the setting get no new check.
 
 **What V10 can't prove.** It shows the filter is on, not which way it works: an export of *only* brand-owned results might carry the same text
-(not verified). The seven files are the right way round: against the one unfiltered sheet in each, every file leaves out 21% to 26% of
+(not verified). The seven files are the right way round: against the one unfiltered sheet in each, every file leaves out 19% to 24% of
 results, September (the one with the odd file name) 22%, and November is within 3 results of the current page's donut. For later months,
-staff see one line in the new view when that donut and this export differ by more than 10%: "The current page counts <n> results without
+staff see one line in the new view when this export's results differ from that donut's total (the month's newest normal upload) by more than
+10% of the donut's total. Staff's own view only, never in Preview as client or the PDF: "The current page counts <n> results without
 brand-owned channels and this export counts <n>. Check the export's filter." It doesn't block, because exports pulled on different days do differ.
 
 **Sheets we don't read are ignored.** In all seven files "Share of media types by sentiment" came through without the owned filter. We
@@ -143,7 +144,7 @@ The filter name in a message or log would come from the client's setting, so nei
   `scripts/sl-load-unowned.ts`, loads one file per month through the same parser. It needs `--client`, `--month`, `--file` and `--host`, refuses
   a database whose host isn't `--host`, and only prints unless `--apply` is given (the pattern of `scripts/sl-enter-report.ts`). It skips a
   file whose hash is already that month's newest upload, so running it twice adds nothing. It takes only months before the tab's first month
-  (plus the first one, for the initial load), and always stores `before_open` true. Those months have no page of their own, so a corrected
+  (plus the first one, only while `clientsSee` is false), and always stores `before_open` true. Those months have no page of their own, so a corrected
   file always replaces the earlier one in year to date and the changes, released or not.
 - **`before_open`** means "saved before the client could see it". For this view that is: before the month opens, **or** while `clientsSee` is
   false. So corrections made before the release replace the earlier file everywhere, and after it the numbers a client saw stay the
@@ -164,7 +165,7 @@ The new view builds the same `SlMonthData` from the three new tables, with **no 
 
 History rows are left out because they hold what the delivered reports said **with** brand-owned results. Mixing them in would be wrong.
 
-Year to date restarts each January, as today. No reader compares one view with the other.
+Year to date restarts each January, as today. Nothing compares one view with the other, except the staff line in section 6.
 
 **Wording that would be untrue in the new view changes there only:**
 
@@ -188,7 +189,7 @@ Tooltips reuse the content owner's definitions for the same charts. I write no n
 
 Permissions don't change. The upload, trends and picks actions (`app/actions/social-listening.ts`) re-check the session, the client and the
 setting, and refuse `unowned` without it. Boxes and notes go through the shared commentary and chart note actions, which I don't change: they
-check the role and the known key, as they do for today's `b-*` boxes. A `bu-*` row on a client without the setting is never read or shown.
+check the role and the known key, as they do for today's `b-*` boxes. A `bu-*` row on a client without the setting is never shown.
 
 ## 10. PDF
 
@@ -245,7 +246,8 @@ Logs carry the slug, view, month, rule ids and sizes. Never a file name, the fil
 7. **Separation:** a box, note, trend or pick saved in one view never shows in the other; each action refuses a bad `view`.
 8. **PDF:** the field travels end to end, a bad value is refused, no field gives today's request, before release prints All results.
 9. **Store:** missing table is soft, any other error is not cached as "no data".
-10. **Script:** wrong host refused, dry run writes nothing, second run adds nothing, a correction becomes the baseline before and after release.
+10. **Script:** wrong host refused, dry run writes nothing, second run adds nothing, a correction to a month before the tab's
+    first becomes the baseline before and after release, the first month refused after release.
 11. **No setting, no change:** the new tables are never queried and the request and markup are today's.
 12. **Navigation:** the value is in the Suspense key; it survives the redirects, the pills and the month picker; the bulk export sends it for this
     tab only; the send helper's three conditions; an export from the Industry and Paid pills.
@@ -265,7 +267,8 @@ for the content owner, with snapshots of every other table before and after. Eac
 those aren't mine to ship. `scripts/migrate-http.ts` would apply all of them. So: a read-only check of that database's ledger and tables, then a
 guarded one-off script that runs only `0045` and records its hash and journal time, then a read-back. From then on Drizzle's own migrator skips
 the older pending ones there, because it goes by time. `migrate-http.ts` goes by hash and still applies them. `MIGRATIONS-PENDING.md` gets an entry
-that says so for each database.
+per database that says so, and names the two commands that would skip them silently: `npm run db:migrate` (also the manual production
+workflow) and `npm run db:migrate:staging`.
 
 1. Staging has `clientsSee` true, so she can review it as the client will see it.
 2. Production starts false. The team writes the analysis and the November trends there.

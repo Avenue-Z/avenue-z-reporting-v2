@@ -26,3 +26,9 @@ Spec: `2026-12-29-social-listening-without-brand-owned-design.md`.
 6. The script: the uploader is a required `--by` email, it has its own insert (`insertUpload` calls `updateTag`), and it refuses a client
    without the setting.
 7. Before release, also compare the current page's donut with the new view's share of sentiment for the month.
+
+## Round 2 (2026-12-29, changed lines only): all 7 majors closed, no new blocker or major, 5 new minor
+
+All five had one obvious fix and are in the spec: the script can't move the first month's baseline after release; the measured range is 19% to
+24% (I had it wrong); the two migration commands that skip silently are named; a `bu-*` row is "never shown", not "never read"; the 10% line's
+base, source and audience are stated. No round 3.
