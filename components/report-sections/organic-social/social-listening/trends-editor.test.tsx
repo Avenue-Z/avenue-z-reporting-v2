@@ -4,9 +4,9 @@
 import { describe, expect, test, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), refresh: vi.fn() }))
+const h = vi.hoisted(() => ({ save: vi.fn(async () => ({ ok: true })), refresh: vi.fn(), approve: vi.fn(async () => ({ ok: true })) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }))
-vi.mock('@/app/actions/social-listening', () => ({ saveTrendsAction: h.save, approveTrendsAction: vi.fn() }))
+vi.mock('@/app/actions/social-listening', () => ({ saveTrendsAction: h.save, approveTrendsAction: h.approve }))
 
 import { TrendsBlock } from './trends'
 
@@ -74,4 +74,13 @@ describe('TrendsBlock editor', () => {
     open()
     expect(screen.getByText(/Type each change as a number, like 12, -40 or 5.1K/)).toBeInTheDocument()
   })
+})
+
+test('on the view without brand-owned results, Approve and Save name that view', async () => {
+  render(<TrendsBlock lists={null} draft={{ lists: LISTS, status: 'draft' }} clientSlug="a-client" range="custom:2026-11-01,2026-11-30" caps={{ canEdit: true, canApprove: true }} view="unowned" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  await waitFor(() => expect(h.approve).toHaveBeenCalledWith({ clientSlug: 'a-client', range: 'custom:2026-11-01,2026-11-30', seen: LISTS, view: 'unowned' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit trends' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(h.save).toHaveBeenCalledWith(expect.objectContaining({ view: 'unowned' })))
 })

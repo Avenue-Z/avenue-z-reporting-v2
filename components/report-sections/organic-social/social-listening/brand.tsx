@@ -58,8 +58,8 @@ export function prevKey(month: string): string {
   const [y, m] = month.split('-').map(Number)
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
 }
-/** "vs Sep report", as the mockup labels every change. */
-export const vsLabel = (month: string) => `vs ${monthName(prevKey(month)).slice(0, 3)} report`
+/** "vs Sep report", as the mockup labels every change; "vs Sep" without brand-owned results, which no report showed. */
+export const vsLabel = (month: string, view: SlBrandView = 'all') => `vs ${monthName(prevKey(month)).slice(0, 3)}${view === 'unowned' ? '' : ' report'}`
 
 /** A tile's value as the mockup prints it: counts in full, engagement and reach short with the exact number under. */
 export function tileValue(t: SlTile): { value: string; sub?: string } {
@@ -122,7 +122,15 @@ export function ConversationThemes({ show, box }: { show: boolean; box: ReactNod
 
 const lastDay = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
 
-export function SourceLine({ topicName, month }: { topicName: string; month: string }) {
+export function SourceLine({ topicName, month, view = 'all' }: { topicName: string; month: string; view?: SlBrandView }) {
+  if (view === 'unowned') {
+    return (
+      <p className={s.source}>
+        Source: Talkwalker export of the topic &quot;{topicName}&quot;, {monthName(month)} 1 to {lastDay(month)}, {month.slice(0, 4)} (Eastern).
+        Changes compare with {monthName(prevKey(month))}&apos;s export without brand-owned results.
+      </p>
+    )
+  }
   return (
     <p className={s.source}>
       Source: Talkwalker export of the topic &quot;{topicName}&quot;, {monthName(month)} 1 to {lastDay(month)}, {month.slice(0, 4)} (Eastern).
@@ -145,17 +153,26 @@ export function networkLabel(raw: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : raw
 }
 
-export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicName, cols, exporting, notes, sort }: TopicPageProps) {
+/** The charts both views draw: each view has its own analysis box and notes for them. */
+type BrandChart = 'kpis' | 'daily' | 'sent' | 'cross' | 'ytd' | 'posneu' | 'reddit' | 'media' | 'mediasent' | 'themes' | 'trends' | 'authors'
+
+export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicName, cols, exporting, notes, sort, brandView = 'all' }: TopicPageProps) {
   const r = view.ready
-  const label = vsLabel(view.month)
+  const unowned = brandView === 'unowned'
+  // The view's own analysis boxes and notes. Hints and the Line / Columns choice are the same charts in both views.
+  const box = (chart: BrandChart): ReactNode => {
+    const id: SlBoxId = unowned ? `bu-${chart}` : `b-${chart}`
+    return boxes[id]
+  }
+  const label = vsLabel(view.month, brandView)
   const posNeuPoints = r ? fromFirst(r.posNeu, r.ytd) : []
   const ytd = r ? fromFirst(r.ytd) : []
   const reddit = r?.reddit ? fromFirst(r.reddit) : []
   const n = {
-    daily: notesFor(notes, 'sl-b-daily', r ? r.daily.map((d) => d.day) : []),
-    ytd: notesFor(notes, 'sl-b-ytd', ytd.map((p) => p.month)),
-    posneu: notesFor(notes, 'sl-b-posneu', posNeuPoints.map((p) => p.month)),
-    reddit: notesFor(notes, 'sl-b-reddit', reddit.map((p) => p.month)),
+    daily: notesFor(notes, unowned ? 'sl-bu-daily' : 'sl-b-daily', r ? r.daily.map((d) => d.day) : []),
+    ytd: notesFor(notes, unowned ? 'sl-bu-ytd' : 'sl-b-ytd', ytd.map((p) => p.month)),
+    posneu: notesFor(notes, unowned ? 'sl-bu-posneu' : 'sl-b-posneu', posNeuPoints.map((p) => p.month)),
+    reddit: notesFor(notes, unowned ? 'sl-bu-reddit' : 'sl-b-reddit', reddit.map((p) => p.month)),
   }
   return (
     <div className={s.view}>
@@ -169,11 +186,11 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
                 return <Kpi key={t.title} title={t.title} value={v.value} sub={v.sub} delta={t.change} label={label} tooltip={slTileTooltip('brand', t.id)} />
               })}
             </div>
-            {boxes['b-kpis']}
+            {box('kpis')}
           </SlSection>
 
           <SlSection>
-            <SlCard title="Results over time" meta={`${fmt(r.results)} results`} box={boxes['b-daily']} tooltip={slCardTooltip('b-daily')}>
+            <SlCard title="Results over time" meta={`${fmt(r.results)} results`} box={box('daily')} tooltip={slCardTooltip('b-daily')}>
               <LineChart days={r.daily} color="#60FDFF" id="sl-gb" marks={n.daily.marks} />
               <SlNotesPanel notes={n.daily} title="Results over time" />
             </SlCard>
@@ -183,7 +200,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
             {/* The two donuts stay side by side, as on the approved tab; each box sits under its card, and the pair row lines
                 the cards up to one height and the boxes up to one line (frames.module.css .pair). */}
             <div className={`${s.grid} ${s.g2} ${f.pair}`}>
-              <SlCard title="Share of sentiment" meta="All results" box={boxes['b-sent']} tooltip={slCardTooltip('b-sent')} bodyClassName={s.donutWrap}>
+              <SlCard title="Share of sentiment" meta={unowned ? `${fmt(r.results)} results` : 'All results'} box={box('sent')} tooltip={slCardTooltip('b-sent')} bodyClassName={s.donutWrap}>
                 <Donut counts={r.sentiment.counts} />
                 <Legend counts={r.sentiment.counts} pct={r.sentiment.pct} changes={r.sentiment.change} label={label} />
               </SlCard>
@@ -195,18 +212,18 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
                 </SlCard>
               )}
             </div>
-            <SlCard title="Sentiment by media type" meta="Results per media type" box={boxes['b-cross']} tooltip={slCardTooltip('b-cross')}>
+            <SlCard title="Sentiment by media type" meta="Results per media type" box={box('cross')} tooltip={slCardTooltip('b-cross')}>
               <HBars rows={r.cross} />
             </SlCard>
           </SlSection>
 
-          <SlSection title="Year to date" line={`Earlier months as presented in each month's report; ${monthName(view.month)} from this export`}>
-            <SlCard title={`Sentiment, ${ytdSpan(r.ytd, view.month)}`} meta="% of results" box={boxes['b-ytd']} tooltip={slCardTooltip('b-ytd')}>
+          <SlSection title="Year to date" line={unowned ? 'Each month from its own Talkwalker export' : `Earlier months as presented in each month's report; ${monthName(view.month)} from this export`}>
+            <SlCard title={`Sentiment, ${ytdSpan(r.ytd, view.month)}`} meta="% of results" box={box('ytd')} tooltip={slCardTooltip('b-ytd')}>
               <Toggled id="b-ytd" cols={cols} exporting={exporting} line={<SentimentLines points={ytd} marks={n.ytd.marks} />}
                 columns={<YtdColumns points={ytd} aria={`Brand sentiment by month, ${ytdSpan(r.ytd, view.month)}`} marks={n.ytd.marks} />} />
               <SlNotesPanel notes={n.ytd} title="Sentiment, year to date" />
             </SlCard>
-            <SlCard title="Positive + neutral combined" meta="% of results" box={boxes['b-posneu']} tooltip={slCardTooltip('b-posneu')}>
+            <SlCard title="Positive + neutral combined" meta="% of results" box={box('posneu')} tooltip={slCardTooltip('b-posneu')}>
               <Toggled id="b-posneu" cols={cols} exporting={exporting}
                 line={<PointLines months={posNeuPoints.map((p) => p.month)} series={[
                   { name: 'Positive + neutral', vals: posNeuPoints.map((p) => p.value), color: SENTIMENT_COLORS.pos },
@@ -217,7 +234,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
               <SlNotesPanel notes={n.posneu} title="Positive + neutral combined" />
             </SlCard>
             {r.reddit && (
-              <SlCard title="Reddit sentiment" meta="% of Reddit results" box={boxes['b-reddit']} tooltip={slCardTooltip('b-reddit')}>
+              <SlCard title="Reddit sentiment" meta="% of Reddit results" box={box('reddit')} tooltip={slCardTooltip('b-reddit')}>
                 <Toggled id="b-reddit" cols={cols} exporting={exporting} line={<SentimentLines points={reddit} marks={n.reddit.marks} />}
                   columns={<YtdColumns points={reddit} aria="Reddit sentiment by month" marks={n.reddit.marks} />} />
                 <SlNotesPanel notes={n.reddit} title="Reddit sentiment" />
@@ -226,11 +243,12 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
           </SlSection>
 
           <SlSection title="Media types">
-            {/* The change compares with last month as the client saw it: the delivered report's counts, else its export (D4). */}
-            <SlCard title="Share of media types" meta={`Change vs the ${monthName(prevKey(view.month))} ${r.mediaVs === 'export' ? 'export' : 'report'}`} box={boxes['b-media']} tooltip={slCardTooltip('b-media')}>
+            {/* The change compares with last month as the client saw it: the delivered report's counts, else its export (D4).
+                Without brand-owned results there is only ever an export, so it never says "report". */}
+            <SlCard title="Share of media types" meta={`Change vs the ${monthName(prevKey(view.month))} ${unowned || r.mediaVs === 'export' ? 'export' : 'report'}`} box={box('media')} tooltip={slCardTooltip('b-media')}>
               <MediaShare rows={r.media} />
             </SlCard>
-            <SlCard title="Share of media types by sentiment" meta="Where each sentiment came from" box={boxes['b-mediasent']} tooltip={slCardTooltip('b-mediasent')}>
+            <SlCard title="Share of media types by sentiment" meta="Where each sentiment came from" box={box('mediasent')} tooltip={slCardTooltip('b-mediasent')}>
               <SentimentByMedia rows={r.cross} colorFor={mediaColor} />
             </SlCard>
           </SlSection>
@@ -239,14 +257,14 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
 
       <SlSection title="Themes">
         {r && (
-          <SlCard title="Keyword themes" meta="Size = share of results" box={boxes['b-themes']} tooltip={slCardTooltip('b-themes')}>
+          <SlCard title="Keyword themes" meta="Size = share of results" box={box('themes')} tooltip={slCardTooltip('b-themes')}>
             <Cloud themes={r.themes} colorFor={(t) => t.color} />
             <Key items={[{ name: 'Mostly positive', color: SENTIMENT_COLORS.pos }, { name: 'Mostly neutral', color: SENTIMENT_COLORS.neu }, { name: 'Mostly negative', color: SENTIMENT_COLORS.neg }]} />
           </SlCard>
         )}
         {view.show.trends && (
-          <SlCard title="Trends in keyword themes" meta={`vs ${monthName(prevKey(view.month))}, typed from the Talkwalker dashboard`} box={boxes['b-trends']} tooltip={slCardTooltip('b-trends')}>
-            <TrendsBlock lists={view.trends.lists} draft={view.trends.draft} clientSlug={clientSlug} range={range} caps={caps} />
+          <SlCard title="Trends in keyword themes" meta={`vs ${monthName(prevKey(view.month))}, typed from the Talkwalker dashboard`} box={box('trends')} tooltip={slCardTooltip('b-trends')}>
+            <TrendsBlock lists={view.trends.lists} draft={view.trends.draft} clientSlug={clientSlug} range={range} caps={caps} {...(unowned ? { view: 'unowned' as const } : {})} />
           </SlCard>
         )}
         <ConversationThemes show={view.show.conv} box={boxes['b-conv']} />
@@ -254,7 +272,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
 
       {r && (
         <AuthorsSection r={r} prevShort={monthName(prevKey(view.month)).slice(0, 3)} networkLabel={networkLabel} caps={caps}
-          clientSlug={clientSlug} range={range} sort={sort ?? 'posts'} exporting={exporting} box={boxes['b-authors']} />
+          clientSlug={clientSlug} range={range} sort={sort ?? 'posts'} exporting={exporting} box={box('authors')} {...(unowned ? { brandView: 'unowned' as const } : {})} />
       )}
 
       {view.show.posts && (
@@ -267,7 +285,7 @@ export function BrandPage({ view, boxes, clientSlug, range, caps, upload, topicN
       <AnalysisOnly title="Key takeaways" show={view.show.takeaways} box={boxes['b-takeaways']} />
       <AnalysisOnly title="Keyword appendix" show={view.show.keywords} box={boxes['b-keywords']} />
 
-      {r && <SourceLine topicName={topicName} month={view.month} />}
+      {r && <SourceLine topicName={topicName} month={view.month} view={brandView} />}
     </div>
   )
 }

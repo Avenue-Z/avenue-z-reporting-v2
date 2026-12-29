@@ -40,6 +40,11 @@ describe('PickToggle', () => {
     expect(action.pickSlItemAction).toHaveBeenCalledWith({ clientSlug: 'a-client', range: 'custom:2026-10-01,2026-10-31', kind: 'author', key: 'id-1', state: 'hidden' })
     expect(nav.refresh).toHaveBeenCalled()
   })
+  test('on the view without brand-owned results, the pick names that view', async () => {
+    render(<PickToggle clientSlug="a-client" range="custom:2026-10-01,2026-10-31" kind="author" itemKey="id-1" shown name="Author 1" view="unowned" />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Hide Author 1 for this month' })) })
+    expect(action.pickSlItemAction).toHaveBeenCalledWith({ clientSlug: 'a-client', range: 'custom:2026-10-01,2026-10-31', kind: 'author', key: 'id-1', state: 'hidden', view: 'unowned' })
+  })
   test('a refused pick shows the reason and does not refresh', async () => {
     action.pickSlItemAction.mockResolvedValueOnce({ ok: false, error: "That card is not in this month's export. Reload to see it." } as never)
     render(<PickToggle clientSlug="a-client" range="r" kind="card" itemKey="Most active site" shown={false} name="Most active site" />)
