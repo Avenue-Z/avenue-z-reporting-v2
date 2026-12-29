@@ -2124,7 +2124,7 @@ The setting, by a guarded one-off in the same place: `jsonb_set(dash_social_conf
 
 ## After the PR is approved
 
-Each line waits for my go. Order per database: ledger check, `0045` alone, code, setting, seven files, check.
+Each line waits for my go. Order per database: ledger check, `0045` alone, code, setting, files, check. **Changed after the build: staging and production get July to November only. May and June are never loaded there, so year to date starts in July.**
 
 1. **Dev:** merge the PR. The database is already done in Task 10.
 2. **Staging:** snapshot every table, `0045`, promote `dev` to `staging`, setting with `clientsSee: true`, the seven files, snapshot again. Only the new tables and that one setting may differ. The content owner reviews there.

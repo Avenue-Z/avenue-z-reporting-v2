@@ -18,7 +18,7 @@ owner asked for it on 2026-12-29 and settled six questions in writing the same d
 | 15 metrics plus the four "most active / most influential" cards; nothing else | Content owner |
 | Three-word keyword themes in the new view; the current page keeps two-word | Content owner |
 | Exports are used as filtered: no account is removed by us | Content owner |
-| Year to date starts in May 2026, from seven monthly files | Me |
+| Year to date starts in July 2026, from five monthly files (July to November). Changed after the build, it was May: her written answer leaves May and June out, and I agreed. No code change, the charts start at the first month loaded | Savannah |
 | It goes in the November report clients already have | Content owner |
 | Clients see it only once I turn it on, after she approves it | Mine; she didn't object |
 
@@ -238,7 +238,7 @@ Logs carry the slug, view, month, rule ids and sizes. Never a file name, the fil
    most rows, and a tie; shifted and unshifted Overview rows; the filter missing on one sheet, on all, and on a sheet we don't read.
 2. **Wrong slot:** each file refused in the other's slot; no check for a client without the setting.
 3. **Setting:** absent, valid, each malformed form; the default of `clientsSee`.
-4. **Numbers:** the view from unowned uploads only; history rows never used; the May start; a gap; January; `before_open` before and after
+4. **Numbers:** the view from unowned uploads only; history rows never used; the start at the first month loaded; a gap; January; `before_open` before and after
    release, with a correction each time.
 5. **Visibility:** every row of the section 3 table, and a client link to a view it can't have.
 6. **Page:** exactly the sections in section 2 for each view; the four wording changes; a test that All results renders the same markup as
@@ -260,7 +260,7 @@ Outside the repo, read-only: all seven real files parse and match the totals I m
 
 ## 14. Rollout
 
-Each database, in this order: migration, code, setting (`clientsSee` false), the seven files, check. Dev first for my own look, then staging
+Each database, in this order: migration, code, setting (`clientsSee` false), the July to November files (never May or June), check. Dev first for my own look, then staging
 for the content owner, with snapshots of every other table before and after. Each database write waits for my go.
 
 **The migration goes in alone.** `MIGRATIONS-PENDING.md` lists other tools' migrations (`0035` to `0044`) that some databases don't have yet, and
