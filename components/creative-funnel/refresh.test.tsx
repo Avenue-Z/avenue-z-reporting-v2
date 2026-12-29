@@ -138,7 +138,7 @@ test('a press that only joined a wait leaves Try again there, so a fast browser 
 
 test.each([
   ['refused', "You can't do this here. Sign in again, or ask Thomas."],
-  ['unknown_client', "You can't do this here. Sign in again, or ask Thomas."],
+  ['unknown_client', "This client isn't here anymore."],
   ['unavailable', "Can't check that right now. Try again."],
   ['start_failed', "Couldn't start the pull. Try again in a few minutes."],
 ])('explains a %s press', async (reason, sentence) => {
@@ -225,5 +225,31 @@ test('a press on a client that was paused meanwhile says so and drops the button
   mocks.press.mockResolvedValueOnce({ ok: false, reason: 'paused' })
   await press('Pull new numbers')
   expect(line()).toBe('This client is paused, so nothing was pulled.')
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('the paused message stays when a request is still waiting, and nothing keeps polling', async () => {
+  const asked = { ...waiting, requestedAt: now - 360_000 }
+  reply(asked)
+  render(view(asked))
+  mocks.press.mockResolvedValueOnce({ ok: false, reason: 'paused' })
+  await press('Try again')
+  vi.mocked(fetch).mockClear()
+  await tick(60_000)
+  expect(line()).toBe('This client is paused, so nothing was pulled.')
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('a client removed while someone watches, or before they press, says it is gone', async () => {
+  render(view(waiting))
+  vi.mocked(fetch).mockResolvedValue(new Response("This client isn't here.", { status: 404 }))
+  await tick()
+  expect(line()).toBe("This client isn't here anymore.")
+  cleanup()
+  render(view(null))
+  mocks.press.mockResolvedValueOnce({ ok: false, reason: 'unknown_client' })
+  await press('Pull new numbers')
+  expect(line()).toBe("This client isn't here anymore.")
   expect(screen.queryByRole('button')).toBeNull()
 })

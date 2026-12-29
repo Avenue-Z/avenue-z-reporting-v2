@@ -271,3 +271,12 @@ test('with client setup off, the clients table is never read', async () => {
   expect(await pull('a')).toMatchObject({ ok: true })
   expect(queries.join()).not.toContain('creative_funnel_clients')
 })
+
+test('a press on a paused client still closes its own dead wait, so starting it again is not held up', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('paused')
+  await add('waiting', '4 hours')
+  expect(await pull('a')).toEqual({ ok: false, reason: 'paused' })
+  expect(await rows()).toMatchObject([{ status: 'failed', error: 'stopped' }])
+  expect(post).not.toHaveBeenCalled()
+})
