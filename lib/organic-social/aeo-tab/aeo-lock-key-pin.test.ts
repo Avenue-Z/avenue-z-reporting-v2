@@ -20,6 +20,11 @@ import { beforeEach, expect, test, vi } from 'vitest'
 // trend. Re-pinned deliberately after a read-only check that day: production has no AEO lock row, and staging's saved months (Renaissance, in
 // review) are pulled again on their next view, each with a `late lock` line. No client has seen the tab.
 // The same release adds the client's leave-out list (leaveOut) to the key, and takes min from the client's setting.
+//
+// 2026-12-29: the key gained `names` ('learned'): a day Peec left the channel name off now takes the name it gives that post on another day of
+// the pull (channel-names.ts), so months and year to date views reaching before 2026-09-08 change. Re-pinned deliberately after a read-only check
+// that day: production has no AEO lock row, and staging's saved months (Renaissance, in review) are pulled again on their next view. No client has
+// seen the tab.
 
 const { readLock } = vi.hoisted(() => ({ readLock: vi.fn(async (): Promise<{ response: unknown } | null> => ({ response: { stored: true } })) }))
 vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock: vi.fn() }))
@@ -42,9 +47,9 @@ test('the lock keys a September view hands the store, per range and min, are pin
     keys.push(String((readLock.mock.calls[0] as unknown[])[1]))
   }
   expect(keys).toEqual([
-    '6cad481472c794884a69494243fe8c4eceb72c07cda558859a7f9020b9261f89', // Month, min 2
-    'c774acada70015f392f8c9f9a05fd46bafb02af1b5d59d8b3e5b111ab26e9147', // YTD, min 2
-    'b282443be790b8a4a2eb7f0d77950d5ea1994d554d71dcb3c2a0ec7d042d16ba', // All time, min 2
-    'fd33da9cb4296982f325d1c5b628caec31bdcf89453a61b4c0afd5d5d83df81d', // Month, min 1
+    '7b5375bbebd65f073a60467a927d2e7fa2d98f358d129ea01a3c2babf7805727', // Month, min 2
+    '5b08fc9cad137d9e556a08cce0febad6331832c62203b786cd3c4a31877090f8', // YTD, min 2
+    '65bca6999ee20fdd23e201fb1ce7d38756634167979daea6ed0796817625e4f9', // All time, min 2
+    'a223215e7f348d90e1c1d62cf33410a6c13cf3123044445e0b3373751a6b4a2c', // Month, min 1
   ])
 })

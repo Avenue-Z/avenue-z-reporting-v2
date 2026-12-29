@@ -200,7 +200,7 @@ describe('aeoLockKey', () => {
   it('the key hashes the selector kind from AEO_TAB_SELECTOR_VIA, alongside every other input', () => {
     const k = { projectId: 'p', selector: 'Organic Social', window: SEP, asOf: '2026-09-30', min: 2, leaveOut: [] as string[], fourthGraph: 'instagram' as const, range: 'month' as const }
     expect(aeoLockKey(k)).toBe(requestKey('aeoInformedSocial', {
-      projectId: 'p', selector: 'Organic Social', via: AEO_TAB_SELECTOR_VIA, window: { start: SEP.start, end: SEP.end }, asOf: '2026-09-30', min: 2, leaveOut: [], fourthGraph: 'instagram', compare: true, contract: CONTRACT_VERSION,
+      projectId: 'p', selector: 'Organic Social', via: AEO_TAB_SELECTOR_VIA, window: { start: SEP.start, end: SEP.end }, asOf: '2026-09-30', min: 2, leaveOut: [], fourthGraph: 'instagram', compare: true, contract: CONTRACT_VERSION, names: 'learned',
     }))
   })
   it('a lock capture asks the adapter for the same selector kind the key names', async () => {
