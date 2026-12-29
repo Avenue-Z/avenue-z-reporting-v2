@@ -34,7 +34,8 @@ describe('the privacy policy', () => {
 
   test('states how long it is kept, who can see it, and the contact decided on 2026-12-29', () => {
     const t = text()
-    expect(t).toContain('while the app is installed and your store is an Avenue Z client')
+    expect(t).toContain('We keep it for as long as the app is installed')
+    expect(t).not.toContain('Avenue Z ends')
     expect(t).toContain('Avenue Z team working on your account')
     expect(t).toContain('engineers who run')
     expect(t).not.toContain('To be confirmed')

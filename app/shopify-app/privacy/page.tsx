@@ -34,9 +34,8 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">How long it is kept</h2>
           <p>
-            We keep it while the app is installed and your store is an Avenue Z client. If either ends, it is deleted:
-            uninstalling starts the deletion described below, and when your work with Avenue Z ends we delete it within 30
-            days, even if the app is still installed.
+            We keep it for as long as the app is installed, so your reports can compare against earlier periods.
+            Uninstalling starts the deletion described below.
           </p>
         </section>
         <section>
