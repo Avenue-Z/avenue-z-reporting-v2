@@ -90,7 +90,7 @@ export function SourceQualityTable({ data }: SourceQualityTableProps) {
     <div className="rounded-lg border border-white/[0.06] bg-bg-surface p-6">
       <div className="mb-5 flex items-center gap-2">
         <h3 className="text-lg font-bold text-white">Source Performance</h3>
-        <InlineTooltip text="Full-year 2026 inbound contacts by traffic source. ICP Rate = ICP ÷ Total — reveals which channels drive the best-quality leads, not just the highest volume." />
+        <InlineTooltip text="Inbound contacts so far this year by traffic source. ICP Rate = ICP ÷ Total — reveals which channels drive the best-quality leads, not just the highest volume." />
       </div>
 
       <div className="overflow-x-auto">

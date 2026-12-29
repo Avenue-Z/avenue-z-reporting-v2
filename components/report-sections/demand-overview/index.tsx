@@ -219,7 +219,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
   const mcpContacts     = contacts?.mcp    ?? null
 
   // samePeriodLastYearTotal from getYearlyContactStats is a fast count-only query —
-  // same Jan-1-to-today window in 2025, online contacts only.
+  // same Jan-1-to-today window last year, online contacts only.
   const priorYearOnline  = contactsYearly?.samePeriodLastYearTotal ?? null
   const inboundYoYDelta  = (onlineContacts != null && priorYearOnline != null && priorYearOnline > 0)
     ? ((onlineContacts - priorYearOnline) / priorYearOnline) * 100
@@ -230,23 +230,26 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
 
   const closeYear = (d: { properties?: { closedate?: string | null } }, yr: number) => {
     const cd = d.properties?.closedate
-    return cd ? new Date(cd).getFullYear() === yr : false
+    return cd ? new Date(cd).getUTCFullYear() === yr : false
   }
+  // This year and last, by the calendar (UTC, as the HubSpot contact numbers count).
+  const year      = new Date().getUTCFullYear()
+  const priorYear = year - 1
 
   const HIDDEN_STAGE_IDS = new Set([...CLOSED_STAGE_IDS, '1047007274'])
 
-  const openDeals     = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties?.dealstage ?? '') && closeYear(d, 2026))
-  const closedWon     = deals.filter((d) => d.properties?.dealstage === '1043842411' && closeYear(d, 2026))
-  const openDeals2025 = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties?.dealstage ?? '') && closeYear(d, 2025))
-  const closedWon2025 = deals.filter((d) => d.properties?.dealstage === '1043842411' && closeYear(d, 2025))
+  const openDeals     = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties?.dealstage ?? '') && closeYear(d, year))
+  const closedWon     = deals.filter((d) => d.properties?.dealstage === '1043842411' && closeYear(d, year))
+  const openDealsPrior = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties?.dealstage ?? '') && closeYear(d, priorYear))
+  const closedWonPrior = deals.filter((d) => d.properties?.dealstage === '1043842411' && closeYear(d, priorYear))
 
   const pipelineValue     = openDeals.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
   const closedWonValue    = closedWon.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
-  const pipelineValue2025 = openDeals2025.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
-  const closedWon2025Val  = closedWon2025.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
+  const pipelineValuePrior = openDealsPrior.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
+  const closedWonPriorVal  = closedWonPrior.reduce((s, d) => s + (parseFloat(d.properties?.amount ?? '0') || 0), 0)
 
-  const pipelineYoYDelta = pipelineValue2025 > 0
-    ? ((pipelineValue - pipelineValue2025) / pipelineValue2025) * 100
+  const pipelineYoYDelta = pipelineValuePrior > 0
+    ? ((pipelineValue - pipelineValuePrior) / pipelineValuePrior) * 100
     : undefined
 
   // ── Contact breakdown (organic contacts) ─────────────────────────────────
@@ -303,13 +306,13 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       delta:     inboundYoYDelta,
       color:     CHART_COLORS.hubspot,
       connector: 'qualifies\nto pipeline',
-      heroLabel: 'contacts created in 2026 (YTD)',
+      heroLabel: `contacts created in ${year} (YTD)`,
       badge:     'YTD',
       stats: [
         { label: 'ICP Contacts',     value: icpContacts  != null ? icpContacts.toLocaleString()          : '—' },
         { label: 'MCP Contacts',     value: mcpContacts  != null ? mcpContacts.toLocaleString()          : '—' },
         { label: 'Offline Contacts', value: contacts?.offline != null ? contacts.offline.toLocaleString() : '—' },
-        { label: '2025 Online (YTD)', value: priorYearOnline != null ? priorYearOnline.toLocaleString() : '—' },
+        { label: `${priorYear} Online (YTD)`, value: priorYearOnline != null ? priorYearOnline.toLocaleString() : '—' },
       ],
     },
     {
@@ -325,8 +328,8 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
         { label: 'Open Deals',        value: openDeals.length.toLocaleString() },
         { label: 'Closed Won',        value: fmtUSD(closedWonValue) },
         { label: 'Closed Won Deals',  value: closedWon.length.toLocaleString() },
-        { label: '2025 Open Pipeline', value: pipelineValue2025 > 0 ? fmtUSD(pipelineValue2025) : '—' },
-        { label: '2025 Closed Won',    value: closedWon2025Val > 0  ? fmtUSD(closedWon2025Val)  : '—' },
+        { label: `${priorYear} Open Pipeline`, value: pipelineValuePrior > 0 ? fmtUSD(pipelineValuePrior) : '—' },
+        { label: `${priorYear} Closed Won`,    value: closedWonPriorVal > 0  ? fmtUSD(closedWonPriorVal)  : '—' },
       ],
     },
   ]

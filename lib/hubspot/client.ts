@@ -123,10 +123,12 @@ type InboundBuckets = {
   byDayForm: Record<string, Record<string, ProfileBucket>>  // dayKey → formName → counts
 }
 
-const load2025InboundContacts = cache(async (clientSlug: string): Promise<InboundBuckets> => {
+/** One calendar year's online contacts (UTC). The year is an argument, never written into the code: this used to be one
+ *  loader for 2025 and one for 2026, so every 2027 day would have read 0. */
+const loadInboundContacts = cache(async (clientSlug: string, year: number): Promise<InboundBuckets> => {
   const hs = await getHubSpotClient(clientSlug)
-  const yrStart = String(new Date('2025-01-01T00:00:00Z').getTime())
-  const yrEnd   = String(new Date('2026-01-01T00:00:00Z').getTime())
+  const yrStart = String(Date.UTC(year, 0, 1))
+  const yrEnd   = String(Date.UTC(year + 1, 0, 1))
 
   const data: InboundBuckets = {
     total: 0, icp: 0, mcp: 0, unidentified: 0,
@@ -195,77 +197,25 @@ const load2025InboundContacts = cache(async (clientSlug: string): Promise<Inboun
   return data
 })
 
-const load2026InboundContacts = cache(async (clientSlug: string): Promise<InboundBuckets> => {
-  const hs = await getHubSpotClient(clientSlug)
-  const yr2026Start = String(new Date('2026-01-01T00:00:00Z').getTime())
-  const yr2026End   = String(new Date('2027-01-01T00:00:00Z').getTime())
+/** The first year these reports count; earlier days read 0, as they always have. */
+const FIRST_YEAR = 2025
 
-  const data: InboundBuckets = {
-    total: 0, icp: 0, mcp: 0, unidentified: 0,
-    bySource: {}, byMonth: {}, byDay: {}, byForm: {}, byDayForm: {},
+const thisYear = () => new Date().getUTCFullYear()
+
+type LoadedYears = Pick<InboundBuckets, 'byMonth' | 'byDay' | 'byDayForm'>
+
+/** The month and day buckets of every year from `from` to `to`, merged (their keys carry the year, so none collide). Never a
+ *  year before FIRST_YEAR or after this one, so a range typed into the URL cannot ask HubSpot for a century of contacts. */
+async function loadInboundYears(clientSlug: string, from: number, to: number): Promise<LoadedYears> {
+  const years: number[] = []
+  for (let y = Math.max(from, FIRST_YEAR); y <= Math.min(to, thisYear()); y++) years.push(y)
+  const loaded = await Promise.all(years.map((y) => loadInboundContacts(clientSlug, y)))
+  return {
+    byMonth:   Object.assign({}, ...loaded.map((d) => d.byMonth)),
+    byDay:     Object.assign({}, ...loaded.map((d) => d.byDay)),
+    byDayForm: Object.assign({}, ...loaded.map((d) => d.byDayForm)),
   }
-
-  const bump = (bucket: ProfileBucket, isIcp: boolean, isMcp: boolean) => {
-    if (isIcp) bucket.icp++
-    else if (isMcp) bucket.mcp++
-    else bucket.unidentified++
-  }
-
-  const ensureBucket = (map: Record<string, ProfileBucket>, key: string) => {
-    if (!map[key]) map[key] = { icp: 0, mcp: 0, unidentified: 0 }
-    return map[key]
-  }
-
-  let after: string | undefined
-  do {
-    const res = await searchContacts(hs, {
-      filterGroups: [{
-        filters: [
-          { propertyName: 'createdate',          operator: 'GTE', value: yr2026Start },
-          { propertyName: 'createdate',          operator: 'LT',  value: yr2026End   },
-          { propertyName: 'hs_analytics_source', operator: 'NEQ', value: 'OFFLINE'   },
-        ] as any,
-      }],
-      properties: ['createdate', 'profile', 'hs_analytics_source', 'hs_analytics_first_form_name'],
-      limit: 200,
-      after: after ?? '0',
-      sorts: [],
-    })
-
-    for (const contact of res.results ?? []) {
-      const props    = contact.properties as Record<string, string | null>
-      const cd       = props.createdate
-      if (!cd) continue
-      const d = new Date(cd)
-      if (isNaN(d.getTime())) continue
-
-      const profile  = props.profile ?? ''
-      const source   = props.hs_analytics_source ?? 'Unknown'
-      const formName = props.hs_analytics_first_form_name ?? '(Direct / Unknown)'
-      const isIcp    = profile.includes('ICP')
-      const isMcp    = !isIcp && profile.includes('MCP')
-
-      const monthKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
-      const dayKey   = `${monthKey}-${String(d.getUTCDate()).padStart(2, '0')}`
-
-      data.total++
-      if (isIcp) data.icp++
-      else if (isMcp) data.mcp++
-      else data.unidentified++
-
-      bump(ensureBucket(data.bySource, source),   isIcp, isMcp)
-      bump(ensureBucket(data.byMonth,  monthKey), isIcp, isMcp)
-      bump(ensureBucket(data.byDay,    dayKey),   isIcp, isMcp)
-      bump(ensureBucket(data.byForm,   formName), isIcp, isMcp)
-      if (!data.byDayForm[dayKey]) data.byDayForm[dayKey] = {}
-      bump(ensureBucket(data.byDayForm[dayKey], formName), isIcp, isMcp)
-    }
-
-    after = res.paging?.next?.after
-  } while (after)
-
-  return data
-})
+}
 
 function bucketTotal(b: ProfileBucket): number {
   return b.icp + b.mcp + b.unidentified
@@ -287,22 +237,20 @@ function sumDays(byDay: Record<string, ProfileBucket>, startDate: Date, endDate:
 // Public stat functions — all derived from the shared cached pagination
 // ---------------------------------------------------------------------------
 
-/** Fetch inbound funnel contact counts by source and profile. */
+/** This year's inbound funnel contact counts by source and profile. */
 async function getContactStatsImpl(clientSlug: string) {
   const hs   = await getHubSpotClient(clientSlug)
-  const data = await load2026InboundContacts(clientSlug)
-
-  const yr2026Start = String(new Date('2026-01-01T00:00:00Z').getTime())
-  const yr2026End   = String(new Date('2027-01-01T00:00:00Z').getTime())
+  const yr   = thisYear()
+  const data = await loadInboundContacts(clientSlug, yr)
 
   // Offline is excluded from the inbound cache — one dedicated count query
   let offline: number | null = null
   try {
     const res = await searchContacts(hs, {
       filterGroups: [{ filters: [
-        { propertyName: 'createdate',          operator: 'GTE', value: yr2026Start },
-        { propertyName: 'createdate',          operator: 'LT',  value: yr2026End   },
-        { propertyName: 'hs_analytics_source', operator: 'EQ',  value: 'OFFLINE'   },
+        { propertyName: 'createdate',          operator: 'GTE', value: String(Date.UTC(yr, 0, 1))     },
+        { propertyName: 'createdate',          operator: 'LT',  value: String(Date.UTC(yr + 1, 0, 1)) },
+        { propertyName: 'hs_analytics_source', operator: 'EQ',  value: 'OFFLINE'                      },
       ] as any }],
       properties: [], limit: 1, after: '0', sorts: [],
     })
@@ -325,8 +273,8 @@ export type ContactSourceBreakdown = {
 }[]
 
 /**
- * Same-period-last-year contact stats (Jan 1–today in 2025).
- * Uses the cached 2025 data — no extra pagination if getWeeklyYTDContacts
+ * Same-period-last-year contact stats (Jan 1–today, one year back).
+ * Uses last year's cached data — no extra pagination if getWeeklyYTDContacts
  * has already been called in the same request.
  */
 async function getContactStatsYoYImpl(clientSlug: string): Promise<{
@@ -336,13 +284,14 @@ async function getContactStatsYoYImpl(clientSlug: string): Promise<{
   offline: number | null
 }> {
   const hs   = await getHubSpotClient(clientSlug)
-  const data = await load2025InboundContacts(clientSlug)
-
-  // Mirror the 2026 YTD window in 2025
   const today     = new Date()
-  const splyStart = new Date(Date.UTC(2025, 0, 1))
+  const lastYear  = today.getUTCFullYear() - 1
+  const data      = await loadInboundContacts(clientSlug, lastYear)
+
+  // Mirror this year's YTD window in last year
+  const splyStart = new Date(Date.UTC(lastYear, 0, 1))
   // +1 day so "today's date" is included (exclusive end)
-  const splyEnd   = new Date(Date.UTC(2025, today.getUTCMonth(), today.getUTCDate() + 1))
+  const splyEnd   = new Date(Date.UTC(lastYear, today.getUTCMonth(), today.getUTCDate() + 1))
 
   const b = sumDays(data.byDay, splyStart, splyEnd)
 
@@ -367,9 +316,9 @@ async function getContactStatsYoYImpl(clientSlug: string): Promise<{
   }
 }
 
-/** Return 2026 inbound contact counts grouped by source × profile. */
+/** Return this year's inbound contact counts grouped by source × profile. */
 async function getContactBreakdownImpl(clientSlug: string): Promise<ContactSourceBreakdown> {
-  const { bySource } = await load2026InboundContacts(clientSlug)
+  const { bySource } = await loadInboundContacts(clientSlug, thisYear())
 
   return Object.entries(bySource)
     .map(([source, b]) => ({ source, ...b }))
@@ -410,8 +359,6 @@ function countWorkingDays(start: Date, end: Date): number {
 /** Current-week daily breakdown vs previous-quarter working average. */
 async function getWeeklyContactStatsImpl(clientSlug: string): Promise<WeeklyContactStats> {
   const hs   = await getHubSpotClient(clientSlug)
-  const data = await load2026InboundContacts(clientSlug)
-
   const today = new Date()
   const dow   = today.getUTCDay()
   const daysFromMon = dow === 0 ? 6 : dow - 1
@@ -432,6 +379,10 @@ async function getWeeklyContactStatsImpl(clientSlug: string): Promise<WeeklyCont
     pqEnd   = new Date(Date.UTC(yr, (q - 1) * 3, 1))
     pqLabel = `Q${q - 1} ${yr}`
   }
+  // Last week and last quarter reach into last year in January.
+  const lastMonday = new Date(monday); lastMonday.setUTCDate(monday.getUTCDate() - 7)
+  const data = await loadInboundYears(clientSlug, Math.min(lastMonday.getUTCFullYear(), pqStart.getUTCFullYear()), yr)
+
   const pqWorkingWeeks = countWorkingDays(pqStart, pqEnd) / 5
 
   // Previous quarter total — derived from byMonth cache
@@ -444,12 +395,11 @@ async function getWeeklyContactStatsImpl(clientSlug: string): Promise<WeeklyCont
     pqCursor.setUTCMonth(pqCursor.getUTCMonth() + 1)
   }
 
-  // Previous week (Mon–Sun) — still in 2026, so use byDay cache
-  const lastMonday = new Date(monday); lastMonday.setUTCDate(monday.getUTCDate() - 7)
+  // Previous week (Mon–Sun), from the byDay cache
   const prevWeekBucket = sumDays(data.byDay, lastMonday, monday)
   const prevWeekTotal  = bucketTotal(prevWeekBucket)
 
-  // Previous year same week — one count query (outside 2026 cache)
+  // Previous year same week — one count query (outside the years loaded)
   const prevYearMonday    = new Date(monday); prevYearMonday.setUTCFullYear(monday.getUTCFullYear() - 1)
   const prevYearNextMon   = new Date(prevYearMonday); prevYearNextMon.setUTCDate(prevYearMonday.getUTCDate() + 7)
   let prevYearWeekTotal = 0
@@ -505,19 +455,20 @@ export type WeeklyYTDEntry = {
   prevMcp: number
 }
 
-/** All calendar weeks from the start of 2026 through the current week, Mon–Sun. */
+/** All calendar weeks from the start of this year through the current week, Mon–Sun. */
 async function getWeeklyYTDContactsImpl(clientSlug: string): Promise<WeeklyYTDEntry[]> {
+  const today = new Date()
+  const yr    = today.getUTCFullYear()
   const [data, prev] = await Promise.all([
-    load2026InboundContacts(clientSlug),
-    load2025InboundContacts(clientSlug),
+    loadInboundContacts(clientSlug, yr),
+    loadInboundContacts(clientSlug, yr - 1),
   ])
 
-  const today = new Date()
   const isoDate = (d: Date) =>
     `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
 
-  // Monday of the week containing Jan 1 2026
-  const jan1 = new Date(Date.UTC(2026, 0, 1))
+  // Monday of the week containing January 1
+  const jan1 = new Date(Date.UTC(yr, 0, 1))
   const jan1Dow = jan1.getUTCDay()                            // 0=Sun … 6=Sat
   const offsetToMon = jan1Dow === 0 ? -6 : 1 - jan1Dow       // days back to Monday
   const firstMonday = new Date(jan1)
@@ -583,16 +534,17 @@ export type MonthlyContactResult = {
   totalDaysInMonth: number // total calendar days in the current month
 }
 
-/** Monthly breakdown of 2026 inbound contacts by profile, plus KPI stats. */
+/** Monthly breakdown of this year's inbound contacts by profile, plus KPI stats. */
 async function getMonthlyContactBreakdownImpl(clientSlug: string): Promise<MonthlyContactResult> {
   const hs   = await getHubSpotClient(clientSlug)
-  const data = await load2026InboundContacts(clientSlug)
-
   const today = new Date()
   const yr    = today.getUTCFullYear()
   const mo    = today.getUTCMonth()
+  // January to March compare with last year's fourth quarter (and January with December).
+  const data  = await loadInboundYears(clientSlug, mo < 3 ? yr - 1 : yr, yr)
 
   const months: MonthlyContactEntry[] = Object.entries(data.byMonth)
+    .filter(([monthKey]) => monthKey.startsWith(`${yr}-`))
     .map(([monthKey, b]) => {
       const [y, m] = monthKey.split('-').map(Number)
       const month  = new Date(Date.UTC(y, m - 1, 1))
@@ -624,7 +576,7 @@ async function getMonthlyContactBreakdownImpl(clientSlug: string): Promise<Month
   }
   const pqTotal = pqMonthKeys.reduce((sum, k) => sum + (data.byMonth[k] ? bucketTotal(data.byMonth[k]) : 0), 0)
 
-  // Prior year same month — one count query outside 2026
+  // Prior year same month — one count query outside the years loaded
   const pyStart = new Date(Date.UTC(yr - 1, mo, 1))
   const pyEnd   = new Date(Date.UTC(yr - 1, mo + 1, 1))
   let prevYearMonthTotal = 0
@@ -678,13 +630,9 @@ export type QuarterlyContactResult = {
 }
 
 async function getQuarterlyContactStatsImpl(clientSlug: string): Promise<QuarterlyContactResult> {
-  const [data2026, data2025] = await Promise.all([
-    load2026InboundContacts(clientSlug),
-    load2025InboundContacts(clientSlug),
-  ])
-
   const today = new Date()
   const yr    = today.getUTCFullYear()
+  const data  = await loadInboundYears(clientSlug, yr - 1, yr)
   const mo    = today.getUTCMonth()           // 0-based
   const q     = Math.floor(mo / 3) + 1       // 1–4
 
@@ -695,10 +643,10 @@ async function getQuarterlyContactStatsImpl(clientSlug: string): Promise<Quarter
     return [s, s + 1, s + 2]
   }
 
-  const sumQuarter = (year: number, qNum: number, cache: typeof data2026): QuarterlyContactEntry => {
+  const sumQuarter = (year: number, qNum: number): QuarterlyContactEntry => {
     let icp = 0, mcp = 0, unidentified = 0
     for (const m of qMonths(qNum)) {
-      const b = cache.byMonth[mk(year, m)]
+      const b = data.byMonth[mk(year, m)]
       if (b) { icp += b.icp; mcp += b.mcp; unidentified += b.unidentified }
     }
     return { quarterKey: `${year}-Q${qNum}`, label: `Q${qNum} ${year}`, icp, mcp, unidentified, total: icp + mcp + unidentified }
@@ -707,7 +655,7 @@ async function getQuarterlyContactStatsImpl(clientSlug: string): Promise<Quarter
   // All quarters in current year to date
   const quarters: QuarterlyContactEntry[] = []
   for (let qi = 1; qi <= q; qi++) {
-    quarters.push(sumQuarter(yr, qi, data2026))
+    quarters.push(sumQuarter(yr, qi))
   }
 
   const currentQuarterTotal = quarters[q - 1]?.total ?? 0
@@ -716,13 +664,13 @@ async function getQuarterlyContactStatsImpl(clientSlug: string): Promise<Quarter
   // Previous quarter — may cross into prior year
   let prevQuarterTotal = 0
   if (q === 1) {
-    prevQuarterTotal = sumQuarter(yr - 1, 4, data2025).total
+    prevQuarterTotal = sumQuarter(yr - 1, 4).total
   } else {
-    prevQuarterTotal = sumQuarter(yr, q - 1, data2026).total
+    prevQuarterTotal = sumQuarter(yr, q - 1).total
   }
 
-  // Prior year same quarter (from 2025 cache)
-  const prevYearQuarterTotal = sumQuarter(yr - 1, q, data2025).total
+  // Prior year same quarter
+  const prevYearQuarterTotal = sumQuarter(yr - 1, q).total
 
   // Pacing
   const qStartMonth  = (q - 1) * 3
@@ -761,7 +709,7 @@ export type YearlyContactStats = {
 /** Current YTD vs same period last year, full last year, and full year before that. */
 async function getYearlyContactStatsImpl(clientSlug: string): Promise<YearlyContactStats> {
   const hs   = await getHubSpotClient(clientSlug)
-  const data = await load2026InboundContacts(clientSlug)
+  const data = await loadInboundContacts(clientSlug, thisYear())
 
   const today = new Date()
   const yr    = today.getUTCFullYear()
@@ -833,7 +781,7 @@ export interface DailyContactEntry {
 
 /**
  * Returns a daily contact-creation series for the given ISO date range.
- * Reuses the load2026/load2025 caches — no extra pagination per request.
+ * Reuses the per-year caches — no extra pagination per request.
  */
 async function getDailyContactTrendImpl(
   clientSlug: string,
@@ -843,20 +791,7 @@ async function getDailyContactTrendImpl(
   const start = new Date(`${startDate}T00:00:00Z`)
   const end   = new Date(`${endDate}T00:00:00Z`)
 
-  // Determine which year caches we need
-  const needsY2025 = start.getUTCFullYear() <= 2025
-  const needsY2026 = end.getUTCFullYear()   >= 2026
-
-  const [data2025, data2026] = await Promise.all([
-    needsY2025 ? load2025InboundContacts(clientSlug) : Promise.resolve(null),
-    needsY2026 ? load2026InboundContacts(clientSlug) : Promise.resolve(null),
-  ])
-
-  const lookup = (dayKey: string): { icp: number; mcp: number; unidentified: number } => {
-    const year = parseInt(dayKey.slice(0, 4))
-    const map  = year <= 2025 ? data2025?.byDay : data2026?.byDay
-    return map?.[dayKey] ?? { icp: 0, mcp: 0, unidentified: 0 }
-  }
+  const { byDay } = await loadInboundYears(clientSlug, start.getUTCFullYear(), end.getUTCFullYear())
 
   const result: DailyContactEntry[] = []
   const cur = new Date(start)
@@ -865,7 +800,7 @@ async function getDailyContactTrendImpl(
     const mo = String(cur.getUTCMonth() + 1).padStart(2, '0')
     const d  = String(cur.getUTCDate()).padStart(2, '0')
     const key  = `${y}-${mo}-${d}`
-    const b    = lookup(key)
+    const b    = byDay[key] ?? { icp: 0, mcp: 0, unidentified: 0 }
     const label = cur.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
     result.push({ date: label, total: b.icp + b.mcp + b.unidentified, icp: b.icp, mcp: b.mcp })
     cur.setUTCDate(cur.getUTCDate() + 1)
@@ -887,13 +822,8 @@ async function getContactStatsForRangeImpl(
   const endExcl  = new Date(`${endDate}T00:00:00Z`)
   endExcl.setUTCDate(endExcl.getUTCDate() + 1)
 
-  const needsY2025 = start.getUTCFullYear() <= 2025
-  const needsY2026 = endExcl.getUTCFullYear() >= 2026
-
-  const [data2025, data2026] = await Promise.all([
-    needsY2025 ? load2025InboundContacts(clientSlug) : Promise.resolve(null),
-    needsY2026 ? load2026InboundContacts(clientSlug) : Promise.resolve(null),
-  ])
+  // The end day's own year, not endExcl's: a range ending December 31 must not load the next year.
+  const { byDay } = await loadInboundYears(clientSlug, start.getUTCFullYear(), Number(endDate.slice(0, 4)))
 
   let online = 0, icp = 0, mcp = 0
   const cur = new Date(start)
@@ -902,8 +832,7 @@ async function getContactStatsForRangeImpl(
     const mo  = String(cur.getUTCMonth() + 1).padStart(2, '0')
     const d   = String(cur.getUTCDate()).padStart(2, '0')
     const key   = `${y}-${mo}-${d}`
-    const byDay = y <= 2025 ? data2025?.byDay : data2026?.byDay
-    const b = byDay?.[key]
+    const b = byDay[key]
     if (b) { online += b.icp + b.mcp + b.unidentified; icp += b.icp; mcp += b.mcp }
     cur.setUTCDate(cur.getUTCDate() + 1)
   }
@@ -976,15 +905,9 @@ const loadFormContactsForRange = cache(async (
   const endIncl    = new Date(endActual)
   endIncl.setUTCDate(endIncl.getUTCDate() + 1)           // exclusive upper bound
 
-  // Use endActual (not endIncl) so "last year" (ends 2025-12-31) doesn't
-  // trigger an unnecessary load of the 2026 cache.
-  const needsY2025 = start.getUTCFullYear() <= 2025
-  const needsY2026 = endActual.getUTCFullYear() >= 2026
-
-  const [d2025, d2026] = await Promise.all([
-    needsY2025 ? load2025InboundContacts(clientSlug) : Promise.resolve(null),
-    needsY2026 ? load2026InboundContacts(clientSlug) : Promise.resolve(null),
-  ])
+  // Use endActual (not endIncl) so "last year" (ends December 31) doesn't
+  // trigger an unnecessary load of this year's cache.
+  const years = await loadInboundYears(clientSlug, start.getUTCFullYear(), endActual.getUTCFullYear())
 
   const byForm:    Record<string, ProfileBucket>           = {}
   const byDayForm: Record<string, Record<string, number>>  = {}
@@ -996,8 +919,7 @@ const loadFormContactsForRange = cache(async (
     const dy = String(cur.getUTCDate()).padStart(2, '0')
     const key = `${y}-${mo}-${dy}`
 
-    const yearData  = y <= 2025 ? d2025 : d2026
-    const dayForms  = yearData?.byDayForm?.[key] ?? {}
+    const dayForms  = years.byDayForm[key] ?? {}
 
     for (const [formName, bucket] of Object.entries(dayForms)) {
       if (!byForm[formName]) byForm[formName] = { icp: 0, mcp: 0, unidentified: 0 }

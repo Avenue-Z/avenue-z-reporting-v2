@@ -48,7 +48,7 @@ export function ContactSourceChart({ data }: ContactSourceChartProps) {
       <div className="mb-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <h3 className="text-lg font-bold text-white">Inbound Contacts by Source</h3>
-          <InlineTooltip text="Breakdown of 2026 inbound contacts by original traffic source. ICP, MCP, and unidentified contacts shown per channel." />
+          <InlineTooltip text="Breakdown of this year's inbound contacts by original traffic source. ICP, MCP, and unidentified contacts shown per channel." />
         </div>
         {/* Legend */}
         <div className="flex items-center gap-5">
