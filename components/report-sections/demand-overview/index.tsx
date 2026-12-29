@@ -1,4 +1,5 @@
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
+import { AEO_REFERENCE_RANGE } from '@/lib/aeo/trend-window'
 import { getPeecOverview } from '@/lib/peec/client'
 import { getClientBySlug } from '@/lib/db/queries'
 import { getContactStats, getYearlyContactStats, getPipelineDeals, getContactBreakdown } from '@/lib/hubspot/client'
@@ -109,7 +110,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       limit: 500,
     }),
     // Only a client with its own Peec project: without one getPeecOverview throws, which would mark this section down.
-    getClientBySlug(clientSlug).then((c) => (c?.peecCustomerProjectId ? getPeecOverview(clientSlug, 'year_to_date') : null)),
+    getClientBySlug(clientSlug).then((c) => (c?.peecCustomerProjectId ? getPeecOverview(clientSlug, AEO_REFERENCE_RANGE) : null)),
   ])
 
   // ── Phase 2: HubSpot — fan out; the client's search-API rate limiter keeps
@@ -206,7 +207,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
   )
   const aeoSov = ownBrand?.sov ?? null
 
-  // Citation data (YTD range)
+  // Citation data (last 12 months)
   const totalCitations  = peec?.totalCitations ?? 0
   const llmBreakdown    = peec?.llmBreakdown ?? []
   const topDomains      = peec?.topDomains ?? []
@@ -339,7 +340,7 @@ export async function DemandOverviewReport({ clientSlug }: DemandOverviewProps) 
       source:         'AEO · Peec AI',
       value:          totalCitations,
       formattedValue: totalCitations.toLocaleString(),
-      detail:         'times cited in AI answers (YTD)',
+      detail:         'times cited in AI answers (last 12 months)',
       color:          CHART_COLORS.primary,
       skipConversion: false,
     }] : []),

@@ -1,5 +1,6 @@
 import { ga4Query, parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { leadEventFilter, sumLeadEventConversions, hasLeadEvents, deriveConversions } from '@/lib/ga4/lead-events'
+import { AEO_REFERENCE_RANGE } from '@/lib/aeo/trend-window'
 import { getPeecOverview } from '@/lib/peec/client'
 import { getClientBySlug } from '@/lib/db/queries'
 import { KpiCard } from './kpi-card'
@@ -146,7 +147,7 @@ export async function ExecutiveOverviewReport({ clientSlug, crmDeadlineMs }: Exe
     ga4Query({ clientSlug, dateRange: mainIso, metrics: ['sessions'], dimensions: ['sessionDefaultChannelGroup', 'sessionSource', 'sessionMedium'], limit: 150, orderBys: SESSIONS_DESC_ORDER }),
     ga4Query({ clientSlug, dateRange: mainIso, metrics: ['sessions', 'engagementRate', 'averageSessionDuration'], dimensions: ['newVsReturning'] }),
     cmpIso ? ga4Query({ clientSlug, dateRange: cmpIso, metrics: ['sessions', 'engagementRate', 'averageSessionDuration'], dimensions: ['newVsReturning'] }) : Promise.resolve(null),
-    peecConfigured ? getPeecOverview(clientSlug, 'year_to_date') : Promise.resolve(null),
+    peecConfigured ? getPeecOverview(clientSlug, AEO_REFERENCE_RANGE) : Promise.resolve(null),
     canFetch && showPipeline ? withDeadline(getSalesforcePipeline(clientSlug), crmDeadlineMs, 'pipeline', clientSlug) : Promise.resolve(null),
     canFetch && showContacts ? withDeadline(crmScoped ? getSalesforceWeeklyLeads(clientSlug) : getSalesforceWeeklyContacts(clientSlug), crmDeadlineMs, crmScoped ? 'leads' : 'contacts', clientSlug) : Promise.resolve(null),
     // dimensions: ['eventName'] + a leadEventFilter, not a bare conversions

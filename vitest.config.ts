@@ -122,6 +122,7 @@ export default defineConfig({
       'components/layout/sidebar-tools.test.tsx',
       'components/report-sections/**/*.test.{ts,tsx}',
       'lib/aeo/cited-urls.test.ts',
+      'lib/aeo/trend-window.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
       'lib/creative-funnel/**/*.test.{ts,tsx}',
       'lib/aeo-opportunity-model/**/*.test.ts',

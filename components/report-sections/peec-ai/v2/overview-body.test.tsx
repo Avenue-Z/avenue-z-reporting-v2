@@ -1,11 +1,15 @@
 'use client'
 import type { ReactNode } from 'react'
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ResolvedPart } from '@/lib/report-sections/types'
 import { groupParts } from './sections'
 import { OverviewBody } from './overview-body'
 import f from '../design/frames.module.css'
+
+// Section 02's headline depends on the date: early in a year its chart shows last year (issue 882).
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-24T12:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 const p = (id: string, version: number): ResolvedPart => ({ id, version, label: id })
 const map = { 'a@2': '01', 'b@2': '02', 'c@2': '02' } as const
@@ -59,4 +63,13 @@ test('only the part straight above a box is marked for the 12px, once per sectio
   // Split by a reorder: the second half holds the box, so nothing in the first half is marked.
   expect(marked([p('b', 2), p('bespoke', 1), p('c', 2)], box)).toEqual([['c', 'box 02']])
   expect(marked([p('a', 2), p('b', 2)])).toEqual([])
+})
+
+test('section 02 does not say "this year" while its chart may show last year', () => {
+  vi.setSystemTime(new Date('2027-01-06T17:00:00Z'))
+  const c = draw([p('a', 2), p('b', 2)])
+  expect(c.querySelector('#aeo-section-02 h2')!.textContent).toBe('How has AI visibility grown?')
+  expect(c.querySelector('#aeo-section-01 h2')!.textContent).toBe('How visible is the brand across AI answer engines?')
+  vi.setSystemTime(new Date('2027-02-01T17:00:00Z'))
+  expect(draw([p('b', 2)]).querySelector('h2')!.textContent).toBe('How has AI visibility grown this year?')
 })

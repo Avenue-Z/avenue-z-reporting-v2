@@ -85,11 +85,13 @@ describe('getProfoundOverview comparison windows', () => {
     expect(count('2026-01-01..2026-12-31')).toBe(1)
   })
 
-  it('on 1 January the year to date holds no finished day: no request for it, the Overview still resolves', async () => {
+  // Issue 882: the year to date holds no finished day on 1 January, so the trend asks for all of last year until February.
+  it('on 1 January the trend asks for all of last year, and the Overview still resolves with no rows', async () => {
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
     const res = await getProfoundOverview('c', 'last_30_days')
     expect(windows.some((x) => x.startsWith('2027-01-01'))).toBe(false)
-    expect(windows).toHaveLength(9) // the other nine reports, each sent once
+    expect(count('2026-01-01..2027-01-01')).toBe(1)
+    expect(windows).toHaveLength(10) // the other nine reports, each sent once
     expect(res.dailyVisibility).toEqual([])
     expect(res.competitorDailyVisibility).toEqual([])
   })

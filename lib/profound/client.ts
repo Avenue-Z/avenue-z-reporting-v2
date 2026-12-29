@@ -4,9 +4,10 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
+import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
-import { profoundToday, profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
+import { profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -229,6 +230,8 @@ export type ProfoundOverview = {
   competitorWeeklyVisibility: WeeklyVisibility[]
   dailyVisibility: DailyPoint[]
   competitorDailyVisibility: DailyPoint[]
+  /** Set early in a year, while the trend shows all of last year (lib/aeo/trend-window.ts): that year. Else year to date. */
+  trendLastYear?: number | null
   competitorAverages: CompetitorAverages
   brandRankings: BrandRanking[]
   topDomains: TopDomain[]
@@ -528,10 +531,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // (Jan 1 of the current year through today's date), independent of the page
   // date picker. Earlier FB-022 used mainDates.endDate which still reacted to
   // custom historical ranges. Tina's literal ask: "make static to always show YTD."
-  // "Today" is Profound's (US Eastern). On its 1 January this is null (start would equal end, which Profound refuses with
-  // a 422), so the trend is empty that day.
-  const today = profoundToday()
-  const ytd = profoundReportWindow({ startDate: `${today.slice(0, 4)}-01-01`, endDate: today }, today)
+  // Until the new year has four full weeks it draws last year instead (issue 882, trend-window.ts). The end is cut at
+  // Profound's today (US Eastern).
+  const trend = trendWindow()
+  const ytd = profoundReportWindow(trend)
 
   const base = (dates: ReportWindow) => ({
     category_id: categoryId,
@@ -576,7 +579,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     domainTypesRes,
     promptsResConfigured,
     promptTopicsRes,
-    weeklyYTDRes,
+    trendRowsFetched,
   ] = await Promise.all([
     forWindow(current, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
     forWindow(prior, (w) => report('/v1/reports/visibility', { ...base(w), metrics: BRAND_METRICS, dimensions: ['asset_name'], order_by: RANKINGS_ORDER })),
@@ -601,6 +604,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
   // --- Weekly visibility ---
   // The client's trend line by the rule every tile uses (matchClientName, #656 review), resolved once over the trend rows'
   // own asset names: never a substring, so a tracked "<client> Labs" is a competitor here too.
+  const { rows: weeklyYTDRes, lastYear: trendLastYear } = trendRowsToShow(trendRowsFetched, (r) => r.dims.date, trend)
   const youTrend = matchClientName([...weeklyRes, ...weeklyYTDRes].map((r) => r.dims.asset_name ?? ''), yourBrand)
   const isYou = (asset: string) => youTrend !== null && asset === youTrend
   // FB-022: weeklyVisibility stays picker-range bound (demand-overview consumer).
@@ -710,6 +714,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string, 
     competitorWeeklyVisibility,
     dailyVisibility,
     competitorDailyVisibility,
+    trendLastYear,
     competitorAverages,
     brandRankings,
     topDomains,
@@ -753,7 +758,8 @@ export const getProfoundOverview = cached(
     //       shared with Peec (#653). v9 entries for a case or spacing variant hold reports filtered on the configured spelling.
     // v11: the trend lines pick the client by matchClientName, not a substring (#656 review).
     // v12: every report window ends one day later, since Profound leaves the end date out; v11 entries miss each range's last day.
-    version: 'v12',
+    // v13: early in a year the daily trend is last year, named by trendLastYear (issue 882).
+    version: 'v13',
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

@@ -47,6 +47,7 @@ export function BrandTrendChart({
   period,
   comparePeriod,
   showDeltas,
+  lastYear,
   note,
 }: {
   series: TrendSeries[]
@@ -56,6 +57,8 @@ export function BrandTrendChart({
   period: DateWindow
   comparePeriod: DateWindow | null
   showDeltas: boolean
+  /** Set early in a year, while the series are all of last year: that year. */
+  lastYear?: number | null
   note: string | null
 }) {
   const router = useRouter()
@@ -166,7 +169,9 @@ export function BrandTrendChart({
     <div className={kit.card} data-export-block="">
       <div className={kit.cardHead}>
         <p className={kit.meta}>
-          {exporting ? summaryLine(client?.name ?? null, drawnCompetitors, granularity) : 'Year to date'}
+          {exporting
+            ? `${summaryLine(client?.name ?? null, drawnCompetitors, granularity)}${lastYear ? ` · ${lastYear}` : ''}`
+            : lastYear ? `All of ${lastYear}` : 'Year to date'}
         </p>
         {!exporting && (
           <div className={kit.topics} data-export-hide="">
@@ -181,7 +186,7 @@ export function BrandTrendChart({
 
       <div className={kit.cardBody}>
         {clientName === null && <p className="mb-3 text-xs text-text-muted">Client brand not identified for this project.</p>}
-        {clientNoData && <p className="mb-3 text-xs text-text-muted">{`No year-to-date data for ${clientName} yet.`}</p>}
+        {clientNoData && <p className="mb-3 text-xs text-text-muted">{lastYear ? `No ${lastYear} data for ${clientName}.` : `No year-to-date data for ${clientName} yet.`}</p>}
 
         <div className="flex gap-2">
           <div className="flex h-40 w-9 shrink-0 flex-col justify-between text-right">

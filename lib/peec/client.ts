@@ -7,6 +7,7 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
+import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -372,6 +373,8 @@ export type PeecOverview = {
   competitorWeeklyVisibility: WeeklyVisibility[]
   dailyVisibility: DailyPoint[]
   competitorDailyVisibility: DailyPoint[]
+  /** Set early in a year, while the trend shows all of last year (lib/aeo/trend-window.ts): that year. Else year to date. */
+  trendLastYear?: number | null
   competitorAverages: CompetitorAverages
   brandRankings: BrandRanking[]
   topDomains: TopDomain[]
@@ -660,12 +663,13 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   // custom historical ranges (Tina's literal ask was "make static to always
   // show YTD"). Routes ONLY dailyVisibility/competitorDailyVisibility to this
   // window. Everything else (rankings, domains, KPIs) stays on the picker range.
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  // Until the new year has four full weeks it draws last year instead (issue 882, trend-window.ts).
+  const trend = trendWindow()
+  const ytd = { start_date: trend.startDate, end_date: trend.endDate }
 
   const pid = resolvedProjectId // shorthand
 
-  const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsYTD] = await Promise.all([
+  const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsFetched] = await Promise.all([
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid).then(withDataFilled),
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid).then(withDataFilled),
     // FB-059: limit raised 500 -> 5000. A live probe against Peec for the
@@ -715,9 +719,11 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
   ])
 
   // A list that reached the ceiling may be cut. Say so, naming the client (the legacy no-slug path is "(env)").
-  for (const [label, rows] of [['trend', trendRows], ['YTD trend', trendRowsYTD], ['prompt', promptBrandsRes], ['prior prompt', promptBrandsPriorRes]] as const) {
+  for (const [label, rows] of [['trend', trendRows], ['YTD trend', trendRowsFetched], ['prompt', promptBrandsRes], ['prior prompt', promptBrandsPriorRes]] as const) {
     if (rows.length >= PEEC_MAX_ROWS) console.warn(`[peec] overview ${label} rows hit ${PEEC_MAX_ROWS} for ${clientSlug ?? '(env)'}; figures may be partial`)
   }
+
+  const { rows: trendRowsYTD, lastYear: trendLastYear } = trendRowsToShow(trendRowsFetched, (r) => r.date, trend)
 
   // --- The client ---
   // One name, by the rule every Peec and Profound tile uses (matchClientName, #653): the brand spelled exactly as
@@ -939,7 +945,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
 
   // --- Visibility trend ---
   // weeklyVisibility/competitorWeeklyVisibility: picker-range bound (demand-overview reads these).
-  // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022).
+  // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022), or last year early in a year (issue 882).
   const filterYou  = (rows: ApiBrandRow[]) => rows.filter((r) =>
     yourBrand ? isYouName(r.brand.name) : true
   )
@@ -1069,6 +1075,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string, comp
     competitorWeeklyVisibility,
     dailyVisibility,
     competitorDailyVisibility,
+    trendLastYear,
     competitorAverages,
     brandRankings,
     topDomains,
@@ -1125,7 +1132,8 @@ export const getPeecOverview = cached(
     // v13: the client is one name by the shared exact-first rule, never a substring (#653). v12 entries can count a
     //      brand that only contains the configured name as the client.
     // v14: the daily trend and per-prompt rows are read whole (they stopped at 10,000 and 5,000 rows). v13 entries hold the cut lists.
-    version: 'v14',
+    // v15: early in a year the daily trend is last year, named by trendLastYear (issue 882).
+    version: 'v15',
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },

@@ -5,6 +5,7 @@ import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
 import { rankBrands } from '@/lib/aeo/v2/rank'
+import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import {
@@ -197,10 +198,10 @@ async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compa
   const compareDates = deriveCompareRange(dateRange, compareMode) ?? mainDates
   const current = { start_date: mainDates.startDate, end_date: mainDates.endDate }
   const prior = { start_date: compareDates.startDate, end_date: compareDates.endDate }
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  const trend = trendWindow()
+  const ytd = { start_date: trend.startDate, end_date: trend.endDate }
 
-  const [roster, currentRes, priorRes, ytdRows] = await Promise.all([
+  const [roster, currentRes, priorRes, trendRowsFetched] = await Promise.all([
     untilAborted(getPeecRoster(pid), signal),
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid, signal).then(withDataFilled),
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid, signal).then(withDataFilled),
@@ -211,7 +212,8 @@ async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compa
     usedForWindow(roster, prior, pid, clientSlug, signal),
   ])
 
-  if (ytdRows.length >= YTD_MAX_ROWS) console.warn(`[peec] YTD trend rows hit ${YTD_MAX_ROWS} for ${clientSlug}; the chart may be truncated`)
+  const { rows: ytdRows, lastYear: trendLastYear } = trendRowsToShow(trendRowsFetched, (r) => r.date, trend)
+  if (trendRowsFetched.length >= YTD_MAX_ROWS) console.warn(`[peec] YTD trend rows hit ${YTD_MAX_ROWS} for ${clientSlug}; the chart may be truncated`)
   // The client comes from every tracked brand (the roster, plus any brand the reports name that it lacks), never from the
   // selected window alone: a client with no row this window is still the client, and keeps its year-to-date line. Brands with a
   // row this window come first in visibility-rank order, so several matches resolve to the best-ranked one.
@@ -228,6 +230,7 @@ async function pullPeecVisibilityV2(clientSlug: string, dateRange: string, compa
     brands: buildPeecBrandRows(currentRes.data ?? [], priorRes.data ?? [], used, usedPrior, you),
     priorOnly: buildPeecPriorOnly(currentRes.data ?? [], priorRes.data ?? []),
     trend: buildTrend(ytdRows, you),
+    trendLastYear,
     usedAsSourceBasis: 'answers',
     you,
   }
@@ -238,7 +241,8 @@ export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisi
   // v5: ties ranked by name (#651) and the client by the shared exact-first rule (#653).
   // v6: tied brands share a rank (#656 review).
   // v7: absent position/share-of-voice fields on rows Peec sends without a mention count as 0, not NaN.
-  version: 'v7',
+  // v8: early in a year the trend is last year, named by trendLastYear (issue 882).
+  version: 'v8',
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

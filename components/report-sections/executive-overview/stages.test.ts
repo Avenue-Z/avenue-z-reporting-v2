@@ -98,11 +98,11 @@ describe('buildStages', () => {
     expect(s.find(x => x.key === 'ga4')?.deltaLabel).toBeUndefined()
   })
 
-  it('gives the year-to-date share-of-voice subMetric its own time qualifier, since the hero is last-full-week', () => {
+  it('gives the 12-month share-of-voice subMetric its own time qualifier, since the hero is last-full-week', () => {
     const s = buildStages({ totals, cmpTotals, peec, trendRows: [] })
     const subMetric = s.find(x => x.key === 'aeo')?.subMetric ?? ''
     expect(subMetric).toContain('11.3%')
-    expect(subMetric.toLowerCase()).toContain('year to date')
+    expect(subMetric.toLowerCase()).toContain('last 12 months')
   })
 
   it('leaves share of voice out when no brand is flagged isYou', () => {

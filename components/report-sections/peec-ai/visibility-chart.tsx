@@ -18,10 +18,13 @@ export function VisibilityChart({
   data,
   competitorData,
   brandName,
+  lastYear,
 }: {
   data: DailyPoint[]
   competitorData: DailyPoint[]
   brandName?: string
+  /** Set early in a year, while the data is all of last year: that year. */
+  lastYear?: number | null
 }) {
   const [hovered, setHovered] = useState<number | null>(null)
   const [granularity, setGranularity] = useState<BucketGranularity>('weekly')
@@ -52,8 +55,10 @@ export function VisibilityChart({
       <div className="mb-4 flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-1.5">
-            <p className="text-xs font-bold uppercase tracking-widest text-text-muted">How has AI visibility grown this year?</p>
-            <InfoTooltip text="Percentage of AI responses where your brand appears. Year-to-date — this chart shows the full year regardless of the page date picker." />
+            <p className="text-xs font-bold uppercase tracking-widest text-text-muted">{lastYear ? `How did AI visibility grow in ${lastYear}?` : 'How has AI visibility grown this year?'}</p>
+            <InfoTooltip text={lastYear
+              ? `Percentage of AI responses where your brand appears. This chart shows all of ${lastYear} until ${lastYear + 1} has four full weeks, regardless of the page date picker.`
+              : 'Percentage of AI responses where your brand appears. Year-to-date — this chart shows the full year regardless of the page date picker.'} />
           </div>
           {brandName && <p className="mt-0.5 text-xs text-text-muted">{brandName} · {granularity}</p>}
         </div>

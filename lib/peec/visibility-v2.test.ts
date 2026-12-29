@@ -408,3 +408,26 @@ describe('getPeecVisibilityV2 windows', () => {
     expect(priorCalls).toHaveLength(3) // brands, domains and the per-answer pull
   })
 })
+
+describe('getPeecVisibilityV2 trend at New Year (issue 882)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-06T17:00:00Z') })
+    vi.mocked(getPeecRoster).mockResolvedValue([{ id: 'r', name: 'Renaissance', isOwn: true, domains: [] }])
+    vi.mocked(peecPost).mockReset().mockResolvedValue({ data: [] } as never)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('asks for 2026 onward, draws 2026 alone and names it', async () => {
+    vi.mocked(fetchAllRows).mockReset().mockResolvedValue(['2026-12-30', '2026-12-31', '2027-01-01'].map((d) => row('r', 'Renaissance', 1, 4, 0, d)))
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(vi.mocked(fetchAllRows).mock.calls[0][0]).toMatchObject({ start_date: '2026-01-01', end_date: '2027-01-06' })
+    expect(res.trend[0].points.map((p) => p.date)).toEqual(['2026-12-30', '2026-12-31'])
+    expect(res.trendLastYear).toBe(2026)
+  })
+  it('draws January for a client tracked only since New Year', async () => {
+    vi.mocked(fetchAllRows).mockReset().mockResolvedValue([row('r', 'Renaissance', 1, 4, 0, '2027-01-01')])
+    const res = await getPeecVisibilityV2('renaissance', 'last_30_days', 'previous_period')
+    expect(res.trend[0].points.map((p) => p.date)).toEqual(['2027-01-01'])
+    expect(res.trendLastYear).toBeNull()
+  })
+})
