@@ -373,48 +373,54 @@ export function MediaShare({ rows }: { rows: SlMediaRow[] }) {
   )
 }
 
-/** The year to date columns' rule for a share too small for its segment (under 16 tall, 0 included): it is printed on a row
- *  under its column, in its sentiment's colour, in the column's order from the bottom, so no value disappears (the audit of
- *  the November charts, 2026-12-03: negative 8, 7 and 5 printed nothing). The row sits between the columns and the month
- *  names; a column whose shares all fit leaves it empty. */
-function smallShares(key: string, cx: number, y: number, items: readonly { v: number; color: string }[]): ReactNode[] {
-  const GAP = 6, ws = items.map((it) => textWidth(String(it.v), 11))
-  let at = cx - (ws.reduce((a, b) => a + b, 0) + GAP * Math.max(items.length - 1, 0)) / 2
-  return items.map((it, k) => {
-    const x = at
-    at += ws[k] + GAP
-    return <text key={`${key}s${k}`} className={s.tFg} style={{ fill: it.color }} x={x} y={y} fontSize={11} fontWeight={700} textAnchor="start">{it.v}</text>
-  })
+/** The least height of a share's box in a column: its number's digits (about 8 at 11px) and 2 clear above and below, plus
+ *  the 1 between boxes. */
+const SEG_MIN = 13
+
+/** Each share's height in a column `plot` tall, to scale, except that a share with results is never too short to hold its
+ *  number: it takes SEG_MIN and the others share what is left, so the column stays full. Only shares under about 6% are
+ *  drawn taller than scale. A 0 has no height. (Savannah, 2026-12-29: a share under about 8% printed its number under the
+ *  column, away from its box.) */
+export function stackHeights(vals: readonly number[], plot: number): number[] {
+  const raised = new Set<number>()
+  // Raising one share shortens the others, which can bring one more below the least, so repeat until none is.
+  for (;;) {
+    const rest = vals.reduce((a, v, i) => (raised.has(i) ? a : a + v), 0)
+    const room = plot - SEG_MIN * raised.size
+    const hs = vals.map((v, i) => (raised.has(i) ? SEG_MIN : rest > 0 ? (room * v) / rest : 0))
+    const low = vals.findIndex((v, i) => v > 0 && !raised.has(i) && hs[i] < SEG_MIN)
+    if (low < 0) return hs
+    raised.add(low)
+  }
 }
 
-/** Year to date: one 100% column per month, each share printed inside when there is room; the last month in bold. A month
+/** One month's column: its shares from the bottom up, each a box with its number inside. A 0 has neither. */
+function columnStack(key: string, cx: number, bw: number, top: number, bottom: number, items: readonly { v: number; color: string }[]): ReactNode[] {
+  const hs = stackHeights(items.map((it) => it.v), bottom - top)
+  const out: ReactNode[] = []
+  let yb = bottom
+  items.forEach((it, j) => {
+    if (hs[j] <= 0) return
+    const y = yb - hs[j], h = hs[j] - 1
+    out.push(<rect key={`r${key}${j}`} x={cx - bw / 2} y={y} width={bw} height={h} rx={3} style={{ fill: it.color }} />)
+    out.push(<text key={`v${key}${j}`} className={s.tSeg} x={cx} y={y + h / 2 + 4} fontSize={11} textAnchor="middle">{it.v}</text>)
+    yb = y
+  })
+  return out
+}
+
+/** Year to date: one 100% column per month, each share printed inside its box (columnStack); the last month in bold. A month
  *  with no data has no column. */
 export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: string; marks?: readonly ChartMark[] }) {
   const shown = drawnMarks(marks, points.map((p) => p.month))
   // A noted graph leaves room above the columns for the marks' dots; without one the geometry is the mockup's.
-  // B leaves a row under the columns for the shares too small to print inside them (smallShares); the columns keep their height.
-  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 46
+  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 28
   const n = Math.max(points.length, 1)
   const slot = (W - L - R) / n, bw = Math.min(64, slot * 0.62)
   const out: ReactNode[] = []
   points.forEach((p, i) => {
     const cx = L + slot * i + slot / 2
-    if (p.value) {
-      const tr = [p.value.pos, p.value.neu, p.value.neg]
-      const tot = tr[0] + tr[1] + tr[2] || 1
-      const small: { v: number; color: string }[] = []
-      let yb = H - B
-      tr.forEach((v, j) => {
-        const h = ((H - B - T) * v) / tot
-        const ytop = yb - h
-        out.push(<rect key={`r${i}${j}`} x={cx - bw / 2} y={ytop} width={bw} height={Math.max(h - 1, 0)} rx={3} style={{ fill: SC[KEYS[j]] }} />)
-        if (h >= 16) out.push(<text key={`v${i}${j}`} className={s.tSeg} x={cx} y={ytop + h / 2 + 4} fontSize={11} textAnchor="middle">{v}</text>)
-        else small.push({ v, color: SC[KEYS[j]] })
-        yb = ytop
-      })
-      // A month whose shares are all 0 (0 results that month) prints nothing under it, as before the row existed (Paul, #633).
-      if (tr.some((v) => v !== 0)) out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
-    }
+    if (p.value) out.push(...columnStack(`${i}-`, cx, bw, T, H - B, [p.value.pos, p.value.neu, p.value.neg].map((v, j) => ({ v, color: SC[KEYS[j]] }))))
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === points.length - 1 ? 800 : 400}>{monthShort(p.month)}</text>)
   })
   return (
@@ -430,13 +436,12 @@ export function YtdColumns({ points, aria, marks }: { points: YtdPoint[]; aria: 
 }
 
 /** Positive + neutral's columns view (plan 2026-11-24, Unit C; Savannah's list asks for the toggle on all three year to date
- *  charts): one column a month, positive + neutral at the bottom, negative on top, each share printed when there is room, the
- *  last month in bold. Each column is scaled to its own two shares, as YtdColumns is, since whole percents can sum to 99 or
+ *  charts): one column a month, positive + neutral at the bottom, negative on top, each share printed inside its box, the last
+ *  month in bold. Each column is scaled to its own two shares, as YtdColumns is, since whole percents can sum to 99 or
  *  101. A month with no data has no column. */
 export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]; posNeu: (number | null)[]; neg: (number | null)[]; marks?: readonly ChartMark[] }) {
   const shown = drawnMarks(marks, months)
-  // As YtdColumns: a row under the columns for the shares too small to print inside them.
-  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 46
+  const W = 960, H = 268, L = 8, R = 8, T = shown.length > 0 ? 26 : 8, B = 28
   const n = Math.max(months.length, 1)
   const slot = (W - L - R) / n, bw = Math.min(64, slot * 0.62)
   const out: ReactNode[] = []
@@ -444,19 +449,7 @@ export function PosNeuColumns({ months, posNeu, neg, marks }: { months: string[]
     const cx = L + slot * i + slot / 2
     const a = posNeu[i], b = neg[i]
     if (a !== null && a !== undefined && b !== null && b !== undefined) {
-      const tot = a + b || 1
-      const small: { v: number; color: string }[] = []
-      let yb = H - B
-      ;([[a, SC.pos], [b, SC.neg]] as const).forEach(([v, color], j) => {
-        const h = ((H - B - T) * v) / tot
-        const ytop = yb - h
-        out.push(<rect key={`r${i}${j}`} x={cx - bw / 2} y={ytop} width={bw} height={Math.max(h - 1, 0)} rx={3} style={{ fill: color }} />)
-        if (h >= 16) out.push(<text key={`v${i}${j}`} className={s.tSeg} x={cx} y={ytop + h / 2 + 4} fontSize={11} textAnchor="middle">{v}</text>)
-        else small.push({ v, color })
-        yb = ytop
-      })
-      // As YtdColumns: both shares 0 prints nothing under the column.
-      if (a !== 0 || b !== 0) out.push(...smallShares(`m${i}`, cx, H - B + 15, small))
+      out.push(...columnStack(`${i}-`, cx, bw, T, H - B, [{ v: a, color: SC.pos }, { v: b, color: SC.neg }]))
     }
     out.push(<text key={`m${i}`} className={s.tMuted} x={cx} y={H - 8} fontSize={12} textAnchor="middle" fontWeight={i === months.length - 1 ? 800 : 400}>{monthShort(m)}</text>)
   })

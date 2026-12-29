@@ -6,7 +6,7 @@
 // and failed the run with "Timeout calling onTaskUpdate" (2026-12-03), so the sweep is spread over six files.
 //
 // A label's box is the box Chrome's getBBox gives in the kit font (Nunito Sans), measured on staging: from 1.006 of the
-// font size above the baseline to 0.362 below it, as wide as textWidth says. A note's badge is its circle. Made-up values.
+// font size above the baseline to 0.362 below it, as wide as textWidth says; a number inside a column's box is its digits. A note's badge is its circle. Made-up values.
 import { describe, expect, test } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
@@ -14,12 +14,17 @@ import { DailyStack, LineChart, textWidth } from './charts'
 
 type Box = { what: string; l: number; r: number; t: number; b: number }
 export const ASC = 1.006, DESC = 0.362
+/** Where a digit's ink sits, not its whole line of text, as shares of the font size: Nunito Sans at 700 to 900 measured in
+ *  Chrome on 2026-12-29 (0.716 above the baseline, 0.011 below), rounded up. */
+export const DIGIT_TOP = 0.72, DIGIT_BOTTOM = 0.02
 
 const textBox = (t: Element): Box => {
   const fs = Number(t.getAttribute('font-size')), x = Number(t.getAttribute('x')), y = Number(t.getAttribute('y'))
   const text = t.textContent ?? '', w = textWidth(text, fs), a = t.getAttribute('text-anchor')
   const l = a === 'end' ? x - w : a === 'middle' ? x - w / 2 : x
-  return { what: `"${text}"`, l, r: l + w, t: y - ASC * fs, b: y + DESC * fs }
+  // A number inside a column's box (tSeg) is told apart by its ink: two small boxes stacked are 13 apart, less than a line.
+  const [up, down] = /tSeg/.test(t.getAttribute('class') ?? '') ? [DIGIT_TOP, DIGIT_BOTTOM] : [ASC, DESC]
+  return { what: `"${text}"`, l, r: l + w, t: y - up * fs, b: y + down * fs }
 }
 const labels = (svg: Element) => Array.from(svg.querySelectorAll('text')).filter((t) => !t.closest('[data-note-mark]') && t.textContent !== '').map(textBox)
 const badges = (svg: Element): Box[] => Array.from(svg.querySelectorAll('[data-note-mark] circle')).map((c) => {
