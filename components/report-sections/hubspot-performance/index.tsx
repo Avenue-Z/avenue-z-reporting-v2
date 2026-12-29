@@ -91,14 +91,15 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
 
   const closeYear = (d: { properties: { closedate: string | null } }, yr: number) => {
     const cd = d.properties.closedate
-    return cd ? new Date(cd).getFullYear() === yr : false
+    return cd ? new Date(cd).getUTCFullYear() === yr : false
   }
-  const is2026Close = (d: { properties: { closedate: string | null } }) => closeYear(d, 2026)
-  const is2025Close = (d: { properties: { closedate: string | null } }) => closeYear(d, 2025)
+  // This year and last, by the calendar (UTC, as the HubSpot contact numbers count), so the page rolls over on January 1.
+  const year      = new Date().getUTCFullYear()
+  const priorYear = year - 1
 
-  // ── 2026 (current year) ───────────────────────────────────────────────────
-  const openDeals = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties.dealstage ?? '') && is2026Close(d))
-  const wonDeals  = deals.filter((d) => d.properties.dealstage === '1043842411' && is2026Close(d))
+  // ── This year ─────────────────────────────────────────────────────────────
+  const openDeals = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties.dealstage ?? '') && closeYear(d, year))
+  const wonDeals  = deals.filter((d) => d.properties.dealstage === '1043842411' && closeYear(d, year))
 
   const totalOpenValue = openDeals.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
   const totalWonValue  = wonDeals.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
@@ -108,13 +109,13 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
     return sum + amount * prob
   }, 0)
 
-  // ── 2025 (prior year, for YoY) ────────────────────────────────────────────
-  const openDeals2025 = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties.dealstage ?? '') && is2025Close(d))
-  const wonDeals2025  = deals.filter((d) => d.properties.dealstage === '1043842411' && is2025Close(d))
+  // ── Last year (for YoY) ───────────────────────────────────────────────────
+  const openDealsPrior = deals.filter((d) => !HIDDEN_STAGE_IDS.has(d.properties.dealstage ?? '') && closeYear(d, priorYear))
+  const wonDealsPrior  = deals.filter((d) => d.properties.dealstage === '1043842411' && closeYear(d, priorYear))
 
-  const totalOpenValue2025 = openDeals2025.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
-  const totalWonValue2025  = wonDeals2025.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
-  const weightedValue2025  = openDeals2025.reduce((sum, d) => {
+  const totalOpenValuePrior = openDealsPrior.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
+  const totalWonValuePrior  = wonDealsPrior.reduce((sum, d) => sum + (parseFloat(d.properties.amount ?? '') || 0), 0)
+  const weightedValuePrior  = openDealsPrior.reduce((sum, d) => {
     const amount = parseFloat(d.properties.amount ?? '') || 0
     const prob   = parseFloat(d.properties.hs_deal_stage_probability ?? '') || 0
     return sum + amount * prob
@@ -122,7 +123,7 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
 
   const closeDateYear = (d: { properties: { closedate: string | null } }) => {
     const cd = d.properties.closedate
-    return cd ? new Date(cd).getFullYear() : null
+    return cd ? new Date(cd).getUTCFullYear() : null
   }
 
   const buildStageData = (yearFilter: number): StageData[] => {
@@ -170,14 +171,14 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
       })
   }
 
-  const stageData     = buildStageData(2026)
-  const graveyardData = buildStageData(2025)
+  const stageData     = buildStageData(year)
+  const graveyardData = buildStageData(priorYear)
 
-  // Pipeline by owner — active 2026 deals grouped by owner, sorted by total value desc
+  // Pipeline by owner — this year's active deals grouped by owner, sorted by total value desc
   const byOwner: Record<string, typeof deals> = {}
   for (const deal of deals) {
     if (HIDDEN_STAGE_IDS.has(deal.properties.dealstage ?? '')) continue
-    if (closeDateYear(deal) !== 2026) continue
+    if (closeDateYear(deal) !== year) continue
     const ownerId = deal.properties.hubspot_owner_id ?? 'unassigned'
     if (!byOwner[ownerId]) byOwner[ownerId] = []
     byOwner[ownerId].push(deal)
@@ -220,7 +221,7 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
       return bVal - aVal
     })
 
-  // Lead source breakdown — open 2026 deals grouped by deal_source_1
+  // Lead source breakdown — this year's open deals grouped by deal_source_1
   const leadSourceGroups: Record<string, typeof openDeals> = {}
   for (const deal of openDeals) {
     const src = deal.properties['deal_source_1'] ?? 'Unknown'
@@ -267,34 +268,34 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
         <KpiCard
           title="Open Deals"
           value={openDeals.length}
-          delta={yoyDelta(openDeals.length, openDeals2025.length)}
-          deltaLabel="vs 2025"
-          subValue={openDeals2025.length > 0 ? `${openDeals2025.length} in 2025` : undefined}
-          tooltip="Count of deals in active pipeline stages (excludes Closed Won, Closed Lost, and Not Ready) with a 2026 close date."
+          delta={yoyDelta(openDeals.length, openDealsPrior.length)}
+          deltaLabel={`vs ${priorYear}`}
+          subValue={openDealsPrior.length > 0 ? `${openDealsPrior.length} in ${priorYear}` : undefined}
+          tooltip={`Count of deals in active pipeline stages (excludes Closed Won, Closed Lost, and Not Ready) with a ${year} close date.`}
         />
         <KpiCard
           title="Total Pipeline"
           value={fmtUSD(totalOpenValue)}
-          delta={yoyDelta(totalOpenValue, totalOpenValue2025)}
-          deltaLabel="vs 2025"
-          subValue={totalOpenValue2025 > 0 ? `${fmtUSD(totalOpenValue2025)} in 2025` : undefined}
-          tooltip="Sum of deal amounts for active-stage deals with a 2026 close date. Excludes Closed Won, Closed Lost, and Not Ready at This Time."
+          delta={yoyDelta(totalOpenValue, totalOpenValuePrior)}
+          deltaLabel={`vs ${priorYear}`}
+          subValue={totalOpenValuePrior > 0 ? `${fmtUSD(totalOpenValuePrior)} in ${priorYear}` : undefined}
+          tooltip={`Sum of deal amounts for active-stage deals with a ${year} close date. Excludes Closed Won, Closed Lost, and Not Ready at This Time.`}
         />
         <KpiCard
           title="Closed Won"
           value={fmtUSD(totalWonValue)}
-          delta={yoyDelta(totalWonValue, totalWonValue2025)}
-          deltaLabel="vs 2025"
-          subValue={totalWonValue2025 > 0 ? `${fmtUSD(totalWonValue2025)} in 2025` : undefined}
-          tooltip="Sum of deal amounts where the stage is Closed Won and the close date falls in 2026 (current fiscal year)."
+          delta={yoyDelta(totalWonValue, totalWonValuePrior)}
+          deltaLabel={`vs ${priorYear}`}
+          subValue={totalWonValuePrior > 0 ? `${fmtUSD(totalWonValuePrior)} in ${priorYear}` : undefined}
+          tooltip={`Sum of deal amounts where the stage is Closed Won and the close date falls in ${year} (current fiscal year).`}
         />
         <KpiCard
           title="Weighted Pipeline"
           value={fmtUSD(weightedValue)}
-          delta={yoyDelta(weightedValue, weightedValue2025)}
-          deltaLabel="vs 2025"
-          subValue={weightedValue2025 > 0 ? `${fmtUSD(weightedValue2025)} in 2025` : undefined}
-          tooltip="Sum of (deal amount × stage probability) for active-stage deals with a 2026 close date. Reflects expected revenue adjusted for win likelihood."
+          delta={yoyDelta(weightedValue, weightedValuePrior)}
+          deltaLabel={`vs ${priorYear}`}
+          subValue={weightedValuePrior > 0 ? `${fmtUSD(weightedValuePrior)} in ${priorYear}` : undefined}
+          tooltip={`Sum of (deal amount × stage probability) for active-stage deals with a ${year} close date. Reflects expected revenue adjusted for win likelihood.`}
         />
       </div>
 
@@ -318,12 +319,12 @@ export async function HubSpotPerformanceReport({ clientSlug }: HubSpotPerformanc
         <PipelineStageAccordion stages={ownerData} dealColumnLabel="Stage" />
       </div>
 
-      {/* Graveyard — 2025 close dates */}
+      {/* Graveyard — last year's close dates */}
       {graveyardData.length > 0 && (
         <div>
           <div className="mb-4">
             <h3 className="text-lg font-bold text-white">Graveyard</h3>
-            <p className="text-xs text-text-muted">Deals with a 2025 close date still in active stages</p>
+            <p className="text-xs text-text-muted">Deals with a {priorYear} close date still in active stages</p>
           </div>
           <PipelineStageAccordion stages={graveyardData} />
         </div>
