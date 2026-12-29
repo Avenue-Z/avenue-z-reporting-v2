@@ -28,16 +28,19 @@ brand or industry page                             components/report-sections/or
 | File | What it does |
 |---|---|
 | `types.ts` | The shared shapes (frozen, change only by a reviewed PR) |
-| `setting.ts` | `{ enabled: true, brandTopic, industryTopic?, industrySample? }`; the tab rule |
-| `export-parse.ts` | Talkwalker `.xls` to `SlExport`, rules V1 to V9 (spec section 6) |
+| `setting.ts` | `{ enabled: true, brandTopic, industryTopic?, industrySample?, paidSheet?, firstMonth?, unowned? }`; the tab rule |
+| `export-parse.ts` | Talkwalker `.xls` to `SlExport`, rules V1 to V9 (spec section 6) and V10, which keeps the two brand exports apart |
+| `overview.ts` | The four Overview card labels, for the parser and the page |
+| `unowned.ts` | The Brand page without brand-owned results: who sees the switch, what the PDF sends, the staff line about a wrong filter |
+| `unowned-load.ts` | Loads that view's months before the tab starts (`scripts/sl-load-unowned.ts`) |
 | `select.ts` | Current and presented upload (D5), row mappers |
-| `store.ts` | The five tables: reads and writes, every write calls `updateTag('db')` |
+| `store.ts` | The tab's tables: reads and writes, every write calls `updateTag('db')` |
 | `compare.ts` | Changes and year to date (spec section 7) |
 | `view-model.ts` | Everything one topic shows, for staff and for the client view |
 | `upload-month.ts`, `capabilities.ts` | The upload's month (never from the form) and who may do what |
 | `posts.ts`, `image-access.ts` | Post validation, JPEG checks, who may load a screenshot |
 | `trends.ts` | Theme trend lines |
-| `boxes.ts` | The 26 analysis box ids (commentary view keys) |
+| `boxes.ts` | The 47 analysis box ids (commentary view keys) |
 | `app/actions/social-listening.ts` | Upload, post, image and trend actions |
 | `app/api/social-listening/image/[id]/route.ts` | Screenshots |
 
@@ -112,6 +115,33 @@ the file and image sizes too.
    is ticked on the sheet. October is not uploaded: the tab starts with November,
    which compares with October's history row.
 4. Staging, then production, as in spec section 13.
+
+## The Brand page without brand-owned results (2026-12-29)
+
+Spec: `docs/superpowers/specs/2026-12-29-social-listening-without-brand-owned-design.md`. One switch on the Brand page, All
+results or Without brand-owned (`slbrand=unowned`), for a client with
+`socialListening.unowned = { "filter": "<saved Talkwalker filter>", "clientsSee": false }`. Without that key nothing changes:
+no switch, no new table read, no new request field.
+
+- **Two brand files a month.** The normal one on All results, and a second one, exported with the owned filter on every
+  widget, on Without brand-owned. V10 refuses each file in the other one's slot. The filter must be exactly one item of the
+  export's `Filters:` line, and no message or log ever prints it.
+- **Its own data.** Three tables (`social_listening_unowned_uploads`, `_trends`, `_picks`), twelve analysis boxes (`bu-*`) and
+  four note charts (`sl-bu-*`). Nothing written on one view shows on the other.
+- **Where the numbers come from.** The same widgets and rules as All results, with three differences: the media type sheet is
+  titled "Sentiment", the themes are the longer three-word list, and there is no history row, so every change and every year
+  to date month compares exports. The view leaves out the owned donut, conversation themes, posts, key takeaways and the
+  keyword appendix.
+- **Who sees it** (`unowned.ts brandSwitch`): staff always, on finished months. A client, only with `clientsSee: true` and
+  both of the month's files. The PDF prints All results until then, whoever exports.
+- **The staff line** "Check the export's filter" shows when the file's results differ from the current page's owned donut by
+  more than 10%.
+- **Order.** Migration `0045`, then the code, then the setting. An older build doesn't know the `unowned` key and turns the
+  whole tab off, so remove the setting before rolling the code back.
+- **Release and undo.** `clientsSee: true` releases it, `false` hides it again, and removing `unowned` removes it for
+  everyone. No row is deleted.
+- **Months before the tab starts** can't be uploaded on the page. Load them with `scripts/sl-load-unowned.ts` (dry run unless
+  `--apply`, and only against the host you name). They feed year to date and the changes.
 
 ## The Paid Ads Sentiment pill
 
