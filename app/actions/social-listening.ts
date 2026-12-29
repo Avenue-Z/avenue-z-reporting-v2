@@ -9,13 +9,13 @@ import { auth } from '@/auth'
 import { getClientBySlug } from '@/lib/db/queries'
 import { slCapabilities } from '@/lib/organic-social/social-listening/capabilities'
 import { parseTalkwalkerExport } from '@/lib/organic-social/social-listening/export-parse'
-import { hasSocialListeningTab, parseSocialListeningSetting } from '@/lib/organic-social/social-listening/setting'
+import { hasSocialListeningTab, parseSocialListeningSetting, type SocialListeningSetting } from '@/lib/organic-social/social-listening/setting'
 import {
-  approvePost, approveTrends, countApprovedPosts, deleteImage, findImageOwner, findPost, forkPostDraft, getSlMonth, insertImage, insertPick, insertPost,
-  insertUpload, revokePost, saveTrendsDraft, softDeletePostDraft, updatePostDraft, type PostState,
+  approvePost, approveTrends, countApprovedPosts, deleteImage, findImageOwner, findPost, forkPostDraft, getSlMonth, getUnownedMonth, insertImage, insertPick, insertPost,
+  insertUnownedUpload, insertUpload, revokePost, saveTrendsDraft, softDeletePostDraft, updatePostDraft, type PostState,
 } from '@/lib/organic-social/social-listening/store'
 import { checkTrendRows, type TrendRow } from '@/lib/organic-social/social-listening/trends'
-import type { SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
 import { checkImage, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_POSTS, MAX_PRINT_BYTES, validatePostInput } from '@/lib/organic-social/social-listening/posts'
 import { uploadMonth } from '@/lib/organic-social/social-listening/upload-month'
 import { requestClock } from '@/lib/organic-social/locked-range'
@@ -27,6 +27,19 @@ type UploadResult = { ok: true; month: string; beforeOpen: boolean } | { ok: fal
 const refuse = (error: string): UploadResult => ({ ok: false, errors: [error] })
 const FORBIDDEN = refuse('forbidden')
 const NOT_ON = 'Social listening is not on for this client.'
+const UNOWNED_OFF = 'The view without brand-owned results is not on for this client.'
+
+/** Which of the Brand page's two views an action is for (spec 2026-12-29, section 9). Absent is All results, so a page open
+ *  since before the view existed still works. `unowned` needs the client's setting, re-read here on the server. */
+function brandView(raw: unknown, setting: SocialListeningSetting): { ok: true; view: SlBrandView } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === 'all') return { ok: true, view: 'all' }
+  if (raw !== 'unowned') return { ok: false, error: 'invalid view' }
+  return setting.unowned ? { ok: true, view: 'unowned' } : { ok: false, error: UNOWNED_OFF }
+}
+/** The view as the store takes it: named only when it isn't the default. */
+const viewArg = (view: SlBrandView) => (view === 'unowned' ? { view } : {})
+/** For a log line: names the view only when it isn't the default. */
+const viewLog = (view: SlBrandView) => (view === 'unowned' ? ' view=unowned' : '')
 
 /** The role AND the email, as the chart notes check them (app/actions/chart-notes.ts). Not exported: a 'use server'
  *  module may only export async actions. */
@@ -50,7 +63,8 @@ function errorCode(e: unknown): string {
 
 /**
  * Upload one Talkwalker export for one topic. Form fields: `clientSlug`, `topic` (brand or industry), `range` (the page's
- * range, which decides the month; any `month` field is ignored) and `file`. Every rule must pass or nothing is stored
+ * range, which decides the month; any `month` field is ignored), `file`, and `view` (`unowned` for the brand export without
+ * brand-owned results, spec 2026-12-29; absent is All results). Every rule must pass or nothing is stored
  * (section 6). Uploads are append-only: a re-upload adds a row and the newest is shown (section 11).
  */
 export async function uploadSocialListeningExport(form: FormData): Promise<UploadResult> {
@@ -70,6 +84,10 @@ export async function uploadSocialListeningExport(form: FormData): Promise<Uploa
   if (!client) return refuse('client not found')
   const parsed = parseSocialListeningSetting(client.dashSocialConfig?.socialListening)
   if (parsed.kind !== 'ok' || !hasSocialListeningTab(client)) return refuse(NOT_ON)
+  const asked = brandView(form.get('view'), parsed.setting)
+  if (!asked.ok) return refuse(asked.error)
+  if (asked.view === 'unowned' && topic !== 'brand') return refuse('invalid view')
+  const unowned = asked.view === 'unowned'
   const topicName = topic === 'brand' ? parsed.setting.brandTopic : parsed.setting.industryTopic
   if (topicName === null) return refuse('This client has no industry topic.')
 
@@ -78,12 +96,18 @@ export async function uploadSocialListeningExport(form: FormData): Promise<Uploa
 
   // The framework caps the body at 3 MB (next.config.ts); the parser refuses anything over 2 MB under V1.
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const where = `slug=${client.slug} topic=${topic} month=${when.month}`
+  // "Before clients could see it": for this view that is also any time before it is released (section 7), so a correction made
+  // until then replaces the earlier file everywhere.
+  const beforeOpen = when.beforeOpen || (unowned && !parsed.setting.unowned!.clientsSee)
+  const where = `slug=${client.slug} topic=${topic}${viewLog(asked.view)} month=${when.month}`
   let result: ReturnType<typeof parseTalkwalkerExport>
   try {
-    result = parseTalkwalkerExport(bytes, { topic, topicName, month: when.month })
+    result = parseTalkwalkerExport(bytes, {
+      topic, topicName, month: when.month,
+      ...(topic === 'brand' && parsed.setting.unowned ? { owned: { filter: parsed.setting.unowned.filter, view: asked.view } } : {}),
+    })
   } catch {
-    // The parser refuses what it can name (V1 to V9); a workbook that still breaks it is not an export it knows. The
+    // The parser refuses what it can name (V1 to V10); a workbook that still breaks it is not an export it knows. The
     // error itself is not logged: it can quote the file.
     console.error(`[social-listening] upload parse failed ${where} bytes=${bytes.length}`)
     return refuse("This isn't the original Talkwalker .xls export. Upload the file as downloaded.")
@@ -95,18 +119,19 @@ export async function uploadSocialListeningExport(form: FormData): Promise<Uploa
   }
 
   try {
-    // insertUpload calls updateTag('db'), so the page shows the new upload on its next render.
-    await insertUpload({
-      clientId: client.id, month: when.month, topic, data: result.data, raw: bytes,
-      sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length,
-      beforeOpen: when.beforeOpen, by: v.email!,
-    })
+    const row = {
+      clientId: client.id, month: when.month, data: result.data, raw: bytes,
+      sha256: createHash('sha256').update(bytes).digest('hex'), byteSize: bytes.length, beforeOpen, by: v.email!,
+    }
+    // Both inserts call updateTag('db'), so the page shows the new upload on its next render.
+    if (unowned) await insertUnownedUpload(row)
+    else await insertUpload({ ...row, topic })
   } catch (e) {
     console.error(`[social-listening] upload failed to store ${where} code=${errorCode(e)}`)
     return refuse('Could not save the upload. Try again.')
   }
-  console.info(`[social-listening] upload stored ${where} bytes=${bytes.length} beforeOpen=${when.beforeOpen}`)
-  return { ok: true, month: when.month, beforeOpen: when.beforeOpen }
+  console.info(`[social-listening] upload stored ${where} bytes=${bytes.length} beforeOpen=${beforeOpen}`)
+  return { ok: true, month: when.month, beforeOpen }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -125,7 +150,7 @@ const CHANGED = fail('This post changed since you opened the page. Reload to see
 const SAVE_FAILED = fail('Could not save. Try again.')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type Staff = { email: string; client: NonNullable<Awaited<ReturnType<typeof getClientBySlug>>> }
+type Staff = { email: string; client: NonNullable<Awaited<ReturnType<typeof getClientBySlug>>>; setting: SocialListeningSetting }
 
 /** The session may do `need`, and the client exists and has the tab on. The client is looked up by slug on the server. */
 async function staffClient(clientSlug: unknown, need: 'edit' | 'approve'): Promise<Staff | { ok: false; error: string }> {
@@ -134,8 +159,9 @@ async function staffClient(clientSlug: unknown, need: 'edit' | 'approve'): Promi
   if (typeof clientSlug !== 'string' || !clientSlug.trim()) return fail('invalid client')
   const client = await getClientBySlug(clientSlug.trim())
   if (!client) return fail('client not found')
-  if (parseSocialListeningSetting(client.dashSocialConfig?.socialListening).kind !== 'ok' || !hasSocialListeningTab(client)) return fail(NOT_ON)
-  return { email: v.email!, client }
+  const parsed = parseSocialListeningSetting(client.dashSocialConfig?.socialListening)
+  if (parsed.kind !== 'ok' || !hasSocialListeningTab(client)) return fail(NOT_ON)
+  return { email: v.email!, client, setting: parsed.setting }
 }
 
 /** The post, when `id` is a uuid naming an undeleted post of this client. */
@@ -267,15 +293,17 @@ export async function removePostImageAction(input: { clientSlug: string; imageId
 const rangeOf = (range: unknown) => (typeof range === 'string' && range ? range : undefined)
 
 /** Save the editor's three lists of rows (a theme and its change, checked by checkTrendRows) as the month's draft. */
-export async function saveTrendsAction(input: { clientSlug: string; range?: string; emerging: TrendRow[]; decreasing: TrendRow[]; newThemes: TrendRow[] }): Promise<Result> {
+export async function saveTrendsAction(input: { clientSlug: string; range?: string; view?: string; emerging: TrendRow[]; decreasing: TrendRow[]; newThemes: TrendRow[] }): Promise<Result> {
   const s = await staffClient(input?.clientSlug, 'edit')
   if (!('client' in s)) return s
+  const asked = brandView(input.view, s.setting)
+  if (!asked.ok) return fail(asked.error)
   const checked = checkTrendRows(input)
   if (!checked.ok) return fail(checked.error)
   const when = uploadMonth(s.client, rangeOf(input.range), requestClock())
   if (!when.ok) return fail(when.error)
-  return guarded('save trends', s.client.slug, async (): Promise<Result> => {
-    await saveTrendsDraft({ clientId: s.client.id, month: when.month, lists: checked.lists, by: s.email })
+  return guarded(`save trends${viewLog(asked.view)}`, s.client.slug, async (): Promise<Result> => {
+    await saveTrendsDraft({ clientId: s.client.id, month: when.month, lists: checked.lists, by: s.email, ...viewArg(asked.view) })
     return { ok: true }
   })
 }
@@ -289,17 +317,19 @@ const isLists = (v: unknown): v is SlTrendLists =>
 
 /** Approve the month's draft, only while it still equals `seen`, the lists the approver was shown (checked in the
  *  same statement as the approval). */
-export async function approveTrendsAction(input: { clientSlug: string; range?: string; seen: SlTrendLists }): Promise<Result> {
+export async function approveTrendsAction(input: { clientSlug: string; range?: string; view?: string; seen: SlTrendLists }): Promise<Result> {
   const s = await staffClient(input?.clientSlug, 'approve')
   if (!('client' in s)) return s
+  const asked = brandView(input.view, s.setting)
+  if (!asked.ok) return fail(asked.error)
   if (!isLists(input.seen)) return fail('invalid trends')
   // Exactly the stored shape, so the database's equality check compares like with like.
   const only = (list: SlTrend[]) => list.map((t) => ({ theme: t.theme, change: t.change }))
   const seen: SlTrendLists = { emerging: only(input.seen.emerging), decreasing: only(input.seen.decreasing), newThemes: only(input.seen.newThemes) }
   const when = uploadMonth(s.client, rangeOf(input.range), requestClock())
   if (!when.ok) return fail(when.error)
-  return guarded('approve trends', s.client.slug, async (): Promise<Result> =>
-    ((await approveTrends({ clientId: s.client.id, month: when.month, by: s.email, seen }))
+  return guarded(`approve trends${viewLog(asked.view)}`, s.client.slug, async (): Promise<Result> =>
+    ((await approveTrends({ clientId: s.client.id, month: when.month, by: s.email, seen, ...viewArg(asked.view) }))
       ? { ok: true }
       : fail('The trends changed since you opened the page, or are already approved. Reload to see them.')))
 }
@@ -313,9 +343,9 @@ const MAX_PICK_KEY = 500
 const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '?')
 
 /** Show or hide an author (by id) or an overview card (by label) for the served finished month. Staff who can edit only; the
- *  item must be in that month's current brand upload. Always a new pick row, so two people picking at once both land and the
+ *  item must be in that month's current brand upload, of the view it was picked on. Always a new pick row, so two people picking at once both land and the
  *  newest wins on read (picks.ts). A failed write logs the client, month, kind and key, never more. */
-export async function pickSlItemAction(input: { clientSlug: string; range?: string; kind: string; key: string; state: string }): Promise<Result> {
+export async function pickSlItemAction(input: { clientSlug: string; range?: string; view?: string; kind: string; key: string; state: string }): Promise<Result> {
   const v = await viewer()
   if (!v.canEdit) return POST_FORBIDDEN
   const { kind, key, state } = input ?? {}
@@ -323,10 +353,12 @@ export async function pickSlItemAction(input: { clientSlug: string; range?: stri
     || typeof key !== 'string' || key.length < 1 || key.length > MAX_PICK_KEY) return fail('invalid pick')
   const s = await staffClient(input.clientSlug, 'edit')
   if (!('client' in s)) return s
+  const asked = brandView(input.view, s.setting)
+  if (!asked.ok) return fail(asked.error)
   const when = uploadMonth(s.client, rangeOf(input.range), requestClock())
   if (!when.ok) return fail(when.error)
 
-  const data = await getSlMonth(s.client.id, [when.month])
+  const data = await (asked.view === 'unowned' ? getUnownedMonth : getSlMonth)(s.client.id, [when.month])
   const brand = currentUpload(data.uploads.filter((u) => u.month === when.month && u.topic === 'brand'))?.data
   const known = kind === 'author'
     ? (brand?.influencers ?? []).some((i) => i.authorId === key)
@@ -334,9 +366,9 @@ export async function pickSlItemAction(input: { clientSlug: string; range?: stri
   if (!known) return fail(`That ${kind} is not in this month's export. Reload to see it.`)
 
   try {
-    await insertPick({ clientId: s.client.id, month: when.month, kind, key, state, by: s.email })
+    await insertPick({ clientId: s.client.id, month: when.month, kind, key, state, by: s.email, ...viewArg(asked.view) })
   } catch (e) {
-    console.error(`[social-listening] pick failed slug=${s.client.slug} month=${when.month} kind=${kind} key=${oneLine(key)} code=${errorCode(e)}`)
+    console.error(`[social-listening] pick failed slug=${s.client.slug}${viewLog(asked.view)} month=${when.month} kind=${kind} key=${oneLine(key)} code=${errorCode(e)}`)
     return SAVE_FAILED
   }
   return { ok: true }
