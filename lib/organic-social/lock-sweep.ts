@@ -32,7 +32,7 @@ export function lockSweepUrls(baseUrl: string, client: Client, today: string): s
   return months.flatMap((m) => {
     const range = encodeURIComponent(`custom:${firstOf(m)},${lastOf(m)}`)
     // The AEO Informed Social tab locks per range (spec 2026-11-12 section 4): Month, YTD and All time each end on the month's last day, so
-    // each is its own capture. The default min only; another min locks on its first view.
+    // each is its own capture, at the client's own settings (aeo-tab/setting.ts).
     return tabs.flatMap((t) => t.view === 'aeo-informed'
       ? AEO_RANGES.map((r) => `${baseUrl}/dashboard/${client.slug}/reports?section=organic-social&subsection=${t.id}&aeo=${r}&dateRange=${range}`)
       : [`${baseUrl}/dashboard/${client.slug}/reports?section=organic-social${t.id ? `&subsection=${t.id}` : ''}&dateRange=${range}`])

@@ -10,8 +10,8 @@ describe('parseAeoInformedSetting', () => {
     }
   })
   it('a valid setting gives ok with the defaults filled', () => {
-    expect(parseAeoInformedSetting(valid)).toEqual({ kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' } })
-    expect(parseAeoInformedSetting({ ...valid, selector: 'Social', fourthGraph: 'tiktok' })).toEqual({ kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Social', fourthGraph: 'tiktok' } })
+    expect(parseAeoInformedSetting(valid)).toEqual({ kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', minCompetitors: 2, leaveOutChannels: [] } })
+    expect(parseAeoInformedSetting({ ...valid, selector: 'Social', fourthGraph: 'tiktok' })).toEqual({ kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Social', fourthGraph: 'tiktok', minCompetitors: 2, leaveOutChannels: [] } })
   })
   it('a bad allTimeFrom, selector or fourthGraph, or an unknown key, gives malformed with a reason naming the key and never the value', () => {
     const cases: [unknown, string][] = [
@@ -43,7 +43,7 @@ describe('parseAeoInformedSetting', () => {
 describe('the design key (Organic Social design overhaul: accepted before any config gets it)', () => {
   it('design "kit" gives ok, with design set and every other field as before', () => {
     expect(parseAeoInformedSetting({ ...valid, design: 'kit' })).toEqual({
-      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', design: 'kit' },
+      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', minCompetitors: 2, leaveOutChannels: [], design: 'kit' },
     })
   })
   it('without design, the parsed setting has no design field at all, so today\'s results are unchanged', () => {
@@ -68,7 +68,7 @@ describe('the design key (Organic Social design overhaul: accepted before any co
 describe('the hideFourthGraph key (feedback 2026-12-01: Renaissance has no Instagram citations)', () => {
   it('true gives ok with hideFourthGraph set and every other field as before', () => {
     expect(parseAeoInformedSetting({ ...valid, hideFourthGraph: true })).toEqual({
-      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', hideFourthGraph: true },
+      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram', minCompetitors: 2, leaveOutChannels: [], hideFourthGraph: true },
     })
   })
   it('false or absent leaves the parsed setting exactly as today, with no hideFourthGraph field', () => {
@@ -86,7 +86,7 @@ describe('the hideFourthGraph key (feedback 2026-12-01: Renaissance has no Insta
   })
   it('works together with design "kit" and TikTok', () => {
     expect(parseAeoInformedSetting({ ...valid, fourthGraph: 'tiktok', design: 'kit', hideFourthGraph: true })).toEqual({
-      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'tiktok', design: 'kit', hideFourthGraph: true },
+      kind: 'ok', setting: { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'tiktok', minCompetitors: 2, leaveOutChannels: [], design: 'kit', hideFourthGraph: true },
     })
   })
 })
@@ -121,5 +121,30 @@ describe('logMalformedAeoSetting', () => {
     logMalformedAeoSetting('a-client', 'fourthGraph must be instagram or tiktok')
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0][0]).toBe('[aeo-informed] the aeoInformedSocial setting is not usable, so the tab is off slug=a-client: fourthGraph must be instagram or tiktok')
+  })
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, 4.7.
+describe('minCompetitors and leaveOutChannels', () => {
+  const setting = (over: Record<string, unknown>) => parseAeoInformedSetting({ ...valid, ...over })
+  it('take their defaults: 2, and nothing left out', () => {
+    expect(setting({})).toMatchObject({ kind: 'ok', setting: { minCompetitors: 2, leaveOutChannels: [] } })
+  })
+  it('a min from 1 to 5 is kept', () => {
+    for (const n of [1, 5]) expect(setting({ minCompetitors: n })).toMatchObject({ kind: 'ok', setting: { minCompetitors: n } })
+  })
+  it('the leave-out list is normalized, deduped and sorted, so its order never changes a lock key', () => {
+    expect(setting({ leaveOutChannels: ['Zed Co', 'ACME cyber', 'Acme, Cyber'] })).toMatchObject({ setting: { leaveOutChannels: ['acme cyber', 'zed co'] } })
+  })
+  it.each([
+    [{ minCompetitors: 0 }], [{ minCompetitors: 6 }], [{ minCompetitors: 1.5 }], [{ minCompetitors: '2' }], [{ minCompetitors: null }],
+  ])('refuses %j, naming the key', (bad) => expect(setting(bad)).toEqual({ kind: 'malformed', reason: 'minCompetitors must be a whole number from 1 to 5' }))
+  it.each([
+    [{ leaveOutChannels: 'Secret Co' }], [{ leaveOutChannels: [''] }], [{ leaveOutChannels: ['!!'] }], [{ leaveOutChannels: [1] }], [{ leaveOutChannels: null }],
+    [{ leaveOutChannels: Array.from({ length: 51 }, (_, i) => `c${i}`) }],
+  ])('refuses %j, naming the key and never a value', (bad) =>
+    expect(setting(bad)).toEqual({ kind: 'malformed', reason: 'leaveOutChannels must be a list of up to 50 channel names' }))
+  it('design, fourthGraph and hideFourthGraph are still accepted: an unknown key would hide the tab', () => {
+    expect(setting({ design: 'kit', fourthGraph: 'tiktok', hideFourthGraph: true }).kind).toBe('ok')
   })
 })

@@ -2,7 +2,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, act } from '@testing-library/react'
 import { ExportModeProvider } from '@/components/export/export-mode'
-import { ANALYSIS_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
+import { ANALYSIS_LABELS, GAP_ACTION_LABELS, KEYWORD_LABELS } from '@/lib/commentary/labels'
 import kit from '../design/kit.module.css'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 
@@ -583,4 +583,21 @@ test('without monthLabel and clientEntry, the markup is as before for a client, 
   expect(staff.container.innerHTML).toBe(`<div class="${kit.comm}"><div class="${kit.commHead}">${label}<span class="${kit.by}">Writer</span><span class="${kit.approved}">Approved</span><span class="${kit.spacer}"></span><button type="button" class="${kit.tbtn}">Edit</button></div>${text}</div>`)
   const pdf = render(<ExportModeProvider>{box([entry], STAFF, 'e1')}</ExportModeProvider>)
   expect(pdf.container.innerHTML).toBe(`<div class="${kit.comm}" data-export-block=""><div class="${kit.commHead}">${label}</div>${text}</div>`)
+})
+
+// Spec 2026-12-28-aeo-tab-concept-rebuild.md, section 5: the same box holds an AEO gap's recommended action, in its own words.
+test('a box with its own labels says them everywhere, and its remove button reads labels.remove', () => {
+  expect(GAP_ACTION_LABELS).toEqual({ title: 'Recommended action', noun: 'recommended action', outline: null, remove: 'Remove action' })
+  const withLabels = (entries: CommentaryEntry[]) => (
+    <SlAnalysis clientSlug="acme" viewKey={`organic-social:aeo-informed:gap:${'a'.repeat(32)}`} entries={entries} initialId={entries[0]?.id ?? null}
+      clientEntryId={null} capabilities={STAFF} history={[]} labels={GAP_ACTION_LABELS} defaultPeriod={{ start: '2026-10-01', end: '2026-10-31' }} />
+  )
+  const { unmount } = render(withLabels([]))
+  expect(screen.getByRole('button', { name: '+ Add recommended action' })).toBeTruthy()
+  unmount()
+  render(withLabels([ENTRY]))
+  expect(screen.getByText('Recommended action')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  expect(screen.getByRole('button', { name: 'Remove action' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Remove analysis' })).toBeNull()
 })

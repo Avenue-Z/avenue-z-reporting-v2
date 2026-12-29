@@ -103,30 +103,30 @@ test('the AEO Informed Social tab keys its Insights to its own view, opting in v
 describe('the AEO Informed Social view (plan Task 9)', () => {
   const OCT = 'custom:2026-10-01,2026-10-31'
   afterEach(() => vi.mocked(auth).mockReset())
-  test('the body hands its own section the served range, the range, the min, the role and the deadline, and reads no template', async () => {
+  test('the body hands its own section the served range, the range, the role and the deadline, and reads no template', async () => {
     vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN' } } as never)
     getSectionTemplate.mockReset()
     getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
     const ctx = buildOrganicSocialCtx({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', dateRange: OCT })
-    const out = await OrganicSocialBody({ ctx, aeo: { range: 'ytd', min: 3, deadlineMs: 120_000 } }) as ReactElement
+    const out = await OrganicSocialBody({ ctx, aeo: { range: 'ytd', deadlineMs: 120_000 } }) as ReactElement
     expect(out.type).toBe(AeoInformedSection)
     expect(out.props).toEqual({
-      clientSlug: 'renaissance', servedRange: OCT, aeo: 'ytd', aeoMin: 3, role: 'INTERNAL_ADMIN', deadlineMs: 120_000, monthKey: null,
+      clientSlug: 'renaissance', servedRange: OCT, aeo: 'ytd', role: 'INTERNAL_ADMIN', deadlineMs: 120_000, monthKey: null,
       // Feedback 2026-12-01 (spec 2026-12-01-aeo-tab-1201-feedback.md, section 4.5): the viewer, for the graph boxes and notes.
       viewer: { role: 'INTERNAL_ADMIN', email: null, preview: false, exporting: false },
     })
     expect(getSectionTemplate).not.toHaveBeenCalled()
   })
-  test('with no AEO settings handed in, the body uses Month, min 2 and the page\'s 120 s', async () => {
+  test('with no AEO settings handed in, the body uses Month and the page\'s 120 s', async () => {
     getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
     const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', dateRange: OCT }) }) as ReactElement
-    expect(out.props).toMatchObject({ aeo: 'month', aeoMin: 2, deadlineMs: 120_000 })
+    expect(out.props).toMatchObject({ aeo: 'month', deadlineMs: 120_000 })
   })
   test('the report hands the body the AEO settings only on the AEO tab; every other tab\'s body gets exactly its ctx', () => {
-    const aeo = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', aeo: 'all', aeoMin: 4, aeoDeadlineMs: 30_000 }), 'OrganicSocialBody')
-    expect(aeo?.props.aeo).toEqual({ range: 'all', min: 4, deadlineMs: 30_000 })
+    const aeo = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', aeo: 'all', aeoDeadlineMs: 30_000 }), 'OrganicSocialBody')
+    expect(aeo?.props.aeo).toEqual({ range: 'all', deadlineMs: 30_000 })
     for (const other of [{ channel: null }, { channel: 'INSTAGRAM' as const }, { channel: null, view: 'influencer' as const }]) {
-      const body = findByName(OrganicSocialReport({ clientSlug: 'renaissance', aeo: 'ytd', aeoMin: 3, ...other }), 'OrganicSocialBody')
+      const body = findByName(OrganicSocialReport({ clientSlug: 'renaissance', aeo: 'ytd', ...other }), 'OrganicSocialBody')
       expect(Object.keys(body?.props ?? {})).toEqual(['ctx'])
     }
   })
@@ -152,14 +152,14 @@ describe('the AEO viewer', () => {
   test('the PDF export: exporting on, which beats preview, and no email', async () => {
     vi.mocked(auth).mockResolvedValue({ user: { role: 'INTERNAL_ADMIN', email: 'a@avenuez.com' } } as never)
     getClientBySlug.mockResolvedValue({ slug: 'renaissance', dashSocialConfig: { brandId: 1 } })
-    const out = await OrganicSocialBody({ ctx: aeoCtx(), aeo: { range: 'month', min: 2, deadlineMs: 30_000, exporting: true }, preview: true }) as ReactElement<{ viewer: unknown }>
+    const out = await OrganicSocialBody({ ctx: aeoCtx(), aeo: { range: 'month', deadlineMs: 30_000, exporting: true }, preview: true }) as ReactElement<{ viewer: unknown }>
     expect(out.props.viewer).toEqual({ role: 'INTERNAL_ADMIN', email: null, preview: false, exporting: true })
   })
   test('the report hands exporting to the AEO body only when asked', () => {
     const on = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed', exporting: true }), 'OrganicSocialBody')
-    expect(on?.props.aeo).toEqual({ range: 'month', min: 2, deadlineMs: 120_000, exporting: true })
+    expect(on?.props.aeo).toEqual({ range: 'month', deadlineMs: 120_000, exporting: true })
     const off = findByName(OrganicSocialReport({ clientSlug: 'renaissance', channel: null, view: 'aeo-informed' }), 'OrganicSocialBody')
-    expect(off?.props.aeo).toEqual({ range: 'month', min: 2, deadlineMs: 120_000 })
+    expect(off?.props.aeo).toEqual({ range: 'month', deadlineMs: 120_000 })
   })
 })
 
@@ -281,7 +281,7 @@ describe('locked months in the section', () => {
     as('CLIENT_VIEWER')
     getClientBySlug.mockResolvedValue(OPTED)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'aeo-informed', dateRange: LIVE }), aeo: { range: 'month', min: 2, deadlineMs: 120_000 } }) as ReactElement
+    const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'aeo-informed', dateRange: LIVE }), aeo: { range: 'month', deadlineMs: 120_000 } }) as ReactElement
     expect(out.type).toBe(AeoInformedSection)
     expect(out.props).toMatchObject({ servedRange: SEP, role: 'CLIENT_VIEWER', monthKey: '2026-09' })
   })
@@ -289,7 +289,7 @@ describe('locked months in the section', () => {
     as('INTERNAL_ADMIN')
     getClientBySlug.mockResolvedValue({ ...OPTED, dashSocialConfig: { ...OPTED.dashSocialConfig, designFrom: '2026-13' } })
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'aeo-informed', dateRange: SEP }), aeo: { range: 'month', min: 2, deadlineMs: 120_000 } }) as ReactElement
+    const out = await OrganicSocialBody({ ctx: buildOrganicSocialCtx({ clientSlug: 'c', channel: null, view: 'aeo-informed', dateRange: SEP }), aeo: { range: 'month', deadlineMs: 120_000 } }) as ReactElement
     expect(out.props).toMatchObject({ servedRange: SEP, monthKey: '2026-09' })
     expect(err.mock.calls).toEqual([['[organic-social] designFrom setting is invalid slug=c value="2026-13"']])
   })

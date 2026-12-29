@@ -8,13 +8,13 @@ import { AeoGateError, PeecSelectorError, getAeoInformedSocial, graphOrder, type
 import { graphViews, type AeoRange } from './params'
 import type { AeoInformedSetting } from './setting'
 
-/** What the tab shows and stores: the adapter's result without socialsAll, every tagged URL, which the tab does not show and which alone is
- *  4.4 MB for a year (docs/findings/2026-11-12-aeo-tab-result-size.md). */
-export type AeoTabResult = Omit<AeoInformedResult, 'socialsAll'>
+/** What the tab shows and stores: the post lists, the chart, the totals and the facts about the pull. The adapter's whole tables, which it
+ *  checks these against, stay out: they alone are 4.4 MB for a year (docs/findings/2026-11-12-aeo-tab-result-size.md). */
+export type AeoTabResult = Pick<AeoInformedResult, 'lists' | 'trend' | 'totals' | 'meta'>
 export type AeoTabLoad = { kind: 'ok'; result: AeoTabResult } | { kind: 'no-chats' } | { kind: 'error'; reason: 'timeout' | 'error' }
 
 export function toTabResult(r: AeoInformedResult): AeoTabResult {
-  return { socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, meta: r.meta }
+  return { lists: r.lists, trend: r.trend, totals: r.totals, meta: r.meta }
 }
 
 /** The adapter's own whole-call budget. Longer than any caller waits (page 120 s, export 30 s), so a caller that stops waiting does not cut
@@ -25,7 +25,7 @@ const WARN_BYTES = 1.5 * 1024 * 1024
 
 /** Every input that changes the answer, plus the slug and range for the log line (the slug is one-to-one with the project and the range with
  *  the window, so neither splits an entry in practice). Never the key. */
-export type PullArgs = { slug: string; range: AeoRange; projectId: string; selector: string; window: { start: string; end: string }; asOf: string; min: number; fourthGraph: FourthGraph }
+export type PullArgs = { slug: string; range: AeoRange; projectId: string; selector: string; window: { start: string; end: string }; asOf: string; min: number; leaveOut: string[]; fourthGraph: FourthGraph }
 
 /** How the tab selects its sources in Peec: Jasmine's "Organic Social" SOURCE TAG, the one she applies (outline P010; spec
  *  2026-11-13). One constant, used by the adapter call below and by the lock key (data.ts aeoLockKey), so the two cannot drift.
@@ -49,6 +49,7 @@ export function adapterInput(a: PullArgs): AeoInformedInput {
     views: { socials: a.window, gaps: a.window, graphs },
     selector: { name: a.selector, via: AEO_TAB_SELECTOR_VIA },
     minCompetitors: a.min,
+    leaveOutChannels: a.leaveOut,
     fourthGraph: a.fourthGraph,
     deadlineMs: PULL_BUDGET_MS,
     compare: comparesPrevious(a.range),
@@ -64,13 +65,19 @@ export function warnIfLarge(result: AeoTabResult, a: { slug: string; range: AeoR
 async function pull(a: PullArgs): Promise<AeoTabResult> {
   const result = toTabResult(await getAeoInformedSocial(adapterInput(a)))
   warnIfLarge(result, a)
+  const { failed } = result.meta.titles
+  if (failed > 0) console.warn(`[aeo-informed] title lookups failed slug=${a.slug} range=${a.range} failed=${failed}`)
   return result
 }
 
 // A finished month does not change much (Peec adds a few late citations); the month in progress gains a day every day.
-// v2 (spec 2026-11-13): answers cached before the tab filtered on the source tag are never served after it.
-const pull6h = cached('peec', 'aeoInformedSocial:6h', pull, { ttlSeconds: 21_600, healthCritical: true, version: 'v2' })
-const pull1h = cached('peec', 'aeoInformedSocial:1h', pull, { ttlSeconds: 3_600, healthCritical: true, version: 'v2' })
+// v2 (spec 2026-11-13): answers cached before the tab filtered on the source tag are never served after it. v3 (spec 2026-12-28): nor are
+// answers from before the post lists and the trend.
+// Accepted: a pull with a failed title lookup is cached like any other, so a post can show its hashtags for one TTL. Only the title is
+// affected, never a number, and not caching it would send every view back to Peec for the whole pull just when Peec is struggling. A
+// locked month is different, it would keep them for good, so data.ts does not store one.
+const pull6h = cached('peec', 'aeoInformedSocial:6h', pull, { ttlSeconds: 21_600, healthCritical: true, version: 'v3' })
+const pull1h = cached('peec', 'aeoInformedSocial:1h', pull, { ttlSeconds: 3_600, healthCritical: true, version: 'v3' })
 
 /** 6h for a window that ended before the current UTC month, 1h otherwise. `today` is the UTC date. */
 export function cacheTtlFor(windowEnd: string, today: string): '6h' | '1h' {
@@ -112,14 +119,15 @@ export async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> 
  * its message, the project id or the key.
  */
 export async function loadAeoTab(a: {
-  slug: string; projectId: string; setting: AeoInformedSetting; window: { start: string; end: string }; asOf: string; min: number; range: AeoRange; deadlineMs: number; today: string
+  slug: string; projectId: string; setting: AeoInformedSetting; window: { start: string; end: string }; asOf: string; range: AeoRange; deadlineMs: number; today: string
 }): Promise<AeoTabLoad> {
+  const min = a.setting.minCompetitors
   const fail = (name: string, reason: 'timeout' | 'error'): AeoTabLoad => {
-    console.error(`[aeo-informed] load failed slug=${a.slug} range=${a.range} min=${a.min} error=${name}`)
+    console.error(`[aeo-informed] load failed slug=${a.slug} range=${a.range} min=${min} error=${name}`)
     return { kind: 'error', reason }
   }
   if (!process.env.PEEC_AI_CUSTOMER_TOKEN) return fail('PeecKeyMissing', 'error')
-  const args: PullArgs = { slug: a.slug, range: a.range, projectId: a.projectId, selector: a.setting.selector, window: a.window, asOf: a.asOf, min: a.min, fourthGraph: a.setting.fourthGraph }
+  const args: PullArgs = { slug: a.slug, range: a.range, projectId: a.projectId, selector: a.setting.selector, window: a.window, asOf: a.asOf, min, leaveOut: a.setting.leaveOutChannels, fourthGraph: a.setting.fourthGraph }
   try {
     const run = cacheTtlFor(a.window.end, a.today) === '6h' ? pull6h : pull1h
     return { kind: 'ok', result: await withDeadline(run(args), a.deadlineMs) }

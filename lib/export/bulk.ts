@@ -27,7 +27,6 @@ export interface BulkRanges {
   lockedMonths: boolean
   /** The AEO Informed Social tab's range and min, set only when the export starts from that tab. */
   aeo?: AeoRange
-  aeoMin?: number
   /** The AEO Overview's Show deltas switch (off), trend selection, topic matrix mode and gauge metric, set only when the export starts from
    *  that page. */
   deltas?: 'off'
@@ -59,7 +58,6 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     models: page.section === 'peec-ai' ? r.models : null,
     // Only the AEO Informed Social page takes the range and min the export was started with; every other body is as it was.
     ...(page.subsection === AEO_TAB_ID && r.aeo ? { aeo: r.aeo } : {}),
-    ...(page.subsection === AEO_TAB_ID && r.aeoMin ? { aeoMin: r.aeoMin } : {}),
     // Only the AEO Overview takes its Show deltas switch, trend selection, matrix mode and gauge metric; every other body is as it was.
     ...(aeoOverview && r.deltas ? { deltas: r.deltas } : {}),
     ...(aeoOverview && r.aeoTrend ? { aeoTrend: r.aeoTrend } : {}),

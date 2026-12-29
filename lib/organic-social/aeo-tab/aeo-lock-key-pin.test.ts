@@ -15,6 +15,11 @@ import { beforeEach, expect, test, vi } from 'vitest'
 // AEO lock row; staging had 5 (Renaissance, from that day's review: September MoM; October MoM, YTD, All time and MoM at min 3). Those
 // become unreachable and recapture through the tag on their next view. The tag and the old classification gave identical results in every
 // pull and view that day, so only Peec's late citations can move a recaptured number, and each recapture logs a `late lock` line.
+//
+// 2026-12-28 (spec 2026-12-28-aeo-tab-concept-rebuild.md, M1 and 4.7): contract 2.0.0, because the stored result gains the post lists and the
+// trend. Re-pinned deliberately after a read-only check that day: production has no AEO lock row, and staging's saved months (Renaissance, in
+// review) are pulled again on their next view, each with a `late lock` line. No client has seen the tab.
+// The same release adds the client's leave-out list (leaveOut) to the key, and takes min from the client's setting.
 
 const { readLock } = vi.hoisted(() => ({ readLock: vi.fn(async (): Promise<{ response: unknown } | null> => ({ response: { stored: true } })) }))
 vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock: vi.fn() }))
@@ -22,9 +27,9 @@ vi.mock('@/lib/organic-social/response-lock-store', () => ({ readLock, writeLock
 import { getAeoTabData } from './data'
 
 const CLIENT = { id: 'c1', slug: 'client-a', dashSocialConfig: { brandId: 7, reportingMonths: { firstMonth: '2026-08' } } }
-const SETTING = { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const }
+const SETTING = { allTimeFrom: '2026-01-22', selector: 'Organic Social', fourthGraph: 'instagram' as const, minCompetitors: 2, leaveOutChannels: [] }
 const request = (range: 'month' | 'ytd' | 'all', start: string, min = 2) => ({
-  client: CLIENT, projectId: 'or_fixed_project', setting: SETTING, window: { start, end: '2026-09-30' }, asOf: '2026-09-30', min, range, deadlineMs: 1000, today: '2026-10-12',
+  client: CLIENT, projectId: 'or_fixed_project', setting: { ...SETTING, minCompetitors: min }, window: { start, end: '2026-09-30' }, asOf: '2026-09-30', range, deadlineMs: 1000, today: '2026-10-12',
 })
 
 beforeEach(() => readLock.mockClear())
@@ -37,9 +42,9 @@ test('the lock keys a September view hands the store, per range and min, are pin
     keys.push(String((readLock.mock.calls[0] as unknown[])[1]))
   }
   expect(keys).toEqual([
-    'd1ee275c168267377198a698632a7d3aa4cf1963c23b4d42c7356e70729afadb', // Month, min 2
-    '4403bb37349bf97364875df8a358d9051fc0b3573d4b4a48303009711d301203', // YTD, min 2
-    'e8a2ea8ef4b44692fa29275f7e0e33befabddf1f613b3eedc5be7ac4b2b74ce6', // All time, min 2
-    '45fd830215f0ee45e8c56eb0ce0aadf7e2814bb357605bdbe9aebbeb20b9b2e4', // Month, min 1
+    '6cad481472c794884a69494243fe8c4eceb72c07cda558859a7f9020b9261f89', // Month, min 2
+    'c774acada70015f392f8c9f9a05fd46bafb02af1b5d59d8b3e5b111ab26e9147', // YTD, min 2
+    'b282443be790b8a4a2eb7f0d77950d5ea1994d554d71dcb3c2a0ec7d042d16ba', // All time, min 2
+    'fd33da9cb4296982f325d1c5b628caec31bdcf89453a61b4c0afd5d5d83df81d', // Month, min 1
   ])
 })

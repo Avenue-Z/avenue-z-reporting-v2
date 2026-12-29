@@ -1,26 +1,13 @@
 import { auth } from '@/auth'
 import { errorLabel } from '@/lib/aeo-outbound/log'
-import { REPORT_CSP } from '@/lib/aeo-outbound/sandbox'
 import { isReportId } from '@/lib/aeo-outbound/store'
 import { refusalLine } from '@/lib/auth/log-id'
 import { isStaff } from '@/lib/auth/route-access'
+import { reply } from '@/lib/creative-funnel/page-reply'
 import { getPage } from '@/lib/creative-funnel/store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-function reply(status: number, body: string) {
-  return new Response(body, {
-    status,
-    headers: {
-      'Content-Type': status === 200 ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'Content-Security-Policy': REPORT_CSP,
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-    },
-  })
-}
 
 const missing = () => reply(404, "This report isn't here. Pick it again.")
 

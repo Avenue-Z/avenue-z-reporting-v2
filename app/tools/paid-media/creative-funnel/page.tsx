@@ -1,9 +1,31 @@
+import Link from 'next/link'
+import { Refresh } from '@/components/creative-funnel/refresh'
 import { Viewer } from '@/components/creative-funnel/viewer'
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { requireStaff } from '@/lib/auth/page-access'
+import { setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { pick } from '@/lib/creative-funnel/pick'
+import { CLIENTS_PATH, setupJob } from '@/lib/creative-funnel/setup'
+import { refreshJob } from '@/lib/creative-funnel/refresh'
+import { latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
+
+async function refreshControl(report: Report) {
+  try {
+    const [shown, latest] = await Promise.all([shownLoadId(report.id), latestReport(report.clientSlug)])
+    if (shown && latest) {
+      const row = await readRefresh(report.clientSlug, latest)
+      return (
+        <Refresh key={report.id} client={report.clientSlug} range={report.rangeKey}
+          initial={row} shownLoadId={shown} initialNow={Date.now()} />
+      )
+    }
+  } catch (e) {
+    console.error(`[creative-funnel] refresh read failed reason=${errorLabel(e)}`)
+  }
+  return <p role="status" className="mt-1 text-white">Can&apos;t check that right now. Try again.</p>
+}
 
 export default async function CreativeFunnelPage({
   searchParams,
@@ -11,9 +33,16 @@ export default async function CreativeFunnelPage({
   searchParams: Promise<{ client?: string | string[]; range?: string | string[] }>
 }) {
   const { client, range } = await searchParams
-  await requireStaff()
+  const session = await requireStaff()
+  const canSetUp = setupJob() ? (await setupAccess(session.user)).ok : false
 
-  const heading = <h1 className="text-2xl font-bold text-white">Creative Funnel</h1>
+  const title = <h1 className="text-2xl font-bold text-white">Creative Funnel</h1>
+  const heading = canSetUp ? (
+    <div className="flex flex-wrap items-baseline gap-x-4">
+      {title}
+      <Link href={CLIENTS_PATH} className="text-sm text-white underline underline-offset-4">Clients</Link>
+    </div>
+  ) : title
   let reports: Report[]
   try {
     reports = await listReports()
@@ -28,7 +57,14 @@ export default async function CreativeFunnelPage({
   }
 
   const { report, note } = selected
-  const pulled = pulledLine(report.pulledAt, new Date())
+  const enabled = !!refreshJob(process.env.CREATIVE_FUNNEL_REFRESH_JOB)
+  const now = new Date()
+  const pulled = pulledLine(report.pulledAt, now)
+  // Keep the date of this range on screen. The daily warning is for the client's newest pull.
+  const old = enabled
+    ? reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
+    : pulled.old
+  const control = enabled && !report.paused ? await refreshControl(report) : null
   const options = reports.map(({ id, clientSlug, clientName, rangeKey, label }) => ({
     id, clientSlug, clientName, rangeKey, label,
   }))
@@ -45,12 +81,14 @@ export default async function CreativeFunnelPage({
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <p className="font-medium text-white">{rangeLine(report.since, report.until)}</p>
               <p className="text-text-muted">{pulled.text}</p>
-              {pulled.old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
+              {old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
             </div>
+            {report.paused && <p className="mt-1 text-white">This client is paused. These are its last numbers.</p>}
+            {control}
             {note && <p className="mt-1 text-white">{note}</p>}
           </div>
         </header>
-        <Viewer reports={options} current={report.id} />
+        <Viewer reports={options} current={report.id} {...(enabled && { refreshEnabled: true })} />
       </div>
     </div>
   )

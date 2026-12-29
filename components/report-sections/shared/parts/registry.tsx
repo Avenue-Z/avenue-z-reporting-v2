@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, type ReactElement } from 'react'
 import { CommentarySection } from '@/components/report-sections/commentary'
-import { RECOMMENDATIONS_LABELS } from '@/lib/commentary/labels'
+import { AEO_ANALYSIS_LABELS, RECOMMENDATIONS_LABELS } from '@/lib/commentary/labels'
 import { recommendationsViewKeyFor, type CommentaryViewKey } from '@/lib/commentary/views'
 import type { PartImpl, PartRegistry } from '@/lib/report-sections/types'
 
@@ -18,6 +18,9 @@ const optional = (ctx: SharedCtx) => ({ ...(ctx.preview ? { preview: true } : {}
 
 export type SharedPlacement = 'top' | 'bottom'
 
+/** The AEO Informed Social tab names this box Analysis (spec 2026-12-28); every other view gets no labels prop, as before, so Insights. */
+const topBoxLabels = (ctx: SharedCtx) => (ctx.viewKey === 'organic-social:aeo-informed' ? { labels: AEO_ANALYSIS_LABELS } : {})
+
 /** Insights (the box formerly titled Commentary; the part id stays `commentary`, it is stored in every
  *  client's sharedParts). Renders the existing async CommentarySection RSC at the top of the view. */
 export const commentaryPart: PartImpl<SharedCtx> = {
@@ -26,8 +29,8 @@ export const commentaryPart: PartImpl<SharedCtx> = {
   published: true,
   defaultLabel: 'Insights',
   render: (ctx) => ctx.requestedRange === undefined
-    ? <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} {...optional(ctx)} />
-    : <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} requestedRange={ctx.requestedRange} {...optional(ctx)} />,
+    ? <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} {...topBoxLabels(ctx)} {...optional(ctx)} />
+    : <CommentarySection clientSlug={ctx.slug} viewKey={ctx.viewKey} requestedRange={ctx.requestedRange} {...topBoxLabels(ctx)} {...optional(ctx)} />,
 }
 
 /** Recommendations: the same section under the view's recommendations key, at the bottom. A view with no

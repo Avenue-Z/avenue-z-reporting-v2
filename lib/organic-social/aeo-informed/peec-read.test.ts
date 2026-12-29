@@ -40,11 +40,11 @@ describe('allowlist: read only, enforced before any network call', () => {
     const h = harness([{ status: 200 }])
     expect(Object.keys(h.reader).sort()).toEqual(['get', 'post'])
   })
-  it('allows the six read calls', async () => {
+  it('allows the seven read calls', async () => {
     const h = harness([{ status: 200, body: '{"data":[]}' }])
     for (const p of ['/brands', '/brands/social-channels', '/source-tags', '/classifications/domains']) await h.reader.get(p)
-    for (const p of ['/reports/urls', '/reports/brands']) await h.reader.post(p, { start_date: '2026-01-01' })
-    expect(h.calls).toHaveLength(6)
+    for (const p of ['/reports/urls', '/reports/brands', '/sources/urls/content']) await h.reader.post(p, { start_date: '2026-01-01' })
+    expect(h.calls).toHaveLength(7)
   })
 })
 
