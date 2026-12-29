@@ -7,6 +7,7 @@ import type { SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import type { SlTile, SlTopicView } from '@/lib/organic-social/social-listening/view-model'
 import type { YtdPoint } from '@/lib/organic-social/social-listening/compare'
 import type { SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import { Cloud, Donut, HBars, Key, Kpi, Legend, LineChart, MediaShare, PointLines, PosNeuColumns, SentimentByMedia, YtdColumns, type ChartMark } from '../design/charts'
 import { SlBoxLabel, SlCard, SlSection } from '../design/frames'
 import { PostsSection } from './posts'
@@ -39,6 +40,8 @@ export type TopicPageProps = {
   notes?: SlNoteSource
   /** The authors table's order (slsort, Unit F); posts when absent. */
   sort?: SlAuthorSort
+  /** 'unowned': the Brand page without brand-owned results (spec 2026-12-29). Absent: All results, and always on Industry. */
+  brandView?: SlBrandView
 }
 
 /** One graph's notes, keyed by what the graph draws. Nothing to show without a source. */
