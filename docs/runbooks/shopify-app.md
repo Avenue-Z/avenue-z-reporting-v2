@@ -50,6 +50,19 @@ the 30 days the privacy policy promises.
   and the app was opened within 49 hours of the request, so it looks reinstalled. If the client did leave (the uninstall
   webhook was lost), set `uninstalled_at` on the row by hand and the purge does the rest.
 
+## A client stops working with Avenue Z
+
+Shopify's API terms (section 6.2.3) and the privacy policy require a store's data to be deleted within 30 days once
+Avenue Z no longer needs it for the client's reports, even if the app stays installed. Nothing notices this on its own,
+so it is a manual step. Owner: [to fill]. Start it on the day the client's work ends:
+
+1. Ask the client to uninstall the app. Shopify then sends `shop/redact` and the steps above delete everything.
+2. Don't wait for them. Clear `client_id` on the store's `shopify_installs` row, which stops the nightly pull.
+3. Have Paul delete the store's rows in the warehouse with the manual delete command in the data-warehouse connector
+   runbook (`delete from raw.shopify_api_shop_daily where shop_domain = @shop`). Setting `uninstalled_at` instead is not
+   enough: if anyone at the store opens the app afterwards, that open clears it.
+4. Note the date and store in the client's offboarding record, so the 30 days can be shown.
+
 ## Rotating the key and secret
 
 Paul only. Create the new secret in the Dev Dashboard, set `SHOPIFY_APP_CLIENT_SECRET` in Vercel for the environment,

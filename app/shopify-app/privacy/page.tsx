@@ -28,21 +28,21 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">Why, and where it is kept</h2>
           <p>
-            The totals are used for your store&apos;s Avenue Z reports. They are kept in Google Cloud and Neon, and are never sold.
+            The totals are used for your store&apos;s Avenue Z reports. They are kept in Google Cloud, Neon and Vercel, and are never sold.
           </p>
         </section>
         <section>
           <h2 className="mb-2 text-xl font-bold">How long it is kept</h2>
           <p>
-            We keep it for as long as the app is installed, so your reports can compare against earlier periods.
-            Uninstalling starts the deletion described below.
+            We keep it while the app is installed and you work with Avenue Z, so your reports can compare against
+            earlier periods. If you uninstall the app or stop working with us, we delete it within 30 days.
           </p>
         </section>
         <section>
           <h2 className="mb-2 text-xl font-bold">Who can see it</h2>
           <p>
-            The Avenue Z team working on your account, the people at your company who use your Avenue Z reports, and the
-            engineers who run the reporting platform. Other Avenue Z clients never see it.
+            Avenue Z staff, including the engineers who run the reporting platform, and the people at your company who
+            use your Avenue Z reports. Other Avenue Z clients never see it.
           </p>
         </section>
         <section>

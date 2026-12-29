@@ -23,6 +23,7 @@ describe('the privacy policy', () => {
       'myshopify.com',
       'Google Cloud',
       'Neon',
+      'Vercel',
       'never sold',
       'within 30 days',
       'which Avenue Z client the store belongs to',
@@ -34,10 +35,10 @@ describe('the privacy policy', () => {
 
   test('states how long it is kept, who can see it, and the contact decided on 2026-12-29', () => {
     const t = text()
-    expect(t).toContain('We keep it for as long as the app is installed')
-    expect(t).not.toContain('Avenue Z ends')
-    expect(t).toContain('Avenue Z team working on your account')
-    expect(t).toContain('engineers who run')
+    expect(t).toContain('while the app is installed and you work with Avenue Z')
+    expect(t).toContain('If you uninstall the app or stop working with us, we delete it within 30 days')
+    expect(t).toContain('Avenue Z staff, including the engineers who run the reporting platform')
+    expect(t).not.toContain('working on your account')
     expect(t).not.toContain('To be confirmed')
   })
 
