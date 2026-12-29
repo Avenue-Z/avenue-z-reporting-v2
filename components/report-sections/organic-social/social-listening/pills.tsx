@@ -53,7 +53,7 @@ export function BrandSwitch({ view }: { view: SlBrandView }) {
   const option = (v: SlBrandView, label: string) => (
     <button type="button" className={s.pill} aria-pressed={view === v} onClick={() => setParam('slbrand', v === 'all' ? null : v)}>{label}</button>
   )
-  return <div className={s.topics} role="group" aria-label="Results shown">{option('all', 'All results')}{option('unowned', 'Without brand-owned')}</div>
+  return <div className={`${s.topics} ${s.viewSwitch}`} role="group" aria-label="Results shown">{option('all', 'All results')}{option('unowned', 'Without brand-owned')}</div>
 }
 
 /** Staff's "Preview as client": sets `slview=client`; "Back to editing" removes it. Staff only, never in the PDF. */

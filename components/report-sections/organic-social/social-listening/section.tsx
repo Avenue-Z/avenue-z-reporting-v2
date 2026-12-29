@@ -246,7 +246,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
         </div>
       )}
       {sw.offered && <BrandSwitch view={sw.view} />}
-      {isUnowned && !exporting && <p className={s.source} data-sl-view="unowned">Excludes results from the brand&apos;s owned channels</p>}
+      {isUnowned && !exporting && <p className={s.viewNote} data-sl-view="unowned">Excludes results from the brand&apos;s owned channels</p>}
       {/* Kept with what follows it in the PDF, as the Paid heading is. */}
       {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? (isUnowned ? 'Brand, without brand-owned results' : 'Brand') : 'Industry'}</h2></div>}
       {staffLines.length > 0 && <div className={s.view}>{staffLines.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
