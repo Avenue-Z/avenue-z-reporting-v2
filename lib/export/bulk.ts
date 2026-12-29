@@ -39,6 +39,8 @@ export interface BulkRanges {
   slCols?: string
   /** The Social Listening authors table's order (slsort), set only when the export starts from that tab sorted by reach or engagement. */
   slSort?: 'reach' | 'engagement'
+  /** The Social Listening tab's Brand page without brand-owned results, set only when the export starts from that view. */
+  slBrand?: 'unowned'
 }
 
 export type PageResult = { ok: true; pdf: ArrayBuffer; filename: string } | { ok: false; error: string }
@@ -68,6 +70,7 @@ export function bulkRequest(page: ExportPage, r: BulkRanges): PageRequest {
     // Only the Social Listening page takes the charts set to columns the export was started with.
     ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slCols ? { slCols: r.slCols } : {}),
     ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slSort ? { slSort: r.slSort } : {}),
+    ...(page.subsection === SOCIAL_LISTENING_TAB_ID && r.slBrand ? { slBrand: r.slBrand } : {}),
   }
 }
 

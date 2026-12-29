@@ -35,3 +35,11 @@ test('the Social Listening export takes the authors order; posts, and every othe
   const ig = exportReportElement({ section: 'organic-social', subsectionId: 'organic-instagram', channel: 'INSTAGRAM', view: null, pageTitle: 'x' }, { ...params, slSort: 'reach' })
   expect(ig.props).not.toHaveProperty('slSort')
 })
+
+test('the Social Listening export takes the Brand view; All results, and every other tab, pass nothing', () => {
+  const v = { section: 'organic-social', subsectionId: 'organic-social-listening', channel: null, view: 'social-listening', pageTitle: 'Social Listening' } as const
+  expect(exportReportElement(v, { ...params, slBrand: 'unowned' }).props).toMatchObject({ exporting: true, slBrand: 'unowned' })
+  expect(exportReportElement(v, { ...params, slBrand: 'all' }).props).not.toHaveProperty('slBrand')
+  const ig = exportReportElement({ section: 'organic-social', subsectionId: 'organic-instagram', channel: 'INSTAGRAM', view: null, pageTitle: 'x' }, { ...params, slBrand: 'unowned' })
+  expect(ig.props).not.toHaveProperty('slBrand')
+})

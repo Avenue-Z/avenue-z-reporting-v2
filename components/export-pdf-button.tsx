@@ -27,6 +27,8 @@ export interface ServerExport {
   slCols?: string
   /** The Social Listening authors table's order (slsort), on that tab only, when it is reach or engagement. */
   slSort?: 'reach' | 'engagement'
+  /** The Social Listening tab's Brand page without brand-owned results, on that tab only, for a client with that view. */
+  slBrand?: 'unowned'
   /** AEO Overview with its Show deltas switch off. */
   deltas?: 'off'
   /** AEO Overview: the trend chart's selection (`?aeoTrend=`), when the page has one the export accepts. */

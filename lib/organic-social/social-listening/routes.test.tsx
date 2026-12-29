@@ -144,3 +144,51 @@ test('dashboard: the no-section redirect keeps slview=client', async () => {
   expect(to).toMatch(/^\/dashboard\/c\/reports\?/)
   expect(new URLSearchParams(to!.split('?')[1]).get('slview')).toBe('client')
 })
+
+// The Brand page's view (spec 2026-12-29, sections 3 and 10): slbrand takes the path of slcols, and the PDF gets it only for a
+// client with the setting.
+const UNOWNED_CLIENT = { ...SL_CLIENT, dashSocialConfig: { ...SL_CLIENT.dashSocialConfig, socialListening: { ...SL_CLIENT.dashSocialConfig.socialListening, unowned: { filter: 'Made Up Owned' } } } }
+for (const [name, Route, base] of ROUTES) {
+  describe(`${name}: slbrand`, () => {
+    const open = async (q: Record<string, unknown>) => {
+      as('CLIENT_VIEWER')
+      const r = await runRoute(spa(Route, { section: 'organic-social', subsection: TAB, dateRange: SEP, ...q }))
+      if (!('element' in r)) throw new Error('unexpected redirect')
+      return { section: sectionOf(r.element)!, button: buttonOf(r.element) }
+    }
+    test('from any pill, the section, the export and the bulk export get it', async () => {
+      getClientBySlug.mockResolvedValue(UNOWNED_CLIENT)
+      for (const sl of [undefined, 'industry', 'paid']) {
+        const p = await open({ slbrand: 'unowned', ...(sl ? { sl } : {}) })
+        expect(p.section).toMatchObject({ slBrand: 'unowned' })
+        expect(p.button?.serverExport).toMatchObject({ slBrand: 'unowned' })
+        expect(p.button?.bulk).toMatchObject({ slBrand: 'unowned' })
+      }
+    })
+    test('no value, a bad one, another tab, or a client without the setting: the request is what it was', async () => {
+      getClientBySlug.mockResolvedValue(UNOWNED_CLIENT)
+      for (const q of [{}, { slbrand: 'all' }, { slbrand: 'x' }, { slbrand: 'unowned', subsection: 'organic-instagram' }]) {
+        const p = await open(q)
+        expect(p.section).not.toHaveProperty('slBrand')
+        expect(p.button?.serverExport ?? {}).not.toHaveProperty('slBrand')
+        expect(p.button?.bulk ?? {}).not.toHaveProperty('slBrand')
+      }
+      getClientBySlug.mockResolvedValue(SL_CLIENT)
+      const p = await open({ slbrand: 'unowned' })
+      expect(p.button?.serverExport ?? {}).not.toHaveProperty('slBrand')
+      expect(p.button?.bulk ?? {}).not.toHaveProperty('slBrand')
+    })
+    test('the locked-month redirect keeps it and drops a bad one', async () => {
+      as('CLIENT_VIEWER')
+      expect(await redirectOf(spa(Route, { section: 'organic-social', subsection: TAB, dateRange: LIVE, slbrand: 'unowned' })))
+        .toBe(`${base}?section=organic-social&subsection=${TAB}&slbrand=unowned&dateRange=${ENC_SEP}`)
+      expect(await redirectOf(spa(Route, { section: 'organic-social', subsection: TAB, dateRange: LIVE, slbrand: 'x' })))
+        .toBe(`${base}?section=organic-social&subsection=${TAB}&dateRange=${ENC_SEP}`)
+    })
+  })
+}
+test('portal: the no-section redirect keeps slbrand', async () => {
+  as('CLIENT_VIEWER')
+  expect(await redirectOf(spa(PortalSpa as Route, { subsection: TAB, dateRange: SEP, slbrand: 'unowned' })))
+    .toBe(`/portal/c/reports?dateRange=${ENC_SEP}&subsection=${TAB}&slbrand=unowned&section=organic-social`)
+})

@@ -45,7 +45,9 @@ import { lockedRangeFor, logHiddenMonthAttempt, requestClock, socialListeningRan
 import { OrganicRangeControl } from '@/components/report-sections/organic-social/range-control'
 import { requireStaff } from '@/lib/auth/page-access'
 import { parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
-import { formatSlCols, formatSlSort, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import { formatSlCols, formatSlSort, parseSlBrand, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import { slBrandForExport } from '@/lib/organic-social/social-listening/unowned'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import type { SlPill } from '@/lib/organic-social/social-listening/types'
 
@@ -73,6 +75,8 @@ function getReportComponent(
   snapshot?: string,
   // AEO Overview's Show deltas switch (`?deltas=`), handed to the AEO section only.
   deltas: string | null = null,
+  // The Social Listening tab's Brand view (slbrand), handed to the section on that tab only.
+  slBrand: SlBrandView = 'all',
 ) {
   switch (slug) {
     case 'request-a-report':
@@ -110,7 +114,7 @@ function getReportComponent(
       if (subsection === 'paid-search') return <PaidSearchReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} />
       return <PaidMediaOverviewReport clientSlug={clientSlug} dateRange={dateRange} />
     case 'organic-social':
-      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} {...(view === 'aeo-informed' ? { aeo } : {})} {...(view === 'social-listening' ? { sl, ...(slCols.length ? { slCols } : {}), ...(slSort !== 'posts' ? { slSort } : {}) } : {})} {...(slPreview ? { slPreview: true } : {})} />
+      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} {...(view === 'aeo-informed' ? { aeo } : {})} {...(view === 'social-listening' ? { sl, ...(slCols.length ? { slCols } : {}), ...(slSort !== 'posts' ? { slSort } : {}), ...(slBrand === 'unowned' ? { slBrand } : {}) } : {})} {...(slPreview ? { slPreview: true } : {})} />
     default:
       return null
   }
@@ -143,11 +147,11 @@ export default async function ReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; aeoTrend?: string; aeoMatrix?: string; aeoGauge?: string }>
+  searchParams: Promise<{ section?: string; subsection?: string; dateRange?: string; compareRange?: string; period?: string; models?: string; health?: string; aeo?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; slbrand?: string; snapshot?: string; deltas?: string; aeoTrend?: string; aeoMatrix?: string; aeoGauge?: string }>
 }) {
   const { clientSlug } = await params
   await requireStaff()
-  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, aeoTrend: aeoTrendParam, aeoMatrix: aeoMatrixParam, aeoGauge: aeoGaugeParam } = await searchParams
+  const { section, subsection: subsectionParam, dateRange: dateRangeParam, compareRange: compareRangeParam, period: periodParam, models: modelsParam, health: healthParam, aeo: aeoParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, slbrand: slBrandParam, snapshot: snapshotParam, deltas: deltasParam, aeoTrend: aeoTrendParam, aeoMatrix: aeoMatrixParam, aeoGauge: aeoGaugeParam } = await searchParams
   // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
   const aeo = parseAeoRange(aeoParam)
   const sl = parseSlTopic(slParam)
@@ -158,6 +162,8 @@ export default async function ReportPage({
   // The authors table's order (Unit F), kept like slcols and handed to the Social Listening tab only.
   const slSort = parseSlSort(slSortParam)
   const slSortValue = formatSlSort(slSort)
+  // The Social Listening tab's Brand view (slbrand), kept like slcols. The section decides whether this viewer gets it.
+  const slBrand = parseSlBrand(slBrandParam)
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
 
@@ -203,6 +209,7 @@ export default async function ReportPage({
   const organicEntry = activeSection === 'organic-social'
     ? resolveOrganicSubsection(client, subsectionParam)
     : null
+  const exportSlBrand = slBrandForExport({ requested: slBrand, view: organicEntry?.view, client })
 
   const dateRange    = dateRangeParam  ?? 'last_30_days'
   const compareRange = compareRangeParam ?? null
@@ -246,7 +253,7 @@ export default async function ReportPage({
   // as INTERNAL_ADMIN). Gate it so a client appending ?health=1 never sees the
   // raw beacon JSON instead of their report.
   if (healthParam === '1' && session?.user?.role?.startsWith('INTERNAL_')) {
-    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)
+    const element = getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, slBrand)
     return (
       <HealthProbe
         surface="dashboard"
@@ -270,6 +277,7 @@ export default async function ReportPage({
     if (slPreview) sp.set('slview', 'client')
     if (slColsValue) sp.set('slcols', slColsValue)
     if (slSortValue) sp.set('slsort', slSortValue)
+    if (slBrand === 'unowned') sp.set('slbrand', slBrand)
     if (healthParam)     sp.set('health', healthParam)
     sp.set('dateRange', locked.month.dateRange)
     redirect(`/dashboard/${clientSlug}/reports?${sp.toString()}`)
@@ -353,6 +361,7 @@ export default async function ReportPage({
                 ...(techAuditTab && snapshotParam ? { snapshot: snapshotParam } : {}),
                 ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
                 ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
+                ...(exportSlBrand ? { slBrand: exportSlBrand } : {}),
               } }
             : {})}
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
@@ -377,6 +386,7 @@ export default async function ReportPage({
             ...(techAuditTab && snapshotParam ? { snapshot: snapshotParam } : {}),
             ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
             ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
+            ...(exportSlBrand ? { slBrand: exportSlBrand } : {}),
           }} />
       </StickyReportHeader>
 
@@ -392,8 +402,8 @@ export default async function ReportPage({
             identically to a plain Overview visit, or it forces a needless remount
             (PR #174 review). The key also gives each tab and month its own trend chart:
             the chart seeds its legend once per instance (organic-social/trends.tsx). */}
-        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
-          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)}
+        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}${slBrand === 'unowned' ? ':unowned' : ''}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
+          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, period, submittedBy, models, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, slBrand)}
         </Suspense>
       </ReportErrorBoundary>
     </TooltipProvider>

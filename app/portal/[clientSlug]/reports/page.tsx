@@ -4,7 +4,9 @@ import { getClientBySlug } from '@/lib/db/queries'
 import { auth } from '@/auth'
 import { REPORT_NAMES, NAV_SLUG_ORDER, SHOW_AI_NARRATIVE, aeoTabDropped, resolveOrganicSubsection, type OrganicView } from '@/lib/constants'
 import { parseAeoRange, type AeoRange } from '@/lib/organic-social/aeo-tab/params'
-import { formatSlCols, formatSlSort, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import { formatSlCols, formatSlSort, parseSlBrand, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic, type SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import { slBrandForExport } from '@/lib/organic-social/social-listening/unowned'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import type { SlPill } from '@/lib/organic-social/social-listening/types'
 import { StickyReportHeader } from '@/components/layout/sticky-report-header'
@@ -80,7 +82,7 @@ function SectionSkeleton() {
 // gap is exactly why AEO's date/model pickers were missing here until they were
 // hand-ported. TODO: extract a single shared report-render module that both the
 // dashboard and portal routes import, so they can't diverge again.
-function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: string, compareRange: string | null, subsection?: string, models?: AEOModel[] | null, submittedBy?: string, channel: DashChannel | null = null, view: OrganicView = null, aeo: AeoRange = 'month', sl: SlPill = 'brand', slPreview = false, slCols: readonly SlToggleChart[] = [], slSort: SlAuthorSort = 'posts', snapshot?: string, deltas: string | null = null) {
+function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: string, compareRange: string | null, subsection?: string, models?: AEOModel[] | null, submittedBy?: string, channel: DashChannel | null = null, view: OrganicView = null, aeo: AeoRange = 'month', sl: SlPill = 'brand', slPreview = false, slCols: readonly SlToggleChart[] = [], slSort: SlAuthorSort = 'posts', snapshot?: string, deltas: string | null = null, slBrand: SlBrandView = 'all') {
   switch (slug) {
     case 'exec-summary':
       return <ExecSummary clientSlug={clientSlug} />
@@ -130,7 +132,7 @@ function getReportComponent(slug: ReportSlug, clientSlug: string, dateRange: str
       return <TicketSalesReport clientSlug={clientSlug} />
     case 'organic-social':
       // aeo reaches the section on the AEO Informed Social tab only; every other tab's props are unchanged.
-      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} {...(view === 'aeo-informed' ? { aeo } : {})} {...(view === 'social-listening' ? { sl, ...(slCols.length ? { slCols } : {}), ...(slSort !== 'posts' ? { slSort } : {}) } : {})} {...(slPreview ? { slPreview: true } : {})} />
+      return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={channel} view={view} {...(view === 'aeo-informed' ? { aeo } : {})} {...(view === 'social-listening' ? { sl, ...(slCols.length ? { slCols } : {}), ...(slSort !== 'posts' ? { slSort } : {}), ...(slBrand === 'unowned' ? { slBrand } : {}) } : {})} {...(slPreview ? { slPreview: true } : {})} />
     case 'demand-overview':
       return <DemandOverviewReport clientSlug={clientSlug} />
     case 'executive-overview':
@@ -171,11 +173,11 @@ export default async function PortalReportPage({
   searchParams,
 }: {
   params: Promise<{ clientSlug: string }>
-  searchParams: Promise<{ dateRange?: string; compareRange?: string; section?: string; subsection?: string; models?: string; aeo?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; snapshot?: string; deltas?: string; aeoTrend?: string; aeoMatrix?: string; aeoGauge?: string }>
+  searchParams: Promise<{ dateRange?: string; compareRange?: string; section?: string; subsection?: string; models?: string; aeo?: string; sl?: string; slview?: string; slcols?: string; slsort?: string; slbrand?: string; snapshot?: string; deltas?: string; aeoTrend?: string; aeoMatrix?: string; aeoGauge?: string }>
 }) {
   const { clientSlug } = await params
   await requirePortalAccess(clientSlug)
-  const { dateRange: dateRangeParam, compareRange: compareRangeParam, section, subsection: subsectionParam, models: modelsParam, aeo: aeoParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, snapshot: snapshotParam, deltas: deltasParam, aeoTrend: aeoTrendParam, aeoMatrix: aeoMatrixParam, aeoGauge: aeoGaugeParam } = await searchParams
+  const { dateRange: dateRangeParam, compareRange: compareRangeParam, section, subsection: subsectionParam, models: modelsParam, aeo: aeoParam, sl: slParam, slview: slViewParam, slcols: slColsParam, slsort: slSortParam, slbrand: slBrandParam, snapshot: snapshotParam, deltas: deltasParam, aeoTrend: aeoTrendParam, aeoMatrix: aeoMatrixParam, aeoGauge: aeoGaugeParam } = await searchParams
   // The AEO Informed Social tab's range and min competitors (spec 2026-11-12 sections 2 and 3): anything unreadable is Month and 2.
   const aeo = parseAeoRange(aeoParam)
   const sl = parseSlTopic(slParam)
@@ -186,6 +188,8 @@ export default async function PortalReportPage({
   // The authors table's order (Unit F), kept like slcols and handed to the Social Listening tab only.
   const slSort = parseSlSort(slSortParam)
   const slSortValue = formatSlSort(slSort)
+  // The Social Listening tab's Brand view (slbrand), kept like slcols. The section decides whether this viewer gets it.
+  const slBrand = parseSlBrand(slBrandParam)
   const client = await getClientBySlug(clientSlug)
   if (!client) notFound()
 
@@ -223,6 +227,7 @@ export default async function PortalReportPage({
     if (slPreview) sp.set('slview', 'client')
     if (slColsValue) sp.set('slcols', slColsValue)
     if (slSortValue) sp.set('slsort', slSortValue)
+    if (slBrand === 'unowned') sp.set('slbrand', slBrand)
     sp.set('section', defaultSection)
     redirect(`/portal/${clientSlug}/reports?${sp.toString()}`)
   }
@@ -239,6 +244,7 @@ export default async function PortalReportPage({
   const organicEntry = activeSection === 'organic-social'
     ? resolveOrganicSubsection(client, subsectionParam)
     : null
+  const exportSlBrand = slBrandForExport({ requested: slBrand, view: organicEntry?.view, client })
 
   // Locked months, opted-in clients only (spec docs/superpowers/specs/2026-09-21-locked-months-design.md,
   // 4.5). For everyone else `locked` is null and the served range is exactly the requested one.
@@ -258,6 +264,7 @@ export default async function PortalReportPage({
     if (slPreview) sp.set('slview', 'client')
     if (slColsValue) sp.set('slcols', slColsValue)
     if (slSortValue) sp.set('slsort', slSortValue)
+    if (slBrand === 'unowned') sp.set('slbrand', slBrand)
     sp.set('dateRange', locked.month.dateRange)
     redirect(`/portal/${clientSlug}/reports?${sp.toString()}`)
   }
@@ -360,6 +367,7 @@ export default async function PortalReportPage({
                 ...(techAuditTab && snapshotParam ? { snapshot: snapshotParam } : {}),
                 ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
                 ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
+                ...(exportSlBrand ? { slBrand: exportSlBrand } : {}),
               } }
             : {})}
           // Bulk export (spec 2026-10-14-bulk-pdf-export-design): the client's exportable pages, this one pre-selected,
@@ -384,6 +392,7 @@ export default async function PortalReportPage({
             ...(techAuditTab && snapshotParam ? { snapshot: snapshotParam } : {}),
             ...(organicEntry?.view === 'social-listening' && slColsValue ? { slCols: slColsValue } : {}),
             ...(organicEntry?.view === 'social-listening' && slSort !== 'posts' ? { slSort } : {}),
+            ...(exportSlBrand ? { slBrand: exportSlBrand } : {}),
           }} />
       </StickyReportHeader>
 
@@ -395,8 +404,8 @@ export default async function PortalReportPage({
             identically to a plain Overview visit, or it forces a needless remount
             (PR #174 review). The key also gives each tab and month its own trend chart:
             the chart seeds its legend once per instance (organic-social/trends.tsx). */}
-        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
-          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, models, submittedBy, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null)}
+        <Suspense key={`${activeSection}:${activeSection === 'organic-social' ? (organicEntry?.id ?? '') : (subsection ?? '')}:${servedDateRange}:${servedCompareRange ?? ''}:${modelsParam ?? ''}${organicEntry?.view === 'aeo-informed' ? `:aeo=${aeo}` : ''}${organicEntry?.view === 'social-listening' ? `:sl=${sl}:${slPreview ? 'client' : 'staff'}${slBrand === 'unowned' ? ':unowned' : ''}` : ''}${activeSection === 'organic-social' && organicEntry?.view !== 'social-listening' && slPreview ? ':pv=client' : ''}${techAuditTab ? `:snapshot=${snapshotParam ?? ''}` : ''}`} fallback={<SectionSkeleton />}>
+          {getReportComponent(activeSection, clientSlug, servedDateRange, servedCompareRange, subsection, models, submittedBy, organicEntry?.channel ?? null, organicEntry?.view ?? null, aeo, sl, slPreview, slCols, slSort, snapshotParam, deltasParam ?? null, slBrand)}
         </Suspense>
       </ReportErrorBoundary>
 

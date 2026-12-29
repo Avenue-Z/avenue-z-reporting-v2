@@ -23,7 +23,7 @@ import { NoMonths } from './no-months'
 import { AeoInformedSection } from './aeo-informed/section'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { SocialListeningSection } from './social-listening/section'
-import type { SlPill } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlPill } from '@/lib/organic-social/social-listening/types'
 import type { SlToggleChart } from '@/lib/organic-social/social-listening/params'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import kitStyles from './design/kit.module.css'
@@ -36,7 +36,7 @@ export type AeoViewSettings = { range: AeoRange; deadlineMs: number; /** The PDF
 const AEO_DEFAULTS: AeoViewSettings = { range: 'month', deadlineMs: 120_000 }
 
 export function OrganicSocialReport({
-  clientSlug, dateRange = 'last_30_days', compareRange = null, channel = null, view = null, aeo, aeoDeadlineMs, sl, exporting, slPreview, slCols, slSort,
+  clientSlug, dateRange = 'last_30_days', compareRange = null, channel = null, view = null, aeo, aeoDeadlineMs, sl, exporting, slPreview, slCols, slSort, slBrand,
 }: {
   clientSlug: string
   dateRange?: string
@@ -60,6 +60,9 @@ export function OrganicSocialReport({
   slCols?: readonly SlToggleChart[]
   /** The Social Listening tab only: the authors table's order (slsort, Unit F), on screen and in the PDF. Posts when absent. */
   slSort?: SlAuthorSort
+  /** The Social Listening tab only: the Brand page's view the link asks for (slbrand), on screen and in the PDF. The section decides
+   *  whether this viewer gets it. */
+  slBrand?: SlBrandView
 }) {
   const ctx = buildOrganicSocialCtx({ clientSlug, dateRange, compareRange, channel, view })
   // The Social Listening tab has an analysis box under every card and no Insights or Recommendations of its own, so neither
@@ -68,7 +71,7 @@ export function OrganicSocialReport({
     return (
       <div className="space-y-8">
         <Suspense fallback={<OverviewSkeleton />}>
-          <OrganicSocialBody ctx={ctx} sl={{ topic: sl ?? 'brand', exporting: exporting ?? false, ...(slPreview ? { preview: true } : {}), ...(slCols?.length ? { cols: slCols } : {}), ...(slSort && slSort !== 'posts' ? { sort: slSort } : {}) }} />
+          <OrganicSocialBody ctx={ctx} sl={{ topic: sl ?? 'brand', exporting: exporting ?? false, ...(slPreview ? { preview: true } : {}), ...(slCols?.length ? { cols: slCols } : {}), ...(slSort && slSort !== 'posts' ? { sort: slSort } : {}), ...(slBrand === 'unowned' ? { brand: slBrand } : {}) }} />
         </Suspense>
       </div>
     )
@@ -106,7 +109,7 @@ export function OrganicSocialReport({
 
 /** Resolves the viewer role, the composition (DB template + per-client override), and renders the
  *  parts. Async and isolated behind the Suspense above so its awaits don't gate first paint. */
-export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: OrganicSocialCtx; aeo?: AeoViewSettings; sl?: { topic: SlPill; exporting: boolean; preview?: boolean; cols?: readonly SlToggleChart[]; sort?: SlAuthorSort }; preview?: boolean }) {
+export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: OrganicSocialCtx; aeo?: AeoViewSettings; sl?: { topic: SlPill; exporting: boolean; preview?: boolean; cols?: readonly SlToggleChart[]; sort?: SlAuthorSort; brand?: SlBrandView }; preview?: boolean }) {
   // Viewer role drives the internal-only designation toggle (top-content@2). Read defensively: a
   // failed session lookup must not blank the section, so keep ctx's safe client-role default.
   // The email feeds only the written notes on the v2 graphs. Read in the same guarded call, so a
@@ -166,7 +169,7 @@ export async function OrganicSocialBody({ ctx, aeo, sl, preview }: { ctx: Organi
     const exporting = sl?.exporting ?? false
     const section = (topic: SlPill) => (
       <SocialListeningSection clientSlug={rctx.clientSlug} servedRange={servedRange} role={role} email={email} topic={topic} exporting={exporting}
-        {...(sl?.preview && !exporting ? { preview: true } : {})} {...(sl?.cols ? { cols: sl.cols } : {})} {...(sl?.sort ? { sort: sl.sort } : {})} />
+        {...(sl?.preview && !exporting ? { preview: true } : {})} {...(sl?.cols ? { cols: sl.cols } : {})} {...(sl?.sort ? { sort: sl.sort } : {})} {...(sl?.brand ? { slBrand: sl.brand } : {})} />
     )
     // The PDF prints brand, industry, then Paid Ads Sentiment (spec 2026-12-02-paid-ads-sentiment-design.md, 5); each call prints
     // nothing a client would not see.
