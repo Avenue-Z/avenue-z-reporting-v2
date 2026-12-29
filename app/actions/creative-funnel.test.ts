@@ -190,6 +190,8 @@ test.each([
   expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=TypeError']])
   token.mockRejectedValue(Object.assign(new Error('private'), { code: 'invalid_grant' }))
   expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=invalid_grant']])
+  token.mockResolvedValue(null)
+  expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=no_token']])
 })
 
 test('a start that works logs nothing', async () => {
@@ -197,8 +199,18 @@ test('a start that works logs nothing', async () => {
   expect(console.error).not.toHaveBeenCalled()
 })
 
-test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
+// AbortSignal.timeout runs on a clock the fake timers can't move, so this puts the same deadline on one they can.
+function fakeDeadline() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new DOMException('private', 'TimeoutError')), ms)
+    return controller.signal
+  })
+}
+
+test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
+  fakeDeadline()
   let release!: (value: string) => void
   token.mockImplementation(() => new Promise<string>((resolve) => { release = resolve }))
   post.mockImplementation(() => new Promise(() => {}))
@@ -217,7 +229,7 @@ test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (
 })
 
 test('an aborted request that rejects first is still a timeout in the log', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fakeDeadline()
   post.mockImplementation((_, { signal }) => new Promise((_, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('private', 'AbortError')))
   }))
@@ -237,4 +249,46 @@ test('an unreadable queue returns unavailable and logs only the label', async ()
   } finally {
     await pg.exec('alter table offline rename to creative_funnel_refreshes')
   }
+})
+
+test('with client setup on, a live client pulls as before', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('live')
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(post).toHaveBeenCalledOnce()
+})
+
+test.each([['paused', 'paused'], ['removed', 'unknown_client'], ['checking', 'unknown_client'], [null, 'unknown_client']] as const)('with client setup on, a client that is %s starts nothing', async (state, reason) => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  if (state) await queue.client(state)
+  await add('waiting', '6 minutes')
+  const before = await rows()
+  expect(await pull('a')).toEqual({ ok: false, reason })
+  expect(await rows()).toEqual(before)
+  expect(token).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('a client removed while its job is starting still gets its answer', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('live')
+  post.mockImplementation(async () => { await queue.client('removed'); return { ok: true } })
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(console.error).not.toHaveBeenCalled()
+})
+
+test('with client setup off, the clients table is never read', async () => {
+  await queue.client('removed')
+  queries.length = 0
+  expect(await pull('a')).toMatchObject({ ok: true })
+  expect(queries.join()).not.toContain('creative_funnel_clients')
+})
+
+test('a press on a paused client still closes its own dead wait, so starting it again is not held up', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('paused')
+  await add('waiting', '4 hours')
+  expect(await pull('a')).toEqual({ ok: false, reason: 'paused' })
+  expect(await rows()).toMatchObject([{ status: 'failed', error: 'stopped' }])
+  expect(post).not.toHaveBeenCalled()
 })

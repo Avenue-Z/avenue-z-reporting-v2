@@ -64,7 +64,7 @@ export default async function CreativeFunnelPage({
   const old = enabled
     ? reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
     : pulled.old
-  const control = enabled ? await refreshControl(report) : null
+  const control = enabled && !report.paused ? await refreshControl(report) : null
   const options = reports.map(({ id, clientSlug, clientName, rangeKey, label }) => ({
     id, clientSlug, clientName, rangeKey, label,
   }))
