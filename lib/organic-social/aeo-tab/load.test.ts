@@ -96,8 +96,8 @@ describe('what is cached', () => {
       expect((pull.mock.calls[0][0] as AeoInformedInput).compare).toBe(compare)
     }
   })
-  it('both caches are version v3: an answer cached before the post lists is never served after them', () => {
-    expect(cachedCalls.map((c) => c.opts.version)).toEqual(['v3', 'v3'])
+  it('both caches are version v4: an answer cached before a missing channel name was filled is never served after it', () => {
+    expect(cachedCalls.map((c) => c.opts.version)).toEqual(['v4', 'v4'])
   })
   it('the leave-out list reaches the cache key and the adapter', async () => {
     await loadAeoTab({ ...base, setting: { ...base.setting, leaveOutChannels: ['acme cyber'] } })

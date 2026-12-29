@@ -16,14 +16,14 @@ export type AeoTabData = { kind: 'ok'; result: AeoTabResult; locked: boolean } |
 
 /**
  * The lock key: a hash of every input that changes the answer (including the selector kind, AEO_TAB_SELECTOR_VIA, so every stored month is
- * one pulled through the source tag; spec 2026-11-13), and the contract version, so a result of a different shape is never served
+ * one pulled through the source tag; spec 2026-11-13), how a missing channel name is read (channel-names.ts), and the contract version, so a result of a different shape is never served
  * from an old row. Changing any of these orphans every lock stored under the old key, and those months recapture live: aeo-lock-key-pin.test.ts
  * pins it so that is always a decision (the rule for the Dash keys, CLAUDE.md "Changing any getter's request shape").
  */
 export function aeoLockKey(a: { projectId: string; selector: string; window: { start: string; end: string }; asOf: string; min: number; leaveOut: string[]; fourthGraph: FourthGraph; range: AeoRange }): string {
   return requestKey('aeoInformedSocial', {
     projectId: a.projectId, selector: a.selector, via: AEO_TAB_SELECTOR_VIA, window: { start: a.window.start, end: a.window.end }, asOf: a.asOf, min: a.min, leaveOut: a.leaveOut, fourthGraph: a.fourthGraph,
-    compare: comparesPrevious(a.range), contract: CONTRACT_VERSION,
+    compare: comparesPrevious(a.range), contract: CONTRACT_VERSION, names: 'learned',
   })
 }
 

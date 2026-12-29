@@ -11,6 +11,7 @@ import { pullChunks, pullWindow } from './chunks'
 import { parseBrandDayRows, parseBrands, parseClassifications, parseSocialChannels, parseSourceTags, parseUrlRows } from './shape'
 import { aggregateByUrl } from './urls'
 import { buildBrandChannels, ownerOf } from './ownership'
+import { learnNames, nameUrls, withNames } from './channel-names'
 import { buildGapRows, buildSocialsRows, buildTotals, splitSocials, type AeoTotals, type GapRow, type SocialsRow } from './tables'
 import { buildCitationGraph, buildUsedAsSource, CITATION_PLATFORMS, FOURTH_GRAPHS, graphOrder, type FourthGraph, type GraphId, type GraphPoint } from './graphs'
 import { assertIsoDate, daysIn, eachDay, previousWindow, type Window } from './windows'
@@ -263,9 +264,13 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
     if (missing > 0) warnings.push(`days with no chats data in window: ${k} (${missing})`)
   }
 
-  const socialsPriorAgg = socialsPrior ? aggregateByUrl(rowsIn(selRows, socialsPrior)) : []
+  // A day Peec left the channel name off takes the name it gives that post on another day (channel-names.ts). The tables name a URL only when its
+  // whole window has no name, so Peec's own name for the window always wins; the graphs and the trend read each row's own name.
+  const names = learnNames(selRows, chatRows)
+  const dayNamed = withNames(selRows, names), chatNamed = withNames(chatRows, names)
+  const socialsPriorAgg = socialsPrior ? nameUrls(aggregateByUrl(rowsIn(selRows, socialsPrior)), names) : []
   const socialsAll = buildSocialsRows({
-    current: aggregateByUrl(rowsIn(selRows, socials)), prior: socialsPriorAgg,
+    current: nameUrls(aggregateByUrl(rowsIn(selRows, socials)), names), prior: socialsPriorAgg,
     chatsCurrent: chats.socials, chatsPrior: chats.socialsPrior ?? 0, brands, domainType: selector.name,
   })
   const split = splitSocials(socialsAll, ownBrand.id)
@@ -282,11 +287,11 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
 
   const common = (id: GraphId) => ({ brands, ownBrandId: ownBrand.id, ownBrandName: ownBrand.name, from: graphs[id].from, weeks: graphs[id].weeks, asOf: input.asOf })
   const graphPoints: GraphPoint[] = [
-    ...buildUsedAsSource({ ...common('used_as_source_all'), rows: chatRows, chatsByDay }),
-    ...citationIds.flatMap((id) => buildCitationGraph({ ...common(id), graphId: id, platforms: CITATION_PLATFORMS[id], rows: selRows })),
+    ...buildUsedAsSource({ ...common('used_as_source_all'), rows: chatNamed, chatsByDay }),
+    ...citationIds.flatMap((id) => buildCitationGraph({ ...common(id), graphId: id, platforms: CITATION_PLATFORMS[id], rows: dayNamed })),
   ]
 
-  const trend = buildTrend({ brands, rows: chatRows, chatsByDay, from: graphs.used_as_source_all.from, weeks: graphs.used_as_source_all.weeks, asOf: input.asOf })
+  const trend = buildTrend({ brands, rows: chatNamed, chatsByDay, from: graphs.used_as_source_all.from, weeks: graphs.used_as_source_all.weeks, asOf: input.asOf })
   const built = buildLists({ own: split.own, competitor: split.competitor, gaps: urlGaps, brands })
   const looked = await resolveTitles(built.asks, reader)
   const lists = withTitles(built.lists, looked.titles)
