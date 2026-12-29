@@ -8,7 +8,7 @@ export type Report = Pick<typeof pages.$inferSelect,
   'id' | 'clientSlug' | 'clientName' | 'rangeKey' | 'label' | 'since' | 'until' | 'pulledAt'> & { paused?: boolean }
 
 // With client setup on, only clients in use are in the menu or open by address. Without it nothing reads the clients table.
-const inUse = and(eq(pages.clientSlug, clients.clientSlug), inArray(clients.state, ['live', 'paused']))
+export const inUse = and(eq(pages.clientSlug, clients.clientSlug), inArray(clients.state, ['live', 'paused']))
 
 // Pick one whole load per client. A missing range must never fall back to a previous load.
 function newestLoads(slug?: string) {

@@ -7,6 +7,8 @@ import { cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import { CLIENTS_PATH, codeSentence, isAccountId, NAME_MAX, REFUSED, UNAVAILABLE } from '@/lib/creative-funnel/setup'
 import { isPlainName } from '@/lib/creative-funnel/view'
 
+const TICK = 'Tick the box first.'
+
 export function AddClient() {
   const router = useRouter()
   const [account, setAccount] = useState('')
@@ -23,7 +25,7 @@ export function AddClient() {
     setThere('')
     if (!isAccountId(id)) return setError('Type the ad account number. Digits only.')
     if (!isPlainName(display, NAME_MAX)) return setError(`Type a name of 1 to ${NAME_MAX} characters.`)
-    if (!confirmed) return setError('Tick the box first.')
+    if (!confirmed) return setError(TICK)
     setError(''); setBusy(true)
     try {
       const result = await requestSetup('add', id, null, { display_name: display, confirmed: true })
@@ -46,7 +48,7 @@ export function AddClient() {
         <input className={`${inputCls} mt-1 block w-full`} autoComplete="off" value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="flex items-start gap-2 text-sm text-white">
-        <input type="checkbox" className="mt-1" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={confirmed} disabled={busy} onChange={(e) => { setConfirmed(e.target.checked); if (error === TICK) setError('') }} />
         This is an Avenue Z client and I&apos;m allowed to add it.
       </label>
       {error && <p role="alert" className="text-sm text-[#FF6B6B]">{error}{there && <> <Link href={`${CLIENTS_PATH}/${there}`} className="underline underline-offset-4">Open it</Link></>}</p>}
