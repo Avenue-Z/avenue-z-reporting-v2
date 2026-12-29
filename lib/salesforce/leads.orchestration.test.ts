@@ -370,3 +370,24 @@ describe('getSalesforceWeeklyLeadsImpl across New Year', () => {
     expect(await on('2027-01-13T12:00:00Z')).toEqual([3, 7, 0, 7])
   })
 })
+
+// The window reaches into last December, whose campaigns must not vouch for this year's: campaigns carry the year in their
+// name, so New Year is exactly when one is renamed.
+describe('getSalesforceWeeklyLeadsImpl: a campaign renamed at New Year', () => {
+  const DECEMBER = row('L1', '2026|51', NAMES[0])
+  const on = async (rows: Record<string, string>[], at = '2027-02-10T12:00:00Z') => {
+    ;(getClientBySlug as Mock).mockResolvedValue(withScope(NAMES))
+    ;(salesforceQuery as Mock).mockResolvedValue(rows)
+    return getSalesforceWeeklyLeadsImpl('renaissance', new Date(at))
+  }
+
+  it('is still reported when only last December matches', async () => {
+    expect((await on([DECEMBER, row('L2', '2027|3', '2027 - Inbound Prospecting')])).campaignUnmatched).toBe(true)
+  })
+
+  it('is not reported when this year has a match, or has no leads at all yet', async () => {
+    expect((await on([DECEMBER, row('L2', '2027|03', NAMES[1])])).campaignUnmatched).toBe(false)
+    const january = await on([DECEMBER], '2027-01-05T12:00:00Z')
+    expect(january.campaignUnmatched).toBe(false)
+  })
+})

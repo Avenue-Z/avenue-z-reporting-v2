@@ -72,6 +72,8 @@ function daysElapsedInIsoWeek(now: Date): number {
   return day.getUTCDay() || 7
 }
 
+/** The key of the week that holds January 1 of `now`'s year, e.g. '2026-W53' all through 2027: where that year's weeks start. */
+export const yearStartWeek = (now: Date): string => isoWeekKey(new Date(Date.UTC(now.getUTCFullYear(), 0, 1)))
 /** The Monday of the week that holds January 1. */
 const firstMonday = (year: number): number => isoWeekStart(isoWeekKey(new Date(Date.UTC(year, 0, 1)))).getTime()
 
@@ -193,7 +195,7 @@ export function transformWeeklyContacts(
 ): WeeklyContacts {
   const currentKey = isoWeekKey(now)
   const fetched = gapFill(toWeekBuckets(rows), currentKey)
-  const yearStart = weekOrdinal(isoWeekKey(new Date(Date.UTC(now.getUTCFullYear(), 0, 1))))
+  const yearStart = weekOrdinal(yearStartWeek(now))
   const weeks = fetched.filter((b, i) => weekOrdinal(b.week) >= yearStart || i >= fetched.length - 2)
   const currentWeek = fetched.find((b) => b.week === currentKey)?.contacts ?? 0
   const completed = fetched.filter((b) => weekOrdinal(b.week) < weekOrdinal(currentKey))

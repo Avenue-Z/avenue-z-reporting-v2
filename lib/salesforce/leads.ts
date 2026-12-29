@@ -1,6 +1,6 @@
 import { salesforceQuery } from './base'
 import { filterByCampaign } from './campaign-filter'
-import { transformWeeklyContacts, weeklyWindows } from './contacts'
+import { transformWeeklyContacts, weeklyWindows, yearStartWeek } from './contacts'
 import { getClientBySlug } from '@/lib/db/queries'
 import { cached } from '@/lib/cache'
 import { byClient } from '@/lib/perf'
@@ -162,10 +162,16 @@ export async function getSalesforceWeeklyLeadsImpl(slug: string, now: Date = new
   const truncated = rows.length >= LEAD_MAX_ROWS
   const cur = dedupeLeadWeeks(rows, campaignNames, truncated)
   const cmp = cmpRows ? dedupeLeadWeeks(cmpRows, campaignNames, cmpRows.length >= LEAD_MAX_ROWS) : null
-  // cur.unmatched, not cmp's: the compare window matching nothing is an ordinary
-  // empty prior-year baseline, the same call pipeline.ts makes for wonPrior.
+  // A rename is judged on this year's weeks alone. The window also holds the end
+  // of last December, and campaigns carry the year in their name, so at New Year
+  // those rows would match and hide the rename behind zeros.
+  // Never the compare window's: that matching nothing is an ordinary empty
+  // prior-year baseline, the same call pipeline.ts makes for wonPrior.
+  const from = yearStartWeek(now).replace('W', '') // weekOrder's 'YYYY-WW'
+  const thisYear = rows.filter((r) => weekOrder(String(r.yearWeekIso_created ?? '')) >= from)
+  const { unmatched } = filterByCampaign(thisYear, campaignNames, truncated)
   return {
-    ...transformWeeklyContacts(cur.rows, cmp?.rows ?? null, now, cur.unmatched),
+    ...transformWeeklyContacts(cur.rows, cmp?.rows ?? null, now, unmatched),
     // Judged on the RAW response length, before dedupe and before the campaign
     // filter, exactly as pipeline.ts judges stageTruncated: the cap applies to
     // what the API returned, and rows we never saw could have been in scope.
