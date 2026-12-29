@@ -1,0 +1,16 @@
+# PostRow (lists.ts): one row of the own, competitor or URL gap list the tab shows. rank is the position in the full ordered list. titleSource says where the title came from.
+# Generated from lib/organic-social/aeo-informed/contract.ts by scripts/gen-aeo-contract.ts. Do not edit by hand; contract-yaml.test.ts fails if this file drifts.
+schema: aeo.post_list
+version: 2.0.0
+kind: tabular
+fields:
+  - {name: rank, type: int, minimum: 1}
+  - {name: url, type: string, min_length: 1}
+  - {name: title, type: string, min_length: 1}
+  - {name: titleSource, type: string, enum: ["peec", "page", "opening", "link"]}
+  - {name: platform, type: string, nullable: true, enum: ["reddit", "youtube", "instagram", "tiktok", "linkedin", "medium", "facebook", "quora"]}
+  - {name: format, type: string, min_length: 1}
+  - {name: owner, type: string, nullable: true}
+  - {name: citations, type: int, minimum: 0}
+  - {name: retrievals, type: int, minimum: 0}
+  - {name: citationRate, type: float, nullable: true, minimum: 0}

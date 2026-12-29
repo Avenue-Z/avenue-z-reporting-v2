@@ -31,13 +31,14 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-test('the AEO tab renders with the request\'s range and min and the export\'s 30 s limit', async () => {
+test('the AEO tab renders with the request\'s range and the export\'s 30 s limit; an old aeomin changes nothing', async () => {
   const { report } = await open({ subsection: 'organic-aeo-informed', aeo: 'ytd', aeomin: '3' })
-  expect(report).toMatchObject({ view: 'aeo-informed', aeo: 'ytd', aeoMin: 3, aeoDeadlineMs: 30_000, dateRange: OCT })
+  expect(report).toMatchObject({ view: 'aeo-informed', aeo: 'ytd', aeoDeadlineMs: 30_000, dateRange: OCT })
+  expect(report).not.toHaveProperty('aeoMin')
 })
-test('missing or unreadable values are Month and 2', async () => {
+test('an unreadable range is Month', async () => {
   const { report } = await open({ subsection: 'organic-aeo-informed', aeo: 'year', aeomin: '9' })
-  expect(report).toMatchObject({ aeo: 'month', aeoMin: 2, aeoDeadlineMs: 30_000 })
+  expect(report).toMatchObject({ aeo: 'month', aeoDeadlineMs: 30_000 })
 })
 test('the stamp names the range and the window it rendered', async () => {
   expect((await open({ subsection: 'organic-aeo-informed', aeo: 'ytd' })).stamp).toContain(`YTD, ${exportPeriodLabel('custom:2026-01-01,2026-10-31')}`)

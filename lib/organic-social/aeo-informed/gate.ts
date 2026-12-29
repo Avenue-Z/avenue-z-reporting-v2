@@ -10,7 +10,12 @@ import { OUTPUTS, GRAPH_IDS, type FieldSpec } from './contract'
 import { validateRows } from './contract-validate'
 import { previousWindow, daysIn, eachDay, type Window } from './windows'
 import { UNVERIFIED } from './unverified'
-import { ownerOf, type BrandChannels } from './ownership'
+import { competitorName, ownerOf, type BrandChannels } from './ownership'
+import { postLinkOf } from './post-link'
+import { LIST_CAP, type PostRow } from './lists'
+import { TREND_COMPETITORS, flattenTrend } from './trend'
+import { MAX_LOOKUPS } from './titles'
+import type { DayCheck } from './quiet-days'
 import { platformOf, FIVE_PLATFORMS } from './graphs'
 import type { GapRow, SocialsRow } from './tables'
 import type { GraphPoint } from './graphs'
@@ -25,7 +30,7 @@ export type GateInput = Omit<AeoInformedResult, 'meta'> & { meta: Omit<Meta, 'ga
  * What the gate recomputes from. These are the raw Peec rows and the clock, kept apart from the result, so a total, a change or a bound is checked
  * against a simple independent recount and not against a number the same code produced.
  */
-export type GateRaw = { selRows: PeecUrlRow[]; gapCurrentRows: PeecUrlRow[]; gapPriorRows: PeecUrlRow[]; chatRows: PeecUrlRow[]; dayRows: PeecBrandDayRow[]; brands: BrandChannels[]; today: string }
+export type GateRaw = { selRows: PeecUrlRow[]; gapCurrentRows: PeecUrlRow[]; gapPriorRows: PeecUrlRow[]; chatRows: PeecUrlRow[]; dayRows: PeecBrandDayRow[]; dayChecks: DayCheck[]; brands: BrandChannels[]; today: string }
 
 export class AeoGateError extends Error {
   constructor(public report: GateReport) {
@@ -72,7 +77,7 @@ export const GATE_RULES: GateRule[] = [
   { code: 'url-gaps.own-absent', severity: 'error', plain: 'No source behind the URL gaps table mentions our own brand: a gap is where a competitor is mentioned and we are not.' },
   { code: 'url-gaps.new-url-deltas', severity: 'error', plain: 'A new URL has an empty change in both retrievals and citations, never one without the other.' },
   { code: 'totals.recount', severity: 'error', plain: 'The four totals before the tables equal a recount of the own table: URLs with at least one citation, the sums of retrievals and citations, and total citations divided by total retrievals.' },
-  { code: 'totals.prior-recount', severity: 'error', plain: 'The previous window\'s totals equal a recount of the rows Peec returned for that window, narrowed to our own channels, and are empty exactly when that window has no chats or nothing is compared.' },
+  { code: 'totals.prior-recount', severity: 'error', plain: 'The previous window\'s totals equal a recount of the rows Peec returned for that window, narrowed to our own channels, and are empty exactly when nothing is compared, that window has no chats, or the project\'s data starts after its first day.' },
   { code: 'graphs.complete', severity: 'error', plain: 'Exactly the four graphs asked for are present (the first three, then Instagram or TikTok), in order, each with the right number of weekly points up to the as-of date.' },
   { code: 'graphs.buckets', severity: 'error', plain: 'Each graph\'s points are 7-day buckets, one right after the other, starting on the graph\'s own start date.' },
   { code: 'graphs.partial', severity: 'error', plain: 'A weekly point is flagged "partial" exactly when its week has not finished by the as-of date.' },
@@ -82,8 +87,18 @@ export const GATE_RULES: GateRule[] = [
   { code: 'graphs.null-pattern', severity: 'error', plain: 'A graph is either all "No source data" or has data in every week; the only exception is a week with no chats at all.' },
   { code: 'graphs.bounds', severity: 'error', plain: 'A graph point never exceeds what the underlying rows allow: a citations week is at most all citations on that graph\'s platforms that week, and the share of chats is at most the share of chats that retrieved anything on those platforms.' },
   { code: 'graphs.source-present', severity: 'error', plain: 'A graph is never "No source data" when our own channels were retrieved on its platforms in its window.' },
+  { code: 'lists.complete', severity: 'error', plain: 'Each post list holds exactly the posts its rule gives from the checked tables (our cited posts, competitors\' posts, and the gaps with each link once, first 20 overall and per platform), and says how many there are in all.' },
+  { code: 'lists.order', severity: 'error', plain: 'Each post list is sorted by citations, then retrievals, then link, and a post\'s number is its place in the full list.' },
+  { code: 'lists.no-profile', severity: 'error', plain: 'A profile, channel or other page that is not a post is never listed as one of our posts or a competitor\'s post.' },
+  { code: 'lists.one-per-link', severity: 'error', plain: 'A link appears once in a list.' },
+  { code: 'lists.row', severity: 'error', plain: 'Every listed post has a title and a format, the right platform and name, and the same numbers as its row in the checked table.' },
+  { code: 'trend.recount', severity: 'error', plain: 'Every point of the competitor chart equals a fresh recount of the chats that used that brand\'s channels, over all chats that week.' },
+  { code: 'trend.own', severity: 'error', plain: 'Our line in the competitor chart is the same as the "used as a source" graph.' },
+  { code: 'trend.series', severity: 'error', plain: 'The competitor chart shows us first, then at most five competitors, each used at least once, and never leaves out one used more than one it shows.' },
+  { code: 'meta.titles', severity: 'error', plain: 'The title lookups add up: every link asked about was either titled, answered without a title, or failed, and at most 24 were asked.' },
   { code: 'view.no-chats', severity: 'error', plain: 'A table is never built on a window that has no chats at all.' },
-  { code: 'view.chat-days', severity: 'error', plain: 'No day inside a window is missing its chat count once the project has chat data, because a missing day would shrink the denominator and inflate every percentage.' },
+  { code: 'view.chat-days', severity: 'error', plain: 'No day inside a window is missing its chat count once the project has chat data, because a missing day would shrink the denominator and inflate every percentage. The one exception is a day Peec was asked about and has no source for at all, and the result names every such day it shows.' },
+  { code: 'view.quiet-days', severity: 'warning', plain: 'A window has a day Peec has no data for at all. The view stands, and the page says so.' },
   { code: 'view.no-chats-previous', severity: 'warning', plain: 'The previous window has no chats, so every "change" is empty. The tables still stand.' },
   { code: 'view.empty-socials', severity: 'warning', plain: 'The first table is empty: no tagged sources in the window.' },
   { code: 'view.empty-gaps', severity: 'warning', plain: 'The URL gaps table is empty for the window.' },
@@ -148,6 +163,10 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
     // every key but prior, so an unexpected extra field is still caught by the closed check
     ['totals', [Object.fromEntries(Object.entries(r.totals).filter(([k]) => k !== 'prior'))], OUTPUTS.totals, 'totals'],
     ['totals.prior', r.totals.prior ? [r.totals.prior] : [], OUTPUTS.totals, 'totals'],
+    ['lists.own', r.lists.own, OUTPUTS.post_list, 'post_list'],
+    ['lists.competitor', r.lists.competitor, OUTPUTS.post_list, 'post_list'],
+    ['lists.gaps', r.lists.gaps, OUTPUTS.post_list, 'post_list'],
+    ['trend', flattenTrend(r.trend), OUTPUTS.trend_points, 'trend_points'],
   ]
   for (const [label, rows, fields, name] of tables) for (const v of validateRows(rows, fields, label, { closed: true })) err(`contract.${name}.${v.rule}`, v.where, v.message)
 
@@ -158,7 +177,7 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
     if (Array.isArray(v)) { v.forEach((x, i) => scan(x, `${path}[${i}]`)); return }
     if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) scan(x, `${path}.${k}`)
   }
-  scan({ socialsAll: r.socialsAll, socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, chats: m.chats }, 'result')
+  scan({ socialsAll: r.socialsAll, socialsOwn: r.socialsOwn, socialsCompetitor: r.socialsCompetitor, urlGaps: r.urlGaps, graphs: r.graphs, totals: r.totals, lists: r.lists, trend: r.trend, chats: m.chats }, 'result')
 
   // ---- 3. summary ----
   try {
@@ -191,6 +210,12 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
   const pulled = (m as { pulledAt?: unknown }).pulledAt
   if (typeof pulled !== 'string' || Number.isNaN(Date.parse(pulled)) || new Date(Date.parse(pulled)).toISOString() !== pulled || pulled.slice(0, 10) !== raw.today) {
     err('meta.pulled-at', 'meta.pulledAt', 'the pull time is missing, not a standard ISO time, or on another day than the gate checks')
+  }
+  {
+    const { asked, resolved, unresolved, failed } = m.titles
+    if ([asked, resolved, unresolved, failed].some((n) => !Number.isInteger(n) || n < 0) || asked !== resolved + unresolved + failed || asked > MAX_LOOKUPS) {
+      err('meta.titles', 'meta.titles', 'the title lookups do not add up, or there are more than the limit')
+    }
   }
   if (!m.ownBrandId || !m.ownBrandName || !m.selector.name || (m.selector.via === 'tag' && !m.selector.id)) err('meta.identity', 'meta', 'the own brand or the selector is not named')
 
@@ -324,6 +349,8 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'nothing is compared, so there are no previous totals')
     } else if (m.chats.socialsPrior === 0) {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'the previous window has no chats, so it has no totals to compare with')
+    } else if (!raw.dayRows.some((d) => d.date <= w.socialsPrior!.start)) {
+      if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'the project has data for only part of the previous window, so it has no totals to compare with')
     } else {
       const prior = w.socialsPrior
       const byUrl = new Map<string, { ret: number; cit: number; title: { weight: number; value: string } | null }>()
@@ -349,11 +376,18 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
   const dayWindows = ([['socials', w.socials], ['socialsPrior', w.socialsPrior], ['gaps', w.gaps], ['gapsPrior', w.gapsPrior]] as [string, Window | null][])
     .filter((e): e is [string, Window] => e[1] !== null)
   if (usedWin.start <= usedWin.end) dayWindows.push(['usedAsSource', usedWin])
+  // A missing day is quiet only when it was asked about and Peec has no row for it (spec 2026-12-28, 4.5). One with rows, a failed check
+  // or no check at all is a day whose count was lost.
+  const quiet = new Set(raw.dayChecks.filter((d) => d.rows === 0 && !present.has(d.day)).map((d) => d.day))
   for (const [k, win] of dayWindows) {
     if (firstDataDay === null) break
-    const holes = eachDay(win).filter((d) => d >= firstDataDay && !present.has(d)).length
-    if (holes > 0) err('view.chat-days', `meta.windows.${k}`, `${holes} day(s) inside the window have no chat count, so every percentage would be inflated`)
+    const holes = eachDay(win).filter((d) => d >= firstDataDay && !present.has(d))
+    const lost = holes.filter((d) => !quiet.has(d)).length
+    if (lost > 0) err('view.chat-days', `meta.windows.${k}`, `${lost} day(s) inside the window have no chat count, so every percentage would be inflated`)
+    if (holes.length > lost) warn('view.quiet-days', `meta.windows.${k}`, `Peec has no data for ${holes.length - lost} day(s) of the window`)
   }
+  const quietShown = [...quiet].filter((d) => inWin(d, w.socials) || inWin(d, w.gaps)).sort()
+  if (JSON.stringify(quietShown) !== JSON.stringify(m.quietDays)) err('view.chat-days', 'meta.quietDays', 'the quiet days named are not the ones in the shown window')
 
   // The four graphs asked for, written out here rather than taken from graphs.ts, so the check does not lean on the code it checks.
   const drawn: (typeof GRAPH_IDS)[number][] = ['used_as_source_all', 'citations_all', 'citations_linkedin', m.fourthGraph === 'tiktok' ? 'citations_tiktok' : 'citations_instagram']
@@ -403,6 +437,97 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       const own = src.some((x) => inWin(x.date, win) && x.retrieval_count > 0 && GRAPH_PLATFORMS[id].includes(platformOf(x.url) ?? '') && ownerOf({ url: x.url, channelTitle: x.channel_title }, raw.brands) === m.ownBrandId)
       if (own) err('graphs.source-present', `graphs.${id}`, 'the graph says no source data but our own channels were retrieved in its window')
     }
+  }
+
+  // ---- 7b. the post lists, from the checked tables and without lists.ts (spec 2026-12-28, R1 to R5) ----
+  {
+    type T = { url: string; retrievals: number; totalCitations: number; citationRate: number | null; channelTitle: string | null; ownerBrandId?: string | null }
+    const before = (a: { cit: number; ret: number; url: string }, b: { cit: number; ret: number; url: string }) => a.cit > b.cit || (a.cit === b.cit && (a.ret > b.ret || (a.ret === b.ret && a.url < b.url)))
+    const key = (x: T) => ({ cit: x.totalCitations, ret: x.retrievals, url: x.url })
+    const sorted = (rows: readonly T[]) => [...rows].sort((a, b) => (before(key(a), key(b)) ? -1 : before(key(b), key(a)) ? 1 : 0))
+    const once = (rows: readonly T[]) => rows.filter((x, i) => rows.findIndex((y) => y.url === x.url) === i)
+    const posts = (rows: readonly T[]) => rows.filter((x) => postLinkOf(x.url).isPost)
+    const brandName = (id: string | null | undefined) => raw.brands.find((b) => b.id === id)?.name ?? ''
+
+    const ownFull = sorted(posts(r.socialsOwn).filter((x) => x.totalCitations > 0))
+    const competitorFull = sorted(posts(r.socialsCompetitor))
+    // Peec can list a gap link more than once; the first in order stands and the rows are never added up.
+    const gapsFull = once(sorted(r.urlGaps))
+    const platforms = new Map<string | null, T[]>()
+    for (const x of gapsFull) { const p = postLinkOf(x.url).platform; platforms.set(p, [...(platforms.get(p) ?? []), x]) }
+    const gapsShown = new Set([...platforms.values()].flatMap((rows) => rows.slice(0, LIST_CAP)))
+
+    const lists: { label: 'own' | 'competitor' | 'gaps'; rows: PostRow[]; full: T[]; shown: T[]; total: number; owner: (x: T) => string | null }[] = [
+      { label: 'own', rows: r.lists.own, full: ownFull, shown: ownFull.slice(0, LIST_CAP), total: r.lists.ownTotal, owner: () => m.ownBrandName },
+      { label: 'competitor', rows: r.lists.competitor, full: competitorFull, shown: competitorFull.slice(0, LIST_CAP), total: r.lists.competitorTotal, owner: (x) => competitorName(x.channelTitle, brandName(x.ownerBrandId)) },
+      { label: 'gaps', rows: r.lists.gaps, full: gapsFull, shown: gapsFull.filter((x) => gapsShown.has(x)), total: r.lists.gapsTotal, owner: (x) => x.channelTitle },
+    ]
+    for (const l of lists) {
+      const at = `lists.${l.label}`
+      const urls = new Set(l.rows.map((x) => x.url))
+      if (urls.size !== l.rows.length) err('lists.one-per-link', at, 'a link is listed more than once')
+      if (urls.size !== l.shown.length || l.shown.some((x) => !urls.has(x.url))) err('lists.complete', at, 'the list does not hold exactly the posts its rule gives')
+      if (l.total !== l.full.length) err('lists.complete', `${at}Total`, 'the total does not equal a recount')
+      const place = new Map(l.full.map((x, i) => [x.url, { row: x, rank: i + 1 }]))
+      l.rows.forEach((x, i) => {
+        const here = `${at}[${i}]`
+        const prev = l.rows[i - 1]
+        if (prev && !before({ cit: prev.citations, ret: prev.retrievals, url: prev.url }, { cit: x.citations, ret: x.retrievals, url: x.url })) err('lists.order', here, 'the list is not sorted by citations, then retrievals, then link')
+        const link = postLinkOf(x.url)
+        if (l.label !== 'gaps' && !link.isPost) err('lists.no-profile', here, 'a page that is not a post is listed as one')
+        if (!x.title.trim() || !x.format.trim()) err('lists.row', here, 'the row has no title or no format')
+        if (x.platform !== link.platform || x.format !== link.format) err('lists.row', here, 'the platform or format is not the link\'s')
+        const t = place.get(x.url)
+        if (!t) return // reported as lists.complete
+        if (x.rank !== t.rank) err('lists.order', `${here}.rank`, 'the rank is not the place in the full list')
+        if (x.citations !== t.row.totalCitations || x.retrievals !== t.row.retrievals || x.citationRate !== t.row.citationRate) err('lists.row', here, 'the numbers are not the ones in the checked table')
+        if (x.owner !== l.owner(t.row)) err('lists.row', here, 'the name is not the post\'s owner')
+      })
+    }
+    const said = r.lists.gapsByPlatform
+    if (said.length !== platforms.size || said.some((p) => platforms.get(p.platform)?.length !== p.total)) err('lists.complete', 'lists.gapsByPlatform', 'a platform total does not equal a recount')
+  }
+
+  // ---- 7c. the trend, from the raw chat rows and without trend.ts (R9) ----
+  {
+    const t = r.trend
+    const weeks: { start: string; end: string; partial: boolean }[] = []
+    for (let i = 0; i < usedCfg.weeks && addDays(usedCfg.from, 7 * i) <= m.asOf; i++) {
+      const start = addDays(usedCfg.from, 7 * i), end = addDays(start, 6)
+      weeks.push({ start, end, partial: end > m.asOf })
+    }
+    if (JSON.stringify(t.weeks) !== JSON.stringify(weeks)) err('trend.recount', 'trend.weeks', 'the weeks are not the 7-day weeks from the chart\'s start to the as-of date')
+    // brand -> "week|chat" of every chat that used one of its sources
+    const used = new Map<string, Set<string>>()
+    const owner = new Map<string, string | null>()
+    for (const x of raw.chatRows) {
+      if (!x.chat || !x.date || x.retrieval_count <= 0 || platformOf(x.url) === null) continue
+      const week = weeks.findIndex((k) => x.date! >= k.start && x.date! <= k.end && x.date! <= m.asOf)
+      if (week < 0) continue
+      const k = JSON.stringify([x.url, x.channel_title])
+      if (!owner.has(k)) owner.set(k, ownerOf({ url: x.url, channelTitle: x.channel_title }, raw.brands))
+      const id = owner.get(k)
+      if (id) used.set(id, (used.get(id) ?? new Set<string>()).add(`${week}|${x.chat.id}`))
+    }
+    const chatsIn = weeks.map((k) => chatsOf({ start: k.start, end: k.end < m.asOf ? k.end : m.asOf }))
+    const usedIn = (id: string, week: number) => [...(used.get(id) ?? [])].filter((c) => c.startsWith(`${week}|`)).length
+    const timesUsed = (id: string) => used.get(id)?.size ?? 0
+
+    t.series.forEach((s, i) => {
+      const expected = weeks.map((_, k) => (timesUsed(s.brandId) === 0 || chatsIn[k] === 0 ? null : usedIn(s.brandId, k) / chatsIn[k]))
+      if (s.values.length !== expected.length || s.values.some((v, k) => (v === null || expected[k] === null ? v !== expected[k] : !near(v, expected[k]!)))) err('trend.recount', `trend.series[${i}]`, 'a point does not equal a recount of the chats that used the brand')
+    })
+    const line = r.graphs.filter((p) => p.graphId === 'used_as_source_all').map((p) => p.value)
+    const own = t.series.find((s) => s.brandId === m.ownBrandId)?.values ?? []
+    if (own.length !== line.length || own.some((v, k) => (v === null || line[k] === null ? v !== line[k] : !near(v, line[k]!)))) err('trend.own', 'trend.series[0]', 'our line is not the used-as-source graph')
+    const others = t.series.slice(1)
+    if (t.series[0]?.brandId !== m.ownBrandId || t.series.some((s, i) => s.isOwn !== (i === 0))) err('trend.series', 'trend.series', 'our brand is not first, or not the only one marked ours')
+    if (others.length > TREND_COMPETITORS) err('trend.series', 'trend.series', 'more than five competitors are drawn')
+    if (others.some((s) => timesUsed(s.brandId) === 0)) err('trend.series', 'trend.series', 'a competitor that was never used is drawn')
+    if (new Set(t.series.map((s) => s.brandId)).size !== t.series.length || t.series.some((s) => s.name !== raw.brands.find((b) => b.id === s.brandId)?.name)) err('trend.series', 'trend.series', 'a brand is drawn twice or under another name')
+    if (others.some((s, i) => i > 0 && timesUsed(s.brandId) > timesUsed(others[i - 1].brandId))) err('trend.series', 'trend.series', 'competitors are not in order of use')
+    const least = others.length < TREND_COMPETITORS ? 0 : Math.min(...others.map((s) => timesUsed(s.brandId)))
+    if (raw.brands.some((b) => b.id !== m.ownBrandId && !others.some((s) => s.brandId === b.id) && timesUsed(b.id) > least)) err('trend.series', 'trend.series', 'a competitor used more than one that is drawn is missing')
   }
 
   // ---- 8. is the view fit to use ----

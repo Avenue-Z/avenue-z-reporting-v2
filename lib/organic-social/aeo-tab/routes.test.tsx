@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { findElements, redirectOf, runRoute } from '@/lib/test-utils/element-tree'
 
-/** The AEO Informed Social tab on the real report routes (plan Task 9, Review Focus 1 and 2): the routes read aeo= and aeomin=, keep them
+/** The AEO Informed Social tab on the real report routes (plan Task 9, Review Focus 1 and 2): the routes read aeo=, keep them
  *  through their redirects, hand them to the section on the AEO tab only, and key its Suspense by them. Every other tab's props and key are
  *  exactly as before. Modelled on locked-months-routes.test.tsx: a fixed clock, the section stubbed with a named component. */
 const { getClientBySlug } = vi.hoisted(() => ({ getClientBySlug: vi.fn() }))
@@ -41,19 +41,20 @@ afterEach(() => { vi.useRealTimers(); vi.mocked(auth).mockReset(); vi.restoreAll
 const ROUTES = [['portal', PortalSpa as Route, '/portal/c/reports'], ['dashboard', DashboardSpa as Route, '/dashboard/c/reports']] as const
 for (const [name, Route, base] of ROUTES) {
   describe(`${name}`, () => {
-    test('the AEO tab gets aeo and aeomin, parsed, and its Suspense key carries them', async () => {
+    test('the AEO tab gets aeo, parsed, and its Suspense key carries it; an old link\'s aeomin changes nothing', async () => {
       as('CLIENT_VIEWER')
       const r = await runRoute(spa(Route, { section: 'organic-social', subsection: 'organic-aeo-informed', dateRange: SEP, aeo: 'ytd', aeomin: '3' }))
       if (!('element' in r)) throw new Error(`unexpected redirect ${r.redirect}`)
-      expect(sectionOf(r.element)).toMatchObject({ view: 'aeo-informed', dateRange: SEP, aeo: 'ytd', aeoMin: 3 })
-      expect(keyOf(r.element)).toBe(`organic-social:organic-aeo-informed:${SEP}:${AUG}::aeo=ytd:3`)
+      expect(sectionOf(r.element)).toMatchObject({ view: 'aeo-informed', dateRange: SEP, aeo: 'ytd' })
+      expect(sectionOf(r.element)).not.toHaveProperty('aeoMin')
+      expect(keyOf(r.element)).toBe(`organic-social:organic-aeo-informed:${SEP}:${AUG}::aeo=ytd`)
     })
-    test('unknown or missing values are Month and 2', async () => {
+    test('an unknown or missing range is Month', async () => {
       as('CLIENT_VIEWER')
       const r = await runRoute(spa(Route, { section: 'organic-social', subsection: 'organic-aeo-informed', dateRange: SEP, aeo: 'YEAR', aeomin: '9' }))
       if (!('element' in r)) throw new Error('unexpected redirect')
-      expect(sectionOf(r.element)).toMatchObject({ aeo: 'month', aeoMin: 2 })
-      expect(keyOf(r.element)).toBe(`organic-social:organic-aeo-informed:${SEP}:${AUG}::aeo=month:2`)
+      expect(sectionOf(r.element)).toMatchObject({ aeo: 'month' })
+      expect(keyOf(r.element)).toBe(`organic-social:organic-aeo-informed:${SEP}:${AUG}::aeo=month`)
     })
     test('every other tab: no aeo props and exactly today\'s Suspense key (Review Focus 2)', async () => {
       as('CLIENT_VIEWER')
@@ -63,10 +64,10 @@ for (const [name, Route, base] of ROUTES) {
       expect(Object.keys(props).sort()).toEqual(['channel', 'clientSlug', 'compareRange', 'dateRange', 'view'])
       expect(keyOf(r.element)).toBe(`organic-social:organic-instagram:${SEP}:${AUG}:`)
     })
-    test('the locked-month redirect keeps aeo and aeomin (Review Focus 1)', async () => {
+    test('the locked-month redirect keeps aeo and drops an old link\'s aeomin', async () => {
       as('CLIENT_VIEWER')
       expect(await redirectOf(spa(Route, { section: 'organic-social', subsection: 'organic-aeo-informed', dateRange: LIVE, aeo: 'all', aeomin: '1' })))
-        .toBe(`${base}?section=organic-social&subsection=organic-aeo-informed&aeo=all&aeomin=1&dateRange=${ENC_SEP}`)
+        .toBe(`${base}?section=organic-social&subsection=organic-aeo-informed&aeo=all&dateRange=${ENC_SEP}`)
     })
     test('the locked-month redirect drops default and unknown values, so the URL stays canonical', async () => {
       as('CLIENT_VIEWER')
@@ -86,8 +87,8 @@ for (const [name, Route, base] of ROUTES) {
   })
 }
 
-test('portal: the no-section redirect keeps the AEO tab\'s aeo and aeomin with its subsection', async () => {
+test('portal: the no-section redirect keeps the AEO tab\'s aeo with its subsection', async () => {
   as('CLIENT_VIEWER')
   expect(await redirectOf(spa(PortalSpa as Route, { subsection: 'organic-aeo-informed', dateRange: SEP, aeo: 'ytd', aeomin: '4' })))
-    .toBe(`/portal/c/reports?dateRange=${ENC_SEP}&subsection=organic-aeo-informed&aeo=ytd&aeomin=4&section=organic-social`)
+    .toBe(`/portal/c/reports?dateRange=${ENC_SEP}&subsection=organic-aeo-informed&aeo=ytd&section=organic-social`)
 })

@@ -186,7 +186,7 @@ export function buildGapRows(i: GapInput): GapRow[] {
 
 /** One window's totals for the tiles before the tables (team feedback 2026-11-12: "similar to the OS data"). */
 export type TotalsWindow = { urlsCited: number; retrievals: number; citations: number; citationRate: number | null }
-/** The totals over the client's own channels (the own table), and the same over the previous window, or null when that window has no chats. */
+/** The totals over the client's own channels (the own table), and the same over the previous window, or null when that window has no chats or the project's data starts after its first day. */
 export type AeoTotals = TotalsWindow & { prior: TotalsWindow | null }
 
 function sumWindow(rows: readonly { retrievals: number; citations: number }[]): TotalsWindow {

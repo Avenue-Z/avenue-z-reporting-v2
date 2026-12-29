@@ -37,8 +37,8 @@ export function platformOf(url: string): Platform | null {
 
 type Common = { brands: BrandChannels[]; ownBrandId: string; ownBrandName: string; from: string; weeks: number; asOf: string }
 
-type Bucket = { start: string; end: string; usedEnd: string; partial: boolean }
-function bucketsFor(from: string, weeks: number, asOf: string): Bucket[] {
+export type Bucket = { start: string; end: string; usedEnd: string; partial: boolean }
+export function bucketsFor(from: string, weeks: number, asOf: string): Bucket[] {
   assertIsoDate(asOf)
   return weeklyBuckets(from, weeks)
     .filter((b) => b.start <= asOf)

@@ -14,10 +14,9 @@ export interface ExportRequest {
   compareRange: string | null
   /** AEO's model filter as the page's `?models=` holds it (comma-separated names), or null. */
   models: string | null
-  /** The AEO Informed Social tab's range (aeo=) and min competitors (aeomin=). Present only on that tab's export, so every other request,
+  /** The AEO Informed Social tab's range (aeo=). Present only on that tab's export, so every other request,
    *  body and export path is exactly what it was. */
   aeo?: AeoRange
-  aeoMin?: number
   /** The Technical Audit tab's snapshot (YYYY-MM-DD). Present only on that tab's export; an invalid one is dropped, so the
    *  export prints the latest snapshot the requester may see. */
   snapshot?: string
@@ -85,7 +84,6 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
   if (!isServerExportSection(section)) return null
   if (b.models != null && (typeof b.models !== 'string' || !MODELS.test(b.models))) return null
   if (b.aeo != null && !AEO_RANGES.includes(b.aeo as AeoRange)) return null
-  if (b.aeoMin != null && !(typeof b.aeoMin === 'number' && Number.isInteger(b.aeoMin) && b.aeoMin >= 1 && b.aeoMin <= 5)) return null
   if (b.slCols != null && !isSlColsValue(b.slCols)) return null
   if (b.slSort != null && !isSlSortValue(b.slSort)) return null
   if (b.deltas != null && b.deltas !== 'off') return null
@@ -100,7 +98,6 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
     compareRange: (b.compareRange as string | null | undefined) ?? null,
     models: (b.models as string | null | undefined) ?? null,
     ...(b.aeo != null ? { aeo: b.aeo as AeoRange } : {}),
-    ...(b.aeoMin != null ? { aeoMin: b.aeoMin as number } : {}),
     ...(typeof b.snapshot === 'string' && SNAPSHOT.test(b.snapshot) ? { snapshot: b.snapshot } : {}),
     ...(b.slCols != null ? { slCols: b.slCols as string } : {}),
     ...(b.slSort != null ? { slSort: b.slSort as 'reach' | 'engagement' } : {}),
@@ -120,7 +117,6 @@ export function exportPagePath(r: ExportRequest): string {
   if (r.subsection) sp.set('subsection', r.subsection)
   if (r.models) sp.set('models', r.models)
   if (r.aeo) sp.set('aeo', r.aeo)
-  if (r.aeoMin) sp.set('aeomin', String(r.aeoMin))
   if (r.snapshot) sp.set('snapshot', r.snapshot)
   if (r.slCols) sp.set('slcols', r.slCols)
   if (r.slSort) sp.set('slsort', r.slSort)

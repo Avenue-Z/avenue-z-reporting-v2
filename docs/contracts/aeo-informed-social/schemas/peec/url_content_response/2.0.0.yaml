@@ -1,0 +1,38 @@
+# Raw response of POST /sources/urls/content, from the live Peec OpenAPI (read 2026-11-09). Open on extra keys (raw boundary). One stored page, so data is one object. Read only for a listed post that Peec titles with nothing but hashtags (titles.ts). A page Peec does not have is a 404.
+# Generated from lib/organic-social/aeo-informed/contract.ts by scripts/gen-aeo-contract.ts. Do not edit by hand; contract-yaml.test.ts fails if this file drifts.
+schema: peec.url_content_response
+version: 2.0.0
+kind: payload
+json_schema:
+  {
+    "type": "object",
+    "required": [
+      "data"
+    ],
+    "properties": {
+      "data": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }

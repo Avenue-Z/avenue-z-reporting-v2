@@ -1,0 +1,136 @@
+{
+  "version": "1",
+  "limits": {
+    "step_name_max": 30,
+    "steps_min": 3,
+    "cards_min": 3,
+    "cards_max": 8,
+    "minimum_low": 10,
+    "minimum_high": 1000,
+    "minimum_usual": 50
+  },
+  "goals": [
+    {
+      "key": "purchases",
+      "label": "Purchases",
+      "result_word": "purchases",
+      "cost_word": "cost per purchase",
+      "has_roas": true,
+      "first_step": "impressions",
+      "last_step": "purchases",
+      "steps": [
+        {
+          "key": "impressions",
+          "name": "Impressions"
+        },
+        {
+          "key": "content_views",
+          "name": "Content views"
+        },
+        {
+          "key": "clicks",
+          "name": "Clicks"
+        },
+        {
+          "key": "landing_page_views",
+          "name": "Landing page views"
+        },
+        {
+          "key": "adds_to_cart",
+          "name": "Adds to cart"
+        },
+        {
+          "key": "checkouts",
+          "name": "Checkouts"
+        },
+        {
+          "key": "purchases",
+          "name": "Purchases"
+        }
+      ],
+      "can_be_untracked": [
+        "content_views",
+        "landing_page_views",
+        "adds_to_cart",
+        "checkouts"
+      ],
+      "cards": [
+        {
+          "key": "spend",
+          "label": "Spend",
+          "sample": "$12,400"
+        },
+        {
+          "key": "roas",
+          "label": "ROAS",
+          "sample": "2.10"
+        },
+        {
+          "key": "results",
+          "label": "Purchases",
+          "sample": "620"
+        },
+        {
+          "key": "cost_per_result",
+          "label": "CPA",
+          "sample": "$20.00"
+        },
+        {
+          "key": "new_share",
+          "label": "New customers",
+          "sample": "64%"
+        },
+        {
+          "key": "trusted_ads",
+          "label": "Trusted ads",
+          "sample": "18"
+        },
+        {
+          "key": "result_value",
+          "label": "Purchase value",
+          "sample": "$26,040"
+        },
+        {
+          "key": "cpm",
+          "label": "CPM",
+          "sample": "$9.10"
+        },
+        {
+          "key": "click_rate",
+          "label": "Outbound click rate",
+          "sample": "1.2%"
+        },
+        {
+          "key": "cost_per_cart",
+          "label": "Cost per add to cart",
+          "sample": "$4.80"
+        },
+        {
+          "key": "cost_per_checkout",
+          "label": "Cost per checkout",
+          "sample": "$9.30"
+        }
+      ],
+      "start": {
+        "cards": [
+          "spend",
+          "roas",
+          "results",
+          "cost_per_result",
+          "new_share",
+          "trusted_ads"
+        ],
+        "steps": [
+          "impressions",
+          "content_views",
+          "clicks",
+          "landing_page_views",
+          "adds_to_cart",
+          "checkouts",
+          "purchases"
+        ],
+        "minimum": 50
+      }
+    }
+  ]
+}
