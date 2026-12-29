@@ -190,6 +190,8 @@ test.each([
   expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=TypeError']])
   token.mockRejectedValue(Object.assign(new Error('private'), { code: 'invalid_grant' }))
   expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=invalid_grant']])
+  token.mockResolvedValue(null)
+  expect(await failing()).toEqual([['[creative-funnel] start failed client=a reason=no_token']])
 })
 
 test('a start that works logs nothing', async () => {
@@ -197,8 +199,18 @@ test('a start that works logs nothing', async () => {
   expect(console.error).not.toHaveBeenCalled()
 })
 
-test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
+// AbortSignal.timeout runs on a clock the fake timers can't move, so this puts the same deadline on one they can.
+function fakeDeadline() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new DOMException('private', 'TimeoutError')), ms)
+    return controller.signal
+  })
+}
+
+test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (slow) => {
+  fakeDeadline()
   let release!: (value: string) => void
   token.mockImplementation(() => new Promise<string>((resolve) => { release = resolve }))
   post.mockImplementation(() => new Promise(() => {}))
@@ -217,7 +229,7 @@ test.each(['token', 'post'])('one ten second deadline covers a slow %s', async (
 })
 
 test('an aborted request that rejects first is still a timeout in the log', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  fakeDeadline()
   post.mockImplementation((_, { signal }) => new Promise((_, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('private', 'AbortError')))
   }))
