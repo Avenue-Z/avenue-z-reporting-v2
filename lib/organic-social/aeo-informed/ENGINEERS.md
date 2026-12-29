@@ -98,7 +98,7 @@ a URL Peec never names has no owner. A handle in the URL path is deliberately no
 
 Peec leaves the name off some rows (most social posts before 2026-09-08). A URL is one post on one channel, so a name Peec gives it on any day of the pull is used
 for the pull's other days (`channel-names.ts`; the gate learns the names again on its own from the rows as sent). The previous window and the chart count those days
-too. A URL not named anywhere in the pull still has no owner, so a month on its own from before then can read low. The URL gaps keep the name as Peec sent it.
+too. The tables use it only for a URL with no name in its whole window, so the name Peec gave inside a window always wins there; the graphs and the chart fill row by row. A URL not named anywhere in the pull still has no owner, so a month on its own from before then can read low. The URL gaps keep the name as Peec sent it.
 
 Known limits: proven for the own brand on LinkedIn only; a channel titled "<Brand> Something" that is not the brand's is credited to it unless the client's
 `leaveOutChannels` names it.

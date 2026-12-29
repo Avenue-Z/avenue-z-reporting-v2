@@ -1,10 +1,11 @@
 // lib/organic-social/aeo-informed/channel-names.test.ts
 // Peec leaves the channel name off some rows (most social posts before 2026-09-08). A post it names on any day of the pull keeps that name on every day.
 import { describe, it, expect } from 'vitest'
-import { learnNames, withNames } from './channel-names'
+import { learnNames, nameUrls, withNames } from './channel-names'
 import { getAeoInformedSocial } from './index'
 import { inspectAeoInformedSocial } from './inspect'
 import { runGate } from './gate'
+import { aggregateByUrl } from './urls'
 import { OWN, OWN_URL, GLOBEX_URL, BY_DAY, CHAT_ROWS, RICH, urlRow, world, input } from './test-world'
 import type { PeecUrlRow } from './types'
 
@@ -33,6 +34,45 @@ describe('withNames', () => {
     const before = structuredClone(rows)
     expect(withNames(rows, new Map([['u', 'Learned']])).map((r) => r.channel_title)).toEqual(['Learned', 'Kept', null])
     expect(rows).toEqual(before)
+  })
+})
+
+describe('nameUrls', () => {
+  it('names only a URL its window left without one, and changes nothing else', () => {
+    const urls = aggregateByUrl([row('u', '2026-09-02', { retrieval_count: 5 }), row('v', '2026-09-15', { channel_title: 'Kept' }), row('x', '2026-09-15')])
+    const before = structuredClone(urls)
+    const out = nameUrls(urls, new Map([['u', 'Learned'], ['v', 'Other']]))
+    expect(out.map((u) => u.channelTitle)).toEqual(['Learned', 'Kept', null])
+    expect(out.map((u) => ({ ...u, channelTitle: null }))).toEqual(urls.map((u) => ({ ...u, channelTitle: null })))
+    expect(urls).toEqual(before)
+  })
+})
+
+// Paul, PR 875 (issue 877): Peec can give one URL two names. The name it gives inside a window always wins there, however many retrievals the
+// days without a name have and whatever the URL is called outside the window.
+describe('a name Peec gave inside the window is never replaced by one from outside it', () => {
+  const others = BY_DAY.filter((r) => r.url !== OWN_URL)
+  const at = (date: string, channel: string | null, retrievals: number, citations: number) => urlRow(OWN_URL, date, { channel_title: channel, retrieval_count: retrievals, citation_count: citations })
+  const inThisWindow = { byDay: [...others, at('2026-09-20', 'Globex', 10, 4), at('2026-10-08', null, 5, 2), at('2026-10-15', 'Example Life', 2, 1)] }
+  const inThePrevious = { byDay: [...others, at('2026-08-20', 'Globex', 10, 4), at('2026-09-10', null, 5, 2), at('2026-09-20', 'Example Life', 2, 1)] }
+  it('in this window: the post keeps its name, its owner and its place in our table and list', async () => {
+    const r = await run(inThisWindow)
+    expect(r.socialsOwn.map((x) => [x.url, x.channelTitle, x.totalCitations, x.retrievals])).toEqual([[OWN_URL, 'Example Life', 3, 7]])
+    expect(r.socialsCompetitor.map((x) => x.url)).toEqual([GLOBEX_URL])
+    expect(r.lists.own.map((x) => x.url)).toEqual([OWN_URL])
+    expect(r.totals).toMatchObject({ citations: 3, retrievals: 7 })
+  })
+  it('in the previous window: its days still count as ours', async () => {
+    expect((await run(inThePrevious)).totals.prior).toMatchObject({ urlsCited: 1, citations: 3, retrievals: 7 })
+  })
+  it('a leave-out name from outside the window does not take the post away', async () => {
+    const r = await run({ byDay: inThisWindow.byDay.map((x) => (x.channel_title === 'Globex' && x.url === OWN_URL ? { ...x, channel_title: 'Left Out' } : x)) }, { leaveOutChannels: ['Left Out'] })
+    expect(r.socialsOwn.map((x) => x.url)).toEqual([OWN_URL])
+  })
+  it('the gate refuses previous totals that lost the post to a name from outside', async () => {
+    const { result, raw } = await inspectAeoInformedSocial(input(world(inThePrevious).reader))
+    result.totals.prior = { urlsCited: 0, retrievals: 0, citations: 0, citationRate: null }
+    expect(runGate(result, raw).map((v) => v.code)).toContain('totals.prior-recount')
   })
 })
 

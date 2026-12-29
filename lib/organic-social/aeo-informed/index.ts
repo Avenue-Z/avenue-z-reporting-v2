@@ -11,7 +11,7 @@ import { pullChunks, pullWindow } from './chunks'
 import { parseBrandDayRows, parseBrands, parseClassifications, parseSocialChannels, parseSourceTags, parseUrlRows } from './shape'
 import { aggregateByUrl } from './urls'
 import { buildBrandChannels, ownerOf } from './ownership'
-import { learnNames, withNames } from './channel-names'
+import { learnNames, nameUrls, withNames } from './channel-names'
 import { buildGapRows, buildSocialsRows, buildTotals, splitSocials, type AeoTotals, type GapRow, type SocialsRow } from './tables'
 import { buildCitationGraph, buildUsedAsSource, CITATION_PLATFORMS, FOURTH_GRAPHS, graphOrder, type FourthGraph, type GraphId, type GraphPoint } from './graphs'
 import { assertIsoDate, daysIn, eachDay, previousWindow, type Window } from './windows'
@@ -264,12 +264,13 @@ export async function buildAeoInformed(input: AeoInformedInput): Promise<{ draft
     if (missing > 0) warnings.push(`days with no chats data in window: ${k} (${missing})`)
   }
 
-  // The rows ownership is read from: a day Peec left the channel name off takes the name it gives that post on another day (channel-names.ts).
+  // A day Peec left the channel name off takes the name it gives that post on another day (channel-names.ts). The tables name a URL only when its
+  // whole window has no name, so Peec's own name for the window always wins; the graphs and the trend read each row's own name.
   const names = learnNames(selRows, chatRows)
   const dayNamed = withNames(selRows, names), chatNamed = withNames(chatRows, names)
-  const socialsPriorAgg = socialsPrior ? aggregateByUrl(rowsIn(dayNamed, socialsPrior)) : []
+  const socialsPriorAgg = socialsPrior ? nameUrls(aggregateByUrl(rowsIn(selRows, socialsPrior)), names) : []
   const socialsAll = buildSocialsRows({
-    current: aggregateByUrl(rowsIn(dayNamed, socials)), prior: socialsPriorAgg,
+    current: nameUrls(aggregateByUrl(rowsIn(selRows, socials)), names), prior: socialsPriorAgg,
     chatsCurrent: chats.socials, chatsPrior: chats.socialsPrior ?? 0, brands, domainType: selector.name,
   })
   const split = splitSocials(socialsAll, ownBrand.id)

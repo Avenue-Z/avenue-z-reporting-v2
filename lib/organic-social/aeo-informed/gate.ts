@@ -350,8 +350,8 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       && (a.citationRate === null ? b.citationRate === null : b.citationRate !== null && near(a.citationRate, b.citationRate))
     // This window: a recount of the own table, which the oracle and split rules above already prove against the raw rows.
     if (!same(r.totals, totalsOf(r.socialsOwn.map((x) => ({ ret: x.retrievals, cit: x.totalCitations }))))) err('totals.recount', 'totals', 'a total does not equal a recount of the own table')
-    // The previous window: recounted from the raw rows, with a missing name filled as above and each URL's channel title chosen as urls.ts does (the row with the most retrievals that
-    // has one, ties to the smallest), then owned by the same rule as the own table. A URL with no row this window still counts.
+    // The previous window: recounted from the raw rows, with each URL's channel title chosen as urls.ts does (the row with the most retrievals that
+    // has one, ties to the smallest; a URL with none in this window takes its learned name), then owned by the same rule as the own table. A URL with no row this window still counts.
     if (w.socialsPrior === null || m.chats.socialsPrior === null) {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'nothing is compared, so there are no previous totals')
     } else if (m.chats.socialsPrior === 0) {
@@ -365,11 +365,11 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
         if (!inWin(x.date, prior)) continue
         const e = byUrl.get(x.url) ?? { ret: 0, cit: 0, title: null }
         e.ret += x.retrieval_count; e.cit += x.citation_count
-        const t = nameOn(x)
-        if (t !== null && (!e.title || x.retrieval_count > e.title.weight || (x.retrieval_count === e.title.weight && t < e.title.value))) e.title = { weight: x.retrieval_count, value: t }
+        const t = x.channel_title
+        if (t !== null && t !== undefined && (!e.title || x.retrieval_count > e.title.weight || (x.retrieval_count === e.title.weight && t < e.title.value))) e.title = { weight: x.retrieval_count, value: t }
         byUrl.set(x.url, e)
       }
-      const own = [...byUrl].filter(([url, e]) => ownerOf({ url, channelTitle: e.title?.value ?? null }, raw.brands) === m.ownBrandId).map(([, e]) => e)
+      const own = [...byUrl].filter(([url, e]) => ownerOf({ url, channelTitle: e.title?.value ?? learned.get(url) ?? null }, raw.brands) === m.ownBrandId).map(([, e]) => e)
       if (r.totals.prior === null || !same(r.totals.prior, totalsOf(own))) err('totals.prior-recount', 'totals.prior', 'the previous window\'s totals do not equal a recount of our own channels in that window')
     }
   }
