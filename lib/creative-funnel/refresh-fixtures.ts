@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { readFileSync } from 'node:fs'
 import { entries } from '@/drizzle/meta/_journal.json'
+import type { ClientState } from './setup'
 
 export const job = 'projects/p/locations/r/jobs/j'
 export const staff = { user: { email: 'me@example.com', role: 'INTERNAL_ANALYST' } }
@@ -13,7 +14,7 @@ export function testQueue() {
   const db = drizzle(pg, { logger: { logQuery: (query) => queries.push(query) } })
 
   async function setup() {
-    for (const { tag } of entries.filter(({ tag }) => /_creative_funnel_(pages|refreshes)$/.test(tag))) {
+    for (const { tag } of entries.filter(({ tag }) => /_creative_funnel_(pages|refreshes|setup)$/.test(tag))) {
       await pg.exec(readFileSync(`drizzle/${tag}.sql`, 'utf8'))
     }
     await pg.exec(`insert into creative_funnel_pages
@@ -23,7 +24,7 @@ export function testQueue() {
   }
 
   async function reset() {
-    await pg.exec('truncate creative_funnel_refreshes')
+    await pg.exec('truncate creative_funnel_refreshes, creative_funnel_clients')
     queries.length = 0
   }
 
@@ -34,9 +35,15 @@ export function testQueue() {
         case when $2 in ('done', 'failed') then now() - $3::interval end, $5)`, [slug, status, age, who, error])
   }
 
+  /** The client's setup record, for tests with client setup on. */
+  async function client(state: ClientState) {
+    await pg.query(`insert into creative_funnel_clients (account_id, client_slug, display_name, state, revision, record, signature)
+      values ('1', 'a', 'Client A', $1, 1, '{}', 'x') on conflict (account_id) do update set state = excluded.state`, [state])
+  }
+
   async function rows() {
     return (await pg.query(`select client_slug, status, kind, error, requested_by, finished_at from creative_funnel_refreshes
       order by requested_at, client_slug`)).rows
   }
-  return { db, pg, setup, reset, add, rows, queries }
+  return { db, pg, setup, reset, add, client, rows, queries }
 }

@@ -238,3 +238,36 @@ test('an unreadable queue returns unavailable and logs only the label', async ()
     await pg.exec('alter table offline rename to creative_funnel_refreshes')
   }
 })
+
+test('with client setup on, a live client pulls as before', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('live')
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(post).toHaveBeenCalledOnce()
+})
+
+test.each([['paused', 'paused'], ['removed', 'unknown_client'], ['checking', 'unknown_client'], [null, 'unknown_client']] as const)('with client setup on, a client that is %s starts nothing', async (state, reason) => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  if (state) await queue.client(state)
+  await add('waiting', '6 minutes')
+  const before = await rows()
+  expect(await pull('a')).toEqual({ ok: false, reason })
+  expect(await rows()).toEqual(before)
+  expect(token).not.toHaveBeenCalled()
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('a client removed while its job is starting still gets its answer', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('live')
+  post.mockImplementation(async () => { await queue.client('removed'); return { ok: true } })
+  expect(await pull('a')).toMatchObject({ ok: true, row: { status: 'waiting' } })
+  expect(console.error).not.toHaveBeenCalled()
+})
+
+test('with client setup off, the clients table is never read', async () => {
+  await queue.client('removed')
+  queries.length = 0
+  expect(await pull('a')).toMatchObject({ ok: true })
+  expect(queries.join()).not.toContain('creative_funnel_clients')
+})

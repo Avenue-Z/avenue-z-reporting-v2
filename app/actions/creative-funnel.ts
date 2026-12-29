@@ -49,6 +49,8 @@ export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
     }
     const report = await latestReport(clientSlug)
     if (!report) return { ok: false, reason: 'unknown_client' }
+    // The job refuses a paused client too. Stopping here saves the start and says why.
+    if (report.paused) return { ok: false, reason: 'paused' }
     await closeDead(clientSlug)
     const current = await readRefresh(clientSlug, report)
     if (current?.status === 'running') return { ok: true, row: current }
@@ -64,7 +66,7 @@ export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
     const started = !(created || restarting) || await startJob(job, clientSlug)
     if (!started && created && await failStart(created)) return { ok: false, reason: 'start_failed' }
 
-    const row = await readRefresh(clientSlug, await latestReport(clientSlug))
+    const row = await readRefresh(clientSlug, await latestReport(clientSlug) ?? report)
     if (!row) return { ok: false, reason: 'unavailable' }
     if (!started && restarting && row.id === current.id && row.status === 'waiting') {
       return { ok: false, reason: 'start_failed' }

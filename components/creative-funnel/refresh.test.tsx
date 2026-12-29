@@ -219,3 +219,11 @@ test('a start failure returned directly by the press expires after a day too', a
   expect(line()).toBe('')
   expect(button()).toBeEnabled()
 })
+
+test('a press on a client that was paused meanwhile says so and drops the button', async () => {
+  render(view(null))
+  mocks.press.mockResolvedValueOnce({ ok: false, reason: 'paused' })
+  await press('Pull new numbers')
+  expect(line()).toBe('This client is paused, so nothing was pulled.')
+  expect(screen.queryByRole('button')).toBeNull()
+})

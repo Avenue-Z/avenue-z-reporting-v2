@@ -104,3 +104,28 @@ test('an unreadable table gives a short 503 and logs only the label', async () =
     await pg.exec('alter table offline rename to creative_funnel_refreshes')
   }
 })
+
+test.each([['live', 200], ['paused', 200], ['removed', 404], ['blocked', 404], [null, 404]] as const)('with client setup on, a client that is %s answers %i, like the menu', async (state, status) => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await add('waiting')
+  if (state) await queue.client(state)
+  await read(status)
+})
+
+test('with client setup off, the clients table is never read', async () => {
+  await queue.client('removed')
+  queries.length = 0
+  await read()
+  expect(queries.join()).not.toContain('creative_funnel_clients')
+})
+
+test('a client removed between the two reads keeps the first answer', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SETUP_JOB', job)
+  await queue.client('live')
+  await add('done', '2 hours')
+  await pg.exec("update creative_funnel_refreshes set load_id = '00000000-0000-4000-8000-00000000000f'")
+  const { latestReport, readRefresh } = await import('@/lib/creative-funnel/refresh-store')
+  const report = await latestReport('a')
+  await queue.client('removed')
+  expect(await readRefresh('a', report!)).toMatchObject({ status: 'done', readyLoadId: null })
+})

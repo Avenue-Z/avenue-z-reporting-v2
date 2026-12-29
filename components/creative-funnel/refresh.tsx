@@ -8,6 +8,7 @@ import { failureLine, failureTime, HOUR, isOpen, refreshLine, type RefreshRow } 
 const unavailable = "Can't check that right now. Try again."
 const refused = "You can't do this here. Sign in again, or ask Thomas."
 const restartFailed = failureLine('start_failed')
+const paused = 'This client is paused, so nothing was pulled.'
 
 async function check(client: string, signal?: AbortSignal): Promise<RefreshRow | null | string> {
   try {
@@ -106,7 +107,7 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
       } else if (result.reason === 'start_failed') {
         setNotice(restartFailed)
       } else {
-        setNotice(result.reason === 'unavailable' ? unavailable : refused)
+        setNotice(result.reason === 'unavailable' ? unavailable : result.reason === 'paused' ? paused : refused)
       }
     } catch {
       setNotice(unavailable)
