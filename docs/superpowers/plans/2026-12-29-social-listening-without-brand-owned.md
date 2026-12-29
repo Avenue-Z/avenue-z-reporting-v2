@@ -2127,7 +2127,7 @@ The setting, by a guarded one-off in the same place: `jsonb_set(dash_social_conf
 Each line waits for my go. Order per database: ledger check, `0045` alone, code, setting, files, check. **Changed after the build: staging and production get July to November only. May and June are never loaded there, so year to date starts in July.**
 
 1. **Dev:** merge the PR. The database is already done in Task 10.
-2. **Staging:** snapshot every table, `0045`, promote `dev` to `staging`, setting with `clientsSee: true`, the seven files, snapshot again. Only the new tables and that one setting may differ. The content owner reviews there.
+2. **Staging:** snapshot every table, `0045`, promote `dev` to `staging`, setting with `clientsSee: true`, July to October by the script and November through the page, snapshot again. Only the new tables and that one setting may differ. The content owner reviews there.
 3. **Production:** the same with `clientsSee: false`. The team writes the analysis and the November trends. She checks June's Reddit number on the current page and compares the donut with the new view's share of sentiment. She approves, I give the go, `clientsSee` becomes true.
 4. After each database, update its line in `MIGRATIONS-PENDING.md` with what was still pending there.
 

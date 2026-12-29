@@ -18,7 +18,7 @@ owner asked for it on 2026-12-29 and settled six questions in writing the same d
 | 15 metrics plus the four "most active / most influential" cards; nothing else | Content owner |
 | Three-word keyword themes in the new view; the current page keeps two-word | Content owner |
 | Exports are used as filtered: no account is removed by us | Content owner |
-| Year to date starts in July 2026, from five monthly files (July to November). Changed after the build, it was May: her written answer leaves May and June out, and I agreed. No code change, the charts start at the first month loaded | Savannah |
+| Year to date starts in July 2026, from five monthly files (July to November). Changed after the build, it was May: her written answer leaves May and June out, and I agreed. No code change, the charts start at the first month loaded | Content owner |
 | It goes in the November report clients already have | Content owner |
 | Clients see it only once I turn it on, after she approves it | Mine; she didn't object |
 
@@ -140,7 +140,7 @@ The filter name in a message or log would come from the client's setting, so nei
 
 - **On the page:** in the new view, the staff upload control reads "Upload the export without brand-owned results for <month>". It is the
   same action with a `view` field (`all` or `unowned`); anything else is refused. The month still comes from the server (`L/upload-month.ts`).
-- **The first seven months:** the tab's first month is November, so May to October have no page to upload from. A guarded script,
+- **Months before the tab starts:** the tab's first month is November, so July to October have no page to upload from. A guarded script,
   `scripts/sl-load-unowned.ts`, loads one file per month through the same parser. It needs `--client`, `--month`, `--file` and `--host`, refuses
   a database whose host isn't `--host`, and only prints unless `--apply` is given (the pattern of `scripts/sl-enter-report.ts`). It skips a
   file whose hash is already that month's newest upload, so running it twice adds nothing. It takes only months before the tab's first month
@@ -160,7 +160,7 @@ The new view builds the same `SlMonthData` from the three new tables, with **no 
 |---|---|
 | Tiles, daily, split, media, themes, authors, cards | the month's newest unowned upload |
 | Changes (tiles, sentiment, media, authors) | the month before's presented unowned upload; none: "n/a", or "new" for an author, as today |
-| Year to date, positive + neutral, Reddit | each month's presented unowned upload, this month from its newest. A month without one is a gap, never a zero. Leading months without data aren't drawn, so 2026 starts in May (`fromFirst`, `C/brand.tsx:71`) |
+| Year to date, positive + neutral, Reddit | each month's presented unowned upload, this month from its newest. A month without one is a gap, never a zero. Leading months without data aren't drawn, so 2026 starts in July (`fromFirst`, `C/brand.tsx:71`) |
 | Trends | typed for this view, shown to clients once approved |
 
 History rows are left out because they hold what the delivered reports said **with** brand-owned results. Mixing them in would be wrong.
@@ -270,7 +270,8 @@ the older pending ones there, because it goes by time. `migrate-http.ts` goes by
 per database that says so, and names the two commands that would skip them silently: `npm run db:migrate` (also the manual production
 workflow) and `npm run db:migrate:staging`.
 
-1. Staging has `clientsSee` true, so she can review it as the client will see it.
+1. Staging has `clientsSee` true, so she can review it as the client will see it. November goes in through the page there (the script refuses
+   the tab's first month once clients can see the view).
 2. Production starts false. The team writes the analysis and the November trends there.
 3. She approves, I give the go, and `clientsSee` becomes true.
 
