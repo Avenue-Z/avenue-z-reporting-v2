@@ -135,6 +135,18 @@ describe('ytdSeries', () => {
     expect(last.pos + last.neu + last.neg).toBe(101)
   })
 
+  test('a past month from an upload rounds once, so it reads the same on its own page and on every later one', () => {
+    // 17 of 42 is 40.476%: 40, not 40.5 and then 41. 322 of 693 is 46.465%: 46, not 46.5 and then 47.
+    const reddit = { sentimentByMedia: [{ media: 'Reddit', pos: 16, neu: 9, neg: 17 }] }
+    const past = exp('2026-03', { pos: 322, neu: 263, neg: 108 }, reddit)
+    for (const pick of ['all', 'reddit'] as const) {
+      const own = ytdSeries(past, [], [], pick).at(-1)!.value
+      const later = ytdSeries(served, [], [up(past, true, '2026-04-02')], pick).find((p) => p.month === '2026-03')!.value
+      expect(own).toEqual(pick === 'all' ? { pos: 46, neu: 38, neg: 16 } : { pos: 38, neu: 21, neg: 40 })
+      expect(later).toEqual(own)
+    }
+  })
+
   test('the served month comes from the served upload, even when a history row or another upload has that month', () => {
     const s = ytdSeries(served, [hist('2026-04', { pos: 1, neu: 1, neg: 98 })], [up(exp('2026-04', { pos: 0, neu: 0, neg: 9 }), true, '2026-05-02')], 'all')
     expect(s.at(-1)!.value).toEqual({ pos: 38, neu: 38, neg: 25 })
