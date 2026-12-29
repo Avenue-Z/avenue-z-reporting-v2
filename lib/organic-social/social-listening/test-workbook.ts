@@ -200,3 +200,31 @@ export function buildWorkbook(opts: { topic: SlTopic; topicName: string; month: 
   const input = { ...defaultInput(opts), ...opts.overrides }
   return writeWorkbook(buildSheets(opts.topic, input))
 }
+
+/** The made-up name of the saved filter that marks the brand's own results. */
+export const TEST_OWNED_FILTER = 'Made Up Owned'
+
+/** A passing synthetic export without brand-owned results, as the seven real files are shaped (measured 2026-12-29): the filter
+ *  is an item of every Filters line except on "Share of Media Types" (never read), with stray spaces around it; the media type
+ *  sheet is titled "Sentiment"; both Themes widgets are three-word; there is no owned donut. `noFilterOn` names more sheets
+ *  whose line lacks the filter. */
+export function buildUnownedWorkbook(opts: { topicName: string; month: string; overrides?: Partial<TestWorkbookInput>; noFilterOn?: string[] }): Uint8Array {
+  const input: TestWorkbookInput = {
+    ...defaultInput({ topic: 'brand', topicName: opts.topicName, month: opts.month }),
+    owned: null,
+    themes: [
+      [['quiet blue lantern', 0.2, '#4bd78b'], ['green paper kite', 0.1, '#eb6f63']],
+      [['small red boat', 0.3, '#1FCE6E'], ['old stone bridge', 0.2, '#F2C100'], ['tall glass tower', 0.1, '#E74C3C']],
+    ],
+    ...opts.overrides,
+  }
+  const without = new Set(['Share of Media Types', ...(opts.noFilterOn ?? [])])
+  const sheets = buildSheets('brand', { ...input, editSheets: undefined }).map((s) => {
+    const rows = s.rows.map((r) => [...r])
+    const start = `Filters: ${input.filterTopic}, `
+    if (!without.has(s.name)) rows[1][0] = String(rows[1][0]).replace(start, `${start} ${TEST_OWNED_FILTER} , `)
+    if (s.name === 'Share of Sentiment(1)') rows[0][0] = 'Title: Sentiment'
+    return { name: s.name, rows }
+  })
+  return writeWorkbook(input.editSheets ? input.editSheets(sheets) : sheets)
+}

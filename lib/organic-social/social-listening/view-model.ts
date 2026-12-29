@@ -6,6 +6,7 @@ import { monthTitle } from '../reporting-months'
 import type { SlBoxId } from './boxes'
 import { brandThemeColor, mediaColor, themeTone } from './colors'
 import { authorBaseline, authorChanges, mediaBaseline, mediaChanges, pct, pointsChange, posNeu, presentedValues, prevMonth, tileChange, ytdSeries, type SlPct, type YtdPoint } from './compare'
+import { OVERVIEW_LABELS, overviewLabelKey, SL_OVERVIEW_IDS, type SlOverviewId } from './overview'
 import { MAX_IMAGES, MAX_POSTS } from './posts'
 import { applyPicks, perMention, sortAuthors, type SlAuthorSort } from './picks'
 import { currentUpload, presentedUpload } from './select'
@@ -40,23 +41,13 @@ type Influencer = NonNullable<SlExport['influencers']>[number]
  *  client only the shown ones), and reach and engagement per mention (Q4). */
 export type SlAuthorRow = Influencer & { change: number | null; shown: boolean; reachPer: number | null; engagementPer: number | null }
 
-/** An overview card's fixed id, by its position in the export's Overview widget: the parser reads its four cards from
- *  fixed rows (export-parse.ts OVERVIEW_ROWS), and three real exports list them in this order (checked 2026-11-30). The
- *  tooltip table is keyed by it, never by the label text the export carries. */
-export const SL_OVERVIEW_IDS = ['most-active-author', 'most-influential-author', 'most-active-site', 'most-influential-site'] as const
-export type SlOverviewId = (typeof SL_OVERVIEW_IDS)[number]
-const OVERVIEW_LABELS: Record<SlOverviewId, string> = {
-  'most-active-author': 'most active author',
-  'most-influential-author': 'most influential author',
-  'most-active-site': 'most active site',
-  'most-influential-site': 'most influential site',
-}
+export { SL_OVERVIEW_IDS, type SlOverviewId } from './overview'
 /** The id of the card at `index`, or null when its label is not that position's card (a reordered or renamed export), so
  *  a card never takes another card's hint. */
 export function slOverviewId(index: number, label: string): SlOverviewId | null {
   const id = SL_OVERVIEW_IDS[index]
   if (!id) return null
-  return label.trim().replace(/\s+/g, ' ').toLowerCase() === OVERVIEW_LABELS[id] ? id : null
+  return overviewLabelKey(label) === OVERVIEW_LABELS[id] ? id : null
 }
 export type SlOverviewCard = NonNullable<SlExport['overview']>[number] & { shown: boolean; id: SlOverviewId | null }
 

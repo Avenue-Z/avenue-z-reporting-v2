@@ -1,6 +1,7 @@
 // lib/organic-social/social-listening/export-parse.ts
 // Reads one Talkwalker dashboard export (legacy .xls) into the stored shape and checks it against the export contract,
-// rules V1 to V9 (spec docs/superpowers/specs/2026-11-19-social-listening-tab-design.md, section 6). Every rule must
+// rules V1 to V9 (spec docs/superpowers/specs/2026-11-19-social-listening-tab-design.md, section 6) and V10, which keeps the
+// two brand exports apart (spec 2026-12-29-social-listening-without-brand-owned-design.md, section 6). Every rule must
 // pass or nothing is stored; every failed rule is collected, so the refusal names them all.
 //
 // The frame of every sheet (docs/findings/2026-11-19-social-listening-xls-parser.md and the earlier format finding the
@@ -13,7 +14,8 @@
 // rule and a widget title (our own fixed strings), never a value, name or file name from the file; the only exceptions
 // are the month names V4 prints.
 import * as XLSX from 'xlsx'
-import type { SlExport, SlMonth, SlParseResult, SlRuleId, SlSentimentCounts, SlTopic } from './types'
+import { isOverviewLabel } from './overview'
+import type { SlBrandView, SlExport, SlMonth, SlParseResult, SlRuleId, SlSentimentCounts, SlTopic } from './types'
 
 export const MAX_EXPORT_BYTES = 2 * 1024 * 1024
 
@@ -105,10 +107,21 @@ const text = (v: Cell | undefined) => (isBlank(v) ? '' : String(v).trim())
 const dataRows = (s: Sheet, keyCol = 0) => s.rows.slice(4).filter((r) => !isBlank(r[keyCol]))
 
 /** Parses an export (`bytes`) for the client's topic and the month chosen by the server, never by the file. */
-export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopic; topicName: string; month: SlMonth }): SlParseResult {
+export function parseTalkwalkerExport(bytes: Uint8Array, expect: {
+  topic: SlTopic; topicName: string; month: SlMonth
+  /** Only for a client with the "Without brand-owned" view (spec 2026-12-29, section 6): the saved filter that marks owned
+   *  results, and which of the two brand slots the file was given to. */
+  owned?: { filter: string; view: SlBrandView }
+}): SlParseResult {
   const month = monthOf(expect.month)
   const topicName = expect.topicName.trim()
   if (!topicName) throw new TypeError('parseTalkwalkerExport: topicName must not be empty')
+  const unowned = expect.owned?.view === 'unowned'
+  const ownedFilter = expect.owned?.filter.trim() ?? ''
+  /** The sheet's Filters line has the owned filter as one whole item. */
+  const hasOwnedFilter = (s: Sheet) => (s.filters ?? '').split(',').some((item) => item.trim() === ownedFilter)
+  /** Every sheet a value is read from, for V10. */
+  const read: { label: string; sheet: Sheet }[] = []
 
   // V1: the file itself. Nothing else can be checked without a workbook, so it stops here.
   if (bytes.length > MAX_EXPORT_BYTES) return { ok: false, failed: [{ rule: 'V1', message: TOO_BIG }] }
@@ -175,7 +188,10 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
 
   // V3: the widgets, by title and header shape.
   const one = (label: string, candidates: Sheet[], required = true): Sheet | null => {
-    if (candidates.length === 1) return candidates[0]
+    if (candidates.length === 1) {
+      read.push({ label, sheet: candidates[0] })
+      return candidates[0]
+    }
     if (candidates.length === 0) {
       if (required) f.add('V3', `The ${label} widget is missing.`)
     } else {
@@ -289,7 +305,9 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
   const splitSheet = one('Share of Sentiment', shareOf.filter((s) => s.width <= 2))
   const sentiment = splitSheet && shape('Share of Sentiment', splitSheet, (w) => w === 2) ? sentimentRows('Share of Sentiment', dataRows(splitSheet), 1) : null
   const mediaLabel = 'Share of Sentiment (by media type)'
-  const mediaSheet = one(mediaLabel, shareOf.filter((s) => s.width > 2))
+  // The export without brand-owned results titles this widget "Sentiment" (all seven files measured 2026-12-29).
+  const mediaCandidates = unowned ? framed.filter((s) => s.title === 'Share of Sentiment' || s.title === 'Sentiment') : shareOf
+  const mediaSheet = one(mediaLabel, mediaCandidates.filter((s) => s.width > 2))
   let sentimentByMedia: SlExport['sentimentByMedia'] | null = null
   if (mediaSheet) {
     const media = Array.from({ length: mediaSheet.width - 1 }, (_, i) => text(mediaSheet.rows[3]?.[i + 1]))
@@ -312,9 +330,10 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
     }
   }
 
-  // Share of Sentiment - Without Brand Owned Channels: brand, optional.
+  // Share of Sentiment - Without Brand Owned Channels: brand, optional. Not read from the export without brand-owned results,
+  // which is that split for the whole page.
   let ownedExcluded: SlSentimentCounts | undefined
-  if (brand) {
+  if (brand && !unowned) {
     const s = shape(OWNED_TITLE, one(OWNED_TITLE, byTitle(OWNED_TITLE), false), (w) => w === 2)
     if (s) ownedExcluded = sentimentRows(OWNED_TITLE, dataRows(s), 1) ?? undefined
     // The same filter line and the same counts as Share of Sentiment means the widget's owned-channel exclusion was
@@ -328,7 +347,9 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
   }
 
   // Themes: [rank, theme, share, colour]. The brand export has two widgets (three-word and two-word); the cloud uses
-  // the one with no three-word entries (decision D4, review R2-17), refused when that is not exactly one widget.
+  // the one with no three-word entries (decision D4, review R2-17), refused when that is not exactly one widget. The export
+  // without brand-owned results has two three-word widgets, one a longer list than the other: the longer one is read, and
+  // a tie is refused.
   let themes: SlExport['themes'] | undefined
   const themeSheets = byTitle('Themes')
   const badShape = themeSheets.filter((s) => s.width < 4)
@@ -338,10 +359,16 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
     f.add('V3', "The Themes widget doesn't have the expected columns.")
   } else {
     const words = (s: Sheet) => dataRows(s, 1).map((r) => text(r[1]).split(/\s+/).length)
-    const chosen = !brand && themeSheets.length === 1 ? themeSheets : themeSheets.filter((s) => !words(s).includes(3))
+    const size = (s: Sheet) => dataRows(s, 1).length
+    const most = Math.max(...themeSheets.map(size))
+    const chosen = unowned ? themeSheets.filter((s) => size(s) === most)
+      : !brand && themeSheets.length === 1 ? themeSheets : themeSheets.filter((s) => !words(s).includes(3))
     if (chosen.length !== 1) {
-      f.add('V3', "The two-word Themes widget can't be told apart: there must be exactly one Themes widget with no three-word themes.")
+      f.add('V3', unowned
+        ? "The Themes widget can't be told apart: two have the same number of themes."
+        : "The two-word Themes widget can't be told apart: there must be exactly one Themes widget with no three-word themes.")
     } else {
+      read.push({ label: 'Themes', sheet: chosen[0] })
       themes = dataRows(chosen[0], 1).map((r) => ({ theme: text(r[1]), share: amount('Themes', r[2]), color: text(r[3]) }))
     }
   }
@@ -383,16 +410,25 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
     const label = 'Overview'
     const s = shape(label, one(label, byTitle(label)), (w) => w >= 4)
     if (s) {
-      if (OVERVIEW_ROWS.some((r) => isBlank(s.rows[r]?.[1]))) {
+      // An author with a name and a handle adds a column, which moves that card's label, network, value and unit one to the
+      // right (two of the seven files measured 2026-12-29). A row with no known label keeps the fixed position.
+      const labelCol = (r: number) => {
+        const c = (s.rows[r] ?? []).findIndex((v, i) => i > 0 && isOverviewLabel(text(v)))
+        return c > 0 ? c : 1
+      }
+      if (OVERVIEW_ROWS.some((r) => isBlank(s.rows[r]?.[labelCol(r)]))) {
         f.add('V3', `The ${label} widget doesn't have the expected cards.`)
       } else {
-        overview = OVERVIEW_ROWS.map((r) => ({
-          label: text(s.rows[r][1]),
-          who: text(s.rows[r][0]),
-          network: text(s.rows[r][2]),
-          value: amountText(label, s.rows[r][3]),
-          unit: text(s.rows[r - 1]?.[3]),
-        }))
+        overview = OVERVIEW_ROWS.map((r) => {
+          const c = labelCol(r)
+          return {
+            label: text(s.rows[r][c]),
+            who: text(s.rows[r][0]),
+            network: text(s.rows[r][c + 1]),
+            value: amountText(label, s.rows[r][c + 2]),
+            unit: text(s.rows[r - 1]?.[c + 2]),
+          }
+        })
       }
     }
   }
@@ -409,7 +445,19 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: { topic: SlTopi
     if (sentimentByMedia && !badNumbers.has(mediaLabel) && sum(sentimentByMedia.map(tri)) !== results) f.add('V7', "Results don't add up: sentiment by media type doesn't sum to the Results total.")
   }
 
-  if (f.list.length > 0) return { ok: false, failed: f.list }
+  // V10: the two brand exports look alike, so each slot refuses the other's file. A message names our own widget title only,
+  // never the filter.
+  if (unowned) {
+    const without = read.filter((r) => !hasOwnedFilter(r.sheet))
+    if (read.length > 0 && without.length === read.length) f.add('V10', 'This is the normal brand export. Upload it on All results.')
+    else for (const r of without) f.add('V10', `The ${r.label} widget still includes brand-owned results. Check its filters in Talkwalker and export again.`)
+  } else if (brand && expect.owned) {
+    const main = byTitle('Results')[0]
+    if (main && hasOwnedFilter(main)) f.add('V10', 'This export leaves out brand-owned results. Upload it on Without brand-owned.')
+  }
+
+  // The wrong file fails other rules too; the reason that says so comes first.
+  if (f.list.length > 0) return { ok: false, failed: [...f.list.filter((x) => x.rule === 'V10'), ...f.list.filter((x) => x.rule !== 'V10')] }
 
   const data: SlExport = {
     version: 1,
