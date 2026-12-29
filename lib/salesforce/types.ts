@@ -208,9 +208,10 @@ export interface WeekBucket {
 }
 
 export interface WeeklyContacts {
-  /** Every ISO week from the first with data through the current one, gap-filled
-   * with zeros where the API omitted a week, so consecutive entries are genuinely
-   * consecutive calendar weeks. */
+  /** Every ISO week from the week of January 1 (or the first with data) through
+   * the current one, gap-filled with zeros where the API omitted a week, so
+   * consecutive entries are genuinely consecutive calendar weeks. In the first
+   * week of a year it also holds the week before, the last complete one. */
   weeks: WeekBucket[]
   /** Contacts in the ISO week currently in progress, covering only the days
    * elapsed so far. Always read this together with daysElapsedInCurrentWeek:
@@ -226,7 +227,7 @@ export interface WeeklyContacts {
    * headline when a full week is what the reader expects. */
   previousWeek: number
   /** The same ISO week last year as previousWeek, so both sides are full weeks.
-   * Undefined when the compare query failed or had no matching week. */
+   * Undefined when the compare query failed or had no matching week (week 53). */
   priorYearWeek?: number
   /**
    * True when rows arrived but NONE were on the client's configured campaigns,

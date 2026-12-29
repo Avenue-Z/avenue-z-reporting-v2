@@ -1,6 +1,6 @@
-import { salesforceQuery, resolveCompareIso } from './base'
+import { salesforceQuery } from './base'
 import { filterByCampaign } from './campaign-filter'
-import { transformWeeklyContacts } from './contacts'
+import { transformWeeklyContacts, weeklyWindows } from './contacts'
 import { getClientBySlug } from '@/lib/db/queries'
 import { cached } from '@/lib/cache'
 import { byClient } from '@/lib/perf'
@@ -138,27 +138,24 @@ export function dedupeLeadWeeks(
 }
 
 /**
- * Year-to-date agency-sourced leads by ISO week, plus the same window last year.
+ * This year's agency-sourced leads by ISO week, plus the same weeks last year (weeklyWindows, as contacts.ts).
  * The compare query degrading costs the prior-year figure, not the block, the
  * same contract getSalesforceWeeklyContactsImpl has.
  */
 export async function getSalesforceWeeklyLeadsImpl(slug: string, now: Date = new Date()): Promise<WeeklyContacts> {
-  const dateRange = 'year_to_date'
-  const cmpIso = resolveCompareIso(dateRange, 'previous_year')
+  const { current, prior } = weeklyWindows(now)
   const client = await getClientBySlug(slug)
   const campaignNames = client?.salesforceConfig?.campaignNames
   const [rows, cmpRows] = await Promise.all([
-    getLeadRows(slug, dateRange),
-    cmpIso
-      ? getLeadRowsCompare(slug, cmpIso).catch((e) => {
-          // Degrade, do not fail: the compare window supplies the prior-year
-          // figure and nothing else. The catch sits OUTSIDE the cached wrapper
-          // for the same reason pipeline.ts gives — caught inside, the null
-          // becomes a fulfilled result and gets stored as if it were data.
-          console.error(`[salesforce] leads compare fetch failed for ${slug}:`, e)
-          return null
-        })
-      : Promise.resolve(null),
+    getLeadRows(slug, current),
+    getLeadRowsCompare(slug, prior).catch((e) => {
+      // Degrade, do not fail: the compare window supplies the prior-year
+      // figure and nothing else. The catch sits OUTSIDE the cached wrapper
+      // for the same reason pipeline.ts gives: caught inside, the null
+      // becomes a fulfilled result and gets stored as if it were data.
+      console.error(`[salesforce] leads compare fetch failed for ${slug}:`, e)
+      return null
+    }),
   ])
   // Measured on the RAW response, before dedupe and before the campaign filter,
   // and computed here so it can be passed INTO the filter as well as reported.
