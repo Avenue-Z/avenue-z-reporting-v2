@@ -1,12 +1,23 @@
 import { and, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db/client'
-import { creativeFunnelPages as pages, creativeFunnelRefreshes as jobs } from '@/lib/db/schema'
+import { creativeFunnelClients as clients, creativeFunnelPages as pages, creativeFunnelRefreshes as jobs } from '@/lib/db/schema'
 import { FIVE_MINUTES, HOUR, hasWorkAhead, isDead, pressLimit, safeCode, stoppedAt, type RefreshRow } from './refresh'
+import { setupJob } from './setup'
+import { inUse } from './store'
 
-export async function latestReport(slug: string) {
-  const [latest] = await db.select({ loadId: pages.loadId, savedAt: pages.savedAt }).from(pages)
+type LatestReport = { loadId: string; savedAt: Date; paused?: boolean }
+
+/** The client's newest load. With client setup on, nothing for a client that isn't in the menu. */
+export async function latestReport(slug: string): Promise<LatestReport | undefined> {
+  const load = { loadId: pages.loadId, savedAt: pages.savedAt }
+  if (!setupJob()) {
+    const [latest] = await db.select(load).from(pages)
+      .where(eq(pages.clientSlug, slug)).orderBy(desc(pages.savedAt), desc(pages.loadId)).limit(1)
+    return latest
+  }
+  const [latest] = await db.select({ ...load, state: clients.state }).from(pages).innerJoin(clients, inUse)
     .where(eq(pages.clientSlug, slug)).orderBy(desc(pages.savedAt), desc(pages.loadId)).limit(1)
-  return latest
+  return latest && { loadId: latest.loadId, savedAt: latest.savedAt, paused: latest.state === 'paused' }
 }
 
 export async function shownLoadId(pageId: string) {
@@ -31,7 +42,7 @@ function timestamps(r: { requestedAt: Date; startedAt: Date | null; beatAt: Date
 
 // Keep the latest request, the last successful load and the rolling hour in one snapshot.
 // The worker's private columns are never part of the projection.
-export async function readRefresh(slug: string, report: Awaited<ReturnType<typeof latestReport>>): Promise<RefreshRow | null> {
+export async function readRefresh(slug: string, report: LatestReport): Promise<RefreshRow | null> {
   const latest = db.select({ id: jobs.id }).from(jobs).where(client(slug))
     .orderBy(desc(jobs.requestedAt), desc(jobs.id)).limit(1)
   const newestDone = db.select({ id: jobs.id }).from(jobs).where(and(client(slug), eq(jobs.status, 'done')))
@@ -54,7 +65,8 @@ export async function readRefresh(slug: string, report: Awaited<ReturnType<typeo
   const done = rows.filter((r) => r.status === 'done').sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))[0]
   // A fast job can save and finish between the initial page lookup and the history snapshot.
   // Confirm a mismatch before suppressing a ready notice for a superseded load.
-  if (done?.loadId && done.loadId !== report.loadId) report = await latestReport(slug)
+  // A client removed in between keeps the report this read began with.
+  if (done?.loadId && done.loadId !== report.loadId) report = await latestReport(slug) ?? report
   let behind = false
   if (row.status === 'waiting' && !dead) {
     const others = await db.select(timing).from(jobs).where(and(ne(jobs.clientSlug, slug), open))

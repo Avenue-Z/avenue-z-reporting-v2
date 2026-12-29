@@ -8,13 +8,18 @@ import { failureLine, failureTime, HOUR, isOpen, refreshLine, type RefreshRow } 
 const unavailable = "Can't check that right now. Try again."
 const refused = "You can't do this here. Sign in again, or ask Thomas."
 const restartFailed = failureLine('start_failed')
+const paused = 'This client is paused, so nothing was pulled.'
+const gone = "This client isn't here anymore."
+// After one of these a poll has nothing to add, and its answer would wipe the message.
+const final = [refused, paused, gone]
 
 async function check(client: string, signal?: AbortSignal): Promise<RefreshRow | null | string> {
   try {
     const response = await fetch(`/api/creative-funnel/refreshes?${new URLSearchParams({ client })}`, {
       cache: 'no-store', signal,
     })
-    if (response.status === 403 || response.status === 404) return refused
+    if (response.status === 403) return refused
+    if (response.status === 404) return gone
     if (!response.ok) return unavailable
     return (await response.json()).row
   } catch {
@@ -37,7 +42,7 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
   const [lastStart, setLastStart] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const watching = isOpen(row) && !busy && notice !== refused
+  const watching = isOpen(row) && !busy && !final.includes(notice)
 
   useEffect(() => {
     if (!watching) return
@@ -106,7 +111,7 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
       } else if (result.reason === 'start_failed') {
         setNotice(restartFailed)
       } else {
-        setNotice(result.reason === 'unavailable' ? unavailable : refused)
+        setNotice({ unavailable, paused, unknown_client: gone, refused }[result.reason])
       }
     } catch {
       setNotice(unavailable)

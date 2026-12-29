@@ -88,3 +88,11 @@ test('daily freshness follows the newest pull for this client across ranges', as
   expect(screen.getByText('Pulled Dec 15, 2026.')).toBeInTheDocument()
   expect(screen.queryByText('These numbers may be out of date.')).toBeNull()
 })
+
+test('a paused client has no pull button and says it is paused', async () => {
+  mocks.reports.mockResolvedValue([{ ...report, paused: true }])
+  await page()
+  expect(screen.getByText('This client is paused. These are its last numbers.')).toBeInTheDocument()
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(mocks.read).not.toHaveBeenCalled()
+})

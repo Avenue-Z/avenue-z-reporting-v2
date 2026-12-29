@@ -257,6 +257,7 @@ test('adding needs an account, a name and the tick, then opens its page', async 
   await press('Add and check it')
   expect(screen.getByRole('alert')).toHaveTextContent('Tick the box first.')
   fireEvent.click(screen.getByLabelText("This is an Avenue Z client and I'm allowed to add it."))
+  expect(screen.queryByRole('alert')).toBeNull()
   mocks.ask.mockResolvedValueOnce({ ok: false, reason: 'exists' })
   await press('Add and check it')
   expect(screen.getByRole('alert')).toHaveTextContent('This account is already here. Open it')
