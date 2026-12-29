@@ -85,6 +85,7 @@ The connector's private key is separate: rotate it per the connector runbook in 
 ## Submitting
 
 Paul only; see the plan's Part C. Not before the privacy policy (`/shopify-app/privacy`) is out of Draft. Its retention
-period, who can see the data and the contact (privacy@avenuez.com) were decided on 2026-12-29 (open item O23); it stays
-Draft until Thomas confirms them and the names question is settled: whether Shopify requires Level 2 name access for the
-report query. If it does, the page's "does not request or store names" line changes with it.
+period, who can see the data and the contact (privacy@avenuez.com) were decided on 2026-12-29 (open item O23). The same
+day the development store showed that Shopify's report query needs all four Level 2 customer fields (name, email, phone,
+address): with names alone it was refused, with all four the cards loaded. The page and the app screen say so. The page
+stays Draft until Thomas confirms it.

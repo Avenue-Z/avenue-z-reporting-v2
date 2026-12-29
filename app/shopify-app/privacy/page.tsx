@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 
 // Public, no login (proxy.ts does not match /shopify-app). Retention, who can see it and the contact were decided on
-// 2026-12-29 (open item O23); the page stays marked Draft until Thomas confirms them and the names question
-// (whether Shopify requires Level 2 name access for the report query) is settled.
+// 2026-12-29 (open item O23). The names line was settled the same day on the development store: the report query
+// loaded only once all four Level 2 fields were granted. The page stays marked Draft until Thomas confirms it.
 export const metadata: Metadata = { title: 'Avenue Z Reporting: Privacy policy' }
 
 export default function PrivacyPage() {
@@ -15,7 +15,8 @@ export default function PrivacyPage() {
           <h2 className="mb-2 text-xl font-bold">What the app reads</h2>
           <p>
             Daily totals for your store: total sales, orders, new customers and returning customers, and the store&apos;s currency.
-            It does not request or store names, emails, phone numbers, addresses or individual orders.
+            Shopify requires the app to have permission to customer names, emails, phone numbers and addresses to show
+            these totals. The app does not read or store them, or individual orders.
           </p>
         </section>
         <section>

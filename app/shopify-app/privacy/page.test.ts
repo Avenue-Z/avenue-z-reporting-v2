@@ -29,6 +29,8 @@ describe('the privacy policy', () => {
       'which Avenue Z client the store belongs to',
       'when Shopify asked for deletion',
       'unless you install and open the app again',
+      'Shopify requires the app to have permission to customer names, emails, phone numbers and addresses',
+      'The app does not read or store them, or individual orders',
     ])
       expect(t).toContain(s)
   })
