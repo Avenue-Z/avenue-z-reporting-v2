@@ -2,7 +2,7 @@
 // Which tracked brand owns a social URL. Peec attributes a source to a channel through the row's channel_title, and the views we mirror reproduce from
 // that signal alone: a handle in the URL path adds rows Peec does not count (it pulled one point of the "used as a source" graph well away from what Peec
 // draws). So a row is owned by the brand whose name starts the channel title at a word boundary, provided the brand registered a channel on that URL's
-// platform. The longer name wins; a tie is no owner; a row with no title has no owner.
+// platform. The longer name wins; a tie is no owner; a row with no title has no owner (channel-names.ts first fills a title Peec left off).
 // Known limits: proven for the own brand on LinkedIn only. The title rule can over-match: an unrelated channel titled "<Brand> Something" is credited to
 // the brand, for a competitor or for our own brand (it would be starred in the own table and counted in the graphs). A client's leave-out list
 // (leaveOutChannels) is the answer to one that is known: such a channel has no owner anywhere, since every ownerOf caller gets these brands.

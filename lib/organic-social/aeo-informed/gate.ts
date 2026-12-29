@@ -153,6 +153,13 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
   const m = r.meta
   const w = m.windows
 
+  // Peec leaves the channel name off some rows; a URL keeps the name it has on another row of the pulls (channel-names.ts, learned here again
+  // without it): the most retrieved row that has one, ties to the smallest name.
+  const named = [...raw.selRows, ...raw.chatRows].filter((x) => x.channel_title !== null).sort((a, b) => b.retrieval_count - a.retrieval_count || (a.channel_title! < b.channel_title! ? -1 : 1))
+  const learned = new Map<string, string>()
+  for (const x of named) if (!learned.has(x.url)) learned.set(x.url, x.channel_title!)
+  const nameOn = (x: PeecUrlRow) => x.channel_title ?? learned.get(x.url) ?? null
+
   // ---- 1. the typed contract ----
   const tables: [string, readonly unknown[], readonly FieldSpec[], string][] = [
     ['socialsAll', r.socialsAll, OUTPUTS.socials_table, 'socials_table'],
@@ -343,7 +350,7 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       && (a.citationRate === null ? b.citationRate === null : b.citationRate !== null && near(a.citationRate, b.citationRate))
     // This window: a recount of the own table, which the oracle and split rules above already prove against the raw rows.
     if (!same(r.totals, totalsOf(r.socialsOwn.map((x) => ({ ret: x.retrievals, cit: x.totalCitations }))))) err('totals.recount', 'totals', 'a total does not equal a recount of the own table')
-    // The previous window: recounted from the raw rows, with each URL's channel title chosen as urls.ts does (the row with the most retrievals that
+    // The previous window: recounted from the raw rows, with a missing name filled as above and each URL's channel title chosen as urls.ts does (the row with the most retrievals that
     // has one, ties to the smallest), then owned by the same rule as the own table. A URL with no row this window still counts.
     if (w.socialsPrior === null || m.chats.socialsPrior === null) {
       if (r.totals.prior !== null) err('totals.prior-recount', 'totals.prior', 'nothing is compared, so there are no previous totals')
@@ -358,8 +365,8 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
         if (!inWin(x.date, prior)) continue
         const e = byUrl.get(x.url) ?? { ret: 0, cit: 0, title: null }
         e.ret += x.retrieval_count; e.cit += x.citation_count
-        const t = x.channel_title
-        if (t !== null && t !== undefined && (!e.title || x.retrieval_count > e.title.weight || (x.retrieval_count === e.title.weight && t < e.title.value))) e.title = { weight: x.retrieval_count, value: t }
+        const t = nameOn(x)
+        if (t !== null && (!e.title || x.retrieval_count > e.title.weight || (x.retrieval_count === e.title.weight && t < e.title.value))) e.title = { weight: x.retrieval_count, value: t }
         byUrl.set(x.url, e)
       }
       const own = [...byUrl].filter(([url, e]) => ownerOf({ url, channelTitle: e.title?.value ?? null }, raw.brands) === m.ownBrandId).map(([, e]) => e)
@@ -434,7 +441,7 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
     if (pts.length > 0 && nulls === pts.length) {
       const win: Window = { start: cfg.from, end: addDays(cfg.from, cfg.weeks * 7 - 1) < m.asOf ? addDays(cfg.from, cfg.weeks * 7 - 1) : m.asOf }
       const src = id === 'used_as_source_all' ? raw.chatRows : raw.selRows
-      const own = src.some((x) => inWin(x.date, win) && x.retrieval_count > 0 && GRAPH_PLATFORMS[id].includes(platformOf(x.url) ?? '') && ownerOf({ url: x.url, channelTitle: x.channel_title }, raw.brands) === m.ownBrandId)
+      const own = src.some((x) => inWin(x.date, win) && x.retrieval_count > 0 && GRAPH_PLATFORMS[id].includes(platformOf(x.url) ?? '') && ownerOf({ url: x.url, channelTitle: nameOn(x) }, raw.brands) === m.ownBrandId)
       if (own) err('graphs.source-present', `graphs.${id}`, 'the graph says no source data but our own channels were retrieved in its window')
     }
   }
@@ -504,8 +511,8 @@ export function runGate(r: GateInput, raw: GateRaw): GateViolation[] {
       if (!x.chat || !x.date || x.retrieval_count <= 0 || platformOf(x.url) === null) continue
       const week = weeks.findIndex((k) => x.date! >= k.start && x.date! <= k.end && x.date! <= m.asOf)
       if (week < 0) continue
-      const k = JSON.stringify([x.url, x.channel_title])
-      if (!owner.has(k)) owner.set(k, ownerOf({ url: x.url, channelTitle: x.channel_title }, raw.brands))
+      const k = JSON.stringify([x.url, nameOn(x)])
+      if (!owner.has(k)) owner.set(k, ownerOf({ url: x.url, channelTitle: nameOn(x) }, raw.brands))
       const id = owner.get(k)
       if (id) used.set(id, (used.get(id) ?? new Set<string>()).add(`${week}|${x.chat.id}`))
     }
