@@ -39,8 +39,9 @@ beforeAll(async () => {
   await pg.exec(`CREATE TYPE "commentary_status" AS ENUM ('draft', 'approved'); CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid()); CREATE TABLE "clients" ("id" uuid PRIMARY KEY, "slug" text NOT NULL DEFAULT 'a-client', "dash_social_config" jsonb, "hidden_reports" text[] NOT NULL DEFAULT '{}', "enabled_reports" text[] NOT NULL DEFAULT '{organic-social}');`)
   const dir = join(process.cwd(), 'drizzle')
   // 0030 creates the tables; 0031 adds the delivered report's media counts and top authors to the history rows (2026-11-24);
-  // 0032 adds the month's author and card picks (Unit F); 0034 the Paid Ads Sentiment tables and the history topic `paid` (0033 is the Technical Audit's, #534).
-  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
+  // 0032 adds the month's author and card picks (Unit F); 0034 the Paid Ads Sentiment tables and the history topic `paid` (0033 is the Technical Audit's, #534);
+  // 0045 the three tables without brand-owned results (spec 2026-12-29).
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_', '0045_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }
@@ -50,7 +51,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  await pg.exec(`TRUNCATE "social_listening_picks", "social_listening_post_images", "social_listening_posts", "social_listening_uploads", "social_listening_history", "social_listening_trends", "clients" CASCADE;`)
+  await pg.exec(`TRUNCATE "social_listening_picks", "social_listening_post_images", "social_listening_posts", "social_listening_uploads", "social_listening_history", "social_listening_trends", "social_listening_unowned_uploads", "social_listening_unowned_trends", "social_listening_unowned_picks", "clients" CASCADE;`)
   await pg.exec(`INSERT INTO "clients" ("id", "slug", "dash_social_config") VALUES ('${CLIENT}', 'a-client', '{"brandId": 1}'), ('${OTHER}', 'other-client', null);`)
 })
 

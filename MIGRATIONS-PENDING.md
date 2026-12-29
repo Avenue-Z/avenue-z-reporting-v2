@@ -585,3 +585,11 @@ Numbering note: this was 0040 until #809 merged with its own `0040`; it was rege
 `drizzle/0043_creative_funnel_refreshes.sql` adds a standalone table with two checks and two partial unique indexes. Existing tables and saved pages stay unchanged.
 
 Apply it before enabling `CREATIVE_FUNNEL_REFRESH_JOB` in each environment. With the setting empty or invalid the dashboard never queries the table. Clearing the setting disables manual pulls and leaves the history intact.
+
+## Social Listening without brand-owned results (not applied anywhere)
+
+`drizzle/0045_social_listening_unowned.sql` adds three tables: `social_listening_unowned_uploads`, `social_listening_unowned_trends` and `social_listening_unowned_picks`. No existing table or row changes. Until a client has the `socialListening.unowned` setting, nothing reads them, and a missing table shows as no data.
+
+**It goes in alone, by a one-off script that records it, before the setting is written.** Some databases don't have every migration from `0035` to `0044` yet, and those belong to other tools. Once `0045` is recorded on such a database, `npm run db:migrate` (also the manual production workflow) and `npm run db:migrate:staging` go by time and silently skip the older ones. Apply those with `scripts/migrate-http.ts`, which goes by hash. Each database this reaches is listed here with what was still pending on it.
+
+Numbering note: if another migration reaches `dev` first, generate this one again before it runs anywhere.

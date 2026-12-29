@@ -782,6 +782,63 @@ export const socialListeningPicks = pgTable('social_listening_picks', {
   monthFirst: check('social_listening_picks_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
 }))
 
+/** The Brand page without brand-owned results (spec 2026-12-29-social-listening-without-brand-owned-design.md, section 5): its
+ *  own three tables, so code that doesn't know the view can never read its rows as the month's normal brand export. Each is
+ *  its namesake above; uploads have no topic, since the view is brand only. */
+export const socialListeningUnownedUploads = pgTable('social_listening_unowned_uploads', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),
+  data: jsonb('data').$type<SlExport>().notNull(),
+  raw: bytea('raw').notNull(),
+  sha256: text('sha256').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  beforeOpen: boolean('before_open').notNull(),
+  uploadedBy: text('uploaded_by').notNull(),
+  uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  clientMonthIdx: index('social_listening_unowned_uploads_client_month_idx').on(table.clientId, table.month),
+  monthFirst: check('social_listening_unowned_uploads_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
+  rawSize: check('social_listening_unowned_uploads_raw_size', sql`octet_length(${table.raw}) <= 2097152 AND ${table.byteSize} = octet_length(${table.raw})`),
+}))
+
+export const socialListeningUnownedTrends = pgTable('social_listening_unowned_trends', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),
+  emerging: jsonb('emerging').$type<SlTrend[]>().notNull(),
+  decreasing: jsonb('decreasing').$type<SlTrend[]>().notNull(),
+  newThemes: jsonb('new_themes').$type<SlTrend[]>().notNull(),
+  approvedEmerging: jsonb('approved_emerging').$type<SlTrend[]>(),
+  approvedDecreasing: jsonb('approved_decreasing').$type<SlTrend[]>(),
+  approvedNew: jsonb('approved_new').$type<SlTrend[]>(),
+  status: commentaryStatusEnum('status').notNull().default('draft'),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  approvedBy: text('approved_by'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
+}, (table) => ({
+  clientMonthUnique: unique('social_listening_unowned_trends_client_month_key').on(table.clientId, table.month),
+  monthFirst: check('social_listening_unowned_trends_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
+}))
+
+export const socialListeningUnownedPicks = pgTable('social_listening_unowned_picks', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: uuid('client_id').notNull().references(() => clients.id, { onDelete: 'cascade' }),
+  month: date('month').notNull(),
+  kind: text('kind').notNull(),
+  key: text('key').notNull(),
+  state: text('state').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  clientMonthIdx: index('social_listening_unowned_picks_client_month_idx').on(table.clientId, table.month),
+  kindKnown: check('social_listening_unowned_picks_kind', sql`${table.kind} IN ('author', 'card')`),
+  stateKnown: check('social_listening_unowned_picks_state', sql`${table.state} IN ('shown', 'hidden')`),
+  keySize: check('social_listening_unowned_picks_key_size', sql`char_length(${table.key}) BETWEEN 1 AND 500`),
+  monthFirst: check('social_listening_unowned_picks_month_first', sql`EXTRACT(DAY FROM ${table.month}) = 1`),
+}))
+
 // --- Paid Ads Sentiment (spec docs/superpowers/specs/2026-12-02-paid-ads-sentiment-design.md, 8.1, 8.2, 8.5, 8.6) ---
 
 /** One "Generate draft" for a client and month. `running` until its finish step sets `ready`, or `failed` with a code. At

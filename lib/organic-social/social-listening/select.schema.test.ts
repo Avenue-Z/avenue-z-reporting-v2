@@ -134,3 +134,27 @@ test('0032 only creates the picks table, its foreign key and its index', () => {
   expect(stmts.map((s) => s.split('(')[0].trim().split(' ').slice(0, 3).join(' '))).toEqual(['CREATE TABLE "social_listening_picks"', 'ALTER TABLE "social_listening_picks"', 'CREATE INDEX "social_listening_picks_client_month_idx"'])
   expect(s0032).not.toMatch(/DROP|ALTER TABLE "(?!social_listening_picks)/)
 })
+
+test('0045 only creates the three "Without brand-owned" tables: nothing that exists is altered, dropped or read', () => {
+  const found = readdirSync(dir).find((f) => f.endsWith('_social_listening_unowned.sql'))
+  expect(found).toBeTruthy()
+  const stmts = readFileSync(join(dir, found!), 'utf8').split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)
+  const NEW = ['social_listening_unowned_uploads', 'social_listening_unowned_trends', 'social_listening_unowned_picks']
+  const created = stmts.flatMap((s) => /^CREATE TABLE "([^"]+)"/.exec(s)?.[1] ?? [])
+  expect(created.sort()).toEqual([...NEW].sort())
+  for (const s of stmts) {
+    const target = /^CREATE TABLE "([^"]+)"|^ALTER TABLE "([^"]+)" ADD CONSTRAINT|^CREATE INDEX "[^"]+" ON "([^"]+)"/.exec(s)
+    expect(target, s.slice(0, 80)).not.toBeNull()
+    expect(NEW).toContain(target![1] ?? target![2] ?? target![3])
+  }
+})
+
+test('the new trends and picks tables have exactly the columns of today\'s, so one set of queries serves both', async () => {
+  const { getTableColumns } = await import('drizzle-orm')
+  const s = await import('@/lib/db/schema')
+  const shape = (t: Parameters<typeof getTableColumns>[0]) =>
+    Object.entries(getTableColumns(t)).map(([k, c]) => [k, c.name, c.getSQLType(), c.notNull, c.hasDefault])
+  expect(shape(s.socialListeningUnownedTrends)).toEqual(shape(s.socialListeningTrends))
+  expect(shape(s.socialListeningUnownedPicks)).toEqual(shape(s.socialListeningPicks))
+  expect(shape(s.socialListeningUnownedUploads)).toEqual(shape(s.socialListeningUploads).filter(([k]) => k !== 'topic'))
+})
