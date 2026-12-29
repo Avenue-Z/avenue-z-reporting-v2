@@ -121,3 +121,13 @@ describe('buildSlChartNotes', () => {
     expect(m.controls!.options.map((o) => o.key)).toEqual(['2026-11'])
   })
 })
+
+test('the "Without brand-owned" graphs follow the rules of their twins', () => {
+  expect(checkSlNoteInput({ ...OK, chart: 'sl-bu-daily' }, TODAY)).toEqual({ ok: true })
+  for (const chart of ['sl-bu-ytd', 'sl-bu-posneu', 'sl-bu-reddit']) {
+    expect(checkSlNoteInput({ ...OK, chart, day: '2026-10-01' }, TODAY)).toEqual({ ok: true })
+    expect(checkSlNoteInput({ ...OK, chart, day: '2026-10-14' }, TODAY)).toEqual({ ok: false, error: 'invalid day' })
+    expect(slNoteEarliest(chart as never, '2026-08')).toBe('2026-01-01')
+  }
+  expect(slNoteEarliest('sl-bu-daily', '2026-08')).toBe('2026-08-01')
+})

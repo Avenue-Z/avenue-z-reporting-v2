@@ -20,11 +20,17 @@ export type SocialListeningSetting = {
    *  reportingMonths.firstMonth, as before. Only the tab's months move: open days and every other tab are unchanged
    *  (socialListeningRangeFor in ../locked-range.ts). */
   firstMonth?: string
+  /** The "Without brand-owned" view (spec 2026-12-29). Absent: no switch, no new table read, the page as before. */
+  unowned?: UnownedSetting
 }
 
 /** dash_social_config.socialListening.paidSheet, parsed. `definitions` picks the sentiment definitions set; 'senior-care'
  *  (the content owner's prompt, stage 2) is the only one, and another field needs its own set added by a reviewed PR. */
 export type PaidSheetSetting = { sheetId: string; brandName: string; definitions: 'senior-care'; timeZone: string; layout: PaidLayout }
+
+/** `filter`: the saved Talkwalker filter that marks the brand's own results, one item of an export's Filters line, trimmed.
+ *  `clientsSee`: whether clients get the switch. */
+export type UnownedSetting = { filter: string; clientsSee: boolean }
 
 /** How the comment sheet is laid out (spec D23): `engagement`, the automation's export (the default); `monthly-list`, a
  *  hand-kept list, one tab per month with the comments in column A under a COMMENT row. */
@@ -65,17 +71,30 @@ export function parsePaidSheet(raw: unknown): { ok: true; value: PaidSheetSettin
   return { ok: true, value: { sheetId: o.sheetId, brandName, definitions: 'senior-care', timeZone, layout } }
 }
 
+const UNOWNED_KEYS = new Set(['filter', 'clientsSee'])
+
+/** The unowned object, or why not. A reason names the key, never the value. */
+function parseUnowned(raw: unknown): { ok: true; value: UnownedSetting } | { ok: false; reason: string } {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, reason: 'unowned is not an object' }
+  const o = raw as Record<string, unknown>
+  if (Object.keys(o).some((k) => !UNOWNED_KEYS.has(k))) return { ok: false, reason: `unowned has an unknown key (allowed: ${[...UNOWNED_KEYS].join(', ')})` }
+  const filter = typeof o.filter === 'string' ? o.filter.trim() : ''
+  if (!filter || filter.includes(',')) return { ok: false, reason: 'unowned.filter is not a non-empty string without a comma' }
+  if ('clientsSee' in o && typeof o.clientsSee !== 'boolean') return { ok: false, reason: 'unowned.clientsSee is not true or false' }
+  return { ok: true, value: { filter, clientsSee: o.clientsSee === true } }
+}
+
 export type SocialListeningSettingParse = { kind: 'off' } | { kind: 'ok'; setting: SocialListeningSetting } | { kind: 'malformed'; reason: string }
 
-const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample', 'paidSheet', 'firstMonth'])
+const KEYS = new Set(['enabled', 'brandTopic', 'industryTopic', 'industrySample', 'paidSheet', 'firstMonth', 'unowned'])
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const topic = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
 
 /**
- * `{ enabled: true, brandTopic: string, industryTopic?: string, industrySample?: 1..100, firstMonth?: 'YYYY-MM' }`. Absent, or `enabled` anything but exactly true,
+ * `{ enabled: true, brandTopic: string, industryTopic?: string, industrySample?: 1..100, firstMonth?: 'YYYY-MM', paidSheet?: {...}, unowned?: { filter: string, clientsSee?: boolean } }`. Absent, or `enabled` anything but exactly true,
  * is off: today's behaviour. Anything else wrong is malformed: an unknown key (a typo would otherwise drop a field silently), a topic that
  * is not a non-empty string, the two topics the same, or an industrySample that is not an integer 1 to 100 or comes without an industry
- * topic, or a firstMonth that is not a YYYY-MM month. A reason names the key, never the value.
+ * topic, or a firstMonth that is not a YYYY-MM month, or a wrong paidSheet or unowned object. A reason names the key, never the value.
  */
 export function parseSocialListeningSetting(raw: unknown): SocialListeningSettingParse {
   if (raw === undefined || raw === null) return { kind: 'off' }
@@ -108,7 +127,13 @@ export function parseSocialListeningSetting(raw: unknown): SocialListeningSettin
     if (typeof o.firstMonth !== 'string' || !MONTH.test(o.firstMonth)) return { kind: 'malformed', reason: 'firstMonth is not a YYYY-MM month' }
     firstMonth = o.firstMonth
   }
-  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample, paid, ...(firstMonth !== undefined ? { firstMonth } : {}) } }
+  let unowned: UnownedSetting | undefined
+  if ('unowned' in o) {
+    const u = parseUnowned(o.unowned)
+    if (!u.ok) return { kind: 'malformed', reason: u.reason }
+    unowned = u.value
+  }
+  return { kind: 'ok', setting: { brandTopic, industryTopic, industrySample, paid, ...(firstMonth !== undefined ? { firstMonth } : {}), ...(unowned ? { unowned } : {}) } }
 }
 
 /** What the tab rule reads. A full client row fits, and so does a trimmed record that carries only the server-computed boolean. */

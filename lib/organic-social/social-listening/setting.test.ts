@@ -256,3 +256,23 @@ describe('firstMonth (the tab starts after the client\'s first reporting month)'
     }
   })
 })
+
+describe('socialListening.unowned', () => {
+  const base = { enabled: true, brandTopic: 'Topic A' }
+  const parse = (unowned: unknown) => parseSocialListeningSetting({ ...base, unowned })
+  it('absent: no key at all, so every client reads as before', () => {
+    const r = parseSocialListeningSetting(base)
+    expect(r.kind === 'ok' && 'unowned' in r.setting).toBe(false)
+  })
+  it('the filter is trimmed and clientsSee defaults to false', () => {
+    expect(parse({ filter: ' Made Up Owned ' })).toMatchObject({ kind: 'ok', setting: { unowned: { filter: 'Made Up Owned', clientsSee: false } } })
+    expect(parse({ filter: 'Made Up Owned', clientsSee: true })).toMatchObject({ kind: 'ok', setting: { unowned: { clientsSee: true } } })
+  })
+  it('anything else is malformed, and the reason never holds the value', () => {
+    for (const bad of [null, [], 'x', {}, { filter: '' }, { filter: '  ' }, { filter: 3 }, { filter: 'Secret A, Secret B' }, { filter: 'Secret', clientsSee: 'yes' }, { filter: 'Secret', extra: 1 }]) {
+      const r = parse(bad)
+      expect(r.kind, JSON.stringify(bad)).toBe('malformed')
+      expect(r.kind === 'malformed' && r.reason).not.toContain('Secret')
+    }
+  })
+})
