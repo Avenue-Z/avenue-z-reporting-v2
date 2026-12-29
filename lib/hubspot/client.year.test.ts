@@ -97,12 +97,6 @@ describe.each(NOWS)('HubSpot contact numbers on %s', (now) => {
     expect(w.prevWeekTotal).toBe(days(monday - 7 * DAY, monday))
   })
 
-  it('starts the weekly year-to-date list at the week of January 1', async () => {
-    const weeks = await hs.getWeeklyYTDContacts('z')
-    expect(weeks.reduce((s, x) => s + x.total, 0)).toBe(days(utc(year, 1, 1), utc(year + 1, 1, 1)))
-    expect(Date.parse(`${weeks[0].weekStart}T00:00:00Z`)).toBeGreaterThan(utc(year, 1, 1) - 7 * DAY)
-  })
-
   it.each([['this year', 0], ['the last 30 days', 30], ['the last 400 days', 400]] as const)('counts every day of %s', async (_n, back) => {
     const from = Math.max(utc(2025, 1, 1), back === 0 ? utc(year, 1, 1) : utcToday() - back * DAY)
     const want = days(from, utcToday() + DAY)

@@ -274,8 +274,7 @@ export type ContactSourceBreakdown = {
 
 /**
  * Same-period-last-year contact stats (Jan 1–today, one year back).
- * Uses last year's cached data — no extra pagination if getWeeklyYTDContacts
- * has already been called in the same request.
+ * Counted from last year's cached contacts, so it adds no pagination of its own once they are loaded.
  */
 async function getContactStatsYoYImpl(clientSlug: string): Promise<{
   online: number
@@ -441,76 +440,6 @@ async function getWeeklyContactStatsImpl(clientSlug: string): Promise<WeeklyCont
     workingDaysInWeek: 5,
     days,
   }
-}
-
-export type WeeklyYTDEntry = {
-  weekLabel: string  // e.g. "Jan 5"
-  weekStart: string  // ISO date of Monday, e.g. "2026-01-05"
-  icp: number
-  mcp: number
-  unidentified: number
-  total: number
-  prevTotal: number  // same week last year (364 days prior)
-  prevIcp: number
-  prevMcp: number
-}
-
-/** All calendar weeks from the start of this year through the current week, Mon–Sun. */
-async function getWeeklyYTDContactsImpl(clientSlug: string): Promise<WeeklyYTDEntry[]> {
-  const today = new Date()
-  const yr    = today.getUTCFullYear()
-  const [data, prev] = await Promise.all([
-    loadInboundContacts(clientSlug, yr),
-    loadInboundContacts(clientSlug, yr - 1),
-  ])
-
-  const isoDate = (d: Date) =>
-    `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
-
-  // Monday of the week containing January 1
-  const jan1 = new Date(Date.UTC(yr, 0, 1))
-  const jan1Dow = jan1.getUTCDay()                            // 0=Sun … 6=Sat
-  const offsetToMon = jan1Dow === 0 ? -6 : 1 - jan1Dow       // days back to Monday
-  const firstMonday = new Date(jan1)
-  firstMonday.setUTCDate(jan1.getUTCDate() + offsetToMon)
-
-  const weeks: WeeklyYTDEntry[] = []
-  const cursor = new Date(firstMonday)
-
-  while (cursor <= today) {
-    const weekStart = new Date(cursor)
-    const weekEnd   = new Date(cursor)
-    weekEnd.setUTCDate(cursor.getUTCDate() + 7)
-
-    const b = sumDays(data.byDay, weekStart, weekEnd)
-    const total = b.icp + b.mcp + b.unidentified
-
-    // Corresponding prior-year week is exactly 364 days (52 weeks) earlier
-    const prevStart = new Date(weekStart)
-    prevStart.setUTCDate(prevStart.getUTCDate() - 364)
-    const prevEnd = new Date(prevStart)
-    prevEnd.setUTCDate(prevStart.getUTCDate() + 7)
-    const pb = sumDays(prev.byDay, prevStart, prevEnd)
-
-    // Only include weeks that have at least one contact or are in the past
-    if (total > 0 || weekStart < today) {
-      const weekLabel = weekStart.toLocaleDateString('en-US', {
-        month: 'short', day: 'numeric', timeZone: 'UTC',
-      })
-      weeks.push({
-        weekLabel,
-        weekStart: isoDate(weekStart),
-        icp: b.icp, mcp: b.mcp, unidentified: b.unidentified, total,
-        prevTotal: pb.icp + pb.mcp + pb.unidentified,
-        prevIcp: pb.icp,
-        prevMcp: pb.mcp,
-      })
-    }
-
-    cursor.setUTCDate(cursor.getUTCDate() + 7)
-  }
-
-  return weeks
 }
 
 export type MonthlyContactEntry = {
@@ -1265,7 +1194,6 @@ export const getContactStats = cached('hubspot', 'getContactStats', getContactSt
 export const getContactStatsYoY = cached('hubspot', 'getContactStatsYoY', getContactStatsYoYImpl, { extractTags: byClient })
 export const getContactBreakdown = cached('hubspot', 'getContactBreakdown', getContactBreakdownImpl, { extractTags: byClient })
 export const getWeeklyContactStats = cached('hubspot', 'getWeeklyContactStats', getWeeklyContactStatsImpl, { extractTags: byClient })
-export const getWeeklyYTDContacts = cached('hubspot', 'getWeeklyYTDContacts', getWeeklyYTDContactsImpl, { extractTags: byClient })
 export const getMonthlyContactBreakdown = cached('hubspot', 'getMonthlyContactBreakdown', getMonthlyContactBreakdownImpl, { extractTags: byClient })
 export const getQuarterlyContactStats = cached('hubspot', 'getQuarterlyContactStats', getQuarterlyContactStatsImpl, { extractTags: byClient })
 export const getYearlyContactStats = cached('hubspot', 'getYearlyContactStats', getYearlyContactStatsImpl, { extractTags: byClient })
