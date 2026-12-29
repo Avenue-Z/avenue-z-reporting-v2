@@ -64,6 +64,13 @@ describe('V10 keeps the two files apart', () => {
   test('the normal export in the new slot is refused, that reason first', () => {
     expect(failed(read(buildWorkbook({ topic: 'brand', topicName, month })))[0]).toEqual({ rule: 'V10', message: NORMAL_IN_NEW })
   })
+  test('the Industry export, or another topic, in the new slot is told what it is, never to upload it on All results', () => {
+    const industry = failed(read(buildWorkbook({ topic: 'industry', topicName: 'Test Industry Topic', month })))
+    expect(industry.map((f) => f.message)).toContain('This is the Industry export, not the brand export.')
+    const other = failed(read(buildWorkbook({ topic: 'brand', topicName: 'Another Topic', month })))
+    expect(other.map((f) => f.rule)).toContain('V5')
+    for (const r of [industry, other]) expect(r.map((f) => f.message)).not.toContain(NORMAL_IN_NEW)
+  })
   test('the new export in the normal slot is refused, that reason first', () => {
     expect(failed(read(file(), 'all'))[0]).toEqual({ rule: 'V10', message: NEW_IN_NORMAL })
   })

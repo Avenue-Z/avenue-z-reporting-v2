@@ -108,6 +108,13 @@ describe('trends and picks', () => {
     expect(await pickSlItemAction({ ...pick, key: 'normal-author', view: 'unowned' })).toMatchObject({ ok: false })
     expect(await pickSlItemAction({ ...pick, key: 'unowned-author' })).toMatchObject({ ok: false })
   })
+  test('a failed pick logs the view and the kind, never the author or card from the file', async () => {
+    vi.mocked(store.insertPick).mockRejectedValueOnce(Object.assign(new Error('secret'), { code: '23514' }))
+    expect(await pickSlItemAction({ ...base, kind: 'author', key: 'unowned-author', state: 'hidden', view: 'unowned' })).toMatchObject({ ok: false })
+    const said = JSON.stringify(spies.map((s) => s.mock.calls))
+    expect(said).toContain('pick failed slug=a-client view=unowned month=2026-10 kind=author code=23514')
+    expect(said).not.toContain('unowned-author')
+  })
   test('a bad view, or unowned without the setting, is refused by all three', async () => {
     const all = (view: string) => Promise.all([
       saveTrendsAction({ ...base, ...rows, view }), approveTrendsAction({ ...base, seen, view }),

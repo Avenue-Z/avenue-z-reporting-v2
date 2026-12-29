@@ -62,7 +62,7 @@ Who sees the switch:
 | Any | the client has the `unowned` setting (section 4) and the served month is finished |
 | Client | also: `clientsSee` is true, and the month has both a normal brand upload and an unowned upload |
 | Staff | always, given the first row; a month with no unowned upload shows the upload control |
-| Staff, Preview as client | as a client once released; before release the view still previews, under the staff line "Clients can't see this view yet." |
+| Staff, Preview as client | as a client once released; before release the view still previews. Until release, staff on this view, editing or previewing, see the line "Clients can't see this view yet." |
 
 If a link asks for a view this viewer can't have, the page serves All results. No error, no empty page.
 

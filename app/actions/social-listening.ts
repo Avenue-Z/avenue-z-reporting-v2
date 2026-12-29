@@ -344,7 +344,8 @@ const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '?')
 
 /** Show or hide an author (by id) or an overview card (by label) for the served finished month. Staff who can edit only; the
  *  item must be in that month's current brand upload, of the view it was picked on. Always a new pick row, so two people picking at once both land and the
- *  newest wins on read (picks.ts). A failed write logs the client, month, kind and key, never more. */
+ *  newest wins on read (picks.ts). A failed write logs the client, month, kind and key, never more;
+ *  on the view without brand-owned results not the key either (spec 2026-12-29, section 11). */
 export async function pickSlItemAction(input: { clientSlug: string; range?: string; view?: string; kind: string; key: string; state: string }): Promise<Result> {
   const v = await viewer()
   if (!v.canEdit) return POST_FORBIDDEN
@@ -368,7 +369,7 @@ export async function pickSlItemAction(input: { clientSlug: string; range?: stri
   try {
     await insertPick({ clientId: s.client.id, month: when.month, kind, key, state, by: s.email, ...viewArg(asked.view) })
   } catch (e) {
-    console.error(`[social-listening] pick failed slug=${s.client.slug}${viewLog(asked.view)} month=${when.month} kind=${kind} key=${oneLine(key)} code=${errorCode(e)}`)
+    console.error(`[social-listening] pick failed slug=${s.client.slug}${viewLog(asked.view)} month=${when.month} kind=${kind}${asked.view === 'unowned' ? '' : ` key=${oneLine(key)}`} code=${errorCode(e)}`)
     return SAVE_FAILED
   }
   return { ok: true }

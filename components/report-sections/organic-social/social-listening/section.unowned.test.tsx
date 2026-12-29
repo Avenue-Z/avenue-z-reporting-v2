@@ -151,13 +151,21 @@ describe('who gets it', () => {
     await show({ slBrand: 'unowned' })
     expect(isNew()).toBe(true)
   })
-  test('Preview as client before release says clients cannot see it; after, it does not', async () => {
-    const a = await show({ slBrand: 'unowned', preview: true })
-    expect(screen.getByText("Clients can't see this view yet.")).toBeTruthy()
-    a.unmount()
-    h.getClientBySlug.mockResolvedValue(withView(RELEASED))
-    await show({ slBrand: 'unowned', preview: true })
-    expect(screen.queryByText("Clients can't see this view yet.")).toBeNull()
+  test('before release staff are told clients cannot see it, editing or previewing; after, and on All results, they are not', async () => {
+    const line = () => screen.queryByText("Clients can't see this view yet.") !== null
+    for (const preview of [false, true]) {
+      h.getClientBySlug.mockResolvedValue(withView(HIDDEN))
+      const a = await show({ slBrand: 'unowned', preview })
+      expect(line()).toBe(true)
+      a.unmount()
+      const all = await show({ preview })
+      expect(line()).toBe(false)
+      all.unmount()
+      h.getClientBySlug.mockResolvedValue(withView(RELEASED))
+      const b = await show({ slBrand: 'unowned', preview })
+      expect(line()).toBe(false)
+      b.unmount()
+    }
   })
   test('the live month has no switch', async () => {
     await show({ servedRange: 'custom:2026-11-01,2026-11-18', slBrand: 'unowned' })
@@ -277,7 +285,7 @@ describe('what the view draws', () => {
     expect(sentiment()).toContain('All results')
   })
   test('with no export for the month before, nothing says "report"', async () => {
-    expect(text((await show({ slBrand: 'unowned' })).container)).not.toMatch(/September report|Sep report/)
+    expect(text((await show({ slBrand: 'unowned' })).container)).not.toMatch(/report/i)
   })
   test('Line / Columns is shared, and a quick switch after it keeps both', async () => {
     await show()

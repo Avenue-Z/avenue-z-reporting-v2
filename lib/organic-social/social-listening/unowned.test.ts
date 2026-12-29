@@ -4,7 +4,7 @@ import { brandSwitch, mayReadUnowned, ownedGap, slBrandForExport, type BrandSwit
 const HIDDEN = { filter: 'Made Up Owned', clientsSee: false }
 const RELEASED = { filter: 'Made Up Owned', clientsSee: true }
 const OFF = { offered: false, view: 'all', unreleased: false }
-const staff: BrandSwitchInput = { setting: HIDDEN, finished: true, staffViewer: true, exporting: false, previewing: false, clientView: false, requested: 'unowned', hasNormal: true, hasUnowned: true }
+const staff: BrandSwitchInput = { setting: HIDDEN, finished: true, staffViewer: true, exporting: false, clientView: false, requested: 'unowned', hasNormal: true, hasUnowned: true }
 const client: BrandSwitchInput = { ...staff, setting: RELEASED, staffViewer: false, clientView: true }
 
 describe('who sees the switch (spec section 3)', () => {
@@ -14,8 +14,9 @@ describe('who sees the switch (spec section 3)', () => {
       expect(brandSwitch({ ...v, finished: false })).toEqual(OFF)
     }
   })
-  test('staff always, even with neither upload, in the view the link asks for', () => {
-    expect(brandSwitch({ ...staff, hasNormal: false, hasUnowned: false })).toEqual({ offered: true, view: 'unowned', unreleased: false })
+  test('staff always, even with neither upload, in the view the link asks for, told when clients cannot see it yet', () => {
+    expect(brandSwitch({ ...staff, hasNormal: false, hasUnowned: false })).toEqual({ offered: true, view: 'unowned', unreleased: true })
+    expect(brandSwitch({ ...staff, setting: RELEASED })).toEqual({ offered: true, view: 'unowned', unreleased: false })
     expect(brandSwitch({ ...staff, requested: 'all' })).toEqual({ offered: true, view: 'all', unreleased: false })
   })
   test('a client only once released and with both uploads; otherwise a link serves All results', () => {
@@ -25,7 +26,7 @@ describe('who sees the switch (spec section 3)', () => {
     expect(brandSwitch({ ...client, hasUnowned: false })).toEqual(OFF)
   })
   test('Preview as client: as a client once released; before release it still previews and says so', () => {
-    const preview = { ...staff, previewing: true, clientView: true }
+    const preview = { ...staff, clientView: true }
     expect(brandSwitch({ ...preview, setting: RELEASED })).toEqual({ offered: true, view: 'unowned', unreleased: false })
     expect(brandSwitch(preview)).toEqual({ offered: true, view: 'unowned', unreleased: true })
     expect(brandSwitch({ ...preview, requested: 'all' })).toEqual({ offered: true, view: 'all', unreleased: false })

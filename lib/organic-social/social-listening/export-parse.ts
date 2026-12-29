@@ -449,8 +449,11 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: {
   // never the filter.
   if (unowned) {
     const without = read.filter((r) => !hasOwnedFilter(r.sheet))
-    if (read.length > 0 && without.length === read.length) f.add('V10', 'This is the normal brand export. Upload it on All results.')
-    else for (const r of without) f.add('V10', `The ${r.label} widget still includes brand-owned results. Check its filters in Talkwalker and export again.`)
+    // Another topic's file (V5 already says so) must not be sent to All results, which would refuse it too.
+    const thisTopic = !f.list.some((x) => x.rule === 'V5')
+    if (read.length > 0 && without.length === read.length) {
+      if (thisTopic) f.add('V10', 'This is the normal brand export. Upload it on All results.')
+    } else for (const r of without) f.add('V10', `The ${r.label} widget still includes brand-owned results. Check its filters in Talkwalker and export again.`)
   } else if (brand && expect.owned) {
     const main = byTitle('Results')[0]
     if (main && hasOwnedFilter(main)) f.add('V10', 'This export leaves out brand-owned results. Upload it on Without brand-owned.')

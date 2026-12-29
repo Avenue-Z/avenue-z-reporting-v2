@@ -176,7 +176,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
       if (slBrand === 'unowned') return <Fallback kind="error" />
     }
     if (unowned) {
-      sw = brandSwitch({ ...access, previewing, clientView, requested: slBrand, hasNormal: newest(data) !== null, hasUnowned: newest(unowned) !== null })
+      sw = brandSwitch({ ...access, clientView, requested: slBrand, hasNormal: newest(data) !== null, hasUnowned: newest(unowned) !== null })
       if (sw.view === 'unowned') shownData = unowned
     }
   }

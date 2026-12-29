@@ -12,7 +12,6 @@ export type BrandSwitchInput = {
   /** The signed-in viewer is on the team, whatever view they are in. */
   staffViewer: boolean
   exporting: boolean
-  previewing: boolean
   /** A client, a preview or the PDF. */
   clientView: boolean
   requested: SlBrandView
@@ -20,7 +19,7 @@ export type BrandSwitchInput = {
   hasNormal: boolean
   hasUnowned: boolean
 }
-/** `unreleased`: staff are previewing a view clients can't see yet. */
+/** `unreleased`: staff are on a view clients can't see yet, editing or previewing it. */
 export type BrandSwitchState = { offered: boolean; view: SlBrandView; unreleased: boolean }
 
 export const NO_BRAND_SWITCH: BrandSwitchState = { offered: false, view: 'all', unreleased: false }
@@ -36,7 +35,7 @@ export function mayReadUnowned(i: Pick<BrandSwitchInput, 'setting' | 'finished' 
 export function brandSwitch(i: BrandSwitchInput): BrandSwitchState {
   if (!mayReadUnowned(i)) return NO_BRAND_SWITCH
   if (i.clientView && !(i.hasNormal && i.hasUnowned)) return NO_BRAND_SWITCH
-  return { offered: !i.exporting, view: i.requested, unreleased: i.requested === 'unowned' && i.previewing && !i.setting!.clientsSee }
+  return { offered: !i.exporting, view: i.requested, unreleased: i.requested === 'unowned' && !i.setting!.clientsSee }
 }
 
 /** What the Export PDF button sends, or null for the request exactly as it was (section 10). The export page decides again
