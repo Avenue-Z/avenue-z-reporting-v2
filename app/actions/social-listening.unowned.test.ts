@@ -65,7 +65,7 @@ describe('upload', () => {
   })
   test('each slot refuses the other file and stores nothing', async () => {
     expect(await uploadSocialListeningExport(form(buildUnownedWorkbook(at), 'all'))).toMatchObject({ ok: false, errors: expect.arrayContaining(['This export leaves out brand-owned results. Upload it on Without brand-owned.']) })
-    expect(await uploadSocialListeningExport(form(buildWorkbook({ topic: 'brand', ...at }), 'unowned'))).toMatchObject({ ok: false, errors: expect.arrayContaining(['This is the normal brand export. Upload it on All results.']) })
+    expect(await uploadSocialListeningExport(form(buildWorkbook({ topic: 'brand', ...at }), 'unowned'))).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.stringContaining('This looks like the normal brand export. Upload it on All results.')]) })
     expect(store.insertUpload).not.toHaveBeenCalled()
     expect(store.insertUnownedUpload).not.toHaveBeenCalled()
   })

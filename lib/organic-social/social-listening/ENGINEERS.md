@@ -125,7 +125,8 @@ no switch, no new table read, no new request field.
 
 - **Two brand files a month.** The normal one on All results, and a second one, exported with the owned filter on every
   widget, on Without brand-owned. V10 refuses each file in the other one's slot. The filter must be exactly one item of the
-  export's `Filters:` line, and no message or log ever prints it.
+  export's `Filters:` line, and no message or log ever prints it. If a correct file is refused as the normal export, the
+  filter was renamed in Talkwalker or mistyped in the setting.
 - **Its own data.** Three tables (`social_listening_unowned_uploads`, `_trends`, `_picks`), twelve analysis boxes (`bu-*`) and
   four note charts (`sl-bu-*`). Nothing written on one view shows on the other.
 - **Where the numbers come from.** The same widgets and rules as All results, with three differences: the media type sheet is
@@ -133,11 +134,11 @@ no switch, no new table read, no new request field.
   to date month compares exports. The view leaves out the owned donut, conversation themes, posts, key takeaways and the
   keyword appendix.
 - **Who sees it** (`unowned.ts brandSwitch`): staff always, on finished months. A client, only with `clientsSee: true` and
-  both of the month's files. The PDF prints All results until then, whoever exports.
+  both of the month's files. The PDF prints All results until then, whoever exports, and a staff line on the view says so.
 - **The staff line** "Check the export's filter" shows when the file's results differ from the current page's owned donut by
   more than 10%.
-- **Order.** Migration `0045`, then the code, then the setting. An older build doesn't know the `unowned` key and turns the
-  whole tab off, so remove the setting before rolling the code back.
+- **Order.** Migration `0045` (`scripts/sl-apply-0045.ts`, a dry run unless `--apply`), then the code, then the setting. An
+  older build doesn't know the `unowned` key and turns the whole tab off, so remove the setting before rolling the code back.
 - **Release and undo.** `clientsSee: true` releases it, `false` hides it again, and removing `unowned` removes it for
   everyone. No row is deleted.
 - **Months before the tab starts** can't be uploaded on the page. Load them with `scripts/sl-load-unowned.ts` (dry run unless

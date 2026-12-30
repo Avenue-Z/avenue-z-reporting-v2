@@ -5,7 +5,7 @@ import type { SlBrandView, SlParseResult } from './types'
 
 const topicName = 'Test Brand Topic'
 const month = '2026-10'
-const NORMAL_IN_NEW = 'This is the normal brand export. Upload it on All results.'
+const NORMAL_IN_NEW = "This looks like the normal brand export. Upload it on All results. If it already leaves out brand-owned results, check that the filter name in this client's setting still matches Talkwalker."
 const NEW_IN_NORMAL = 'This export leaves out brand-owned results. Upload it on Without brand-owned.'
 const as = (view: SlBrandView) => ({ topic: 'brand' as const, topicName, month, owned: { filter: TEST_OWNED_FILTER, view } })
 const file = (overrides?: Partial<TestWorkbookInput>, noFilterOn?: string[]) => buildUnownedWorkbook({ topicName, month, overrides, noFilterOn })
@@ -37,10 +37,17 @@ describe('the export without brand-owned results', () => {
     const both = { editSheets: (s: TestSheet[]) => [...s, { ...s.find((x) => x.name === 'Share of Sentiment(1)')!, name: 'Extra' }] }
     expect(failed(read(file(both))).map((f) => f.rule)).toEqual(['V3'])
   })
-  test('the Themes widget with the most themes, three words and all; a tie is refused', () => {
+  test('the longest three-word Themes widget; a tie is refused', () => {
     expect(data(read(file())).themes.map((t) => t.theme)).toEqual(['small red boat', 'old stone bridge', 'tall glass tower'])
     const one: [string, number, string][] = [['small red boat', 0.3, '#1FCE6E']]
     expect(failed(read(file({ themes: [one, one] })))).toEqual([{ rule: 'V3', message: "The Themes widget can't be told apart: two have the same number of themes." }])
+  })
+  test('a two-word Themes widget is never read, however long it is', () => {
+    const list = (n: number, words: string): [string, number, string][] => Array.from({ length: n }, (_, i) => [`${words} n${i}`, 0.1, '#1FCE6E'])
+    for (const twoWord of [list(3, 'red'), list(2, 'red')]) {
+      expect(data(read(file({ themes: [twoWord, list(2, 'red big')] }))).themes.map((t) => t.theme)).toEqual(['red big n0', 'red big n1'])
+    }
+    expect(failed(read(file({ themes: [list(3, 'red')] })))).toEqual([{ rule: 'V3', message: 'The Themes widget has no three-word themes. Check it in Talkwalker and export again.' }])
   })
   test('an owned donut in the file is not read', () => {
     expect(data(read(file({ owned: [['Positive', 1], ['Neutral', 1], ['Negative', 1]] })))).not.toHaveProperty('ownedExcluded')
@@ -84,6 +91,12 @@ describe('V10 keeps the two files apart', () => {
   test('only an exact item counts, never part of a longer name', () => {
     const longer = { editSheets: (s: TestSheet[]) => s.map((x) => ({ ...x, rows: x.rows.map((r, i) => (i === 1 ? [String(r[0]).replace(TEST_OWNED_FILTER, `${TEST_OWNED_FILTER} Archive`)] : r)) })) }
     expect(failed(read(file(longer)))[0].message).toBe(NORMAL_IN_NEW)
+  })
+  test('a filter renamed in Talkwalker or mistyped in the setting: both slots refuse, and the new one says to check the name', () => {
+    const renamed = (view: SlBrandView) => failed(parseTalkwalkerExport(file(), { ...as(view), owned: { filter: 'Renamed Since', view } }))
+    expect(renamed('unowned')).toEqual([{ rule: 'V10', message: NORMAL_IN_NEW }])
+    expect(renamed('all').map((f) => f.rule)).toEqual(['V3', 'V3'])
+    for (const v of ['unowned', 'all'] as const) expect(JSON.stringify(renamed(v))).not.toMatch(/Renamed Since|Made Up Owned/)
   })
   test('no message ever holds the filter name', () => {
     for (const r of [read(file(undefined, ['Results', 'Overview'])), read(file(), 'all'), read(buildWorkbook({ topic: 'brand', topicName, month }))]) {

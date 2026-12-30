@@ -58,7 +58,7 @@ test('refused: wrong host, unknown client, no setting, a non-staff email, the wr
   await expect(run({ host: 'other.test' })).rejects.toThrow('the database host is db.test, not the --host given')
   await expect(run({ client: 'nobody' })).rejects.toThrow('no client nobody')
   await expect(run({ by: 'someone@example.com' })).rejects.toThrow('--by must be an @avenuez.com email')
-  await expect(run({}, buildWorkbook({ topic: 'brand', topicName: 'Made Up Brand', month: '2026-05' }))).rejects.toThrow('This is the normal brand export')
+  await expect(run({}, buildWorkbook({ topic: 'brand', topicName: 'Made Up Brand', month: '2026-05' }))).rejects.toThrow('This looks like the normal brand export')
   await expect(run({ month: '2026-06' }, file('2026-05'))).rejects.toThrow('This export covers May 2026, not June 2026.')
   dash = config(false, null)
   await expect(run()).rejects.toThrow('has no socialListening.unowned setting')

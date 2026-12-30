@@ -228,7 +228,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
 
   // Staff's own view only: this export and the current page's donut should count about the same results (section 6).
   const gap = isUnowned && !clientView && view.ready ? ownedGap(view.ready.results, newest(data)?.data.ownedExcluded) : null
-  const staffLines = [...view.staffNotes, ...(gap ? [gap] : []), ...(sw.unreleased ? ["Clients can't see this view yet."] : [])]
+  const staffLines = [...view.staffNotes, ...(gap ? [gap] : []), ...(sw.unreleased ? ["Clients can't see this view yet, and the PDF prints All results."] : [])]
 
   const props = { view, boxes, clientSlug, range: servedRange, caps, upload, topicName, cols, exporting, notes, sort, ...(isUnowned ? { brandView: 'unowned' as const } : {}) }
   const topics = setting.industryTopic ? `Talkwalker topics: ${setting.brandTopic}, and ${setting.industryTopic}` : `Talkwalker topic: ${setting.brandTopic}`

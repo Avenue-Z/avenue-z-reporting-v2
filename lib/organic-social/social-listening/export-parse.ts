@@ -348,8 +348,8 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: {
 
   // Themes: [rank, theme, share, colour]. The brand export has two widgets (three-word and two-word); the cloud uses
   // the one with no three-word entries (decision D4, review R2-17), refused when that is not exactly one widget. The export
-  // without brand-owned results has two three-word widgets, one a longer list than the other: the longer one is read, and
-  // a tie is refused.
+  // without brand-owned results has two three-word widgets, one a longer list than the other: the longer one is read, a tie
+  // is refused, and a widget with no three-word entries is never read, however long (issue 888).
   let themes: SlExport['themes'] | undefined
   const themeSheets = byTitle('Themes')
   const badShape = themeSheets.filter((s) => s.width < 4)
@@ -360,12 +360,15 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: {
   } else {
     const words = (s: Sheet) => dataRows(s, 1).map((r) => text(r[1]).split(/\s+/).length)
     const size = (s: Sheet) => dataRows(s, 1).length
-    const most = Math.max(...themeSheets.map(size))
-    const chosen = unowned ? themeSheets.filter((s) => size(s) === most)
+    const threeWord = themeSheets.filter((s) => words(s).includes(3))
+    const most = Math.max(...threeWord.map(size))
+    const chosen = unowned ? threeWord.filter((s) => size(s) === most)
       : !brand && themeSheets.length === 1 ? themeSheets : themeSheets.filter((s) => !words(s).includes(3))
     if (chosen.length !== 1) {
       f.add('V3', unowned
-        ? "The Themes widget can't be told apart: two have the same number of themes."
+        ? threeWord.length === 0
+          ? 'The Themes widget has no three-word themes. Check it in Talkwalker and export again.'
+          : "The Themes widget can't be told apart: two have the same number of themes."
         : "The two-word Themes widget can't be told apart: there must be exactly one Themes widget with no three-word themes.")
     } else {
       read.push({ label: 'Themes', sheet: chosen[0] })
@@ -452,7 +455,8 @@ export function parseTalkwalkerExport(bytes: Uint8Array, expect: {
     // Another topic's file (V5 already says so) must not be sent to All results, which would refuse it too.
     const thisTopic = !f.list.some((x) => x.rule === 'V5')
     if (read.length > 0 && without.length === read.length) {
-      if (thisTopic) f.add('V10', 'This is the normal brand export. Upload it on All results.')
+      // A filter renamed in Talkwalker, or mistyped in the setting, looks the same from here, so it says that too (issue 889).
+      if (thisTopic) f.add('V10', "This looks like the normal brand export. Upload it on All results. If it already leaves out brand-owned results, check that the filter name in this client's setting still matches Talkwalker.")
     } else for (const r of without) f.add('V10', `The ${r.label} widget still includes brand-owned results. Check its filters in Talkwalker and export again.`)
   } else if (brand && expect.owned) {
     const main = byTitle('Results')[0]

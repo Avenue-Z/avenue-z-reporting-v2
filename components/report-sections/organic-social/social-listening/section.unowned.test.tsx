@@ -151,8 +151,8 @@ describe('who gets it', () => {
     await show({ slBrand: 'unowned' })
     expect(isNew()).toBe(true)
   })
-  test('before release staff are told clients cannot see it, editing or previewing; after, and on All results, they are not', async () => {
-    const line = () => screen.queryByText("Clients can't see this view yet.") !== null
+  test('before release staff are told clients cannot see it and the PDF prints All results, editing or previewing; after, and on All results, they are not', async () => {
+    const line = () => screen.queryByText("Clients can't see this view yet, and the PDF prints All results.") !== null
     for (const preview of [false, true]) {
       h.getClientBySlug.mockResolvedValue(withView(HIDDEN))
       const a = await show({ slBrand: 'unowned', preview })
@@ -218,6 +218,7 @@ describe('the PDF', () => {
   test('before release it prints All results, whoever exports', async () => {
     await show(pdf)
     expect(h2s()).toContain('Brand')
+    expect(document.body.textContent).not.toContain("Clients can't see this view yet")
     expect(h.getUnownedMonth).not.toHaveBeenCalled()
   })
   test('after release it prints the view under its own heading, with no switch', async () => {

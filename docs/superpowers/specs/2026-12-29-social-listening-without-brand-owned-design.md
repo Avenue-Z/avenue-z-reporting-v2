@@ -62,7 +62,7 @@ Who sees the switch:
 | Any | the client has the `unowned` setting (section 4) and the served month is finished |
 | Client | also: `clientsSee` is true, and the month has both a normal brand upload and an unowned upload |
 | Staff | always, given the first row; a month with no unowned upload shows the upload control |
-| Staff, Preview as client | as a client once released; before release the view still previews. Until release, staff on this view, editing or previewing, see the line "Clients can't see this view yet." |
+| Staff, Preview as client | as a client once released; before release the view still previews. Until release, staff on this view, editing or previewing, see the line "Clients can't see this view yet, and the PDF prints All results." |
 
 If a link asks for a view this viewer can't have, the page serves All results. No error, no empty page.
 
@@ -107,14 +107,16 @@ The parser (`L/export-parse.ts`) gets a mode for this export. Input: file bytes,
 | Rule | Today | Unowned export |
 |---|---|---|
 | V3, sentiment by media | wide sheet titled "Share of Sentiment" | wide sheet titled "Share of Sentiment" or "Sentiment"; exactly one (all seven say "Sentiment") |
-| V3, themes | the one Themes widget with no three-word themes | the Themes widget with the most rows; a tie is refused (all seven: 25 and 120 rows, all three-word) |
+| V3, themes | the one Themes widget with no three-word themes | the longest Themes widget that has three-word themes; none, or a tie, is refused (all seven: 25 and 120 rows, all three-word) |
 | Owned donut | read when present | not read |
 | **V10, new** | see below | every sheet we read has the `filter` item in its `Filters:` line |
 | V1, V2, V4 to V9 | | the same |
 
 **V10 keeps the two files apart:**
 - New slot, a sheet we read lacks the filter: "The <widget> widget still includes brand-owned results. Check its filters in Talkwalker and
-  export again." When none has it: "This is the normal brand export. Upload it on All results."
+  export again." When none has it: "This looks like the normal brand export. Upload it on All results. If it already leaves out
+  brand-owned results, check that the filter name in this client's setting still matches Talkwalker." A renamed or mistyped filter looks the
+  same to the reader, so the message covers both.
 - Normal brand slot, for a client with the setting, when the Results sheet has the filter: "This export leaves out brand-owned results.
   Upload it on Without brand-owned." Clients without the setting get no new check.
 
@@ -265,7 +267,7 @@ for the content owner, with snapshots of every other table before and after. Eac
 
 **The migration goes in alone.** `MIGRATIONS-PENDING.md` lists other tools' migrations (`0035` to `0044`) that some databases don't have yet, and
 those aren't mine to ship. `scripts/migrate-http.ts` would apply all of them. So: a read-only check of that database's ledger and tables, then a
-guarded one-off script that runs only `0045` and records its hash and journal time, then a read-back. From then on Drizzle's own migrator skips
+guarded script (`scripts/sl-apply-0045.ts`) that runs only `0045` and records its hash and journal time, then a read-back. From then on Drizzle's own migrator skips
 the older pending ones there, because it goes by time. `migrate-http.ts` goes by hash and still applies them. `MIGRATIONS-PENDING.md` gets an entry
 per database that says so, and names the two commands that would skip them silently: `npm run db:migrate` (also the manual production
 workflow) and `npm run db:migrate:staging`.
