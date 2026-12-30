@@ -63,7 +63,9 @@ The connector's private key is separate: rotate it per the connector runbook in 
 ## Testing on a development store
 
 1. Create a development store in the Dev Dashboard (no real data, no real client).
-2. Deploy the screen and settings (`shopify.app.toml`), install on the store, open the app from its admin.
+2. Deploy the settings pointed at staging (`npx @shopify/cli@latest app deploy --config staging`, which reads
+   `shopify.app.staging.toml`), install on the store, open the app from its admin. There is one app, so this repoints it at
+   staging: deploy `shopify.app.toml` again (no `--config`) before anyone reviews or installs it for real.
 3. Check: the four cards draw, the status line settles, and the response carries
    `Content-Security-Policy: frame-ancestors https://<that store> https://admin.shopify.com;`.
 4. Uninstall, and confirm `uninstalled_at` is set on the row.

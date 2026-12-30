@@ -1,5 +1,5 @@
 name = "Avenue Z Reporting"
-client_id = "<from the Dev Dashboard; public, but Paul confirms it>"
+client_id = "33f8e7aad4af9c585a74c25134eea210"
 application_url = "https://reporting.avenuez.com/shopify-app"
 embedded = true
 
