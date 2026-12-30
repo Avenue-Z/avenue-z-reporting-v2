@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ResolvedPart } from '@/lib/report-sections/types'
+import { trendWindow } from '@/lib/aeo/trend-window'
 import { AeoSectionHead } from '../design/frames'
 import f from '../design/frames.module.css'
 import { OVERVIEW_SECTIONS, type OverviewSectionId, type PartGroup } from './sections'
@@ -28,13 +29,15 @@ export function OverviewBody({
           return <div key={i} className="space-y-6">{parts}{box}</div>
         }
         const meta = OVERVIEW_SECTIONS[g.section]
+        // Early in a year section 02's chart may show last year (issue 882); its card names the year.
+        const headline = g.section === '02' && trendWindow().lastYearCandidate !== null ? 'How has AI visibility grown?' : meta.headline
         return (
           <section
             key={i}
             id={`aeo-section-${g.section}`}
             className="scroll-mt-24 space-y-6"
           >
-            <AeoSectionHead kicker={`${g.section} · ${meta.label}`} title={meta.headline} description={meta.description} />
+            <AeoSectionHead kicker={`${g.section} · ${meta.label}`} title={headline} description={meta.description} />
             {parts}
             {box}
           </section>

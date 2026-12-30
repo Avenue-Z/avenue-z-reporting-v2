@@ -408,3 +408,17 @@ describe('the kit look', () => {
     expect(screen.getByRole('switch', { name: 'Show competitors' }).classList.contains(kit.pill)).toBe(true)
   })
 })
+
+// Issue 882: in January the chart shows last year, and has to say so.
+test('names last year on the card and in the no-data line', () => {
+  const { unmount } = render(<BrandTrendChart {...PROPS} lastYear={2026} />)
+  expect(screen.getByText('All of 2026')).toBeTruthy()
+  expect(screen.queryByText('Year to date')).toBeNull()
+  unmount()
+  render(<BrandTrendChart {...PROPS} series={SERIES.filter((s) => !s.isYou)} lastYear={2026} />)
+  expect(screen.getByText('No 2026 data for Renaissance.')).toBeTruthy()
+})
+test('the PDF export names last year too', () => {
+  render(<ExportModeProvider><BrandTrendChart {...PROPS} lastYear={2026} /></ExportModeProvider>)
+  expect(screen.getByText(/· weekly · 2026$/)).toBeTruthy()
+})

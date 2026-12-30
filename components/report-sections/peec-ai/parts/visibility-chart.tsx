@@ -15,6 +15,7 @@ export const visibilityChartV1: PartImpl<PeecCtx> = {
         data={data.dailyVisibility}
         competitorData={data.competitorDailyVisibility}
         brandName={brandName}
+        lastYear={data.trendLastYear}
       />
     )
   },

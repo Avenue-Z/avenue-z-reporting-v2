@@ -32,6 +32,8 @@ export type VisibilityV2 = {
   priorOnly?: { name: string; visibilityPrior: number }[]
   /** Every brand with at least one point. */
   trend: BrandTrend[]
+  /** Set early in a year, while the trend shows all of last year (lib/aeo/trend-window.ts): that year. Else year to date. */
+  trendLastYear?: number | null
   usedAsSourceBasis: UsedAsSourceBasis
   /** The client brand, resolved from the roster and the configured name, never from the selected window's rows (a client with
    *  no row this window is still the client); null when none is identified. `BrandRowV2.isYou` and `BrandTrend.isYou` follow it. */

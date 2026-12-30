@@ -267,12 +267,12 @@ describe('getProfoundVisibilityV2 windows', () => {
     expect(labels().filter((l) => l.includes('date'))).toEqual(['/v1/reports/visibility asset_name+date 2026-01-01..2026-12-31'])
   })
 
-  it('on 1 January the year to date holds no finished day: no request for it, and the trend is empty', async () => {
+  // Issue 882: the year to date holds no finished day on 1 January, so the trend is all of last year until February.
+  it('on 1 January the trend asks for all of last year', async () => {
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))
-    const res = await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
-    expect(sent().some(([, b]) => b.dimensions.includes('date'))).toBe(false)
-    expect(sent()).toHaveLength(4)
-    expect(res.trend).toEqual([])
+    await getProfoundVisibilityV2('avenue-z', 'last_30_days', 'previous_period')
+    expect(labels().filter((l) => l.includes('date'))).toEqual(['/v1/reports/visibility asset_name+date 2026-01-01..2027-01-01'])
+    expect(sent()).toHaveLength(5)
   })
 
   it('today alone has no finished day, so neither it nor its comparison is sent; the year to date still goes out', async () => {
