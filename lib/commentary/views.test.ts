@@ -118,8 +118,8 @@ describe('Social Listening analysis box keys (spec section 9)', () => {
   test('every box key is canonical, has a "Social Listening, ..." entry and no Recommendations key', async () => {
     const { SL_BOX_IDS, slBoxViewKey } = await import('@/lib/organic-social/social-listening/boxes')
     // 27 since 2026-11-24: b-mediasent, the media types by sentiment box (Social Listening Unit D); 35 with the 8 Paid Ads
-    // Sentiment boxes (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2).
-    expect(SL_BOX_IDS).toHaveLength(35)
+    // Sentiment boxes (spec 2026-12-02-paid-ads-sentiment-design.md, 8.2); 47 with the 12 "Without brand-owned" boxes (spec 2026-12-29).
+    expect(SL_BOX_IDS).toHaveLength(47)
     for (const id of SL_BOX_IDS) {
       const k = slBoxViewKey(id)
       expect(isCommentaryViewKey(k)).toBe(true)
@@ -152,7 +152,8 @@ describe('Organic Social chart analysis box keys (spec 2026-11-30 section 4.1)',
     // Informed Social, 35 Social Listening boxes (27, then 8 Paid Ads Sentiment boxes); plus the AEO Technical Audit
     // snapshot page (#534). Then YouTube's channel view and its Recommendations view (spec 2026-12-14-youtube-tab-design.md
     // 4.3), 58 in all. Plus the 13 AEO section boxes and 3 AEO Recommendations boxes (spec 6.1): 74.
-    expect(keys.length - boxKeys.length).toBe(74)
+    // Plus the 12 Social Listening boxes without brand-owned results (spec 2026-12-29): 86.
+    expect(keys.length - boxKeys.length).toBe(86)
   })
 })
 

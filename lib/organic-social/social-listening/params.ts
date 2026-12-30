@@ -1,6 +1,6 @@
 // lib/organic-social/social-listening/params.ts
 // The Social Listening tab's URL param (spec docs/superpowers/specs/2026-11-19-social-listening-tab-design.md, section 4).
-import type { SlPill } from './types'
+import type { SlBrandView, SlPill } from './types'
 import type { SlAuthorSort } from './picks'
 
 /** `sl=industry` opens the Industry pill and `sl=paid` the Paid Ads Sentiment pill; anything else, or nothing, is Brand (the
@@ -13,6 +13,12 @@ export function parseSlTopic(raw: unknown): SlPill {
  *  client sees. Anything else is off. A client role is always shown the client view, so this changes nothing for one. */
 export function parseSlPreview(raw: unknown): boolean {
   return raw === 'client'
+}
+
+/** `slbrand=unowned` opens the Brand page without brand-owned results; anything else, or nothing, is All results (left out of
+ *  the URL). Whether this viewer may see it is decided on the server (unowned.ts), never here. */
+export function parseSlBrand(raw: unknown): SlBrandView {
+  return raw === 'unowned' ? 'unowned' : 'all'
 }
 
 /** The charts with a Line / Columns toggle (plan docs/superpowers/plans/2026-11-24-social-listening-feedback.md, Unit C), named by

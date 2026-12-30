@@ -46,6 +46,9 @@
 .dot { width: 8px; height: 8px; border-radius: 999px; }
 .hint { font-size: 12px; color: var(--muted); }
 .spacer { flex: 1; }
+/* The Social Listening Brand page's switch and its caption, a row of their own under the topic pills. */
+.viewSwitch { margin-top: 14px; }
+.viewNote { margin: 10px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .btn { border-radius: var(--r-md); border: 1px solid rgba(255,255,255,0.1); background: var(--surface); padding: 8px 14px; font-size: 14px; font-weight: 600; color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
 .btn[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
 

@@ -140,21 +140,25 @@ export function presentedValues(month: SlMonth, topic: SlTopic, history: readonl
 const roundAll = (p: SlPct): SlPct => ({ pos: whole(p.pos), neu: whole(p.neu), neg: whole(p.neg) })
 
 /** January to the served month of its year, in whole percents, each share rounded on its own as the deck charts them
- *  (a point may sum to 99 or 101). Earlier months come from their presented values; the served month from `served`
+ *  (a point may sum to 99 or 101). Earlier months come from the same source as their presented values; the served month from `served`
  *  (its current upload), so the donut and its point agree. A month with no source is a gap. `pick` chooses the
  *  overall split or Reddit's. Only `served.topic` is read from `history` and `uploads`. */
 export function ytdSeries(served: SlExport, history: readonly SlHistory[], uploads: readonly SlUpload[], pick: 'all' | 'reddit'): YtdPoint[] {
   const { year, m: last } = parseMonth(served.month)
   const out: YtdPoint[] = []
+  // An upload's whole percents, rounded once from its counts: through `presentedValues` (one decimal) 40.476 would become 40.5
+  // and then 41, so a month would read 40 on its own page and 41 on the next month's.
+  const ownShares = (d: SlExport) => (pick === 'all' ? splitPct(d.sentiment, d.results, whole) : redditShares(d, whole))
   for (let m = 1; m <= last; m++) {
     const month = key(year, m)
     if (m === last) {
-      out.push({ month, value: pick === 'all' ? splitPct(served.sentiment, served.results, whole) : redditShares(served, whole) })
+      out.push({ month, value: ownShares(served) })
       continue
     }
-    const p = presentedValues(month, served.topic, history, uploads)
-    const v = pick === 'all' ? p?.pct : p?.reddit?.pct
-    out.push({ month, value: v ? roundAll(v) : null })
+    const h = historyRow(month, served.topic, history)
+    const shown = h && (pick === 'all' ? { pos: h.pos, neu: h.neu, neg: h.neg } : historyReddit(h))
+    const u = presentedOf(month, served.topic, uploads)
+    out.push({ month, value: shown ? roundAll(shown) : u ? ownShares(u.data) : null })
   }
   return out
 }

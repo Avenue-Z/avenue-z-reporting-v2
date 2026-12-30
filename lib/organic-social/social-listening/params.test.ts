@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { SL_TOGGLE_CHARTS, formatSlCols, formatSlSort, isSlColsValue, isSlSortValue, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic } from './params'
+import { SL_TOGGLE_CHARTS, formatSlCols, formatSlSort, isSlColsValue, isSlSortValue, parseSlBrand, parseSlCols, parseSlPreview, parseSlSort, parseSlTopic } from './params'
 
 test('sl=industry is Industry, sl=paid is Paid Ads Sentiment; anything else is Brand', () => {
   expect(parseSlTopic('industry')).toBe('industry')
@@ -50,4 +50,9 @@ describe('slsort', () => {
     expect(isSlSortValue('posts')).toBe(false)
     expect(isSlSortValue('REACH')).toBe(false)
   })
+})
+
+test('slbrand: only "unowned" opens the view without brand-owned results', () => {
+  expect(parseSlBrand('unowned')).toBe('unowned')
+  for (const raw of [undefined, null, '', 'all', 'UNOWNED', ' unowned', ['unowned'], 1]) expect(parseSlBrand(raw)).toBe('all')
 })

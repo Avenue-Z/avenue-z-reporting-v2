@@ -39,8 +39,9 @@ beforeAll(async () => {
   await pg.exec(`CREATE TYPE "commentary_status" AS ENUM ('draft', 'approved'); CREATE TABLE "report_commentary" ("id" uuid PRIMARY KEY DEFAULT gen_random_uuid()); CREATE TABLE "clients" ("id" uuid PRIMARY KEY, "slug" text NOT NULL DEFAULT 'a-client', "dash_social_config" jsonb, "hidden_reports" text[] NOT NULL DEFAULT '{}', "enabled_reports" text[] NOT NULL DEFAULT '{organic-social}');`)
   const dir = join(process.cwd(), 'drizzle')
   // 0030 creates the tables; 0031 adds the delivered report's media counts and top authors to the history rows (2026-11-24);
-  // 0032 adds the month's author and card picks (Unit F); 0034 the Paid Ads Sentiment tables and the history topic `paid` (0033 is the Technical Audit's, #534).
-  for (const prefix of ['0030_', '0031_', '0032_', '0034_']) {
+  // 0032 adds the month's author and card picks (Unit F); 0034 the Paid Ads Sentiment tables and the history topic `paid` (0033 is the Technical Audit's, #534);
+  // 0045 the three tables without brand-owned results (spec 2026-12-29).
+  for (const prefix of ['0030_', '0031_', '0032_', '0034_', '0045_']) {
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith(prefix))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }
@@ -50,7 +51,7 @@ beforeAll(async () => {
 })
 
 beforeEach(async () => {
-  await pg.exec(`TRUNCATE "social_listening_picks", "social_listening_post_images", "social_listening_posts", "social_listening_uploads", "social_listening_history", "social_listening_trends", "clients" CASCADE;`)
+  await pg.exec(`TRUNCATE "social_listening_picks", "social_listening_post_images", "social_listening_posts", "social_listening_uploads", "social_listening_history", "social_listening_trends", "social_listening_unowned_uploads", "social_listening_unowned_trends", "social_listening_unowned_picks", "clients" CASCADE;`)
   await pg.exec(`INSERT INTO "clients" ("id", "slug", "dash_social_config") VALUES ('${CLIENT}', 'a-client', '{"brandId": 1}'), ('${OTHER}', 'other-client', null);`)
 })
 
@@ -295,4 +296,42 @@ test('without the picks table (0032 not applied) the page read still works, with
     const sql = readFileSync(join(dir, readdirSync(dir).find((f) => f.startsWith('0032_'))!), 'utf8')
     for (const s of sql.split('--> statement-breakpoint').map((x) => x.trim()).filter(Boolean)) await pg.exec(s)
   }
+})
+
+describe('the tables without brand-owned results', () => {
+  const lists = (theme: string) => ({ emerging: [{ theme, change: '+1%' }], decreasing: [], newThemes: [] })
+  const put = (month: string, results: number, beforeOpen: boolean, clientId = CLIENT) =>
+    store.insertUnownedUpload({ clientId, month, data: exportFor(month, results), raw: bytes(10), sha256: 'x', byteSize: 10, beforeOpen, by: 'staff@avenuez.com' })
+  const tick = () => new Promise((r) => setTimeout(r, 5))
+
+  test('uploads read back as brand, trimmed to shown and presented, with no history and no posts, for this client only', async () => {
+    await put('2026-11', 100, true); await tick()
+    await put('2026-11', 200, true); await tick()
+    await put('2026-11', 300, false)
+    await put('2026-10', 50, true)
+    await put('2026-11', 999, true, OTHER)
+    const d = await store.getUnownedMonth(CLIENT, ['2026-10', '2026-11'])
+    expect(d.uploads.map((u) => [u.month, u.topic, u.data.results]).sort()).toEqual([['2026-10', 'brand', 50], ['2026-11', 'brand', 200], ['2026-11', 'brand', 300]])
+    expect(d.history).toEqual([])
+    expect(d.posts).toEqual([])
+  })
+
+  test('uploads, trends and picks never cross between the two views', async () => {
+    await upload('2026-11', 1, true)
+    await put('2026-11', 2, true)
+    await store.saveTrendsDraft({ clientId: CLIENT, month: '2026-11', lists: lists('normal'), by: 'a@avenuez.com' })
+    await store.saveTrendsDraft({ clientId: CLIENT, month: '2026-11', lists: lists('unowned'), by: 'a@avenuez.com', view: 'unowned' })
+    await store.insertPick({ clientId: CLIENT, month: '2026-11', kind: 'author', key: 'n', state: 'hidden', by: 'a@avenuez.com' })
+    await store.insertPick({ clientId: CLIENT, month: '2026-11', kind: 'author', key: 'u', state: 'hidden', by: 'a@avenuez.com', view: 'unowned' })
+    expect(await store.approveTrends({ clientId: CLIENT, month: '2026-11', by: 'b@avenuez.com', seen: lists('unowned'), view: 'unowned' })).toBe(true)
+    const all = await store.getSlMonth(CLIENT, ['2026-11'])
+    const un = await store.getUnownedMonth(CLIENT, ['2026-11'])
+    expect([all.uploads[0].data.results, all.trends?.draft.emerging[0].theme, all.trends?.approved, all.picks?.map((p) => p.key)]).toEqual([1, 'normal', null, ['n']])
+    expect([un.uploads[0].data.results, un.trends?.approved?.emerging[0].theme, un.picks?.map((p) => p.key)]).toEqual([2, 'unowned', ['u']])
+  })
+
+  test('approving lists that changed since they were shown does nothing', async () => {
+    await store.saveTrendsDraft({ clientId: CLIENT, month: '2026-11', lists: lists('new'), by: 'a@avenuez.com', view: 'unowned' })
+    expect(await store.approveTrends({ clientId: CLIENT, month: '2026-11', by: 'b@avenuez.com', seen: lists('old'), view: 'unowned' })).toBe(false)
+  })
 })

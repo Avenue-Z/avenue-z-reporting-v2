@@ -4,7 +4,7 @@
 // other one, as the AEO tab's controls do; the default removes it. The PDF prints both topics, so none of this is there.
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
-import type { SlPill } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlPill } from '@/lib/organic-social/social-listening/types'
 import { nextHref } from './pending-url'
 import s from '../design/kit.module.css'
 
@@ -42,6 +42,18 @@ export function TopicPills({ topic, brand = true, industry, paid = false, brandL
       {paid && pill('paid', 'Paid Ads Sentiment', '#FF6FD8')}
     </div>
   )
+}
+
+/** The Brand page's switch (spec 2026-12-29, section 3): every result, or the export without the brand's own channels. Writes
+ *  `slbrand`; All results removes it. The section draws it only for a viewer who may have it. */
+export function BrandSwitch({ view }: { view: SlBrandView }) {
+  const exportMode = useExportMode()
+  const setParam = useSetParam()
+  if (exportMode) return null
+  const option = (v: SlBrandView, label: string) => (
+    <button type="button" className={s.pill} aria-pressed={view === v} onClick={() => setParam('slbrand', v === 'all' ? null : v)}>{label}</button>
+  )
+  return <div className={`${s.topics} ${s.viewSwitch}`} role="group" aria-label="Results shown">{option('all', 'All results')}{option('unowned', 'Without brand-owned')}</div>
 }
 
 /** Staff's "Preview as client": sets `slview=client`; "Back to editing" removes it. Staff only, never in the PDF. */

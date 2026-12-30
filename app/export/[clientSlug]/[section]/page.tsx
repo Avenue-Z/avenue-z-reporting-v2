@@ -19,7 +19,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ExportModeProvider, ExportReadyReporter } from '@/components/export/export-mode'
 import { exportReportElement } from '@/components/export/report-element'
 import { parseAeoRange } from '@/lib/organic-social/aeo-tab/params'
-import { parseSlCols, parseSlSort } from '@/lib/organic-social/social-listening/params'
+import { parseSlBrand, parseSlCols, parseSlSort } from '@/lib/organic-social/social-listening/params'
 import { aeoExportPeriodLabel } from '@/lib/organic-social/aeo-tab/stamp'
 
 export const dynamic = 'force-dynamic'
@@ -53,7 +53,9 @@ export default async function ReportExportPage({
   const slCols = parseSlCols(str(sp.slcols))
   // ...and its authors table's order (Unit F).
   const slSort = parseSlSort(str(sp.slsort))
-  const report = exportReportElement(view, { clientSlug, dateRange, compareRange, models: parseModelsParam(str(sp.models)), aeo, snapshot: str(sp.snapshot) ?? undefined, slCols, slSort, deltas: str(sp.deltas) })
+  // ...and its Brand view (slbrand); the section prints All results unless the view is released.
+  const slBrand = parseSlBrand(str(sp.slbrand))
+  const report = exportReportElement(view, { clientSlug, dateRange, compareRange, models: parseModelsParam(str(sp.models)), aeo, snapshot: str(sp.snapshot) ?? undefined, slCols, slSort, slBrand, deltas: str(sp.deltas) })
   // The period stamped is the range the report serves: Organic Social's locked month for an opted-in client (the
   // same lookup OrganicSocialBody makes), else the requested range. No month to serve, no period. The Executive
   // Overview has no picker and mixes windows (30 days, year to date, as of today), so it stamps none, as its live

@@ -5,10 +5,12 @@ import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
 import { uploadSocialListeningExport } from '@/app/actions/social-listening'
-import type { SlTopic } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlTopic } from '@/lib/organic-social/social-listening/types'
 import s from '../design/kit.module.css'
 
-export function UploadControl({ clientSlug, topic, range, label }: { clientSlug: string; topic: SlTopic; range: string; label: string }) {
+/** `view` 'unowned' sends the brand export without brand-owned results to its own slot (spec 2026-12-29); absent, the form is
+ *  what it was. */
+export function UploadControl({ clientSlug, topic, range, label, view = 'all' }: { clientSlug: string; topic: SlTopic; range: string; label: string; view?: SlBrandView }) {
   const exportMode = useExportMode()
   const router = useRouter()
   const input = useRef<HTMLInputElement>(null)
@@ -21,6 +23,7 @@ export function UploadControl({ clientSlug, topic, range, label }: { clientSlug:
     const form = new FormData()
     form.set('clientSlug', clientSlug)
     form.set('topic', topic)
+    if (view === 'unowned') form.set('view', view)
     form.set('range', range)
     form.set('file', file)
     setErrors([])

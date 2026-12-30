@@ -8,19 +8,21 @@ import { getClientBySlug, getCommentaryForViewPrefix } from '@/lib/db/queries'
 import { clientMonthEntry, upcomingClientEntry } from '@/lib/commentary/month'
 import type { CommentaryEntry } from '@/lib/commentary/types'
 import { requestClock, socialListeningRangeFor } from '@/lib/organic-social/locked-range'
-import { monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
-import { SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
+import { lastOf, monthOf, viewerForRole } from '@/lib/organic-social/reporting-months'
+import { SL_BRAND_BOX_IDS, SL_INDUSTRY_BOX_IDS, SL_UNOWNED_BOX_IDS, SL_VIEW_PREFIX, slBoxLabels, slBoxViewKey, type SlBoxId } from '@/lib/organic-social/social-listening/boxes'
 import { slCapabilities } from '@/lib/organic-social/social-listening/capabilities'
 import { logMalformedSocialListeningSetting, parseSocialListeningSetting, socialListeningSettingProblem, hasSocialListeningTab } from '@/lib/organic-social/social-listening/setting'
 import type { SlToggleChart } from '@/lib/organic-social/social-listening/params'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
-import { getSlMonth } from '@/lib/organic-social/social-listening/store'
+import { currentUpload } from '@/lib/organic-social/social-listening/select'
+import { getSlMonth, getUnownedMonth } from '@/lib/organic-social/social-listening/store'
+import { brandSwitch, mayReadUnowned, NO_BRAND_SWITCH, ownedGap } from '@/lib/organic-social/social-listening/unowned'
 import { SL_NOTES_CHANNEL, type SlNoteSource } from '@/lib/organic-social/social-listening/notes'
 import { getChartNotes } from '@/lib/organic-social/chart-notes/select'
 import { noteCapabilities } from '@/lib/organic-social/chart-notes/permissions'
 import { todayUtc } from '@/lib/organic-social/chart-notes/validate'
 import type { DashChannel } from '@/lib/organic-social/metrics'
-import type { SlMonthData, SlPill, SlTopic } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlMonthData, SlPill, SlTopic } from '@/lib/organic-social/social-listening/types'
 import { runsForMonth, type RunsForMonth } from '@/lib/organic-social/paid-sentiment/store'
 import { paidPillShown, pickPill } from '@/lib/organic-social/paid-sentiment/view'
 import { PaidPage } from './paid'
@@ -30,7 +32,7 @@ import { Fallback } from '../parts/shared'
 import { BrandPage } from './brand'
 import { GlowMark, StaffNote } from '../design/frames'
 import { IndustryPage } from './industry'
-import { PreviewToggle, TopicPills } from './pills'
+import { BrandSwitch, PreviewToggle, TopicPills } from './pills'
 import { UploadControl } from './upload'
 import { SlAnalysis } from './analysis'
 import { CarriedAppendix } from './carried-appendix'
@@ -47,13 +49,15 @@ const RANGE = /^custom:(\d{4}-(?:0[1-9]|1[0-2]))-01,\d{4}-\d{2}-\d{2}$/
  * and prints brand then industry (the export calls this once per topic; an industry topic with nothing to show renders
  * nothing).
  */
-export async function SocialListeningSection({ clientSlug, servedRange, role, email, topic, exporting, preview = false, cols = [], sort = 'posts' }: {
+export async function SocialListeningSection({ clientSlug, servedRange, role, email, topic, exporting, preview = false, cols = [], sort = 'posts', slBrand = 'all' }: {
   clientSlug: string; servedRange: string; role: unknown; email: string | null | undefined; topic: SlPill; exporting: boolean
   /** The charts set to columns (slcols, plan 2026-11-24 Unit C); every other toggle chart starts on its line. The PDF prints the
    *  same choice. */
   cols?: readonly SlToggleChart[]
   /** The authors table's order (slsort, Unit F); posts when absent. The PDF prints the same order. */
   sort?: SlAuthorSort
+  /** The Brand page's view the link asks for (slbrand); the section decides whether this viewer gets it. */
+  slBrand?: SlBrandView
   /** Staff's "Preview as client" (slview=client): the page renders exactly what the client sees. Ignored for a client role
    *  (always the client view) and in the PDF (always the client view, no toggle). */
   preview?: boolean
@@ -105,7 +109,7 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // A keyword appendix with no approved entry this month carries the newest earlier approved one (Unit G), so a client sees
   // the section and its text with no new approval.
   const approvedBoxes = new Set<SlBoxId>(
-    [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS].filter((id) => clientMonthEntry(boxRows(id), month, clientMonths) !== null
+    [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS, ...SL_UNOWNED_BOX_IDS].filter((id) => clientMonthEntry(boxRows(id), month, clientMonths) !== null
       || upcomingFor(id)
       || (isCarriedBox(id) && carriedEntry(boxRows(id), month) !== null)),
   )
@@ -159,11 +163,30 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   // In the export the industry call prints nothing when industry has nothing a client would see.
   if (exporting && topic === 'industry' && shown !== 'industry') return null
 
-  const view = buildTopicView({ topic: shown, month, live, clientView, setting, data, approvedBoxes, sort })
+  // The Brand page without brand-owned results (spec 2026-12-29). Its tables are read only here, for a client with the setting
+  // and a viewer who could see the answer, so every other page is exactly as it was.
+  const access = { setting: setting.unowned, finished: !live && lastOf(month) <= clock.lastCompleteUtcDay, staffViewer, exporting }
+  const newest = (d: SlMonthData) => currentUpload(d.uploads.filter((u) => u.month === month && u.topic === 'brand'))
+  let sw = NO_BRAND_SWITCH
+  let shownData = data
+  if (shown === 'brand' && mayReadUnowned(access)) {
+    let unowned: SlMonthData | null = null
+    try { unowned = await getUnownedMonth(client.id, servedMonths(month)) } catch (e) {
+      console.error(`[social-listening] view=unowned read failed slug=${clientSlug} month=${month} code=${sqlState(e)}`)
+      if (slBrand === 'unowned') return <Fallback kind="error" />
+    }
+    if (unowned) {
+      sw = brandSwitch({ ...access, clientView, requested: slBrand, hasNormal: newest(data) !== null, hasUnowned: newest(unowned) !== null })
+      if (sw.view === 'unowned') shownData = unowned
+    }
+  }
+  const isUnowned = sw.view === 'unowned'
+
+  const view = buildTopicView({ topic: shown, month, live, clientView, setting, data: shownData, approvedBoxes, sort, ...(isUnowned ? { brandView: 'unowned' as const } : {}) })
   const boxes: Partial<Record<SlBoxId, ReactNode>> = {}
   // The commentary rights a box gives this viewer, as monthlyCommentary works them out (a preview and the PDF are a client).
   const boxCaps = clientView ? { canEdit: false, canApprove: false } : { canEdit: canEditCommentary(email ?? null), canApprove: canApproveCommentary(email ?? null) }
-  for (const id of shown === 'brand' ? SL_BRAND_BOX_IDS : SL_INDUSTRY_BOX_IDS) {
+  for (const id of isUnowned ? SL_UNOWNED_BOX_IDS : shown === 'brand' ? SL_BRAND_BOX_IDS : SL_INDUSTRY_BOX_IDS) {
     if (isCarriedBox(id) && !upcomingFor(id) && !hasOwnEntry(boxRows(id), month, { clientView, caps: boxCaps, clientMonths })) {
       const carried = carriedEntry(boxRows(id), month)
       if (carried) {
@@ -182,11 +205,12 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
   }
 
   const topicName = shown === 'brand' ? setting.brandTopic : (setting.industryTopic ?? '')
+  const what = isUnowned ? 'export without brand-owned results' : `${shown} export`
   const upload = clientView ? null
     : view.state === 'live' ? <Slot text={view.liveText!} />
-    : caps.canEdit ? <UploadControl clientSlug={clientSlug} topic={shown} range={servedRange}
-        label={view.state === 'missing' ? `Upload the ${shown} export for ${view.monthTitle}` : `Upload a new ${shown} export for ${view.monthTitle}`} />
-    : view.state === 'missing' ? <Slot text={`No ${shown} export for ${view.monthTitle} yet.`} /> : null
+    : caps.canEdit ? <UploadControl clientSlug={clientSlug} topic={shown} range={servedRange} {...(isUnowned ? { view: 'unowned' as const } : {})}
+        label={view.state === 'missing' ? `Upload the ${what} for ${view.monthTitle}` : `Upload a new ${what} for ${view.monthTitle}`} />
+    : view.state === 'missing' ? <Slot text={`No ${what} for ${view.monthTitle} yet.`} /> : null
 
   // The notes on the line graphs (Unit E), read once, only when there are graphs to draw. A client, a preview and the PDF get
   // approved notes only; staff edit and approve as on the Organic Social notes (CHART_NOTES_APPROVERS). Fails closed: a failed
@@ -202,7 +226,11 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
     }
   }
 
-  const props = { view, boxes, clientSlug, range: servedRange, caps, upload, topicName, cols, exporting, notes, sort }
+  // Staff's own view only: this export and the current page's donut should count about the same results (section 6).
+  const gap = isUnowned && !clientView && view.ready ? ownedGap(view.ready.results, newest(data)?.data.ownedExcluded) : null
+  const staffLines = [...view.staffNotes, ...(gap ? [gap] : []), ...(sw.unreleased ? ["Clients can't see this view yet, and the PDF prints All results."] : [])]
+
+  const props = { view, boxes, clientSlug, range: servedRange, caps, upload, topicName, cols, exporting, notes, sort, ...(isUnowned ? { brandView: 'unowned' as const } : {}) }
   const topics = setting.industryTopic ? `Talkwalker topics: ${setting.brandTopic}, and ${setting.industryTopic}` : `Talkwalker topic: ${setting.brandTopic}`
   return (
     // The artifact's line height (kit .tight), as the other kit tabs (my call 2026-11-26, the last look fixes).
@@ -217,9 +245,11 @@ export async function SocialListeningSection({ clientSlug, servedRange, role, em
           {toggle}
         </div>
       )}
+      {sw.offered && <BrandSwitch view={sw.view} />}
+      {isUnowned && !exporting && <p className={s.viewNote} data-sl-view="unowned">Excludes results from the brand&apos;s owned channels</p>}
       {/* Kept with what follows it in the PDF, as the Paid heading is. */}
-      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? 'Brand' : 'Industry'}</h2></div>}
-      {view.staffNotes.length > 0 && <div className={s.view}>{view.staffNotes.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
+      {exporting && <div className={s.section} data-export-keep-with-next=""><h2>{shown === 'brand' ? (isUnowned ? 'Brand, without brand-owned results' : 'Brand') : 'Industry'}</h2></div>}
+      {staffLines.length > 0 && <div className={s.view}>{staffLines.map((n) => <StaffNote key={n}>{n}</StaffNote>)}</div>}
       {shown === 'brand' ? <BrandPage {...props} /> : <IndustryPage {...props} />}
     </div>
   )

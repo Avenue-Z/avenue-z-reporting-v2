@@ -227,3 +227,13 @@ test('exportableAeoGauge keeps only a non-default metric the export would accept
   expect(exportableAeoGauge('x')).toBeNull()
   expect(exportableAeoGauge(undefined)).toBeNull()
 })
+
+test("the Social Listening tab's slBrand passes through to the export path; absent or null, the request is what it was", () => {
+  const r = parseExportRequest({ ...ok, subsection: 'organic-social-listening', slBrand: 'unowned' })
+  expect(r).toEqual({ ...ok, subsection: 'organic-social-listening', slBrand: 'unowned' })
+  expect(exportPagePath(r!)).toBe('/export/renaissance/organic-social?dateRange=custom%3A2026-09-01%2C2026-09-30&subsection=organic-social-listening&slbrand=unowned&tz=America%2FNew_York')
+  expect(parseExportRequest({ ...ok, slBrand: null })).toEqual(ok)
+})
+test.each([['all'], ['x'], [''], [1], [['unowned']], [true]])('an slBrand of %j is refused', (slBrand) => {
+  expect(parseExportRequest({ ...ok, slBrand })).toBeNull()
+})

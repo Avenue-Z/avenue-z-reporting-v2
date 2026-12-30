@@ -242,6 +242,8 @@ for (const [routeName, Route] of Object.entries({ portal: PortalSpa, dashboard: 
     for (const sub of ['organic-instagram', 'organic-social-listening']) {
       expect(await keyOf(sub, { slview: 'client' }), sub).not.toBe(await keyOf(sub, {}))
     }
+    expect(await keyOf('organic-social-listening', { slbrand: 'unowned' })).not.toBe(await keyOf('organic-social-listening', {}))
+    expect(await keyOf('organic-instagram', { slbrand: 'unowned' })).toBe(await keyOf('organic-instagram', {}))
   })
   test(`${routeName}: anything but sl=industry is brand, and no other tab gets sl`, async () => {
     expect((await onPageWith(Route, 'organic-social-listening', { sl: 'nope' })).report.props).toMatchObject({ sl: 'brand' })

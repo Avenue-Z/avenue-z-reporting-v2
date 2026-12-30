@@ -24,9 +24,15 @@ export const SL_PAID_BOX_IDS = [
 
 export type SlPaidBoxId = (typeof SL_PAID_BOX_IDS)[number]
 
-/** All 35 box ids, brand, industry, then paid (b-mediasent added 2026-11-24, Unit D; the paid boxes 2026-12-02; no id was
- *  renamed). */
-export const SL_BOX_IDS = [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS, ...SL_PAID_BOX_IDS] as const
+/** The Brand page without brand-owned results (spec 2026-12-29), in page order: the 12 charts that view draws. Its text is its
+ *  own, so nothing written here ever shows on All results. */
+export const SL_UNOWNED_BOX_IDS = [
+  'bu-kpis', 'bu-daily', 'bu-sent', 'bu-cross', 'bu-ytd', 'bu-posneu', 'bu-reddit', 'bu-media', 'bu-mediasent', 'bu-themes', 'bu-trends', 'bu-authors',
+] as const
+
+/** All 47 box ids, brand, industry, paid, then brand without brand-owned (b-mediasent added 2026-11-24, Unit D; the paid
+ *  boxes 2026-12-02; the last twelve 2026-12-29; no id was renamed). */
+export const SL_BOX_IDS = [...SL_BRAND_BOX_IDS, ...SL_INDUSTRY_BOX_IDS, ...SL_PAID_BOX_IDS, ...SL_UNOWNED_BOX_IDS] as const
 
 export type SlBoxId = (typeof SL_BOX_IDS)[number]
 
@@ -76,6 +82,18 @@ export const SL_BOX_SECTION: Record<SlBoxId, string> = {
   'p-examples-neu': 'Paid neutral comment examples',
   'p-examples-neg': 'Paid negative comment examples',
   'p-takeaways': 'Paid key takeaways',
+  'bu-kpis': 'Brand without brand-owned, data tiles',
+  'bu-daily': 'Brand without brand-owned, results over time',
+  'bu-sent': 'Brand without brand-owned, share of sentiment',
+  'bu-cross': 'Brand without brand-owned, sentiment by media type',
+  'bu-ytd': 'Brand without brand-owned, sentiment, year to date',
+  'bu-posneu': 'Brand without brand-owned, positive and neutral with negative, year to date',
+  'bu-reddit': 'Brand without brand-owned, Reddit sentiment, year to date',
+  'bu-media': 'Brand without brand-owned, share of media types',
+  'bu-mediasent': 'Brand without brand-owned, share of media types by sentiment',
+  'bu-themes': 'Brand without brand-owned, keyword themes',
+  'bu-trends': 'Brand without brand-owned, trends in keyword themes',
+  'bu-authors': 'Brand without brand-owned, top authors',
 }
 
 /** The words a box shows: the keyword appendix boxes their own, every other box the shared analysis wording. */
