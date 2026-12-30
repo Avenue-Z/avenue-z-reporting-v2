@@ -3,7 +3,9 @@ import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { AEOModel } from '@/lib/peec/models'
+import { profoundReportWindow } from './report-window'
 
 const BASE_URL = 'https://api.tryprofound.com'
 
@@ -142,6 +144,8 @@ export type ProfoundOverview = {
   competitorWeeklyVisibility: WeeklyVisibility[]
   dailyVisibility: DailyPoint[]
   competitorDailyVisibility: DailyPoint[]
+  /** Set early in a year, while the trend shows all of last year (lib/aeo/trend-window.ts): that year. Else year to date. */
+  trendLastYear?: number | null
   competitorAverages: CompetitorAverages
   brandRankings: BrandRanking[]
   topDomains: TopDomain[]
@@ -428,8 +432,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string):
   // (Jan 1 of the current year through today's date), independent of the page
   // date picker. Earlier FB-022 used mainDates.endDate which still reacted to
   // custom historical ranges. Tina's literal ask: "make static to always show YTD."
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  // Until the new year has four full weeks it draws last year instead (issue 882, trend-window.ts). The end is cut at
+  // Profound's today (US Eastern): it refuses a later one, which the UTC date is every evening.
+  const trend = trendWindow()
+  const ytd = profoundReportWindow(trend)
 
   const base = (dates: { start_date: string; end_date: string }) => ({
     category_id: categoryId,
@@ -453,7 +459,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string):
     domainTypesRes,
     promptsRes,
     promptTopicsRes,
-    weeklyYTDRes,
+    trendRes,
   ] = await Promise.all([
     profoundPost('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
     profoundPost('/v1/reports/visibility', { ...base(prior), metrics: BRAND_METRICS, dimensions: ['asset_name'] }),
@@ -465,7 +471,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string):
     profoundPost('/v1/reports/visibility', { ...base(current), metrics: BRAND_METRICS, dimensions: ['prompt'], ...brandFilter }),
     profoundPost('/v1/reports/visibility', { ...base(current), metrics: ['visibility_score'], dimensions: ['prompt', 'topic'] }),
     // FB-022: YTD trend for the visibility chart.
-    profoundPost('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }),
+    ytd ? profoundPost('/v1/reports/visibility', { ...base(ytd), metrics: ['visibility_score'], dimensions: ['date', 'asset_name'], date_interval: 'day' }) : null,
   ])
 
   // --- Brand rankings ---
@@ -478,8 +484,10 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string):
   // dailyVisibility/competitorDailyVisibility are ALWAYS YTD for the trend chart.
   const weeklyVisibility           = groupByWeekFromRows(weeklyRes.data,    isYou)
   const competitorWeeklyVisibility = groupByWeekFromRows(weeklyRes.data,    (a) => !isYou(a))
-  const dailyVisibility            = groupByDayFromRows(weeklyYTDRes.data,  isYou)
-  const competitorDailyVisibility  = groupByDayFromRows(weeklyYTDRes.data,  (a) => !isYou(a))
+  // (or last year early in a year, issue 882).
+  const { rows: trendRows, lastYear: trendLastYear } = trendRowsToShow(trendRes?.data ?? [], (r) => splitDateAsset(r.dimensions).dateStr, trend)
+  const dailyVisibility            = groupByDayFromRows(trendRows,  isYou)
+  const competitorDailyVisibility  = groupByDayFromRows(trendRows,  (a) => !isYou(a))
 
   // --- Competitor averages ---
   const competitors = brandRankings.filter((b) => !b.isYou)
@@ -582,6 +590,7 @@ async function getProfoundOverviewImpl(clientSlug?: string, dateRange?: string):
     competitorWeeklyVisibility,
     dailyVisibility,
     competitorDailyVisibility,
+    trendLastYear,
     competitorAverages,
     brandRankings,
     topDomains,
@@ -612,7 +621,9 @@ export const getProfoundOverview = cached(
     // v5 = FB-022: visibility trend chart now uses a separate YTD fetch
     //      (dailyVisibility/competitorDailyVisibility), while weeklyVisibility
     //      stays picker-range bound for the demand-overview consumer.
-    version: 'v5',
+    // v6 = early in a year the daily trend is last year, named by trendLastYear (issue 882).
+    version: 'v6',
+    keyPart: trendKey,
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

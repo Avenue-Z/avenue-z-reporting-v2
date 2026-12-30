@@ -94,6 +94,9 @@ export default defineConfig({
       'e2e/export/pair.test.ts',
       'components/layout/sticky-report-header.test.tsx',
       'components/report-sections/**/*.test.{ts,tsx}',
+      'lib/aeo/trend-window.test.ts',
+      'lib/aeo/trend-cache.test.ts',
+      'lib/aeo/trend-production.test.ts',
       'lib/aeo-outbound/**/*.test.{ts,tsx}',
       // The Paid Ads Sentiment OpenAI client (spec 2026-12-02-paid-ads-sentiment-design.md, 7.6).
       'lib/openai/**/*.test.ts',

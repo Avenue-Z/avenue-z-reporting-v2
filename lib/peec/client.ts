@@ -6,6 +6,7 @@ import { citationTotalsByModel } from './by-model'
 import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -196,6 +197,8 @@ export type PeecOverview = {
   competitorWeeklyVisibility: WeeklyVisibility[]
   dailyVisibility: DailyPoint[]
   competitorDailyVisibility: DailyPoint[]
+  /** Set early in a year, while the trend shows all of last year (lib/aeo/trend-window.ts): that year. Else year to date. */
+  trendLastYear?: number | null
   competitorAverages: CompetitorAverages
   brandRankings: BrandRanking[]
   topDomains: TopDomain[]
@@ -338,14 +341,19 @@ function groupByDay(rows: ApiBrandRow[]): DailyPoint[] {
 
 // --- Paginated fetch for the selected date range ---
 
+/** The most rows one paged list reads: well above a year of daily rows for a project with dozens of brands. The rows come
+ *  oldest first, so a list that stops early loses its newest days (it stopped at 10,000 before). */
+const PEEC_MAX_ROWS = 100_000
+
+/** One page of 10,000 returns the same rows as twenty pages of 500, so a long list is two requests, not thirty or more. */
 async function fetchAllRows(
   body: Record<string, unknown>,
   projectId?: string
 ): Promise<ApiBrandRow[]> {
-  const limit = 500
+  const limit = 10_000
   const allRows: ApiBrandRow[] = []
   let offset = 0
-  while (offset < 10000) {
+  while (offset < PEEC_MAX_ROWS) {
     const page = await peecPost<{ data: ApiBrandRow[] }>(
       '/reports/brands',
       { ...body, limit, offset },
@@ -406,12 +414,13 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string): Pro
   // custom historical ranges (Tina's literal ask was "make static to always
   // show YTD"). Routes ONLY dailyVisibility/competitorDailyVisibility to this
   // window. Everything else (rankings, domains, KPIs) stays on the picker range.
-  const todayISO = new Date().toISOString().slice(0, 10)
-  const ytd = { start_date: `${todayISO.slice(0, 4)}-01-01`, end_date: todayISO }
+  // Until the new year has four full weeks it draws last year instead (issue 882, trend-window.ts).
+  const trend = trendWindow()
+  const ytd = { start_date: trend.startDate, end_date: trend.endDate }
 
   const pid = resolvedProjectId // shorthand
 
-  const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsYTD] = await Promise.all([
+  const [currentBrandsRes, priorBrandsRes, domainsRes, domainsPriorRes, promptBrandsRes, queriesRes, llmBrandsRes, llmDomainsRes, tagsRes, promptsRes, promptBrandsPriorRes, trendRows, trendRowsFetched] = await Promise.all([
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...current }, pid),
     peecPost<{ data: ApiBrandRow[] }>('/reports/brands', { ...prior }, pid),
     // FB-059: limit raised 500 -> 5000. A live probe against Peec for the
@@ -458,6 +467,11 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string): Pro
     fetchAllRows({ ...ytd,     dimensions: ['date'] }, pid),
   ])
 
+  for (const [label, rows] of [['trend', trendRows], ['YTD trend', trendRowsFetched]] as const) {
+    if (rows.length >= PEEC_MAX_ROWS) console.warn(`[peec] overview ${label} rows hit ${PEEC_MAX_ROWS} for ${clientSlug ?? '(env)'}; figures may be partial`)
+  }
+
+  const { rows: trendRowsYTD, lastYear: trendLastYear } = trendRowsToShow(trendRowsFetched, (r) => r.date, trend)
 
   // --- Brand rankings ---
   const currentAgg = aggregateBrandRows(currentBrandsRes.data ?? [])
@@ -691,7 +705,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string): Pro
 
   // --- Visibility trend ---
   // weeklyVisibility/competitorWeeklyVisibility: picker-range bound (demand-overview reads these).
-  // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022).
+  // dailyVisibility/competitorDailyVisibility: ALWAYS YTD per Tina v2 (FB-022), or last year early in a year (issue 882).
   const filterYou  = (rows: ApiBrandRow[]) => rows.filter((r) =>
     yourBrand ? r.brand.name.toLowerCase().includes(yourBrand.toLowerCase()) : true
   )
@@ -821,6 +835,7 @@ async function getPeecOverviewImpl(clientSlug?: string, dateRange?: string): Pro
     competitorWeeklyVisibility,
     dailyVisibility,
     competitorDailyVisibility,
+    trendLastYear,
     competitorAverages,
     brandRankings,
     topDomains,
@@ -873,7 +888,10 @@ export const getPeecOverview = cached(
     // v11 = PR 207 CR4: response now carries yourBrandResolved, so a consumer can
     //       tell an all-brands average apart from the client's own visibility.
     //       v10 entries lack the field and would read as resolved.
-    version: 'v11',
+    // v12 = the daily trend is read whole (it stopped at 10,000 rows), and early in a year it is last year, named by
+    //       trendLastYear (issue 882).
+    version: 'v12',
+    keyPart: trendKey,
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
