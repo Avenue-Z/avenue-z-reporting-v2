@@ -1,11 +1,9 @@
 import type { Metadata } from 'next'
 
-// Public, no login (proxy.ts does not match /shopify-app). The wording is a draft until open item O23 is settled.
+// Public, no login (proxy.ts does not match /shopify-app). Retention, who can see it and the contact were decided on
+// 2026-12-29 (open item O23). The names line was settled the same day on the development store: the report query
+// loaded only once all four Level 2 fields were granted. The page stays marked Draft until Thomas confirms it.
 export const metadata: Metadata = { title: 'Avenue Z Reporting: Privacy policy' }
-
-function Pending() {
-  return <span className="text-text-muted italic">To be confirmed before launch</span>
-}
 
 export default function PrivacyPage() {
   return (
@@ -17,7 +15,8 @@ export default function PrivacyPage() {
           <h2 className="mb-2 text-xl font-bold">What the app reads</h2>
           <p>
             Daily totals for your store: total sales, orders, new customers and returning customers, and the store&apos;s currency.
-            It does not request or store names, emails, phone numbers, addresses or individual orders.
+            Shopify requires the app to have permission to customer names, emails, phone numbers and addresses to show
+            these totals. The app does not read or store them, or individual orders.
           </p>
         </section>
         <section>
@@ -30,19 +29,21 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">Why, and where it is kept</h2>
           <p>
-            The totals are used for your store&apos;s Avenue Z reports. They are kept in Google Cloud and Neon, and are never sold.
+            The totals are used for your store&apos;s Avenue Z reports. They are kept in Google Cloud, Neon and Vercel, and are never sold.
           </p>
         </section>
         <section>
-          <h2 className="mb-2 text-xl font-bold">How long it is kept while the app is installed</h2>
+          <h2 className="mb-2 text-xl font-bold">How long it is kept</h2>
           <p>
-            <Pending />
+            We keep it while the app is installed and you work with Avenue Z, so your reports can compare against
+            earlier periods. If you uninstall the app or stop working with us, we delete it within 30 days.
           </p>
         </section>
         <section>
           <h2 className="mb-2 text-xl font-bold">Who can see it</h2>
           <p>
-            <Pending />
+            Avenue Z staff, including the engineers who run the reporting platform, and the people at your company who
+            use your Avenue Z reports. Other Avenue Z clients never see it.
           </p>
         </section>
         <section>
@@ -55,7 +56,11 @@ export default function PrivacyPage() {
         <section>
           <h2 className="mb-2 text-xl font-bold">Contact</h2>
           <p>
-            <Pending />
+            Questions about your data, or a request to delete it:{' '}
+            <a className="underline" href="mailto:privacy@avenuez.com">
+              privacy@avenuez.com
+            </a>
+            .
           </p>
         </section>
       </div>
