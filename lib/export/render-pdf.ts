@@ -151,6 +151,19 @@ export async function renderPdf(
   }
 }
 
+/** The unpacking in progress, on globalThis so two export routes on one instance share it: they share its /tmp, but each can
+ *  be bundled with its own copy of this module. */
+const UNPACKING = Symbol.for('avenue-z.export.chromium-unpacking')
+const shared = globalThis as { [UNPACKING]?: Promise<string> }
+
+/** The serverless Chromium's path once it is fully unpacked. An instance's first export unpacks it into /tmp, and
+ *  chromium.executablePath() takes the file existing as ready: a second export arriving meanwhile was handed a half-written
+ *  binary and failed at launch. So exports that overlap wait for one unpacking. Cleared when it settles: the finished file
+ *  is then returned at once, and a failure is not kept for later exports. */
+function chromiumPath(chromium: { executablePath(): Promise<string> }): Promise<string> {
+  return (shared[UNPACKING] ??= chromium.executablePath().finally(() => { shared[UNPACKING] = undefined }))
+}
+
 /** Chromium for this environment: the serverless build on Vercel, a local Chrome elsewhere. */
 export async function launchChromium(): Promise<BrowserLike> {
   const { default: puppeteer } = await import('puppeteer-core')
@@ -159,7 +172,7 @@ export async function launchChromium(): Promise<BrowserLike> {
     // As @sparticuz/chromium's README: its args through puppeteer's defaults, and the headless shell build.
     const browser = await puppeteer.launch({
       args: await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
-      executablePath: await chromium.executablePath(),
+      executablePath: await chromiumPath(chromium),
       headless: 'shell',
     })
     return browser as unknown as BrowserLike
