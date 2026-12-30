@@ -69,6 +69,7 @@ export default defineConfig({
       'lib/auth/protected-pages.test.ts',
       'lib/auth/api-routes.test.ts',
       'proxy.test.ts',
+      'lib/hubspot/client.year.test.ts',
       'lib/dash-social/content.test.ts',
       'lib/dash-social/uncached.test.ts',
       'lib/cache-warm/run.test.ts',
