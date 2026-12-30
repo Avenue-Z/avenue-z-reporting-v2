@@ -1,8 +1,9 @@
 name: DB migrate (manual)
 
-# Runs `drizzle-kit migrate` against a target database using a secret stored in
-# GitHub — the connection string never touches a developer machine, and Drizzle's
-# __drizzle_migrations table is updated normally (no drift). Manual trigger only.
+# Applies every pending migration to a target database using a secret stored in
+# GitHub, so the connection string never touches a developer machine. It goes by the
+# hash of each file (scripts/migrate-http.ts), so an older migration that is still
+# missing is applied and never skipped. Manual trigger only.
 on:
   workflow_dispatch:
 
@@ -20,6 +21,6 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Run migrations
-        run: npm run db:migrate
+        run: npx tsx scripts/migrate-http.ts
         env:
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}

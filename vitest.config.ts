@@ -15,6 +15,7 @@ export default defineConfig({
       'lib/report-sections/**/*.test.{ts,tsx}',
       'lib/paid-media/**/*.test.{ts,tsx}',
       'lib/bq/**/*.test.ts',
+      'lib/db/migrate-by-hash.pglite.test.ts',
       'lib/paid-search/base.bq.test.ts',
       'lib/linkedin/base.bq.test.ts',
       'lib/linkedin/geo.bq.test.ts',

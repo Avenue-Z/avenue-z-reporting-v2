@@ -5,7 +5,7 @@
 # connection strings are near-identical, and the command that migrates staging is
 # character-for-character the command that migrates PRODUCTION apart from a host we
 # cannot eyeball reliably. So the target is allow-listed by endpoint id, and anything
-# that is not staging is refused before drizzle-kit is ever invoked.
+# that is not staging is refused before anything runs.
 #
 # The allow-list is deliberately positive: this script has no idea what prod's endpoint
 # is, and does not need to. Anything that isn't staging is not staging.
@@ -14,9 +14,9 @@
 # Needs:  .env.staging (gitignored) containing the staging branch's UNPOOLED URL:
 #             DATABASE_URL_UNPOOLED=postgres://...ep-restless-union-aqkw7ig0.../...
 #
-# Mechanism: drizzle.config.ts calls dotenv's config({ path: '.env.local' }), and dotenv
-# does NOT override variables already present in the environment. So exporting
-# DATABASE_URL_UNPOOLED here wins over .env.local, and dev's URL is never consulted.
+# Mechanism: scripts/migrate-http.ts reads DATABASE_URL_UNPOOLED from the environment and no
+# env file, so the URL checked below is the only one it can use. It goes by the hash of each
+# file, so an older migration that is still missing is applied and never skipped.
 
 set -euo pipefail
 
@@ -36,8 +36,7 @@ Create it (it is gitignored) with the staging branch's UNPOOLED connection strin
     DATABASE_URL_UNPOOLED=postgres://...${STAGING_ENDPOINT}.../neondb?sslmode=require
 
 Get it from the Neon console with the 'staging' branch selected — take the
-DIRECT/UNPOOLED string, not the pooled one. drizzle-kit migrates over a direct
-connection.
+DIRECT/UNPOOLED string, not the pooled one.
 EOF
   exit 1
 fi
@@ -73,7 +72,7 @@ echo "Target: staging Neon branch ($STAGING_ENDPOINT)"
 echo "Applying pending migrations from ./drizzle …"
 echo
 
-DATABASE_URL_UNPOOLED="$STAGING_URL" npx drizzle-kit migrate
+DATABASE_URL_UNPOOLED="$STAGING_URL" npx tsx scripts/migrate-http.ts
 
 echo
 echo "Done. Verify with the staging branch selected in the Neon SQL Editor:"
