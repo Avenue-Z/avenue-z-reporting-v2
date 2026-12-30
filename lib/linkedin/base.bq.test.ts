@@ -58,6 +58,18 @@ describe('linkedinQuery backend', () => {
     expect(readLinkedInMarts).not.toHaveBeenCalled()
     expect(vi.mocked(smQuery).mock.calls[0][0].fields).toEqual(['spend'])
   })
+  test('BigQuery needs no Supermetrics key: a client without one is served from the marts', async () => {
+    vi.stubEnv('BQ_CLIENTS', 'bq-only')
+    vi.mocked(getClientBySlug).mockResolvedValue({ linkedinConfig: { linkedinAdAccountId: '1' }, smApiKeyEnvVar: null } as never)
+    vi.mocked(readLinkedInMarts).mockResolvedValue([{ spend: '1.5' }])
+    expect(await linkedinQuery('bq-only', ['spend'], RANGE)).toEqual([{ spend: '1.5' }])
+    expect(smQuery).not.toHaveBeenCalled()
+  })
+  test('off BigQuery, a client without a Supermetrics key still fails, naming the missing setting', async () => {
+    vi.mocked(getClientBySlug).mockResolvedValue({ linkedinConfig: { linkedinAdAccountId: '1' }, smApiKeyEnvVar: null } as never)
+    await expect(linkedinQuery('bq-only', ['spend'], RANGE)).rejects.toThrow('sm_api_key_env_var missing for bq-only')
+    expect(smQuery).not.toHaveBeenCalled()
+  })
   test('a BigQuery failure throws and is logged; Supermetrics is never called (C10, finding 6)', async () => {
     vi.mocked(readLinkedInMarts).mockRejectedValue(new Error('timeout'))
     await expect(linkedinQuery('renaissance', ['spend'], RANGE)).rejects.toThrow('timeout')

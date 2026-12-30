@@ -1,7 +1,6 @@
 // The pages a bulk export offers (spec 2026-10-14-bulk-pdf-export-design B2): the client's server-exportable reports in
 // sidebar order (ALL_REPORT_SLUGS), enabled and not hidden, each with the tabs its sidebar shows. A hidden tab is left
 // out: the page and resolveExportView show it as the section's Overview, so it would export the Overview twice.
-// Paid Media's sidebar lists every tab, but the page renders a hidden one as its Overview, so the same rule applies.
 import { aeoSubsections, ALL_REPORT_SLUGS, PAID_MEDIA_SUBSECTIONS, REPORT_NAMES, organicSocialSubsections, visibleSubsections } from '@/lib/constants'
 import type { ExportViewClient } from './report-view'
 import { isServerExportSection, type ServerExportSection } from './sections'
