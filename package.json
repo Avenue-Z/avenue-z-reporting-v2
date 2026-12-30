@@ -9,7 +9,7 @@
     "lint": "eslint",
     "check:rsc": "tsx scripts/check-rsc-props.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "tsx --env-file=.env.local scripts/migrate-http.ts",
     "db:migrate:staging": "bash scripts/migrate-staging.sh",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx --env-file=.env.local scripts/seed.ts",

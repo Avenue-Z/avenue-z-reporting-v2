@@ -3,6 +3,12 @@
 Schema changes that have been removed from application code but not yet
 applied to the database.
 
+**How migrations run (changed 2026-12-30, issue 891).** `npm run db:migrate`, `npm run db:migrate:staging` and the manual
+production workflow all run `scripts/migrate-http.ts`. It goes by the hash of each file, so an older migration that is still
+missing gets applied. Before that date they ran `drizzle-kit migrate`, which goes by time and skipped those silently. Notes
+below that warn against `db:migrate` describe that old behavior. Each run still applies everything that is pending, other
+tools' migrations included, so check what is pending on that database first.
+
 ## Drop `users.demo_mode` column
 
 The demo-mode toggle was removed in `feat/remove-demo-mode` (2026-06-25). The
