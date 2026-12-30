@@ -84,8 +84,19 @@ test('one readonly GET; the grid comes back; non-200 and timeouts throw without 
   expect(init.signal).toBeInstanceOf(AbortSignal)
   expect(vi.mocked(GoogleAuth).mock.calls[0][0]).toMatchObject({ scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'] })
 
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('no', { status: 429 })))
-  const e = await readYtdTabImpl(ID, 'Test Co').catch((x) => x)
+  // A 429 is retried once after 1 s (spec 2026-12-08-sheets-read-retry-design.md), so it ends after 2 fetches.
+  const busy = vi.fn(async () => new Response('no', { status: 429 }))
+  vi.stubGlobal('fetch', busy)
+  vi.useFakeTimers()
+  let e
+  try {
+    const p = readYtdTabImpl(ID, 'Test Co').catch((x) => x)
+    await vi.advanceTimersByTimeAsync(1000)
+    e = await p
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(busy).toHaveBeenCalledTimes(2)
   expect(e).toBeInstanceOf(YtdSheetReadError)
   expect(e.status).toBe('429')
   expect(String(e.message)).not.toContain(ID)
@@ -150,8 +161,17 @@ test('a shared failure reaches both callers, is not kept, and leaves no unhandle
   try {
     const fetchMock = vi.fn(async () => new Response('no', { status: 500 }))
     vi.stubGlobal('fetch', fetchMock)
-    const [a, b] = await Promise.all([readYtdTab(ID, 'T').catch((e) => e), readYtdTab(ID, 'T').catch((e) => e)])
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // A 500 is retried once after 1 s (spec 2026-12-08-sheets-read-retry-design.md): one shared read, 2 fetches.
+    vi.useFakeTimers()
+    let a: unknown, b: unknown
+    try {
+      const both = Promise.all([readYtdTab(ID, 'T').catch((e) => e), readYtdTab(ID, 'T').catch((e) => e)])
+      await vi.advanceTimersByTimeAsync(1000)
+      ;[a, b] = await both
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect((a as YtdSheetReadError).status).toBe('500')
     expect(b).toBe(a)
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ values: [['ok']] }), { status: 200 })))

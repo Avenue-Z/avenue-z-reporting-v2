@@ -90,7 +90,34 @@ const TIMEOUT_MS = 10_000
 /** One read under one 10 second deadline that covers the token, the request and the body: a stall anywhere ends as
  *  a 'timeout' rather than holding the block's Suspense boundary open (lib/cache.ts, NEGATIVE CACHING). */
 export async function readYtdTabImpl(sheetId: string, tab: string): Promise<unknown[][]> {
-  return underDeadline((signal) => read(sheetId, tab, signal))
+  return underDeadline((signal) => withRetry((s) => read(sheetId, tab, s), signal, 'tab'))
+}
+
+/** Statuses Google gives for a passing failure (spec docs/superpowers/specs/2026-12-08-sheets-read-retry-design.md, R1).
+ *  Everything else (400 'gone', 401/403/404, malformed, auth, timeout, the key errors) is final on the first attempt. */
+const RETRYABLE = new Set(['429', '500', '502', '503', '504', 'network'])
+const RETRY_WAIT_MS = 1000
+
+/** One retry after 1 s, inside the caller's deadline: when the deadline aborts, the wait ends and no second request
+ *  starts (R4, R5). The log line carries the reader and the status only, never the sheet id or the tab (R7). */
+async function withRetry<T>(attempt: (signal: AbortSignal) => Promise<T>, signal: AbortSignal, reader: 'tab' | 'titles'): Promise<T> {
+  try {
+    return await attempt(signal)
+  } catch (e) {
+    if (!(e instanceof YtdSheetReadError) || !RETRYABLE.has(e.status) || signal.aborted) throw e
+    console.warn(`[organic-social] google sheet read retry reader=${reader} status=${e.status}`)
+    await abortableWait(RETRY_WAIT_MS, signal)
+    if (signal.aborted) throw new YtdSheetReadError('timeout')
+    return attempt(signal)
+  }
+}
+
+function abortableWait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); resolve() }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+  })
 }
 
 async function underDeadline<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -147,7 +174,7 @@ export const readYtdTab = cached('google-sheets', 'ytdTab', readYtdTabShared, {
 /** The sheet's tab titles, raw (KPI month tabs, spec 2026-11-11-kpi-tab-by-month-design.md): one read-only request for the
  *  titles only, under the same 10 second deadline, the same statuses and the same 'malformed' rule as the tab read. */
 export async function readSheetTabTitlesImpl(sheetId: string): Promise<string[]> {
-  return underDeadline((signal) => titles(sheetId, signal))
+  return underDeadline((signal) => withRetry((s) => titles(sheetId, s), signal, 'titles'))
 }
 
 async function titles(sheetId: string, signal: AbortSignal): Promise<string[]> {
