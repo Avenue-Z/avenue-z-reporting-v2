@@ -36,6 +36,13 @@ export function trendWindow(now: Date = new Date()): TrendWindow {
   return { startDate: `${lastYearCandidate ?? year}-01-01`, endDate: utcToday < yearEnd ? utcToday : yearEnd, year, lastYearCandidate }
 }
 
+/** For the cache key of whatever draws the trend: it turns at midnight New York, the key's own date at midnight UTC (issue 885).
+ *  Both parts are needed. The start is the same on either side of New Year, and the year on either side of Feb 1. */
+export function trendKey(): string {
+  const w = trendWindow()
+  return `${w.year} from ${w.startDate}`
+}
+
 /**
  * The rows the chart draws: one year, never a mix. Early in a year that is last year, but only while it has more days of data
  * than this one, so a client tracked only since New Year gets its January and not an empty chart. `lastYear` names the year

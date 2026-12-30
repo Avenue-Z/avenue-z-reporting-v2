@@ -4,7 +4,7 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
-import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { AEOModel } from '@/lib/peec/models'
 import { profoundRows, type ProfoundNamedRow } from './rows'
 import { profoundReportWindow, profoundReportWindows, forWindow, type ReportWindow } from './report-window'
@@ -760,6 +760,7 @@ export const getProfoundOverview = cached(
     // v12: every report window ends one day later, since Profound leaves the end date out; v11 entries miss each range's last day.
     // v13: early in a year the daily trend is last year, named by trendLastYear (issue 882).
     version: 'v13',
+    keyPart: trendKey,
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },
 )

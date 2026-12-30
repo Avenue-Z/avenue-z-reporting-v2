@@ -6,7 +6,7 @@ import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
 import { rankBrands } from '@/lib/aeo/v2/rank'
-import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import { getProfoundAssets, type ProfoundAsset } from './assets'
@@ -151,6 +151,7 @@ export const getProfoundVisibilityV2 = cached('profound', 'getVisibilityV2', get
   // v5: every report window ends one day later, since Profound leaves the end date out; v4 entries miss each range's last day.
   // v6: early in a year the trend is last year, named by trendLastYear (issue 882).
   version: 'v6',
+  keyPart: trendKey,
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })

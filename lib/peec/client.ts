@@ -7,7 +7,7 @@ import type { DailyPoint, PeriodChange, TopicSource } from '@/lib/aeo/types'
 import { buildPeriodChange } from '@/lib/aeo/period-change'
 import { urlJoinKey } from '@/lib/url'
 import { matchClientName } from '@/lib/aeo/client-match'
-import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 
 const BASE_URL = 'https://api.peec.ai/customer/v1'
 
@@ -1134,6 +1134,7 @@ export const getPeecOverview = cached(
     // v14: the daily trend and per-prompt rows are read whole (they stopped at 10,000 and 5,000 rows). v13 entries hold the cut lists.
     // v15: early in a year the daily trend is last year, named by trendLastYear (issue 882).
     version: 'v15',
+    keyPart: trendKey,
     tags: ['peec-overview'],
     extractTags: ([clientSlug]) => ({ client: clientSlug }),
   },

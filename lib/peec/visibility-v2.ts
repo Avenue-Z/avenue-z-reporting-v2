@@ -5,7 +5,7 @@ import { cached } from '@/lib/cache'
 import { parseDateRange, deriveCompareRange } from '@/lib/ga4/client'
 import { resolveYou } from '@/lib/aeo/v2/you'
 import { rankBrands } from '@/lib/aeo/v2/rank'
-import { trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
+import { trendKey, trendRowsToShow, trendWindow } from '@/lib/aeo/trend-window'
 import type { DailyPoint } from '@/lib/aeo/types'
 import type { BrandRowV2, BrandTrend, CompareMode, VisibilityV2 } from '@/lib/aeo/v2/types'
 import {
@@ -243,6 +243,7 @@ export const getPeecVisibilityV2 = cached('peec', 'getVisibilityV2', getPeecVisi
   // v7: absent position/share-of-voice fields on rows Peec sends without a mention count as 0, not NaN.
   // v8: early in a year the trend is last year, named by trendLastYear (issue 882).
   version: 'v8',
+  keyPart: trendKey,
   healthCritical: false,
   extractTags: ([clientSlug]) => ({ client: clientSlug }),
 })
