@@ -13,6 +13,7 @@ import {
   getContactStatsForRange,
   getPipelineDeals,
 } from '@/lib/hubspot/client'
+import { AEO_REFERENCE_RANGE } from '@/lib/aeo/trend-window'
 import { getPeecOverview } from '@/lib/peec/client'
 import { getClientBySlug } from '@/lib/db/queries'
 
@@ -197,7 +198,7 @@ async function fetchPipeline(clientSlug: string): Promise<PipelineSnapshot | und
 
 async function fetchPeec(clientSlug: string): Promise<PeecSnapshot | undefined> {
   try {
-    const data = await getPeecOverview(clientSlug, 'year_to_date')
+    const data = await getPeecOverview(clientSlug, AEO_REFERENCE_RANGE)
     const youBrand = data.brandRankings.find((b) => b.isYou)
     const topLLM   = data.llmBreakdown.length > 0
       ? data.llmBreakdown.reduce((a, b) => a.visibility > b.visibility ? a : b).model

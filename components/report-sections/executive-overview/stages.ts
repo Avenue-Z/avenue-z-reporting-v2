@@ -217,17 +217,17 @@ export function buildStages({ totals, cmpTotals, peec, trendRows, peecConnected,
     {
       key: 'aeo', source: 'AEO', label: 'AI Visibility',
       metric: latest != null ? `${latest.toFixed(1)}%` : '—',
-      // Share of voice is genuinely year-to-date (it comes from the same
-      // year_to_date-scoped brandRankings query), while the hero metric above
-      // is the last complete week. Naming the window inline keeps the card
+      // Share of voice covers the last 12 months (brandRankings follows
+      // AEO_REFERENCE_RANGE), while the hero metric above is the last
+      // complete week. Naming the window inline keeps the card
       // honest instead of implying both numbers share one window.
-      subMetric: aeoSov != null ? `${aeoSov.toFixed(1)}% share of voice, year to date` : undefined,
+      subMetric: aeoSov != null ? `${aeoSov.toFixed(1)}% share of voice, last 12 months` : undefined,
       delta: latest != null && previous != null ? pct(latest, previous) : undefined,
       color: CHART_COLORS.primary,
       connector: 'drives discovery',
       // The hero metric is the latest COMPLETE week's visibility (see
-      // dropPartialWeek above), not a year-to-date figure, so the badge names
-      // that window instead of claiming YTD.
+      // dropPartialWeek above), not a 12-month figure, so the badge names
+      // that window.
       badge: 'LAST FULL WEEK',
       deltaLabel: 'vs prior week',
       heroLabel: 'visibility rate across tracked prompts',
