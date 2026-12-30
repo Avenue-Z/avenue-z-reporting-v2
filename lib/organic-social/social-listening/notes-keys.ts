@@ -6,10 +6,10 @@ import type { NoteEditorState } from '../annotations'
 
 /** The channel value every Social Listening note is stored under. Never a Dash channel. */
 export const SL_NOTES_CHANNEL = 'SOCIAL_LISTENING'
-/** Results over time, brand and industry: a note on a day. */
-export const SL_DAY_NOTE_CHARTS = ['sl-b-daily', 'sl-i-daily'] as const
-/** The brand year to date graphs: a note on a month (its 1st). */
-export const SL_MONTH_NOTE_CHARTS = ['sl-b-ytd', 'sl-b-posneu', 'sl-b-reddit'] as const
+/** Results over time, brand (both views) and industry: a note on a day. */
+export const SL_DAY_NOTE_CHARTS = ['sl-b-daily', 'sl-i-daily', 'sl-bu-daily'] as const
+/** The brand year to date graphs, in both views: a note on a month (its 1st). */
+export const SL_MONTH_NOTE_CHARTS = ['sl-b-ytd', 'sl-b-posneu', 'sl-b-reddit', 'sl-bu-ytd', 'sl-bu-posneu', 'sl-bu-reddit'] as const
 export type SlNoteChart = (typeof SL_DAY_NOTE_CHARTS)[number] | (typeof SL_MONTH_NOTE_CHARTS)[number]
 
 const DAY_CHARTS = new Set<string>(SL_DAY_NOTE_CHARTS)

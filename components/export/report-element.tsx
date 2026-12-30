@@ -7,6 +7,7 @@ import type { ExportView } from '@/lib/export/report-view'
 import type { AeoRange } from '@/lib/organic-social/aeo-tab/params'
 import { OrganicSocialReport } from '@/components/report-sections/organic-social'
 import type { SlToggleChart } from '@/lib/organic-social/social-listening/params'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
 import { PeecAIReport } from '@/components/report-sections/peec-ai'
 import { PRInfluenceReport } from '@/components/report-sections/peec-ai/pr-influence'
@@ -34,11 +35,13 @@ export interface ExportViewParams {
   slCols?: readonly SlToggleChart[]
   /** The Social Listening authors table's order (slsort); posts when absent. */
   slSort?: SlAuthorSort
+  /** The Social Listening tab's Brand view (slbrand); the section prints All results until the view is released. */
+  slBrand?: SlBrandView
   /** AEO Overview's `?deltas=` as the page holds it (only `off` means anything). */
   deltas?: string | null
 }
 
-export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models, aeo, snapshot, slCols, slSort, deltas }: ExportViewParams): ReactElement {
+export function exportReportElement(view: ExportView, { clientSlug, dateRange, compareRange, models, aeo, snapshot, slCols, slSort, slBrand, deltas }: ExportViewParams): ReactElement {
   switch (view.section) {
     case 'organic-social':
       // Locked months resolve inside OrganicSocialReport from the raw range, as on the page.
@@ -48,7 +51,7 @@ export function exportReportElement(view: ExportView, { clientSlug, dateRange, c
       // prints the client's view of its graph notes too (feedback 2026-12-01, spec 2026-12-01-aeo-tab-1201-feedback.md section 4.5).
       return <OrganicSocialReport clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange} channel={view.channel} view={view.view}
         {...(view.view === 'aeo-informed' ? { aeo: aeo ?? 'month', aeoDeadlineMs: AEO_EXPORT_DEADLINE_MS, exporting: true } : {})}
-        {...(view.view === 'social-listening' ? { exporting: true, ...(slCols?.length ? { slCols } : {}), ...(slSort && slSort !== 'posts' ? { slSort } : {}) } : {})} />
+        {...(view.view === 'social-listening' ? { exporting: true, ...(slCols?.length ? { slCols } : {}), ...(slSort && slSort !== 'posts' ? { slSort } : {}), ...(slBrand === 'unowned' ? { slBrand } : {}) } : {})} />
     case 'peec-ai':
       if (view.subsectionId === 'pr-influence')    return <PRInfluenceReport clientSlug={clientSlug} dateRange={dateRange} models={models} />
       if (view.subsectionId === 'content-impact')  return <ContentImpactReport audience="client" clientSlug={clientSlug} dateRange={dateRange} compareRange={compareRange ?? undefined} models={models} />

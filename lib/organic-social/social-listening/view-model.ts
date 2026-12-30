@@ -6,11 +6,12 @@ import { monthTitle } from '../reporting-months'
 import type { SlBoxId } from './boxes'
 import { brandThemeColor, mediaColor, themeTone } from './colors'
 import { authorBaseline, authorChanges, mediaBaseline, mediaChanges, pct, pointsChange, posNeu, presentedValues, prevMonth, tileChange, ytdSeries, type SlPct, type YtdPoint } from './compare'
+import { OVERVIEW_LABELS, overviewLabelKey, SL_OVERVIEW_IDS, type SlOverviewId } from './overview'
 import { MAX_IMAGES, MAX_POSTS } from './posts'
 import { applyPicks, perMention, sortAuthors, type SlAuthorSort } from './picks'
 import { currentUpload, presentedUpload } from './select'
 import { clientTrends } from './trends'
-import type { SlDay, SlExport, SlMonth, SlMonthData, SlPost, SlSentimentCounts, SlTopic, SlTrendLists, SlUpload } from './types'
+import type { SlBrandView, SlDay, SlExport, SlMonth, SlMonthData, SlPost, SlSentimentCounts, SlTopic, SlTrendLists, SlUpload } from './types'
 
 export type SlSettingView = { brandTopic: string; industryTopic: string | null; industrySample: number | null }
 
@@ -28,6 +29,9 @@ export type SlViewInput = {
   approvedBoxes: ReadonlySet<SlBoxId>
   /** The authors table's order (slsort, Unit F); posts when absent. */
   sort?: SlAuthorSort
+  /** Which of the Brand page's views (spec 2026-12-29). Without brand-owned results, `data` comes from that view's own tables
+   *  and the sections it leaves out are off for everyone. Absent is All results. */
+  brandView?: SlBrandView
 }
 
 /** A tile's fixed id (Unit B): the tooltip table is keyed by it, never by the title text a later copy change could alter. */
@@ -40,23 +44,13 @@ type Influencer = NonNullable<SlExport['influencers']>[number]
  *  client only the shown ones), and reach and engagement per mention (Q4). */
 export type SlAuthorRow = Influencer & { change: number | null; shown: boolean; reachPer: number | null; engagementPer: number | null }
 
-/** An overview card's fixed id, by its position in the export's Overview widget: the parser reads its four cards from
- *  fixed rows (export-parse.ts OVERVIEW_ROWS), and three real exports list them in this order (checked 2026-11-30). The
- *  tooltip table is keyed by it, never by the label text the export carries. */
-export const SL_OVERVIEW_IDS = ['most-active-author', 'most-influential-author', 'most-active-site', 'most-influential-site'] as const
-export type SlOverviewId = (typeof SL_OVERVIEW_IDS)[number]
-const OVERVIEW_LABELS: Record<SlOverviewId, string> = {
-  'most-active-author': 'most active author',
-  'most-influential-author': 'most influential author',
-  'most-active-site': 'most active site',
-  'most-influential-site': 'most influential site',
-}
+export { SL_OVERVIEW_IDS, type SlOverviewId } from './overview'
 /** The id of the card at `index`, or null when its label is not that position's card (a reordered or renamed export), so
  *  a card never takes another card's hint. */
 export function slOverviewId(index: number, label: string): SlOverviewId | null {
   const id = SL_OVERVIEW_IDS[index]
   if (!id) return null
-  return label.trim().replace(/\s+/g, ' ').toLowerCase() === OVERVIEW_LABELS[id] ? id : null
+  return overviewLabelKey(label) === OVERVIEW_LABELS[id] ? id : null
 }
 export type SlOverviewCard = NonNullable<SlExport['overview']>[number] & { shown: boolean; id: SlOverviewId | null }
 
@@ -224,6 +218,7 @@ export function buildTopicView(i: SlViewInput): SlTopicView {
   }
   const ready = current ? readyView(topic, month, current.data, data, clientView, i.sort ?? 'posts') : null
   const isBrand = topic === 'brand'
+  const unowned = i.brandView === 'unowned'
   return {
     topic,
     month,
@@ -234,14 +229,14 @@ export function buildTopicView(i: SlViewInput): SlTopicView {
     sampleLine: topic === 'industry' && i.setting.industrySample !== null ? `The industry topic is a ${i.setting.industrySample}% sample of the conversation, by design.` : null,
     ready,
     show: {
-      owned: ready?.owned != null,
-      conv: !clientView || box('conv'),
-      takeaways: !clientView || box('takeaways'),
-      keywords: !clientView || box('keywords'),
-      posts: isBrand && (!clientView || shownPosts.length > 0 || box('posts')),
+      owned: !unowned && ready?.owned != null,
+      conv: !unowned && (!clientView || box('conv')),
+      takeaways: !unowned && (!clientView || box('takeaways')),
+      keywords: !unowned && (!clientView || box('keywords')),
+      posts: !unowned && isBrand && (!clientView || shownPosts.length > 0 || box('posts')),
       trends: isBrand && (!clientView || approvedLists !== null),
     },
-    posts: isBrand ? shownPosts : [],
+    posts: isBrand && !unowned ? shownPosts : [],
     trends,
   }
 }

@@ -35,6 +35,8 @@ export interface CachedOptions<TArgs extends unknown[]> {
   ttlSeconds?: number
   /** Next.js cache tags for explicit invalidation. Saves expire them with updateTag, inside a Server Action. */
   tags?: string[]
+  /** One more part for the key, read on every call. For a result that also changes at a moment the UTC date does not. */
+  keyPart?: () => string
   /** Tag extractor for PERF log lines. */
   extractTags?: PerfExtractor<TArgs>
   /**
@@ -138,7 +140,8 @@ export function cached<TArgs extends unknown[], TRet>(
 
   return async (...args: TArgs): Promise<TRet> => {
     const wasInvoked = { current: false }
-    const today = new Date().toISOString().slice(0, 10)
+    const day = new Date().toISOString().slice(0, 10)
+    const today = options.keyPart ? `${day}|${options.keyPart()}` : day
 
     return cacheStore.run({ wasInvoked }, async () => {
       let tags: Record<string, string | number | undefined> = {}

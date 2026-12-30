@@ -1,6 +1,6 @@
-import { salesforceQuery, resolveCompareIso } from './base'
+import { salesforceQuery } from './base'
 import { filterByCampaign } from './campaign-filter'
-import { transformWeeklyContacts } from './contacts'
+import { transformWeeklyContacts, weeklyWindows, yearStartWeek } from './contacts'
 import { getClientBySlug } from '@/lib/db/queries'
 import { cached } from '@/lib/cache'
 import { byClient } from '@/lib/perf'
@@ -138,37 +138,40 @@ export function dedupeLeadWeeks(
 }
 
 /**
- * Year-to-date agency-sourced leads by ISO week, plus the same window last year.
+ * This year's agency-sourced leads by ISO week, plus the same weeks last year (weeklyWindows, as contacts.ts).
  * The compare query degrading costs the prior-year figure, not the block, the
  * same contract getSalesforceWeeklyContactsImpl has.
  */
 export async function getSalesforceWeeklyLeadsImpl(slug: string, now: Date = new Date()): Promise<WeeklyContacts> {
-  const dateRange = 'year_to_date'
-  const cmpIso = resolveCompareIso(dateRange, 'previous_year')
+  const { current, prior } = weeklyWindows(now)
   const client = await getClientBySlug(slug)
   const campaignNames = client?.salesforceConfig?.campaignNames
   const [rows, cmpRows] = await Promise.all([
-    getLeadRows(slug, dateRange),
-    cmpIso
-      ? getLeadRowsCompare(slug, cmpIso).catch((e) => {
-          // Degrade, do not fail: the compare window supplies the prior-year
-          // figure and nothing else. The catch sits OUTSIDE the cached wrapper
-          // for the same reason pipeline.ts gives — caught inside, the null
-          // becomes a fulfilled result and gets stored as if it were data.
-          console.error(`[salesforce] leads compare fetch failed for ${slug}:`, e)
-          return null
-        })
-      : Promise.resolve(null),
+    getLeadRows(slug, current),
+    getLeadRowsCompare(slug, prior).catch((e) => {
+      // Degrade, do not fail: the compare window supplies the prior-year
+      // figure and nothing else. The catch sits OUTSIDE the cached wrapper
+      // for the same reason pipeline.ts gives: caught inside, the null
+      // becomes a fulfilled result and gets stored as if it were data.
+      console.error(`[salesforce] leads compare fetch failed for ${slug}:`, e)
+      return null
+    }),
   ])
   // Measured on the RAW response, before dedupe and before the campaign filter,
   // and computed here so it can be passed INTO the filter as well as reported.
   const truncated = rows.length >= LEAD_MAX_ROWS
   const cur = dedupeLeadWeeks(rows, campaignNames, truncated)
   const cmp = cmpRows ? dedupeLeadWeeks(cmpRows, campaignNames, cmpRows.length >= LEAD_MAX_ROWS) : null
-  // cur.unmatched, not cmp's: the compare window matching nothing is an ordinary
-  // empty prior-year baseline, the same call pipeline.ts makes for wonPrior.
+  // A rename is judged on this year's weeks alone. The window also holds the end
+  // of last December, and campaigns carry the year in their name, so at New Year
+  // those rows would match and hide the rename behind zeros.
+  // Never the compare window's: that matching nothing is an ordinary empty
+  // prior-year baseline, the same call pipeline.ts makes for wonPrior.
+  const from = yearStartWeek(now).replace('W', '') // weekOrder's 'YYYY-WW'
+  const thisYear = rows.filter((r) => weekOrder(String(r.yearWeekIso_created ?? '')) >= from)
+  const { unmatched } = filterByCampaign(thisYear, campaignNames, truncated)
   return {
-    ...transformWeeklyContacts(cur.rows, cmp?.rows ?? null, now, cur.unmatched),
+    ...transformWeeklyContacts(cur.rows, cmp?.rows ?? null, now, unmatched),
     // Judged on the RAW response length, before dedupe and before the campaign
     // filter, exactly as pipeline.ts judges stageTruncated: the cap applies to
     // what the API returned, and rows we never saw could have been in scope.

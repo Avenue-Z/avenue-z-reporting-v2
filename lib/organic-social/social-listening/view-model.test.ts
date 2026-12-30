@@ -333,3 +333,35 @@ describe('industry theme colours', () => {
     expect(buildTopicView(input()).ready!.themeColors).toBe('sentiment')
   })
 })
+
+describe('the view without brand-owned results', () => {
+  const m = (month: string, pos: number, neg: number, reddit = true) => up(exp('brand', month, { pos, neu: 0, neg }, reddit ? { sentimentByMedia: [{ media: 'Reddit', pos, neu: 0, neg }] } : {}))
+  const view = (uploads: SlUpload[], over: Partial<SlViewInput> = {}) => buildTopicView(input({ brandView: 'unowned', month: '2026-08', data: data({ uploads }), ...over }))
+
+  test('only its sections: no donut, conversation themes, takeaways, appendix or posts, for staff too', () => {
+    const v = view([m('2026-08', 6, 4)], { data: data({ uploads: [m('2026-08', 6, 4)], posts: [post({ month: '2026-08' })] }) })
+    expect(v.show).toEqual({ owned: false, conv: false, takeaways: false, keywords: false, posts: false, trends: true })
+    expect(v.posts).toEqual([])
+  })
+  test('approved text on the current page never turns a dropped section back on', () => {
+    const v = view([m('2026-08', 6, 4)], { clientView: true, approvedBoxes: new Set<SlBoxId>(['b-conv', 'b-takeaways', 'b-keywords', 'b-posts']) })
+    expect(v.show).toMatchObject({ conv: false, takeaways: false, keywords: false, posts: false })
+  })
+  test('year to date: starts at the first month with a file, keeps a gap, and a month with no Reddit is a gap there', () => {
+    const r = view([m('2026-05', 5, 5), m('2026-07', 8, 2, false), m('2026-08', 6, 4)]).ready!
+    expect(r.ytd.map((p) => p.value?.pos ?? null)).toEqual([null, null, null, null, 50, null, 80, 60])
+    expect(r.reddit!.map((p) => p.value?.pos ?? null)).toEqual([null, null, null, null, 50, null, null, 60])
+  })
+  test('January compares with December and restarts year to date', () => {
+    const r = view([m('2025-12', 5, 5), m('2026-01', 10, 10)], { month: '2026-01' }).ready!
+    expect(r.tiles[0].change).toBe(100)
+    expect(r.ytd).toHaveLength(1)
+  })
+  test('a correction before release becomes the baseline; one after it does not', () => {
+    const first = up(exp('brand', '2026-07', { pos: 5, neu: 0, neg: 5 }), true, '2026-08-01T00:00:00Z')
+    const fix = (beforeOpen: boolean) => up(exp('brand', '2026-07', { pos: 20, neu: 0, neg: 0 }), beforeOpen, '2026-08-05T00:00:00Z')
+    const change = (b: boolean) => view([first, fix(b), m('2026-08', 10, 10)]).ready!.tiles[0].change
+    expect(change(true)).toBe(0)
+    expect(change(false)).toBe(100)
+  })
+})

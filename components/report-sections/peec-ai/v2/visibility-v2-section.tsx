@@ -48,6 +48,7 @@ export async function VisibilityV2Section({
       period={period}
       comparePeriod={comparePeriod}
       showDeltas={ctx.showDeltas}
+      lastYear={v.trendLastYear}
       note={ctx.modelActive ? 'Model filter not applied here: all models.' : null}
     />
   )

@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react'
 import { SENTIMENT_COLORS } from '@/lib/organic-social/social-listening/colors'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import type { SlReadyView } from '@/lib/organic-social/social-listening/view-model'
 import { SlCard, SlSection } from '../design/frames'
 import { AuthorSortControl, PickToggle } from './authors-controls'
@@ -19,7 +20,7 @@ const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
 /** Engagement per mention is small (a few per post), so it keeps one decimal. */
 const oneDecimal = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 })
 
-export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, range, sort, exporting, box }: {
+export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, range, sort, exporting, box, brandView }: {
   r: SlReadyView
   /** "Sep": the change column's heading. */
   prevShort: string
@@ -30,6 +31,8 @@ export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, r
   sort: SlAuthorSort
   exporting: boolean
   box: ReactNode
+  /** The Brand page's view, so a pick lands on the view it was made on. Absent: All results. */
+  brandView?: SlBrandView
 }) {
   if (r.influencers.length === 0) return null
   const editing = caps.canEdit && !exporting
@@ -50,7 +53,7 @@ export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, r
                 {editing && (
                   <p className={f.pickRow}>
                     {!o.shown && <span className={f.hiddenTag}>Hidden from the client</span>}
-                    <PickToggle clientSlug={clientSlug} range={range} kind="card" itemKey={o.label} shown={o.shown} name={o.label} />
+                    <PickToggle clientSlug={clientSlug} range={range} kind="card" itemKey={o.label} shown={o.shown} name={o.label} view={brandView} />
                   </p>
                 )}
               </div>
@@ -88,7 +91,7 @@ export function AuthorsSection({ r, prevShort, networkLabel, caps, clientSlug, r
                     <td className={s.r}>{fmt(i.engagement)}</td>
                     <td className={s.r}>{i.engagementPer === null ? 'n/a' : oneDecimal(i.engagementPer)}</td>
                     {editing && (
-                      <td><PickToggle clientSlug={clientSlug} range={range} kind="author" itemKey={i.authorId} shown={i.shown} name={i.name} /></td>
+                      <td><PickToggle clientSlug={clientSlug} range={range} kind="author" itemKey={i.authorId} shown={i.shown} name={i.name} view={brandView} /></td>
                     )}
                   </tr>
                 )

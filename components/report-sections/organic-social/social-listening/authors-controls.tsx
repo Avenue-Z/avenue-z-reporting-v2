@@ -8,6 +8,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { pickSlItemAction } from '@/app/actions/social-listening'
 import { formatSlSort } from '@/lib/organic-social/social-listening/params'
 import type { SlAuthorSort } from '@/lib/organic-social/social-listening/picks'
+import type { SlBrandView } from '@/lib/organic-social/social-listening/types'
 import { nextHref } from './pending-url'
 import f from '../design/frames.module.css'
 import k from '../design/kit.module.css'
@@ -44,8 +45,8 @@ export function AuthorSortControl({ sort }: { sort: SlAuthorSort }) {
 
 /** Show or hide one author or card for this month. Staff only (the page renders it only for an editor; the action checks
  *  again). The page refreshes with the new answer. */
-export function PickToggle({ clientSlug, range, kind, itemKey, shown, name }: {
-  clientSlug: string; range: string; kind: 'author' | 'card'; itemKey: string; shown: boolean; name: string
+export function PickToggle({ clientSlug, range, kind, itemKey, shown, name, view }: {
+  clientSlug: string; range: string; kind: 'author' | 'card'; itemKey: string; shown: boolean; name: string; view?: SlBrandView
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -54,7 +55,7 @@ export function PickToggle({ clientSlug, range, kind, itemKey, shown, name }: {
   const act = () => start(async () => {
     setError(null)
     let r: { ok: boolean; error?: string }
-    try { r = await pickSlItemAction({ clientSlug, range, kind, key: itemKey, state: next }) } catch { r = { ok: false, error: 'Could not save. Try again.' } }
+    try { r = await pickSlItemAction({ clientSlug, range, kind, key: itemKey, state: next, ...(view === 'unowned' ? { view } : {}) }) } catch { r = { ok: false, error: 'Could not save. Try again.' } }
     if (!r.ok) { setError(r.error ?? 'Could not save. Try again.'); return }
     router.refresh()
   })

@@ -16,11 +16,12 @@ import { db } from '@/lib/db/client'
 import { cached } from '@/lib/cache'
 import {
   byteaToDriver, clients,
-  socialListeningHistory, socialListeningPicks, socialListeningPostImages, socialListeningPosts, socialListeningTrends, socialListeningUploads,
+  socialListeningHistory, socialListeningPicks, socialListeningPostImages, socialListeningPosts, socialListeningTrends, socialListeningUnownedPicks,
+  socialListeningUnownedTrends, socialListeningUnownedUploads, socialListeningUploads,
 } from '@/lib/db/schema'
 import { monthDate, monthKey, toSlMonthData, trimUploads, type SlMonthRowsJson } from './select'
 import { sqlState, UNDEFINED_TABLE } from './sql-state'
-import type { SlExport, SlMonth, SlMonthData, SlPostGroup, SlSentiment, SlTopic, SlTrendLists } from './types'
+import type { SlBrandView, SlExport, SlMonth, SlMonthData, SlPostGroup, SlSentiment, SlTopic, SlTrendLists } from './types'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Page read
@@ -161,6 +162,58 @@ export function getSlMonth(clientId: string, months: SlMonth[]): Promise<SlMonth
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The Brand page without brand-owned results (spec 2026-12-29): its own three tables, read into the same shape. No history
+// rows (they hold what the delivered reports said with brand-owned results) and no posts (the view has none).
+
+const NO_ROWS: SlMonthRowsJson = { uploads: [], history: [], posts: [], images: [], trends: null, picks: [] }
+
+async function getUnownedMonthRowsImpl(clientId: string, monthsKey: string): Promise<SlMonthRowsJson> {
+  const months = monthsKey === '' ? [] : monthsKey.split(',')
+  if (months.length === 0) return NO_ROWS
+  const dates = months.map(monthDate)
+  const served = [...dates].sort().at(-1)!
+  const U = socialListeningUnownedUploads, T = socialListeningUnownedTrends, P = socialListeningUnownedPicks
+  try {
+    const [uploads, trends, picks] = await Promise.all([
+      db.select({ id: U.id, month: U.month, data: U.data, beforeOpen: U.beforeOpen, uploadedAt: U.uploadedAt })
+        .from(U).where(and(eq(U.clientId, clientId), inArray(U.month, dates))).orderBy(asc(U.uploadedAt)),
+      db.select({
+        month: T.month, emerging: T.emerging, decreasing: T.decreasing, newThemes: T.newThemes,
+        approvedEmerging: T.approvedEmerging, approvedDecreasing: T.approvedDecreasing, approvedNew: T.approvedNew, status: T.status,
+      }).from(T).where(and(eq(T.clientId, clientId), eq(T.month, served))).limit(1),
+      db.select({ id: P.id, kind: P.kind, key: P.key, state: P.state, createdAt: P.createdAt })
+        .from(P).where(and(eq(P.clientId, clientId), eq(P.month, served))),
+    ])
+    return {
+      ...NO_ROWS,
+      uploads: trimUploads(uploads.map((u) => ({ ...u, topic: 'brand', uploadedAt: u.uploadedAt.toISOString() }))),
+      trends: trends[0] ?? null,
+      picks: picks.map((p) => ({ ...p, createdAt: p.createdAt.toISOString() })),
+    }
+  } catch (e) {
+    // Only a missing table (0045 not applied yet) reads as no data. Anything else is thrown: this read is cached and a failure
+    // is not, so swallowing it would cache "no data".
+    if (sqlState(e) !== UNDEFINED_TABLE) throw e
+    console.error(`[social-listening] view=unowned tables missing client=${clientId} month=${served} code=${UNDEFINED_TABLE}; showing no data`)
+    return NO_ROWS
+  }
+}
+
+const getUnownedMonthRows = cached('db', 'getSlUnownedMonth', getUnownedMonthRowsImpl, {
+  ttlSeconds: 300,
+  tags: ['db'],
+  extractTags: ([, monthsKey]) => ({ months: monthsKey }),
+})
+
+const getUnownedMonthByKey = cache(async (clientId: string, monthsKey: string): Promise<SlMonthData> =>
+  toSlMonthData(await getUnownedMonthRows(clientId, monthsKey)))
+
+/** getSlMonth for the view without brand-owned results. Called only for a client with the setting (section.tsx). */
+export function getUnownedMonth(clientId: string, months: SlMonth[]): Promise<SlMonthData> {
+  return getUnownedMonthByKey(clientId, [...new Set(months)].sort().join(','))
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Reads for the actions and the image route (uncached: they decide a write or an access)
 
 export type PostState = {
@@ -265,6 +318,16 @@ export async function insertUpload(u: {
     clientId: u.clientId, month: monthDate(u.month), topic: u.topic, data: u.data, raw: u.raw,
     sha256: u.sha256, byteSize: u.byteSize, beforeOpen: u.beforeOpen, uploadedBy: u.by,
   }).returning({ id: socialListeningUploads.id })
+  updateTag('db')
+  return row
+}
+
+/** Store one export without brand-owned results. Append-only, as insertUpload. */
+export async function insertUnownedUpload(u: Omit<Parameters<typeof insertUpload>[0], 'topic'>): Promise<{ id: string }> {
+  const [row] = await db.insert(socialListeningUnownedUploads).values({
+    clientId: u.clientId, month: monthDate(u.month), data: u.data, raw: u.raw,
+    sha256: u.sha256, byteSize: u.byteSize, beforeOpen: u.beforeOpen, uploadedBy: u.by,
+  }).returning({ id: socialListeningUnownedUploads.id })
   updateTag('db')
   return row
 }
@@ -468,49 +531,56 @@ export async function deleteImage(id: string): Promise<boolean> {
   return rows.length > 0
 }
 
+// The view's own trends and picks tables. They have exactly today's columns (select.schema.test.ts checks it), so the cast
+// changes only which table a query names.
+const trendsTable = (view?: SlBrandView) => (view === 'unowned' ? socialListeningUnownedTrends : socialListeningTrends) as typeof socialListeningTrends
+const picksTable = (view?: SlBrandView) => (view === 'unowned' ? socialListeningUnownedPicks : socialListeningPicks) as typeof socialListeningPicks
+
 /** Record a pick for a month (Unit F): always a new row, never an update, so two people picking at once both land and the
  *  newest wins on read. */
-export async function insertPick(p: { clientId: string; month: SlMonth; kind: 'author' | 'card'; key: string; state: 'shown' | 'hidden'; by: string }): Promise<void> {
-  await db.insert(socialListeningPicks).values({ clientId: p.clientId, month: monthDate(p.month), kind: p.kind, key: p.key, state: p.state, createdBy: p.by })
+export async function insertPick(p: { clientId: string; month: SlMonth; kind: 'author' | 'card'; key: string; state: 'shown' | 'hidden'; by: string; view?: SlBrandView }): Promise<void> {
+  await db.insert(picksTable(p.view)).values({ clientId: p.clientId, month: monthDate(p.month), kind: p.kind, key: p.key, state: p.state, createdBy: p.by })
   updateTag('db')
 }
 
 /** Save the month's trend lists as a draft. The approved lists are left as they are, so clients keep seeing them
  *  until the next approval (R2-11). */
-export async function saveTrendsDraft(t: { clientId: string; month: SlMonth; lists: SlTrendLists; by: string }): Promise<void> {
+export async function saveTrendsDraft(t: { clientId: string; month: SlMonth; lists: SlTrendLists; by: string; view?: SlBrandView }): Promise<void> {
+  const T = trendsTable(t.view)
   const now = new Date()
   const set = {
     emerging: t.lists.emerging, decreasing: t.lists.decreasing, newThemes: t.lists.newThemes,
     status: 'draft' as const, updatedBy: t.by, updatedAt: now,
   }
-  await db.insert(socialListeningTrends)
+  await db.insert(T)
     .values({ clientId: t.clientId, month: monthDate(t.month), ...set })
-    .onConflictDoUpdate({ target: [socialListeningTrends.clientId, socialListeningTrends.month], set })
+    .onConflictDoUpdate({ target: [T.clientId, T.month], set })
   updateTag('db')
 }
 
 /** Approve the month's draft lists: copy them into the approved columns clients read. `seen` is what the approver was
  *  shown: the draft is approved only while it still equals it (jsonb equality, in the same statement), so a list saved
  *  after the page opened is never approved unseen. False when there is no draft or it changed. */
-export async function approveTrends(t: { clientId: string; month: SlMonth; by: string; seen: SlTrendLists }): Promise<boolean> {
+export async function approveTrends(t: { clientId: string; month: SlMonth; by: string; seen: SlTrendLists; view?: SlBrandView }): Promise<boolean> {
+  const T = trendsTable(t.view)
   const now = new Date()
   const rows = await db
-    .update(socialListeningTrends)
+    .update(T)
     .set({
-      approvedEmerging: sql`${socialListeningTrends.emerging}`,
-      approvedDecreasing: sql`${socialListeningTrends.decreasing}`,
-      approvedNew: sql`${socialListeningTrends.newThemes}`,
+      approvedEmerging: sql`${T.emerging}`,
+      approvedDecreasing: sql`${T.decreasing}`,
+      approvedNew: sql`${T.newThemes}`,
       status: 'approved', approvedBy: t.by, approvedAt: now,
     })
     .where(and(
-      eq(socialListeningTrends.clientId, t.clientId),
-      eq(socialListeningTrends.month, monthDate(t.month)),
-      eq(socialListeningTrends.status, 'draft'),
-      sql`${socialListeningTrends.emerging} = ${JSON.stringify(t.seen.emerging)}::jsonb`,
-      sql`${socialListeningTrends.decreasing} = ${JSON.stringify(t.seen.decreasing)}::jsonb`,
-      sql`${socialListeningTrends.newThemes} = ${JSON.stringify(t.seen.newThemes)}::jsonb`,
+      eq(T.clientId, t.clientId),
+      eq(T.month, monthDate(t.month)),
+      eq(T.status, 'draft'),
+      sql`${T.emerging} = ${JSON.stringify(t.seen.emerging)}::jsonb`,
+      sql`${T.decreasing} = ${JSON.stringify(t.seen.decreasing)}::jsonb`,
+      sql`${T.newThemes} = ${JSON.stringify(t.seen.newThemes)}::jsonb`,
     ))
-    .returning({ id: socialListeningTrends.id })
+    .returning({ id: T.id })
   if (rows.length > 0) updateTag('db')
   return rows.length > 0
 }

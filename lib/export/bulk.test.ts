@@ -200,3 +200,10 @@ test.each(['previous_year', 'previous_period', 'custom:2026-08-01,2026-08-31'])(
   const r = { ...RANGES, compareRange, fromSection: 'peec-ai' }
   for (const p of [page('peec-ai'), page('paid-media', 'meta'), page('organic-social')]) expect(bulkRequest(p, r).compareRange).toBe(compareRange)
 })
+
+test('only the Social Listening page takes slBrand; every other body is unchanged', () => {
+  const r = { ...RANGES, fromSection: 'organic-social', slBrand: 'unowned' as const }
+  expect(bulkRequest(page('organic-social', 'organic-social-listening'), r)).toMatchObject({ slBrand: 'unowned' })
+  for (const p of [page('organic-social', 'organic-instagram'), page('organic-social', null), page('peec-ai', null)]) expect(bulkRequest(p, r)).not.toHaveProperty('slBrand')
+  expect(bulkRequest(page('organic-social', 'organic-social-listening'), { ...RANGES, fromSection: 'organic-social' })).not.toHaveProperty('slBrand')
+})

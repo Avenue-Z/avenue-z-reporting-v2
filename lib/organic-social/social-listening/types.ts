@@ -9,6 +9,10 @@ export type SlTopic = 'brand' | 'industry'
 /** The open pill: a Talkwalker topic, or the Paid Ads Sentiment pill (spec 2026-12-02-paid-ads-sentiment-design.md, 12). */
 export type SlPill = SlTopic | 'paid'
 
+/** The Brand page's two views (spec 2026-12-29-social-listening-without-brand-owned-design.md): every result, or the second
+ *  monthly export that leaves out the brand's own channels. Absent anywhere means 'all'. */
+export type SlBrandView = 'all' | 'unowned'
+
 /** A month key, `YYYY-MM`. */
 export type SlMonth = string
 
@@ -44,7 +48,7 @@ export type SlExport = {
 }
 
 /** The contract's rules (spec section 6 table). */
-export type SlRuleId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9'
+export type SlRuleId = 'V1' | 'V2' | 'V3' | 'V4' | 'V5' | 'V6' | 'V7' | 'V8' | 'V9' | 'V10'
 
 export type SlParseResult =
   | { ok: true; data: SlExport }

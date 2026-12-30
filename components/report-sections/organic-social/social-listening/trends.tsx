@@ -7,7 +7,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useExportMode } from '@/components/export/export-mode'
 import { approveTrendsAction, saveTrendsAction } from '@/app/actions/social-listening'
-import type { SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
+import type { SlBrandView, SlTrend, SlTrendLists } from '@/lib/organic-social/social-listening/types'
 import s from '../design/kit.module.css'
 
 const EMPTY: SlTrendLists = { emerging: [], decreasing: [], newThemes: [] }
@@ -52,11 +52,14 @@ export function TrendLists({ lists }: { lists: SlTrendLists }) {
   )
 }
 
-export function TrendsBlock({ lists, draft, clientSlug, range, caps }: {
+export function TrendsBlock({ lists, draft, clientSlug, range, caps, view }: {
   lists: SlTrendLists | null
   draft: { lists: SlTrendLists; status: 'draft' | 'approved' } | null
   clientSlug: string; range: string; caps: { canEdit: boolean; canApprove: boolean }
+  /** The Brand page's view these lists belong to. Absent: All results. */
+  view?: SlBrandView
 }) {
+  const viewArg = view === 'unowned' ? { view } : {}
   const exportMode = useExportMode()
   const router = useRouter()
   const staff = caps.canEdit && !exportMode
@@ -105,7 +108,7 @@ export function TrendsBlock({ lists, draft, clientSlug, range, caps }: {
             <button type="button" className={`${s.tbtn} ${s.primary}`} disabled={pending}
               onClick={() => start(async () => {
                 setError(null)
-                done(await saveTrendsAction({ clientSlug, range, emerging: payload('emerging'), decreasing: payload('decreasing'), newThemes: payload('newThemes') }))
+                done(await saveTrendsAction({ clientSlug, range, emerging: payload('emerging'), decreasing: payload('decreasing'), newThemes: payload('newThemes'), ...viewArg }))
               })}>{pending ? 'Saving...' : 'Save'}</button>
             <button type="button" className={s.tbtn} disabled={pending} onClick={() => setEditing(false)}>Cancel</button>
             <span className={s.hint}>One theme per box. Type each change as a number, like 12, -40 or 5.1K; the % is added for you. New themes have no change.</span>
@@ -122,7 +125,7 @@ export function TrendsBlock({ lists, draft, clientSlug, range, caps }: {
             <span className={s.spacer} />
             {draft?.status === 'draft' && caps.canApprove && (
               <button type="button" className={s.tbtn} disabled={pending}
-                onClick={() => start(async () => { setError(null); done(await approveTrendsAction({ clientSlug, range, seen: draft.lists })) })}>Approve</button>
+                onClick={() => start(async () => { setError(null); done(await approveTrendsAction({ clientSlug, range, seen: draft.lists, ...viewArg })) })}>Approve</button>
             )}
             <button type="button" className={s.tbtn} onClick={open}>Edit trends</button>
           </div>

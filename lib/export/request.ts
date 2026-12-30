@@ -26,6 +26,9 @@ export interface ExportRequest {
   /** The Social Listening authors table's order (slsort, Unit F), `reach` or `engagement`; absent for posts, so every other
    *  request is exactly what it was. */
   slSort?: 'reach' | 'engagement'
+  /** The Social Listening tab's Brand page without brand-owned results. Absent for All results, so every other request is
+   *  exactly what it was. The export page decides again whether it may be printed. */
+  slBrand?: 'unowned'
   /** AEO Overview: the page's Show deltas switch is off (`deltas=off`). Absent means deltas show. */
   deltas?: 'off'
   /** AEO Overview: the trend chart's `?aeoTrend=` (competitor keys, or `off`). The export page's chart reads it back from the URL. */
@@ -86,6 +89,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
   if (b.aeo != null && !AEO_RANGES.includes(b.aeo as AeoRange)) return null
   if (b.slCols != null && !isSlColsValue(b.slCols)) return null
   if (b.slSort != null && !isSlSortValue(b.slSort)) return null
+  if (b.slBrand != null && b.slBrand !== 'unowned') return null
   if (b.deltas != null && b.deltas !== 'off') return null
   if (b.aeoTrend != null && exportableAeoTrend(b.aeoTrend) === null) return null
   if (b.aeoMatrix != null && exportableAeoMatrix(b.aeoMatrix) === null) return null
@@ -101,6 +105,7 @@ export function parseExportRequest(body: unknown): ExportRequest | null {
     ...(typeof b.snapshot === 'string' && SNAPSHOT.test(b.snapshot) ? { snapshot: b.snapshot } : {}),
     ...(b.slCols != null ? { slCols: b.slCols as string } : {}),
     ...(b.slSort != null ? { slSort: b.slSort as 'reach' | 'engagement' } : {}),
+    ...(b.slBrand === 'unowned' ? { slBrand: 'unowned' as const } : {}),
     ...(b.deltas === 'off' ? { deltas: 'off' as const } : {}),
     ...(b.aeoTrend != null ? { aeoTrend: b.aeoTrend as string } : {}),
     ...(b.aeoMatrix != null ? { aeoMatrix: b.aeoMatrix as 'platforms' | 'all' } : {}),
@@ -120,6 +125,7 @@ export function exportPagePath(r: ExportRequest): string {
   if (r.snapshot) sp.set('snapshot', r.snapshot)
   if (r.slCols) sp.set('slcols', r.slCols)
   if (r.slSort) sp.set('slsort', r.slSort)
+  if (r.slBrand) sp.set('slbrand', r.slBrand)
   if (r.deltas) sp.set('deltas', r.deltas)
   if (r.aeoTrend) sp.set('aeoTrend', r.aeoTrend)
   if (r.aeoMatrix) sp.set('aeoMatrix', r.aeoMatrix)

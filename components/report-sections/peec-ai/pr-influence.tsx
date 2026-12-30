@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { AEO_REFERENCE_RANGE } from '@/lib/aeo/trend-window'
 import { getPeecOverview } from '@/lib/peec/client'
 import type { TrackedPrompt, TopDomain } from '@/lib/peec/client'
 import { getDomainCoverage, getUrlCitations, getPlacementCitations, domainPromptIds, domainTagNames, avgCitationsByDomain, isPositiveDelta, type DomainCoverage, type UrlCitation } from '@/lib/peec/url-citations'
@@ -203,9 +204,9 @@ export async function PRInfluenceReport({ clientSlug, dateRange = 'last_30_days'
 
   // Fetch remaining data sources in parallel with graceful degradation
   const [peecResult, aiReferralResult, compareAiResult, coverageResult, urlCitationsResult, urlCitationsPriorResult, citationDatesResult, clientConfigResult, placementCitationsResult] = await Promise.allSettled([
-    // Editorial domains / citations here are a stable all-time reference set, so
-    // request YTD explicitly rather than the page date range.
-    getPeecOverview(clientSlug, 'year_to_date'),
+    // Editorial domains / citations here are a stable reference set, so request the last
+    // 12 months rather than the page date range (a year to date is empty on Jan 1, issue 882).
+    getPeecOverview(clientSlug, AEO_REFERENCE_RANGE),
     ga4Query({
       clientSlug,
       dateRange: mainIso,

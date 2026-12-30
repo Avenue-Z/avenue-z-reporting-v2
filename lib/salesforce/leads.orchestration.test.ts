@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest'
 // imports ./base, which reaches lib/db and next-auth, and it reads the client
 // directly for salesforceConfig.campaignNames. Kept out of leads.test.ts so
 // these mocks never touch the pure dedupeLeadWeeks tests.
-vi.mock('@/lib/salesforce/base', () => ({ salesforceQuery: vi.fn(), resolveCompareIso: vi.fn() }))
+vi.mock('@/lib/salesforce/base', () => ({ salesforceQuery: vi.fn() }))
 vi.mock('@/lib/db/queries', () => ({ getClientBySlug: vi.fn() }))
 // cached() calls Next's unstable_cache, which throws outside a request context.
 // A pass-through is what CACHE_DISABLE=1 does in production, so the code under
@@ -54,7 +54,7 @@ vi.mock('@/lib/cache', () => ({
   },
 }))
 
-import { salesforceQuery, resolveCompareIso } from '@/lib/salesforce/base'
+import { salesforceQuery } from '@/lib/salesforce/base'
 import { getClientBySlug } from '@/lib/db/queries'
 import { getSalesforceWeeklyLeadsImpl, LEAD_FIELDS, LEAD_SETTINGS, LEAD_MAX_ROWS } from './leads'
 
@@ -73,8 +73,6 @@ const withScope = (campaignNames?: string[]) =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // Undefined compare window, so these tests exercise the current year only.
-  ;(resolveCompareIso as Mock).mockReturnValue(undefined)
 })
 
 /**
@@ -232,7 +230,7 @@ describe('getSalesforceWeeklyLeadsImpl \u2014 the query it actually issues', () 
     // siblings already assert the literal — contacts.test.ts:295 and
     // pipeline.orchestration.test.ts:144 — so this was a drift from convention.
     expect(salesforceQuery).toHaveBeenCalledWith(
-      'renaissance', LEAD_FIELDS, 'year_to_date',
+      'renaissance', LEAD_FIELDS, '2025-12-15,2026-08-19',
       { settings: { lead_date_field: 'lead_created' }, maxRows: LEAD_MAX_ROWS },
     )
     // And the constant the call site reads really is that literal, so the two
@@ -243,14 +241,13 @@ describe('getSalesforceWeeklyLeadsImpl \u2014 the query it actually issues', () 
   it('sends the same fields and settings on the compare window', async () => {
     // The prior-year series is scoped and bucketed by the same rules; a compare
     // call that dropped either would compare unlike with unlike.
-    ;(resolveCompareIso as Mock).mockReturnValue('2025-01-01,2025-12-31')
     ;(getClientBySlug as Mock).mockResolvedValue(withScope(NAMES))
     ;(salesforceQuery as Mock).mockResolvedValue([row('L1', '2026|30', NAMES[0])])
 
     await getSalesforceWeeklyLeadsImpl('renaissance', NOW)
 
     expect(salesforceQuery).toHaveBeenCalledWith(
-      'renaissance', LEAD_FIELDS, '2025-01-01,2025-12-31',
+      'renaissance', LEAD_FIELDS, '2024-12-16,2025-08-20',
       { settings: { lead_date_field: 'lead_created' }, maxRows: LEAD_MAX_ROWS },
     )
   })
@@ -287,7 +284,6 @@ describe('the cache boundary', () => {
     // The claim the registry cannot make. A composer that calls leadRowsImpl
     // directly leaves the registry identical and the query uncached on every
     // render.
-    ;(resolveCompareIso as Mock).mockReturnValue('2025-01-01,2025-12-31')
     ;(getClientBySlug as Mock).mockResolvedValue(withScope(NAMES))
     ;(salesforceQuery as Mock).mockResolvedValue([row('L1', '2026|30', NAMES[0])])
     cacheCalls.length = 0
@@ -347,5 +343,51 @@ describe('getSalesforceWeeklyLeadsImpl — truncation outranks the campaign accu
     const out = await getSalesforceWeeklyLeadsImpl('renaissance', NOW)
     expect(out.truncated).toBe(false)
     expect(out.campaignUnmatched).toBe(true)
+  })
+})
+
+// Issue 881: leads share the contacts windows, so the week of January 1 is whole here too.
+describe('getSalesforceWeeklyLeadsImpl across New Year', () => {
+  it('counts the last full week, and last year\'s, on January 4 and 13', async () => {
+    ;(getClientBySlug as Mock).mockResolvedValue(withScope(NAMES))
+    const day = 86_400_000
+    // One lead a day, labelled by the ISO week its Thursday falls in.
+    ;(salesforceQuery as Mock).mockImplementation(async (_s: string, _f: string[], range: string) => {
+      const [from, to] = range.split(',').map((d) => Date.parse(`${d}T00:00:00Z`))
+      return Array.from({ length: (to - from) / day + 1 }, (_, i) => {
+        const t = from + i * day
+        const thursday = t + (3 - ((new Date(t).getUTCDay() + 6) % 7)) * day
+        const year = new Date(thursday).getUTCFullYear()
+        const week = Math.floor((thursday - Date.UTC(year, 0, 1)) / (7 * day)) + 1
+        return row(`L${t}`, `${year}|${String(week).padStart(2, '0')}`, NAMES[0])
+      })
+    })
+    const on = async (at: string) => {
+      const w = await getSalesforceWeeklyLeadsImpl('renaissance', new Date(at))
+      return [w.currentWeek, w.previousWeek, w.completedWeekOverWeek, w.priorYearWeek]
+    }
+    expect(await on('2027-01-04T12:00:00Z')).toEqual([1, 7, 0, undefined])
+    expect(await on('2027-01-13T12:00:00Z')).toEqual([3, 7, 0, 7])
+  })
+})
+
+// The window reaches into last December, whose campaigns must not vouch for this year's: campaigns carry the year in their
+// name, so New Year is exactly when one is renamed.
+describe('getSalesforceWeeklyLeadsImpl: a campaign renamed at New Year', () => {
+  const DECEMBER = row('L1', '2026|51', NAMES[0])
+  const on = async (rows: Record<string, string>[], at = '2027-02-10T12:00:00Z') => {
+    ;(getClientBySlug as Mock).mockResolvedValue(withScope(NAMES))
+    ;(salesforceQuery as Mock).mockResolvedValue(rows)
+    return getSalesforceWeeklyLeadsImpl('renaissance', new Date(at))
+  }
+
+  it('is still reported when only last December matches', async () => {
+    expect((await on([DECEMBER, row('L2', '2027|3', '2027 - Inbound Prospecting')])).campaignUnmatched).toBe(true)
+  })
+
+  it('is not reported when this year has a match, or has no leads at all yet', async () => {
+    expect((await on([DECEMBER, row('L2', '2027|03', NAMES[1])])).campaignUnmatched).toBe(false)
+    const january = await on([DECEMBER], '2027-01-05T12:00:00Z')
+    expect(january.campaignUnmatched).toBe(false)
   })
 })

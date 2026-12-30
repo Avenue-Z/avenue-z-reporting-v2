@@ -97,6 +97,10 @@ describe('AeoSectionHead', () => {
 })
 
 describe('the Overview body and nav', () => {
+  // Section 02's headline depends on the date: early in a year its chart may show last year (issue 882).
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-24T12:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   test('every section keeps its number, title and description, and the anchor the nav links to', () => {
     const c = body()
     for (const id of ids) {
