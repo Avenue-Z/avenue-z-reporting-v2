@@ -592,12 +592,14 @@ Numbering note: this was 0040 until #809 merged with its own `0040`; it was rege
 
 Apply it before enabling `CREATIVE_FUNNEL_REFRESH_JOB` in each environment. With the setting empty or invalid the dashboard never queries the table. Clearing the setting disables manual pulls and leaves the history intact.
 
-## Social Listening without brand-owned results (applied on dev 2026-12-29, staging and production pending)
+## Social Listening without brand-owned results (applied on dev 2026-12-29 and staging 2026-12-30, production pending)
 
 `drizzle/0045_social_listening_unowned.sql` adds three tables: `social_listening_unowned_uploads`, `social_listening_unowned_trends` and `social_listening_unowned_picks`. No existing table or row changes. Until a client has the `socialListening.unowned` setting, nothing reads them, and a missing table shows as no data.
 
 **It goes in alone, with `scripts/sl-apply-0045.ts`, before the setting is written.** That script is a dry run unless `--apply`, refuses any host but the one named, puts the three tables and the ledger row in one transaction, and reads them back. Some databases don't have every migration from `0035` to `0044` yet, and those belong to other tools. Once `0045` is recorded on such a database, `npm run db:migrate` (also the manual production workflow) and `npm run db:migrate:staging` go by time and silently skip the older ones. Apply those with `scripts/migrate-http.ts`, which goes by hash. Each database this reaches is listed here with what was still pending on it.
 
 Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-29, alone, on my go, by the first version of that script, kept outside the repo. Before: 49 ledger rows, with `0043`, `0044` and `0045` pending. After: 50 rows, and the three tables are there. **`0043` and `0044` (Creative Funnel) are still pending on dev,** so apply them with `scripts/migrate-http.ts`, never `npm run db:migrate`, which would skip them there.
+
+Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-30, alone, with `scripts/sl-apply-0045.ts` on my go, before the code reached staging (#894). Before: 43 ledger rows, with `0043`, `0044` and `0045` pending. After: 44 rows, the three tables empty, and every other table unchanged. **`0043` and `0044` are still pending there.** The `staging` branch still has the older `npm run db:migrate:staging`, which would skip them, so until #892 reaches it use `scripts/migrate-http.ts`.
 
 Numbering note: if another migration reaches the `dev` branch as `0045` first, this one gets the next number. Keep its SQL exactly as it is: the ledger goes by the hash of the file, so the dev database then still counts it as applied.
