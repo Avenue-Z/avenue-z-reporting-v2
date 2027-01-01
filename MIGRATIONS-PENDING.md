@@ -603,3 +603,13 @@ Applied on dev (`ep-still-tree-aqs8ui6d`) on 2026-12-29, alone, on my go, by the
 Applied on staging (`ep-restless-union-aqkw7ig0`) on 2026-12-30, alone, with `scripts/sl-apply-0045.ts` on my go, before the code reached staging (#894). Before: 43 ledger rows, with `0043`, `0044` and `0045` pending. After: 44 rows, the three tables empty, and every other table unchanged. **`0043` and `0044` are still pending there.** The `staging` branch still has the older `npm run db:migrate:staging`, which would skip them, so until #892 reaches it use `scripts/migrate-http.ts`.
 
 Numbering note: if another migration reaches the `dev` branch as `0045` first, this one gets the next number. Keep its SQL exactly as it is: the ledger goes by the hash of the file, so the dev database then still counts it as applied.
+
+## Creative Funnel record of finished weeks and months (pending)
+
+`drizzle/0046_creative_funnel_record.sql` adds one standalone table, `creative_funnel_record`, with its checks. No existing table or row changes.
+
+Nothing in the dashboard reads or writes it. Our job fills it once its own login may, which is a separate step. Without the table nothing here breaks, so the order of code and migration doesn't matter.
+
+`scripts/migrate-http.ts` applies everything a database is missing, not one file. By the notes above, on dev and staging `0043` and `0044` go in with it. Production can have more, so look at what's pending there first.
+
+Numbering note: if another migration reaches the `dev` branch as `0046` first, this one is generated again with the next number. It hasn't run anywhere.

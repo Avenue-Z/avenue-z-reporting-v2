@@ -1,0 +1,26 @@
+CREATE TABLE "creative_funnel_record" (
+	"account_id" text NOT NULL,
+	"client_slug" text NOT NULL,
+	"kind" text NOT NULL,
+	"since" date NOT NULL,
+	"until" date NOT NULL,
+	"route" text NOT NULL,
+	"pulled_at" timestamp with time zone NOT NULL,
+	"numbers" text NOT NULL,
+	"sha256" text NOT NULL,
+	"fingerprint" text NOT NULL,
+	"recorded_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"copied_sha256" text,
+	CONSTRAINT "creative_funnel_record_account_id_since_until_pk" PRIMARY KEY("account_id","since","until"),
+	CONSTRAINT "creative_funnel_record_account" CHECK ("creative_funnel_record"."account_id" ~ '^[0-9]{1,30}$'),
+	CONSTRAINT "creative_funnel_record_slug" CHECK ("creative_funnel_record"."client_slug" ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
+	CONSTRAINT "creative_funnel_record_period" CHECK (isfinite("creative_funnel_record"."since") and (("creative_funnel_record"."kind" = 'week' and "creative_funnel_record"."until" = "creative_funnel_record"."since" + 6) or ("creative_funnel_record"."kind" = 'month'
+    and extract(day from "creative_funnel_record"."since") = 1 and "creative_funnel_record"."until" = ("creative_funnel_record"."since" + interval '1 month')::date - 1))),
+	CONSTRAINT "creative_funnel_record_route" CHECK ("creative_funnel_record"."route" in ('direct', 'glean')),
+	CONSTRAINT "creative_funnel_record_final" CHECK (("creative_funnel_record"."pulled_at" at time zone 'UTC')::date >= "creative_funnel_record"."until" + 7),
+	CONSTRAINT "creative_funnel_record_pulled" CHECK ("creative_funnel_record"."pulled_at" <= "creative_funnel_record"."recorded_at" + interval '1 hour'),
+	CONSTRAINT "creative_funnel_record_size" CHECK (octet_length("creative_funnel_record"."numbers") between 2 and 20000000),
+	CONSTRAINT "creative_funnel_record_sha256" CHECK ("creative_funnel_record"."sha256" = encode(sha256(convert_to("creative_funnel_record"."numbers", 'UTF8')), 'hex')),
+	CONSTRAINT "creative_funnel_record_fingerprint" CHECK ("creative_funnel_record"."fingerprint" ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT "creative_funnel_record_copied" CHECK ("creative_funnel_record"."copied_sha256" = "creative_funnel_record"."sha256")
+);
