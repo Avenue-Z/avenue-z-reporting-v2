@@ -9,7 +9,7 @@ import { pick } from '@/lib/creative-funnel/pick'
 import { CLIENTS_PATH, setupJob } from '@/lib/creative-funnel/setup'
 import { missingLine, refreshJob, SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
 import { latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
-import { limitReached, spendCap } from '@/lib/creative-funnel/spend-cap'
+import { limitReached, morningsOn } from '@/lib/creative-funnel/spend-cap'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
 
 async function readQueue(report: Report) {
@@ -23,24 +23,6 @@ async function readQueue(report: Report) {
 }
 
 const line = (text: string) => <p role="status" className="mt-1 text-white">{text}</p>
-
-/** The button with its line, and why today's numbers aren't here when they should be. */
-async function refreshStatus(report: Report, button: boolean, late: boolean) {
-  const [queue, limit] = await Promise.all([readQueue(report), late && limitReached()])
-  if (limit) return line(SPENDING_LIMIT)
-  if (!queue) return line("Can't check that right now. Try again.")
-  const now = Date.now()
-  const missing = late && missingLine(queue.row, now, button)
-  return (
-    <>
-      {missing && line(missing)}
-      {button && (
-        <Refresh key={report.id} client={report.clientSlug} range={report.rangeKey}
-          initial={queue.row} shownLoadId={queue.shown} initialNow={now} />
-      )}
-    </>
-  )
-}
 
 export default async function CreativeFunnelPage({
   searchParams,
@@ -73,15 +55,31 @@ export default async function CreativeFunnelPage({
 
   const { report, note } = selected
   const enabled = !!refreshJob(process.env.CREATIVE_FUNNEL_REFRESH_JOB)
-  // With the spending limit set, our 5 AM refresh is on, so a day without new numbers is late even before there's a button.
-  const daily = enabled || !!spendCap()
+  const mornings = morningsOn()
   const now = new Date()
   const pulled = pulledLine(report.pulledAt, now)
   // Keep the date of this range on screen. The daily warning is for the client's newest pull.
-  const old = daily
-    ? reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
-    : pulled.old
-  const control = (enabled || (daily && old)) && !report.paused ? await refreshStatus(report, enabled, old) : null
+  const late = (enabled || mornings)
+    && reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
+  const wanted = !report.paused && (enabled || (mornings && late))
+  const queue = wanted ? await readQueue(report) : null
+  // With no button yet, a client our job has never pulled isn't part of the mornings, so it keeps the weekly warning.
+  const old = enabled || (wanted && (!queue || queue.row)) ? late : pulled.old
+  const due = mornings && late ? queue?.row ?? null : null
+  // Google lets a pull that's under way finish, so that one still has its own line.
+  const limit = due !== null && due.status !== 'running' && await limitReached()
+  const missing = queue ? missingLine(due, queue.shown, now.getTime(), enabled) : ''
+
+  function status() {
+    if (!wanted) return null
+    if (limit) return line(SPENDING_LIMIT)
+    if (!queue) return line(`Can't check that right now. ${enabled ? 'Try again.' : 'Reload the page.'}`)
+    if (!enabled) return missing && line(missing)
+    return (
+      <Refresh key={report.id} client={report.clientSlug} range={report.rangeKey}
+        initial={queue.row} shownLoadId={queue.shown} initialNow={now.getTime()} missing={missing} />
+    )
+  }
   const options = reports.map(({ id, clientSlug, clientName, rangeKey, label }) => ({
     id, clientSlug, clientName, rangeKey, label,
   }))
@@ -101,7 +99,7 @@ export default async function CreativeFunnelPage({
               {old && <p style={{ color: '#FFFC60' }}>These numbers may be out of date.</p>}
             </div>
             {report.paused && <p className="mt-1 text-white">This client is paused. These are its last numbers.</p>}
-            {control}
+            {status()}
             {note && <p className="mt-1 text-white">{note}</p>}
           </div>
         </header>

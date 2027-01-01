@@ -1,3 +1,5 @@
+import { dueRefresh, easternDay } from './dates'
+
 // All instants on the wire are epoch milliseconds, including the database's deadlines.
 export const FIVE_MINUTES = 5 * 60_000
 export const HOUR = 60 * 60_000
@@ -106,14 +108,21 @@ function failureOf(row: RefreshRow | null, now: number) {
   return row.latestSavedAt <= end && now < end + 24 * HOUR ? failureLine(row.error) : ''
 }
 
-/** Why today's numbers aren't here. With `button`, the button's own line already says what's running or what failed, so this only
- *  speaks when that line has nothing to say. Empty for a client our job has never pulled. */
-export function missingLine(row: RefreshRow | null, now: number, button: boolean) {
+/** Why the newest refresh isn't on the page. Only for a client whose numbers are late. With `button`, the button's own line already
+ *  says what's running and what failed since, so this speaks only when that line can't. Empty for a client our job has never pulled. */
+export function missingLine(row: RefreshRow | null, shownLoadId: string, now: number, button: boolean) {
   if (!row) return ''
-  if (isOpen(row)) return button ? '' : 'New numbers are being pulled now.'
-  const failure = failureOf(row, now)
-  if (!failure) return "Today's refresh hasn't come in, and we can't see why. Tell Thomas."
-  return button ? '' : failure.replace(/ Try again.*$/, ' Tell Thomas.')
+  const unlessButton = (text: string) => (button ? '' : text)
+  const due = dueRefresh(new Date(now))
+  if (isOpen(row)) {
+    const stuck = row.status === 'waiting' && !row.behind && now - row.requestedAt > FIVE_MINUTES
+    return unlessButton(stuck ? `${due.whose} refresh hasn't started. Tell Thomas.` : 'New numbers are being pulled now.')
+  }
+  if (row.readyLoadId && row.readyLoadId !== shownLoadId) return unlessButton('New numbers are ready. Reload the page.')
+  // An older failure says nothing about the refresh that was due after it.
+  const failure = easternDay(new Date(failureTime(row))) >= due.day ? failureOf(row, now) : ''
+  if (!failure) return `${due.whose} refresh hasn't come in, and we can't see why. Tell Thomas.`
+  return unlessButton(failure.replace(/ Try again.*$/, ' Tell Thomas.'))
 }
 
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })

@@ -8,13 +8,14 @@ import NewClientPage from './new/page'
 import ClientPage from './[account]/page'
 
 const m = vi.hoisted(() => ({
-  staff: vi.fn(), access: vi.fn(), list: vi.fn(), clients: vi.fn(), read: vi.fn(), history: vi.fn(), people: vi.fn(), changes: vi.fn(), setup: vi.fn(),
+  staff: vi.fn(), access: vi.fn(), list: vi.fn(), clients: vi.fn(), read: vi.fn(), history: vi.fn(), people: vi.fn(), changes: vi.fn(), setup: vi.fn(), limit: vi.fn(),
 }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: m.staff }))
 vi.mock('@/lib/creative-funnel/access', () => ({ setupAccess: m.access, owners: () => ['owner@avenuez.com'] }))
 vi.mock('@/lib/creative-funnel/store', () => ({ listReports: m.list }))
 vi.mock('@/lib/creative-funnel/setup-store', () => ({ listClients: m.clients, readSetup: m.read, history: m.history }))
 vi.mock('@/lib/creative-funnel/people-store', () => ({ readPeople: m.people, recentPeopleChanges: m.changes }))
+vi.mock('@/lib/creative-funnel/spend-cap', () => ({ limitReached: m.limit, morningsOn: () => false }))
 vi.mock('@/components/creative-funnel/viewer', () => ({ Viewer: () => <div>Viewer</div> }))
 vi.mock('@/components/creative-funnel/client-setup', () => ({ ClientSetup: (p: unknown) => { m.setup(p); return <div>Setup</div> } }))
 vi.mock('@/components/creative-funnel/add-client', () => ({ AddClient: () => <div>Add form</div> }))
@@ -37,6 +38,7 @@ beforeEach(() => {
   m.people.mockResolvedValue({ adders: ['adder@avenuez.com'], updatedAt: null })
   m.changes.mockResolvedValue([])
   m.history.mockResolvedValue([])
+  m.limit.mockResolvedValue(false)
 })
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetAllMocks() })
 const account = (id = '1') => ClientPage({ params: Promise.resolve({ account: id }) })
@@ -119,7 +121,7 @@ test("a client's page passes its state, with history only for owners", async () 
   const state = { client: client({}), broken: false, request: null, found: null, preview: null, now: 1 }
   m.read.mockResolvedValue(state)
   render(await account())
-  expect(m.setup).toHaveBeenLastCalledWith({ accountId: '1', initial: state, owner: false, history: [] })
+  expect(m.setup).toHaveBeenLastCalledWith({ accountId: '1', initial: state, owner: false, history: [], limit: false })
   expect(m.history).not.toHaveBeenCalled()
   as('owner')
   render(await account())
@@ -129,4 +131,17 @@ test("a client's page passes its state, with history only for owners", async () 
   render(await account())
   expect(screen.getByText("This client isn't here.")).toBeInTheDocument()
   await expect(account('act_1')).rejects.toThrow('404')
+})
+
+test('the list and a client both open with the spending limit when it was reached', async () => {
+  const limit = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
+  render(await ClientsPage())
+  expect(screen.queryByText(limit)).toBeNull()
+  cleanup()
+  m.limit.mockResolvedValue(true)
+  render(await ClientsPage())
+  expect(screen.getByText(limit)).toBeInTheDocument()
+  m.read.mockResolvedValue({ client: client({}), broken: false, request: null, found: null, preview: null, now: 1 })
+  render(await account())
+  expect(m.setup).toHaveBeenLastCalledWith(expect.objectContaining({ limit: true }))
 })

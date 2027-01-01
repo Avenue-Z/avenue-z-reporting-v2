@@ -33,11 +33,14 @@ type Props = {
   shownLoadId: string
   initial: RefreshRow | null
   initialNow: number
+  /** Why the numbers are late, as the page knew it when it opened. It goes once anything about the newest request changes. */
+  missing?: string
 }
 
-export function Refresh({ client, range, shownLoadId, initial, initialNow }: Props) {
+export function Refresh({ client, range, shownLoadId, initial, initialNow, missing }: Props) {
   const router = useRouter()
   const [row, setRow] = useState(initial)
+  const [opened] = useState({ row: initial, missing })
   const [now, setNow] = useState(initialNow)
   const [lastStart, setLastStart] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -130,7 +133,7 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
   const button = notice && notice !== restartFailed ? undefined : line.button
   return (
     <div className="mt-1 flex h-32 flex-wrap content-center-safe items-center gap-x-2 gap-y-1 overflow-y-auto p-1 text-white @min-[25rem]:h-28 @min-[36rem]:h-20 @min-[54rem]:h-28 @min-[80rem]:h-20">
-      <span role="status" aria-atomic="true" className="min-w-0 empty:sr-only">{notice || line.text}</span>
+      <span role="status" aria-atomic="true" className="min-w-0 empty:sr-only">{notice || (row === opened.row && opened.missing) || line.text}</span>
       {button && (
         <button
           type="button"

@@ -409,3 +409,25 @@ test('hiding a card keeps the keyboard in the list', () => {
   fireEvent.click(button('Show ROAS'))
   expect(button('Hide ROAS')).toHaveFocus()
 })
+
+const LIMIT = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
+test.each(['as the page opens', 'after a press'])('the spending limit (%s) stays until something runs again, and nothing says work is under way', async (when) => {
+  vi.useFakeTimers()
+  const coming = base(make('checking', { draft: view }), { request: req({ kind: 'view' }) })
+  fetched.mockImplementation(async () => new Response(JSON.stringify(coming)))
+  const opens = when === 'as the page opens'
+  render(<ClientSetup accountId="1" initial={opens ? coming : base(make('checking', { draft: view }), { request: req({ kind: 'check', status: 'failed', code: 'stopped' }) })} owner={false} history={[]} limit={opens} />)
+  if (!opens) {
+    mocks.ask.mockResolvedValue({ ok: false, reason: 'spending_limit' })
+    await press('Check again')
+  }
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  expect(status()).toBe(LIMIT)
+  await pass(30_000)
+  expect(fetched).toHaveBeenCalled()
+  expect(status()).toBe(LIMIT)
+  expect(screen.queryByText(/^Pulling ads/)).toBeNull()
+  fetched.mockImplementation(async () => new Response(JSON.stringify({ ...coming, request: req({ kind: 'view', status: 'running' }) })))
+  await pass(15_000)
+  expect(status()).toBe('Saving your setup.')
+})

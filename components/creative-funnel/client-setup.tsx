@@ -12,6 +12,7 @@ import {
   allowed, blockedText, CLIENTS_PATH, codeSentence, compareRange, isOpen, KIND_NAMES, NAME_MAX, previewOpens, REFUSED, requestLine, STATE_NAMES, stepOf,
   UNAVAILABLE, zeroDates, type SetupKind, type SetupRequest, type SetupState, type Step,
 } from '@/lib/creative-funnel/setup'
+import { SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
 import { GOALS, goalFor, isPlainName, OPTIONS_VERSION, startView, type View, type ViewErrors } from '@/lib/creative-funnel/view'
 import { CompareForm } from './compare-form'
 import { PreviewFrame } from './preview'
@@ -63,13 +64,13 @@ function NameForm({ saved, busy, onSave }: { saved: string; busy: boolean; onSav
   )
 }
 
-export type ClientSetupProps = { accountId: string; initial: SetupState; owner: boolean; history: SetupRequest[] }
+export type ClientSetupProps = { accountId: string; initial: SetupState; owner: boolean; history: SetupRequest[]; limit?: boolean }
 
-export function ClientSetup({ accountId, initial, owner, history }: ClientSetupProps) {
+export function ClientSetup({ accountId, initial, owner, history, limit = false }: ClientSetupProps) {
   const router = useRouter()
   const [state, setState] = useState(initial)
   const [sending, setSending] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(limit ? SPENDING_LIMIT : '')
   const [viewErrors, setViewErrors] = useState<ViewErrors>({})
   const [confirm, setConfirm] = useState<{ title: string; label: string; kind: SetupKind; payload: unknown } | null>(null)
   const [leave, setLeave] = useState<(() => void) | null>(null)
@@ -95,7 +96,9 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
         if (response.ok) {
           const next: SetupState = await response.json()
           // It can be answered after a press already brought something newer.
-          setState((shown) => (next.now >= shown.now ? next : shown)); setNotice('')
+          setState((shown) => (next.now >= shown.now ? next : shown))
+          // Google has paused our job, so nothing here moves until something runs again.
+          setNotice((shown) => (shown === SPENDING_LIMIT && next.request?.status !== 'running' ? shown : ''))
         }
         else setNotice(response.status === 403 || response.status === 404 ? REFUSED : UNAVAILABLE)
       } catch {
@@ -196,7 +199,7 @@ export function ClientSetup({ accountId, initial, owner, history }: ClientSetupP
       if (stuck) return <><p className="mb-3 text-sm text-white">No numbers are on their way. Check again to pull them.</p>{check}</>
       return (
         <>
-          <p className="text-sm text-white">Pulling ads. About 20 minutes. You can close this page.</p>
+          {notice !== SPENDING_LIMIT && <p className="text-sm text-white">Pulling ads. About 20 minutes. You can close this page.</p>}
           {late && <div className="mt-3"><p className="mb-3 text-sm text-white">This is taking longer than usual.</p>{check}</div>}
         </>
       )

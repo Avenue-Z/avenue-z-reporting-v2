@@ -2,8 +2,14 @@
 import { errorLabel } from '@/lib/aeo-outbound/log'
 import { googleToken } from '@/lib/technical-audit/google'
 
+const setting = () => process.env.CREATIVE_FUNNEL_SPEND_CAP?.trim()
+
+/** The setting goes in with our 5 AM refresh, so numbers are due every day. One that's mistyped still counts: then the page speaks up
+ *  and the log says what's wrong, instead of the whole check going quiet. */
+export const morningsOn = () => !!setting()
+
 /** `<project>/<billing account>/<budget>`: the project our jobs run in, and the budget that holds its spend cap. */
-export function spendCap(value: string | undefined = process.env.CREATIVE_FUNNEL_SPEND_CAP) {
+export function spendCap(value = setting()) {
   const parts = value?.match(/^([a-z][a-z0-9-]{4,28}[a-z0-9])\/((?:[0-9A-F]{6}-){2}[0-9A-F]{6})\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/)
   return parts ? { project: parts[1], url: `https://billingbudgets.googleapis.com/v1/billingAccounts/${parts[2]}/budgets/${parts[3]}` } : null
 }
@@ -15,7 +21,7 @@ export async function limitReached(): Promise<boolean> {
     return false
   }
   const cap = spendCap()
-  if (!cap) return process.env.CREATIVE_FUNNEL_SPEND_CAP ? unread('reason=setting') : false
+  if (!cap) return morningsOn() ? unread('reason=setting') : false
   const signal = AbortSignal.timeout(3_000)
   const expired = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
   try {

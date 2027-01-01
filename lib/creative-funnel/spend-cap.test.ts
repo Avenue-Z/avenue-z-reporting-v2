@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const token = vi.fn(), get = vi.fn()
 vi.mock('@/lib/technical-audit/google', () => ({ googleToken: token }))
-const { limitReached, spendCap } = await import('./spend-cap')
+const { limitReached, morningsOn, spendCap } = await import('./spend-cap')
 const setting = 'my-project/0A1B2C-3D4E5F-678901/00000000-1111-2222-3333-444444444444'
 const errors = vi.spyOn(console, 'error')
 const answer = (outputState?: unknown) => ({ ok: true, status: 200, json: async () => ({ displayName: 'SECRET', spendCap: { outputState } }) })
@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetAllMocks() })
 
-test.each([undefined, '', 'my-project', `${setting}/x`, `${setting}?a=b`, setting.replace('my-project', '../x'), setting.replace('0A1B2C', '0a1b2c'), ` ${setting}`])('%s is no setting', (value) => {
+test.each([undefined, '', 'my-project', `${setting}/x`, `${setting}?a=b`, setting.replace('my-project', '../x'), setting.replace('0A1B2C', '0a1b2c')])('%s is no setting', (value) => {
   expect(spendCap(value ?? '')).toBeNull()
 })
 
@@ -76,6 +76,18 @@ test('gives up after 3 seconds, a slow sign-in included', async () => {
     timeout.mockRestore()
     vi.useRealTimers()
   }
+})
+
+test('a stray space or line end around the setting changes nothing', async () => {
+  vi.stubEnv('CREATIVE_FUNNEL_SPEND_CAP', ` ${setting}\n`)
+  get.mockResolvedValue(answer('ENFORCED'))
+  expect(await limitReached()).toBe(true)
+  expect(morningsOn()).toBe(true)
+})
+
+test.each([[undefined, false], ['', false], [' \n', false], ['wrong', true], [setting, true]])('with %j the mornings count as on: %s', (value, on) => {
+  vi.stubEnv('CREATIVE_FUNNEL_SPEND_CAP', value)
+  expect(morningsOn()).toBe(on)
 })
 
 test('with no setting nothing is asked. One that is wrong is said in the log', async () => {

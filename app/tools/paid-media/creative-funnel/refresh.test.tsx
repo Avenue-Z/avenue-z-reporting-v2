@@ -105,86 +105,161 @@ test('a paused client has no pull button and says it is paused', async () => {
 const LIMIT = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
 /** What the header says under the dates. The report's own frame has a status line too. */
 const said = () => within(screen.getByRole('banner')).queryAllByRole('status').map((e) => e.textContent).filter(Boolean)
-const NOT_RUN = "Today's refresh hasn't come in, and we can't see why. Tell Thomas."
+const notIn = (whose: string) => `${whose} refresh hasn't come in, and we can't see why. Tell Thomas.`
+const OLD = 'These numbers may be out of date.'
 const cap = 'my-project/0A1B2C-3D4E5F-678901/00000000-1111-2222-3333-444444444444'
 const at = (iso: string) => Date.parse(iso)
+// Now is Dec 16, 9 AM Eastern, and the report is from Dec 15.
 const row = (over: object) => ({
   id: 'r', kind: 'full', status: 'done', step: null, steps: null, requestedBy: 'schedule', requestedAt: at('2026-12-15T10:00:00Z'), startedAt: null,
   beatAt: null, finishedAt: at('2026-12-15T10:10:00Z'), error: null, loadId: 'shown', readyLoadId: 'shown', latestSavedAt: at('2026-12-15T10:10:00Z'),
   behind: false, limit: null, ...over,
 })
-const failed = (error: string) => row({ status: 'failed', error, requestedAt: at('2026-12-16T10:00:00Z'), finishedAt: at('2026-12-16T10:05:00Z') })
-/** The 5 AM refresh is on and the button isn't. */
-const morningsOnly = () => { vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', ''); vi.stubEnv('CREATIVE_FUNNEL_SPEND_CAP', cap) }
+const failed = (error: string, when = '2026-12-16T10:05:00Z') => row({ status: 'failed', error, requestedAt: at(when), finishedAt: at(when) })
+const open = (status: string, asked: string, over = {}) => row({ status, requestedAt: at(asked), finishedAt: null, ...over })
+/** Both on, or the 5 AM refresh without the button. */
+const both = () => vi.stubEnv('CREATIVE_FUNNEL_SPEND_CAP', cap)
+const morningsOnly = () => { both(); vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', '') }
+const modes = [['with the button', both, 1], ['mornings only', morningsOnly, 0]] as const
 
-test.each(['with the button', 'mornings only'])('the spending limit is the reason on the page, and there is no button to press (%s)', async (mode) => {
-  if (mode === 'mornings only') morningsOnly()
+test.each(modes)('the spending limit is the reason on the page, and there is no button to press (%s)', async (_, mode) => {
+  mode()
   mocks.limit.mockResolvedValue(true)
-  mocks.read.mockResolvedValue(failed('stopped'))
-  await page()
-  expect(said()).toEqual([LIMIT])
-  expect(screen.getByText('These numbers may be out of date.')).toBeInTheDocument()
-  expect(screen.queryByRole('button')).toBeNull()
+  for (const newest of [failed('stopped'), row({}), open('waiting', '2026-12-16T10:00:00Z')]) {
+    mocks.read.mockResolvedValue(newest)
+    await page()
+    expect(said()).toEqual([LIMIT])
+    expect(screen.getByText(OLD)).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    cleanup()
+  }
 })
 
-test.each(['with the button', 'mornings only'])('a refresh that never ran is said, even when nothing tells us why (%s)', async (mode) => {
-  if (mode === 'mornings only') morningsOnly()
+test.each(modes)('a pull that is still running keeps its own line (%s)', async (_, mode, buttons) => {
+  mode()
+  mocks.limit.mockResolvedValue(true)
+  mocks.read.mockResolvedValue(open('running', '2026-12-16T13:55:00Z'))
+  await page()
+  expect(said()).toEqual([buttons ? "Pulling new numbers. You can close this page. This morning's refresh. This also checks the account again." : 'New numbers are being pulled now.'])
+  expect(mocks.limit).not.toHaveBeenCalled()
+})
+
+test.each(modes)('a refresh that never ran is said, and an older failure is not blamed for it (%s)', async (_, mode, buttons) => {
+  mode()
+  for (const newest of [row({}), failed('meta_unavailable', '2026-12-15T20:05:00Z')]) {
+    mocks.read.mockResolvedValue(newest)
+    await page()
+    expect(said()).toEqual([notIn("Today's")])
+    expect(screen.queryAllByRole('button')).toHaveLength(buttons)
+    cleanup()
+  }
+})
+
+test.each(modes)("before 8 AM it's yesterday's that is missing (%s)", async (_, mode) => {
+  mode()
+  vi.setSystemTime(new Date('2026-12-17T08:00:00Z'))
   mocks.read.mockResolvedValue(row({}))
   await page()
-  expect(screen.getByText(NOT_RUN)).toBeInTheDocument()
-  expect(screen.queryAllByRole('button')).toHaveLength(mode === 'mornings only' ? 0 : 1)
+  expect(said()).toEqual([notIn("Yesterday's")])
 })
 
 test.each([
   ['meta_unavailable', "Meta didn't answer. The numbers here haven't changed. Tell Thomas."],
   ['checks_failed', "The new numbers didn't pass our checks, so we kept the old ones. Tell Thomas."],
   ['save_failed', "The pull worked but couldn't be saved. Tell Thomas."],
+  ['start_failed', "Couldn't start the pull. Tell Thomas."],
   ['stopped', "The pull didn't finish. Tell Thomas."],
   ['unknown', "Something went wrong. The numbers here haven't changed. Tell Thomas."],
 ])('with no button, a morning that failed (%s) says why and never says to try again', async (code, text) => {
   morningsOnly()
   mocks.read.mockResolvedValue(failed(code))
   await page()
-  expect(screen.getByText(text)).toBeInTheDocument()
-  expect(screen.queryByText(/try again/i)).toBeNull()
-  expect(screen.queryByText(NOT_RUN)).toBeNull()
+  expect(said()).toEqual([text])
 })
 
-test('with the button, its own line already says what failed, so it is said once', async () => {
+test('with the button, its own line already says what failed today', async () => {
+  both()
   mocks.read.mockResolvedValue(failed('checks_failed'))
   await page()
-  expect(screen.getAllByText(/didn't pass our checks/)).toHaveLength(1)
-  expect(screen.queryByText(NOT_RUN)).toBeNull()
+  expect(said()).toEqual(["The new numbers didn't pass our checks, so we kept the old ones. Tell Thomas."])
 })
 
-test('with no button, a pull under way is said', async () => {
+test.each([
+  ['just asked for', open('waiting', '2026-12-16T13:56:00Z'), 'New numbers are being pulled now.'],
+  ['behind another client', open('waiting', '2026-12-16T12:00:00Z', { behind: true }), 'New numbers are being pulled now.'],
+  ['never picked up', open('waiting', '2026-12-16T11:30:00Z'), "Today's refresh hasn't started. Tell Thomas."],
+  ['saved while the page was loading', row({ readyLoadId: 'newer', finishedAt: at('2026-12-16T13:59:00Z') }), 'New numbers are ready. Reload the page.'],
+])('with no button, a request that is %s says so', async (_, newest, text) => {
   morningsOnly()
-  mocks.read.mockResolvedValue(row({ status: 'running', finishedAt: null }))
+  mocks.read.mockResolvedValue(newest)
   await page()
-  expect(screen.getByText('New numbers are being pulled now.')).toBeInTheDocument()
+  expect(said()).toEqual([text])
+})
+
+test('with the button, a request that is waiting is said once, by the button', async () => {
+  both()
+  mocks.read.mockResolvedValue(open('waiting', '2026-12-16T11:30:00Z'))
+  await page()
+  expect(said()).toEqual(["This hasn't started yet."])
 })
 
 test('with no button, a queue that can not be read is said', async () => {
   morningsOnly()
   mocks.read.mockRejectedValue(new Error('private'))
   await page()
-  expect(screen.getByText("Can't check that right now. Try again.")).toBeInTheDocument()
+  expect(said()).toEqual(["Can't check that right now. Reload the page."])
+  expect(screen.getByText(OLD)).toBeInTheDocument()
 })
 
-test('a client the job has never pulled gets no reason, only the dates warning', async () => {
+test('a client our job has never pulled keeps the weekly warning, and nobody is blamed', async () => {
   morningsOnly()
   await page()
-  expect(screen.getByText('These numbers may be out of date.')).toBeInTheDocument()
   expect(said()).toEqual([])
+  expect(screen.queryByText(OLD)).toBeNull()
+  expect(mocks.limit).not.toHaveBeenCalled()
+  cleanup()
+  vi.setSystemTime(new Date('2026-12-23T14:00:00Z'))
+  await page()
+  expect(said()).toEqual([])
+  expect(screen.getByText(OLD)).toBeInTheDocument()
 })
 
-test("today's numbers are here, so Google isn't asked", async () => {
-  morningsOnly()
+test.each(modes)("with today's numbers here Google isn't asked and nothing is said (%s)", async (_, mode, buttons) => {
+  mode()
+  mocks.limit.mockResolvedValue(true)
+  mocks.read.mockResolvedValue(row({}))
   mocks.reports.mockResolvedValue([{ ...report, pulledAt: new Date('2026-12-16T10:10:00Z') }])
   await page()
   expect(mocks.limit).not.toHaveBeenCalled()
-  expect(mocks.read).not.toHaveBeenCalled()
   expect(said()).toEqual([])
+  expect(screen.queryByText(OLD)).toBeNull()
+  expect(screen.queryAllByRole('button')).toHaveLength(buttons)
+})
+
+test('with only the button on, nothing new is said or asked', async () => {
+  mocks.limit.mockResolvedValue(true)
+  mocks.read.mockResolvedValue(row({}))
+  await page()
+  expect(said()).toEqual([])
+  expect(screen.getByText(OLD)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Pull new numbers' })).toBeInTheDocument()
+  expect(mocks.limit).not.toHaveBeenCalled()
+})
+
+test('with no button, picking the same range again loads nothing new', async () => {
+  morningsOnly()
+  await page()
+  fireEvent.change(screen.getByLabelText('Date range'), { target: { value: 'week' } })
+  expect(mocks.refresh).not.toHaveBeenCalled()
+})
+
+test('a setting that is mistyped still says the refresh is late', async () => {
+  morningsOnly()
+  vi.stubEnv('CREATIVE_FUNNEL_SPEND_CAP', 'wrong')
+  mocks.read.mockResolvedValue(row({}))
+  await page()
+  expect(said()).toEqual([notIn("Today's")])
+  expect(mocks.limit).toHaveBeenCalledOnce()
 })
 
 test('a paused client is meant to be old, so nothing is asked and nothing is blamed', async () => {
@@ -192,5 +267,6 @@ test('a paused client is meant to be old, so nothing is asked and nothing is bla
   mocks.reports.mockResolvedValue([{ ...report, paused: true }])
   await page()
   expect(mocks.limit).not.toHaveBeenCalled()
-  expect(screen.queryByText(NOT_RUN)).toBeNull()
+  expect(mocks.read).not.toHaveBeenCalled()
+  expect(said()).toEqual([])
 })
