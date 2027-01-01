@@ -1305,6 +1305,37 @@ export const creativeFunnelRefreshes = pgTable('creative_funnel_refreshes', {
   uniqueIndex('creative_funnel_refreshes_one_running').on(t.status).where(sql`${t.status} = 'running'`),
 ])
 
+// The numbers of every finished week and month, one row for each account and period, kept when old report pages go. Written by our job.
+// `numbers` is the JSON our job recorded, and the database holds it to `sha256`. `fingerprint` is over its figures alone: it shows whether
+// Meta changed them since. `copiedAt` is empty until the same numbers are in the spreadsheet people open. Standalone: references no other table.
+export const creativeFunnelRecord = pgTable('creative_funnel_record', {
+  accountId: text('account_id').notNull(),
+  clientSlug: text('client_slug').notNull(),
+  kind: text('kind', { enum: ['week', 'month'] }).notNull(),
+  since: date('since').notNull(),
+  until: date('until').notNull(),
+  route: text('route', { enum: ['direct', 'glean'] }).notNull(),
+  pulledAt: timestamp('pulled_at', { withTimezone: true }).notNull(),
+  numbers: text('numbers').notNull(),
+  sha256: text('sha256').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+  copiedAt: timestamp('copied_at', { withTimezone: true }),
+}, (t) => [
+  primaryKey({ columns: [t.accountId, t.since, t.until] }),
+  check('creative_funnel_record_account', sql`${t.accountId} ~ '^[0-9]{1,30}$'`),
+  check('creative_funnel_record_slug', sql`${t.clientSlug} ~ '^[a-z0-9][a-z0-9-]{0,39}$'`),
+  check('creative_funnel_record_period', sql`(${t.kind} = 'week' and ${t.until} = ${t.since} + 6) or (${t.kind} = 'month'
+    and extract(day from ${t.since}) = 1 and ${t.until} = (${t.since} + interval '1 month')::date - 1)`),
+  check('creative_funnel_record_route', sql`${t.route} in ('direct', 'glean')`),
+  // Final on day 8 by the account's own calendar, which can be a day ahead of UTC.
+  check('creative_funnel_record_final', sql`(${t.pulledAt} at time zone 'UTC')::date >= ${t.until} + 7`),
+  check('creative_funnel_record_size', sql`octet_length(${t.numbers}) between 2 and 8000000`),
+  check('creative_funnel_record_sha256', sql`${t.sha256} = encode(sha256(convert_to(${t.numbers}, 'UTF8')), 'hex')`),
+  check('creative_funnel_record_fingerprint', sql`${t.fingerprint} ~ '^[0-9a-f]{64}$'`),
+  check('creative_funnel_record_copied', sql`${t.copiedAt} >= ${t.recordedAt}`),
+])
+
 // Which Shopify stores have the shared app installed. One row per store, keyed by its myshopify.com domain. Holds no
 // token and no store data: the app's connection to a store is Shopify's own, and this table only says who opened it and
 // when. `client_id` is set by hand (one store per client, hence unique) and goes null if the client is deleted.
