@@ -108,21 +108,24 @@ function failureOf(row: RefreshRow | null, now: number) {
   return row.latestSavedAt <= end && now < end + 24 * HOUR ? failureLine(row.error) : ''
 }
 
-/** Why the newest refresh isn't on the page. Only for a client whose numbers are late. With `button`, the button's own line already
- *  says what's running and what failed since, so this speaks only when that line can't. Empty for a client our job has never pulled. */
+/** Newer numbers were saved than the ones on screen. */
+export const landed = (row: RefreshRow, shownLoadId: string) => !!row.readyLoadId && row.readyLoadId !== shownLoadId
+
+/** Why the newest refresh isn't on the page. Only for a client the mornings pull, and only when its numbers are late. With `button`,
+ *  the button's own line says what's running and what just failed, so this speaks only when that line doesn't. */
 export function missingLine(row: RefreshRow | null, shownLoadId: string, now: number, button: boolean) {
   if (!row) return ''
-  const unlessButton = (text: string) => (button ? '' : text)
-  const due = dueRefresh(new Date(now))
   if (isOpen(row)) {
+    if (button) return ''
     const stuck = row.status === 'waiting' && !row.behind && now - row.requestedAt > FIVE_MINUTES
-    return unlessButton(stuck ? `${due.whose} refresh hasn't started. Tell Thomas.` : 'New numbers are being pulled now.')
+    return stuck ? "The refresh hasn't started. Tell Thomas." : 'New numbers are being pulled now.'
   }
-  if (row.readyLoadId && row.readyLoadId !== shownLoadId) return unlessButton('New numbers are ready. Reload the page.')
-  // An older failure says nothing about the refresh that was due after it.
-  const failure = easternDay(new Date(failureTime(row))) >= due.day ? failureOf(row, now) : ''
-  if (!failure) return `${due.whose} refresh hasn't come in, and we can't see why. Tell Thomas.`
-  return unlessButton(failure.replace(/ Try again.*$/, ' Tell Thomas.'))
+  if (landed(row, shownLoadId)) return button ? '' : 'New numbers are ready. Reload the page.'
+  const due = dueRefresh(new Date(now))
+  // Something asked for before that refresh was due says nothing about it, whenever it ended.
+  const known = row.status === 'failed' && easternDay(new Date(row.requestedAt)) >= due.day && row.latestSavedAt <= failureTime(row)
+  if (!known) return `${due.whose} refresh hasn't come in, and we can't see why. Tell Thomas.`
+  return button && failureOf(row, now) ? '' : failureLine(row.error).replace(/ Try again.*$/, ' Tell Thomas.')
 }
 
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })
@@ -142,7 +145,7 @@ export function refreshLine(row: RefreshRow | null, shownLoadId: string, now: nu
     const full = row.kind === 'full' ? ' This also checks the account again.' : ''
     return { text: `Pulling new numbers${step}. You can close this page. ${who}${full}` }
   }
-  if (row?.readyLoadId && row.readyLoadId !== shownLoadId) {
+  if (row && landed(row, shownLoadId)) {
     return { text: 'New numbers are ready.', button: 'Show them' }
   }
   const failure = failureOf(row, now)

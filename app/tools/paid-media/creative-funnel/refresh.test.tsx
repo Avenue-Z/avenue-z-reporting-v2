@@ -3,12 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import CreativeFunnelPage from './page'
 
 const mocks = vi.hoisted(() => ({
-  staff: vi.fn(), reports: vi.fn(), shown: vi.fn(), latest: vi.fn(), read: vi.fn(), push: vi.fn(), refresh: vi.fn(), limit: vi.fn(),
+  staff: vi.fn(), reports: vi.fn(), shown: vi.fn(), latest: vi.fn(), read: vi.fn(), push: vi.fn(), refresh: vi.fn(), limit: vi.fn(), daily: vi.fn(),
 }))
 vi.mock('@/lib/auth/page-access', () => ({ requireStaff: mocks.staff }))
 vi.mock('@/lib/creative-funnel/store', () => ({ listReports: mocks.reports }))
 vi.mock('@/lib/creative-funnel/refresh-store', () => ({
-  shownLoadId: mocks.shown, latestReport: mocks.latest, readRefresh: mocks.read,
+  shownLoadId: mocks.shown, latestReport: mocks.latest, readRefresh: mocks.read, inMornings: mocks.daily,
 }))
 vi.mock('@/lib/creative-funnel/spend-cap', async (load) => ({ ...await load<object>(), limitReached: mocks.limit }))
 vi.mock('@/app/actions/creative-funnel', () => ({ pullNewNumbers: vi.fn() }))
@@ -28,6 +28,7 @@ beforeEach(() => {
   mocks.latest.mockResolvedValue({ loadId: 'shown', savedAt: report.pulledAt })
   mocks.read.mockResolvedValue(null)
   mocks.limit.mockResolvedValue(false)
+  mocks.daily.mockResolvedValue(true)
 })
 afterEach(() => {
   cleanup()
@@ -182,12 +183,16 @@ test('with the button, its own line already says what failed today', async () =>
   mocks.read.mockResolvedValue(failed('checks_failed'))
   await page()
   expect(said()).toEqual(["The new numbers didn't pass our checks, so we kept the old ones. Tell Thomas."])
+  cleanup()
+  mocks.read.mockResolvedValue(failed('meta_unavailable'))
+  await page()
+  expect(said()).toEqual(["Meta didn't answer. The numbers here haven't changed. Try again later."])
 })
 
 test.each([
   ['just asked for', open('waiting', '2026-12-16T13:56:00Z'), 'New numbers are being pulled now.'],
   ['behind another client', open('waiting', '2026-12-16T12:00:00Z', { behind: true }), 'New numbers are being pulled now.'],
-  ['never picked up', open('waiting', '2026-12-16T11:30:00Z'), "Today's refresh hasn't started. Tell Thomas."],
+  ['never picked up', open('waiting', '2026-12-16T11:30:00Z'), "The refresh hasn't started. Tell Thomas."],
   ['saved while the page was loading', row({ readyLoadId: 'newer', finishedAt: at('2026-12-16T13:59:00Z') }), 'New numbers are ready. Reload the page.'],
 ])('with no button, a request that is %s says so', async (_, newest, text) => {
   morningsOnly()
@@ -211,17 +216,52 @@ test('with no button, a queue that can not be read is said', async () => {
   expect(screen.getByText(OLD)).toBeInTheDocument()
 })
 
-test('a client our job has never pulled keeps the weekly warning, and nobody is blamed', async () => {
-  morningsOnly()
+test.each([['never pulled', null], ['pulled only when somebody pressed', failed('setup', '2026-12-10T15:00:00Z')]])(
+  'a client the mornings leave out, %s, keeps the weekly warning, and nobody is blamed', async (_, newest) => {
+    morningsOnly()
+    mocks.limit.mockResolvedValue(true)
+    mocks.daily.mockResolvedValue(false)
+    mocks.read.mockResolvedValue(newest)
+    await page()
+    expect(mocks.daily).toHaveBeenCalledExactlyOnceWith('a')
+    expect(said()).toEqual([])
+    expect(screen.queryByText(OLD)).toBeNull()
+    cleanup()
+    vi.setSystemTime(new Date('2026-12-23T14:00:00Z'))
+    await page()
+    expect(said()).toEqual([])
+    expect(screen.getByText(OLD)).toBeInTheDocument()
+    cleanup()
+    vi.stubEnv('CREATIVE_FUNNEL_REFRESH_JOB', 'projects/p/locations/r/jobs/j')
+    await page()
+    expect(said()).toEqual([])
+    expect(screen.getByRole('button', { name: 'Pull new numbers' })).toBeInTheDocument()
+    expect(mocks.limit).not.toHaveBeenCalled()
+  })
+
+test.each(modes)('what failed yesterday morning is still the reason at 7 AM today, a day later (%s)', async (_, mode, buttons) => {
+  mode()
+  vi.setSystemTime(new Date('2026-12-17T12:00:00Z'))
+  mocks.read.mockResolvedValue(failed('meta_unavailable'))
   await page()
-  expect(said()).toEqual([])
-  expect(screen.queryByText(OLD)).toBeNull()
-  expect(mocks.limit).not.toHaveBeenCalled()
-  cleanup()
-  vi.setSystemTime(new Date('2026-12-23T14:00:00Z'))
+  expect(said()).toEqual(["Meta didn't answer. The numbers here haven't changed. Tell Thomas."])
+  expect(screen.queryAllByRole('button')).toHaveLength(buttons)
+})
+
+test.each(modes)('a request from before the refresh was due is not blamed, whenever it was closed (%s)', async (_, mode) => {
+  mode()
+  mocks.read.mockResolvedValue(row({ status: 'failed', error: 'stopped', requestedAt: at('2026-12-15T21:00:00Z'), finishedAt: at('2026-12-16T13:55:00Z') }))
   await page()
-  expect(said()).toEqual([])
-  expect(screen.getByText(OLD)).toBeInTheDocument()
+  expect(said()).toEqual([notIn("Today's")])
+})
+
+test('numbers that landed while the page was loading can be shown, limit or not', async () => {
+  both()
+  mocks.limit.mockResolvedValue(true)
+  mocks.read.mockResolvedValue(row({ readyLoadId: 'newer', finishedAt: at('2026-12-16T13:59:00Z') }))
+  await page()
+  expect(said()).toEqual(['New numbers are ready.'])
+  expect(screen.getByRole('button', { name: 'Show them' })).toBeInTheDocument()
 })
 
 test.each(modes)("with today's numbers here Google isn't asked and nothing is said (%s)", async (_, mode, buttons) => {
@@ -244,6 +284,7 @@ test('with only the button on, nothing new is said or asked', async () => {
   expect(screen.getByText(OLD)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Pull new numbers' })).toBeInTheDocument()
   expect(mocks.limit).not.toHaveBeenCalled()
+  expect(mocks.daily).not.toHaveBeenCalled()
 })
 
 test('with no button, picking the same range again loads nothing new', async () => {

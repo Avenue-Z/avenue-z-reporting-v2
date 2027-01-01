@@ -79,6 +79,12 @@ export async function readRefresh(slug: string, report: LatestReport): Promise<R
   }
 }
 
+/** Has the morning refresh ever asked for this client? A press leaves rows too, also for a client the mornings leave out. */
+export async function inMornings(slug: string) {
+  const [row] = await db.select({ id: jobs.id }).from(jobs).where(and(client(slug), eq(jobs.requestedBy, 'schedule'))).limit(1)
+  return !!row
+}
+
 // Not the only way out for a stalled run: the job closes dead rows itself when it starts and before each request it takes,
 // so mornings don't wait for a press. It beats every 30 seconds on its own thread, and a run closed here can't save.
 export async function closeDead(slug: string) {

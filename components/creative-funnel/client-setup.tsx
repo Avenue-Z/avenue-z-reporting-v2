@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/aeo-outbound/confirm-dialog'
 import { btnCls, cardCls, inputCls, primaryBtnCls } from '@/components/aeo-outbound/ui'
 import { useLeaveGuard } from '@/components/aeo-outbound/use-leave-guard'
 import {
-  allowed, blockedText, CLIENTS_PATH, codeSentence, compareRange, isOpen, KIND_NAMES, NAME_MAX, previewOpens, REFUSED, requestLine, STATE_NAMES, stepOf,
+  allowed, blockedText, CLIENTS_PATH, codeSentence, compareRange, isOpen, KIND_NAMES, NAME_MAX, previewOpens, ranSince, REFUSED, requestLine, STATE_NAMES, stepOf,
   UNAVAILABLE, zeroDates, type SetupKind, type SetupRequest, type SetupState, type Step,
 } from '@/lib/creative-funnel/setup'
 import { SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
@@ -70,7 +70,9 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
   const router = useRouter()
   const [state, setState] = useState(initial)
   const [sending, setSending] = useState(false)
-  const [notice, setNotice] = useState(limit ? SPENDING_LIMIT : '')
+  const [notice, setNotice] = useState('')
+  // What was on screen when the spending limit was found reached. Google has paused our job, so nothing moves until something runs.
+  const [limitedAt, setLimitedAt] = useState(limit ? initial : null)
   const [viewErrors, setViewErrors] = useState<ViewErrors>({})
   const [confirm, setConfirm] = useState<{ title: string; label: string; kind: SetupKind; payload: unknown } | null>(null)
   const [leave, setLeave] = useState<(() => void) | null>(null)
@@ -97,8 +99,7 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
           const next: SetupState = await response.json()
           // It can be answered after a press already brought something newer.
           setState((shown) => (next.now >= shown.now ? next : shown))
-          // Google has paused our job, so nothing here moves until something runs again.
-          setNotice((shown) => (shown === SPENDING_LIMIT && next.request?.status !== 'running' ? shown : ''))
+          setNotice('')
         }
         else setNotice(response.status === 403 || response.status === 404 ? REFUSED : UNAVAILABLE)
       } catch {
@@ -125,10 +126,14 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
       const result = await requestSetup(kind, accountId, client?.revision ?? null, payload)
       if (result.state) setState(result.state)
       if (result.ok) {
+        setLimitedAt(null)
         if (result.joined && result.state.request?.kind !== kind) setNotice('Something else is already running for this client. Try yours again after it.')
         else if (result.joined && TYPED.includes(kind)) setNotice("An earlier one is still running, so yours wasn't saved. Try again after it.")
         else if (kind === 'view') setDirty(false)
       } else {
+        // A start was tried, so the limit wasn't reached when this press asked.
+        if (result.reason === 'spending_limit') setLimitedAt(state)
+        else if (result.reason === 'start_failed') setLimitedAt(null)
         // A failed start is already the newest request, so its own line says it.
         if (result.reason !== 'start_failed' || result.state?.request?.status !== 'failed') setNotice(refusal(result))
         if (result.viewErrors) setViewErrors(result.viewErrors)
@@ -143,7 +148,8 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
 
   const line = requestLine(request, now)
   const busy = sending || line.busy
-  const text = notice || line.text
+  const limited = !!limitedAt && !ranSince(limitedAt, state)
+  const text = notice || (limited ? SPENDING_LIMIT : line.text)
   const status = <p role="status" aria-atomic="true" className="min-h-6 text-sm text-white">{text}</p>
   const check = <button type="button" className={primaryBtnCls} disabled={busy} onClick={() => void ask('check')}>Check again</button>
 
@@ -199,7 +205,7 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
       if (stuck) return <><p className="mb-3 text-sm text-white">No numbers are on their way. Check again to pull them.</p>{check}</>
       return (
         <>
-          {notice !== SPENDING_LIMIT && <p className="text-sm text-white">Pulling ads. About 20 minutes. You can close this page.</p>}
+          {!limited && <p className="text-sm text-white">Pulling ads. About 20 minutes. You can close this page.</p>}
           {late && <div className="mt-3"><p className="mb-3 text-sm text-white">This is taking longer than usual.</p>{check}</div>}
         </>
       )
@@ -236,7 +242,7 @@ export function ClientSetup({ accountId, initial, owner, history, limit = false 
             <h2 className="mb-3 text-base font-semibold text-white">New setup, not live yet</h2>
             {failed ? <><p className="mb-3 text-sm text-white">These don&apos;t match, so the new setup stays off. An owner will look.</p>{reopen}</>
               : !preview && (late || stuck) ? <><p className="mb-3 text-sm text-white">The preview hasn&apos;t come through.</p>{again}</>
-              : !preview ? <p className="text-sm text-white">Making the preview. About 6 minutes, or about 20 when the goal or the minimum changed. You can close this page.</p>
+              : !preview ? !limited && <p className="text-sm text-white">Making the preview. About 6 minutes, or about 20 when the goal or the minimum changed. You can close this page.</p>
                 : previewOpens(client, now) ? <PreviewFrame key={preview.loadId} preview={preview} name={client.name} /> : compare}
             <div className="mt-4 flex flex-wrap gap-3">{!failed && preview && previewOpens(client, now) && publish('Publish')}{preview && again}{discard}</div>
           </section>

@@ -9,7 +9,7 @@ import { owners, setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { readPeople, recentPeopleChanges } from '@/lib/creative-funnel/people-store'
 import { SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
-import { CLIENTS_PATH, goalName, needs, requestLine, setupJob, STATE_NAMES } from '@/lib/creative-funnel/setup'
+import { CLIENTS_PATH, doing, goalName, needs, setupJob, STATE_NAMES } from '@/lib/creative-funnel/setup'
 import { listClients } from '@/lib/creative-funnel/setup-store'
 import { limitReached } from '@/lib/creative-funnel/spend-cap'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
@@ -63,10 +63,10 @@ export default async function ClientsPage() {
   const rows = [
     ...clients.map(({ accountId, name, client, request }) => ({
       accountId, name, state: client ? STATE_NAMES[client.state] : 'Unknown', goal: client ? goalName(client) ?? 'Not picked yet' : '',
-      dates: dates(reports, client?.slug, now), needs: client ? needs(client, request, now.getTime()) : "Can't load this client right now.",
+      dates: dates(reports, client?.slug, now), needs: client ? needs(client, request, now.getTime(), limit) : "Can't load this client right now.",
     })),
     ...list.starting.filter((r) => r.name !== null).map((r) => ({
-      accountId: r.accountId, name: r.name!, state: 'Being checked', goal: '', dates: '', needs: requestLine(r, now.getTime()).text || "The first check didn't finish",
+      accountId: r.accountId, name: r.name!, state: 'Being checked', goal: '', dates: '', needs: doing(r, now.getTime(), limit).text || "The first check didn't finish",
     })),
   ]
   return (

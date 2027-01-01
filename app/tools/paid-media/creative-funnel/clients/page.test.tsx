@@ -145,3 +145,17 @@ test('the list and a client both open with the spending limit when it was reache
   render(await account())
   expect(m.setup).toHaveBeenLastCalledWith(expect.objectContaining({ limit: true }))
 })
+
+test('with the spending limit reached the list says nothing is under way', async () => {
+  const waiting = { id: 'r', kind: 'add', status: 'waiting', code: null, requestedBy: 'adder@avenuez.com', requestedAt: Date.now(), name: 'Client B' }
+  m.clients.mockResolvedValue({
+    clients: [{ accountId: '1', name: 'Client A', client: client({ state: 'checking', draft: view }), request: null }], starting: [{ ...waiting, accountId: '2' }],
+  })
+  render(await ClientsPage())
+  expect(screen.getByText('Pulling its first numbers')).toBeInTheDocument()
+  expect(screen.getByText('Checking the account. About a minute.')).toBeInTheDocument()
+  cleanup()
+  m.limit.mockResolvedValue(true)
+  render(await ClientsPage())
+  expect(screen.getAllByText('Waiting. New pulls are paused.')).toHaveLength(2)
+})

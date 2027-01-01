@@ -7,15 +7,17 @@ import { setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { pick } from '@/lib/creative-funnel/pick'
 import { CLIENTS_PATH, setupJob } from '@/lib/creative-funnel/setup'
-import { missingLine, refreshJob, SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
-import { latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
+import { landed, missingLine, refreshJob, SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
+import { inMornings, latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
 import { limitReached, morningsOn } from '@/lib/creative-funnel/spend-cap'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
 
-async function readQueue(report: Report) {
+async function readQueue(report: Report, late: boolean) {
   try {
-    const [shown, latest] = await Promise.all([shownLoadId(report.id), latestReport(report.clientSlug)])
-    if (shown && latest) return { shown, row: await readRefresh(report.clientSlug, latest) }
+    const [shown, latest, daily] = await Promise.all([
+      shownLoadId(report.id), latestReport(report.clientSlug), late && inMornings(report.clientSlug),
+    ])
+    if (shown && latest) return { shown, daily, row: await readRefresh(report.clientSlug, latest) }
   } catch (e) {
     console.error(`[creative-funnel] refresh read failed reason=${errorLabel(e)}`)
   }
@@ -62,12 +64,12 @@ export default async function CreativeFunnelPage({
   const late = (enabled || mornings)
     && reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
   const wanted = !report.paused && (enabled || (mornings && late))
-  const queue = wanted ? await readQueue(report) : null
-  // With no button yet, a client our job has never pulled isn't part of the mornings, so it keeps the weekly warning.
-  const old = enabled || (wanted && (!queue || queue.row)) ? late : pulled.old
-  const due = mornings && late ? queue?.row ?? null : null
-  // Google lets a pull that's under way finish, so that one still has its own line.
-  const limit = due !== null && due.status !== 'running' && await limitReached()
+  const queue = wanted ? await readQueue(report, mornings && late) : null
+  // A client the mornings leave out isn't due every day. With no button either, it keeps the weekly warning.
+  const old = enabled || (wanted && (!queue || queue.daily)) ? late : pulled.old
+  const due = queue?.daily ? queue.row : null
+  // Google lets a pull that's under way finish, and one that just landed is there to show. Those have their own line.
+  const limit = due !== null && due.status !== 'running' && !landed(due, queue!.shown) && await limitReached()
   const missing = queue ? missingLine(due, queue.shown, now.getTime(), enabled) : ''
 
   function status() {
