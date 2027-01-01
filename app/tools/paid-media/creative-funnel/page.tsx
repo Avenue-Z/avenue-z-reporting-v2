@@ -7,24 +7,39 @@ import { setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { pick } from '@/lib/creative-funnel/pick'
 import { CLIENTS_PATH, setupJob } from '@/lib/creative-funnel/setup'
-import { refreshJob } from '@/lib/creative-funnel/refresh'
+import { missingLine, refreshJob, SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
 import { latestReport, readRefresh, shownLoadId } from '@/lib/creative-funnel/refresh-store'
+import { limitReached, spendCap } from '@/lib/creative-funnel/spend-cap'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
 
-async function refreshControl(report: Report) {
+async function readQueue(report: Report) {
   try {
     const [shown, latest] = await Promise.all([shownLoadId(report.id), latestReport(report.clientSlug)])
-    if (shown && latest) {
-      const row = await readRefresh(report.clientSlug, latest)
-      return (
-        <Refresh key={report.id} client={report.clientSlug} range={report.rangeKey}
-          initial={row} shownLoadId={shown} initialNow={Date.now()} />
-      )
-    }
+    if (shown && latest) return { shown, row: await readRefresh(report.clientSlug, latest) }
   } catch (e) {
     console.error(`[creative-funnel] refresh read failed reason=${errorLabel(e)}`)
   }
-  return <p role="status" className="mt-1 text-white">Can&apos;t check that right now. Try again.</p>
+  return null
+}
+
+const line = (text: string) => <p role="status" className="mt-1 text-white">{text}</p>
+
+/** The button with its line, and why today's numbers aren't here when they should be. */
+async function refreshStatus(report: Report, button: boolean, late: boolean) {
+  const [queue, limit] = await Promise.all([readQueue(report), late && limitReached()])
+  if (limit) return line(SPENDING_LIMIT)
+  if (!queue) return line("Can't check that right now. Try again.")
+  const now = Date.now()
+  const missing = late && missingLine(queue.row, now, button)
+  return (
+    <>
+      {missing && line(missing)}
+      {button && (
+        <Refresh key={report.id} client={report.clientSlug} range={report.rangeKey}
+          initial={queue.row} shownLoadId={queue.shown} initialNow={now} />
+      )}
+    </>
+  )
 }
 
 export default async function CreativeFunnelPage({
@@ -58,13 +73,15 @@ export default async function CreativeFunnelPage({
 
   const { report, note } = selected
   const enabled = !!refreshJob(process.env.CREATIVE_FUNNEL_REFRESH_JOB)
+  // With the spending limit set, our 5 AM refresh is on, so a day without new numbers is late even before there's a button.
+  const daily = enabled || !!spendCap()
   const now = new Date()
   const pulled = pulledLine(report.pulledAt, now)
   // Keep the date of this range on screen. The daily warning is for the client's newest pull.
-  const old = enabled
+  const old = daily
     ? reports.filter((r) => r.clientSlug === report.clientSlug).every((r) => pulledLine(r.pulledAt, now, true).old)
     : pulled.old
-  const control = enabled && !report.paused ? await refreshControl(report) : null
+  const control = (enabled || (daily && old)) && !report.paused ? await refreshStatus(report, enabled, old) : null
   const options = reports.map(({ id, clientSlug, clientName, rangeKey, label }) => ({
     id, clientSlug, clientName, rangeKey, label,
   }))

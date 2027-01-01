@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { pullNewNumbers } from '@/app/actions/creative-funnel'
-import { failureLine, failureTime, HOUR, isOpen, refreshLine, type RefreshRow } from '@/lib/creative-funnel/refresh'
+import { failureLine, failureTime, HOUR, isOpen, refreshLine, SPENDING_LIMIT, type RefreshRow } from '@/lib/creative-funnel/refresh'
 
 const unavailable = "Can't check that right now. Try again."
 const refused = "You can't do this here. Sign in again, or ask Thomas."
@@ -11,7 +11,7 @@ const restartFailed = failureLine('start_failed')
 const paused = 'This client is paused, so nothing was pulled.'
 const gone = "This client isn't here anymore."
 // After one of these a poll has nothing to add, and its answer would wipe the message.
-const final = [refused, paused, gone]
+const final = [refused, paused, gone, SPENDING_LIMIT]
 
 async function check(client: string, signal?: AbortSignal): Promise<RefreshRow | null | string> {
   try {
@@ -111,7 +111,7 @@ export function Refresh({ client, range, shownLoadId, initial, initialNow }: Pro
       } else if (result.reason === 'start_failed') {
         setNotice(restartFailed)
       } else {
-        setNotice({ unavailable, paused, unknown_client: gone, refused }[result.reason])
+        setNotice({ unavailable, paused, unknown_client: gone, refused, spending_limit: SPENDING_LIMIT }[result.reason])
       }
     } catch {
       setNotice(unavailable)

@@ -4,11 +4,12 @@ import { job, staff, testQueue } from '@/lib/creative-funnel/refresh-fixtures'
 
 const queue = testQueue()
 const { pg, add, rows, queries } = queue
-const auth = vi.fn(), headers = vi.fn(), token = vi.fn(), post = vi.fn()
+const auth = vi.fn(), headers = vi.fn(), token = vi.fn(), post = vi.fn(), limit = vi.fn()
 vi.mock('@/lib/db/client', () => ({ db: queue.db }))
 vi.mock('@/auth', () => ({ auth }))
 vi.mock('next/headers', () => ({ headers }))
 vi.mock('@/lib/technical-audit/google', () => ({ googleToken: token }))
+vi.mock('@/lib/creative-funnel/spend-cap', () => ({ limitReached: limit }))
 let pull: typeof import('./creative-funnel').pullNewNumbers
 
 beforeAll(async () => {
@@ -23,6 +24,7 @@ beforeEach(async () => {
   headers.mockResolvedValue(new Headers({ origin: 'https://example.com', host: 'example.com' }))
   auth.mockResolvedValue(staff)
   token.mockResolvedValue('example')
+  limit.mockResolvedValue(false)
   post.mockResolvedValue({ ok: true })
 })
 afterEach(() => {
@@ -291,4 +293,23 @@ test('a press on a paused client still closes its own dead wait, so starting it 
   expect(await pull('a')).toEqual({ ok: false, reason: 'paused' })
   expect(await rows()).toMatchObject([{ status: 'failed', error: 'stopped' }])
   expect(post).not.toHaveBeenCalled()
+})
+
+test('with the spending limit reached a press says so, and leaves nothing waiting that could never start', async () => {
+  limit.mockResolvedValue(true)
+  expect(await pull('a')).toEqual({ ok: false, reason: 'spending_limit' })
+  expect(await rows()).toEqual([])
+  await add('waiting', '6 minutes')
+  expect(await pull('a')).toEqual({ ok: false, reason: 'spending_limit' })
+  expect(await rows()).toHaveLength(1)
+  expect(post).not.toHaveBeenCalled()
+})
+
+test('a press that starts nothing does not ask about the limit', async () => {
+  await add('running')
+  expect(await pull('a')).toMatchObject({ ok: true })
+  await queue.reset()
+  await add('done', '10 minutes')
+  expect(await pull('a')).toMatchObject({ ok: false, reason: 'limit' })
+  expect(limit).not.toHaveBeenCalled()
 })

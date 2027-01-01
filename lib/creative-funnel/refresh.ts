@@ -34,7 +34,7 @@ export type RefreshRow = Timing & {
 export type PullResult =
   /** `joined` when this press only joined a wait and started nothing. */
   | { ok: true; row: RefreshRow; joined?: true }
-  | { ok: false; reason: 'refused' | 'unknown_client' | 'paused' | 'limit' | 'start_failed' | 'unavailable'; until?: number }
+  | { ok: false; reason: 'refused' | 'unknown_client' | 'paused' | 'limit' | 'spending_limit' | 'start_failed' | 'unavailable'; until?: number }
 
 export function isOpen(row: RefreshRow | null) {
   return row?.status === 'waiting' || row?.status === 'running'
@@ -97,6 +97,25 @@ export function failureLine(code: string | null) {
   return sentences.get(code ?? '') ?? "Something went wrong. The numbers here haven't changed. Tell Thomas."
 }
 
+export const SPENDING_LIMIT = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
+
+/** What the newest request failed on, for a day, and only while nothing newer was saved. */
+function failureOf(row: RefreshRow | null, now: number) {
+  if (row?.status !== 'failed') return ''
+  const end = failureTime(row)
+  return row.latestSavedAt <= end && now < end + 24 * HOUR ? failureLine(row.error) : ''
+}
+
+/** Why today's numbers aren't here. With `button`, the button's own line already says what's running or what failed, so this only
+ *  speaks when that line has nothing to say. Empty for a client our job has never pulled. */
+export function missingLine(row: RefreshRow | null, now: number, button: boolean) {
+  if (!row) return ''
+  if (isOpen(row)) return button ? '' : 'New numbers are being pulled now.'
+  const failure = failureOf(row, now)
+  if (!failure) return "Today's refresh hasn't come in, and we can't see why. Tell Thomas."
+  return button ? '' : failure.replace(/ Try again.*$/, ' Tell Thomas.')
+}
+
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })
 type Line = { text: string; button?: 'Pull new numbers' | 'Try again' | 'Show them' }
 
@@ -117,11 +136,7 @@ export function refreshLine(row: RefreshRow | null, shownLoadId: string, now: nu
   if (row?.readyLoadId && row.readyLoadId !== shownLoadId) {
     return { text: 'New numbers are ready.', button: 'Show them' }
   }
-  let failure = ''
-  if (row?.status === 'failed') {
-    const end = failureTime(row)
-    if (row.latestSavedAt <= end && now < end + 24 * HOUR) failure = failureLine(row.error)
-  }
+  const failure = failureOf(row, now)
   if (row?.limit && row.limit.until > now) {
     const { reason, until } = row.limit
     const pulled = reason === 'pulled'

@@ -1,6 +1,7 @@
 // The rules of adding and setting up a client, with no database and no network. The dashboard only records what a person asked
 // for. Our job checks all of it again, does the work and writes the answer.
 import { z } from 'zod'
+import { SPENDING_LIMIT } from './refresh'
 import { goalFor, isPlainName, type View } from './view'
 
 export const CLIENTS_PATH = '/tools/paid-media/creative-funnel/clients'
@@ -224,6 +225,7 @@ export const REFUSED = "You can't do this one. Ask an owner."
 export const MOVED_ON = "This client has moved on. Here's the latest."
 const SENTENCES = new Map([
   ['start_failed', "Couldn't start this. Try again in a few minutes."],
+  ['spending_limit', SPENDING_LIMIT],
   ['moved_on', MOVED_ON],
   ['not_allowed', REFUSED],
   ['exists', 'This account is already here.'],

@@ -253,3 +253,14 @@ test('a client removed while someone watches, or before they press, says it is g
   expect(line()).toBe("This client isn't here anymore.")
   expect(screen.queryByRole('button')).toBeNull()
 })
+
+test('the spending limit stays on screen with no button to press again', async () => {
+  const asked = { ...waiting, requestedAt: now - 360_000 }
+  reply(asked)
+  render(view(asked))
+  mocks.press.mockResolvedValueOnce({ ok: false, reason: 'spending_limit' })
+  await press('Try again')
+  await tick(60_000)
+  expect(line()).toBe("This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner.")
+  expect(screen.queryByRole('button')).toBeNull()
+})
