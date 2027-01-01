@@ -409,3 +409,87 @@ test('hiding a card keeps the keyboard in the list', () => {
   fireEvent.click(button('Show ROAS'))
   expect(button('Hide ROAS')).toHaveFocus()
 })
+
+const coming = base(make('checking', { draft: view }), { request: req({ kind: 'view' }) })
+const LIMIT = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
+test.each(['as the page opens', 'after a press'])('the spending limit (%s) stays until something runs again, and nothing says work is under way', async (when) => {
+  vi.useFakeTimers()
+  const opens = when === 'as the page opens'
+  const start = opens ? coming : base(make('checking', { draft: view }), { request: req({ status: 'failed', code: 'stopped' }) })
+  fetched.mockImplementation(async () => new Response(JSON.stringify(start)))
+  render(<ClientSetup accountId="1" initial={start} owner={false} history={[]} limit={opens} />)
+  if (!opens) {
+    mocks.ask.mockResolvedValue({ ok: false, reason: 'spending_limit' })
+    await press('Check again')
+  }
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  expect(status()).toBe(LIMIT)
+  await pass(30_000)
+  expect(fetched).toHaveBeenCalled()
+  expect(status()).toBe(LIMIT)
+  expect(screen.queryByText(/^Pulling ads/)).toBeNull()
+  fetched.mockImplementation(async () => new Response(JSON.stringify({ ...coming, request: req({ kind: 'view', status: 'running' }) })))
+  await pass(15_000)
+  expect(status()).toBe('Saving your setup.')
+})
+
+const limitedPage = (initial: SetupState) => render(<ClientSetup accountId="1" initial={initial} owner={false} history={[]} limit />)
+const poll = () => act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+const answer = (s: SetupState) => fetched.mockResolvedValueOnce(new Response(JSON.stringify(s)))
+
+test('a check that fails once does not lose the spending limit', async () => {
+  vi.useFakeTimers()
+  limitedPage(coming)
+  fetched.mockRejectedValueOnce(new Error('offline'))
+  await poll()
+  expect(status()).toBe("Can't check that right now. Try again.")
+  expect(screen.queryByText(/^Pulling ads/)).toBeNull()
+  answer(coming)
+  await poll()
+  expect(status()).toBe(LIMIT)
+})
+
+test.each([
+  ['a preview came', { preview: preview(false) }, true],
+  ['another request ended', { request: req({ id: '2', kind: 'view' }) }, true],
+  ['another request waits', { request: req({ id: '2', kind: 'check', status: 'waiting' }) }, false],
+  ['one was closed without running', { request: req({ id: '2', kind: 'check', status: 'failed', code: 'stopped' }) }, false],
+] as [string, Partial<SetupState>, boolean][])('the spending limit goes once our job has run again: %s', async (_, next, gone) => {
+  vi.useFakeTimers()
+  limitedPage(coming)
+  answer({ ...coming, ...next })
+  await poll()
+  expect(screen.queryByText(LIMIT) === null).toBe(gone)
+})
+
+test('a request that is running when the page opens says what it does', () => {
+  limitedPage(base(make('checking'), { request: req({ status: 'running' }) }))
+  expect(status()).toBe('Checking the account. About a minute.')
+})
+
+test('a live client with a new setup does not say its preview is being made', () => {
+  const state = base(make('live', { view, draft: view }), { request: req({ kind: 'view' }) })
+  show(state)
+  expect(screen.getByText(/^Making the preview/)).toBeInTheDocument()
+  cleanup()
+  limitedPage(state)
+  expect(screen.queryByText(/^Making the preview/)).toBeNull()
+  expect(status()).toBe(LIMIT)
+})
+
+test('a press that got as far as a start means the limit was lifted', async () => {
+  limitedPage(base(make('checking', { draft: view }), { request: req({ status: 'failed', code: 'stopped' }) }))
+  expect(status()).toBe(LIMIT)
+  mocks.ask.mockResolvedValue({ ok: false, reason: 'start_failed', state: base(make('checking', { draft: view }), { request: req({ id: '3', status: 'failed', code: 'start_failed' }) }) })
+  await press('Check again')
+  expect(screen.queryByText(LIMIT)).toBeNull()
+  expect(status()).not.toBe('')
+})
+
+test('a press that is taken means the limit was lifted', async () => {
+  const stuck = base(make('checking', { draft: view }), { request: req({ status: 'failed', code: 'stopped' }) })
+  limitedPage(stuck)
+  mocks.ask.mockResolvedValue({ ok: true, joined: false, state: { ...stuck, request: req({ id: '3', status: 'waiting' }) } })
+  await press('Check again')
+  expect(status()).toBe('Checking the account. About a minute.')
+})

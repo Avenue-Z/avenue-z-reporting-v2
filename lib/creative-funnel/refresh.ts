@@ -1,3 +1,5 @@
+import { dueRefresh, easternDay } from './dates'
+
 // All instants on the wire are epoch milliseconds, including the database's deadlines.
 export const FIVE_MINUTES = 5 * 60_000
 export const HOUR = 60 * 60_000
@@ -34,7 +36,7 @@ export type RefreshRow = Timing & {
 export type PullResult =
   /** `joined` when this press only joined a wait and started nothing. */
   | { ok: true; row: RefreshRow; joined?: true }
-  | { ok: false; reason: 'refused' | 'unknown_client' | 'paused' | 'limit' | 'start_failed' | 'unavailable'; until?: number }
+  | { ok: false; reason: 'refused' | 'unknown_client' | 'paused' | 'limit' | 'spending_limit' | 'start_failed' | 'unavailable'; until?: number }
 
 export function isOpen(row: RefreshRow | null) {
   return row?.status === 'waiting' || row?.status === 'running'
@@ -97,6 +99,35 @@ export function failureLine(code: string | null) {
   return sentences.get(code ?? '') ?? "Something went wrong. The numbers here haven't changed. Tell Thomas."
 }
 
+export const SPENDING_LIMIT = "This month's spending limit for this tool was reached, so Google paused new pulls until the 1st. Tell Thomas if you need them sooner."
+
+/** What the newest request failed on, for a day, and only while nothing newer was saved. */
+function failureOf(row: RefreshRow | null, now: number) {
+  if (row?.status !== 'failed') return ''
+  const end = failureTime(row)
+  return row.latestSavedAt <= end && now < end + 24 * HOUR ? failureLine(row.error) : ''
+}
+
+/** Newer numbers were saved than the ones on screen. */
+export const landed = (row: RefreshRow, shownLoadId: string) => !!row.readyLoadId && row.readyLoadId !== shownLoadId
+
+/** Why the newest refresh isn't on the page. Only for a client the mornings pull, and only when its numbers are late. With `button`,
+ *  the button's own line says what's running and what just failed, so this speaks only when that line doesn't. */
+export function missingLine(row: RefreshRow | null, shownLoadId: string, now: number, button: boolean) {
+  if (!row) return ''
+  if (isOpen(row)) {
+    if (button) return ''
+    const stuck = row.status === 'waiting' && !row.behind && now - row.requestedAt > FIVE_MINUTES
+    return stuck ? "The refresh hasn't started. Tell Thomas." : 'New numbers are being pulled now.'
+  }
+  if (landed(row, shownLoadId)) return button ? '' : 'New numbers are ready. Reload the page.'
+  const due = dueRefresh(new Date(now))
+  // Something asked for before that refresh was due says nothing about it, whenever it ended.
+  const known = row.status === 'failed' && easternDay(new Date(row.requestedAt)) >= due.day && row.latestSavedAt <= failureTime(row)
+  if (!known) return `${due.whose} refresh hasn't come in, and we can't see why. Tell Thomas.`
+  return button && failureOf(row, now) ? '' : failureLine(row.error).replace(/ Try again.*$/, ' Tell Thomas.')
+}
+
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })
 type Line = { text: string; button?: 'Pull new numbers' | 'Try again' | 'Show them' }
 
@@ -114,14 +145,10 @@ export function refreshLine(row: RefreshRow | null, shownLoadId: string, now: nu
     const full = row.kind === 'full' ? ' This also checks the account again.' : ''
     return { text: `Pulling new numbers${step}. You can close this page. ${who}${full}` }
   }
-  if (row?.readyLoadId && row.readyLoadId !== shownLoadId) {
+  if (row && landed(row, shownLoadId)) {
     return { text: 'New numbers are ready.', button: 'Show them' }
   }
-  let failure = ''
-  if (row?.status === 'failed') {
-    const end = failureTime(row)
-    if (row.latestSavedAt <= end && now < end + 24 * HOUR) failure = failureLine(row.error)
-  }
+  const failure = failureOf(row, now)
   if (row?.limit && row.limit.until > now) {
     const { reason, until } = row.limit
     const pulled = reason === 'pulled'

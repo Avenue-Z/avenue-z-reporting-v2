@@ -7,6 +7,7 @@ import { originAllowed } from '@/lib/aeo-outbound/permissions'
 import { isStaff } from '@/lib/auth/route-access'
 import { FIVE_MINUTES, refreshJob, type PullResult } from '@/lib/creative-funnel/refresh'
 import { closeDead, enqueue, failStart, latestReport, readRefresh } from '@/lib/creative-funnel/refresh-store'
+import { limitReached } from '@/lib/creative-funnel/spend-cap'
 import { startJob } from '@/lib/creative-funnel/start-job'
 
 export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
@@ -36,6 +37,8 @@ export async function pullNewNumbers(clientSlug: string): Promise<PullResult> {
       return { ok: true, row: current, joined: true }
     }
     if (!restarting && current?.limit) return { ok: false, reason: 'limit', until: current.limit.until }
+    // Google may take the start and then never run it. Asking first leaves nothing waiting, and says why.
+    if (await limitReached()) return { ok: false, reason: 'spending_limit' }
     const created = restarting ? undefined : await enqueue(clientSlug, session.user.email)
     // A conflict joins the winner without another POST. A restart never owns the waiting row.
     const started = !(created || restarting) || await startJob(job, `client=${clientSlug}`)

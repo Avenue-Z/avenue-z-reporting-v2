@@ -5,12 +5,13 @@ import { KINDS, type SetupKind } from '@/lib/creative-funnel/setup'
 import { GOALS, OPTIONS_VERSION, startView } from '@/lib/creative-funnel/view'
 
 const t = testSetup()
-const auth = vi.fn(), headers = vi.fn(), token = vi.fn(), post = vi.fn()
+const auth = vi.fn(), headers = vi.fn(), token = vi.fn(), post = vi.fn(), limit = vi.fn()
 vi.mock('@/lib/db/client', () => ({ db: t.db }))
 vi.mock('@/auth', () => ({ auth }))
 vi.mock('next/headers', () => ({ headers }))
 vi.mock('next/cache', () => ({ refresh: vi.fn() }))
 vi.mock('@/lib/technical-audit/google', () => ({ googleToken: token }))
+vi.mock('@/lib/creative-funnel/spend-cap', () => ({ limitReached: limit }))
 let act: typeof import('./creative-funnel-setup')
 const errors = vi.fn()
 
@@ -24,6 +25,7 @@ beforeEach(async () => {
   headers.mockResolvedValue(new Headers({ origin: 'https://example.com', host: 'example.com' }))
   auth.mockResolvedValue(adder)
   token.mockResolvedValue('example')
+  limit.mockResolvedValue(false)
   post.mockResolvedValue({ ok: true })
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetAllMocks() })
@@ -219,4 +221,14 @@ test('an owner can empty the people list, and only owners get in after that', as
   expect(await reason(ask('add'))).toBe('refused')
   auth.mockResolvedValue(owner)
   expect(await act.savePeopleAction('adder@avenuez.com', (await saved()).updated_at.toISOString())).toMatchObject({ ok: true, adders: ['adder@avenuez.com'] })
+})
+
+test('with the spending limit reached nothing is saved that our job could never do', async () => {
+  limit.mockResolvedValue(true)
+  expect(await reason(ask('add'))).toBe('spending_limit')
+  await t.client('live')
+  expect(await reason(ask('pause'))).toBe('spending_limit')
+  expect(await reason(ask('pause', 9))).toBe('moved_on')
+  expect(await t.rows()).toEqual([])
+  expect(post).not.toHaveBeenCalled()
 })

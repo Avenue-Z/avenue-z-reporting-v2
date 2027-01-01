@@ -1,6 +1,7 @@
 // The rules of adding and setting up a client, with no database and no network. The dashboard only records what a person asked
 // for. Our job checks all of it again, does the work and writes the answer.
 import { z } from 'zod'
+import { SPENDING_LIMIT } from './refresh'
 import { goalFor, isPlainName, type View } from './view'
 
 export const CLIENTS_PATH = '/tools/paid-media/creative-funnel/clients'
@@ -200,13 +201,27 @@ export function requestLine(r: SetupRequest | null, now: number): { text: string
   return { text: text ?? 'Working on it. About a minute.', busy: true }
 }
 
-/** What the Clients page says a person has to do next, or nothing. */
-export function needs(c: Client, r: SetupRequest | null, now: number): string {
+const HELD = 'Waiting. New pulls are paused.'
+/** What a request is doing. With the spending limit reached, one that hasn't started isn't going to. */
+export function doing(r: SetupRequest | null, now: number, limit: boolean) {
   const line = requestLine(r, now)
+  return limit && r?.status === 'waiting' ? { text: HELD, busy: true } : line
+}
+
+/** Has our job done anything since `was`? Then Google isn't holding it back anymore. */
+export function ranSince(was: SetupState, is: SetupState) {
+  const a = was.request, b = is.request
+  return b?.status === 'running' || is.preview?.loadId !== was.preview?.loadId
+    || (!!b && (b.id !== a?.id || b.status !== a.status) && b.status !== 'waiting' && !(b.status === 'failed' && ['stopped', 'start_failed'].includes(b.code ?? '')))
+}
+
+/** What the Clients page says a person has to do next, or nothing. */
+export function needs(c: Client, r: SetupRequest | null, now: number, limit = false): string {
+  const line = doing(r, now, limit)
   if (line.busy) return line.text
   if (c.state === 'blocked') return c.blockedBy === COMPARE_CHECK ? "The numbers didn't match. An owner has to look." : blockedText(c) ?? 'A check stopped it.'
   if (c.state === 'ready') return matchCounts(c, now) ? 'Ready to go live' : 'Compare it with Ads Manager'
-  if (c.state === 'checking') return c.draft ? 'Pulling its first numbers' : 'Finish its setup'
+  if (c.state === 'checking') return c.draft ? (limit ? HELD : 'Pulling its first numbers') : 'Finish its setup'
   if (c.state !== 'live') return ''
   if (zeroDates(c)) return 'Its results dropped to zero. Someone has to confirm that.'
   return c.draft ? 'A new setup is waiting to be published' : ''
@@ -224,6 +239,7 @@ export const REFUSED = "You can't do this one. Ask an owner."
 export const MOVED_ON = "This client has moved on. Here's the latest."
 const SENTENCES = new Map([
   ['start_failed', "Couldn't start this. Try again in a few minutes."],
+  ['spending_limit', SPENDING_LIMIT],
   ['moved_on', MOVED_ON],
   ['not_allowed', REFUSED],
   ['exists', 'This account is already here.'],

@@ -129,3 +129,12 @@ test('a client removed between the two reads keeps the first answer', async () =
   await queue.client('removed')
   expect(await readRefresh('a', report!)).toMatchObject({ status: 'done', readyLoadId: null })
 })
+
+test("only the morning refresh's own requests count a client as in the mornings", async () => {
+  const { inMornings } = await import('@/lib/creative-funnel/refresh-store')
+  await add('failed', '1 day')
+  await add('done', '1 day', 'schedule', null, 'b')
+  expect(await inMornings('a')).toBe(false)
+  await add('done', '40 days', 'schedule')
+  expect(await inMornings('a')).toBe(true)
+})

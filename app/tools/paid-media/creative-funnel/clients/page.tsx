@@ -8,8 +8,10 @@ import { requireStaff } from '@/lib/auth/page-access'
 import { owners, setupAccess } from '@/lib/creative-funnel/access'
 import { pulledLine, rangeLine } from '@/lib/creative-funnel/dates'
 import { readPeople, recentPeopleChanges } from '@/lib/creative-funnel/people-store'
-import { CLIENTS_PATH, goalName, needs, requestLine, setupJob, STATE_NAMES } from '@/lib/creative-funnel/setup'
+import { SPENDING_LIMIT } from '@/lib/creative-funnel/refresh'
+import { CLIENTS_PATH, doing, goalName, needs, setupJob, STATE_NAMES } from '@/lib/creative-funnel/setup'
 import { listClients } from '@/lib/creative-funnel/setup-store'
+import { limitReached } from '@/lib/creative-funnel/spend-cap'
 import { listReports, type Report } from '@/lib/creative-funnel/store'
 
 const REPORT_PATH = '/tools/paid-media/creative-funnel'
@@ -47,9 +49,9 @@ export default async function ClientsPage() {
       </div>
     </>
   )
-  let list: Awaited<ReturnType<typeof listClients>>, reports: Report[]
+  let list: Awaited<ReturnType<typeof listClients>>, reports: Report[], limit: boolean
   try {
-    [list, reports] = await Promise.all([listClients(), listReports()])
+    [list, reports, limit] = await Promise.all([listClients(), listReports(), limitReached()])
   } catch (e) {
     console.error(`[creative-funnel] clients read failed reason=${errorLabel(e)}`)
     return <>{heading}<p className="text-sm text-white">Can&apos;t load this right now.</p></>
@@ -61,15 +63,16 @@ export default async function ClientsPage() {
   const rows = [
     ...clients.map(({ accountId, name, client, request }) => ({
       accountId, name, state: client ? STATE_NAMES[client.state] : 'Unknown', goal: client ? goalName(client) ?? 'Not picked yet' : '',
-      dates: dates(reports, client?.slug, now), needs: client ? needs(client, request, now.getTime()) : "Can't load this client right now.",
+      dates: dates(reports, client?.slug, now), needs: client ? needs(client, request, now.getTime(), limit) : "Can't load this client right now.",
     })),
     ...list.starting.filter((r) => r.name !== null).map((r) => ({
-      accountId: r.accountId, name: r.name!, state: 'Being checked', goal: '', dates: '', needs: requestLine(r, now.getTime()).text || "The first check didn't finish",
+      accountId: r.accountId, name: r.name!, state: 'Being checked', goal: '', dates: '', needs: doing(r, now.getTime(), limit).text || "The first check didn't finish",
     })),
   ]
   return (
     <>
       {heading}
+      {limit && <p role="status" className="mb-4 text-sm text-white">{SPENDING_LIMIT}</p>}
       {rows.length === 0 ? <p className="text-sm text-text-muted">No clients here yet.</p> : (
         <div className={`${cardCls} overflow-x-auto`}>
           <table className="w-full min-w-[44rem] text-left text-sm text-white">

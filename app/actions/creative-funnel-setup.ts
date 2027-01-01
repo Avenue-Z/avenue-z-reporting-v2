@@ -11,13 +11,14 @@ import { mayAsk, setupAccess } from '@/lib/creative-funnel/access'
 import { readPeople, savePeople } from '@/lib/creative-funnel/people-store'
 import { allowed, DEAD_RUNNING, isAccountId, KINDS, readPayload, setupJob, type SetupKind, type SetupState } from '@/lib/creative-funnel/setup'
 import { addRequest, closeDead, failStart, getClient, openRequest, readSetup } from '@/lib/creative-funnel/setup-store'
+import { limitReached } from '@/lib/creative-funnel/spend-cap'
 import { startJob } from '@/lib/creative-funnel/start-job'
 import { OPTIONS_VERSION, validateView, type View, type ViewErrors } from '@/lib/creative-funnel/view'
 
 export type SetupResult =
   /** `joined` is true when another request was already open for this account, so this one wasn't saved. */
   | { ok: true; state: SetupState; joined: boolean }
-  | { ok: false; reason: 'refused' | 'unavailable' | 'invalid' | 'moved_on' | 'exists' | 'removed' | 'options_changed' | 'start_failed'
+  | { ok: false; reason: 'refused' | 'unavailable' | 'invalid' | 'moved_on' | 'exists' | 'removed' | 'options_changed' | 'spending_limit' | 'start_failed'
       state?: SetupState; viewErrors?: ViewErrors }
 
 async function who() {
@@ -49,6 +50,9 @@ export async function requestSetup(kind: SetupKind, accountId: string, revision:
     } else if (!client || client.revision !== revision || !allowed(kind, client)) {
       return { ok: false, reason: 'moved_on', state: await readSetup(accountId) }
     }
+
+    // Our job does all of these, and Google has paused it.
+    if (await limitReached()) return { ok: false, reason: 'spending_limit' }
 
     await closeDead(accountId)
     const open = await openRequest(accountId)
