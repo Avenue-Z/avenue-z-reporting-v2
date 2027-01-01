@@ -1,5 +1,5 @@
 {
-  "id": "921386b2-9f75-4b45-b62c-f63fcb829181",
+  "id": "b1652cf3-9717-4ef5-9355-0ff8680b0619",
   "prevId": "7c57028f-11be-4205-9509-82b21075d639",
   "version": "7",
   "dialect": "postgresql",
@@ -2157,9 +2157,9 @@
           "notNull": true,
           "default": "now()"
         },
-        "copied_at": {
-          "name": "copied_at",
-          "type": "timestamp with time zone",
+        "copied_sha256": {
+          "name": "copied_sha256",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         }
@@ -2189,7 +2189,7 @@
         },
         "creative_funnel_record_period": {
           "name": "creative_funnel_record_period",
-          "value": "(\"creative_funnel_record\".\"kind\" = 'week' and \"creative_funnel_record\".\"until\" = \"creative_funnel_record\".\"since\" + 6) or (\"creative_funnel_record\".\"kind\" = 'month'\n    and extract(day from \"creative_funnel_record\".\"since\") = 1 and \"creative_funnel_record\".\"until\" = (\"creative_funnel_record\".\"since\" + interval '1 month')::date - 1)"
+          "value": "isfinite(\"creative_funnel_record\".\"since\") and ((\"creative_funnel_record\".\"kind\" = 'week' and \"creative_funnel_record\".\"until\" = \"creative_funnel_record\".\"since\" + 6) or (\"creative_funnel_record\".\"kind\" = 'month'\n    and extract(day from \"creative_funnel_record\".\"since\") = 1 and \"creative_funnel_record\".\"until\" = (\"creative_funnel_record\".\"since\" + interval '1 month')::date - 1))"
         },
         "creative_funnel_record_route": {
           "name": "creative_funnel_record_route",
@@ -2199,9 +2199,13 @@
           "name": "creative_funnel_record_final",
           "value": "(\"creative_funnel_record\".\"pulled_at\" at time zone 'UTC')::date >= \"creative_funnel_record\".\"until\" + 7"
         },
+        "creative_funnel_record_pulled": {
+          "name": "creative_funnel_record_pulled",
+          "value": "\"creative_funnel_record\".\"pulled_at\" <= \"creative_funnel_record\".\"recorded_at\" + interval '1 hour'"
+        },
         "creative_funnel_record_size": {
           "name": "creative_funnel_record_size",
-          "value": "octet_length(\"creative_funnel_record\".\"numbers\") between 2 and 8000000"
+          "value": "octet_length(\"creative_funnel_record\".\"numbers\") between 2 and 20000000"
         },
         "creative_funnel_record_sha256": {
           "name": "creative_funnel_record_sha256",
@@ -2213,7 +2217,7 @@
         },
         "creative_funnel_record_copied": {
           "name": "creative_funnel_record_copied",
-          "value": "\"creative_funnel_record\".\"copied_at\" >= \"creative_funnel_record\".\"recorded_at\""
+          "value": "\"creative_funnel_record\".\"copied_sha256\" = \"creative_funnel_record\".\"sha256\""
         }
       },
       "isRLSEnabled": false
